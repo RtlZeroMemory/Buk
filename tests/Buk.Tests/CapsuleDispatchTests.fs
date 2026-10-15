@@ -107,7 +107,7 @@ module internal CapsuleChains =
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -121,7 +121,7 @@ module internal CapsuleChains =
         Projection.openBundle (Path.Combine(output, package + ".bki"))
         |> Result.bind (
             Projection.authenticate
-                CompilationHost.localProjectionTrust
+                (CompilationHost.projectionTrust ())
                 (StableKey.create package |> Helpers.get)
                 CompilationHost.projectionCohort
         )
@@ -181,7 +181,7 @@ module internal CapsuleChains =
 
             unsigned
             + marker
-            + ProjectionCodec.signature CompilationHost.localProjectionSigner unsigned
+            + ProjectionCodec.signature (CompilationHost.projectionSigner ()) unsigned
             + "\n"
             |> Encoding.UTF8.GetBytes)
         |> ignore
@@ -190,11 +190,34 @@ module internal CapsuleChains =
         Projection.openBundle path
         |> Result.bind (
             Projection.authenticate
-                CompilationHost.localProjectionTrust
+                (CompilationHost.projectionTrust ())
                 (StableKey.create package |> Helpers.get)
                 CompilationHost.projectionCohort
         )
         |> Result.bind Projection.verify
+
+    // Runs `bukc` with `arguments` in a child process and returns its standard output and
+    // error, failing when it has not ended after 60 s. A compile that expands without bound
+    // (GR1) is killed here instead of exhausting the shared test host.
+    let boundedCompiler (label: string) (arguments: string list) =
+        let start =
+            Diagnostics.ProcessStartInfo(
+                Helpers.compilerPath (),
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        arguments |> List.iter start.ArgumentList.Add
+        use child = Diagnostics.Process.Start start
+        let output = child.StandardOutput.ReadToEndAsync()
+        let errors = child.StandardError.ReadToEndAsync()
+
+        if not (child.WaitForExit 60000) then
+            child.Kill true
+            failwith $"{label}: the compile did not end within 60 s"
+
+        output.Result + errors.Result
 
 [<Trait("Slice", "native")>]
 type CapsuleDispatchTests() =
@@ -367,7 +390,7 @@ type CapsuleDispatchTests() =
             [ CapsuleChains.library
                   "cpd-cflib"
                   [ "Std.Kernel" ]
-                  "module CfLib; import Std.Kernel.Format.{DisplayFormat, TextWriter}; export struct Name { Value: i32; } conform Name to DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { W.Write(change writer, \"name\"); } }" ]
+                  "module CfLib; import Std.Kernel.Format.{DisplayFormat, TextWriter}; export struct Name { Value: i32; } conform Name to DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { try W.Write(change writer, \"name\"); } }" ]
 
         let consumer =
             "module Main; import CfLib.{Name}; export func Main(): i32 { let n = Name { Value: 1 }; return 41 + n.Value; }"
@@ -605,7 +628,7 @@ type CapsuleDispatchTests() =
 
         let forged =
             Projection.emit
-                CompilationHost.localProjectionSigner
+                (CompilationHost.projectionSigner ())
                 (Path.Combine(root, "forged-capsule-claim.bki"))
                 { baseline with
                     Declarations =
@@ -797,16 +820,25 @@ type CapsuleDispatchTests() =
         | Ok _ -> failwith "a growing instantiation compiled source-free"
         | Error failure -> located (sprintf "%A" failure)
 
-        // A growing constant argument is rendered by value.
+        // A growing constant argument is rendered by value, at the consumer's call. The
+        // consumer binder reaches the conformance's self-referential constant substitution
+        // (N := N + 1) as well, which is SEM325 by design, exactly as for a local generic
+        // (corpus fail/generics/recursion-growing-const-argument); ERA1 A28 records this.
         let growingConstant =
             "module Main; import Climb.{Climb, Grow}; struct Arr[const N: usize] { V: i32; } conform[const N: usize] Arr[N] to Grow { func Up(self, n: i32): i32 { if n == 0 { return self.V; } let next = n - 1; return Climb(Arr[N + 1] { V: self.V }, next); } } export func Main(): i32 { return Arr[0] { V: 42 }.Up(2); }"
+
+        let constantCallStart =
+            growingConstant.IndexOf("Climb(Arr[N + 1]", StringComparison.Ordinal)
 
         match CapsuleChains.sourceFree output [ "cpd-grow", true ] growingConstant with
         | Ok _ -> failwith "a growing constant instantiation compiled source-free"
         | Error failure ->
             let text = sprintf "%A" failure
             Assert.Contains("SEM385", text)
-            Assert.Matches(@"\[\d+\] after \[\d+\]", text)
+            Assert.Matches(@"\[Arr\[\d+\]\] after \[Arr\[\d+\]\]", text)
+            Assert.Contains($"Start = {constantCallStart}", text)
+            Assert.Contains("SEM325", text)
+            Assert.DoesNotContain("BND001", text)
 
         ignore root
 
@@ -836,10 +868,10 @@ type CapsuleDispatchTests() =
             [ CapsuleChains.library
                   "cpd-describe"
                   [ "Std.Kernel"; "Std.Memory" ]
-                  "module Describe; import Std.Kernel.Format.{DisplayFormat}; import Std.Memory.Text.{String, StringBuilder}; export func Describe[T](value: T, in storage: Allocator): String fails AllocError requires T: DisplayFormat { var builder = StringBuilder.Create(0); value.Display(change builder); return builder.Build(); }" ]
+                  "module Describe; import Std.Kernel.Format.{DisplayFormat}; import Std.Memory.Text.{String, StringBuilder}; export func Describe[T](value: T, in storage: Allocator): String fails AllocError requires T: DisplayFormat { var builder = try StringBuilder.Create(0); try value.Display(change builder); return builder.Build(); }" ]
 
         let consumer =
-            "module Main; import Std.Memory.Text.{String}; import Describe.{Describe}; func Run(in storage: Allocator): i32 fails AllocError { let owned = String.ToOwned(\"forty\"); let text = Describe(owned); let number = Describe(37); if text.ByteLength() != 5 { return 2; } if number.ByteLength() != 2 { return 3; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            "module Main; import Std.Memory.Text.{String}; import Describe.{Describe}; func Run(in storage: Allocator): i32 fails AllocError { let owned = try String.ToOwned(\"forty\"); let text = try Describe(owned); let number = try Describe(37); if text.ByteLength() != 5 { return 2; } if number.ByteLength() != 2 { return 3; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         CapsuleChains.assertBothPathsWith
             libraries
@@ -861,14 +893,14 @@ type CapsuleDispatchTests() =
             CapsuleChains.library
                 "cpd-bkern"
                 []
-                "module Kern; export enum Full { Overflow } export interface Sink { type Error; func Put(change self, value: i32) fails Self.Error; } export interface Show { func Show[W](self, change sink: W) fails W.Error requires W: Sink; } conform i32 to Show { func Show[W](self, change sink: W) fails W.Error requires W: Sink { W.Put(change sink, self); } }"
+                "module Kern; export enum Full { Overflow } export interface Sink { type Error; func Put(change self, value: i32) fails Self.Error; } export interface Show { func Show[W](self, change sink: W) fails W.Error requires W: Sink; } conform i32 to Show { func Show[W](self, change sink: W) fails W.Error requires W: Sink { try W.Put(change sink, self); } }"
 
         let privateWriter =
             [ kern
               CapsuleChains.library
                   "cpd-blib"
                   [ "cpd-bkern" ]
-                  "module Lib; import Kern.{Full, Sink, Show}; struct Builder { Total: i32; } conform Builder to Sink { type Error = Full; func Put(change self, value: i32) fails Full { self.Total = self.Total + value; } } export func Describe[T](value: T): i32 fails Full requires T: Show { var b = Builder { Total: 0 }; value.Show(change b); return b.Total; }" ]
+                  "module Lib; import Kern.{Full, Sink, Show}; struct Builder { Total: i32; } conform Builder to Sink { type Error = Full; func Put(change self, value: i32) fails Full { self.Total = self.Total + value; } } export func Describe[T](value: T): i32 fails Full requires T: Show { var b = Builder { Total: 0 }; try value.Show(change b); return b.Total; }" ]
 
         CapsuleChains.assertBothPaths
             privateWriter
@@ -886,7 +918,7 @@ type CapsuleDispatchTests() =
               CapsuleChains.library
                   "cpd-bfree"
                   [ "cpd-bkern"; "cpd-bmem" ]
-                  "module Free; import Kern.{Full, Show}; import Mem.{Builder}; export func Describe[T](value: T, change b: Builder) fails Full requires T: Show { value.Show(change b); }" ]
+                  "module Free; import Kern.{Full, Show}; import Mem.{Builder}; export func Describe[T](value: T, change b: Builder) fails Full requires T: Show { try value.Show(change b); }" ]
 
         CapsuleChains.assertBothPaths
             thirdPackageWriter
@@ -978,9 +1010,13 @@ type CapsuleDispatchTests() =
 
             let prepared =
                 SourceFreeCompilationHost.prepareConsumerImports
-                    memo
+                    (WorkerBudget.create 1 1)
+                    { SourceFreeCompilationHost.noImportReuse with
+                        Wires = memo }
+                    System.Threading.CancellationToken.None
                     queries
                     target
+                    (None, None, None)
                     (selected (dependencies |> List.map fst))
                 |> Helpers.get
 
@@ -1018,30 +1054,25 @@ type CapsuleDispatchTests() =
         )
 
         let compile imports =
-            let work =
-                CompilationHost.compilationWork System.Threading.CancellationToken.None QueryLimits.defaults
+            let work = Helpers.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
-            let linker = CompilationHost.findLinker () |> Option.get
+            let linker = CompilationHost.findLinker (BuildRequest.ofProcess ()) |> Option.get
 
-            SourceFreeCompilationHost.querySourceFree work (fun () ->
-                SourceFreeCompilationHost.compilePreparedSourceFreeModules
+            let driver =
+                SourceFreeCompilationHost.consumerDriver
                     work
-                    ""
-                    None
-                    None
-                    None
                     "release"
-                    (CompilationHost.toolchainObservation linker)
-                    true
-                    None
+                    (CompilationHost.toolchainIdentity linker)
                     target
                     sources
-                    imports)
-            |> Helpers.get
+                    (ContentHash.ofString "capsule-dispatch-reuse")
+                    (fun _ -> Ok(DriverImportProduct.consumer None None None imports))
+
+            driver.Emitted(ExecutableShape, None, false) |> Helpers.get
 
         let freshCompilation = compile expected
         let reusedCompilation = compile current
-        Assert.Equal<byte>(freshCompilation.Artifact.ObjectBytes, reusedCompilation.Artifact.ObjectBytes)
+        NativeSupport.assertObjects freshCompilation.Artifact.Objects reusedCompilation.Artifact.Objects
 
         Assert.Equal(
             Pipeline.verifiedFingerprint freshCompilation.Mir,
@@ -1072,9 +1103,13 @@ type CapsuleDispatchTests() =
 
         match
             SourceFreeCompilationHost.prepareConsumerImports
-                (Some memo)
+                (WorkerBudget.create 1 1)
+                { SourceFreeCompilationHost.noImportReuse with
+                    Wires = Some memo }
+                System.Threading.CancellationToken.None
                 rejectedQueries
                 other
+                (None, None, None)
                 (selected currentDependencies)
         with
         | Error(DependencyFailure(WrongTarget message)) -> Assert.Contains("BKI501", message)
@@ -1151,7 +1186,7 @@ type CapsuleDispatchTests() =
                   "module Measure; import Std.Kernel.Format.{DisplayFormat, TextWriter}; enum Never2 { Unused } struct Counter { Bytes: usize; } conform Counter to TextWriter { type Error = Never2; func Write(change self, text: StringView) fails Never2 { self.Bytes = self.Bytes + text.ByteLength(); } } export func Measure[T](value: T): usize requires T: DisplayFormat { var counter = Counter { Bytes: 0 }; value.Display(change counter) catch { _ => panic, }; return counter.Bytes; }" ]
 
         let consumer =
-            "module Main; import Std.Memory.Text.{String}; import Measure.{Measure}; func Run(in storage: Allocator): i32 fails AllocError { let owned = String.ToOwned(\"forty\"); if Measure(owned) != 5 { return 2; } if Measure(37) != 2 { return 3; } if Measure(true) != 4 { return 4; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            "module Main; import Std.Memory.Text.{String}; import Measure.{Measure}; func Run(in storage: Allocator): i32 fails AllocError { let owned = try String.ToOwned(\"forty\"); if Measure(owned) != 5 { return 2; } if Measure(37) != 2 { return 3; } if Measure(true) != 4 { return 4; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         CapsuleChains.assertBothPathsWith
             libraries
@@ -1220,7 +1255,7 @@ type CapsuleDispatchTests() =
 
             let outcome =
                 Projection.emit
-                    CompilationHost.localProjectionSigner
+                    (CompilationHost.projectionSigner ())
                     path
                     { input with
                         Generics =
@@ -1289,7 +1324,7 @@ type CapsuleDispatchTests() =
 
         match
             Projection.emit
-                CompilationHost.localProjectionSigner
+                (CompilationHost.projectionSigner ())
                 (Path.Combine(root, "foreign-generic-symbol.bki"))
                 { input with
                     Declarations = input.Declarations @ [ foreignGeneric ] }
@@ -1326,3 +1361,134 @@ type CapsuleDispatchTests() =
         let _, _, built = CapsuleChains.build [ library ] conflicting [ "gcr-lib" ] []
         refused built
         refused (CapsuleChains.sourceFree output [ "gcr-lib", true ] conflicting)
+
+    // BA1/RR45 source-free: a closure capture loan flows through an imported borrowing
+    // identity or projection (`IdS(r)`, `IdH(mk())`, `GetS(r)` from a published bundle)
+    // exactly as through local ones. Each write while the result is live is SEM202; the
+    // same shapes with the write after the last use build and run.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``imported borrowing identities keep closure capture loans source-free``() =
+        let library =
+            CapsuleChains.library
+                "bp-cfwd"
+                []
+                "module Cfwd; export struct H { S: Span[u8]; } export func IdS(s: Span[u8]): Span[u8] { return s; } export func IdH(h: H): H { return h; } export func GetS(h: H): Span[u8] { return h.S; }"
+
+        let program (body: string) =
+            "module Main; import Std.Kernel.{Option}; import Cfwd.{GetS, H, IdH, IdS}; struct B { Bytes: [u8; 4]; } func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; } func ActWrite(change x: B): i32 { x.Bytes[0] = 7; return 0; } export func Main(): i32 { var b = B { Bytes: [42; 4] }; var extra: i32 = 0; "
+            + body
+            + " }"
+
+        let shapes =
+            [ "let mk: scoped func(): Span[u8] = || b.Bytes.AsSpan(); let r = mk(); let v = IdS(r);", "ReadS(v)"
+              "let mk: scoped func(): H = || H { S: b.Bytes.AsSpan() }; let v = IdH(mk());", "ReadS(v.S)"
+              "let mk: scoped func(): H = || H { S: b.Bytes.AsSpan() }; let r = mk(); let v = GetS(r);", "ReadS(v)" ]
+
+        let valid (setup: string, read: string) =
+            program $"{setup} let item: u8 = {read}; extra = extra + ActWrite(change b); return i32.From(item) + extra;"
+
+        let invalid (setup: string, read: string) =
+            program $"{setup} extra = extra + ActWrite(change b); let item: u8 = {read}; return i32.From(item) + extra;"
+
+        let root, output, built =
+            CapsuleChains.build [ library ] (valid shapes.Head) [ "bp-cfwd"; "Std.Kernel" ] [ "Buk.Std.Kernel" ]
+
+        Assert.Equal(42, Helpers.run (built |> Helpers.get).ExecutablePath)
+
+        try
+            let bundles = [ "Buk.Std.Kernel", true; "bp-cfwd", true ]
+
+            for shape in shapes do
+                match CapsuleChains.sourceFree output bundles (valid shape) with
+                | Ok compiled -> Assert.NotEmpty(NativeObjects.entries compiled.Artifact.Objects)
+                | Error failure -> failwithf "valid source-free capture shape failed: %A" failure
+
+                match CapsuleChains.sourceFree output bundles (invalid shape) with
+                | Error(ConsumerDiagnostics diagnostics) ->
+                    Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+                | other -> failwithf "an imported identity lost a closure capture loan: %A" other
+        finally
+            if Directory.Exists root then
+                Directory.Delete(root, true)
+
+    // RECURSIVE-STORAGE-001 evidence item 4 (RS6, GR1): mutually recursive templates that grow
+    // their arguments through each other (P10: A[T] holds B[Holder[T]], which holds A[T]) are
+    // refused (SEM080) and the check ends, through Box and inline, as templates only and
+    // instantiated at i32. Before RS6 every form hung the compiler, the template-only Box form
+    // too. Each shape runs in a child compiler killed after 60 s, so a regression to unbounded
+    // expansion fails here instead of hanging the test host.
+    [<Theory;
+      Trait("Category", "Query");
+      InlineData("box-template-only");
+      InlineData("box-instantiated");
+      InlineData("inline-template-only");
+      InlineData("inline-instantiated")>]
+    member _.``growing recursive applications are refused in bounded time``(shape: string) =
+        let declarations =
+            match shape with
+            | "box-template-only" ->
+                "struct Holder[T] { V: T; } struct A[T] { Value: T; Next: Option[Box[B[Holder[T]]]]; } struct B[T] { Value: T; Next: Option[Box[A[T]]]; }"
+            | "box-instantiated" ->
+                "struct Holder[T] { V: T; } struct A[T] { Value: T; Next: Option[Box[B[Holder[T]]]]; } struct B[T] { Value: T; Next: Option[Box[A[T]]]; } func Use(a: A[i32]): i32 { return a.Value; }"
+            | "inline-template-only" ->
+                "struct Holder[T] { V: T; } struct A[T] { Value: T; Next: B[Holder[T]]; } struct B[T] { Value: T; Next: Option[A[T]]; }"
+            | "inline-instantiated" ->
+                "struct Holder[T] { V: T; } struct A[T] { Value: T; Next: B[Holder[T]]; } struct B[T] { Value: T; Next: Option[A[T]]; } func Use(a: A[i32]): i32 { return a.Value; }"
+            | other -> failwithf "unknown growth shape %s" other
+
+        let root =
+            Helpers.tempKernelSourcePackage $"module Main; {declarations} export func Main(): i32 {{ return 42; }}"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        Assert.Contains("\"SEM080\"", CapsuleChains.boundedCompiler shape [ "facts"; "check"; manifest ])
+
+    // The source-free form: a consumer's own template grows through a template it imports
+    // from a library. `bukc build` compiles the library from source and the consumer only
+    // against the library's published interface (the source-free import reconstruction), in a
+    // child process killed after 60 s, so unbounded expansion during reconstruction or
+    // consumer binding fails here instead of hanging the test host.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a consumer growing through imported templates is refused source-free in bounded time``() =
+        let consumer =
+            "module Main; import Wraplib.{Wrap}; struct Grow[T] { Value: i32; Next: Wrap[Grow[Box[T]]]; } export func Main(): i32 { return 42; }"
+
+        let app = Helpers.tempKernelSourcePackage consumer
+
+        let root = Directory.GetParent(app).FullName
+        let model = Path.Combine(root, "Wraplib")
+        Directory.CreateDirectory(Path.Combine(model, "src")) |> ignore
+        let modelSource = Path.Combine(model, "src", "wraplib.buk")
+
+        File.WriteAllText(
+            modelSource,
+            "module Wraplib; export struct Wrap[T] { Inner: Option[Box[T]]; } export struct Pair[T] { Left: T; Right: i32; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(model, "buk.toml"),
+            "[package]\nname = \"wraplib\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(app, "buk.toml")
+        File.AppendAllText(manifest, "wraplib = { path = \"../Wraplib\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let report =
+            CapsuleChains.boundedCompiler
+                "source-free consumer"
+                [ "build"
+                  manifest
+                  "--out"
+                  Path.Combine(root, "out")
+                  "--diagnostics"
+                  "json" ]
+
+        Assert.Contains("SEM080", report)

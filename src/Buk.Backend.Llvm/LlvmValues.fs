@@ -3,7 +3,11 @@
 // What it does:
 // Dispatches value families, emits call arguments with their planned passing (a lent place,
 // or an entry-block temporary for a computed value; an async child requires a place), and
-// interns module string data without pre-evaluating family operands.
+// interns module string data without pre-evaluating family operands. Stores a value into its
+// place; a repeat initializer of more than 64 flattened elements is filled in memory there
+// (decision RA1): a constant global and memcpy, memset when every byte is equal, or a counted
+// store loop. Without a place it fills a fresh entry-block slot. Smaller repeats keep their
+// aggregate-value lowering, so their objects do not change.
 // Why and how:
 // Each recursive operation receives FunctionState, so nested emission follows the active builder. Family owners choose evaluation order and give generated helper bodies separate builders.
 namespace Buk.Backend.Llvm
@@ -23,6 +27,7 @@ module internal LlvmValues =
         (context: LLVMContextRef)
         (llvmModule: LLVMModuleRef)
         (stringViewType: LLVMTypeRef)
+        (naming: HelperNaming)
         (stringLiterals: Dictionary<string, LLVMValueRef>)
         (bytes: ImmutableBytes)
         =
@@ -39,18 +44,14 @@ module internal LlvmValues =
                 | false, _ ->
                     let arrayType = LLVMTypeRef.CreateArray2(context.Int8Type, uint64 bytes.Length)
 
-                    let mutable globalValue =
-                        llvmModule.AddGlobal(arrayType, $"buk_text_{stringLiterals.Count}")
-
-                    globalValue.Linkage <- LLVMLinkage.LLVMPrivateLinkage
-                    globalValue.IsGlobalConstant <- true
-
-                    globalValue.Initializer <-
-                        LLVMValueRef.CreateConstArray(
-                            context.Int8Type,
-                            Array.init bytes.Length (fun index ->
-                                LLVMValueRef.CreateConstInt(context.Int8Type, uint64 bytes[index], false))
-                        )
+                    // Content-named (CS-NATIVE2, R6): equal text in two objects is one COMDAT.
+                    let globalValue =
+                        literalConstant llvmModule naming "text" arrayType 1u (bytes.AsSpan().ToArray()) (fun () ->
+                            LLVMValueRef.CreateConstArray(
+                                context.Int8Type,
+                                Array.init bytes.Length (fun index ->
+                                    LLVMValueRef.CreateConstInt(context.Int8Type, uint64 bytes[index], false))
+                            ))
 
                     let zero = LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
 
@@ -131,7 +132,7 @@ module internal LlvmValues =
         (structuredEventDischarges: Dictionary<TypeId, LLVMValueRef>)
         stringLiteral
         dischargeCallableEnvironment
-        : AddressOf * EmitValue * PassArgument * PassArgument =
+        : AddressOf * EmitValue * StoreValue * PassArgument * PassArgument =
         // The aggregate a field or case payload belongs to: a view receiver projects
         // from its referent.
         let projectionOwner (receiver: MirValue) =
@@ -179,6 +180,74 @@ module internal LlvmValues =
                 | _ -> isPlace receiver
             | _ -> false
 
+        // RA1's bound: a repeat whose flattened element count exceeds it lowers to memory.
+        let repeatAggregateLimit = 64UL
+
+        // The flattened element count of a fixed-array type, saturating just above the bound.
+        let rec flattenedElements typeId =
+            match Map.tryFind typeId layoutsByType with
+            | Some { Representation = PlannedFixedArray(payload, extent) } when extent > 0UL ->
+                let inner = flattenedElements payload
+
+                if inner > repeatAggregateLimit / extent then
+                    repeatAggregateLimit + 1UL
+                else
+                    extent * inner
+            | Some { Representation = PlannedFixedArray _ } -> 0UL
+            | _ -> 1UL
+
+        let largeRepeat (value: MirValue) =
+            match value.Kind with
+            | MirFixedArrayRepeat(_, KnownExtent _) -> flattenedElements value.Type > repeatAggregateLimit
+            | _ -> false
+
+        // The one byte value every in-memory byte of constant `value` holds, when there is one.
+        // Only integers, zeros and aggregates of them qualify; anything else is copied.
+        let rec uniformByte (value: LLVMValueRef) =
+            let valueType = value.TypeOf
+
+            if value.IsNull then
+                Some 0uy
+            else
+                match valueType.Kind with
+                | LLVMTypeKind.LLVMIntegerTypeKind when value.IsAConstantInt.Handle <> IntPtr.Zero ->
+                    let width = valueType.IntWidth
+                    let bits = value.ConstIntZExt
+
+                    if width = 1u then
+                        Some(byte bits)
+                    elif width % 8u = 0u && width <= 64u then
+                        let first = byte bits
+
+                        if
+                            List.forall (fun index -> byte (bits >>> (8 * index)) = first) [ 0 .. int (width / 8u) - 1 ]
+                        then
+                            Some first
+                        else
+                            None
+                    else
+                        None
+                | LLVMTypeKind.LLVMStructTypeKind
+                | LLVMTypeKind.LLVMArrayTypeKind ->
+                    let count =
+                        if valueType.Kind = LLVMTypeKind.LLVMStructTypeKind then
+                            valueType.StructElementTypesCount
+                        else
+                            valueType.ArrayLength
+
+                    let elements =
+                        [ for index in 0u .. count - 1u ->
+                              uniformByte (
+                                  LLVMValueRef.op_Implicit (
+                                      LLVM.GetAggregateElement(LLVMValueRef.op_Implicit value, index)
+                                  )
+                              ) ]
+
+                    match elements with
+                    | Some first :: rest when rest |> List.forall ((=) (Some first)) -> Some first
+                    | _ -> None
+                | _ -> None
+
         let rec addressOf (functionState: FunctionState) (value: MirValue) =
             let builder = functionState.Builder
             let locals = functionState.Locals
@@ -188,7 +257,7 @@ module internal LlvmValues =
             | MirUnary(MirViewRead, operand) -> emitValue functionState operand
             | MirTransfer(_, _, nested) -> addressOf functionState nested
             | MirUnary((MirFixedArrayAsMutableSpan | MirListAsMutableSpan | MirSmallListAsMutableSpan), _) ->
-                let storage = builder.BuildAlloca(llvmType value.Type, "mutable_span_argument")
+                let storage = entryAlloca builder (llvmType value.Type) "mutable_span_argument"
                 builder.BuildStore(emitValue functionState value, storage) |> ignore
                 storage
             | MirField(receiver, field) ->
@@ -228,14 +297,14 @@ module internal LlvmValues =
                     )
             | MirClosedThunk _
             | MirFunctionAddress _ ->
-                let storage = builder.BuildAlloca(llvmType value.Type, "scoped_callable")
+                let storage = entryAlloca builder (llvmType value.Type) "scoped_callable"
                 builder.BuildStore(emitValue functionState value, storage) |> ignore
                 storage
             // A payload lent through a view receiver (a `for` element over a Span) is a view
             // value held nowhere: a Look or Change capture of its binding reads a slot that
             // holds that view, as a scoped callable's does (IE-38).
             | MirCasePayload(receiver, _, field, _) when lendsField receiver field value.Type ->
-                let storage = builder.BuildAlloca(llvmType value.Type, "lent_payload")
+                let storage = entryAlloca builder (llvmType value.Type) "lent_payload"
                 builder.BuildStore(emitValue functionState value, storage) |> ignore
                 storage
             | _ -> invalidOp "verified Change argument is not an addressable place"
@@ -250,11 +319,15 @@ module internal LlvmValues =
             let dischargeSmallList =
                 LlvmCleanup.dischargeSmallList
                     context
+                    unit
                     mirTypes
                     unitType
                     llvmType
                     pointerType
+                    trapType
+                    trapFunction
                     zero64
+                    reclaimOwnedValue
                     addressOf
                     functionState
 
@@ -266,7 +339,10 @@ module internal LlvmValues =
                     unitType
                     llvmType
                     pointerType
+                    trapType
+                    trapFunction
                     zero64
+                    reclaimOwnedValue
                     addressOf
                     functionState
 
@@ -340,6 +416,17 @@ module internal LlvmValues =
                         "scratch_allocator_context"
                     )
             | MirInt32Constant number -> LLVMValueRef.CreateConstInt(llvmType value.Type, uint64 (int64 number), true)
+            | MirFloatConstant bits ->
+                let integerType =
+                    if value.Type = unit.Builtins.F32 then
+                        context.Int32Type
+                    else
+                        context.Int64Type
+
+                LLVMValueRef.CreateConstBitCast(
+                    LLVMValueRef.CreateConstInt(integerType, bits, false),
+                    llvmType value.Type
+                )
             | MirInt64Constant number -> LLVMValueRef.CreateConstInt(llvmType value.Type, uint64 number, true)
             | MirUnsignedConstant number -> LLVMValueRef.CreateConstInt(llvmType value.Type, number, false)
             | MirStringConstant bytes -> stringLiteral bytes
@@ -444,6 +531,7 @@ module internal LlvmValues =
                     value
             | MirUnary _
             | MirBinary _
+            | MirFloatOperation _
             | MirIntegerNamed _ ->
                 LlvmPrimitives.emit
                     context
@@ -515,6 +603,11 @@ module internal LlvmValues =
                 builder.BuildInsertValue((llvmType value.Type).Undef, inner, 0u, "array")
             | MirFixedArrayRepeat(_, DependentExtent _) ->
                 invalidOp "dependent fixed-array repeat reached LLVM emission"
+            | MirFixedArrayRepeat _ when largeRepeat value ->
+                // No place receives this repeat, so it fills a fresh entry-block slot.
+                let slot = entryAlloca builder (llvmType value.Type) "repeat_slot"
+                fillRepeat functionState value (fun () -> slot)
+                builder.BuildLoad2(llvmType value.Type, slot, "repeat")
             | MirFixedArrayRepeat(item, KnownExtent length) ->
                 let item = emitValue functionState item
 
@@ -657,14 +750,7 @@ module internal LlvmValues =
             | MirPass(_, Look, _, _, passed), PassByAddress when isPlace passed -> addressOf functionState passed
             | MirPass(_, Look, _, _, passed), PassByAddress ->
                 let builder = functionState.Builder
-                let entry = builder.InsertBlock.Parent.EntryBasicBlock
-                use entryBuilder = context.CreateBuilder()
-
-                match entry.FirstInstruction with
-                | first when first.Handle <> IntPtr.Zero -> entryBuilder.PositionBefore first
-                | _ -> entryBuilder.PositionAtEnd entry
-
-                let storage = entryBuilder.BuildAlloca(llvmType passed.Type, "look_argument")
+                let storage = entryAlloca builder (llvmType passed.Type) "look_argument"
                 builder.BuildStore(emitValue functionState passed, storage) |> ignore
                 storage
             | MirPass(_, (Look | Take), _, _, passed), PassByValue -> emitValue functionState passed
@@ -680,4 +766,78 @@ module internal LlvmValues =
                 invalidOp "an async child's by-address argument is not a retained place"
             | _ -> passArgument functionState passing argument
 
-        addressOf, emitValue, passArgument, passChildArgument
+        // RA1: fills the planned storage at `destination` with a large repeat, in memory. The item
+        // is emitted before the place's address, the order of every other store.
+        and fillRepeat (functionState: FunctionState) (value: MirValue) (destination: unit -> LLVMValueRef) =
+            let builder = functionState.Builder
+
+            match value.Kind, layoutsByType[value.Type] with
+            | MirFixedArrayRepeat(item, KnownExtent length),
+              ({ Representation = PlannedFixedArray(payload, plannedLength) } as layout) when plannedLength = length ->
+                let item = emitValue functionState item
+                let destination = destination ()
+                let innerType = LLVMTypeRef.CreateArray2(llvmType payload, plannedLength)
+                let size = LLVMValueRef.CreateConstInt(context.Int64Type, uint64 layout.Size, false)
+                let alignment = uint32 layout.Alignment
+
+                if layout.Size = 0 then
+                    // Zero-size elements occupy no bytes; there is nothing to store.
+                    ()
+                elif item.IsConstant then
+                    match uniformByte item with
+                    | Some fill ->
+                        LLVM.BuildMemSet(
+                            LLVMBuilderRef.op_Implicit builder,
+                            LLVMValueRef.op_Implicit destination,
+                            LLVMValueRef.op_Implicit (LLVMValueRef.CreateConstInt(context.Int8Type, uint64 fill, false)),
+                            LLVMValueRef.op_Implicit size,
+                            alignment
+                        )
+                        |> ignore
+                    | None ->
+                        // Owner-named (R41): its content spells dense struct type names.
+                        let mutable constant =
+                            addUniqueGlobal llvmModule (siteHelperName caches.Naming builder "repeat") innerType
+
+                        constant.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                        constant.IsGlobalConstant <- true
+                        constant.HasUnnamedAddr <- true
+                        constant.Alignment <- alignment
+
+                        constant.Initializer <-
+                            LLVMValueRef.CreateConstArray(llvmType payload, Array.create (int plannedLength) item)
+
+                        LLVM.BuildMemCpy(
+                            LLVMBuilderRef.op_Implicit builder,
+                            LLVMValueRef.op_Implicit destination,
+                            alignment,
+                            LLVMValueRef.op_Implicit constant,
+                            alignment,
+                            LLVMValueRef.op_Implicit size
+                        )
+                        |> ignore
+                else
+                    let zero = LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false)
+
+                    LlvmCleanup.countedLoop
+                        context
+                        builder
+                        (LLVMValueRef.CreateConstInt(context.Int64Type, plannedLength, false))
+                        "repeat_fill"
+                        (fun index ->
+                            let element =
+                                builder.BuildInBoundsGEP2(innerType, destination, [| zero; index |], "repeat_element")
+
+                            builder.BuildStore(item, element) |> ignore)
+            | _ -> invalidOp "verified fixed-array repeat lacks matching layout"
+
+        // The one store of a value into its place: the value (for a large repeat, its item) is
+        // emitted before the place's address is computed.
+        let storeValue (functionState: FunctionState) (value: MirValue) (destination: unit -> LLVMValueRef) =
+            if largeRepeat value then
+                fillRepeat functionState value destination
+            else
+                let stored = emitValue functionState value
+                functionState.Builder.BuildStore(stored, destination ()) |> ignore
+
+        addressOf, emitValue, storeValue, passArgument, passChildArgument

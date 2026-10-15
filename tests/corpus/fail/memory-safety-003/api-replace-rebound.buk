@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 22:15
+// PR69 reverses PR66's acceptance (decision-log entry BP-REPLACE-RECEIVER, proposed): the
+// directly held MutView receiver of Replace is lent by Look under the canonical argument
+// window, as for Set (api-receiver-rebound), so an argument that changes `slot` while
+// the receiver is held is rejected. Since K27/K52 the view write runs the one argument
+// rule, so the `change slot` pass is the call-authority conflict (SEM125) that its call
+// twin reports, ahead of the later rebound relation (SEM202 before A13). The run
+// control is api-replace-rebound-sequenced.
+module Main;
+
+func Next(change slot: MutView[u8], take replacement: MutView[u8]): u8 {
+    slot = replacement;
+    return 42;
+}
+export func Main(): i32 {
+    var a: [u8; 1] = [0];
+    var b: [u8; 1] = [0];
+    var slot = match a.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    let replacement = match b.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    let old = slot.Replace(Next(change slot, take replacement));
+    if old != 0 or b[0] != 0 { return 1; }
+    return i32.From(a[0]);
+}

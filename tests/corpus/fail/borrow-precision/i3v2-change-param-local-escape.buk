@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 10:62
+// i3v2 twin: a local array's subslice stored into a Change parameter token escapes.
+module Main;
+import Std.Kernel.{Range};
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func W9(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(9); } }
+struct Two { Span: MutableSpan[u8]; Other: MutableSpan[u8]; }
+func G(change s: MutableSpan[u8]) { var c: [u8; 4] = [3; 4]; s = (change c.AsMutableSpan())[0..2]; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var s = a.AsMutableSpan(); G(change s); W(s); return i32.From(a[0]); }

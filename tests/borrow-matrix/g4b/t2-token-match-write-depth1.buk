@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: accept 7
-// known-failure: false-rejection SEM207 match on a holder field with a write-token payload consumes instead of reborrowing (G4B2)
 // BA10: a write token bound out of a case payload of a holder's field is a reborrow of the held token (OD2b).
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

@@ -1,0 +1,49 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-exit: 42
+// ERROR-COMPOSE-001 (C06): an owned set member moves exactly once through a per-member
+// From conversion into a nominal error (was MIR056: the member was projected straight
+// out of the failure value), an identity widening cast and a partial-catch residual.
+// Four tickets close exactly once (hits 4).
+module Main;
+import Std.Kernel.{From};
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hit: Atomic[i32]; }
+@must_drop struct Ticket
+{
+    F: Shared[Flag];
+    @cleanup func Close(take self) { return match self { Ticket { F: f } => Mark(take f), }; }
+}
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hit.Load(LoadOrder.Acquire); }
+func Closed(take ticket: Ticket, value: i32): i32 { use closing = take ticket; return value; }
+enum B { Two }
+union AppError { Held(Ticket), Plain(B) }
+conform AppError to From[Ticket] { func From(take value: Ticket): AppError { return AppError.Held(take value); } }
+func Raise(flag: Shared[Flag]): i32 fails Ticket | B { fail Ticket { F: flag.Retain() }; }
+func RaiseHeld(flag: Shared[Flag]): i32 fails Ticket | AppError { fail Ticket { F: flag.Retain() }; }
+// Per-member From moves the ticket into the nominal error.
+func Convert(flag: Shared[Flag]): i32 fails AppError { return try RaiseHeld(flag); }
+// A subset widens into a set that also holds the nominal error.
+func Widened(flag: Shared[Flag]): i32 fails Ticket | B | AppError { return try Raise(flag); }
+// A partial catch handles B and forwards the ticket alone.
+func Narrowed(flag: Shared[Flag]): i32 fails Ticket { return try (Raise(flag) catch { error: B => 100, }); }
+func Release(take error: AppError, value: i32): i32
+{
+    return match error { .Held(ticket) => Closed(take ticket, value), .Plain(_) => 100, };
+}
+func Run(flag: Shared[Flag]): i32
+{
+    let first = Convert(flag) catch { .Held(ticket) => Closed(take ticket, 1), .Plain(_) => 100, };
+    let second = Widened(flag) catch { error: Ticket => Closed(take error, 2), error: B => 100, error: AppError => Release(take error, 100), };
+    let third = Narrowed(flag) catch { error => Closed(take error, 4), };
+    let fourth = Convert(flag) catch { error => Release(take error, 8), };
+    return first + second + third + fourth;
+}
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(0) }) catch { _ => panic, };
+    let paths = Run(flag);
+    // Four tickets close exactly once; every path selected its member arm.
+    return Hits(flag) * 10 + paths - 13;
+}

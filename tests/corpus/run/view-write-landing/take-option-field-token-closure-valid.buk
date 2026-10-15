@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 B1-R1 valid twin of fail/view-write-landing/take-option-field-token-closure-escapes: a capture-free
+// closure has no frame environment, so storing it through the Option-wrapped token is admitted and runs.
+module Main;
+type Work = func(): i32;
+struct H { W: Work; }
+struct VH { V: Option[MutView[H]]; }
+func PutV(take vh: VH) { if vh.V is .Some(x) { x.Set(H { W: || 42 }); } }
+export func Main(): i32
+{
+    var arr: [H; 1] = [H { W: || 0 }];
+    {
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        PutV(take VH { V: .Some(v) });
+    }
+    let w = arr[0].W;
+    return w();
+}

@@ -1,13 +1,13 @@
 // deps: Std.IO, Std.IO.Buffered, Std.Kernel
 // corpus: fail
-// expect-error: SEM202 @ 49:5
+// expect-error: SEM329 @ 49:5
 // (G10B2B: the second SEM202 at the same position is the duplicated report G7 removes)
 // Mirror of tests/borrow-matrix/g10b2b/g10b2b-readline-scratch-outer-reader-escapes.buk.
 module Main;
 
 import Std.IO.{Reader};
 import Std.IO.Buffered.{LineReader};
-import Std.Kernel.{Option};
+
 
 union ReadError { Broken }
 

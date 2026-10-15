@@ -1,8 +1,8 @@
 module Std.Platform;
 
 import Std.IO.{Reader, Writer};
-import Std.Kernel.{From, Iterator, Option};
-import Std.Kernel.Format.{TextWriter};
+import Std.Kernel.{From, Iterator};
+import Std.Kernel.Format.{DisplayFormat, TextWriter};
 import Std.Sys.Arguments.{CurrentProcessArgumentCount, NativeCodeUnit, NativeCodeUnitEqualsByte, NativeTextPointer, NativeTextView, ProcessArgument};
 import Std.Sys.Console.{ReadStandardInput, WriteStandardError, WriteStandardOutput, WriteStandardOutputBytes};
 import Std.Sys.Environment.{EnvironmentVariableExists};
@@ -145,13 +145,13 @@ export opaque Args: usize
     }
     export func ToOwned(self, in storage: Allocator): OwnedArgs fails AllocError
     {
-        var units = List[u16].Create(InitialArgumentUnitCapacity);
-        var entries = List[ArgumentRange].Create(self.Count());
+        var units = try List[u16].Create(InitialArgumentUnitCapacity);
+        var entries = try List[ArgumentRange].Create(self.Count());
         var argument: usize = FirstArgument;
         while argument < self.Count()
         {
             let text = ProcessArgument(argument);
-            units.Reserve(text.CodeUnitCount() + TerminatorUnitCount);
+            try units.Reserve(text.CodeUnitCount() + TerminatorUnitCount);
             let start = units.Count();
             var index: usize = FirstCodeUnit;
             while index < text.CodeUnitCount()
@@ -184,7 +184,7 @@ export struct Process
 
     export func Command(executable: PathView, in storage: Allocator): ProcessCommand fails ProcessError
     {
-        var units = List[u16].Create(executable.Value.CodeUnitCount() * WorstCaseQuotedUnitMultiplier + QuotedExecutableOverheadUnits);
+        var units = try List[u16].Create(executable.Value.CodeUnitCount() * WorstCaseQuotedUnitMultiplier + QuotedExecutableOverheadUnits);
         AppendQuoted(change units, executable.Value.Value);
         return ProcessCommand { Value: take units };
     }
@@ -262,9 +262,9 @@ func AppendTextAsUtf16(change units: List[u16], text: StringView) fails PathFrom
 {
     export func ToOwned(value: OsStringView, in storage: Allocator): OsString fails AllocError
     {
-        var units = List[u16].Create(value.CodeUnitCount());
+        var units = try List[u16].Create(value.CodeUnitCount());
         AppendNativeText(change units, value.Value);
-        units.Reserve(TerminatorUnitCount);
+        try units.Reserve(TerminatorUnitCount);
         units.AddReserved(NativeTextTerminator);
         return OsString { Value: take units };
     }
@@ -284,23 +284,23 @@ func AppendTextAsUtf16(change units: List[u16], text: StringView) fails PathFrom
 {
     export func ToOwned(value: PathView, in storage: Allocator): Path fails AllocError
     {
-        return Path.FromOsString(value.Value);
+        return try Path.FromOsString(value.Value);
     }
 
     export func FromOsString(value: OsStringView, in storage: Allocator): Path fails AllocError
     {
-        var units = List[u16].Create(value.CodeUnitCount());
+        var units = try List[u16].Create(value.CodeUnitCount());
         AppendNativeText(change units, value.Value);
-        units.Reserve(TerminatorUnitCount);
+        try units.Reserve(TerminatorUnitCount);
         units.AddReserved(NativeTextTerminator);
         return Path { Value: take units };
     }
 
     export func FromText(value: StringView, in storage: Allocator): Path fails PathFromTextError
     {
-        var units = List[u16].Create(value.ByteLength());
-        AppendTextAsUtf16(change units, value);
-        units.Reserve(TerminatorUnitCount);
+        var units = try List[u16].Create(value.ByteLength());
+        try AppendTextAsUtf16(change units, value);
+        try units.Reserve(TerminatorUnitCount);
         units.AddReserved(NativeTextTerminator);
         return Path { Value: take units };
     }
@@ -381,14 +381,14 @@ func AppendQuoted(change units: List[u16], text: NativeTextView)
 {
     export func ArgNative(change self, value: OsStringView) fails ProcessError
     {
-        self.Value.Reserve(value.CodeUnitCount() * WorstCaseQuotedUnitMultiplier + QuotedArgumentOverheadUnits);
+        try self.Value.Reserve(value.CodeUnitCount() * WorstCaseQuotedUnitMultiplier + QuotedArgumentOverheadUnits);
         self.Value.AddReserved(SpaceUnit);
         AppendQuoted(change self.Value, value.Value);
     }
 
     export func Spawn(self, in storage: Allocator): ChildProcess fails ProcessError
     {
-        var units = List[u16].Create(self.Value.Count() + TerminatorUnitCount);
+        var units = try List[u16].Create(self.Value.Count() + TerminatorUnitCount);
         for value in self.Value
         {
             units.AddReserved(value);
@@ -464,7 +464,7 @@ conform CStringError to From[AllocError]
 {
     export func ToOwned(value: StringView, in storage: Allocator): CString fails CStringError
     {
-        var bytes = List[u8].Create(value.ByteLength() + TerminatorUnitCount);
+        var bytes = try List[u8].Create(value.ByteLength() + TerminatorUnitCount);
         for byte in value.AsBytes()
         {
             if byte == CStringTerminator
@@ -487,7 +487,7 @@ conform CStringError to From[AllocError]
 {
     export func Copy(value: PathView, in storage: Allocator): NativePathArg fails AllocError
     {
-        var units = List[u16].Create(value.Value.CodeUnitCount() + TerminatorUnitCount);
+        var units = try List[u16].Create(value.Value.CodeUnitCount() + TerminatorUnitCount);
         AppendNativeText(change units, value.Value.Value);
         units.AddReserved(NativeTextTerminator);
         return NativePathArg { Value: take units };
@@ -569,7 +569,7 @@ conform FileError to From[AllocError]
 
     @cleanup export func Close(take self)
     {
-        let ignored = unsafe "consuming File cleanup grants final exclusive access to its live native handle" { CloseFile(change self.Value) };
+        _ = unsafe "consuming File cleanup grants final exclusive access to its live native handle" { CloseFile(change self.Value) };
     }
 }
 
@@ -605,7 +605,7 @@ conform FileError to From[AllocError]
         if not self.Value.Released
         {
             self.Value.Released = true;
-            let ignored = unsafe "writer abandonment releases its live native handle once" { CloseFile(change self.Value.Handle) };
+            _ = unsafe "writer abandonment releases its live native handle once" { CloseFile(change self.Value.Handle) };
         }
     }
 }
@@ -660,7 +660,7 @@ func IsPathSeparator(value: u16): bool
 func DirectoryPattern(path: PathView, in storage: Allocator): Path fails AllocError
 {
     let count = path.Value.CodeUnitCount();
-    var units = List[u16].Create(count + DirectoryPatternOverheadUnits);
+    var units = try List[u16].Create(count + DirectoryPatternOverheadUnits);
     AppendNativeText(change units, path.Value.Value);
     if count > EmptyPathUnitCount
     {
@@ -736,7 +736,7 @@ export opaque DirectoryEntry: DirectoryEntryValue
 {
     export func Open(path: PathView, in storage: Allocator): Directory fails FileError
     {
-        let pattern = DirectoryPattern(path);
+        let pattern = try DirectoryPattern(path);
         let units = pattern.Value.AsSpan();
         let opened = unsafe "the owned directory pattern is terminated"
         {
@@ -774,14 +774,14 @@ export opaque DirectoryEntry: DirectoryEntryValue
         }
         if IsDotEntry(self.Value.Data)
         {
-            return self.Advance();
+            return try self.Advance();
         }
         return true;
     }
 
     export func Next(change self): Option[DirectoryEntry] fails FileError
     {
-        if not self.Advance()
+        if not try self.Advance()
         {
             return Option[DirectoryEntry].None;
         }
@@ -811,7 +811,7 @@ export func JoinEntry(parent: PathView, entry: DirectoryEntry, in storage: Alloc
     let parentCount = parent.Value.CodeUnitCount();
     let name = entry.Value.Name;
     let nameCount = name.Count();
-    var units = List[u16].Create(parentCount + nameCount + PathJoinOverheadUnits);
+    var units = try List[u16].Create(parentCount + nameCount + PathJoinOverheadUnits);
     AppendNativeText(change units, parent.Value.Value);
     if parentCount > EmptyPathUnitCount
     {
@@ -901,10 +901,13 @@ export enum Output
 {
     Standard,
 
+    export func WriteFormat[T](change self, value: T) fails ConsoleError requires T: DisplayFormat
+    { try value.Display(change self); }
+
     export func WriteLine(self, text: StringView) fails ConsoleError
     {
-        self.Write(text);
-        self.Write("\n");
+        try self.Write(text);
+        try self.Write("\n");
     }
 
     export func Write(self, text: StringView) fails ConsoleError
@@ -943,10 +946,13 @@ export enum ErrorOutput
 {
     Standard,
 
+    export func WriteFormat[T](change self, value: T) fails ConsoleError requires T: DisplayFormat
+    { try value.Display(change self); }
+
     export func WriteLine(self, text: StringView) fails ConsoleError
     {
-        self.Write(text);
-        self.Write("\n");
+        try self.Write(text);
+        try self.Write("\n");
     }
 
     export func Write(self, text: StringView) fails ConsoleError
@@ -968,7 +974,7 @@ conform Output to Writer
     type Error = ConsoleError;
     func Write(change self, bytes: Span[u8]): usize fails ConsoleError
     {
-        self.WriteBytes(bytes);
+        try self.WriteBytes(bytes);
         return bytes.Count();
     }
 }
@@ -979,7 +985,7 @@ conform Output to TextWriter
     type Error = ConsoleError;
     func Write(change self, text: StringView) fails ConsoleError
     {
-        self.Write(text);
+        try self.Write(text);
     }
 }
 
@@ -988,6 +994,6 @@ conform ErrorOutput to TextWriter
     type Error = ConsoleError;
     func Write(change self, text: StringView) fails ConsoleError
     {
-        self.Write(text);
+        try self.Write(text);
     }
 }

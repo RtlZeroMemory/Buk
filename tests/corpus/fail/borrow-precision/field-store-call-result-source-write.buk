@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM202 @ 15:5
+// Negative twin: the field-stored call result keeps `cell` borrowed while the holder is read later.
+module Main;
+view struct TestView { Value: i32; }
+struct Holder { Item: TestView; }
+struct Cell { Value: i32; }
+func Borrow(source: Cell): TestView [borrows(result, source)] { return TestView { Value: source.Value }; }
+func Edit(change source: Cell) { source.Value = 5; }
+export func Main(): i32
+{
+    var cell = Cell { Value: 42 };
+    var holder = Holder { Item: TestView { Value: 0 } };
+    holder.Item = Borrow(cell);
+    Edit(change cell);
+    return holder.Item.Value;
+}

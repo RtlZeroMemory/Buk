@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// A5 (PR69 review) negative: a span returned from an indexed element of a Look parameter
+// borrows the caller's array (SharedFrom(a)), so the caller cannot change the array while
+// the span is live.
+module Main;
+func Row(a: [[u8; 2]; 2], i: usize): Span[u8] { return a[i].AsSpan(); }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var rows: [[u8; 2]; 2] = [[1; 2], [40; 2]];
+    let s = Row(rows, 1);
+    rows[0][0] = 7;
+    return i32.From(Head(s)) + 2;
+}

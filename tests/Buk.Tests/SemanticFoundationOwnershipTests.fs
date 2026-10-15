@@ -125,7 +125,7 @@ type SemanticFoundationOwnershipTests() =
             + "union CheckError { Bad(i32) }\n"
             + "union Result[T,E] { Ok(T), Err(E) }\n"
             + "func Check(value: i32): i32 fails CheckError { if value < 0 { fail CheckError.Bad(2); } return value; }\n"
-            + "func Propagate(): i32 fails CheckError { return Check(42); }\n"
+            + "func Propagate(): i32 fails CheckError { return try Check(42); }\n"
             + "func CatchIt(): i32 { return Check(-1) catch { .Bad(code) => code + 40, }; }\n"
             + "func AttemptIt(): i32 fails CheckError { let stored: Result[i32,CheckError] = attempt Check(42); return try stored; }\n"
             + "func Data(): i32 { let stored: Result[i32,CheckError] = attempt Check(-1); return match stored { .Ok(value) => value, .Err(_) => 42, }; }\n"
@@ -156,7 +156,7 @@ type SemanticFoundationOwnershipTests() =
             + "union Low { Bad(i32) } union High { Low(Low) } union Result[T,E] { Ok(T), Err(E) } "
             + "conform High to From[Low] { func From(take value: Low): High { return High.Low(value); } } "
             + "func LowCall(): i32 fails Low { fail Low.Bad(42); } "
-            + "func HighCall(): i32 fails High { return LowCall(); } "
+            + "func HighCall(): i32 fails High { return try LowCall(); } "
             + "func NativeCatch(): i32 fails High { return LowCall() catch { .Bad(code) => code, }; } "
             + "func TryConvert(): i32 fails High { let stored: Result[i32,Low] = attempt LowCall(); return try stored; } "
             + "export func Main(): i32 { let converted = HighCall() catch { .Low(_) => 42, }; let native = NativeCatch() catch { .Low(_) => 0, }; let tried = TryConvert() catch { .Low(_) => 42, }; return converted + native + tried - 84; }"
@@ -220,7 +220,7 @@ type SemanticFoundationOwnershipTests() =
         let implicitConversionRoot =
             Helpers.tempKernelSourcePackage (
                 conversionSource
-                + "func LowCall(): i32 fails Low { fail Low.Bad; } func HighCall(): i32 fails High { return LowCall(); } export func Main(): i32 { return HighCall() catch { .Low(_) => 42, }; }"
+                + "func LowCall(): i32 fails Low { fail Low.Bad; } func HighCall(): i32 fails High { return try LowCall(); } export func Main(): i32 { return HighCall() catch { .Low(_) => 42, }; }"
             )
 
         Assert.True(
@@ -275,12 +275,12 @@ type SemanticFoundationOwnershipTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``Box create binds through explicit System storage``() =
         let source =
-            "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { let box = try Box[i32].Create(42); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let root = Helpers.tempSourcePackage source
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -331,7 +331,7 @@ type SemanticFoundationOwnershipTests() =
         let root = Helpers.tempSourcePackage source
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -379,8 +379,8 @@ type SemanticFoundationOwnershipTests() =
         Assert.Equal(42, Helpers.run candidateArtifact.ExecutablePath)
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("module Main; union A { Value } union B { Value } func F(): i32 fails A { fail A.Value; } func G(): i32 fails B { return F(); } export func Main(): i32 { return 0; }")>]
-    [<InlineData("module Main; union E { Value } func F(): i32 fails E { fail E.Value; } export func Main(): i32 { return F(); }")>]
+    [<InlineData("module Main; union A { Value } union B { Value } func F(): i32 fails A { fail A.Value; } func G(): i32 fails B { return try F(); } export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; union E { Value } func F(): i32 fails E { fail E.Value; } export func Main(): i32 { return try F(); }")>]
     [<InlineData("module Main; union E { Value } export func Main(): i32 { return attempt 42; }")>]
     [<InlineData("module Main; union E { Bad } union Result { Ok(i32), Err(E) } func F(): i32 fails E { fail E.Bad; } export func Main(): i32 { let value = attempt F(); return 0; }")>]
     [<InlineData("module Main; union E { Bad } union Result[T,E] { Ok(T), Err(E), Other } func F(): i32 fails E { fail E.Bad; } export func Main(): i32 { let value = attempt F(); return 0; }")>]

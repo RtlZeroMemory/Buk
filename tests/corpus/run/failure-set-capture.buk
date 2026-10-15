@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+
+enum FirstError { First }
+enum SecondError { Second }
+
+func ReadFirst(failed: bool): i32 fails FirstError {
+    if failed { fail FirstError.First; }
+    return 0;
+}
+
+func ReadSecond(failed: bool): i32 fails SecondError {
+    if failed { fail SecondError.Second; }
+    return 0;
+}
+
+export func Main(): i32 {
+    let first = (ReadFirst(true) + ReadSecond(false)) catch {
+        error: FirstError => match error { FirstError.First => 20, },
+        error: SecondError => match error { SecondError.Second => 0, },
+    };
+    let second = (ReadFirst(false) + ReadSecond(true)) catch {
+        error: FirstError => match error { FirstError.First => 0, },
+        error: SecondError => match error { SecondError.Second => 22, },
+    };
+    return first + second;
+}

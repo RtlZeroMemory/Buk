@@ -4,7 +4,7 @@
 // An outer carrier keeps an inner-loop split half live across later trips: the
 // inner redeclaration does not end its loan (H-03, DECLARATION-KILL-001; it exited 7).
 module Main;
-import Std.Kernel.{Option};
+
 func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 export func Main(): i32
 {

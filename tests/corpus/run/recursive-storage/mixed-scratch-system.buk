@@ -1,0 +1,42 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS4): System head nodes hold Scratch tail nodes; the list is dropped before the block
+// ends and each allocation goes back to the provider captured in its own owner.
+module Main;
+
+struct Node { Value: i32; Next: Option[Box[Node]]; }
+
+func Build(count: i32, in storage: Allocator): Option[Box[Node]]
+{
+    if count == 0 { return .None; }
+    let node = Node { Value: count, Next: Build(count - 1) };
+    return .Some(Box[Node].Create(take node) catch { _ => panic, });
+}
+
+func Prepend(count: i32, take tail: Option[Box[Node]], in storage: Allocator): Option[Box[Node]]
+{
+    if count == 0 { return tail; }
+    let node = Node { Value: count, Next: Prepend(count - 1, take tail) };
+    return .Some(Box[Node].Create(take node) catch { _ => panic, });
+}
+
+func Length(node: Node): i32
+{
+    if node.Next is .Some(next) { return 1 + Length(next.Get()); }
+    return 1;
+}
+
+func Run(in storage: Allocator): i32
+{
+    var length = 0;
+    scratch 4096 as temp
+    {
+        let tail = Build(20, in: temp);
+        let list = Prepend(22, take tail);
+        if list is .Some(head) { length = Length(head.Get()); }
+    }
+    return length;
+}
+
+export func Main(in storage: Allocator): i32 { return Run(); }

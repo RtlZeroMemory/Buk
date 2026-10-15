@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Discharge};
+
+@must_drop struct Resource
+{
+    Value: i32;
+    @cleanup func Close(take self) { return; }
+}
+
+enum ResourceDischarge { Policy }
+conform ResourceDischarge to Discharge[Resource] {
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); }
+}
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
+{
+    use owners = try List[Resource].Create(1);
+    owners.AddReserved(Resource { Value: 20 });
+    let slots = owners.AsMutableSpan();
+    let slot = match slots.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    use old = slot.Replace(Resource { Value: 22 });
+    let total = old.Value + slot.Value;
+    old.Close();
+    return total;
+}
+
+export func Main(in storage: Allocator): i32 { return Run(policy: ResourceDischarge.Policy) catch { _ => 0, }; }

@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM203 @ 15:77
+// FR1 C10: the first arm of a value `if` proves `holder.State` empty, the second replaces it without
+// evidence. No arm starts from another arm's facts: SEM203 at the second arm's update (the HIR verifier
+// once let the first arm's fact prove it, and the program failed in MIR with MIR057).
+module Main;
+@must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } }
+union State { Empty, Ready(Resource) }
+struct Holder { State: State; @cleanup func Close(take self) { Drop(take self.State); return; } }
+func Noop() { return; }
+func Drop(take state: State) { return match state { .Empty => Noop(), .Ready(value) => value.Close(), }; }
+func Update(change holder: Holder, c: bool): i32
+{
+    let n = if c { if not (holder.State is .Empty) { return 0; } 1 } else { holder.State = State.Ready(Resource { Value: 2 }); 2 };
+    return n;
+}
+export func Main(): i32 { use h = Holder { State: State.Ready(Resource { Value: 1 }) }; return Update(change h, false) + 40; }

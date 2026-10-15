@@ -1,0 +1,6 @@
+// corpus: fail
+// expect-error: SEM132
+module Main;
+enum Error { Bad }
+func Read(): i32 fails Error { return 42; }
+export func Main(): i32 { let outcome = attempt Read(); return 42; }

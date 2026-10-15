@@ -65,19 +65,39 @@ module HirBorrowedFacts =
             let root, held, _ = subjectOrigin kindOf nested
             root, held, None
         | HirMatch(_, _, _, resultLocal) -> Some resultLocal, false, None
+        | HirBlockValue(_, tail) -> subjectOrigin kindOf tail
         | _ -> None, false, None
 
     let rec private stores statements =
         statements
         |> List.collect (function
             | HirLocalDeclaration(local, _, value, _)
-            | HirAssignment(local, value, _) -> [ local, value ]
-            | HirIf(_, yes, no, _) -> stores yes @ stores no
-            | HirWhile(_, nested, _)
+            | HirAssignment(local, value, _) -> (local, value) :: expressionStores value
+            | HirIf(condition, yes, no, _) -> expressionStores condition @ stores yes @ stores no
+            | HirWhile(condition, nested, _) -> expressionStores condition @ stores nested
             | HirLoop(nested, _)
             | HirAwaitFor(nested, _)
             | HirBlock(nested, _) -> stores nested
-            | _ -> [])
+            | statement -> HirExpression.statementRoots statement |> List.collect expressionStores)
+
+    and private expressionStores expression =
+        HirExpression.parts expression
+        |> List.collect (function
+            | HirPart.Statement statement -> stores [ statement ]
+            | HirPart.Expression operand -> expressionStores operand)
+
+    /// A block yields its tail's provenance; aliases in its statements are
+    /// established by the body's borrowed-local fixed point before this query.
+    let valueIsBorrowed builtins definitions applications (borrowed: Set<LocalId>) (value: HirExpression) =
+        let kindOf = kindOf builtins definitions applications
+        let root, held, _ = subjectOrigin kindOf value
+
+        let writeToken =
+            match kindOf value.Type with
+            | Some(HirMutView _ | HirMutableSpan _) -> true
+            | _ -> false
+
+        (held && writeToken) || (root |> Option.exists borrowed.Contains)
 
     let borrowedPatternLocals
         (genericParameterTypes: Set<TypeId>)
@@ -139,9 +159,11 @@ module HirBorrowedFacts =
 
         let rec patternLocals pattern =
             match pattern with
-            | HirBinding(local, _) -> [ local ]
+            | HirBinding(local, _, _) -> [ local ]
             | HirCasePattern(_, _, payload) -> payload |> List.collect patternLocals
             | HirProductPattern(_, fields) -> fields |> List.collect (snd >> patternLocals)
+            | HirAlternativePattern members ->
+                members |> List.tryHead |> Option.map patternLocals |> Option.defaultValue []
             | _ -> []
 
         let expressions = HirFacts.bodyExpressions body
@@ -157,20 +179,21 @@ module HirBorrowedFacts =
 
         // A held field token is lent even from an owned holder. A whole-token
         // local read does not establish a loan: a fresh token owner still moves.
-        let borrowedValue (value: HirExpression) =
-            let root, held, _ = subjectOrigin value
-            (held && writeToken value.Type) || (root |> Option.exists borrowed.Contains)
+        let borrowedValue value =
+            valueIsBorrowed builtins typeDefinitions applications borrowed value
 
         let heldTokenBindings (subject: HirExpression) pattern =
             let rec untaken pattern =
                 match pattern with
-                | HirBinding(local, false) ->
+                | HirBinding(local, false, _) ->
                     if Map.tryFind local localTypes |> Option.exists writeToken then
                         [ local ]
                     else
                         []
                 | HirCasePattern(_, _, payload) -> List.collect untaken payload
                 | HirProductPattern(_, fields) -> List.collect (snd >> untaken) fields
+                | HirAlternativePattern members ->
+                    members |> List.tryHead |> Option.map untaken |> Option.defaultValue []
                 | _ -> []
 
             let _, held, _ = subjectOrigin subject

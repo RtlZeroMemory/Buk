@@ -112,7 +112,7 @@ type FfiTests() =
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         Helpers.withArtifactRoot "use-construction-counter" (fun root ->
@@ -120,7 +120,7 @@ type FfiTests() =
             let cSource = Path.Combine(root, "counter.c")
             let cObject = Path.Combine(root, "counter.obj")
             let executable = Path.Combine(root, "counter.exe")
-            File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+            let bukObjects = NativeObjects.write bukObject artifact.Objects
 
             let termination =
                 if OperatingSystem.IsWindows() then
@@ -168,7 +168,7 @@ type FfiTests() =
                 Service.createLinkPlanMany
                     (Target.admittedHost () |> Helpers.get)
                     (Helpers.nativeLinker ())
-                    [ bukObject; cObject ]
+                    (bukObjects @ [ cObject ])
                     executable
                 |> Service.verifyLinkPlan
                 |> Helpers.get
@@ -237,35 +237,59 @@ type FfiTests() =
         let goodFunctions = (MirLowering.lower builtins good).Functions
         let badFunctions = (MirLowering.lower builtins bad).Functions
         Assert.Equal<MirFunction list>(goodFunctions, badFunctions)
-        Assert.True(MirBorrow.sameFunctions (List.zip goodFunctions badFunctions))
-        let originalGeneric = Pipeline.lowerWithReuse None builtins good
-        let originalInstantiated = Pipeline.instantiate originalGeneric |> Helpers.get
+        // SemanticGeneric reuse is Production's Verified(function) family (decision VC1, T4.8):
+        // one retained executor serves both requests, as a host's workspace executor does.
+        let mutable verified = 0L
 
-        // Prepare reaches the shared preparation owner first; Rebuild must be
-        // an actual eligible receipt before testing its metadata invalidation.
-        Assert.Equal(2L, (Pipeline.reuseCounts originalInstantiated |> Map.ofList)["generic-flow-captured"])
+        let instantiate (queries: QueryExecutor) generic =
+            queries.BeginRequest()
 
-        let originalPrimitive =
-            originalInstantiated
-            |> Pipeline.specialize
-            |> Helpers.get
-            |> Pipeline.primitive
-            |> Helpers.get
+            let work =
+                MirWork.ofExecutor queries System.Threading.CancellationToken.None "test" true ignore ignore
 
-        let seed = Pipeline.reuseFacts originalPrimitive
-        Assert.True(seed.IsSome)
+            let counted =
+                { work with
+                    Families =
+                        { new IMirFamilies with
+                            member _.Retained = work.Families.Retained
 
-        let repeated =
-            Pipeline.lowerWithReuse seed builtins good
-            |> Pipeline.instantiate
-            |> Helpers.get
+                            member _.Product<'T>
+                                (
+                                    key: unit -> string,
+                                    compute: unit -> 'T,
+                                    fingerprint: 'T -> ContentHash,
+                                    ?current: 'T -> bool
+                                ) =
+                                work.Families.Product(key, compute, fingerprint, ?current = current)
 
-        Assert.Equal(2L, (Pipeline.reuseCounts repeated |> Map.ofList)["generic-flow-hits"])
+                            member _.MarkTransient() = work.Families.MarkTransient()
 
-        let reject previous =
-            let generic = Pipeline.lowerWithReuse previous builtins bad
+                            member _.Count name =
+                                if name = "functions-verified" then
+                                    verified <- verified + 1L } }
 
-            match Pipeline.instantiate generic with
+            queries.EvaluateOrRaise(
+                QueryKey.create ("InstantiateMir:test@" + string (System.Guid.NewGuid())),
+                System.Threading.CancellationToken.None,
+                (fun () -> Pipeline.instantiateWithWork Production counted generic),
+                (fun _ -> ContentHash.ofString (string (System.Guid.NewGuid()))),
+                QueryAccounting.Internal,
+                QueryTransience.Scope
+            )
+
+        let retained = QueryExecutor(retained = true)
+        instantiate retained (Pipeline.lower builtins good) |> Helpers.get |> ignore
+        let original = verified
+        Assert.True(original > 0L)
+        verified <- 0L
+        instantiate retained (Pipeline.lower builtins good) |> Helpers.get |> ignore
+        // Prepare and Rebuild are reused: only transient products are verified again.
+        Assert.True(verified < original, $"{verified} of {original}")
+
+        let reject (queries: QueryExecutor) =
+            let generic = Pipeline.lower builtins bad
+
+            match instantiate queries generic with
             | Error(SourceViolation violation as rejection) ->
                 Assert.Equal("MIR083 raw reconstruction is missing provenance", violation.VerifierProblem)
                 let located = Pipeline.locateSourceViolation generic violation
@@ -281,13 +305,75 @@ type FfiTests() =
                 violation, located, diagnostics
             | other -> failwithf "expected MIR083 source rejection, got %A" other
 
-        let cold = reject None
-        let reused = reject seed
+        let cold = reject (QueryExecutor())
+        let reused = reject retained
         Assert.Equal(cold, reused)
         let _, _, diagnostics = reused
         let diagnostic = List.exactlyOne diagnostics
         Assert.Equal("SEM397", diagnostic.Id)
         Assert.True(diagnostic.Range.IsSome)
+
+    // PERF-REDUNDANT-001 T1.15: authority facts are shared by package content. A second load
+    // of unchanged packages derives nothing; editing one Std source re-derives only its package.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``authority facts are keyed by package content and an edit invalidates only its package``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-authority-facts-" + Guid.NewGuid().ToString("N"))
+
+        Helpers.copyStdPackage "Std.Kernel" (Path.Combine(root, "Std.Kernel"))
+        Helpers.copyStdPackage "Std.Memory" (Path.Combine(root, "Std.Memory"))
+
+        try
+            let target = Target.admittedHost () |> Helpers.get
+
+            let load () =
+                Loader.load (Path.Combine(root, "Std.Memory", "buk.toml")) target "debug" "test"
+                |> Helpers.get
+
+            let cache = FfiBindgen.AuthorityFactCache(64)
+
+            let facts snapshot =
+                AuthorityScope.packages snapshot
+                |> List.map (fun (package: WorkspaceSnapshot) ->
+                    package.Manifest.Name, cache.Facts(System.Threading.CancellationToken.None, package))
+
+            let original = facts (load ())
+            Assert.Equal<string list>([ "Buk.Std.Kernel"; "Buk.Std.Memory" ], original |> List.map fst |> List.sort)
+            Assert.Equal(2L, cache.Derivations)
+            // A new load is new snapshot objects over the same content: both packages hit.
+            Assert.Equal<(string * FfiBindgen.AuthorityFacts) list>(original, facts (load ()))
+            Assert.Equal(2L, cache.Derivations)
+
+            let source =
+                Directory.GetFiles(Path.Combine(root, "Std.Memory", "src"), "*.buk", SearchOption.AllDirectories)
+                |> Array.sort
+                |> Array.head
+
+            File.AppendAllText(source, "\n// edited\n")
+            let edited = AuthorityScope.packages (load ())
+
+            let named name =
+                edited |> List.find (fun package -> package.Manifest.Name = name)
+
+            Assert.True(cache.Contains(named "Buk.Std.Kernel"))
+            Assert.False(cache.Contains(named "Buk.Std.Memory"))
+
+            facts (load ()) |> ignore
+            Assert.Equal(3L, cache.Derivations)
+
+            // The table is bounded: with room for one package, the least recently used entry
+            // is evicted and re-derived on its next use.
+            let bounded = FfiBindgen.AuthorityFactCache(1)
+            let packages = AuthorityScope.packages (load ())
+
+            for package in packages @ packages do
+                bounded.Facts(System.Threading.CancellationToken.None, package) |> ignore
+
+            Assert.Equal(4L, bounded.Derivations)
+            Assert.True(bounded.Contains(List.last packages))
+            Assert.False(bounded.Contains(List.head packages))
+        finally
+            Directory.Delete(root, true)
 
     [<Fact>]
     member _.``toolchain fingerprinting does not buffer the linker executable``() =
@@ -448,12 +534,12 @@ type FfiTests() =
 
         let parameter, setup, view =
             if escape then
-                "", "var bytes = List[u8].Create(1); bytes.AddReserved(65);", "bytes.AsSpan()"
+                "", "var bytes = try List[u8].Create(1); bytes.AddReserved(65);", "bytes.AsSpan()"
             else
                 "bytes: Span[u8], ", "", "bytes"
 
         let resultType, resultValue =
-            let array = "OwnedArray[StringView].Create(1, |index| Echo(Text(" + view + ")))"
+            let array = "try OwnedArray[StringView].Create(1, |index| Echo(Text(" + view + ")))"
 
             if wrapped then
                 "Holder", "Holder { Values: " + array + " }"
@@ -497,7 +583,9 @@ type FfiTests() =
                 body.Blocks
                 |> List.collect _.Instructions
                 |> List.pick (function
-                    | MirStoreLocal(local, ({ Kind = MirInvokeSuccess _ } as value)) -> Some(local, value)
+                    | (MirInitializeLocal(local, ({ Kind = MirInvokeSuccess _ } as value)) | MirStoreLocal(local,
+                                                                                                           ({ Kind = MirInvokeSuccess _ } as value))) ->
+                        Some(local, value)
                     | _ -> None)
 
             for delayed in [ false; true ] do
@@ -518,7 +606,9 @@ type FfiTests() =
                     let instructions =
                         block.Instructions
                         |> List.collect (function
-                            | MirStoreLocal(candidate, _) as instruction when candidate = local ->
+                            | (MirInitializeLocal(candidate, _) | MirStoreLocal(candidate, _)) as instruction when
+                                candidate = local
+                                ->
                                 if delayed then
                                     [ MirEvaluate
                                           { Kind = MirUnitConstant
@@ -526,7 +616,7 @@ type FfiTests() =
                                       instruction ]
                                 else
                                     []
-                            | MirStoreLocal(target, value) when not delayed ->
+                            | (MirInitializeLocal(target, value) | MirStoreLocal(target, value)) when not delayed ->
                                 [ MirStoreLocal(target, substitute value) ]
                             | instruction -> [ instruction ])
 
@@ -593,11 +683,11 @@ type FfiTests() =
     member _.``stored mutable pointers preserve backing through helper results``(invalidate: bool) =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
-        let transition = if invalidate then "bytes.Reserve(1);" else ""
+        let transition = if invalidate then "try bytes.Reserve(1);" else ""
 
         let result =
             Helpers.parse
-                $"module Main; struct Carrier {{ Pointer: MutPtr[u8]; }} func Extract(change value: Carrier): MutPtr[u8] {{ return value.Pointer; }} func Forward(change value: Carrier): MutPtr[u8] {{ return Extract(change value); }} func Probe(in storage: Allocator): u8 fails AllocError {{ var bytes = List[u8].Create(1); bytes.AddReserved(42); var value = Carrier {{ Pointer: unsafe \"the live mutable span establishes the pointer backing\" {{ bytes.AsMutableSpan().AsPointer() }} }}; let pointer = Forward(change value); {transition} unsafe \"the stored pointer retains its original backing\" {{ return pointer.Read(); }} }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; struct Carrier {{ Pointer: MutPtr[u8]; }} func Extract(change value: Carrier): MutPtr[u8] {{ return value.Pointer; }} func Forward(change value: Carrier): MutPtr[u8] {{ return Extract(change value); }} func Probe(in storage: Allocator): u8 fails AllocError {{ var bytes = try List[u8].Create(1); bytes.AddReserved(42); var value = Carrier {{ Pointer: unsafe \"the live mutable span establishes the pointer backing\" {{ bytes.AsMutableSpan().AsPointer() }} }}; let pointer = Forward(change value); {transition} unsafe \"the stored pointer retains its original backing\" {{ return pointer.Read(); }} }} export func Main(): i32 {{ return 42; }}"
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -620,7 +710,7 @@ type FfiTests() =
         let builtins = Helpers.builtins context
 
         Helpers.parse
-            "module Main; unsafe func Pointer(values: Span[u8], index: usize): NullablePtr[u8] { unsafe \"the input span retains the pointed storage\" { return values.AsPointer().Offset(index).Nullable(); } } func Run(values: Span[u8], in storage: Allocator): usize fails AllocError { let pointers = OwnedArray[NullablePtr[u8]].Create(values.Count(), |index| unsafe \"each pointer borrows the live input span\" { Pointer(values, index) }); return pointers.Count(); } export func Main(): i32 { return 42; }"
+            "module Main; unsafe func Pointer(values: Span[u8], index: usize): NullablePtr[u8] { unsafe \"the input span retains the pointed storage\" { return values.AsPointer().Offset(index).Nullable(); } } func Run(values: Span[u8], in storage: Allocator): usize fails AllocError { let pointers = try OwnedArray[NullablePtr[u8]].Create(values.Count(), |index| unsafe \"each pointer borrows the live input span\" { Pointer(values, index) }); return pointers.Count(); } export func Main(): i32 { return 42; }"
         |> bindFfiModule context
         |> Result.bind (EntryPoint.validateExecutable builtins)
         |> Helpers.get
@@ -674,14 +764,14 @@ type FfiTests() =
                 $"unsafe \"the alias graph retains the pointer table\" {{ let p0 = pointers.AsSpan().AsPointer(); {aliases} let pointer = p{count}.Read().AssumeNonNull(); return pointer.Read(); }}"
             | "escape" -> "return pointers;"
             | "reserve" ->
-                "let pointer = unsafe \"the array contains initialized pointers\" { pointers.AsSpan().AsPointer().Read().AssumeNonNull() }; bytes.Reserve(1); unsafe \"the original backing must still be live\" { return pointer.Read(); }"
+                "let pointer = unsafe \"the array contains initialized pointers\" { pointers.AsSpan().AsPointer().Read().AssumeNonNull() }; try bytes.Reserve(1); unsafe \"the original backing must still be live\" { return pointer.Read(); }"
             | "reserve-checked" ->
-                "let loaded: NullablePtr[u8] = match pointers.GetChecked(0) { .None => trap, .Some(value) => value, }; let pointer = unsafe \"the initialized pointer is nonnull\" { loaded.AssumeNonNull() }; bytes.Reserve(1); unsafe \"the original backing must still be live\" { return pointer.Read(); }"
+                "let loaded: NullablePtr[u8] = match pointers.GetChecked(0) { .None => trap, .Some(value) => value, }; let pointer = unsafe \"the initialized pointer is nonnull\" { loaded.AssumeNonNull() }; try bytes.Reserve(1); unsafe \"the original backing must still be live\" { return pointer.Read(); }"
             | "mutable-alias-reserve"
             | "mutable-alias-release" ->
                 let transition =
                     if scenario = "mutable-alias-reserve" then
-                        "bytes.Reserve(1);"
+                        "try bytes.Reserve(1);"
                     else
                         "Dispose(take pointers);"
 
@@ -690,7 +780,7 @@ type FfiTests() =
             | "helper-release" ->
                 let transition =
                     if scenario = "helper-reserve" then
-                        "bytes.Reserve(1);"
+                        "try bytes.Reserve(1);"
                     else
                         "Dispose(take pointers);"
 
@@ -699,7 +789,7 @@ type FfiTests() =
             | "stable-release" ->
                 let transition =
                     if scenario = "stable-reserve" then
-                        "bytes.Reserve(1);"
+                        "try bytes.Reserve(1);"
                     else
                         "Dispose(take pointers);"
 
@@ -726,7 +816,7 @@ type FfiTests() =
 
         let result =
             Helpers.parse
-                $"module Std.Kernel; union Option[T] {{ None, Some(T) }} {tableHelper} func Dispose(take values: OwnedArray[NullablePtr[u8]]) {{ }} unsafe func Pointer(values: Span[u8], index: usize): NullablePtr[u8] {{ unsafe \"the input span retains the pointed storage\" {{ return values.AsPointer().Offset(index).Nullable(); }} }} func Run(replace: bool, in storage: Allocator): {resultType} fails AllocError {{ var bytes = List[u8].Create(1); bytes.AddReserved(42); let values = bytes.AsSpan(); {pointerBinding} pointers = OwnedArray[NullablePtr[u8]].Create(1, |index| unsafe \"each pointer borrows the live input span\" {{ Pointer(values, index) }}); {finish} }} export func Main(): i32 {{ return 42; }}"
+                $"module Std.Kernel; union Option[T] {{ None, Some(T) }} {tableHelper} func Dispose(take values: OwnedArray[NullablePtr[u8]]) {{ }} unsafe func Pointer(values: Span[u8], index: usize): NullablePtr[u8] {{ unsafe \"the input span retains the pointed storage\" {{ return values.AsPointer().Offset(index).Nullable(); }} }} func Run(replace: bool, in storage: Allocator): {resultType} fails AllocError {{ var bytes = try List[u8].Create(1); bytes.AddReserved(42); let values = bytes.AsSpan(); {pointerBinding} pointers = try OwnedArray[NullablePtr[u8]].Create(1, |index| unsafe \"each pointer borrows the live input span\" {{ Pointer(values, index) }}); {finish} }} export func Main(): i32 {{ return 42; }}"
             |> Binding.bindPackageModule
                 "Buk.Std.Kernel"
                 (Some rawAuthority)
@@ -789,7 +879,7 @@ type FfiTests() =
                     if scenario = "shared-final-release" then
                         "use retained = owner.Retain(); owner.Release(); retained.Release();"
                     elif scenario = "shared-unrelated-retain" then
-                        "use unrelated = Shared[u8].Create(seed); use retained = unrelated.Retain(); owner.Release();"
+                        "use unrelated = try Shared[u8].Create(seed); use retained = unrelated.Retain(); owner.Release();"
                     elif scenario = "shared-retained" then
                         "use retained = owner.Retain(); owner.Release();"
                     elif scenario = "shared-release" then
@@ -798,13 +888,13 @@ type FfiTests() =
                         ""
 
                 "u8",
-                $"use pair = Pair {{ Pointer: pointer, Storage: take items }}; use owner = Shared[Pair].Create(take pair); {transition} return pointer.Read();"
+                $"use pair = Pair {{ Pointer: pointer, Storage: take items }}; use owner = try Shared[Pair].Create(take pair); {transition} return pointer.Read();"
             | "replace" ->
                 "u8",
-                "var moved = StorageOwner { Storage: take items }; moved = StorageOwner { Storage: OwnedArray[u8].Create(1, |index| seed) }; return pointer.Read();"
+                "var moved = StorageOwner { Storage: take items }; moved = StorageOwner { Storage: try OwnedArray[u8].Create(1, |index| seed) }; return pointer.Read();"
             | "conditional-replace" ->
                 "u8",
-                "var moved = StorageOwner { Storage: take items }; if replace { moved = StorageOwner { Storage: OwnedArray[u8].Create(1, |index| seed) }; } return pointer.Read();"
+                "var moved = StorageOwner { Storage: take items }; if replace { moved = StorageOwner { Storage: try OwnedArray[u8].Create(1, |index| seed) }; } return pointer.Read();"
             | "conditional-control" ->
                 "u8",
                 "var moved = StorageOwner { Storage: take items }; var marker = 0; if replace { marker = 1; } return pointer.Read();"
@@ -819,7 +909,7 @@ type FfiTests() =
 
         let result =
             Helpers.parse
-                $"module Std.Kernel; struct StorageOwner {{ Storage: OwnedArray[u8]; }} {pairAttribute}struct Pair {{ Pointer: MutPtr[u8]; Storage: OwnedArray[u8]; {pairCleanup} }} func Dispose(take items: OwnedArray[u8]) {{ }} func Run(replace: bool, in storage: Allocator): {resultType} fails AllocError {{ let seed: u8 = 42; var items = OwnedArray[u8].Create(1, |index| seed); unsafe \"the transferred array owner retains its separately allocated backing\" {{ let pointer = items.StablePointer(); {finish} }} }} export func Main(): i32 {{ return 42; }}"
+                $"module Std.Kernel; struct StorageOwner {{ Storage: OwnedArray[u8]; }} {pairAttribute}struct Pair {{ Pointer: MutPtr[u8]; Storage: OwnedArray[u8]; {pairCleanup} }} func Dispose(take items: OwnedArray[u8]) {{ }} func Run(replace: bool, in storage: Allocator): {resultType} fails AllocError {{ let seed: u8 = 42; var items = try OwnedArray[u8].Create(1, |index| seed); unsafe \"the transferred array owner retains its separately allocated backing\" {{ let pointer = items.StablePointer(); {finish} }} }} export func Main(): i32 {{ return 42; }}"
             |> Binding.bindPackageModule
                 "Buk.Std.Kernel"
                 (Some authority)
@@ -841,16 +931,21 @@ type FfiTests() =
             if scenario = "move" then
                 let program = Pipeline.value ready
 
-                let owner, allocation =
+                let owner, allocation, failure =
                     program.Functions
                     |> List.pick (fun body ->
                         body.Blocks
                         |> List.tryPick (fun block ->
                             match block.Terminator with
-                            | Some(MirBoxCreate _)
-                            | Some(MirSystemBoxAllocate _) -> Some(body.FunctionId, block.Id)
+                            | Some(MirBoxCreate(_, _, _, _, failure, _))
+                            | Some(MirSystemBoxAllocate(_, _, _, _, failure, _)) ->
+                                Some(body.FunctionId, block.Id, failure)
                             | _ -> None))
 
+                // A1 gives an allocation whose stable owner is declared again on every
+                // repetition one identity per iteration, so a loop back from the success
+                // path is admitted. Retrying from the failure edge repeats the allocation
+                // without declaring its owner again: one owner, two generations.
                 let repeatAllocation (body: MirFunction) =
                     if body.FunctionId <> owner then
                         body
@@ -859,12 +954,11 @@ type FfiTests() =
                             Blocks =
                                 body.Blocks
                                 |> List.map (fun block ->
-                                    match block.Terminator with
-                                    | Some(MirReturn value) ->
+                                    if block.Id = failure then
                                         { block with
-                                            Instructions = block.Instructions @ [ MirEvaluate value ]
                                             Terminator = Some(MirGoto allocation) }
-                                    | _ -> block) }
+                                    else
+                                        block) }
 
                 match
                     Pipeline.tryAdmitCodegenReadyUnchecked
@@ -1143,7 +1237,8 @@ type FfiTests() =
                                     Instructions =
                                         block.Instructions
                                         |> List.map (function
-                                            | MirStoreLocal(local, value) -> MirStoreLocal(local, forge value)
+                                            | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                                                MirStoreLocal(local, forge value)
                                             | MirSnapshotLocal(local, value) -> MirSnapshotLocal(local, forge value)
                                             | instruction -> instruction)
                                     Terminator =
@@ -1473,7 +1568,18 @@ export func Main(): i32 {
         let foreign = Assert.Single codegen.Abi.ForeignFunctions
         Assert.Equal(Some "test", foreign.NativeDependency)
         Assert.Equal(CAbiDirect [ "integer" ], foreign.Return.Passing)
-        Assert.NotEmpty((Backend.emitInspectedObject codegen |> Helpers.get).ObjectBytes)
+
+        Assert.NotEmpty(
+            NativeObjects.entries
+                (Backend.emitInspectedObject
+                    Buk.Base.WorkerBudget.shared
+                    1
+                    None
+                    System.Threading.CancellationToken.None
+                    codegen
+                 |> Helpers.get)
+                    .Objects
+        )
 
     [<Fact>]
     member _.``Windows C layouts keep long wchar and size identities exact``() =
@@ -1606,7 +1712,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.render
+            |> Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Contains("raw_pointer_read", llvm)
@@ -1647,7 +1753,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.render
+            |> Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Contains("span_address", llvm)
@@ -1797,7 +1903,8 @@ export func Main(): i32 {
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirStoreLocal(local, value) -> MirStoreLocal(local, rewrite value)
+                                                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                                                    MirStoreLocal(local, rewrite value)
                                                 | instruction -> instruction) }) }) }
 
         match Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic with
@@ -2015,7 +2122,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.render
+            |> Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Contains("uninitialized_storage", llvm)
@@ -2212,7 +2319,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.render
+            |> Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Contains("@Identity", llvm)
@@ -3188,7 +3295,7 @@ name = "{sdkName}"
         let bytes = File.ReadAllBytes path
 
         let capture limits =
-            FfiBindgen.captureAuthorities System.Threading.CancellationToken.None limits snapshot
+            FfiBindgen.captureAuthorities (BuildRequest.ofProcess ()) limits snapshot
 
         let first = capture QueryLimits.defaults |> Helpers.get
         use cancelled = new System.Threading.CancellationTokenSource()
@@ -3196,7 +3303,10 @@ name = "{sdkName}"
 
         Assert.Equal(
             Error CompilationCancelled,
-            FfiBindgen.captureAuthorities cancelled.Token QueryLimits.defaults snapshot
+            FfiBindgen.captureAuthorities
+                (BuildRequest.withCancellation cancelled.Token (BuildRequest.ofProcess ()))
+                QueryLimits.defaults
+                snapshot
         )
 
         let inputs = FfiBindgen.capturedInputs first
@@ -3563,6 +3673,79 @@ root = "src"
         Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic |> Result.isError)
         Assert.True(forgedCall)
 
+    // CALLABLE-ENV-DROP-001 (CE7, early review s3 F2): every trusted concurrency surface whose
+    // work or body may own resources declares it `must_drop func take`. For each of the four
+    // kinds (retained callback start, structured callback scope, structured child start,
+    // runtime host entry) the canonical marked header binds and a forged Std-shaped header with
+    // an unmarked work type is not the trusted primitive's shape (SEM306). Runtime `Scope.Spawn`
+    // types its work by an unbounded W and keeps its base shape (amendment K44), so that row
+    // binds either way.
+    [<Theory;
+      InlineData("retained-callback-start");
+      InlineData("structured-callback-scope");
+      InlineData("structured-child-start");
+      InlineData("runtime-host-entry");
+      InlineData("runtime-scope-spawn");
+      Trait("Category", "AdvancedConcurrency");
+      Trait("Category", "Semantics")>]
+    member _.``trusted callback start headers must carry the must_drop permission``(kind: string) =
+        let threadPackage = "thread_work_permission"
+        let kernelPackage = "Buk.Std.Kernel"
+
+        let package, keys, canonical, header =
+            match kind with
+            | "retained-callback-start" ->
+                threadPackage,
+                [ Ffi.trustedFunctionKey threadPackage "Trusted.Thread" "Spawn", TrustedRetainedCallbackStart
+                  Ffi.trustedMemberKey threadPackage "Trusted.Thread" "ThreadHandle" "Join",
+                  TrustedRetainedCallbackFinish ],
+                None,
+                fun (work: string) ->
+                    $"module Trusted.Thread; export union ThreadOutcome[T,E] {{ Completed(T), Failed(E), Panicked(i32), }} export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] {{ @trusted(retained-callback-finish) export func Join(take self): ThreadOutcome[T,E]; }} type ThreadWork[T,E] = scoped must_drop func take(): T fails E; @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E] {{ Work: ThreadWork[T,E]; Error: i32; }} @move_only @must_drop @no_suspend export union ThreadSpawn[T,E] {{ Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[T,E]), }} @trusted(retained-callback-start) export func Spawn[T,E]({work} work(): T fails E, in storage: Allocator): ThreadSpawn[T,E]; export func Main(): i32 {{ return 42; }}"
+            | "structured-callback-scope" ->
+                // The body discharge names the canonical Std.Kernel Discharge protocol.
+                kernelPackage,
+                [ Ffi.trustedFunctionKey kernelPackage "Std.Kernel" "Scope", TrustedStructuredCallbackScope ],
+                Helpers.canonicalStdAuthority kernelPackage,
+                fun work ->
+                    $"module Std.Kernel; @default_noop export interface Discharge[T] {{ func Discharge(take value: T) [noalloc, no_panic, no_trap]; }} export view struct ThreadScope[E] {{ Capacity: usize; }} @trusted(structured-callback-scope) export func Scope[E](capacity: usize, {work} body(change ThreadScope[E]) fails E, using bodyDischarge: Discharge[scoped {work}(change ThreadScope[E]) fails E], in storage: Allocator): i32 fails AllocError; export func Main(): i32 {{ return 42; }}"
+            | "structured-child-start" ->
+                threadPackage,
+                [ Ffi.trustedMemberKey threadPackage "Trusted.Thread" "ThreadScope" "Spawn", TrustedStructuredChildStart ],
+                None,
+                fun work ->
+                    $"module Trusted.Thread; export view struct ThreadScope[E] {{ Capacity: usize; @trusted(structured-child-start) export func Spawn(change self, {work} work() fails E): i32; }} export func Main(): i32 {{ return 42; }}"
+            | "runtime-host-entry" ->
+                kernelPackage,
+                [ Ffi.trustedMemberKey kernelPackage "Std.Kernel" "RuntimeHost" "Run", TrustedRuntimeHostEntry ],
+                Helpers.canonicalStdAuthority kernelPackage,
+                fun work ->
+                    $"module Std.Kernel; @default_noop export interface Discharge[T] {{ func Discharge(take value: T) [noalloc, no_panic, no_trap]; }} struct RuntimeConfigStorage {{ Workers: usize; }} export opaque RuntimeConfig: RuntimeConfigStorage {{ }} export opaque Runtime[C]: RuntimeConfig {{ }} export union RuntimeRunError[E] {{ Start(AllocError), Body(E), }} export type RuntimeHostBody[C,R,E] = scoped {work}(Runtime[C]): R fails E suspends; export struct RuntimeHost {{ @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](config: RuntimeConfig, {work} body(Runtime[C]): R fails E suspends, using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]], in storage: Allocator): R fails RuntimeRunError[E] {{ let runtime = Runtime[C] {{ Value: config }}; return (await body(runtime)) catch {{ error => fail RuntimeRunError[E].Body(error), }}; }} }} export func Main(): i32 {{ return 42; }}"
+            | _ ->
+                threadPackage,
+                [ Ffi.trustedMemberKey threadPackage "Trusted.Runtime" "Scope" "Spawn", TrustedRuntimeScopeSpawn ],
+                None,
+                // The work is an unbounded W, not a callable type: no spelling to mark.
+                fun _ ->
+                    "module Trusted.Runtime; export struct Scope[E] { Capacity: usize; @trusted(runtime-scope-spawn) export func Spawn[T,W](change self, take work: W): i32 { trap; } } export func Main(): i32 { return 42; }"
+
+        let authority =
+            Ffi.grantTrusted true package (Map.ofList keys) "test receipt" |> Helpers.get
+
+        let bind source =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule package None (Some authority) canonical (Helpers.semanticContext ())
+
+        bind (header "must_drop func take") |> Helpers.get |> ignore
+
+        match bind (header "func take"), kind with
+        | Ok _, "runtime-scope-spawn" -> ()
+        | Error diagnostics, "runtime-scope-spawn" ->
+            failwithf "the runtime Scope.Spawn header lost its base shape: %A" diagnostics
+        | Error diagnostics, _ -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM306")
+        | Ok _, _ -> failwith $"an unmarked trusted {kind} header was admitted"
+
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``thread boundary Send proofs are reauthenticated at HIR and MIR``() =
         let context = Helpers.semanticContext ()
@@ -3580,7 +3763,7 @@ root = "src"
             |> Helpers.get
 
         let source =
-            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(retained-callback-finish) export func Join(take self): ThreadOutcome[T,E]; } type ThreadWork[T,E] = scoped func take(): T fails E; @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E] { Work: ThreadWork[T,E]; Error: i32; } @move_only @must_drop @no_suspend export union ThreadSpawn[T,E] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[T,E]), } @trusted(retained-callback-start) export func Spawn[T,E](func take work(): T fails E, in storage: Allocator): ThreadSpawn[T,E]; struct Seed { Value: i32; } struct ThreadPayload { Value: i32; } struct ThreadFailure { Code: i32; } func RunThreadWork(seed: Seed): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: seed.Value }; } func Invoke(func take work(): ThreadPayload fails ThreadFailure): i32 fails ThreadFailure { return work().Value; } func Recover(take failure: ThreadStartFailure[ThreadPayload,ThreadFailure]): i32 { return Invoke(take failure.Work) catch { _ => 0, }; } func ThreadExercise(in storage: Allocator): i32 fails ThreadFailure { let seed = Seed { Value: 7 }; return match Spawn([copy seed] || RunThreadWork(seed), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, .Failed(error) => fail error, .Panicked(_) => 0, }, .NotStarted(failure) => Recover(take failure), }; } export func Main(): i32 { return 42; }"
+            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(retained-callback-finish) export func Join(take self): ThreadOutcome[T,E]; } type ThreadWork[T,E] = scoped must_drop func take(): T fails E; @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E] { Work: ThreadWork[T,E]; Error: i32; } @move_only @must_drop @no_suspend export union ThreadSpawn[T,E] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[T,E]), } @trusted(retained-callback-start) export func Spawn[T,E](must_drop func take work(): T fails E, in storage: Allocator): ThreadSpawn[T,E]; struct Seed { Value: i32; } struct ThreadPayload { Value: i32; } struct ThreadFailure { Code: i32; } func RunThreadWork(seed: Seed): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: seed.Value }; } func Invoke(must_drop func take work(): ThreadPayload fails ThreadFailure): i32 fails ThreadFailure { return try work().Value; } func Recover(take failure: ThreadStartFailure[ThreadPayload,ThreadFailure]): i32 { return Invoke(take failure.Work) catch { _ => 0, }; } func ThreadExercise(in storage: Allocator): i32 fails ThreadFailure { let seed = Seed { Value: 7 }; return match Spawn([copy seed] || RunThreadWork(seed), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, .Failed(error) => fail error, .Panicked(_) => 0, }, .NotStarted(failure) => Recover(take failure), }; } export func Main(): i32 { return 42; }"
 
         let bound =
             source
@@ -3764,7 +3947,8 @@ root = "src"
                                 let instructions =
                                     block.Instructions
                                     |> List.map (function
-                                        | MirStoreLocal(local, value) -> MirStoreLocal(local, rewriteMir value)
+                                        | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                                            MirStoreLocal(local, rewriteMir value)
                                         | MirSnapshotLocal(local, value) -> MirSnapshotLocal(local, rewriteMir value)
                                         | MirEvaluate value -> MirEvaluate(rewriteMir value)
                                         | instruction -> instruction)
@@ -3975,7 +4159,7 @@ name = "{sdkName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -3987,7 +4171,7 @@ name = "{sdkName}"
         let cObject = Path.Combine(root, "caller.obj")
         let header = Path.Combine(root, "main.h")
         let executable = Path.Combine(root, "roundtrip.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
         File.WriteAllText(header, FfiHeader.generate program.Module |> Helpers.get)
         File.WriteAllText(cSource, "#include \"main.h\"\nint call_identity(void) { return Identity(42); }\n")
 
@@ -4007,7 +4191,7 @@ name = "{sdkName}"
             Buk.Compiler.Service.createLinkPlanMany
                 (Target.admittedHost () |> Helpers.get)
                 (Helpers.nativeLinker ())
-                [ bukObject; cObject ]
+                (bukObjects @ [ cObject ])
                 executable
             |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
@@ -4026,6 +4210,8 @@ name = "{sdkName}"
       InlineData("fresh-projection");
       InlineData("nested-product");
       InlineData("nested-sum");
+      InlineData("view-writes");
+      InlineData("view-replace-resource");
       Trait("Category", "MemorySafety");
       Trait("Category", "Native");
       Trait("Category", "AggregateEdges")>]
@@ -4034,11 +4220,11 @@ name = "{sdkName}"
             """@link(test) module Main;
 import Std.IO.{Reader};
 import Std.IO.Buffered.{LineReader};
-import Std.Kernel.{Option};
+
 export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap];
 func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError {
-    var values = List[u8].Create(count);
+    var values = try List[u8].Create(count);
     while values.Count() < count { values.AddReserved(7); }
     return OwnedArray[u8].FromList(take values);
 }
@@ -4074,41 +4260,41 @@ func CheckLine(in storage: Allocator): bool {
     return length == 4 and allocationsAfter > allocationsBefore and allocationsAfter - allocationsBefore == freesAfter - freesBefore;
 }
 func GrowField(change state: State, in storage: Allocator): bool fails AllocError {
-    let grown = Make(2);
+    let grown = try Make(2);
     let before = unsafe "observe field replacement" { free_count() };
     state.Bytes = grown;
     return unsafe "one old field owner was reclaimed" { free_count() - before == 1 };
 }
 func GrowParameter(change bytes: OwnedArray[u8], in storage: Allocator): bool fails AllocError {
-    let grown = Make(3);
+    let grown = try Make(3);
     let before = unsafe "observe parameter replacement" { free_count() };
     bytes = grown;
     return unsafe "one old parameter owner was reclaimed" { free_count() - before == 1 };
 }
 func GrowWhole(change state: State, in storage: Allocator): bool fails AllocError {
     let filled = state.Filled;
-    let grown = Make(4);
+    let grown = try Make(4);
     let before = unsafe "observe whole owner replacement" { free_count() };
     state = State { Bytes: take grown, Filled: filled };
     return unsafe "one old whole owner was reclaimed" { free_count() - before == 1 };
 }
 func Run(in storage: Allocator): i32 fails AllocError {
-    var state = State { Bytes: Make(1), Filled: 42 };
-    let field = GrowField(change state);
-    let parameter = GrowParameter(change state.Bytes);
-    let whole = GrowWhole(change state);
+    var state = State { Bytes: try Make(1), Filled: 42 };
+    let field = try GrowField(change state);
+    let parameter = try GrowParameter(change state.Bytes);
+    let whole = try GrowWhole(change state);
     let line = CheckLine();
     if field and parameter and whole and line and state.Filled == 42 and state.Bytes.Count() == 4 { return 42; }
     return 0;
 }
 func FailAfterReplacement(in storage: Allocator): i32 fails AllocError {
-    var state = State { Bytes: Make(1), Filled: 0 };
-    let grown = Make(2);
+    var state = State { Bytes: try Make(1), Filled: 0 };
+    let grown = try Make(2);
     let before = unsafe "observe replacement before allocation failure" { free_count() };
     state.Bytes = grown;
     let atAssignment = unsafe "old owner is reclaimed before failure" { free_count() };
     if atAssignment - before != 1 { return 1; }
-    let ignored = Make(5000);
+    let ignored = try Make(5000);
     return 0;
 }
 export func Main(in storage: Allocator): i32 {
@@ -4160,9 +4346,9 @@ export func Main(in storage: Allocator): i32 {
             File.WriteAllText(
                 cSource,
                 (if OperatingSystem.IsWindows() then
-                     "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static unsigned char pool[4096]; static SIZE_T next; static int frees; static int allocations; void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; next = (next + 15) & ~(SIZE_T)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; allocations += 1; return result; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; frees += 1; return 1; } int free_count(void) { return frees; } int allocation_count(void) { return allocations; }"
+                     "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static unsigned char pool[4096]; static SIZE_T next; static int frees; static int allocations; void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; next = (next + 15) & ~(SIZE_T)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; allocations += 1; return result; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; frees += 1; return 1; } int free_count(void) { return frees; } int allocation_count(void) { return allocations; } static int receivers; static int cleanups; static int trace; void mark_receiver(void) { receivers += 1; } int receiver_count(void) { return receivers; } void mark_cleanup(int value) { cleanups += 1; trace = trace * 100 + value; } int cleanup_count(void) { return cleanups; } int cleanup_trace(void) { return trace; }"
                  else
-                     "typedef unsigned long size_t; static unsigned char pool[4096]; static size_t next; static int frees; static int allocations; void* malloc(size_t bytes) { next = (next + 15) & ~(size_t)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; allocations += 1; return result; } void* realloc(void* value, size_t bytes) { (void)value; (void)bytes; return (void*)0; } void free(void* value) { (void)value; frees += 1; } int free_count(void) { return frees; } int allocation_count(void) { return allocations; }")
+                     "typedef unsigned long size_t; static unsigned char pool[4096]; static size_t next; static int frees; static int allocations; void* malloc(size_t bytes) { next = (next + 15) & ~(size_t)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; allocations += 1; return result; } void* realloc(void* value, size_t bytes) { (void)value; (void)bytes; return (void*)0; } void free(void* value) { (void)value; frees += 1; } int free_count(void) { return frees; } int allocation_count(void) { return allocations; } static int receivers; static int cleanups; static int trace; void mark_receiver(void) { receivers += 1; } int receiver_count(void) { return receivers; } void mark_cleanup(int value) { cleanups += 1; trace = trace * 100 + value; } int cleanup_count(void) { return cleanups; } int cleanup_trace(void) { return trace; }")
             )
 
             let run tool arguments =
@@ -4223,7 +4409,7 @@ path = "vendor/{objectName}"
         let builtins = SemanticContext.builtins context
 
         let program =
-            "@link(test) module Main; export extern unsafe func mark_cleanup(): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { unsafe \"the native counter observes this exact cleanup\" { mark_cleanup(); } return; } } func Run(in storage: Allocator): i32 fails AllocError { use resource = Resource { Value: 42 }; use owner = Shared[Resource].Create(take resource); owner.Release(); return 0; } export func Main(in storage: Allocator): i32 { let failed = Run() catch { _ => 1, }; unsafe \"the linked failure injector and counters are this test's native boundary\" { if failed == 1 { if allocation_count() == 1 { if cleanup_count() == 1 { return 42; } } } return 0; } }"
+            "@link(test) module Main; export extern unsafe func mark_cleanup(): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { unsafe \"the native counter observes this exact cleanup\" { mark_cleanup(); } return; } } func Run(in storage: Allocator): i32 fails AllocError { use resource = Resource { Value: 42 }; use owner = try Shared[Resource].Create(take resource); owner.Release(); return 0; } export func Main(in storage: Allocator): i32 { let failed = Run() catch { _ => 1, }; unsafe \"the linked failure injector and counters are this test's native boundary\" { if failed == 1 { if allocation_count() == 1 { if cleanup_count() == 1 { return 42; } } } return 0; } }"
             |> Helpers.parse
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -4242,7 +4428,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4255,7 +4441,7 @@ path = "vendor/{objectName}"
             let cSource = Path.Combine(root, "failure.c")
             let cObject = Path.Combine(root, "failure.obj")
             let executable = Path.Combine(root, "failure.exe")
-            File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+            let bukObjects = NativeObjects.write bukObject artifact.Objects
 
             File.WriteAllText(
                 cSource,
@@ -4281,7 +4467,7 @@ path = "vendor/{objectName}"
                 Buk.Compiler.Service.createLinkPlanMany
                     (Target.admittedHost () |> Helpers.get)
                     (Helpers.nativeLinker ())
-                    [ bukObject; cObject ]
+                    (bukObjects @ [ cObject ])
                     executable
                 |> Buk.Compiler.Service.verifyLinkPlan
                 |> Helpers.get
@@ -4319,7 +4505,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4332,7 +4518,7 @@ path = "vendor/{objectName}"
             let cSource = Path.Combine(root, "cleanup.c")
             let cObject = Path.Combine(root, "cleanup-c.obj")
             let executable = Path.Combine(root, "cleanup.exe")
-            File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+            let bukObjects = NativeObjects.write bukObject artifact.Objects
 
             File.WriteAllText(
                 cSource,
@@ -4354,7 +4540,7 @@ path = "vendor/{objectName}"
             Buk.Compiler.Service.createLinkPlanMany
                 (Target.admittedHost () |> Helpers.get)
                 (Helpers.nativeLinker ())
-                [ bukObject; cObject ]
+                (bukObjects @ [ cObject ])
                 executable
             |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
@@ -4392,7 +4578,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4427,13 +4613,13 @@ path = "vendor/{objectName}"
             let linkAndRun name artifact =
                 let bukObject = Path.Combine(root, name + ".obj")
                 let executable = Path.Combine(root, name + ".exe")
-                File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+                let bukObjects = NativeObjects.write bukObject artifact.Objects
 
                 let plan =
                     Buk.Compiler.Service.createLinkPlanMany
                         (Target.admittedHost () |> Helpers.get)
                         (Helpers.nativeLinker ())
-                        [ bukObject; cObject ]
+                        (bukObjects @ [ cObject ])
                         executable
                     |> Buk.Compiler.Service.verifyLinkPlan
                     |> Helpers.get
@@ -4514,7 +4700,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4525,7 +4711,7 @@ path = "vendor/{objectName}"
         let cSource = Path.Combine(root, "shapes.c")
         let cObject = Path.Combine(root, "shapes.obj")
         let executable = Path.Combine(root, "shapes.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
 
         File.WriteAllText(
             cSource,
@@ -4547,7 +4733,7 @@ path = "vendor/{objectName}"
         Buk.Compiler.Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
-            [ bukObject; cObject ]
+            (bukObjects @ [ cObject ])
             executable
         |> Buk.Compiler.Service.verifyLinkPlan
         |> Helpers.get
@@ -4587,7 +4773,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4598,7 +4784,7 @@ path = "vendor/{objectName}"
         let cSource = Path.Combine(root, "integers.c")
         let cObject = Path.Combine(root, "integers.obj")
         let executable = Path.Combine(root, "integers.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
 
         File.WriteAllText(
             cSource,
@@ -4620,7 +4806,7 @@ path = "vendor/{objectName}"
         Buk.Compiler.Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
-            [ bukObject; cObject ]
+            (bukObjects @ [ cObject ])
             executable
         |> Buk.Compiler.Service.verifyLinkPlan
         |> Helpers.get
@@ -4658,7 +4844,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4670,7 +4856,7 @@ path = "vendor/{objectName}"
         let cSource = Path.Combine(root, "caller.c")
         let cObject = Path.Combine(root, "caller.obj")
         let executable = Path.Combine(root, "exports.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
         File.WriteAllText(header, FfiHeader.generate program.Module |> Helpers.get)
 
         File.WriteAllText(
@@ -4693,7 +4879,7 @@ path = "vendor/{objectName}"
         Buk.Compiler.Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
-            [ bukObject; cObject ]
+            (bukObjects @ [ cObject ])
             executable
         |> Buk.Compiler.Service.verifyLinkPlan
         |> Helpers.get
@@ -4733,7 +4919,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4744,7 +4930,7 @@ path = "vendor/{objectName}"
         let cSource = Path.Combine(root, "callback.c")
         let cObject = Path.Combine(root, "callback.obj")
         let executable = Path.Combine(root, "callback.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
         File.WriteAllText(cSource, "int invoke_callback(int (*callback)(int), int value) { return callback(value); }\n")
 
         let run tool arguments =
@@ -4762,7 +4948,7 @@ path = "vendor/{objectName}"
         Buk.Compiler.Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
-            [ bukObject; cObject ]
+            (bukObjects @ [ cObject ])
             executable
         |> Buk.Compiler.Service.verifyLinkPlan
         |> Helpers.get
@@ -4895,3 +5081,134 @@ safe = {{ path = "../safe" }}
 
         childProcess.WaitForExit()
         Assert.Equal(0, childProcess.ExitCode)
+
+    [<Fact; Trait("Category", "MemorySafety"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``generic Replace returns one old owner for cleanup from source and source-free``() =
+        let program =
+            """module Main;
+import Write.Model.{FreeCount, SwapSlot};
+func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError {
+    var values = try List[u8].Create(count);
+    while values.Count() < count { values.AddReserved(7); }
+    return OwnedArray[u8].FromList(take values);
+}
+func SwapOnce(slot: MutView[OwnedArray[u8]], in storage: Allocator): usize fails AllocError {
+    let next = try Make(3);
+    let old = SwapSlot[OwnedArray[u8]](slot, take next);
+    return old.Count();
+}
+func Run(in storage: Allocator): i32 fails AllocError {
+    let first = try Make(2);
+    var items: [OwnedArray[u8]; 1] = [take first];
+    let slot = match items.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+    let before = FreeCount();
+    let oldCount = try SwapOnce(slot);
+    let after = FreeCount();
+    if oldCount == 2 and after - before == 1 { return 42; }
+    return 0;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"""
+
+        let app = Helpers.tempKernelSourcePackage program
+        let root = Path.GetDirectoryName app
+        let library = Path.Combine(root, "write")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        Directory.CreateDirectory(Path.Combine(library, "vendor")) |> ignore
+        let librarySource = Path.Combine(library, "src", "model.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "@link(test) module Write.Model; export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap]; export func FreeCount(): i32 { return unsafe \"observe old owner cleanup through the native test boundary\" { free_count() }; } export func SwapSlot[T](slot: MutView[T], take next: T): T { return slot.Replace(take next); }"
+        )
+
+        let cSource = Path.Combine(library, "cleanup.c")
+
+        let objectName =
+            if OperatingSystem.IsWindows() then
+                "cleanup.obj"
+            else
+                "cleanup.o"
+
+        let cObject = Path.Combine(library, "vendor", objectName)
+
+        File.WriteAllText(
+            cSource,
+            if OperatingSystem.IsWindows() then
+                "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static unsigned char pool[4096]; static SIZE_T next; static int frees; void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; next = (next + 15) & ~(SIZE_T)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; return result; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; frees += 1; return 1; } int free_count(void) { return frees; }"
+            else
+                "typedef unsigned long size_t; static unsigned char pool[4096]; static size_t next; static int frees; void* malloc(size_t bytes) { next = (next + 15) & ~(size_t)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; return result; } void* realloc(void* value, size_t bytes) { (void)value; (void)bytes; return (void*)0; } void free(void* value) { (void)value; frees += 1; } int free_count(void) { return frees; }"
+        )
+
+        let start =
+            ProcessStartInfo(Helpers.nativeCCompiler (), UseShellExecute = false, RedirectStandardError = true)
+
+        Helpers.nativeCCompileArguments cSource cObject
+        |> List.iter start.ArgumentList.Add
+
+        use child = Process.Start start
+        let error = child.StandardError.ReadToEnd()
+        child.WaitForExit()
+        Assert.True(child.ExitCode = 0, error)
+
+        let target = Target.admittedHost () |> Helpers.get
+        let manifest = Path.Combine(app, "buk.toml")
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            $"""[package]
+name = "writemodel"
+kind = "library"
+root = "src"
+[dependencies]
+kernel = {{ path = "../Std.Kernel" }}
+[unsafe]
+raw_ffi = "audited"
+raw_ffi_modules = ["Write.Model"]
+[native.test]
+headers = []
+include_roots = []
+defines = []
+clang_options = []
+treaties = []
+[native.test.targets."{target.Triple}"]
+order = [{{ input = "cleanup" }}]
+[native.test.targets."{target.Triple}".inputs.cleanup]
+kind = "object-file"
+path = "vendor/{objectName}"
+"""
+        )
+
+        File.AppendAllText(manifest, "write = { path = \"../write\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel"; "writemodel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(app, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let consumer = File.ReadAllText(Path.Combine(app, "src", "main.buk"))
+        File.Delete librarySource
+        File.Delete(Path.Combine(app, "src", "main.buk"))
+
+        let bundle =
+            [ StableKey.create "writemodel" |> Helpers.get, Path.Combine(output, "writemodel.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                target
+                (SourceFileId.create 1)
+                (System.Text.Encoding.UTF8.GetBytes consumer)
+                bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                [ cObject ]
+                (Path.Combine(app, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)

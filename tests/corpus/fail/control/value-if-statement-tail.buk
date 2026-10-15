@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SYN013 @ 9:17
+// expect-error: SYN013 @ 9:28
+// In statement position an `if` is a statement: its branch blocks have no tail.
+module Main;
+export func Main(): i32
+{
+    let flag = true;
+    if flag { 1 } else { 2 }
+    return 42;
+}

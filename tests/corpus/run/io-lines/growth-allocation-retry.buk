@@ -6,7 +6,7 @@ module Main;
 
 import Std.IO.{Reader};
 import Std.IO.Buffered.{LineReader};
-import Std.Kernel.{Option};
+
 
 union ReadError { Broken }
 
@@ -53,10 +53,10 @@ func Run(in storage: Allocator): i32
     scratch 1 as temp
     {
         var lines = LineReader.Create(1) catch { _ => panic, };
-        let ignored = lines.ReadLine(change input, in: temp) catch
+        _ = lines.ReadLine(change input, in: temp) catch
         {
-            .Allocation(_) => Failed(change failed),
-            .Reader(_) => panic,
+            error: AllocError => Failed(change failed),
+            error: ReadError => panic,
         };
         if failed
         {

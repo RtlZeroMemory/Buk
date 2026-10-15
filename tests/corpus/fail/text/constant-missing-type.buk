@@ -1,0 +1,5 @@
+// corpus: fail
+// expect-error: SEM322 @ 4:11
+module Main;
+const X = "a";
+export func Main(): i32 { return 42; }

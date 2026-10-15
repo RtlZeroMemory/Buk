@@ -20,18 +20,28 @@ module internal TypeDefinitions =
 
     type State =
         private
-            { Templates: Dictionary<TypeId, SemanticTypeDefinition>
+            { Templates: LayerMap<TypeId, SemanticTypeDefinition>
               Active: HashSet<TypeId>
               Results: Dictionary<TypeId, Result<SemanticTypeDefinition, Diagnostic list>> }
 
-    let create (imports: SemanticTypeTemplate list) =
+    let create scope (imports: SemanticTypeTemplate list) =
         { Templates =
-            Dictionary<TypeId, SemanticTypeDefinition>(
-                imports
-                |> Seq.map (fun template -> KeyValuePair(template.Definition.TypeId, template.Definition))
+            LayerMap(
+                scope,
+                Dictionary<TypeId, SemanticTypeDefinition>(
+                    imports
+                    |> Seq.map (fun template -> KeyValuePair(template.Definition.TypeId, template.Definition))
+                )
             )
           Active = HashSet<TypeId>()
           Results = Dictionary<TypeId, Result<SemanticTypeDefinition, Diagnostic list>>() }
+
+    /// The worker-private nominal-completion state (T5.2): the template store is its
+    /// fork counterpart; the plain active set and completed results are copies.
+    let fork (scope: LayerScope) (state: State) : State =
+        { Templates = scope.Forked state.Templates
+          Active = HashSet(state.Active)
+          Results = Dictionary(state.Results) }
 
     // None admits one completion. Some returns an existing result or the same
     // cycle/depth diagnostic without caching a refusal at this demand boundary.
@@ -50,6 +60,8 @@ module internal TypeDefinitions =
             state.Active.Add header.TypeId |> ignore
             None
 
+    let isActive state typeId = state.Active.Contains typeId
+
     let finishNominal state (header: TypeHeader) result =
         state.Results.Add(header.TypeId, result)
 
@@ -61,9 +73,38 @@ module internal TypeDefinitions =
 
     let leaveNominal state typeId = state.Active.Remove typeId |> ignore
 
+    let activeCount state = state.Active.Count
+
+    // EL1 reconciliation (CALLABLE-IDENTITY-EL1-001): completed definitions follow the
+    // representative maps of SemanticTypeCatalog.completeIdentities.
+    let rewriteIdentities state maps =
+        for key in Seq.toList state.Results.Keys do
+            state.Results[key] <- state.Results[key] |> Result.map (SemanticIdentity.definition maps)
+
+        for key in Seq.toList state.Templates.Keys do
+            state.Templates[key] <- SemanticIdentity.definition maps state.Templates[key]
+
+    let private definitionTypes (definition: SemanticTypeDefinition) =
+        definition.TypeId :: (definition.Fields |> List.map _.Type)
+        @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type))
+
+    /// The type identities the completed definitions name, for the fail-closed check that
+    /// no retired (merged-away) callable identity survives reconciliation.
+    let namedTypes state =
+        (state.Results.Values
+         |> Seq.collect (function
+             | Ok definition -> definitionTypes definition
+             | Error _ -> []))
+        |> Seq.append (state.Templates.Values |> Seq.collect definitionTypes)
+
     let tryCompleted state typeId =
         match state.Results.TryGetValue typeId with
         | true, Ok definition -> Some definition
+        | _ -> None
+
+    let tryResult state typeId =
+        match state.Results.TryGetValue typeId with
+        | true, result -> Some result
         | _ -> None
 
     let nominalFailed state typeId =
@@ -577,6 +618,13 @@ module internal TypeDefinitions =
         { Results = Dictionary<TypeId * TypeId, bool>()
           Work = 0L }
 
+    /// The worker-private containment state (T5.2): a copy of the canonical cache and
+    /// cumulative work. A body consulting it already refuses replay at its owner, so a
+    /// private product that read or extended it is never merged from this copy.
+    let forkContainment (state: ContainmentState) : ContainmentState =
+        { Results = Dictionary(state.Results)
+          Work = state.Work }
+
     let tryContainment (state: ContainmentState) needle typeId =
         state.Results.TryGetValue((needle, typeId))
 
@@ -591,16 +639,48 @@ module internal TypeDefinitions =
 
     // Materialized application representations are distinct from nominal templates;
     // one result is added only after the driver's existing field/case demands.
-    type ApplicationState = private ApplicationState of Dictionary<TypeId, SemanticTypeDefinition>
+    type ApplicationState = private ApplicationState of LayerScope * LayerMap<TypeId, SemanticTypeDefinition>
 
-    let createApplications () =
-        ApplicationState(Dictionary<TypeId, SemanticTypeDefinition>())
+    let createApplications (scope: LayerScope) =
+        ApplicationState(scope, LayerMap<TypeId, SemanticTypeDefinition>(scope))
 
-    let hasApplication (ApplicationState values) typeId = values.ContainsKey typeId
-    let tryApplication (ApplicationState values) typeId = values.TryGetValue typeId
-    let addApplication (ApplicationState values) (typeId, definition) = values.Add(typeId, definition)
+    /// The worker-private materialized-application store (T5.2).
+    let forkApplications (scope: LayerScope) (ApplicationState(_, values)) =
+        ApplicationState(scope, scope.Forked values)
 
-    let applications (ApplicationState values) =
+    // A hit reads the application's shape and the entry that materialized its members, at the
+    // read site, so a body that reaches materialized fields or cases another body created
+    // records both touches in first-touch order (R67 i, R83).
+    let private readMaterialized (scope: LayerScope) typeId =
+        let shape = IdentityClaim.ofType typeId
+        scope.Read shape
+        scope.ReadDerived("materialization", [ shape ])
+
+    let hasApplication (ApplicationState(scope, values)) typeId =
+        let found = values.ContainsKey typeId
+
+        if found then
+            readMaterialized scope typeId
+
+        found
+
+    let tryApplication (ApplicationState(scope, values)) typeId =
+        match values.TryGetValue typeId with
+        | true, definition ->
+            readMaterialized scope typeId
+            true, definition
+        | _ -> false, Unchecked.defaultof<_>
+
+    let addApplication (ApplicationState(_, values)) (typeId, definition) = values.Add(typeId, definition)
+
+    let rewriteApplicationIdentities (ApplicationState(_, values)) maps =
+        for key in Seq.toList values.Keys do
+            values[key] <- SemanticIdentity.definition maps values[key]
+
+    let applicationNamedTypes (ApplicationState(_, values)) =
+        values.Values |> Seq.collect definitionTypes
+
+    let applications (ApplicationState(_, values)) =
         values.Values :> seq<SemanticTypeDefinition>
 
     let storedFields (definition: SemanticTypeDefinition) =
@@ -689,6 +769,10 @@ module internal TypeDefinitions =
             | _ -> None
 
         let name, kind = builtinShape application.Arguments storage builtin
+        let (ApplicationState(scope, _)) = state
+        // The completed definition is one keyed entry of the body that demands it (as a declared
+        // materialization), so a later body's read records whether it was there.
+        scope.Open(DerivedKey("materialization", [ IdentityClaim.ofType application.TypeId ]))
 
         addApplication
             state
@@ -709,6 +793,8 @@ module internal TypeDefinitions =
                Cases = []
                FiniteScalar = None
                Origin = SyntheticOrigin.range })
+
+        scope.Close()
 
     let tryBuiltinApplicationShape
         (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
@@ -895,80 +981,7 @@ module internal TypeDefinitions =
         | DeclaredTemplate template -> ObligationDeclaration template
         | _ -> ObligationDefinition None
 
-    // These checks consume the current declaration facts without completing or
-    // interning types. Graph roots and stored edges retain their snapshot order.
-    let valueLayoutCycles (definitionsById: Map<TypeId, SemanticTypeDefinition>) =
-        SemanticTypeGraph.typesReachingCycles definitionsById.Keys (fun typeId ->
-            Map.tryFind typeId definitionsById
-            |> Option.map (fun definition -> storedFields definition |> List.map _.Type)
-            |> Option.defaultValue [])
-
-    // Match MIR's stored-edge adapter: Shared/Weak claims and views are not
-    // recursively reclaimed storage. Unknown generic payloads remain open here;
-    // their concrete substituted definitions are checked at the same boundary.
-    let storageReachableTypes
-        (definitions: Map<TypeId, SemanticTypeDefinition>)
-        (arrays: Map<TypeId, SemanticFixedArray>)
-        =
-        SemanticTypeGraph.typesReaching
-            (Seq.append definitions.Keys arrays.Keys)
-            (fun typeId ->
-                match Map.tryFind typeId definitions with
-                | Some { Kind = SmallListType(payload, _, _) } -> [ payload ]
-                | Some definition -> storedFields definition |> List.map _.Type
-                | None when arrays.ContainsKey typeId && not (ConstantExtent.isZero arrays[typeId].Length) ->
-                    [ arrays[typeId].ElementTypeId ]
-                | None -> [])
-            (definitions.Values
-             |> Seq.filter (fun definition ->
-                 OwnershipObligations.semanticRepresentation definition.Kind definition.InlineOpaque
-                 |> OwnershipObligations.storageOwnerRoot)
-             |> Seq.map _.TypeId)
-
-    // Source binding and imported capsule completion share this admission rule.
-    // The caller supplies its completed layer's representation and stored edges;
-    // missing source provenance stays unlocated rather than guessing a position.
-    let boxPayloadProblems
-        fileId
-        (storage: Set<TypeId>)
-        representations
-        (origins: IReadOnlyDictionary<TypeId, TextRange>)
-        =
-        representations
-        |> Seq.choose (fun (typeId, representation) ->
-            match representation with
-            | BuiltinRepresentation(BuiltinTypeIdentity.Box, [ payload ]) when storage.Contains payload ->
-                let origin =
-                    match origins.TryGetValue typeId with
-                    | true, origin when not (SyntheticOrigin.isSynthetic origin) -> Some origin
-                    | false, _ -> None
-                    | true, _ -> None
-
-                Some
-                    { Id = "SEM150"
-                      Category = Semantic
-                      Stage = "binding"
-                      FileId = origin |> Option.map (fun _ -> fileId)
-                      Range = origin
-                      Message = "Box payload containing storage is not admitted before payload discharge"
-                      Related = []
-                      Notes = [] }
-            | BuiltinRepresentation _
-            | DeclaredRepresentation
-            | OpaqueRepresentation _
-            | ErasedRepresentation -> None)
-        |> Seq.toList
-
-    let storageProblems
-        tree
-        (builtins: BuiltinTypes)
-        (applicationsById: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
-        (valueCycles: Set<TypeId>)
-        (definition: SemanticTypeDefinition)
-        =
-        let errors = ResizeArray<Diagnostic>()
-        let storedFields = storedFields definition
-
+    let storageProblems tree (builtins: BuiltinTypes) (definition: SemanticTypeDefinition) =
         let isOpaqueAllocatorImplementation =
             match definition.Kind with
             | OpaqueType representation -> representation = builtins.Allocator
@@ -976,31 +989,496 @@ module internal TypeDefinitions =
 
         if
             not isOpaqueAllocatorImplementation
-            && (storedFields |> List.exists (fun field -> field.Type = builtins.Allocator))
+            && (storedFields definition
+                |> List.exists (fun field -> field.Type = builtins.Allocator))
         then
-            errors.Add(diagnostic "SEM148" tree definition.Origin "Allocator cannot be stored in a user type")
+            [ diagnostic "SEM148" tree definition.Origin "Allocator cannot be stored in a user type" ]
+        else
+            []
 
-        if
-            storedFields
-            |> List.exists (fun field ->
-                match applicationsById.TryGetValue field.Type with
-                | true, { Template = BuiltinTemplate BuiltinBox } -> true
-                | _ -> false)
-        then
-            errors.Add(
-                diagnostic
-                    "SEM150"
-                    tree
-                    definition.Origin
-                    "Box storage in user-defined values is not admitted before payload discharge"
-            )
+    // RS1: the type graph of recursive types. A storage edge is the payload of a separately
+    // allocated owner (Box, List, OwnedArray). Every other containment is an inline edge:
+    // fields, case payloads, tuple elements, a fixed array's or SmallList's element whatever
+    // its extent (zero included, as the HIR/MIR value-cycle verifiers and the backend cleanup
+    // graph count it) and an opaque representation. Claims, callables, erased owners, views
+    // and pointers own nothing inline and have no edge.
+    type RecursiveEdge =
+        { Target: TypeId
+          Storage: bool
+          Member: string }
 
-        if valueCycles.Contains definition.TypeId then
-            errors.Add(
-                diagnostic "SEM044" tree definition.Origin $"type '{definition.Name}' has recursive value layout"
-            )
+    let recursiveEdges
+        (definitionsById: Map<TypeId, SemanticTypeDefinition>)
+        (fixedArrays: Map<TypeId, SemanticFixedArray>)
+        typeId
+        =
+        match Map.tryFind typeId definitionsById with
+        | Some definition ->
+            let storage =
+                match definition.Kind with
+                | BoxType _
+                | ListType _
+                | OwnedArrayType _ -> true
+                | _ -> false
 
-        errors |> Seq.toList
+            OwnershipObligations.recursiveStorageMembers definition
+            |> List.map (fun step ->
+                { Target = step.Type
+                  Storage = storage
+                  Member = step.Member })
+        | None ->
+            match Map.tryFind typeId fixedArrays with
+            | Some array ->
+                [ { Target = array.ElementTypeId
+                    Storage = false
+                    Member = "element" } ]
+            | None -> []
+
+    // The facts the recursive-type classification reads; it completes, interns and
+    // materializes nothing.
+    type RecursiveTypeFacts =
+        { Tree: SyntaxTree
+          Builtins: BuiltinTypes
+          Definitions: Map<TypeId, SemanticTypeDefinition>
+          FixedArrays: Map<TypeId, SemanticFixedArray>
+          Applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>
+          // Every type template's parameters, local and imported: the application of a
+          // template to its own parameters is that template's declaration in the graph.
+          TemplateParameters: Map<TypeId, TypeId list>
+          // The const parameter a constant argument names, when it is exactly one.
+          ConstantParameter: TypeId -> TypeId option
+          // The current package's nominal declarations and type templates, with their
+          // names and declaration ranges.
+          Declarations: (TypeId * string * TextRange) list
+          LocalTypes: Set<TypeId>
+          // Type parameters, parameter/associated applications and the applications GR1
+          // refused: checked at their own applications, never roots here.
+          IsUnbounded: TypeId -> bool
+          HasCleanupTarget: TypeId -> bool
+          // The source syntaxes that requested an application, inherited ones included.
+          RequestSyntaxes: TypeId -> TextRange list
+          // Function and conformance templates with MustDrop-permitted parameters (BF-G3):
+          // their declaration ranges and those parameters.
+          MustDropScopes: (TextRange * Set<TypeId>) list
+          // Box construction sites in source bodies: the payload and the expression.
+          BoxConstructions: (TypeId * TextRange) list
+          // The values a frame holds at a suspension point (an `await`, or the implicit
+          // await of each `await for` step), which a cancelled frame reclaims implicitly:
+          // owned bindings still available there, the awaited call's arguments and the
+          // operands evaluated before it. Each is its type, a label for the message (a
+          // quoted binding name or a description) and the suspension.
+          SuspensionHolds: (TypeId * string * TextRange) list
+          Describe: TypeId -> string }
+
+    // RS3: whether a type has a finite value, as a formula over other types.
+    type private Inhabitation =
+        | Inhabited
+        | Uninhabited
+        | AllOf of TypeId list
+        | AnyOf of TypeId list list
+
+    let private inhabitation (facts: RecursiveTypeFacts) redirect typeId =
+        match Map.tryFind typeId facts.Definitions with
+        | Some definition ->
+            let fields (members: SemanticField list) =
+                members |> List.map (fun field -> redirect field.Type)
+
+            let isApplication = facts.Applications.ContainsKey typeId
+
+            match definition.Kind with
+            | BoxType payload
+            | SharedType payload
+            | WeakType payload -> AllOf [ redirect payload ]
+            | ListType _
+            | OwnedArrayType _
+            | SmallListType _ -> Inhabited
+            | UnionType
+            | FailureSetType _ when definition.Cases.IsEmpty -> Uninhabited
+            | _ when not isApplication && not (facts.LocalTypes.Contains typeId) -> Inhabited
+            | UnionType
+            | FailureSetType _ -> AnyOf(definition.Cases |> List.map (fun case -> fields case.Fields))
+            | StructType
+            | ViewStructType -> AllOf(fields definition.Fields)
+            | TupleType elements -> AllOf(elements |> List.map redirect)
+            | _ -> Inhabited
+        | None ->
+            match Map.tryFind typeId facts.FixedArrays with
+            | Some array when ConstantExtent.isZero array.Length -> Inhabited
+            | Some array -> AllOf [ redirect array.ElementTypeId ]
+            | None -> Inhabited
+
+    // RS3: one pass per dependency component, callees first, computes the least and the
+    // greatest fixed point of inhabitation with the components it depends on already
+    // final (their least fixed point). A member the two disagree on is uninhabited
+    // because of its own cycle; a member uninhabited for an outside reason agrees.
+    let private cycleUninhabited (facts: RecursiveTypeFacts) redirect (nodes: TypeId list) =
+        let formulas = Dictionary<TypeId, Inhabitation>()
+
+        for node in nodes do
+            formulas[node] <- inhabitation facts redirect node
+
+        let dependencies node =
+            match formulas[node] with
+            | AllOf values -> values
+            | AnyOf cases -> List.concat cases
+            | Inhabited
+            | Uninhabited -> []
+
+        let final = Dictionary<TypeId, bool>()
+        let flagged = HashSet<TypeId>()
+
+        let valueOf (current: Dictionary<TypeId, bool>) typeId =
+            match current.TryGetValue typeId with
+            | true, value -> value
+            | _ ->
+                match final.TryGetValue typeId with
+                | true, value -> value
+                | _ -> true
+
+        let evaluate current node =
+            match formulas[node] with
+            | Inhabited -> true
+            | Uninhabited -> false
+            | AllOf values -> values |> List.forall (valueOf current)
+            | AnyOf cases -> cases |> List.exists (List.forall (valueOf current))
+
+        let solve (members: TypeId list) seed =
+            let current = Dictionary<TypeId, bool>()
+
+            for member' in members do
+                current[member'] <- seed
+
+            let mutable changed = true
+
+            while changed do
+                changed <- false
+
+                for member' in members do
+                    let value = evaluate current member'
+
+                    if value <> current[member'] then
+                        current[member'] <- value
+                        changed <- true
+
+            current
+
+        for members in GraphComponents.components nodes dependencies do
+            let least = solve members false
+            let greatest = solve members true
+
+            for member' in members do
+                final[member'] <- least[member']
+
+                if greatest[member'] && not least[member'] then
+                    flagged.Add member' |> ignore
+
+        flagged
+
+    // RS1-RS3 and RS8 at the declarations of the current package and at the source
+    // syntaxes that request applications. The type graph is split into its strongly
+    // connected components; membership, not reach, decides (a type that only reaches a
+    // recursive component follows the ordinary rules):
+    // - a component with an inline-only cycle has no finite size: SEM044 at each member
+    //   declaration;
+    // - a component with a storage edge is storage-recursive: it must not reach an
+    //   obligation root (SEM150 at the declaration whose own member introduces the root,
+    //   or at each request syntax of an application whose substituted member does), and
+    //   it must have a finite value (SEM417 once, at its first member declaration).
+    // SEM044 suppresses SEM150 and SEM417 for its component. Reports are in source order.
+    let recursiveTypeProblems (facts: RecursiveTypeFacts) =
+        let declarations =
+            facts.Declarations
+            |> List.map (fun (typeId, name, range) -> typeId, (name, range))
+            |> Map.ofList
+
+        let isParameter (parameter: TypeId) (argument: TypeId) =
+            argument = parameter || facts.ConstantParameter argument = Some parameter
+
+        let redirect typeId =
+            match facts.Applications.TryGetValue typeId with
+            | true,
+              { Template = DeclaredTemplate template
+                Arguments = arguments } when facts.Definitions.ContainsKey template ->
+                match Map.tryFind template facts.TemplateParameters with
+                | Some parameters when
+                    parameters.Length = arguments.Length
+                    && List.forall2 isParameter parameters arguments
+                    ->
+                    template
+                | _ -> typeId
+            | _ -> typeId
+
+        let edges typeId =
+            recursiveEdges facts.Definitions facts.FixedArrays typeId
+            |> List.map (fun edge ->
+                { edge with
+                    Target = redirect edge.Target })
+
+        let nodes =
+            Seq.append facts.Definitions.Keys facts.FixedArrays.Keys
+            |> Seq.distinct
+            |> Seq.sortBy TypeId.value
+            |> Seq.toList
+
+        let components =
+            GraphComponents.components nodes (fun typeId -> edges typeId |> List.map _.Target |> List.distinct)
+
+        let uninhabited = lazy (cycleUninhabited facts redirect nodes)
+        let errors = ResizeArray<Diagnostic>()
+        let reportedSyntaxes = HashSet<TextRange>()
+
+        let declarationOrder (members: TypeId list) =
+            members
+            |> List.choose (fun typeId ->
+                Map.tryFind typeId declarations
+                |> Option.map (fun (name, range) -> typeId, name, range))
+            |> List.sortBy (fun (_, _, range) -> range.Start)
+
+        let describeRoot root =
+            match root with
+            | RecursiveObligationRoot.MustDrop -> "a cleanup obligation"
+            | RecursiveObligationRoot.Claim -> "a Shared or Weak claim"
+            | RecursiveObligationRoot.ErasedInterface -> "an erased interface owner"
+            | RecursiveObligationRoot.Unproven -> "an obligation it cannot prove absent"
+
+        let describePath (path: RecursiveObligationStep list) =
+            match path with
+            | [] -> ""
+            | first :: _ ->
+                let types =
+                    path |> List.map (fun step -> facts.Describe step.Type) |> String.concat " -> "
+
+                $" through {first.Member} ({types})"
+
+        let obligationWith (permitted: Set<TypeId>) (members: Set<TypeId>) (starts: RecursiveObligationStep list) =
+            OwnershipObligations.recursiveStorageObligation
+                facts.IsUnbounded
+                (fun typeId -> BuiltinTypes.tryIdentity facts.Builtins typeId |> Option.isSome)
+                (fun typeId -> permitted.Contains typeId || facts.HasCleanupTarget typeId)
+                (fun typeId -> members.Contains(redirect typeId))
+                (fun typeId -> Map.tryFind typeId facts.Definitions)
+                (fun typeId -> Map.tryFind typeId facts.FixedArrays |> Option.map _.ElementTypeId)
+                facts.Builtins.Allocator
+                starts
+
+        let obligation = obligationWith Set.empty
+
+        let ownMembers typeId =
+            match Map.tryFind typeId facts.Definitions with
+            | Some definition -> OwnershipObligations.recursiveStorageMembers definition
+            | None ->
+                match Map.tryFind typeId facts.FixedArrays with
+                | Some array ->
+                    [ ({ Member = "element"
+                         Type = array.ElementTypeId }
+                      : RecursiveObligationStep) ]
+                | None -> []
+
+        // The storage-recursive components (no inline-only cycle), by member.
+        let storageComponent = Dictionary<TypeId, TypeId list>()
+        // Declarations reported with SEM150, across every component: an application of one
+        // lies in its own component, which may come first, so applications are judged after
+        // every declaration (one report at the declaration, none at its applications).
+        let reportedDeclarations = HashSet<TypeId>()
+        let applicationMembers = ResizeArray<Set<TypeId> * TypeId * TypeApplicationDraft>()
+
+        for members in components do
+            let memberSet = Set.ofList members
+
+            let recursive =
+                members.Length > 1
+                || (edges members.Head |> List.exists (fun edge -> edge.Target = members.Head))
+
+            if recursive then
+                let inlineEdges typeId =
+                    edges typeId
+                    |> List.filter (fun edge -> not edge.Storage && memberSet.Contains edge.Target)
+
+                let inlineCycle =
+                    GraphComponents.components members (fun typeId -> inlineEdges typeId |> List.map _.Target)
+                    |> List.filter (fun cycle ->
+                        cycle.Length > 1
+                        || (inlineEdges cycle.Head |> List.exists (fun edge -> edge.Target = cycle.Head)))
+                    |> List.collect id
+                    |> Set.ofList
+
+                let memberDeclarations = declarationOrder members
+
+                if not inlineCycle.IsEmpty then
+                    for typeId, name, range in memberDeclarations do
+                        let through =
+                            inlineEdges typeId
+                            |> List.tryFind (fun edge -> inlineCycle.Contains edge.Target)
+                            |> Option.map (fun edge -> $" through {edge.Member}")
+                            |> Option.defaultValue ""
+
+                        errors.Add(
+                            diagnostic
+                                "SEM044"
+                                facts.Tree
+                                range
+                                $"type '{name}' has recursive value layout{through}; store the recursive member through Box, List or OwnedArray"
+                        )
+                else
+                    for member' in members do
+                        storageComponent[member'] <- members
+
+                    for typeId, name, range in memberDeclarations do
+                        match obligation memberSet (ownMembers typeId) with
+                        | Some(root, path) ->
+                            reportedDeclarations.Add typeId |> ignore
+
+                            errors.Add(
+                                diagnostic
+                                    "SEM150"
+                                    facts.Tree
+                                    range
+                                    $"type '{name}' owns storage recursively and carries {describeRoot root}{describePath path}; recursive storage must be obligation-free"
+                            )
+                        | None -> ()
+
+                    for typeId in members do
+                        match facts.Applications.TryGetValue typeId with
+                        | true, application when not (declarations.ContainsKey typeId) ->
+                            applicationMembers.Add(memberSet, typeId, application)
+                        | _ -> ()
+
+                    match memberDeclarations with
+                    | (_, _, range) :: _ when members |> List.exists uninhabited.Value.Contains ->
+                        let names =
+                            memberDeclarations
+                            |> List.map (fun (_, name, _) -> $"'{name}'")
+                            |> String.concat ", "
+
+                        errors.Add(
+                            diagnostic
+                                "SEM417"
+                                facts.Tree
+                                range
+                                $"recursive type {names} has no finite value: every value would contain another through its own storage; make the recursion optional with Option[Box[...]] or a collection"
+                        )
+                    | _ -> ()
+
+        // One report per request syntax: of the applications a syntax requested (directly or
+        // through its demand chain), the first by displayed type is reported, never the first by
+        // TypeId, which follows allocation order (decision DS1; the sort is stable).
+        for memberSet, typeId, application in
+            applicationMembers |> Seq.sortBy (fun (_, typeId, _) -> facts.Describe typeId) do
+            let templateReported =
+                match application.Template with
+                | DeclaredTemplate template -> reportedDeclarations.Contains template
+                | _ -> false
+
+            if not templateReported then
+                match obligation memberSet (ownMembers typeId) with
+                | Some(root, path) ->
+                    for syntax in facts.RequestSyntaxes typeId do
+                        if reportedSyntaxes.Add syntax then
+                            errors.Add(
+                                diagnostic
+                                    "SEM150"
+                                    facts.Tree
+                                    syntax
+                                    $"type '{facts.Describe typeId}' owns storage recursively and carries {describeRoot root}{describePath path}; recursive storage must be obligation-free"
+                            )
+                | None -> ()
+
+        // RS2's template rule: in a function or conformance template whose `T` may carry a
+        // cleanup obligation, a collection payload, a Box construction and a value held
+        // across a suspension point (whose frame a cancellation reclaims; amendment K42)
+        // would reclaim implicitly, so a storage-recursive component they reach must stay
+        // obligation-free with `T` counted as a root. Every other position (a local or
+        // parameter of the recursive type, IntoInner, conformance heads, Look-only derived
+        // methods) disposes explicitly under the existing MustDrop rules, and MP1 leaves no
+        // implicit cleanup on a Panic edge.
+        let scopeOf (syntax: TextRange) =
+            facts.MustDropScopes
+            |> List.filter (fun (range, _) ->
+                range.Start <= syntax.Start
+                && syntax.Start + syntax.Length <= range.Start + range.Length)
+            |> List.sortBy (fun (range, _) -> range.Length)
+            |> List.tryHead
+            |> Option.map snd
+
+        let reachedObligation (permitted: Set<TypeId>) payload =
+            let visited = HashSet<TypeId>()
+            let pending = Queue<TypeId>([ redirect payload ])
+            let mutable found = None
+
+            while found.IsNone && pending.Count > 0 do
+                let current = pending.Dequeue()
+
+                if visited.Add current then
+                    match storageComponent.TryGetValue current with
+                    | true, members ->
+                        let memberSet = Set.ofList members
+
+                        found <-
+                            members
+                            |> List.tryPick (fun member' -> obligationWith permitted memberSet (ownMembers member'))
+                    | _ -> ()
+
+                    for edge in edges current do
+                        pending.Enqueue edge.Target
+
+            found
+
+        let templateReport (syntax: TextRange) (subject: string) payload =
+            match scopeOf syntax with
+            | Some permitted when not permitted.IsEmpty && not (reportedSyntaxes.Contains syntax) ->
+                match reachedObligation permitted payload with
+                | Some(root, path) ->
+                    reportedSyntaxes.Add syntax |> ignore
+
+                    errors.Add(
+                        diagnostic
+                            "SEM150"
+                            facts.Tree
+                            syntax
+                            $"{subject} in a template whose type parameter may carry a cleanup obligation would reclaim recursive storage implicitly, and that storage carries {describeRoot root}{describePath path}; recursive storage must be obligation-free"
+                    )
+                | None -> ()
+            | _ -> ()
+
+        for KeyValue(typeId, application) in facts.Applications do
+            match application.Template, application.Arguments with
+            | BuiltinTemplate(BuiltinList | BuiltinOwnedArray | BuiltinSmallList), payload :: _ ->
+                for syntax in application.Requests do
+                    templateReport syntax $"collection '{facts.Describe typeId}'" payload
+            | _ -> ()
+
+        for payload, syntax in facts.BoxConstructions do
+            templateReport syntax $"constructing 'Box[{facts.Describe payload}]'" payload
+
+        // One report per suspension, located there, naming every value it holds whose
+        // storage carries an obligation (amendment K42).
+        for suspension, holds in facts.SuspensionHolds |> List.groupBy (fun (_, _, range) -> range) do
+            match scopeOf suspension with
+            | Some permitted when not permitted.IsEmpty ->
+                let offending =
+                    holds
+                    |> List.distinctBy (fun (typeId, label, _) -> label, typeId)
+                    |> List.choose (fun (typeId, label, _) ->
+                        reachedObligation permitted typeId
+                        |> Option.map (fun found -> $"{label} ({facts.Describe typeId})", found))
+
+                match offending with
+                | (_, (root, path)) :: _ ->
+                    let held = offending |> List.map fst |> String.concat ", "
+
+                    errors.Add(
+                        diagnostic
+                            "SEM150"
+                            facts.Tree
+                            suspension
+                            $"holding {held} across this suspension in a template whose type parameter may carry a cleanup obligation would leave its recursive storage to the frame's implicit reclaim on cancellation, and that storage carries {describeRoot root}{describePath path}; recursive storage must be obligation-free"
+                    )
+                | [] -> ()
+            | _ -> ()
+
+        errors
+        |> Seq.sortBy (fun problem -> problem.Range |> Option.map _.Start |> Option.defaultValue -1)
+        |> Seq.toList
 
     // Const identities and array extents carry generic dependencies even when
     // they have no nominal application row. Both publication queries follow them.
@@ -1138,25 +1616,28 @@ module internal TypeDefinitions =
         |> Option.exists (fun definition ->
             definition.MoveOnlyRoot && definition.MustDropRoot && definition.NoSuspendRoot)
 
-    // Signature storage checks use the same completed definition snapshot and
-    // live application facts as type storage checks. Diagnostics are returned in
+    // A bare Box or List value has no owner provenance on a failure channel (SEM153).
+    // Function headers, interface methods and closure literals share this rule (A42);
+    // storage held inside a failure aggregate is ordinary owned data.
+    let storageFailureDiagnostic tree range storageName =
+        diagnostic "SEM153" tree range $"{storageName} failure type requires owner provenance"
+
+    let storageFailureName (kind: SemanticTypeKind) =
+        match kind with
+        | BoxType _ -> Some "Box"
+        | ListType _ -> Some "List"
+        | _ -> None
+
+    // Signature storage checks use the completed definition snapshot.
+    // Diagnostics are returned in
     // declaration order, with no normalization or declaration demand between them.
     let headerStorageProblems
         tree
         (builtins: BuiltinTypes)
         (definitionsById: Map<TypeId, SemanticTypeDefinition>)
-        (applicationsById: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
         (header: FunctionHeader)
         =
         let errors = ResizeArray<Diagnostic>()
-
-        let isBoxType typeId =
-            Map.tryFind typeId definitionsById
-            |> Option.exists (fun definition ->
-                match definition.Kind with
-                | BoxType _
-                | ListType _ -> true
-                | _ -> false)
 
         if
             header.ResultType = builtins.Allocator
@@ -1164,8 +1645,10 @@ module internal TypeDefinitions =
         then
             errors.Add(diagnostic "SEM148" tree header.Syntax.Range "Allocator cannot be returned or failed")
 
-        if header.FailureType |> Option.exists isBoxType then
-            errors.Add(diagnostic "SEM153" tree header.Syntax.Range "Box failure type requires owner provenance")
+        header.FailureType
+        |> Option.bind (fun failure -> Map.tryFind failure definitionsById)
+        |> Option.bind (fun definition -> storageFailureName definition.Kind)
+        |> Option.iter (storageFailureDiagnostic tree header.Syntax.Range >> errors.Add)
 
         if
             List.zip3 header.ParameterTypes header.ParameterRoles header.ParameterModes
@@ -1199,15 +1682,6 @@ module internal TypeDefinitions =
             errors.Add(
                 diagnostic "SEM145" tree header.Syntax.Range "a function may declare at most one StorageDestination"
             )
-
-        if
-            List.zip header.ParameterTypes header.ParameterModes
-            |> List.exists (fun (typeId, mode) ->
-                match applicationsById.TryGetValue typeId with
-                | true, { Template = BuiltinTemplate BuiltinBox } -> mode <> Take
-                | _ -> false)
-        then
-            errors.Add(diagnostic "SEM149" tree header.Syntax.Range "Box parameters require Take ownership")
 
         errors |> Seq.toList
 
@@ -1332,6 +1806,7 @@ module internal TypeDefinitions =
     // definition demand, including empty arrays and unknown nominal definitions.
     let crossingBuiltin (builtins: BuiltinTypes) typeId =
         IntegerConversion.isPrimitiveScalar builtins typeId
+        || FloatOperation.isFloat builtins typeId
         || typeId = builtins.Bool
         || typeId = builtins.Unit
         || typeId = builtins.AllocError
@@ -1414,12 +1889,13 @@ module internal TypeDefinitions =
                     |> Option.map _.Concrete
                     |> Option.orElse (Some true)
                   FieldIds = []
-                  CaseIds = [] }
+                  CaseIds = []
+                  Requests = [] }
 
             Some application
         | None -> None
 
-    // Body closure-obligation checking first performs its ordinary definition
+    // The body's closure environment classifier (CE4) first performs its ordinary definition
     // demand. Only a missing definition gets this empty builtin fallback; unlike
     // declaration obligation admission, this includes every builtin identity.
     let bodyBuiltinObligation builtins typeId =

@@ -38,7 +38,7 @@ type ModuleNamespaceTests() =
             |> Parser.parsePackage
 
         Assert.Empty tree.Diagnostics
-        let scope, problems = ModuleScope.create tree imported
+        let scope, problems = ModuleScope.create (LayerScope()) tree imported
         Assert.Empty problems
 
         let range name =
@@ -112,7 +112,7 @@ type ModuleNamespaceTests() =
 
     // Links a published consumer against the dependency objects of a build and runs it.
     static let runPublished (artifact: BuildArtifact) (compiled: SourceFreeConsumerCompilation) (directory: string) =
-        NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] directory
+        NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] directory
         |> Helpers.run
 
     [<Fact; Trait("Category", "SourceSyntax")>]
@@ -965,7 +965,7 @@ type ModuleNamespaceTests() =
             Projection.openBundle (Path.Combine(root, "out-uses", "targeted.bki"))
             |> Result.bind (
                 Projection.authenticate
-                    CompilationHost.localProjectionTrust
+                    (CompilationHost.projectionTrust ())
                     (StableKey.create "targeted" |> Helpers.get)
                     CompilationHost.projectionCohort
             )

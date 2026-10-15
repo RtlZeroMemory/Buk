@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS7 boundary): a SmallList whose inline elements own storage, left to its implicit
+// cleanup at scope end, reclaims each element's backing (it already did before RS7). SmallList has no source
+// DischargeRemaining for an obligation-free payload; the method exists only for MustDrop payloads, whose policy
+// is never the no-op.
+module Main;
+import Std.Kernel.{Rejected};
+
+func Fill(in storage: Allocator): usize
+{
+    var outer = SmallList[List[u8], 2].Create();
+    outer.Add(List[u8].Create(4) catch { _ => panic, }) catch { _ => panic, };
+    outer.Add(List[u8].Create(8) catch { _ => panic, }) catch { _ => panic, };
+    return outer.Count();
+}
+
+export func Main(in storage: Allocator): i32
+{
+    if Fill() != 2 { return 1; }
+    return 42;
+}

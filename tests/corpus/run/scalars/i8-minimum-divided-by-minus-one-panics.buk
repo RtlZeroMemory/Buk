@@ -7,6 +7,6 @@ export func Main(): i32
 {
     let value: i8 = -128;
     let divisor: i8 = -1;
-    let ignored = value / divisor;
+    _ = value / divisor;
     return 0;
 }

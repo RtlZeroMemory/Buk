@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: {count=42} ratio=1.25 ok=true rune=é text=view
+// expect-stdout:
+module Main;
+
+import Std.Platform.{Output};
+
+export func Main(): i32
+{
+    var output = Output.Standard;
+    let count = 42;
+    output.WriteFormat($"{{count={count}}} ratio={1.25} ok={true} rune={'é'} text={"view"}\n") catch { _ => panic, };
+    return 42;
+}

@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM205 @ 9:16
+// FB1: From is exact for the whole source range; u64 does not convert exactly into f64.
+module Main;
+
+export func Main(): i32
+{
+    let value: u64 = 1;
+    let wide = f64.From(value);
+    return 42;
+}

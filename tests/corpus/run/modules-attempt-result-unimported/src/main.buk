@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Canonical Result is available independently of a sibling module's imports.
+// Both modules use the same authenticated prelude identity.
+module Main;
+
+import Parts.Wrap.{Wrapped};
+
+enum Full { Overflow }
+
+func Check(value: i32): i32 fails Full
+{
+    if value > 100 { fail Full.Overflow; }
+    return value;
+}
+
+export func Main(): i32
+{
+    let outcome = attempt Check(42);
+    return Wrapped();
+}

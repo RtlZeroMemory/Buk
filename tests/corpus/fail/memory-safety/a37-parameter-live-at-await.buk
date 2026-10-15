@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM170 @ 13:5
+// ERA1 A37 (decision EI-CANCEL-MUSTDROP): a suspension point is a cancellation exit, where
+// only `use`/`defer` registrations run, so a MustDrop parameter still live there is rejected
+// at the suspension, like a Panic edge (MP1). Twin: run/memory-safety/a37-registered-at-await.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+@must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Body[C](take resource: Resource, runtime: Runtime[C]): i32
+{
+    await runtime.Yield();
+    resource.Close();
+    return 21;
+}
+func Serve[C](runtime: Runtime[C]): i32 { use resource = Resource { Value: 7 }; return await Body(take resource, runtime) + 21; }
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

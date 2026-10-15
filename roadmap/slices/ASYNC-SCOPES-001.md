@@ -158,6 +158,28 @@ The trusted synchronous closed-work `Scope.Spawn` bridge is replaced.
    authenticated spawn-site role each, recorded in
    `status/compiler-primitives.json`. That role anchors SEM297 for their
    outcome types (BF-G1C2).
+8. **Child work permission (CALLABLE-ENV-DROP-001, amendment K44).**
+   `ChildWork[T,E]` and the work that `ScopeSpawn` returns in `Capacity` and
+   `Closed` follow CE7 of
+   [CALLABLE-ENV-DROP-001](CALLABLE-ENV-DROP-001.md): they are callable
+   types, declared `must_drop` wherever the child may own resources, so a
+   caller that receives unstarted work invokes it, binds it with `use` or
+   forwards it to a `must_drop func take` parameter. The trusted bridge
+   types its work by an unbounded `W` bound to the closure's environment
+   type, so a resource-owning child is SEM095 at the call until this
+   milestone. CALLABLE-ENV-DROP-001 deferred these items here (deferral
+   verdict NEW):
+   - its rule 8 runtime surface: a closure literal at the Spawn work
+     parameter gets the surface's callable contract, `must_drop` when its
+     environment carries an obligation;
+   - its cells `runtime-scope-child` (a child with a storage capture and one
+     with a resource capture, 42) and `runtime-scope-capacity` (a spawn past
+     capacity returns its work, and the caller disposes of it: storage by
+     drop, resource by `use`; 42);
+   - its oracle O24 (a capacity failure returning storage-owning work that the
+     caller drops frees it exactly once);
+   - the replacement of its fail cell `runtime-scope-resource-child`, which
+     pins today's SEM095.
 
 ### M3. ChildSet ([machinery §8](../../std/runtime-machinery.md#childset-typed-outcomes-in-completion-order))
 

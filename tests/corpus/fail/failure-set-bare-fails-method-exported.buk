@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM412 @ 9:33
+// IT4: an exported method is a public boundary too.
+module Main;
+struct Holder
+{
+    Value: i32;
+    export func Read(self): i32 fails { return self.Value; }
+}
+export func Main(): i32 { return 0; }

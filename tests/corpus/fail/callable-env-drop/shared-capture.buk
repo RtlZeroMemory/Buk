@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM418 @ 14:18
+// CALLABLE-ENV-DROP-001: A Shared claim is obligation-class: a closure that took one cannot become an unmarked `Work`.
+// The body releases the claim (ERA1 re-oracle: a body that held it is SEM170 at the body first, A34).
+module Main;
+type Work = func take(): i32;
+struct Config { Value: i32; }
+func Drop(take w: Work): i32 { return 0; }
+func Read(take c: Shared[Config]): i32 { let value = c.Get().Value; c.Release(); return value; }
+export func Main(in storage: Allocator): i32
+{
+    use config = Shared[Config].Create(Config { Value: 42 }) catch { _ => panic, };
+    return Drop([take config] || Read(take config));
+}

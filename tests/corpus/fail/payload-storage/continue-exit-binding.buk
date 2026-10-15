@@ -1,13 +1,12 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM151 @ 21:26
-// expect-error: SEM123 @ 18:5
+// expect-error: SEM123 @ 17:5
 // Leaving an 'is' scope by continue counts as its end.
 module Main;
 
 union Holder { Full(List[u32]), Empty }
 
-func Make(in storage: Allocator): Holder fails AllocError { return Holder.Full(List[u32].Create(4)); }
+func Make(in storage: Allocator): Holder fails AllocError { return Holder.Full(try List[u32].Create(4)); }
 func Count(take values: List[u32]): i32 { return 42; }
 func Size(values: List[u32]): i32 { return 42; }
 

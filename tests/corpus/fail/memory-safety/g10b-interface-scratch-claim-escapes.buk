@@ -2,11 +2,15 @@
 // corpus: fail
 // expect-error: SEM351
 // Mirror of tests/borrow-matrix case tests/borrow-matrix/g10/g10b-interface-scratch-claim-escapes.buk.
-// The same claim obtained through an interface slot leaves the scratch: a slot call must assume its
-// result is allocation-backed by its allocation-backed arguments (G10B, first item).
+// The same claim obtained through an interface slot leaves the scratch: the forwarded associated
+// relation backs the result by the receiver's state (CONFREF1), so the claim is scratch-backed.
 module Main;
 struct Counter { Value: i32; }
-interface Source { func Claim(self): Shared[Counter]; }
+interface Source
+{
+    relation ClaimRelation = .Independent;
+    func Claim(self): Shared[Counter] [applies(Self.ClaimRelation, result, self)];
+}
 @must_drop struct Owner
 {
     State: Shared[Counter];
@@ -15,6 +19,7 @@ interface Source { func Claim(self): Shared[Counter]; }
 }
 conform Owner to Source
 {
+    relation ClaimRelation = .Forwarded;
     func Claim(self): Shared[Counter] { return self.State.Retain(); }
 }
 func ClaimThrough[S](source: S): Shared[Counter] requires S: Source + MustDrop { return source.Claim(); }

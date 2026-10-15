@@ -6,7 +6,7 @@ module Main;
 
 func Make(seed: u8, in storage: Allocator): List[u8] fails AllocError
 {
-    var bytes = List[u8].Create(4);
+    var bytes = try List[u8].Create(4);
     while bytes.Count() < 4 { bytes.AddReserved(seed); }
     return bytes;
 }
@@ -20,7 +20,7 @@ func Churn(depth: i32): i32
 
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    let owned = Make(42);
+    let owned = try Make(42);
     let noise = Churn(6);
     if noise != 9 { return 1; }
     let item: u8 = match owned.AsSpan().GetChecked(3) { .None => 0, .Some(value) => value, };

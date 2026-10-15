@@ -93,9 +93,9 @@ module internal LlvmTypes =
                 || type' = unit.Builtins.CSSize
             then
                 context.Int64Type
-            elif type' = unit.Builtins.CFloat then
+            elif type' = unit.Builtins.CFloat || type' = unit.Builtins.F32 then
                 context.FloatType
-            elif type' = unit.Builtins.CDouble then
+            elif type' = unit.Builtins.CDouble || type' = unit.Builtins.F64 then
                 context.DoubleType
             elif
                 Map.tryFind type' layoutsByType

@@ -1,0 +1,12 @@
+module Main;
+struct B { L: [i32; 2]; }
+func Elem(arr: [B; 2], i: usize): Span[i32] { return arr[i].L.AsSpan(); }
+func Bump(change l: [i32; 2], v: i32) { l[1] = v; }
+export func Main(): i32
+{
+    var arr: [B; 2] = [B { L: [42, 1] }, B { L: [3, 4] }];
+    let s = Elem(arr, 0);
+    var k: i32 = 0;
+    while k < 100 { Bump(change arr[0].L, k); k = k + 1; }
+    return s[0];
+}

@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM080 @ 8:1
+// RECURSIVE-STORAGE-001 (RS6): mutual growth through Box is SEM080, once per growing cycle, at the template whose
+// member re-enters with larger arguments (it hung the compiler before GR1 covered type applications).
+module Main;
+struct Holder[T] { V: T; }
+struct A[T] { Value: T; Next: Option[Box[B[Holder[T]]]]; }
+struct B[T] { Value: T; Next: Option[Box[A[T]]]; }
+export func Main(): i32 { let a: A[i32] = A[i32] { Value: 1, Next: .None }; return a.Value + 41; }

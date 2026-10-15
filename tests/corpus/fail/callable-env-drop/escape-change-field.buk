@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 21:5
+// CALLABLE-ENV-DROP-001: An owning closure stored into a `change` parameter's field escapes the creating frame
+// (SEM351, BF-G12).
+module Main;
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func Pass(take w: Work): Work { return w; }
+struct Holder { W: Work; Id: i32; }
+func Store(change h: Holder, in storage: Allocator)
+{
+    let xs = Make();
+    h.W = [take xs] || Sum(take xs);
+}
+export func Main(in storage: Allocator): i32
+{
+    var h = Holder { W: || 1, Id: 1 };
+    Store(change h);
+    return 42;
+}

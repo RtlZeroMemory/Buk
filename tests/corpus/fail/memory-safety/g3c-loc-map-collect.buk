@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM095 @ 29:23
+// expect-error: SEM095 @ 29:21
 // Twin of tests/borrow-matrix/g3c/loc-map-collect.buk.
 // BF-G3 (BORROW-FIX-G3C): Map discards each Handle; SEM095 at the user's Collect call, never inside Std (BA12; main: internal MIR055).
 module Main;
@@ -26,7 +26,7 @@ func Run(using policy: IntPolicy, in storage: Allocator): i32 fails AllocError
 {
     var g = Gen { Remaining: 3 };
     var it = g.Map(|h| 1);
-    let items = await it.Collect[AllocError, IntPolicy](in: storage);
+    let items = try it.Collect[IntPolicy](in: storage);
     return 42;
 }
 export func Main(in storage: Allocator): i32 { let p = IntPolicy.Active; return Run(policy: p) catch { _ => 0, }; }

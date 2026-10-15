@@ -1,0 +1,24 @@
+// corpus: run
+// expect-exit: 42
+// G2b-1, revised by C06 (ERA1 integration): a generic .Forwarded conformance whose member result is Owned derives ItemRelation = .Independent, since the Owned fact refines the empty preset reading (MirSummaryScheduler.refinesContract, as the verifier's slot check admits it). It was SEM356 while P3b could not derive it. The item is read natively.
+// Matrix twin: tests/borrow-matrix/g2b1/generic-forwarded-owned-next.buk.
+module Main;
+
+union Option[T] { None, Some(T) }
+view struct TestView { Value: i32; }
+
+interface Iterator
+{
+    type Item;
+    relation ItemRelation = .Independent;
+    func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)];
+}
+struct Cursor[T] { Current: TestView; Tag: T; func Next(change self): Option[TestView] { return Option[TestView].Some(TestView { Value: 42 }); } }
+
+conform[T] Cursor[T] to Iterator { type Item = TestView; relation ItemRelation = .Forwarded; }
+
+export func Main(): i32
+{
+    var c = Cursor[i32] { Current: TestView { Value: 42 }, Tag: 1 };
+    return match c.Next() { .None => 1, .Some(v) => v.Value, };
+}

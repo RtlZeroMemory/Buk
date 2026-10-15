@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM349 @ 14:97
+// A Selectable generic body keeps its Span parameter live across an await only through a
+// pending defer (the defer is registered in an inner block); its application resolves Suspending. The Specialized plan takes
+// the planned defer uses (R23), so the Span is demanded across the await (PERF-VERIFY-001 R68).
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Touch(s: Span[u32]) { return; }
+interface Reader { func Read(self): i32 suspends; }
+struct Later[C] { Rt: Runtime[C]; func Read(self): i32 { await self.Rt.Yield(); return 40; } }
+conform[C] Later[C] to Reader { }
+func Sum[R](reader: R, s: Span[u32]): i32 requires R: Reader { var r = 0; { defer { Touch(s); } r = await R.Read(reader); } return r + 2; }
+func Serve[C](runtime: Runtime[C], in storage: Allocator): i32 { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return await Sum(Later[C] { Rt: runtime }, l.AsSpan()); }
+export func Main(in storage: Allocator): i32 { return RuntimeHost.Run(Config(), |runtime| await Serve(runtime, in: storage), in: storage) catch { _ => 0, }; }

@@ -53,13 +53,20 @@ module ValueLayout =
                 ->
                 Some(1, 1)
             | None when typeId = builtins.CShort || typeId = builtins.CUShort -> Some(2, 2)
-            | None when typeId = builtins.CInt || typeId = builtins.CUInt || typeId = builtins.CFloat -> Some(4, 4)
+            | None when
+                typeId = builtins.CInt
+                || typeId = builtins.CUInt
+                || typeId = builtins.CFloat
+                || typeId = builtins.F32
+                ->
+                Some(4, 4)
             | None when
                 typeId = builtins.CLongLong
                 || typeId = builtins.CULongLong
                 || typeId = builtins.CSize
                 || typeId = builtins.CSSize
                 || typeId = builtins.CDouble
+                || typeId = builtins.F64
                 ->
                 Some(8, 8)
             | None -> None
@@ -256,12 +263,38 @@ type NativeThreadRuntimePlan =
       StructuredWork: Map<TypeId, TypeId * CallableContract>
       StructuredBodies: Map<TypeId * TypeId, CallableContract> }
 
-// Exact cleanup target identities and transitive storage/discharge membership.
-// Raw records gain authority only through the complete Codegen admission check.
+// One strongly connected component of the cleanup graph whose cycles all pass through a
+// storage owner's payload (RS4). Its StorageReclaim is one emitted reclaim routine; its
+// owners (the Box, List and OwnedArray members) are where emission cuts to that routine.
+// A blocked component reaches a cleanup obligation: no routine is planned for it, and any
+// emission that reaches one of its owners fails closed (LLVM003).
+type RecursiveCleanupComponent =
+    { Id: int
+      Members: TypeId list
+      Owners: TypeId list
+      Blocked: bool }
+
+type RecursiveCleanupPlan =
+    { Components: RecursiveCleanupComponent list
+      OwnerComponent: Map<TypeId, int>
+      // RS2's backstop: the types that reach a cleanup obligation root (a MustDrop root, a
+      // Shared or Weak claim, an erased interface owner other than the builtin Allocator).
+      // A component with such a member is blocked, and the reclaim routine never visits one.
+      ObligationTypes: Set<TypeId> }
+
+// Exact cleanup target identities, transitive storage/discharge membership and the
+// recursive storage components. Raw records gain authority only through the complete
+// Codegen admission check.
 type CleanupDependencyPlan =
     { Targets: Map<TypeId, FunctionId>
       StorageTypes: Set<TypeId>
-      DischargeTypes: Set<TypeId> }
+      DischargeTypes: Set<TypeId>
+      // The types that reach a MustDrop root (an exact `@cleanup` target, a `@must_drop`
+      // type, a Shared or Weak claim). A collection disposes such an element only through
+      // its captured Discharge policy, which the binder requires for a MustDrop payload;
+      // the backend never emits storage reclaim for one (coordinator ruling K46 (B)).
+      MustDropTypes: Set<TypeId>
+      Recursive: RecursiveCleanupPlan }
 
 type LayoutPlan =
     { TypeName: string
@@ -301,6 +334,18 @@ type PlannedForeignType =
       Classification: CAbiClassification
       Representation: PlannedForeignRepresentation }
 
+type StartupErrorSink =
+    | WindowsErrorSink of getStandardHandle: string * writeFile: string
+    | PosixErrorSink of write: string
+
+type StartupFailurePlan =
+    { FailureType: TypeId
+      TypeName: string
+      Cleanup: FunctionId option
+      Sink: StartupErrorSink
+      Reporter: FunctionId option
+      Formatted: bool }
+
 type AbiPlan =
     { Symbol: string
       ReturnType: string
@@ -308,6 +353,7 @@ type AbiPlan =
       PanicExitCode: int32
       ProcessExitSymbol: string option
       ProcessArguments: ProcessArgumentsPlan
+      StartupFailure: StartupFailurePlan option
       NativeThread: NativeThreadRuntimePlan option
       FunctionExits: PlannedFunctionExit list
       // Physical passing of every local and imported function's parameters, in mode

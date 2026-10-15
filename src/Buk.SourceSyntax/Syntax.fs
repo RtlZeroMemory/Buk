@@ -4,7 +4,9 @@
 // Retains source lexemes and produces declaration/expression trees with missing-token
 // and syntax diagnostics, including a token-list entry point for bracket expressions.
 // Why and how:
-// Parsing preserves spelling and source ranges without resolving names or types.
+// Parsing preserves spelling and source ranges without resolving names or types. A member file
+// is parsed file-relative (keyable by its content alone) and `Parser.rebase` is the one function
+// that places a product in the package source space.
 // Mutable cursors and builders belong to one parse call; consumers receive snapshots
 // and can reject diagnostics before assigning semantic meaning to recovery nodes.
 
@@ -81,7 +83,14 @@ type TokenKind =
     | At
     | Identifier
     | Integer
+    | Floating
     | String
+    | InterpolationStart
+    | InterpolationText
+    | InterpolationHoleStart
+    | InterpolationHoleEnd
+    | InterpolationSpec
+    | InterpolationEnd
     | Character
     | ByteCharacter
     | Semicolon
@@ -195,18 +204,6 @@ type ScalarPatternLiteral =
       Token: Token
       Range: TextRange }
 
-type PatternSyntax =
-    | WildcardPattern of TextRange
-    | BindingPattern of Token * bool
-    | ScalarPattern of ScalarPatternLiteral
-    | BooleanPattern of Token * bool
-    /// `lower..upper` (exclusive) or `lower..=upper` (inclusive); the upper bound is
-    /// absent only after a reported syntax error.
-    | ScalarRangePattern of ScalarPatternLiteral * ScalarPatternLiteral option * bool * TextRange
-    | CasePattern of Token option * Token option * PatternSyntax list * TextRange
-    | ProductPattern of Token * (Token option * PatternSyntax) list * bool * TextRange
-    | TuplePattern of PatternSyntax list * TextRange
-
 type ClosureCaptureMode =
     | CaptureLook
     | CaptureChange
@@ -220,6 +217,7 @@ type BindingKind =
 type InterfaceBoundarySyntax =
     | NamedTypeSyntax
     | TupleSyntax of TypeSyntax list
+    | FailureSetSyntax of TypeSyntax list
     | OpaqueInterfaceSyntax
     | ErasedInterfaceSyntax
     | ForeignFunctionSyntax of Token option * TypeSyntax list * TypeSyntax option
@@ -233,6 +231,20 @@ and TypeSyntax =
       FixedArray: (TypeSyntax * ExpressionSyntax option) option
       Range: TextRange }
 
+and PatternSyntax =
+    | WildcardPattern of TextRange
+    | BindingPattern of Token * bool
+    | TypeAscribedPattern of Token * bool * TypeSyntax * TextRange
+    | ScalarPattern of ScalarPatternLiteral
+    | BooleanPattern of Token * bool
+    /// `lower..upper` (exclusive) or `lower..=upper` (inclusive); the upper bound is
+    /// absent only after a reported syntax error.
+    | ScalarRangePattern of ScalarPatternLiteral * ScalarPatternLiteral option * bool * TextRange
+    | CasePattern of Token option * Token option * PatternSyntax list * TextRange
+    | ProductPattern of Token * (Token option * PatternSyntax) list * bool * TextRange
+    | TuplePattern of PatternSyntax list * TextRange
+    | AlternativePattern of PatternSyntax * PatternSyntax * TextRange
+
 and CallableParameterSyntax =
     { Mode: PassingMode
       Type: TypeSyntax
@@ -240,19 +252,24 @@ and CallableParameterSyntax =
       Range: TextRange }
 
 and CallableTypeSyntax =
-    { Unsafe: bool
-      Scoped: bool
-      Escaping: bool
-      NoAlloc: bool
-      NonBlocking: bool
-      NoPanic: bool
-      NoTrap: bool
-      Invocation: PassingMode
-      Parameters: CallableParameterSyntax list
-      Result: TypeSyntax option
-      Failure: TypeSyntax option
-      Execution: ExecutionSyntax option
-      Effects: BracketItemSyntax list }
+    {
+        Unsafe: bool
+        Scoped: bool
+        Escaping: bool
+        /// The `must_drop` obligation permission (CE2): the token's range when spelled.
+        /// The binder rejects it on a repeatable invocation kind (SEM419).
+        MustDrop: TextRange option
+        NoAlloc: bool
+        NonBlocking: bool
+        NoPanic: bool
+        NoTrap: bool
+        Invocation: PassingMode
+        Parameters: CallableParameterSyntax list
+        Result: TypeSyntax option
+        Failure: TypeSyntax option
+        Execution: ExecutionSyntax option
+        Effects: BracketItemSyntax list
+    }
 
 and BracketItemSyntax =
     { Tokens: Token list; Range: TextRange }
@@ -276,9 +293,11 @@ and ClosureParameterSyntax =
 
 and ExpressionSyntax =
     | IntegerExpression of Token
+    | FloatExpression of Token
     /// A Rune literal (`'A'`, token kind Character) or a u8 byte literal (`b'A'`, ByteCharacter).
     | CharacterExpression of Token
     | StringExpression of Token
+    | InterpolationExpression of FormatPartSyntax list * TextRange
     | BooleanExpression of Token * bool
     | NameExpression of Token
     | CaseExpression of Token option * TextRange
@@ -305,6 +324,7 @@ and ExpressionSyntax =
     | FixedArrayExpression of ExpressionSyntax list * TextRange
     | FixedArrayRepeatExpression of ExpressionSyntax * ExpressionSyntax * TextRange
     | MatchExpression of ExpressionSyntax * MatchArmSyntax list * TextRange
+    | ArmBlockExpression of StatementSyntax list * ExpressionSyntax option * TextRange
     | IsExpression of ExpressionSyntax * bool * PatternSyntax * TextRange
     | ClosureExpression of
         ClosureCaptureSyntax list option *
@@ -312,6 +332,10 @@ and ExpressionSyntax =
         ClosureBodySyntax *
         TextRange
     | InvalidExpression of TextRange
+
+and FormatPartSyntax =
+    | FormatText of Token
+    | FormatHole of ExpressionSyntax * Token option * TextRange
 
 and ClosureBodySyntax =
     | ClosureExpressionBody of ExpressionSyntax
@@ -324,16 +348,29 @@ and StatementSyntax =
     | AssignmentStatement of Token * AssignOperator * ExpressionSyntax * TextRange
     | FieldAssignmentStatement of ExpressionSyntax * AssignOperator * ExpressionSyntax * TextRange
     | ExpressionStatement of ExpressionSyntax * TextRange
+    | DiscardStatement of ExpressionSyntax * TextRange
     | ReturnStatement of ExpressionSyntax option * TextRange
     | IfStatement of ExpressionSyntax * StatementSyntax list * StatementSyntax list * bool * TextRange
     | WhileStatement of ExpressionSyntax * StatementSyntax list * TextRange
-    | ForStatement of PatternSyntax * ExpressionSyntax * StatementSyntax list * TextRange
-    | AwaitForStatement of PatternSyntax * ExpressionSyntax * StatementSyntax list * TextRange
+    // `tryMarked`: the loop starts with `try` (`try for`, `try await for`), which marks
+    // only the loop's own advancement (Next) failure edges; the range starts at `try`.
+    | ForStatement of
+        pattern: PatternSyntax *
+        source: ExpressionSyntax *
+        body: StatementSyntax list *
+        tryMarked: bool *
+        range: TextRange
+    | AwaitForStatement of
+        pattern: PatternSyntax *
+        source: ExpressionSyntax *
+        body: StatementSyntax list *
+        tryMarked: bool *
+        range: TextRange
     | LoopStatement of StatementSyntax list * TextRange
     | BreakStatement of TextRange
     | ContinueStatement of TextRange
     | DeferStatement of StatementSyntax list * TextRange
-    | UseStatement of Token option * ExpressionSyntax * TextRange
+    | UseStatement of Token option * TypeSyntax option * ExpressionSyntax * TextRange
     | ScratchStatement of ExpressionSyntax * Token option * StatementSyntax list * TextRange
     | UnsafeStatement of Token option * StatementSyntax list * TextRange
     | BlockStatement of StatementSyntax list * TextRange
@@ -344,6 +381,118 @@ and ConstantSyntax =
       Type: TypeSyntax option
       Value: ExpressionSyntax
       Range: TextRange }
+
+/// One immediate structural part of a syntax node: an operand expression or a
+/// nested statement (a value block's statements, a compound statement's body).
+// A value `if` parses as `match true { true if condition => yes, _ => no }` whose
+// subject literal keeps the `if` token: the binder checks its condition as an
+// ordinary condition and words its diagnostics as an `if`.
+[<RequireQualifiedAccess>]
+module PatternSyntax =
+    let range =
+        function
+        | WildcardPattern range
+        | ScalarRangePattern(_, _, _, range)
+        | CasePattern(_, _, _, range)
+        | ProductPattern(_, _, _, range)
+        | TuplePattern(_, range)
+        | TypeAscribedPattern(_, _, _, range)
+        | AlternativePattern(_, _, range) -> range
+        | BindingPattern(token, _)
+        | BooleanPattern(token, _) -> token.Range
+        | ScalarPattern literal -> literal.Range
+
+[<RequireQualifiedAccess>]
+module ValueIfSyntax =
+    let isValueIf (subject: ExpressionSyntax) =
+        match subject with
+        | BooleanExpression(token, true) -> token.Kind = IfKeyword
+        | _ -> false
+
+[<RequireQualifiedAccess>]
+type SyntaxPart =
+    | Expression of ExpressionSyntax
+    | Statement of StatementSyntax
+
+// The one shallow part view of expression and statement syntax. A closure body is
+// a separate function scope and is not part of its enclosing expression; the match
+// is exhaustive so a new form cannot be skipped by walkers that route statements.
+[<RequireQualifiedAccess>]
+module SyntaxParts =
+    let expression (value: ExpressionSyntax) =
+        let expressions = List.map SyntaxPart.Expression
+
+        match value with
+        | IntegerExpression _
+        | FloatExpression _
+        | CharacterExpression _
+        | StringExpression _
+        | BooleanExpression _
+        | NameExpression _
+        | CaseExpression _
+        | PanicExpression _
+        | TrapExpression _
+        | ClosureExpression _
+        | InvalidExpression _ -> []
+        | PassingExpression(_, nested, _)
+        | FailExpression(nested, _)
+        | AttemptExpression(nested, _)
+        | TryExpression(nested, _)
+        | AwaitExpression(nested, _)
+        | UnsafeExpression(_, nested, _)
+        | LabeledExpression(_, nested, _)
+        | UnaryExpression(_, nested, _)
+        | GroupedExpression(nested, _)
+        | MemberExpression(nested, _, _)
+        | BracketExpression(nested, _, _)
+        | IsExpression(nested, _, _, _) -> [ SyntaxPart.Expression nested ]
+        | BinaryExpression(left, _, right, _)
+        | RangeExpression(left, right, _, _)
+        | FixedArrayRepeatExpression(left, right, _) -> expressions [ left; right ]
+        | WithUpdateExpression(_, nested, fields, _)
+        | ProductExpression(nested, fields, _) -> expressions (nested :: List.map snd fields)
+        | CallExpression(callee, arguments, _) -> expressions (callee :: arguments)
+        | TupleExpression(values, _)
+        | FixedArrayExpression(values, _) -> expressions values
+        | MatchExpression(subject, arms, _)
+        | CatchExpression(subject, arms, _) ->
+            expressions (
+                subject
+                :: (arms |> List.collect (fun arm -> Option.toList arm.Condition @ [ arm.Value ]))
+            )
+        | ArmBlockExpression(statements, tail, _) ->
+            List.map SyntaxPart.Statement statements @ expressions (Option.toList tail)
+        | InterpolationExpression(parts, _) ->
+            parts
+            |> List.choose (function
+                | FormatHole(hole, _, _) -> Some(SyntaxPart.Expression hole)
+                | FormatText _ -> None)
+
+    let statement (value: StatementSyntax) =
+        let statements = List.map SyntaxPart.Statement
+
+        match value with
+        | ConstantStatement constant -> [ SyntaxPart.Expression constant.Value ]
+        | BindingStatement(_, _, _, nested, _)
+        | TupleBindingStatement(_, _, nested, _)
+        | AssignmentStatement(_, _, nested, _)
+        | ExpressionStatement(nested, _)
+        | DiscardStatement(nested, _)
+        | UseStatement(_, _, nested, _) -> [ SyntaxPart.Expression nested ]
+        | ReturnStatement(nested, _) -> nested |> Option.map SyntaxPart.Expression |> Option.toList
+        | FieldAssignmentStatement(target, _, nested, _) ->
+            [ SyntaxPart.Expression target; SyntaxPart.Expression nested ]
+        | IfStatement(condition, yes, no, _, _) -> SyntaxPart.Expression condition :: statements (yes @ no)
+        | WhileStatement(condition, body, _)
+        | ForStatement(_, condition, body, _, _)
+        | AwaitForStatement(_, condition, body, _, _)
+        | ScratchStatement(condition, _, body, _) -> SyntaxPart.Expression condition :: statements body
+        | LoopStatement(body, _)
+        | DeferStatement(body, _)
+        | UnsafeStatement(_, body, _)
+        | BlockStatement(body, _) -> statements body
+        | BreakStatement _
+        | ContinueStatement _ -> []
 
 type GenericParameterSyntax =
     | TypeParameterSyntax of Token
@@ -358,20 +507,26 @@ type ParameterSyntax =
       Range: TextRange }
 
 type FunctionSyntax =
-    { Attributes: Token list
-      Visibility: Token option
-      Name: Token option
-      GenericParameters: GenericParameterSyntax list
-      Receiver: PassingMode option
-      Parameters: ParameterSyntax list
-      ReturnType: TypeSyntax option
-      FailureType: TypeSyntax option
-      Execution: ExecutionSyntax option
-      Effects: BracketItemSyntax list
-      Constraints: ConstraintSyntax list
-      DeclarationOnly: bool
-      Body: StatementSyntax list
-      Range: TextRange }
+    {
+        Attributes: Token list
+        Visibility: Token option
+        Name: Token option
+        GenericParameters: GenericParameterSyntax list
+        Receiver: PassingMode option
+        Parameters: ParameterSyntax list
+        ReturnType: TypeSyntax option
+        FailureType: TypeSyntax option
+        /// The bare `fails` keyword (IT4): the body infers its normalized failure
+        /// set. Mutually exclusive with a spelled FailureType; the binder admits it
+        /// only on private body-bearing boundaries.
+        InferredFailure: TextRange option
+        Execution: ExecutionSyntax option
+        Effects: BracketItemSyntax list
+        Constraints: ConstraintSyntax list
+        DeclarationOnly: bool
+        Body: StatementSyntax list
+        Range: TextRange
+    }
 
 and ConstraintSyntax =
     { Subject: TypeSyntax
@@ -572,6 +727,44 @@ module IntegerLiteral =
                             Some(value * radix64 + digit)))
                 (Some 0UL)
 
+/// Decimal float spelling shares integer digit separators, but requires a fraction
+/// or an exponent. Parsing the value at its selected width belongs to binding.
+[<RequireQualifiedAccess>]
+module FloatLiteral =
+    let isWellFormed (text: string) =
+        let mutable index = 0
+
+        let digits () =
+            let start = index
+
+            while index < text.Length && (Char.IsAsciiDigit text[index] || text[index] = '_') do
+                index <- index + 1
+
+            index > start
+            && IntegerLiteral.isWellFormed (text.Substring(start, index - start))
+
+        let whole = digits ()
+        let mutable fractional = false
+        let mutable valid = whole
+
+        if index < text.Length && text[index] = '.' then
+            fractional <- true
+            index <- index + 1
+            valid <- digits () && valid
+
+        let mutable exponent = false
+
+        if index < text.Length && (text[index] = 'e' || text[index] = 'E') then
+            exponent <- true
+            index <- index + 1
+
+            if index < text.Length && (text[index] = '+' || text[index] = '-') then
+                index <- index + 1
+
+            valid <- digits () && valid
+
+        valid && (fractional || exponent) && index = text.Length
+
 /// The origin of a declaration or node that has no source in this package: compiler-synthesized
 /// declarations, imported declarations and evaluator plumbing. It is never a diagnostic
 /// location; no source node starts at offset 0 with zero width, because every member begins
@@ -677,6 +870,21 @@ module Lexer =
         let items = ResizeArray<Lexeme>()
         let diagnostics = ResizeArray<SyntaxDiagnostic>()
         let mutable index = 0
+        // Each frame is text (-1) or the delimiter depth of an expression hole.
+        // Nested interpolation keeps its own frame; ordinary strings/comments
+        // in a hole continue through the same lexer below.
+        let interpolation = ResizeArray<int>()
+
+        let inText () =
+            interpolation.Count > 0 && interpolation[interpolation.Count - 1] = -1
+
+        let inHole () =
+            interpolation.Count > 0 && interpolation[interpolation.Count - 1] >= 0
+
+        let depth () = interpolation[interpolation.Count - 1]
+
+        let setDepth value =
+            interpolation[interpolation.Count - 1] <- value
 
         let addToken kind start finish =
             items.Add(
@@ -687,6 +895,59 @@ module Lexer =
             )
 
         let addSingle kind start = addToken kind start (start + 1)
+
+        // One escape rule for string and interpolation text: a backslash takes the next
+        // character, and `\u{` runs through its hex digits and closing brace, so the brace
+        // of a Unicode escape never opens an interpolation hole. The binder decodes (and
+        // rejects) the escape's spelling.
+        let escapeEnd position =
+            if
+                position + 2 < text.Length
+                && text[position + 1] = 'u'
+                && text[position + 2] = '{'
+            then
+                let mutable finish = position + 3
+
+                while finish < text.Length && Char.IsAsciiHexDigit text[finish] do
+                    finish <- finish + 1
+
+                // A malformed escape (`\u{zz}`) still runs to its closing brace when one
+                // follows before the literal, a hole, another escape or the line ends, so
+                // the binder rejects the escape instead of the lexer reading its brace as
+                // an unmatched interpolation delimiter.
+                let mutable close = finish
+
+                while close < text.Length
+                      && not (
+                          text[close] = '}'
+                          || text[close] = '"'
+                          || text[close] = '{'
+                          || text[close] = '\\'
+                          || text[close] = '\r'
+                          || text[close] = '\n'
+                      ) do
+                    close <- close + 1
+
+                if close < text.Length && text[close] = '}' then
+                    close + 1
+                else
+                    finish
+            else
+                position + 2
+
+        // A number directly after a member dot is a positional member (`t.0.1`), never a
+        // float literal; its digits end at the next dot.
+        // The scan walks back over trailing trivia only, so lexing stays linear in the source.
+        let afterMemberDot () =
+            let mutable position = items.Count - 1
+            let mutable last = None
+
+            while last.IsNone && position >= 0 do
+                match items[position] with
+                | Token token -> last <- Some token.Kind
+                | Trivia _ -> position <- position - 1
+
+            last = Some Dot
 
         // A character literal runs from `'` to the next unescaped `'` on the same line;
         // the binder decodes its escapes, as it does for string literals. An unterminated
@@ -755,7 +1016,70 @@ module Lexer =
             let start = index
             let current = text[index]
 
-            if Char.IsWhiteSpace current then
+            if inText () then
+                if current = '"' then
+                    index <- index + 1
+                    addToken InterpolationEnd start index
+                    interpolation.RemoveAt(interpolation.Count - 1)
+                elif current = '{' && (index + 1 = text.Length || text[index + 1] <> '{') then
+                    index <- index + 1
+                    addToken InterpolationHoleStart start index
+                    setDepth 0
+                elif current = '}' && (index + 1 = text.Length || text[index + 1] <> '}') then
+                    index <- index + 1
+                    addToken InterpolationText start index
+
+                    diagnostics.Add
+                        { Id = "LEX006"
+                          Range = TextRange.create start 1
+                          Message = "unmatched '}' in interpolation; use '}}' for text" }
+                else
+                    let mutable scanning = true
+
+                    while index < text.Length && scanning do
+                        cancellation.ThrowIfCancellationRequested()
+
+                        match text[index] with
+                        | '\r'
+                        | '\n' -> scanning <- false
+                        | '\\' when index + 1 < text.Length -> index <- escapeEnd index
+                        | '{' when index + 1 < text.Length && text[index + 1] = '{' -> index <- index + 2
+                        | '}' when index + 1 < text.Length && text[index + 1] = '}' -> index <- index + 2
+                        | '"'
+                        | '{'
+                        | '}' -> scanning <- false
+                        | _ -> index <- index + 1
+
+                    if index = start then
+                        index <- index + 1
+
+                        diagnostics.Add
+                            { Id = "LEX004"
+                              Range = TextRange.create start 1
+                              Message = "newline in interpolated string literal" }
+
+                    addToken InterpolationText start index
+            elif inHole () && depth () = 0 && current = '}' then
+                index <- index + 1
+                addToken InterpolationHoleEnd start index
+                setDepth -1
+            elif inHole () && depth () = 0 && current = ':' then
+                index <- index + 1
+
+                while index < text.Length
+                      && text[index] <> '}'
+                      && text[index] <> '"'
+                      && text[index] <> '\r'
+                      && text[index] <> '\n' do
+                    cancellation.ThrowIfCancellationRequested()
+                    index <- index + 1
+
+                addToken InterpolationSpec start index
+            elif current = '$' && index + 1 < text.Length && text[index + 1] = '"' then
+                index <- index + 2
+                addToken InterpolationStart start index
+                interpolation.Add -1
+            elif Char.IsWhiteSpace current then
                 while index < text.Length && Char.IsWhiteSpace text[index] do
                     cancellation.ThrowIfCancellationRequested()
                     index <- index + 1
@@ -807,22 +1131,69 @@ module Lexer =
                     index <- index + 1
 
                 addToken (keyword (text.Substring(start, index - start))) start index
-            elif Char.IsDigit current then
+            elif Char.IsDigit current && afterMemberDot () then
                 index <- index + 1
 
-                while index < text.Length && (Char.IsLetterOrDigit text[index] || text[index] = '_') do
+                while index < text.Length && Char.IsAsciiDigit text[index] do
                     cancellation.ThrowIfCancellationRequested()
                     index <- index + 1
 
-                // A malformed spelling still lexes as one integer token, so the parser
-                // continues without a cascade; LEX003 already rejects the source.
                 addToken Integer start index
+            elif Char.IsDigit current then
+                index <- index + 1
 
-                if not (IntegerLiteral.isWellFormed (text.Substring(start, index - start))) then
+                let prefixed =
+                    current = '0' && index < text.Length && (text[index] = 'x' || text[index] = 'b')
+
+                let mutable floating = false
+                let mutable scanning = true
+
+                while index < text.Length && scanning do
+                    cancellation.ThrowIfCancellationRequested()
+                    let character = text[index]
+
+                    if not prefixed && (character = 'e' || character = 'E') then
+                        floating <- true
+                        index <- index + 1
+
+                        if index < text.Length && (text[index] = '+' || text[index] = '-') then
+                            index <- index + 1
+                    elif Char.IsLetterOrDigit character || character = '_' then
+                        index <- index + 1
+                    elif
+                        not prefixed
+                        && not floating
+                        && character = '.'
+                        && index + 1 < text.Length
+                        && Char.IsAsciiDigit text[index + 1]
+                    then
+                        floating <- true
+                        index <- index + 1
+                    else
+                        scanning <- false
+
+                // A malformed spelling still lexes as one numeric token, so the parser
+                // continues without a cascade; LEX003 already rejects the source.
+                addToken (if floating then Floating else Integer) start index
+
+                let spelling = text.Substring(start, index - start)
+
+                if
+                    not (
+                        if floating then
+                            FloatLiteral.isWellFormed spelling
+                        else
+                            IntegerLiteral.isWellFormed spelling
+                    )
+                then
                     diagnostics.Add(
                         { Id = "LEX003"
                           Range = TextRange.create start (index - start)
-                          Message = "malformed integer literal" }
+                          Message =
+                            (if floating then
+                                 "malformed float literal"
+                             else
+                                 "malformed integer literal") }
                     )
             elif current = '"' then
                 index <- index + 1
@@ -837,7 +1208,7 @@ module Lexer =
                         terminated <- true
                     | '\r'
                     | '\n' -> index <- text.Length
-                    | '\\' when index + 1 < text.Length -> index <- index + 2
+                    | '\\' when index + 1 < text.Length -> index <- escapeEnd index
                     | _ -> index <- index + 1
 
                 addToken (if terminated then String else Invalid) start index
@@ -850,6 +1221,16 @@ module Lexer =
                     )
             else
                 index <- index + 1
+
+                if inHole () then
+                    match current with
+                    | '('
+                    | '['
+                    | '{' -> setDepth (depth () + 1)
+                    | ')'
+                    | ']'
+                    | '}' -> setDepth (depth () - 1)
+                    | _ -> ()
 
                 let pair combined single =
                     if index < text.Length && text[index] = '=' then
@@ -947,6 +1328,12 @@ module Lexer =
 
         cancellation.ThrowIfCancellationRequested()
 
+        if interpolation.Count > 0 then
+            diagnostics.Add
+                { Id = "LEX004"
+                  Range = TextRange.create text.Length 0
+                  Message = "unterminated interpolated string literal" }
+
         items.Add(
             Token
                 { Kind = EndOfFile
@@ -980,11 +1367,13 @@ module Parser =
     let private expressionStart expression =
         match expression with
         | IntegerExpression token
+        | FloatExpression token
         | CharacterExpression token
         | StringExpression token
         | BooleanExpression(token, _)
         | NameExpression token -> token.Range.Start
         | CaseExpression(_, range)
+        | InterpolationExpression(_, range)
         | PassingExpression(_, _, range)
         | WithUpdateExpression(_, _, _, range)
         | FailExpression(_, range)
@@ -1008,6 +1397,7 @@ module Parser =
         | FixedArrayExpression(_, range)
         | FixedArrayRepeatExpression(_, _, range)
         | MatchExpression(_, _, range)
+        | ArmBlockExpression(_, _, range)
         | IsExpression(_, _, _, range)
         | ClosureExpression(_, _, _, range)
         | InvalidExpression range -> range.Start
@@ -1041,6 +1431,18 @@ module Parser =
         let maxNestingDepth = 128
         let mutable nestingDepth = 0
         let mutable nestingReported = false
+        let mutable blockTailAllowed = false
+        let mutable blockTail: ExpressionSyntax option = None
+        let mutable emptyProductAllowed = true
+
+        let withEmptyProductContext allowEmptyProduct (parse: unit -> 'T) : 'T =
+            let previous = emptyProductAllowed
+            emptyProductAllowed <- allowEmptyProduct
+
+            try
+                parse ()
+            finally
+                emptyProductAllowed <- previous
 
         // Both entry points provide an EOF sentinel. advance leaves it in place;
         // expect records a zero-width missing token without consuming unrelated input.
@@ -1177,15 +1579,31 @@ module Parser =
         let identifier text =
             at Identifier && (current ()).Text = text
 
+        // A callable type starts with `func`, possibly after `unsafe` and the contextual prefix
+        // words (`scoped`, `escaping`, `must_drop`, `noalloc`, `nonblocking`, `no_panic`,
+        // `no_trap`), in any order: the signature parser reports a misordered or repeated prefix
+        // (SYN179). The prefix words stay ordinary identifiers elsewhere, so a run of them is a
+        // callable start only when `func` follows it.
         let callableStart () =
-            at FuncKeyword
-            || at UnsafeKeyword
-            || identifier "scoped"
-            || identifier "escaping"
-            || identifier "noalloc"
-            || identifier "nonblocking"
-            || identifier "no_panic"
-            || identifier "no_trap"
+            let prefix (token: Token) =
+                token.Kind = UnsafeKeyword
+                || (token.Kind = Identifier
+                    && (match token.Text with
+                        | "scoped"
+                        | "escaping"
+                        | "must_drop"
+                        | "noalloc"
+                        | "nonblocking"
+                        | "no_panic"
+                        | "no_trap" -> true
+                        | _ -> false))
+
+            let rec scan offset =
+                position + offset < tokens.Length
+                && (tokens[position + offset].Kind = FuncKeyword
+                    || (prefix tokens[position + offset] && scan (offset + 1)))
+
+            scan 0
 
         let parseInvocation () =
             if at ChangeKeyword then
@@ -1303,10 +1721,30 @@ module Parser =
                 Some { type' with Arguments = [] }, type'.Arguments
             | value -> value, []
 
-        let rec parseType () =
+        let rec parseType () = parseTypeAt true
+
+        and parseTypeAt allowSets =
             if enterNesting () then
                 try
-                    parseTypeCore ()
+                    let first = parseTypeCore ()
+
+                    if allowSets && at Pipe then
+                        let members = ResizeArray<TypeSyntax>()
+                        members.Add first
+
+                        while at Pipe do
+                            advance () |> ignore
+                            members.Add(parseTypeCore ())
+
+                        { first with
+                            Boundary = FailureSetSyntax(members |> Seq.toList)
+                            Name = None
+                            Arguments = []
+                            Associated = None
+                            FixedArray = None
+                            Range = rangeFrom first.Range.Start }
+                    else
+                        first
                 finally
                     leaveNesting ()
             else
@@ -1398,6 +1836,13 @@ module Parser =
 
                 let scoped = takeFlag "scoped"
                 let escaping = takeFlag "escaping"
+
+                let mustDrop =
+                    if identifier "must_drop" then
+                        Some((advance ()).Range)
+                    else
+                        None
+
                 let noAlloc = takeFlag "noalloc"
                 let nonblocking = takeFlag "nonblocking"
                 let noPanic = takeFlag "no_panic"
@@ -1422,6 +1867,7 @@ module Parser =
                         { Unsafe = unsafe
                           Scoped = scoped
                           Escaping = escaping
+                          MustDrop = mustDrop
                           NoAlloc = noAlloc
                           NonBlocking = nonblocking
                           NoPanic = noPanic
@@ -1581,7 +2027,23 @@ module Parser =
 
         and parseExpression () = parseCatch ()
 
+        // The grammar context of an empty product `Name {}` (D15, FR1 S6) has one owner:
+        // an expression at the outer level of a control header leaves empty braces to the
+        // control body (parseHeaderExpression); an expression inside delimiters (call
+        // arguments, parentheses and tuples, array and repeat literals, field values,
+        // interpolation holes, an unsafe body) admits them again (parseDelimitedExpression).
+        and parseHeaderExpression () =
+            withEmptyProductContext false parseExpression
+
+        and parseDelimitedExpression () =
+            withEmptyProductContext true parseExpression
+
+        // A brace-delimited arm list or block ends any control-header context: an
+        // empty product `Name {}` is admitted again inside it.
         and parseMatchArms closingId closingMessage =
+            withEmptyProductContext true (fun () -> parseMatchArmsCore closingId closingMessage)
+
+        and parseMatchArmsCore closingId closingMessage =
             let arms = ResizeArray<MatchArmSyntax>()
 
             while not (at RightBrace) && not (at EndOfFile) do
@@ -1596,7 +2058,13 @@ module Parser =
                         None
 
                 expect "SYN037" FatArrow "expected '=>' after match pattern" |> ignore
-                let value = parseExpression ()
+
+                let value =
+                    if at LeftBrace then
+                        parseArmBlock ()
+                    else
+                        parseExpression ()
+
                 expect "SYN038" Comma "expected ',' after match arm" |> ignore
 
                 arms.Add
@@ -1612,10 +2080,17 @@ module Parser =
             let left = parseLogicalOr ()
 
             if at CatchKeyword then
-                let start = expressionStart left
                 advance () |> ignore
                 expect "SYN080" LeftBrace "expected '{' after catch" |> ignore
-                CatchExpression(left, parseMatchArms "SYN081" "expected '}' after catch", rangeFrom start)
+                let arms = parseMatchArms "SYN081" "expected '}' after catch"
+                // A leading try covers the complete catch value, including a
+                // handler's fresh failure. Keep all other unary binding unchanged.
+                let rec attachCatch expression =
+                    match expression with
+                    | TryExpression(operand, prefix) -> TryExpression(attachCatch operand, rangeFrom prefix.Start)
+                    | _ -> CatchExpression(expression, arms, rangeFrom (expressionStart expression))
+
+                attachCatch left
             else
                 left
 
@@ -1962,7 +2437,7 @@ module Parser =
                     while not (at RightBrace) && not (at EndOfFile) do
                         let name = expect "SYN023" Identifier "expected field name"
                         expect "SYN024" Colon "expected ':' after field name" |> ignore
-                        fields.Add(name, parseExpression ())
+                        fields.Add(name, parseDelimitedExpression ())
 
                         if at Comma then
                             advance () |> ignore
@@ -1990,7 +2465,16 @@ module Parser =
         and parsePattern () =
             if enterNesting () then
                 try
-                    parsePatternCore ()
+                    let start = (current ()).Range.Start
+                    let mutable pattern = parsePatternCore ()
+                    let mutable depth = 0
+
+                    while at Pipe && admitConstructedDepth depth do
+                        depth <- depth + 1
+                        advance () |> ignore
+                        pattern <- AlternativePattern(pattern, parsePatternCore (), rangeFrom start)
+
+                    pattern
                 finally
                     leaveNesting ()
             else
@@ -2108,6 +2592,9 @@ module Parser =
 
                     if name.Text = "_" then
                         WildcardPattern name.Range
+                    elif at Colon then
+                        advance () |> ignore
+                        TypeAscribedPattern(name, explicitTake, parseTypeAt false, rangeFrom start)
                     elif at Dot then
                         advance () |> ignore
                         let caseName = expect "SYN034" Identifier "expected case name"
@@ -2195,7 +2682,8 @@ module Parser =
 
             if explicitTake then
                 match parsed with
-                | BindingPattern(_, true) -> parsed
+                | BindingPattern(_, true)
+                | TypeAscribedPattern(_, true, _, _) -> parsed
                 | _ ->
                     diagnostics.Add(
                         { Id = "SYN198"
@@ -2238,9 +2726,9 @@ module Parser =
                             let argumentStart = (current ()).Range.Start
                             let label = advance ()
                             advance () |> ignore
-                            LabeledExpression(label, parseExpression (), rangeFrom argumentStart)
+                            LabeledExpression(label, parseDelimitedExpression (), rangeFrom argumentStart)
                         else
-                            parseExpression ()
+                            parseDelimitedExpression ()
 
                     if not (at RightParen) then
                         arguments.Add(parseArgument ())
@@ -2268,8 +2756,8 @@ module Parser =
                 elif
                     at LeftBrace
                     && position + 2 < tokens.Length
-                    && tokens[position + 1].Kind = Identifier
-                    && tokens[position + 2].Kind = Colon
+                    && ((tokens[position + 1].Kind = Identifier && tokens[position + 2].Kind = Colon)
+                        || (emptyProductAllowed && tokens[position + 1].Kind = RightBrace))
                 then
                     match value with
                     | NameExpression _
@@ -2282,7 +2770,7 @@ module Parser =
                         while not (at RightBrace) && not (at EndOfFile) do
                             let name = expect "SYN023" Identifier "expected field name"
                             expect "SYN024" Colon "expected ':' after field name" |> ignore
-                            fields.Add(name, parseExpression ())
+                            fields.Add(name, parseDelimitedExpression ())
 
                             if at Comma then
                                 advance () |> ignore
@@ -2327,7 +2815,9 @@ module Parser =
                         let type' =
                             if at Colon then
                                 advance () |> ignore
-                                Some(parseType ())
+                                // The outer pipe closes the parameter list. A
+                                // grouped annotation retains the full type grammar.
+                                Some(parseTypeAt false)
                             else
                                 None
 
@@ -2357,6 +2847,9 @@ module Parser =
             | Integer ->
                 advance () |> ignore
                 IntegerExpression token
+            | Floating ->
+                advance () |> ignore
+                FloatExpression token
             | Character
             | ByteCharacter ->
                 advance () |> ignore
@@ -2364,6 +2857,72 @@ module Parser =
             | String ->
                 advance () |> ignore
                 StringExpression token
+            | InterpolationStart ->
+                let start = (advance ()).Range.Start
+                let parts = ResizeArray<FormatPartSyntax>()
+
+                while not (at InterpolationEnd) && not (at EndOfFile) do
+                    let before = position
+
+                    if at InterpolationText then
+                        let text = advance ()
+                        parts.Add(FormatText text)
+                    elif at InterpolationHoleStart then
+                        let holeStart = (advance ()).Range.Start
+
+                        let value =
+                            if at InterpolationHoleEnd || at InterpolationSpec then
+                                let range = (current ()).Range
+
+                                diagnostics.Add
+                                    { Id = "SYN019"
+                                      Range = range
+                                      Message = "expected expression" }
+
+                                InvalidExpression range
+                            else
+                                parseDelimitedExpression ()
+
+                        let spec = if at InterpolationSpec then Some(advance ()) else None
+
+                        spec
+                        |> Option.iter (fun spec ->
+                            let spelling = spec.Text.Substring 1
+                            let decimal = "[0-9](?:_?[0-9])*"
+                            let pattern = $"^(?:[<>^]{decimal})?(?:\\.{decimal})?(?:[A-Za-z_][A-Za-z0-9_]*)?$"
+
+                            if
+                                spelling.Length = 0
+                                || not (
+                                    System.Text.RegularExpressions.Regex.IsMatch(
+                                        spelling,
+                                        pattern,
+                                        System.Text.RegularExpressions.RegexOptions.NonBacktracking
+                                    )
+                                )
+                            then
+                                diagnostics.Add
+                                    { Id = "SYN202"
+                                      Range = spec.Range
+                                      Message = "malformed static format specifier" })
+
+                        expect "SYN203" InterpolationHoleEnd "expected '}' after interpolation hole"
+                        |> ignore
+
+                        parts.Add(FormatHole(value, spec, rangeFrom holeStart))
+                    else
+                        diagnostics.Add
+                            { Id = "SYN204"
+                              Range = (current ()).Range
+                              Message = "expected interpolation text or hole" }
+
+                    if position = before then
+                        advance () |> ignore
+
+                expect "SYN205" InterpolationEnd "expected closing quote after interpolation"
+                |> ignore
+
+                InterpolationExpression(parts |> Seq.toList, rangeFrom start)
             | TrueKeyword
             | FalseKeyword ->
                 advance () |> ignore
@@ -2385,17 +2944,18 @@ module Parser =
                 let start = (advance ()).Range.Start
                 let reason = expect "SYN094" String "expected unsafe reason string"
                 expect "SYN095" LeftBrace "expected '{' after unsafe reason" |> ignore
-                let value = parseExpression ()
+                let value = parseDelimitedExpression ()
                 expect "SYN096" RightBrace "expected '}' after unsafe expression" |> ignore
                 UnsafeExpression(reason, value, rangeFrom start)
             | MatchKeyword ->
                 let start = (advance ()).Range.Start
-                let subject = parseExpression ()
+                let subject = parseHeaderExpression ()
                 expect "SYN036" LeftBrace "expected '{' after match subject" |> ignore
                 MatchExpression(subject, parseMatchArms "SYN039" "expected '}' after match", rangeFrom start)
+            | IfKeyword -> parseValueIf ()
             | LeftParen ->
                 let start = (advance ()).Range.Start
-                let first = parseExpression ()
+                let first = parseDelimitedExpression ()
 
                 if at Comma then
                     let values = ResizeArray<ExpressionSyntax>()
@@ -2405,7 +2965,7 @@ module Parser =
                         advance () |> ignore
 
                         if not (at RightParen) then
-                            values.Add(parseExpression ())
+                            values.Add(parseDelimitedExpression ())
 
                     if values.Count < 2 then
                         diagnostics.Add
@@ -2478,11 +3038,11 @@ module Parser =
                     advance () |> ignore
                     FixedArrayExpression([], rangeFrom start)
                 else
-                    let first = parseExpression ()
+                    let first = parseDelimitedExpression ()
 
                     if at Semicolon then
                         advance () |> ignore
-                        let length = parseExpression ()
+                        let length = parseDelimitedExpression ()
 
                         expect "SYN080" RightBracket "expected ']' after fixed-array repeat literal"
                         |> ignore
@@ -2496,7 +3056,7 @@ module Parser =
                             advance () |> ignore
 
                             if not (at RightBracket) then
-                                values.Add(parseExpression ())
+                                values.Add(parseDelimitedExpression ())
 
                         expect "SYN081" RightBracket "expected ']' after fixed-array literal" |> ignore
                         FixedArrayExpression(values |> Seq.toList, rangeFrom start)
@@ -2513,29 +3073,133 @@ module Parser =
 
                 InvalidExpression token.Range
 
-        and parseBlock () =
+        and parseValueIf () =
+            let token = advance ()
+            let start = token.Range.Start
+            let condition = parseHeaderExpression ()
+            let yes = parseArmBlock ()
+
+            let no =
+                if at ElseKeyword then
+                    advance () |> ignore
+
+                    if at IfKeyword then
+                        parseValueIf ()
+                    elif at LeftBrace then
+                        parseArmBlock ()
+                    else
+                        let range = (current ()).Range
+                        expect "SYN010" LeftBrace "expected '{' after else" |> ignore
+
+                        while not (at Semicolon) && not (at EndOfFile) do
+                            advance () |> ignore
+
+                        InvalidExpression range
+                else
+                    expect "SYN204" ElseKeyword "a value if requires else" |> ignore
+                    InvalidExpression (current ()).Range
+
+            let truth =
+                { Kind = TrueKeyword
+                  Text = "true"
+                  Range = token.Range }
+
+            let range = rangeFrom start
+            // Guards use the ordinary condition owner, including is-binding dominance;
+            // both values use the existing match inference and ownership join. The
+            // subject literal keeps the `if` token, which tells the binder that the
+            // guard is a value-if condition (ValueIfSyntax.isValueIf).
+            MatchExpression(
+                BooleanExpression(token, true),
+                [ { Pattern = BooleanPattern(truth, true)
+                    Condition = Some condition
+                    Value = yes
+                    Range = range }
+                  { Pattern = WildcardPattern range
+                    Condition = None
+                    Value = no
+                    Range = range } ],
+                range
+            )
+
+        // In a block that may end with a tail, an `if … else …` whose branches yield a
+        // value and that closes the block is the block's value `if` tail. It is parsed
+        // speculatively; anything else (no else, no branch value, more statements after
+        // it, a syntax error) is the ordinary `if` statement.
+        // A speculative parse: a failed attempt leaves no trace (position, diagnostics,
+        // missing tokens, constant initializer candidates and the nesting report).
+        and valueIfTail () =
+            let start = position
+            let diagnosticCount = diagnostics.Count
+            let missingCount = missing.Count
+            let initializerCount = constantInitializers.Count
+            let reported = nestingReported
+
+            let rec yieldsValue expression =
+                match expression with
+                | ArmBlockExpression(_, tail, _) -> tail.IsSome
+                | MatchExpression(_, arms, _) -> arms |> List.exists (_.Value >> yieldsValue)
+                | _ -> false
+
+            let candidate = parseValueIf ()
+
+            if diagnostics.Count = diagnosticCount && at RightBrace && yieldsValue candidate then
+                blockTail <- Some candidate
+                true
+            else
+                position <- start
+                diagnostics.RemoveRange(diagnosticCount, diagnostics.Count - diagnosticCount)
+                missing.RemoveRange(missingCount, missing.Count - missingCount)
+
+                constantInitializers.RemoveRange(initializerCount, constantInitializers.Count - initializerCount)
+
+                nestingReported <- reported
+                false
+
+        and parseArmBlock () =
+            let start = (current ()).Range.Start
+            let statements, tail = parseBlockContents true
+            ArmBlockExpression(statements, tail, rangeFrom start)
+
+        and parseBlock () = parseBlockContents false |> fst
+
+        and parseBlockContents allowTail =
             if enterNesting () then
                 try
-                    parseBlockCore ()
+                    parseBlockCore allowTail
                 finally
                     leaveNesting ()
             else
                 recoverBlock ()
-                []
+                [], None
 
-        and parseBlockCore () =
+        and parseBlockCore allowTail =
             let statements = ResizeArray<StatementSyntax>()
-            expect "SYN010" LeftBrace "expected '{'" |> ignore
+            let outerAllowed, outerTail = blockTailAllowed, blockTail
+            let outerEmptyProduct = emptyProductAllowed
+            blockTailAllowed <- allowTail
+            blockTail <- None
+            emptyProductAllowed <- true
 
-            while not (at RightBrace) && not (at EndOfFile) do
-                let before = position
-                statements.Add(parseStatement ())
+            try
+                expect "SYN010" LeftBrace "expected '{'" |> ignore
 
-                if position = before then
-                    advance () |> ignore
+                while not (at RightBrace) && not (at EndOfFile) do
+                    let before = position
+                    let statement = parseStatement ()
 
-            expect "SYN014" RightBrace "expected '}'" |> ignore
-            statements |> Seq.toList
+                    if blockTail.IsNone then
+                        statements.Add statement
+
+                    if position = before then
+                        advance () |> ignore
+
+                expect "SYN014" RightBrace "expected '}'" |> ignore
+                statements |> Seq.toList, blockTail
+            finally
+                blockTailAllowed <- outerAllowed
+                blockTail <- outerTail
+                emptyProductAllowed <- outerEmptyProduct
 
         // Initializer extents are candidates for NumericPolicy, not semantic approval.
         // Record only locally diagnostic-free declarations with required delimiters;
@@ -2582,6 +3246,27 @@ module Parser =
                       Message = "inherent constants do not admit attributes or function modifiers" }
 
             constant
+
+        and kindAt index =
+            if index < tokens.Length then
+                Some tokens[index].Kind
+            else
+                None
+
+        and parseFor tryMarked start =
+            advance () |> ignore
+            let pattern = parsePattern ()
+            expect "SYN082" InKeyword "expected 'in' after for pattern" |> ignore
+            let source = parseHeaderExpression ()
+            ForStatement(pattern, source, parseBlock (), tryMarked, rangeFrom start)
+
+        and parseAwaitFor tryMarked start =
+            advance () |> ignore
+            advance () |> ignore
+            let pattern = parsePattern ()
+            expect "SYN042" InKeyword "expected 'in' after await-for pattern" |> ignore
+            let source = parseHeaderExpression ()
+            AwaitForStatement(pattern, source, parseBlock (), tryMarked, rangeFrom start)
 
         and parseStatement () =
             let start = (current ()).Range.Start
@@ -2680,9 +3365,10 @@ module Parser =
                 let value = if at Semicolon then None else Some(parseExpression ())
                 expect "SYN013" Semicolon "expected ';' after return value" |> ignore
                 ReturnStatement(value, rangeFrom start)
+            | IfKeyword when blockTailAllowed && valueIfTail () -> ExpressionStatement(blockTail.Value, rangeFrom start)
             | IfKeyword ->
                 advance () |> ignore
-                let condition = parseExpression ()
+                let condition = parseHeaderExpression ()
                 let whenTrue = parseBlock ()
 
                 let hasElse, whenFalse =
@@ -2699,21 +3385,21 @@ module Parser =
                 IfStatement(condition, whenTrue, whenFalse, hasElse, rangeFrom start)
             | WhileKeyword ->
                 advance () |> ignore
-                let condition = parseExpression ()
+                let condition = parseHeaderExpression ()
                 WhileStatement(condition, parseBlock (), rangeFrom start)
-            | ForKeyword ->
+            | ForKeyword -> parseFor false start
+            | AwaitKeyword when kindAt (position + 1) = Some ForKeyword -> parseAwaitFor false start
+            // `try for` / `try await for` mark the loop's own Next failure edges; a
+            // `try` before any other form stays the expression prefix.
+            | TryKeyword when kindAt (position + 1) = Some ForKeyword ->
                 advance () |> ignore
-                let pattern = parsePattern ()
-                expect "SYN082" InKeyword "expected 'in' after for pattern" |> ignore
-                let source = parseExpression ()
-                ForStatement(pattern, source, parseBlock (), rangeFrom start)
-            | AwaitKeyword when position + 1 < tokens.Length && tokens[position + 1].Kind = ForKeyword ->
+                parseFor true start
+            | TryKeyword when
+                kindAt (position + 1) = Some AwaitKeyword
+                && kindAt (position + 2) = Some ForKeyword
+                ->
                 advance () |> ignore
-                advance () |> ignore
-                let pattern = parsePattern ()
-                expect "SYN042" InKeyword "expected 'in' after await-for pattern" |> ignore
-                let source = parseExpression ()
-                AwaitForStatement(pattern, source, parseBlock (), rangeFrom start)
+                parseAwaitFor true start
             | LoopKeyword ->
                 advance () |> ignore
                 LoopStatement(parseBlock (), rangeFrom start)
@@ -2731,10 +3417,20 @@ module Parser =
             | UseKeyword ->
                 advance () |> ignore
                 let name = expect "SYN077" Identifier "expected resource binding name"
+
+                // `use name: Type = expression;` gives the initializer its expected type,
+                // as `let` does (CE6).
+                let annotation =
+                    if at Colon then
+                        advance () |> ignore
+                        Some(parseType ())
+                    else
+                        None
+
                 expect "SYN078" Equal "expected '=' in resource binding" |> ignore
                 let value = parseExpression ()
                 expect "SYN079" Semicolon "expected ';' after resource binding" |> ignore
-                UseStatement(name, value, rangeFrom start)
+                UseStatement(name, annotation, value, rangeFrom start)
             | ScratchKeyword ->
                 advance () |> ignore
                 let capacity = parseExpression ()
@@ -2780,7 +3476,11 @@ module Parser =
 
                 let value = parseExpression ()
                 expect "SYN013" Semicolon "expected ';' after assignment" |> ignore
-                AssignmentStatement(name, operator, value, rangeFrom start)
+
+                if name.Text = "_" && operator = SimpleAssign then
+                    DiscardStatement(value, rangeFrom start)
+                else
+                    AssignmentStatement(name, operator, value, rangeFrom start)
             | _ ->
                 let expression = parseExpression ()
 
@@ -2806,7 +3506,11 @@ module Parser =
                     expect "SYN013" Semicolon "expected ';' after assignment" |> ignore
                     FieldAssignmentStatement(expression, operator, value, rangeFrom start)
                 | None ->
-                    expect "SYN013" Semicolon "expected ';' after expression" |> ignore
+                    if blockTailAllowed && at RightBrace then
+                        blockTail <- Some expression
+                    else
+                        expect "SYN013" Semicolon "expected ';' after expression" |> ignore
+
                     ExpressionStatement(expression, rangeFrom start)
 
         let parseConstraints () =
@@ -2898,19 +3602,31 @@ module Parser =
             expect "SYN006" LeftParen "expected '('" |> ignore
             let parameters = ResizeArray<ParameterSyntax>()
 
+            // A declaration-shaped callback starts with `func`, or with the `must_drop`
+            // obligation permission before it (CE2).
             let declarationCallableStart () =
-                if not (at FuncKeyword) then
+                let funcOffset =
+                    if
+                        identifier "must_drop"
+                        && position + 1 < tokens.Length
+                        && tokens[position + 1].Kind = FuncKeyword
+                    then
+                        1
+                    else
+                        0
+
+                if funcOffset = 0 && not (at FuncKeyword) then
                     false
                 else
                     let nameOffset =
                         if
-                            position + 1 < tokens.Length
-                            && (tokens[position + 1].Kind = ChangeKeyword
-                                || tokens[position + 1].Kind = TakeKeyword)
+                            position + funcOffset + 1 < tokens.Length
+                            && (tokens[position + funcOffset + 1].Kind = ChangeKeyword
+                                || tokens[position + funcOffset + 1].Kind = TakeKeyword)
                         then
-                            2
+                            funcOffset + 2
                         else
-                            1
+                            funcOffset + 1
 
                     position + nameOffset + 1 < tokens.Length
                     && tokens[position + nameOffset].Kind = Identifier
@@ -2951,6 +3667,12 @@ module Parser =
                     let parameterStart = (current ()).Range.Start
 
                     if declarationCallableStart () then
+                        let mustDrop =
+                            if identifier "must_drop" then
+                                Some((advance ()).Range)
+                            else
+                                None
+
                         advance () |> ignore
                         let invocation = parseInvocation ()
                         let parameterName = expect "SYN016" Identifier "expected callback parameter name"
@@ -2997,6 +3719,7 @@ module Parser =
                                     { Unsafe = false
                                       Scoped = true
                                       Escaping = false
+                                      MustDrop = mustDrop
                                       NoAlloc = effectNames.Contains "noalloc"
                                       NonBlocking = effectNames.Contains "nonblocking"
                                       NoPanic = effectNames.Contains "no_panic"
@@ -3105,12 +3828,18 @@ module Parser =
 
             let returnType, inlineEffects = splitEffects parsedReturnType
 
-            let parsedFailureType =
+            // A bare `fails` ends at the body, the declaration end, the execution
+            // marker or the constraints; anything else starts a spelled type.
+            let parsedFailureType, inferredFailure =
                 if at FailsKeyword then
-                    advance () |> ignore
-                    Some(parseType ())
+                    let keyword = advance ()
+
+                    if at LeftBrace || at Semicolon || at SuspendsKeyword || at RequiresKeyword then
+                        None, Some keyword.Range
+                    else
+                        Some(parseType ()), None
                 else
-                    None
+                    None, None
 
             let execution =
                 if at SuspendsKeyword then
@@ -3150,6 +3879,7 @@ module Parser =
               Parameters = parameters |> Seq.toList
               ReturnType = returnType
               FailureType = failureType
+              InferredFailure = inferredFailure
               Execution = execution
               Effects = effects
               Constraints = constraints
@@ -3875,38 +4605,474 @@ module Parser =
 
         tree
 
-    let private rebase offset (range: TextRange) =
-        TextRange.create (range.Start + offset) range.Length
+    // Rebase maps a file-relative syntax product into the package source space: every syntax
+    // range moves by the member's base. Each record is rebuilt in full and every union is matched
+    // without a wildcard, so a new syntax field or form does not compile until it is rebased.
+    module private Rebase =
+        let range offset (value: TextRange) =
+            TextRange.create (value.Start + offset) value.Length
 
-    // Lex one member at its base offset in the package source space, so every token, trivia,
-    // lexical diagnostic and derived syntax range is package-wide unique.
+        let token offset (value: Token) =
+            { Kind = value.Kind
+              Text = value.Text
+              Range = range offset value.Range }
+
+        let tokens offset values = List.map (token offset) values
+        let tokenOption offset value = Option.map (token offset) value
+
+        let lexeme offset value =
+            match value with
+            | Trivia(kind, text, at) -> Trivia(kind, text, range offset at)
+            | Token value -> Token(token offset value)
+
+        let diagnostic offset (value: SyntaxDiagnostic) =
+            { Id = value.Id
+              Range = range offset value.Range
+              Message = value.Message }
+
+        let missing offset (value: MissingToken) =
+            { Expected = value.Expected
+              Range = range offset value.Range }
+
+        let scalarLiteral offset (value: ScalarPatternLiteral) =
+            { Negative = value.Negative
+              Token = token offset value.Token
+              Range = range offset value.Range }
+
+        let rec boundary offset value =
+            match value with
+            | NamedTypeSyntax -> NamedTypeSyntax
+            | TupleSyntax values -> TupleSyntax(List.map (typeSyntax offset) values)
+            | FailureSetSyntax values -> FailureSetSyntax(List.map (typeSyntax offset) values)
+            | OpaqueInterfaceSyntax -> OpaqueInterfaceSyntax
+            | ErasedInterfaceSyntax -> ErasedInterfaceSyntax
+            | ForeignFunctionSyntax(convention, parameters, result) ->
+                ForeignFunctionSyntax(
+                    tokenOption offset convention,
+                    List.map (typeSyntax offset) parameters,
+                    Option.map (typeSyntax offset) result
+                )
+            | CallableSyntax value -> CallableSyntax(callable offset value)
+
+        and typeSyntax offset (value: TypeSyntax) : TypeSyntax =
+            { Boundary = boundary offset value.Boundary
+              Name = tokenOption offset value.Name
+              Arguments = List.map (bracketItem offset) value.Arguments
+              Associated = tokenOption offset value.Associated
+              FixedArray =
+                value.FixedArray
+                |> Option.map (fun (element, length) ->
+                    typeSyntax offset element, Option.map (expression offset) length)
+              Range = range offset value.Range }
+
+        and pattern offset value =
+            match value with
+            | WildcardPattern at -> WildcardPattern(range offset at)
+            | BindingPattern(name, isMutable) -> BindingPattern(token offset name, isMutable)
+            | TypeAscribedPattern(name, isMutable, annotation, at) ->
+                TypeAscribedPattern(token offset name, isMutable, typeSyntax offset annotation, range offset at)
+            | ScalarPattern literal -> ScalarPattern(scalarLiteral offset literal)
+            | BooleanPattern(value, truth) -> BooleanPattern(token offset value, truth)
+            | ScalarRangePattern(lower, upper, inclusive, at) ->
+                ScalarRangePattern(
+                    scalarLiteral offset lower,
+                    Option.map (scalarLiteral offset) upper,
+                    inclusive,
+                    range offset at
+                )
+            | CasePattern(owner, case, payload, at) ->
+                CasePattern(
+                    tokenOption offset owner,
+                    tokenOption offset case,
+                    List.map (pattern offset) payload,
+                    range offset at
+                )
+            | ProductPattern(name, fields, rest, at) ->
+                ProductPattern(
+                    token offset name,
+                    fields
+                    |> List.map (fun (field, value) -> tokenOption offset field, pattern offset value),
+                    rest,
+                    range offset at
+                )
+            | TuplePattern(values, at) -> TuplePattern(List.map (pattern offset) values, range offset at)
+            | AlternativePattern(left, right, at) ->
+                AlternativePattern(pattern offset left, pattern offset right, range offset at)
+
+        and callableParameter offset (value: CallableParameterSyntax) : CallableParameterSyntax =
+            { Mode = value.Mode
+              Type = typeSyntax offset value.Type
+              Name = tokenOption offset value.Name
+              Range = range offset value.Range }
+
+        and callable offset (value: CallableTypeSyntax) : CallableTypeSyntax =
+            { Unsafe = value.Unsafe
+              Scoped = value.Scoped
+              Escaping = value.Escaping
+              MustDrop = Option.map (range offset) value.MustDrop
+              NoAlloc = value.NoAlloc
+              NonBlocking = value.NonBlocking
+              NoPanic = value.NoPanic
+              NoTrap = value.NoTrap
+              Invocation = value.Invocation
+              Parameters = List.map (callableParameter offset) value.Parameters
+              Result = Option.map (typeSyntax offset) value.Result
+              Failure = Option.map (typeSyntax offset) value.Failure
+              Execution = value.Execution
+              Effects = List.map (bracketItem offset) value.Effects }
+
+        and bracketItem offset (value: BracketItemSyntax) : BracketItemSyntax =
+            { Tokens = tokens offset value.Tokens
+              Range = range offset value.Range }
+
+        and matchArm offset (value: MatchArmSyntax) : MatchArmSyntax =
+            { Pattern = pattern offset value.Pattern
+              Condition = Option.map (expression offset) value.Condition
+              Value = expression offset value.Value
+              Range = range offset value.Range }
+
+        and capture offset (value: ClosureCaptureSyntax) : ClosureCaptureSyntax =
+            { Mode = value.Mode
+              Name = token offset value.Name
+              Range = range offset value.Range }
+
+        and closureParameter offset (value: ClosureParameterSyntax) : ClosureParameterSyntax =
+            { Mode = value.Mode
+              Name = token offset value.Name
+              Type = Option.map (typeSyntax offset) value.Type
+              Range = range offset value.Range }
+
+        and fields offset values =
+            values
+            |> List.map (fun (name, value) -> tokenOption offset name, expression offset value)
+
+        and expression offset value =
+            let expressions = List.map (expression offset)
+            let at = range offset
+
+            match value with
+            | IntegerExpression value -> IntegerExpression(token offset value)
+            | FloatExpression value -> FloatExpression(token offset value)
+            | CharacterExpression value -> CharacterExpression(token offset value)
+            | StringExpression value -> StringExpression(token offset value)
+            | InterpolationExpression(parts, span) ->
+                InterpolationExpression(List.map (formatPart offset) parts, at span)
+            | BooleanExpression(value, truth) -> BooleanExpression(token offset value, truth)
+            | NameExpression value -> NameExpression(token offset value)
+            | CaseExpression(name, span) -> CaseExpression(tokenOption offset name, at span)
+            | PassingExpression(mode, value, span) -> PassingExpression(mode, expression offset value, at span)
+            | WithUpdateExpression(mode, value, updates, span) ->
+                WithUpdateExpression(mode, expression offset value, fields offset updates, at span)
+            | FailExpression(value, span) -> FailExpression(expression offset value, at span)
+            | CatchExpression(value, arms, span) ->
+                CatchExpression(expression offset value, List.map (matchArm offset) arms, at span)
+            | AttemptExpression(value, span) -> AttemptExpression(expression offset value, at span)
+            | TryExpression(value, span) -> TryExpression(expression offset value, at span)
+            | AwaitExpression(value, span) -> AwaitExpression(expression offset value, at span)
+            | UnsafeExpression(reason, value, span) ->
+                UnsafeExpression(tokenOption offset reason, expression offset value, at span)
+            | PanicExpression span -> PanicExpression(at span)
+            | TrapExpression span -> TrapExpression(at span)
+            | LabeledExpression(label, value, span) ->
+                LabeledExpression(token offset label, expression offset value, at span)
+            | UnaryExpression(operator, value, span) -> UnaryExpression(operator, expression offset value, at span)
+            | BinaryExpression(left, operator, right, span) ->
+                BinaryExpression(expression offset left, operator, expression offset right, at span)
+            | RangeExpression(left, right, inclusive, span) ->
+                RangeExpression(expression offset left, expression offset right, inclusive, at span)
+            | GroupedExpression(value, span) -> GroupedExpression(expression offset value, at span)
+            | CallExpression(callee, arguments, span) ->
+                CallExpression(expression offset callee, expressions arguments, at span)
+            | MemberExpression(value, name, span) ->
+                MemberExpression(expression offset value, tokenOption offset name, at span)
+            | BracketExpression(value, items, span) ->
+                BracketExpression(expression offset value, List.map (bracketItem offset) items, at span)
+            | ProductExpression(value, values, span) ->
+                ProductExpression(expression offset value, fields offset values, at span)
+            | TupleExpression(values, span) -> TupleExpression(expressions values, at span)
+            | FixedArrayExpression(values, span) -> FixedArrayExpression(expressions values, at span)
+            | FixedArrayRepeatExpression(value, count, span) ->
+                FixedArrayRepeatExpression(expression offset value, expression offset count, at span)
+            | MatchExpression(value, arms, span) ->
+                MatchExpression(expression offset value, List.map (matchArm offset) arms, at span)
+            | ArmBlockExpression(body, tail, span) ->
+                ArmBlockExpression(statements offset body, Option.map (expression offset) tail, at span)
+            | IsExpression(value, negated, subject, span) ->
+                IsExpression(expression offset value, negated, pattern offset subject, at span)
+            | ClosureExpression(captures, parameters, body, span) ->
+                ClosureExpression(
+                    Option.map (List.map (capture offset)) captures,
+                    List.map (closureParameter offset) parameters,
+                    closureBody offset body,
+                    at span
+                )
+            | InvalidExpression span -> InvalidExpression(at span)
+
+        and formatPart offset value =
+            match value with
+            | FormatText value -> FormatText(token offset value)
+            | FormatHole(value, format, span) ->
+                FormatHole(expression offset value, tokenOption offset format, range offset span)
+
+        and closureBody offset value =
+            match value with
+            | ClosureExpressionBody value -> ClosureExpressionBody(expression offset value)
+            | ClosureBlockBody body -> ClosureBlockBody(statements offset body)
+
+        and statements offset values = List.map (statement offset) values
+
+        and statement offset value =
+            let at = range offset
+
+            match value with
+            | ConstantStatement value -> ConstantStatement(constant offset value)
+            | BindingStatement(kind, name, annotation, value, span) ->
+                BindingStatement(
+                    kind,
+                    tokenOption offset name,
+                    Option.map (typeSyntax offset) annotation,
+                    expression offset value,
+                    at span
+                )
+            | TupleBindingStatement(kind, names, value, span) ->
+                TupleBindingStatement(kind, tokens offset names, expression offset value, at span)
+            | AssignmentStatement(name, operator, value, span) ->
+                AssignmentStatement(token offset name, operator, expression offset value, at span)
+            | FieldAssignmentStatement(target, operator, value, span) ->
+                FieldAssignmentStatement(expression offset target, operator, expression offset value, at span)
+            | ExpressionStatement(value, span) -> ExpressionStatement(expression offset value, at span)
+            | DiscardStatement(value, span) -> DiscardStatement(expression offset value, at span)
+            | ReturnStatement(value, span) -> ReturnStatement(Option.map (expression offset) value, at span)
+            | IfStatement(condition, yes, no, valueIf, span) ->
+                IfStatement(expression offset condition, statements offset yes, statements offset no, valueIf, at span)
+            | WhileStatement(condition, body, span) ->
+                WhileStatement(expression offset condition, statements offset body, at span)
+            | ForStatement(binding, source, body, tryMarked, span) ->
+                ForStatement(
+                    pattern offset binding,
+                    expression offset source,
+                    statements offset body,
+                    tryMarked,
+                    at span
+                )
+            | AwaitForStatement(binding, source, body, tryMarked, span) ->
+                AwaitForStatement(
+                    pattern offset binding,
+                    expression offset source,
+                    statements offset body,
+                    tryMarked,
+                    at span
+                )
+            | LoopStatement(body, span) -> LoopStatement(statements offset body, at span)
+            | BreakStatement span -> BreakStatement(at span)
+            | ContinueStatement span -> ContinueStatement(at span)
+            | DeferStatement(body, span) -> DeferStatement(statements offset body, at span)
+            | UseStatement(name, annotation, value, span) ->
+                UseStatement(
+                    tokenOption offset name,
+                    Option.map (typeSyntax offset) annotation,
+                    expression offset value,
+                    at span
+                )
+            | ScratchStatement(storage, name, body, span) ->
+                ScratchStatement(expression offset storage, tokenOption offset name, statements offset body, at span)
+            | UnsafeStatement(reason, body, span) ->
+                UnsafeStatement(tokenOption offset reason, statements offset body, at span)
+            | BlockStatement(body, span) -> BlockStatement(statements offset body, at span)
+
+        and constant offset (value: ConstantSyntax) : ConstantSyntax =
+            { Visibility = tokenOption offset value.Visibility
+              Name = tokenOption offset value.Name
+              Type = Option.map (typeSyntax offset) value.Type
+              Value = expression offset value.Value
+              Range = range offset value.Range }
+
+        let genericParameter offset value =
+            match value with
+            | TypeParameterSyntax name -> TypeParameterSyntax(token offset name)
+            | ConstParameterSyntax(name, valueType) ->
+                ConstParameterSyntax(token offset name, typeSyntax offset valueType)
+            | ConstructorParameterSyntax(name, arity) -> ConstructorParameterSyntax(token offset name, arity)
+
+        let parameter offset (value: ParameterSyntax) : ParameterSyntax =
+            { Role = value.Role
+              Mode = value.Mode
+              Type = typeSyntax offset value.Type
+              Name = tokenOption offset value.Name
+              Range = range offset value.Range }
+
+        let constraintSyntax offset (value: ConstraintSyntax) : ConstraintSyntax =
+            { Subject = typeSyntax offset value.Subject
+              Interfaces = List.map (typeSyntax offset) value.Interfaces
+              Range = range offset value.Range }
+
+        let functionSyntax offset (value: FunctionSyntax) : FunctionSyntax =
+            { Attributes = tokens offset value.Attributes
+              Visibility = tokenOption offset value.Visibility
+              Name = tokenOption offset value.Name
+              GenericParameters = List.map (genericParameter offset) value.GenericParameters
+              Receiver = value.Receiver
+              Parameters = List.map (parameter offset) value.Parameters
+              ReturnType = Option.map (typeSyntax offset) value.ReturnType
+              FailureType = Option.map (typeSyntax offset) value.FailureType
+              InferredFailure = Option.map (range offset) value.InferredFailure
+              Execution = value.Execution
+              Effects = List.map (bracketItem offset) value.Effects
+              Constraints = List.map (constraintSyntax offset) value.Constraints
+              DeclarationOnly = value.DeclarationOnly
+              Body = statements offset value.Body
+              Range = range offset value.Range }
+
+        let field offset (value: FieldSyntax) : FieldSyntax =
+            { Type = typeSyntax offset value.Type
+              Name = tokenOption offset value.Name
+              Range = range offset value.Range }
+
+        let case offset (value: CaseSyntax) : CaseSyntax =
+            { Name = tokenOption offset value.Name
+              Payload = List.map (typeSyntax offset) value.Payload
+              Discriminant = Option.map (expression offset) value.Discriminant
+              Range = range offset value.Range }
+
+        let typeDeclaration offset (value: TypeDeclarationSyntax) : TypeDeclarationSyntax =
+            { Attributes = tokens offset value.Attributes
+              Visibility = tokenOption offset value.Visibility
+              Sealed = value.Sealed
+              Kind = value.Kind
+              Name = tokenOption offset value.Name
+              GenericParameters = List.map (genericParameter offset) value.GenericParameters
+              Constraints = List.map (constraintSyntax offset) value.Constraints
+              Representation = Option.map (typeSyntax offset) value.Representation
+              Fields = List.map (field offset) value.Fields
+              Cases = List.map (case offset) value.Cases
+              Constants = List.map (constant offset) value.Constants
+              Methods = List.map (functionSyntax offset) value.Methods
+              Range = range offset value.Range }
+
+        let associatedType offset (value: AssociatedTypeSyntax) : AssociatedTypeSyntax =
+            { Name = tokenOption offset value.Name
+              ConstructorArity = value.ConstructorArity
+              Value = Option.map (typeSyntax offset) value.Value
+              Range = range offset value.Range }
+
+        let typeAlias offset (value: TypeAliasSyntax) : TypeAliasSyntax =
+            { Attributes = tokens offset value.Attributes
+              Visibility = tokenOption offset value.Visibility
+              Name = tokenOption offset value.Name
+              GenericParameters = List.map (genericParameter offset) value.GenericParameters
+              Value = typeSyntax offset value.Value
+              Range = range offset value.Range }
+
+        let associatedConst offset (value: AssociatedConstSyntax) : AssociatedConstSyntax =
+            { Name = tokenOption offset value.Name
+              Type = typeSyntax offset value.Type
+              Value = Option.map (expression offset) value.Value
+              Range = range offset value.Range }
+
+        let associatedRelation offset (value: AssociatedRelationSyntax) : AssociatedRelationSyntax =
+            { Name = tokenOption offset value.Name
+              Descriptor = tokens offset value.Descriptor
+              Range = range offset value.Range }
+
+        let interfaceSyntax offset (value: InterfaceSyntax) : InterfaceSyntax =
+            { Attributes = tokens offset value.Attributes
+              Visibility = tokenOption offset value.Visibility
+              Name = tokenOption offset value.Name
+              GenericParameters = List.map (genericParameter offset) value.GenericParameters
+              Constraints = List.map (constraintSyntax offset) value.Constraints
+              AssociatedTypes = List.map (associatedType offset) value.AssociatedTypes
+              AssociatedConsts = List.map (associatedConst offset) value.AssociatedConsts
+              AssociatedRelations = List.map (associatedRelation offset) value.AssociatedRelations
+              Methods = List.map (functionSyntax offset) value.Methods
+              Range = range offset value.Range }
+
+        let conformance offset (value: ConformanceSyntax) : ConformanceSyntax =
+            { GenericParameters = List.map (genericParameter offset) value.GenericParameters
+              Target = typeSyntax offset value.Target
+              Interface = typeSyntax offset value.Interface
+              Constraints = List.map (constraintSyntax offset) value.Constraints
+              AssociatedTypes = List.map (associatedType offset) value.AssociatedTypes
+              AssociatedConsts = List.map (associatedConst offset) value.AssociatedConsts
+              AssociatedRelations = List.map (associatedRelation offset) value.AssociatedRelations
+              Methods = List.map (functionSyntax offset) value.Methods
+              DeclarationOnly = value.DeclarationOnly
+              Range = range offset value.Range }
+
+        let import offset (value: ImportSyntax) : ImportSyntax =
+            { Path = tokens offset value.Path
+              Members = tokens offset value.Members
+              Alias = tokenOption offset value.Alias
+              Range = range offset value.Range }
+
+        let moduleSyntax offset fileId file (value: ModuleSyntax) : ModuleSyntax =
+            { FileId = fileId
+              File = file
+              Extent = range offset value.Extent
+              Attributes = tokens offset value.Attributes
+              Path = tokens offset value.Path
+              Imports = List.map (import offset) value.Imports }
+
+        // Base zero (a one-member package, or a package's first member) keeps every node; only the
+        // member's file identity is applied.
+        let tree offset fileId file (value: SyntaxTree) : SyntaxTree =
+            if offset = 0 then
+                { value with
+                    FileId = fileId
+                    Modules =
+                        value.Modules
+                        |> List.map (fun module' ->
+                            { module' with
+                                FileId = fileId
+                                File = file }) }
+            else
+                { FileId = fileId
+                  ModuleAttributes = tokens offset value.ModuleAttributes
+                  ModulePath = tokens offset value.ModulePath
+                  Modules = List.map (moduleSyntax offset fileId file) value.Modules
+                  Imports = List.map (import offset) value.Imports
+                  Functions = List.map (functionSyntax offset) value.Functions
+                  Constants = List.map (constant offset) value.Constants
+                  Types = List.map (typeDeclaration offset) value.Types
+                  TypeAliases = List.map (typeAlias offset) value.TypeAliases
+                  Interfaces = List.map (interfaceSyntax offset) value.Interfaces
+                  Conformances = List.map (conformance offset) value.Conformances
+                  ConstantInitializers = List.map (range offset) value.ConstantInitializers
+                  Lexemes = Array.map (lexeme offset) value.Lexemes
+                  Missing = List.map (missing offset) value.Missing
+                  Diagnostics = List.map (diagnostic offset) value.Diagnostics }
+
+    /// The file-relative parse product of one source file: lexed and parsed at offset zero. It is
+    /// a pure function of the file's text and the parser (`identity`), so a product computed for
+    /// one member position is valid at every other once `rebase` places it.
+    let parseFile (cancellation: CancellationToken) (source: SourceText) =
+        parseWithCancellation cancellation source
+
+    /// Places a file-relative product at its member's position in the package source space: every
+    /// syntax range moves by the member's base, and the tree and its module headers take the
+    /// member's file id and relative path. This is the one route from a parse product to package
+    /// space; the parser is translation-equivariant (every range is a token range or a sum or
+    /// difference of token ranges), so the result equals lexing the member at its base.
+    let rebase (value: SourceMember) (tree: SyntaxTree) =
+        Rebase.tree value.Base (Text.fileId value.Source) value.RelativePath tree
+
+    /// The identity of the code that computes a parse product: the module version ids of the
+    /// lexer/parser assembly and of the base primitives it builds ranges and literals with. It
+    /// changes whenever parser output can change and never needs a manual bump.
+    let identity =
+        [ typeof<Token>.Assembly; typeof<TextRange>.Assembly ]
+        |> List.map (fun assembly -> assembly.ManifestModule.ModuleVersionId.ToString("N"))
+        |> String.concat "."
+
     let parseMember (cancellation: CancellationToken) (value: SourceMember) =
-        let lexemes, diagnostics = Lexer.lexWithCancellation cancellation value.Source
+        parseFile cancellation value.Source |> rebase value
 
-        let lexemes =
-            lexemes
-            |> Array.map (function
-                | Trivia(kind, text, range) -> Trivia(kind, text, rebase value.Base range)
-                | Token token ->
-                    Token
-                        { token with
-                            Range = rebase value.Base token.Range })
+    /// The exact fingerprint of a package's merged tree: its members' paths and contents in member
+    /// order, its primary member and the parser identity, of which the tree is a pure function.
+    let packageFingerprint (sources: PackageSources) =
+        let primary = (PackageSources.primary sources).RelativePath
 
-        let diagnostics =
-            diagnostics
-            |> List.map (fun (diagnostic: SyntaxDiagnostic) ->
-                { diagnostic with
-                    Range = rebase value.Base diagnostic.Range })
-
-        let tree, _, _ =
-            parseCore cancellation (Text.fileId value.Source) lexemes diagnostics File
-
-        { tree with
-            Modules =
-                tree.Modules
-                |> List.map (fun module' ->
-                    { module' with
-                        File = value.RelativePath }) }
+        ContentHash.ofString
+            $"{ContentHash.value (PackageSources.identity sources)}:{primary.Length}:{primary}:{identity}"
 
     /// Merges member trees, in member order, into one tree in the package source space. A
     /// one-member package's tree is its member's tree.

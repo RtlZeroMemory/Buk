@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The callback stores a view of b (23) into chosen; a later replacement by a view of c
+// (42) ends the loan of b, so writing a and b afterwards is valid and chosen still reads
+// c. Distinct backing values: a 11, b 23, c 42 (BORROW-PRECISION-CLOSEOUT-001).
+module Main;
+
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var a: [i32; 2] = [11; 2];
+    var b: [i32; 2] = [23; 2];
+    let c: [i32; 2] = [42; 2];
+    var chosen = a.AsSpan();
+    let before = Head(chosen);
+    var pick: scoped func change() = [change chosen, b] || { chosen = b.AsSpan(); };
+    pick();
+    let after = Head(chosen);
+    chosen = c.AsSpan();
+    a[0] = 5;
+    b[0] = 6;
+    let replaced = Head(chosen);
+    if before != 11 or after != 23 or a[0] != 5 or b[0] != 6 { return 1; }
+    return replaced;
+}

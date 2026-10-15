@@ -67,8 +67,7 @@ export func Function{moduleName}(): noalloc no_panic no_trap func(): i32 {{ retu
 func Consume(take value: Resource): i32 [noalloc, no_panic, no_trap] {{ value.Close(); return {answer}; }}
 func RunOwner(count: MutPtr[i32], trace: MutPtr[i32], mode: i32): i32 fails E {{
     use resource = Resource {{ Count: count, Trace: trace }};
-    let actionValue: scoped noalloc no_panic no_trap func take(): i32 = || Consume(take resource);
-    use action = take actionValue;
+    use action: scoped must_drop noalloc no_panic no_trap func take(): i32 = || Consume(take resource);
     if mode == 0 {{ return action(); }}
     if mode == 2 {{ fail .Bad; }}
     return {answer};
@@ -168,7 +167,7 @@ export func Main(): i32 {
             let executable =
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    compiled.Artifact.ObjectBytes
+                    compiled.Artifact.Objects
                     []
                     (Path.Combine(root, "source-free"))
 
@@ -220,7 +219,7 @@ export func Main(): i32 {
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -233,6 +232,25 @@ export func Main(): i32 {
         | Error(ConsumerDiagnostics diagnostics) -> Assert.Equal("SEM202", (Assert.Single diagnostics).Id)
         | other -> failwithf "expected live backing mutation rejection, got %A" other
 
+
+    // A36: a generic function instance's closure environment is the instance's own, in a build and
+    // in the test pipeline alike: both lower HIR through ConsumerBinding.lowerHir, whose completion
+    // gives each application its own environment (a bare Hir.lower left the template's and MIR079
+    // rejected the instance).
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "Native")>]
+    member _.``a generic instance's closure environment agrees between a build and the test pipeline``() =
+        let source =
+            "module Main; func Drop(take w: func take(): i32): i32 { return 0; } func Hold[T](take t: T): i32 { return Drop([take t] || 1); } export func Main(): i32 { return Hold[i32](1) + 42; }"
+
+        Helpers.codegenReadySource source |> ignore
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "Callable"); Trait("Category", "Native")>]
     member _.``transferred callable captures preserve backing and cleanup once``() =
         TypedEdgeCounter.run
@@ -244,7 +262,7 @@ export func Main(): i32 {
     @cleanup func Close(take self) [noalloc, no_panic, no_trap] { Mark(0, self.Id); }
 }
 func Consume(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); }
-func Call[T](take f: scoped noalloc no_panic no_trap func take(): T): T { return f(); }
+func Call[T](take f: scoped must_drop noalloc no_panic no_trap func take(): T): T { return f(); }
 func Id(value: i32): i32 { return value; }
 func ReadSpan(s: Span[i32]): i32 { unsafe "test result points to the nonempty caller array" { return s.AsPointer().Read(); } }
 func Run(): i32 {
@@ -270,13 +288,13 @@ export func Main(): i32 {
       InlineData("{ fail .Bad; }");
       InlineData("fail E.Bad");
       InlineData("{ fail E.Bad; }");
-      InlineData("{ let inner: func(): i32 = || 0; return Failing(); }");
-      InlineData("With(|| fail .Bad)");
+      InlineData("{ let inner: func(): i32 = || 0; return try Failing(); }");
+      InlineData("try With(|| fail .Bad)");
       Trait("Category", "Callable");
       Trait("Category", "Native")>]
     member _.``callback failure context is local beneath an outer catch``(body: string) =
         let source =
-            $"module Main; union E {{ Bad }} func Failing(): i32 fails E {{ fail .Bad; }} func With(func action(): i32 fails E): i32 fails E {{ return action(); }} export func Main(): i32 {{ return With(|| {body}) catch {{ .Bad => 42, }}; }}"
+            $"module Main; union E {{ Bad }} func Failing(): i32 fails E {{ fail .Bad; }} func With(func action(): i32 fails E): i32 fails E {{ return try action(); }} export func Main(): i32 {{ return With(|| {body}) catch {{ .Bad => 42, }}; }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -308,11 +326,16 @@ export func Main(): i32 {
             else
                 "value => value"
 
-        let body = if block then "{ return Failing(); }" else "Failing()"
+        let body =
+            if block then
+                "{ return try Failing(); }"
+            else
+                "try Failing()"
+
         let arguments = if explicit then "[i32]" else ""
 
         let source =
-            $"module Main; union Wrapped[E] {{ Error(E) }} func Failing(): i32 fails {nativeFailure} {{ fail {failure}; }} func With[E](func action(): i32 fails {expectedFailure}): i32 fails {expectedFailure} {{ return action(); }} export func Main(): i32 {{ return With{arguments}(|| {body}) catch {{ {recovery}, }}; }}"
+            $"module Main; union Wrapped[E] {{ Error(E) }} func Failing(): i32 fails {nativeFailure} {{ fail {failure}; }} func With[E](func action(): i32 fails {expectedFailure}): i32 fails {expectedFailure} {{ return try action(); }} export func Main(): i32 {{ return With{arguments}(|| {body}) catch {{ {recovery}, }}; }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -324,7 +347,7 @@ export func Main(): i32 {
 
     [<Theory;
       InlineData("func With(value: i32, func action(i32): i32): i32 { return action(value); } export func Main(): i32 { let value = 1; let result = With(21, |value| { return With(value, |value| { return value + 21; }); }); if value != 1 { return 0; } return result; }");
-      InlineData("func Dispatch(func take action(): i32 fails i32): i32 fails i32 { return action(); } func Compose[T](value: T, func take action(T): i32 fails i32): i32 fails i32 { return Dispatch(|| { return action(value); }); } export func Main(): i32 { return Compose(42, |value| { return value; }) catch { error => error, }; }");
+      InlineData("func Dispatch(func take action(): i32 fails i32): i32 fails i32 { return try action(); } func Compose[T](value: T, func take action(T): i32 fails i32): i32 fails i32 { return try Dispatch(|| { return try action(value); }); } export func Main(): i32 { return Compose(42, |value| { return value; }) catch { error => error, }; }");
       Trait("Category", "Callable");
       Trait("Category", "Native")>]
     member _.``block callbacks compose nested parameters and generic Take callables``(declarations: string) =
@@ -338,13 +361,13 @@ export func Main(): i32 {
 
     [<Theory;
       InlineData("return 21;");
-      InlineData("Fail(); return 0;");
+      InlineData("try Fail(); return 0;");
       InlineData("let value = Fail() catch { error => error, }; return value;");
       Trait("Category", "Callable");
       Trait("Category", "Native")>]
     member _.``block callbacks isolate outer Take owners on return and failure``(body: string) =
         let source =
-            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take owner: Resource): i32 {{ let value = owner.Value; owner.Close(); return value; }} func Fail(): i32 fails i32 {{ fail 21; }} func With(func action(): i32 fails i32): i32 fails i32 {{ return action(); }} func Run(take owner: Resource): i32 {{ use saved = take owner; let result = With(|| {{ {body} }}) catch {{ error => error, }}; return Consume(take saved) + result; }} export func Main(): i32 {{ use owner = Resource {{ Value: 21 }}; return Run(take owner); }}"
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take owner: Resource): i32 {{ let value = owner.Value; owner.Close(); return value; }} func Fail(): i32 fails i32 {{ fail 21; }} func With(func action(): i32 fails i32): i32 fails i32 {{ return try action(); }} func Run(take owner: Resource): i32 {{ use saved = take owner; let result = With(|| {{ {body} }}) catch {{ error => error, }}; return Consume(take saved) + result; }} export func Main(): i32 {{ use owner = Resource {{ Value: 21 }}; return Run(take owner); }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -592,42 +615,35 @@ export func Main(): i32 {
 
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
         let objectPath = Path.Combine(output, "consumer-free" + extension)
-        File.WriteAllBytes(objectPath, compiled.Artifact.ObjectBytes)
+        let objectPaths = NativeObjects.write objectPath compiled.Artifact.Objects
         let executable = Path.Combine(output, "consumer-free.exe")
 
         let plan =
             Buk.Compiler.Service.createLinkPlanMany
                 host
                 (Helpers.nativeLinker ())
-                [ objectPath; Path.Combine(output, "closuremodel" + extension) ]
+                (objectPaths
+                 @ [ yield! NativeSupport.packageObjects output "closuremodel" extension ])
                 executable
             |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
             |> LinkPlan.value
 
-        let start =
-            ProcessStartInfo(
-                plan.LinkerPath,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            )
-
+        let start = ProcessStartInfo(plan.LinkerPath)
         plan.Arguments |> List.iter start.ArgumentList.Add
-        use link = Process.Start start
-        link.WaitForExit()
-        Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
+        let link = ChildProcess.run (BuildRequest.ofProcess ()) start
+        Assert.True(link.ExitCode = 0, link.StandardOutput + link.StandardError)
         Assert.Equal(42, Helpers.run executable)
 
     [<Theory; Trait("Category", "Callable"); Trait("Category", "Native")>]
     [<InlineData("var state = Outer { Inner: Inner { Value: 0 } }; Apply(|| Set(change state.Inner.Value)); return state.Inner.Value;")>]
     [<InlineData("var state = 0; let offset = 7; let result = Apply(|| Apply(|| Set(change state) + offset)); if result != 49 { return 0; } return state;")>]
-    [<InlineData("var items = SmallList[i32, 1].Create(); items.Add(7) catch { _ => Ignore(), }; var clear: func change() = || items.Clear(); clear(); if items.Count() == 0 { return 42; } return 0;")>]
+    [<InlineData("var items = SmallList[i32, 1].Create(); items.Add(7) catch { _ => {{}}, }; var clear: func change() = || items.Clear(); clear(); if items.Count() == 0 { return 42; } return 0;")>]
     [<InlineData("let values: [i32; 2] = [20, 42]; let index: usize = 1; let read: func(): i32 = || values[index]; return read();")>]
     member _.``principal captures preserve nested field and collection backing``(body: string) =
         let root =
             Helpers.tempKernelSourcePackage
-                $"module Main; import Std.Kernel.{{Option,CapacityError,Rejected}}; struct Inner {{ Value: i32; }} struct Outer {{ Inner: Inner; }} func Set(change value: i32): i32 {{ value = 42; return value; }} func Apply(func change action(): i32): i32 {{ return action(); }} func Ignore() {{ return; }} export func Main(): i32 {{ {body} }}"
+                $"module Main; import Std.Kernel.{{CapacityError, Rejected}}; struct Inner {{ Value: i32; }} struct Outer {{ Inner: Inner; }} func Set(change value: i32): i32 {{ value = 42; return value; }} func Apply(func change action(): i32): i32 {{ return action(); }}  export func Main(): i32 {{ {body} }}"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -714,7 +730,7 @@ export func Main(): i32 {
     member _.``scoped callable value preserves typed failure``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; union E { Bad } func Fail(): i32 fails E { fail E.Bad; } func Apply(func action(): i32 fails E [no_panic, no_trap]): i32 fails E { return action(); } export func Main(): i32 { return Apply(Fail) catch { .Bad => 42, }; }"
+                "module Main; union E { Bad } func Fail(): i32 fails E { fail E.Bad; } func Apply(func action(): i32 fails E [no_panic, no_trap]): i32 fails E { return try action(); } export func Main(): i32 { return Apply(Fail) catch { .Bad => 42, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -839,7 +855,9 @@ export func Main(): i32 {{
     member _.``whole call callback failures retain native error beneath a distinct outer failure``(reversed: bool) =
         for explicit in [ false; true ] do
             let application = if explicit then "Apply[Cell,NativeError]" else "Apply"
-            let callback = "|item| { defer { cleaned = not cleaned; } return Reject(item); }"
+
+            let callback =
+                "|item| { defer { cleaned = not cleaned; } return try Reject(item); }"
 
             let arguments =
                 if reversed then
@@ -853,7 +871,7 @@ struct Cell {{ Value: i32; }}
 union NativeError {{ Bad(i32) }}
 union OuterError {{ Bad(bool) }}
 func Reject(value: Cell): i32 fails NativeError {{ fail .Bad(value.Value); }}
-func Apply[T,E](value: T, func change action(T): i32 fails E): i32 fails E {{ return action(value); }}
+func Apply[T,E](value: T, func change action(T): i32 fails E): i32 fails E {{ return try action(value); }}
 func Run(): i32 fails OuterError {{
     var cleaned = false;
     let result = {application}({arguments}) catch {{ .Bad(value) => value, }};
@@ -928,7 +946,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad(value) => 2, }}; }}"""
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -984,7 +1002,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad(value) => 2, }}; }}"""
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -1028,7 +1046,7 @@ struct High { Payload: Low; }
 conform High to From[Low] { func From(take value: Low): High { return High { Payload: take value }; } }
 func Answer(): i32 { return 42; }
 func Reject(): i32 fails Low { fail Low.Error(Resource { Code: 37 }, Answer); }
-func Forward(): i32 fails High { return Reject(); }
+func Forward(): i32 fails High { return try Reject(); }
 func Recover(take error: High): i32 {
     return RecoverPayload(take error.Payload);
 }
@@ -1241,7 +1259,7 @@ path = "vendor/counter{extension}"
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -1507,7 +1525,7 @@ func Eat(take value: Handle): i32 {{ value.Close(); return 1; }}
 func Run(): i32 fails E {{
     var source = Gen {{ Remaining: {remaining} }}; var adapter = source.MapError(Convert);
     var count = 0; var more = true;
-    while more {{ let step = match await adapter.Next() {{ .Some(item) => Eat(take item), .None => 0, }};
+    while more {{ let step = match try await adapter.Next() {{ .Some(item) => Eat(take item), .None => 0, }};
         if step == 0 {{ more = false; }} count = count + step;
     }}
     return count;
@@ -1560,7 +1578,7 @@ func Serve[C](runtime: Runtime[C]): i32 fails i32 {{
     if value != {observed} or Count(2, 1) != 1 or Count(1, 1) != 1 {{ return 1; }}
     return 42;
 }}
-export func Main(in storage: Allocator): i32 {{ return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch {{ _ => 0, }}; }}
+export func Main(in storage: Allocator): i32 {{ return RuntimeHost.Run(Config(), |runtime| try await Serve(runtime), in: storage) catch {{ _ => 0, }}; }}
 """
 
         TypedEdgeCounter.run

@@ -102,6 +102,7 @@ module private OwnershipAgreementFixtures =
           MustDropRoot = mustDrop
           NoSendRoot = false
           NoSuspendRoot = false
+          EmptyCaseUpdateEligible = false
           Fields =
             members
             |> List.mapi (fun index memberType ->
@@ -491,11 +492,11 @@ type OwnershipAgreementTests() =
         for KeyValue(name, kind) in semantic do
             let semanticRoot =
                 OwnershipObligations.semanticRepresentation kind false
-                |> OwnershipObligations.storageOwnerRoot
+                |> OwnershipObligations.builtinStorageOwner
 
             let mirRoot =
                 MirFacts.ownershipRepresentation mir[name] false
-                |> OwnershipObligations.storageOwnerRoot
+                |> OwnershipObligations.builtinStorageOwner
 
             Assert.Equal(semanticRoot, mirRoot)
             Assert.Equal(List.contains name [ "Box"; "List"; "OwnedArray" ], semanticRoot)
@@ -542,6 +543,8 @@ type OwnershipAgreementTests() =
               builtins.U32
               builtins.U64
               builtins.USize
+              builtins.F32
+              builtins.F64
               builtins.Bool
               builtins.Rune
               builtins.Unit
@@ -908,6 +911,204 @@ type OwnershipAgreementTests() =
                 spelling
             )
 
+    // CALLABLE-ENV-DROP-001 (CE2, CE3): a `must_drop` callable is a MustDrop root and every
+    // `func take` callable is MoveOnly, alike in the binder catalog, HIR and MIR.
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``callable roots agree with the obligation permission in every layer``() =
+        let source =
+            "module Main; func Marked(must_drop func take job(): i32): i32 { return job(); } func Plain(func take work(): i32): i32 { return work(); } func Look(func look(): i32): i32 { return look(); } export func Main(): i32 { return Marked(|| 1) + Plain(|| 2) + Look(|| 39); }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let program =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let expected (invocation: PassingMode) mustDrop =
+            (invocation = Take || mustDrop), mustDrop
+
+        let semantic =
+            program.Module.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | CallableType contract ->
+                    Some((contract.Invocation, contract.MustDrop), (definition.MoveOnlyRoot, definition.MustDropRoot))
+                | _ -> None)
+
+        let hirProgram = Hir.lower program
+
+        let hir =
+            hirProgram.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | HirCallable contract ->
+                    Some((contract.Invocation, contract.MustDrop), (definition.MoveOnlyRoot, definition.MustDropRoot))
+                | _ -> None)
+
+        let mutable mir = []
+
+        let generic =
+            hirProgram |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        Pipeline.tryAdmitSemanticGenericUnchecked
+            (fun body ->
+                mir <-
+                    body.Types
+                    |> List.choose (fun definition ->
+                        match definition.Kind with
+                        | MirCallable contract ->
+                            Some(
+                                (contract.Invocation, contract.MustDrop),
+                                (definition.MoveOnlyRoot, definition.MustDropRoot)
+                            )
+                        | _ -> None)
+
+                body)
+            generic
+        |> Helpers.get
+        |> ignore
+
+        for name, layer in [ "binder", semantic; "HIR", hir; "MIR", mir ] do
+            let kinds = layer |> List.map fst |> Set.ofList
+
+            for kind in [ Take, true; Take, false; Look, false ] do
+                Assert.True(kinds.Contains kind, $"{name} lacks the callable kind {kind}")
+
+            for (invocation, mustDrop), roots in layer do
+                Assert.Equal(expected invocation mustDrop, roots)
+
+    // CALLABLE-ENV-DROP-001 (CE1, CE4; spec "Verifier tripwires"): the ownership class of each
+    // callable kind agrees in every layer: an unmarked `func take` is StorageReclaim, a
+    // `must_drop` one Cleanup, a repeatable one none. A Take capture of a type parameter is
+    // classified by BF-G3's bounds through the one environment classifier: an unbounded `T` is
+    // storage-class (its template admits the capture into an unmarked type; the instances run in
+    // the corpus cells `generic-take-capture-list` and `-scalar`), a MustDrop-permitted `T` is
+    // obligation-class (SEM418 at the template, cell `template-permitted-capture`).
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``callable environment classes agree in every layer``() =
+        let source =
+            "module Main; func Marked(must_drop func take job(): i32): i32 { return job(); } func Plain(func take work(): i32): i32 { return work(); } func Look(func look(): i32): i32 { return look(); } export func Main(): i32 { return Marked(|| 1) + Plain(|| 2) + Look(|| 39); }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let program =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let expected (invocation: PassingMode) mustDrop =
+            match invocation, mustDrop with
+            | Take, true -> CleanupObligation
+            | Take, false -> StorageReclaimObligation
+            | _ -> NoDispositionObligation
+
+        let semanticDefinitions =
+            program.Module.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let semantic =
+            program.Module.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | CallableType contract ->
+                    Some(
+                        (contract.Invocation, contract.MustDrop),
+                        OwnershipObligations.classifyType
+                            Set.empty
+                            (fun typeId -> Map.tryFind typeId semanticDefinitions)
+                            definition.TypeId
+                    )
+                | _ -> None)
+
+        let hirProgram = Hir.lower program
+
+        let hirDefinitions =
+            hirProgram.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let hirFacts = builtins, Map.empty, hirDefinitions
+
+        // HIR plans no reclaim; its classes are MustDrop (Cleanup), and a non-Copy owner that a
+        // store may retire implicitly because its death reclaims it (StorageReclaim).
+        let hir =
+            hirProgram.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | HirCallable contract ->
+                    let typeId = definition.TypeId
+
+                    let copy =
+                        HirTypes.dispositionCopyUnderWithFacts
+                            (builtins, Map.empty, hirDefinitions, CopyBounds.concrete)
+                            typeId
+
+                    let retirable =
+                        HirTypes.canImplicitlyRetireWithFacts hirFacts (fun _ -> false) typeId
+
+                    let obligation =
+                        if HirTypes.isMustDropWithFacts hirFacts typeId then
+                            Assert.False(retirable)
+                            CleanupObligation
+                        elif not copy then
+                            Assert.True(retirable)
+                            StorageReclaimObligation
+                        else
+                            NoDispositionObligation
+
+                    Some((contract.Invocation, contract.MustDrop), obligation)
+                | _ -> None)
+
+        let mir =
+            (Helpers.codegenReadySource source |> Pipeline.value).Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | MirCallable contract ->
+                    let obligation =
+                        if definition.MustDropRoot then
+                            CleanupObligation
+                        elif MirStorageOwners.isRoot definition.Kind then
+                            StorageReclaimObligation
+                        else
+                            NoDispositionObligation
+
+                    Some((contract.Invocation, contract.MustDrop), obligation)
+                | _ -> None)
+
+        for name, layer in [ "binder", semantic; "HIR", hir; "MIR", mir ] do
+            let kinds = layer |> List.map fst |> Set.ofList
+
+            for kind in [ Take, true; Take, false; Look, false ] do
+                Assert.True(kinds.Contains kind, $"{name} lacks the callable kind {kind}")
+
+            for (invocation, mustDrop), obligation in layer do
+                Assert.Equal(expected invocation mustDrop, obligation)
+
+        // The shared environment classifier under BF-G3's two parameter shapes.
+        let capture shape =
+            OwnershipObligations.environmentCaptureObligation (fun (_: int) -> false) (fun _ -> Some shape) 1
+
+        Assert.False(capture OwnershipObligations.unboundedParameterShape)
+        Assert.True(capture OwnershipObligations.mustDropParameterShape)
+
+        let template bound =
+            Helpers.bind
+                $"module Main; func Drop[T](take w: func take(): T): i32{bound} {{ return 0; }} func Hold[T](take t: T): i32{bound} {{ return Drop[T]([take t] || {{ return take t; }}); }} export func Main(): i32 {{ return 42; }}"
+
+        template "" |> Helpers.get |> ignore
+
+        match template " requires T: MustDrop" with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM418")
+        | Ok _ -> failwith "a MustDrop-permitted capture entered an unmarked callable type"
+
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``binder, HIR and MIR kinds map to one ownership representation``() =
         let semantic = cases<SemanticTypeKind> "" "Type"
@@ -928,6 +1129,46 @@ type OwnershipAgreementTests() =
 
                 Assert.True((expected = MirFacts.ownershipRepresentation mir[name] inlineOpaque), $"MIR {name}")
 
+    // CALLABLE-ENV-DROP-001 (K58): the binder's statement-discard rule and MIR's reclaim roots
+    // ask one storage-owner root rule. OwnershipObligations.storageOwnerRoot agrees with
+    // MirStorageOwners.isRoot for every kind, and for the callable kinds by contract: only an
+    // unmarked `func take` is a root.
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "MIR")>]
+    member _.``the storage-owner root rule agrees between the binder and MIR``() =
+        let semantic = cases<SemanticTypeKind> "" "Type"
+        let mir = cases<MirTypeKind> "Mir" ""
+
+        for KeyValue(name, kind) in semantic do
+            match kind with
+            | CallableType _ -> ()
+            | _ ->
+                let binder =
+                    OwnershipObligations.semanticRepresentation kind false
+                    |> OwnershipObligations.storageOwnerRoot None
+
+                Assert.True((binder = MirStorageOwners.isRoot mir[name]), $"storage-owner root {name}")
+
+        let program =
+            "module Main; func Marked(must_drop func take job(): i32): i32 { return job(); } func Plain(func take work(): i32): i32 { return work(); } func Look(func look(): i32): i32 { return look(); } export func Main(): i32 { return Marked(|| 1) + Plain(|| 2) + Look(|| 39); }"
+            |> Helpers.bind
+            |> Helpers.get
+
+        let callables =
+            program.Module.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | CallableType contract ->
+                    let root = OwnershipObligations.semanticStorageOwnerRoot definition
+                    Assert.Equal(MirStorageOwners.isRoot (MirCallable contract), root)
+                    Some((contract.Invocation, contract.MustDrop), root)
+                | _ -> None)
+            |> Map.ofList
+
+        Assert.Equal<Map<PassingMode * bool, bool>>(
+            Map.ofList [ (Take, true), false; (Take, false), true; (Look, false), false ],
+            callables
+        )
+
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``binder, HIR and MIR operators have one primitive effect``() =
         let boundBinary = operators<BoundBinaryOperator> "Bound"
@@ -937,10 +1178,10 @@ type OwnershipAgreementTests() =
         for KeyValue(name, operation) in boundBinary do
             let expected = BoundOperation.binaryEffect operation
             Assert.Equal(expected, HirOperation.binaryEffect hirBinary[name])
-            // MIR lowers `or` to control flow and has no MirOr.
+            // MIR lowers `or` to control flow and `Set` to an authenticated payload store.
             match Map.tryFind name mirBinary with
             | Some mirOperation -> Assert.Equal(expected, MirOperation.binaryEffect mirOperation)
-            | None -> Assert.Equal("Or", name)
+            | None -> Assert.Contains(name, [ "Or"; "ViewSet" ])
 
         let boundUnary = operators<BoundUnaryOperator> "Bound"
         let hirUnary = operators<HirUnaryOperator> "Hir"

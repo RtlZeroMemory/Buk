@@ -1,0 +1,6 @@
+// corpus: fail
+// expect-error: SEM417 @ 5:1
+// RECURSIVE-STORAGE-001 (RS3): a nonzero array of Boxes of itself has no finite value either.
+module Main;
+struct Pair { Items: [Box[Pair]; 2]; }
+export func Main(): i32 { return 42; }

@@ -1,0 +1,15 @@
+// corpus: run
+// expect-exit: 42
+// A positional member after a member dot stays an integer member token: `t.0.1`
+// is two tuple accesses, never the float literal 0.1, also next to float arithmetic.
+module Main;
+
+export func Main(): i32
+{
+    let t = ((1, 40), 3);
+    let u = ((0.5, 1.0), 2);
+    let sum = t.0.1 + t.0.0 + 1;
+    if u.0.1 + 1.5 != 2.5 { return 1; }
+    if u.0.0 + 0.5 != 1.0 { return 2; }
+    return sum;
+}

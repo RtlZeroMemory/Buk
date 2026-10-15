@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM125 @ 18:18
+// expect-error: SEM125 @ 18:22
 // The Scope body captures the array by Change (it writes it) beside a span of it that
 // a child reads: the body closure's captures are arguments of the Scope call (BA2), so
 // its Change capture meets the loan the span carries.
@@ -8,16 +8,16 @@ module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};
 func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var values: [i32; 2] = [41, 0];
     let span = values.AsSpan();
-    Consume(take Scope[i32](1, |scope| {
+    Consume(take try Scope[i32](1, |scope| {
         match scope.Spawn(|| { let seen = First(span); return; }) {
-            .Started => Ignore(),
+            .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),
         };

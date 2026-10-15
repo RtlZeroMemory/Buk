@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: The K39 calldrop closure (a List[Resource] with its Discharge policy) passed to a `must_drop`
+// parameter and disposed of by `use`: the policy discharges the element once.
+module Main;
+import Std.Kernel.{Discharge};
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+enum ResourceDischarge { Policy }
+conform ResourceDischarge to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Consume(take items: List[Resource]): i32 { for value in take items { value.Close(); } return 42; }
+type Job = must_drop func take(): i32;
+func Drop(take job: Job): i32 { use held = take job; return 42; }
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
+{
+    use items = try List[Resource].Create(3);
+    items.AddReserved(Resource { Marker: 65 });
+    return Drop([take items] || Consume(take items));
+}
+export func Main(in storage: Allocator): i32 { return Run(policy: ResourceDischarge.Policy) catch { _ => 0, }; }

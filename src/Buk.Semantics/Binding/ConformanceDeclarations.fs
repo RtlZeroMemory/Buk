@@ -21,26 +21,43 @@ module internal ConformanceDeclarations =
 
     type State =
         private
-            { Drafts: ResizeArray<ConformanceDraft>
-              Results: Dictionary<ConformanceSyntax, Result<ConformanceDraft, Diagnostic list>>
+            { Drafts: LayerList<ConformanceDraft>
+              Results: LayerMap<ConformanceSyntax, Result<ConformanceDraft, Diagnostic list>>
               Active: HashSet<ConformanceSyntax>
-              DefaultKeys: HashSet<InterfaceId * TypeId list>
-              Defaults: Dictionary<ConformanceId, SemanticInterfaceMethod * TypeId>
-              Parents: Dictionary<ConformanceId, ConformanceId option>
-              Completed: Dictionary<ConformanceId, SemanticConformance>
-              Fulfilled: HashSet<ConformanceId>
-              DefaultBindings: Dictionary<ConformanceId, SemanticInterfaceMethod * FunctionId> }
+              DefaultKeys: LayerSet<InterfaceId * TypeId list>
+              Defaults: LayerMap<ConformanceId, SemanticInterfaceMethod * TypeId>
+              Parents: LayerMap<ConformanceId, ConformanceId option>
+              Completed: LayerMap<ConformanceId, SemanticConformance>
+              Fulfilled: LayerSet<ConformanceId>
+              DefaultBindings: LayerMap<ConformanceId, SemanticInterfaceMethod * FunctionId> }
 
-    let create () =
-        { Drafts = ResizeArray<ConformanceDraft>()
-          Results = Dictionary<ConformanceSyntax, Result<ConformanceDraft, Diagnostic list>>(HashIdentity.Reference)
+    let create scope =
+        { Drafts = LayerList(scope, ResizeArray<ConformanceDraft>())
+          Results =
+            LayerMap(
+                scope,
+                Dictionary<ConformanceSyntax, Result<ConformanceDraft, Diagnostic list>>(HashIdentity.Reference)
+            )
           Active = HashSet<ConformanceSyntax>(HashIdentity.Reference)
-          DefaultKeys = HashSet<InterfaceId * TypeId list>()
-          Defaults = Dictionary<ConformanceId, SemanticInterfaceMethod * TypeId>()
-          Parents = Dictionary<ConformanceId, ConformanceId option>()
-          Completed = Dictionary<ConformanceId, SemanticConformance>()
-          Fulfilled = HashSet<ConformanceId>()
-          DefaultBindings = Dictionary<ConformanceId, SemanticInterfaceMethod * FunctionId>() }
+          DefaultKeys = LayerSet(scope, HashSet<InterfaceId * TypeId list>())
+          Defaults = LayerMap(scope, Dictionary<ConformanceId, SemanticInterfaceMethod * TypeId>())
+          Parents = LayerMap(scope, Dictionary<ConformanceId, ConformanceId option>())
+          Completed = LayerMap(scope, Dictionary<ConformanceId, SemanticConformance>())
+          Fulfilled = LayerSet(scope, HashSet<ConformanceId>())
+          DefaultBindings = LayerMap(scope, Dictionary<ConformanceId, SemanticInterfaceMethod * FunctionId>()) }
+
+    /// The worker-private conformance-declaration state (T5.2): forked stores and a
+    /// copied active set (drafts are immutable records and are shared as values).
+    let fork (scope: LayerScope) (state: State) : State =
+        { Drafts = scope.Forked state.Drafts
+          Results = scope.Forked state.Results
+          Active = HashSet(state.Active, HashIdentity.Reference)
+          DefaultKeys = scope.Forked state.DefaultKeys
+          Defaults = scope.Forked state.Defaults
+          Parents = scope.Forked state.Parents
+          Completed = scope.Forked state.Completed
+          Fulfilled = scope.Forked state.Fulfilled
+          DefaultBindings = scope.Forked state.DefaultBindings }
 
     let registerDraft state normalization (draft: ConformanceDraft) =
         state.Drafts.Add draft
@@ -211,6 +228,7 @@ module internal ConformanceDeclarations =
         next
 
     let substitution draft = draft.Substitution
+    let parameters draft = draft.Parameters
     let addProblem draft problem = draft.Problems.Add problem
 
     let prepareTarget
@@ -488,7 +506,14 @@ module internal ConformanceDeclarations =
     // ambiguous parents; a forbidden imported parent is still recorded, matching
     // the existing failed-module state. Matching makes no declaration demand, so
     // diagnostics can be returned together after ordered parent publication.
-    let validateParents state normalization catalog (importedConformances: SemanticConformance list) tree =
+    let validateParents
+        state
+        normalization
+        catalog
+        (importedConformances: SemanticConformance list)
+        tree
+        (derivedFromCases: IReadOnlyDictionary<ConformanceSyntax, string>)
+        =
         let errors = ResizeArray<Diagnostic>()
 
         let candidates =
@@ -528,6 +553,10 @@ module internal ConformanceDeclarations =
                 parameters
             |> Option.isSome
 
+        // Each overlapping pair of derived From cases is one error naming both (FR1 S8),
+        // reported at the first of the two in declaration order.
+        let reportedDerivedPairs = HashSet<Set<ConformanceId>>()
+
         for child in candidates |> List.filter (fun (_, _, _, _, _, imported, _) -> not imported) do
             let childId, childParameters, childTarget, childArguments, childInterface, _, childRange =
                 child
@@ -564,7 +593,34 @@ module internal ConformanceDeclarations =
                     (overlapping
                      |> List.filter (fun parent -> subsumes parent child && not (subsumes child parent)))
 
-            if not identical.IsEmpty then
+            let derivedCase conformanceId =
+                drafts state
+                |> Seq.tryFind (fun draft -> draft.ConformanceId = conformanceId)
+                |> Option.bind (fun draft ->
+                    match derivedFromCases.TryGetValue draft.Syntax with
+                    | true, name -> Some name
+                    | _ -> None)
+
+            let conflictingDerived =
+                match derivedCase childId with
+                | None -> []
+                | Some childCase ->
+                    overlapping
+                    |> List.choose (fun (parentId, _, _, _, _, _, _) ->
+                        derivedCase parentId
+                        |> Option.map (fun parentCase -> parentId, childCase, parentCase))
+
+            if not conflictingDerived.IsEmpty then
+                for parentId, childCase, parentCase in conflictingDerived do
+                    if reportedDerivedPairs.Add(set [ childId; parentId ]) then
+                        errors.Add(
+                            diagnostic
+                                "SEM383"
+                                tree
+                                childRange
+                                $"From derive cases '{childCase}' and '{parentCase}' have overlapping payload types"
+                        )
+            elif not identical.IsEmpty then
                 errors.Add(
                     diagnostic "SEM293" tree childRange "specialization must be strictly more specific than its parent"
                 )

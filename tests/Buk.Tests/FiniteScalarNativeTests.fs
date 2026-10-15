@@ -67,7 +67,7 @@ type FiniteScalarNativeTests() =
         |> Helpers.get
         |> Abi.plan (Target.admittedHost () |> Helpers.get)
         |> Helpers.get
-        |> Backend.emitInspectedObject
+        |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
         |> Helpers.get
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
@@ -330,7 +330,7 @@ export func Main(): i32 {
         let hashFunctions =
             System.Text.RegularExpressions.Regex.Matches(
                 artifact.Inspection.Value.LlvmText,
-                @"define private (?<type>%\S+) @(?<name>buk_fn_\d+)\(i32 %0\) \{(?<body>.*?)\n\}",
+                @"define (?<type>%\S+) @(?<name>__buk_[0-9a-f]{8}_[0-9a-f]{64})\(i32 %0\) \{(?<body>.*?)\n\}",
                 System.Text.RegularExpressions.RegexOptions.Singleline
             )
             |> Seq.cast<System.Text.RegularExpressions.Match>
@@ -525,7 +525,7 @@ export func Main(): i32 {
             |> Helpers.get
 
         let executable =
-            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] (Path.Combine(output, "sf"))
 
         Assert.Equal(3, Helpers.run executable)
 
@@ -579,7 +579,158 @@ export func Main(): i32 {
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(output, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``derived generic protocols survive source-deleted import``() =
+        let source =
+            """module Main;
+import Derived.{Tag, Entry, Wrap, Probe};
+export func Main(): i32 {
+    let first = Entry[Tag] { Value: Tag.First };
+    let second = Entry[Tag] { Value: Tag.Second };
+    let wrapped = Wrap[Tag].From(Tag.First);
+    return Probe(first, second, wrapped);
+}"""
+
+        let root = Helpers.tempKernelSourcePackage source
+        let library = Path.Combine(root, "derived")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "derived.buk")
+
+        File.WriteAllText(
+            librarySource,
+            """module Derived;
+import Std.Kernel.{Eq, Hash, HashState, Ord, From};
+@derive(Ord)
+export enum Tag { First, Second }
+@derive(Eq, Hash, Ord)
+export struct Entry[T] { Value: T; }
+@derive(From, Eq, Hash, Ord)
+export union Wrap[T] { Value(T) }
+export func Probe(first: Entry[Tag], second: Entry[Tag], wrapped: Wrap[Tag]): i32 {
+    first.Hash(HashState.Seed(1));
+    wrapped.Hash(HashState.Seed(1));
+    if first != second and first < second and wrapped == Wrap[Tag].From(Tag.First) { return 42; }
+    return 0;
+}"""
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"derive-protocols\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "derived = { path = \"derived\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        for kernelSource in Helpers.packageSourceFiles (Path.Combine(Path.GetDirectoryName root, "Std.Kernel")) do
+            File.Delete kernelSource
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "derive-protocols" |> Helpers.get, Path.Combine(output, "derive-protocols.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(output, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``Box borrowing survives source-deleted generic and interface imports``() =
+        let source =
+            """module Main;
+import BorrowedBox.{Cell, Reader, Inspect, Read};
+export func Main(in storage: Allocator): i32 {
+    let box = Box[Cell].Create(Cell { Value: 21 }) catch { _ => trap, };
+    let reader = Reader { Value: 0 };
+    let observed = Read(box);
+    let scalar = observed.Value;
+    return Inspect(reader, box) + scalar;
+}
+"""
+
+        let root = Helpers.tempKernelSourcePackage source
+        let library = Path.Combine(root, "borrowed-box")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "box.buk")
+
+        File.WriteAllText(
+            librarySource,
+            """module BorrowedBox;
+@move_only export struct Cell { Value: i32; }
+export struct Reader { Value: i32; }
+export interface ReadBox { func Read(self, value: Box[Cell]): i32; }
+conform Reader to ReadBox {
+    func Read(self, value: Box[Cell]): i32 { return value.Get().Value; }
+}
+export func Inspect[R](reader: R, value: Box[Cell]): i32 requires R: ReadBox {
+    return R.Read(reader, value);
+}
+export func Read[T](value: Box[T]): View[T]
+    [borrows(result, value), backed_by(result, value)] requires T: MustDrop {
+    return value.Get();
+}
+"""
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"borrowed-box\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "borrowed = { path = \"borrowed-box\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        for kernelSource in Helpers.packageSourceFiles (Path.Combine(Path.GetDirectoryName root, "Std.Kernel")) do
+            File.Delete kernelSource
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "borrowed-box" |> Helpers.get, Path.Combine(output, "borrowed-box.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(output, "source-free"))
 
@@ -633,7 +784,7 @@ export func Main(): i32 {
             |> Helpers.get
 
         let executable =
-            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] (Path.Combine(output, "sf"))
 
         Assert.Equal(42, Helpers.run executable)
 
@@ -685,7 +836,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root = Helpers.testArtifactRoot "finite-scalar-ffi"
@@ -693,7 +844,7 @@ export func Main(): i32 {
         let cSource = Path.Combine(root, "raw.c")
         let cObject = Path.Combine(root, "raw.obj")
         let executable = Path.Combine(root, "raw.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
 
         File.WriteAllText(
             cSource,
@@ -715,7 +866,7 @@ export func Main(): i32 {
         Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
-            [ bukObject; cObject ]
+            (bukObjects @ [ cObject ])
             executable
         |> Service.verifyLinkPlan
         |> Helpers.get

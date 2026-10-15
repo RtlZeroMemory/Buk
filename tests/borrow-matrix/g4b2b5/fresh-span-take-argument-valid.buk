@@ -1,5 +1,4 @@
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM124 a field of a call result passed straight by Take is a located binder limitation (unchanged by G4B2B5)
 // G4B2B5 SEM351 fresh components: a token component of a borrowing call result passed by Take.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

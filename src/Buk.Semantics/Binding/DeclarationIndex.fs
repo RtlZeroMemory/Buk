@@ -383,6 +383,11 @@ module internal DeclarationIndex =
           AliasesByName: ModuleScope.View<TypeAliasHeader>
           ImportedAliasesByName: ModuleScope.View<SemanticTypeAlias> }
 
+    /// The worker-private name tables (T5.2): every view and header list is immutable
+    /// and shared; only the scope is replaced by its fork, the same forked scope the
+    /// private declaration state names.
+    let forkNames (scope: ModuleScope.Scope) (names: Names) : Names = { names with Scope = scope }
+
     /// The interfaces visible to a use at `range`.
     let interfacesAt (names: Names) range =
         ModuleScope.at names.Scope names.InterfacesByName range
@@ -493,7 +498,8 @@ module internal DeclarationIndex =
                         | ViewStructType -> ViewStructDeclaration
                         | EnumType -> EnumDeclaration
                         | FlagsEnumType -> FlagsEnumDeclaration
-                        | UnionType -> UnionDeclaration
+                        | UnionType
+                        | FailureSetType _ -> UnionDeclaration
                         | _ -> OpaqueDeclaration
                       Name = None
                       GenericParameters = []
@@ -721,6 +727,12 @@ module internal DeclarationIndex =
     let createConstantSources () =
         ConstantSources(Dictionary<ConstantOwner * string, ConstantSyntax>())
 
+    /// The worker-private constant sources (T5.2): a copy of the admitted declaration
+    /// table (its syntax values are immutable), so no private admission can write the
+    /// canonical table.
+    let forkConstantSources (ConstantSources declarations) =
+        ConstantSources(Dictionary<ConstantOwner * string, ConstantSyntax>(declarations))
+
     // Module constants are keyed by their declaring module; a constant that shares its module's
     // name with another declaration or an import of that module is ModuleScope's SEM370.
     let admitModuleConstants scope (ConstantSources declarations) (tree: SyntaxTree) =
@@ -836,18 +848,92 @@ module internal DeclarationIndex =
     // throws; they are not a new transaction or normalization engine.
     type ApplicationIndex =
         private
-            { Rows: ResizeArray<TypeApplicationDraft>
-              ById: Dictionary<TypeId, TypeApplicationDraft> }
+            { Rows: LayerList<TypeApplicationDraft>
+              ById: LayerMap<TypeId, TypeApplicationDraft> }
 
-    let createApplications () : ApplicationIndex =
-        { Rows = ResizeArray()
-          ById = Dictionary() }
+    let createApplications scope : ApplicationIndex =
+        { Rows = LayerList(scope, ResizeArray())
+          ById = LayerMap(scope, Dictionary()) }
+
+    /// The worker-private application index (T5.2): the forked stores, with every draft
+    /// cloned once — a draft's mutable field/case mappings and request list are private
+    /// scratch, and both stores name the same clone per application as canonically.
+    /// Logged `MapMutated` writes remain how the merge replays a private mutation.
+    let forkApplications (scope: LayerScope) (state: ApplicationIndex) : ApplicationIndex =
+        let rows = scope.Forked state.Rows
+        let byId = scope.Forked state.ById
+        let clones = Dictionary<TypeId, TypeApplicationDraft>()
+
+        let clone (draft: TypeApplicationDraft) =
+            match clones.TryGetValue draft.TypeId with
+            | true, copy -> copy
+            | _ ->
+                let copy = { draft with Requests = draft.Requests }
+                clones[draft.TypeId] <- copy
+                copy
+
+        for index in 0 .. rows.Count - 1 do
+            rows[index] <- clone rows[index]
+
+        for key in Seq.toList byId.Keys do
+            byId[key] <- clone byId[key]
+
+        { Rows = rows; ById = byId }
 
     let applications (state: ApplicationIndex) =
         state.Rows :> IReadOnlyList<TypeApplicationDraft>
 
     let applicationsById (state: ApplicationIndex) =
         state.ById :> IReadOnlyDictionary<TypeId, TypeApplicationDraft>
+
+    let private requested: StoreMutation =
+        { Name = "Requests"
+          Apply =
+            fun target value ->
+                let draft = target :?> TypeApplicationDraft
+                let origin = unbox<TextRange> value
+
+                if not (List.contains origin draft.Requests) then
+                    draft.Requests <- draft.Requests @ [ origin ] }
+
+    let private materialized: StoreMutation =
+        { Name = "FieldIds/CaseIds"
+          Apply =
+            fun target value ->
+                let draft = target :?> TypeApplicationDraft
+                let fields, cases = unbox<(FieldId * FieldId) list * (CaseId * CaseId) list> value
+                draft.FieldIds <- fields
+                draft.CaseIds <- cases }
+
+    /// Logs (for a body product kept across requests) that the draft of `typeId` recorded the
+    /// source request `origin` (RS2): added when absent.
+    let recordedRequest (state: ApplicationIndex) typeId (origin: TextRange) =
+        state.ById.Mutated(typeId, box origin, requested)
+
+    /// Logs that the draft of `typeId` published its materialized field and case mappings.
+    let publishedMappings (state: ApplicationIndex) typeId fieldIds caseIds =
+        state.ById.Mutated(typeId, box (fieldIds, caseIds), materialized)
+
+    // EL1 reconciliation (CALLABLE-IDENTITY-EL1-001): the drafts follow completeIdentities'
+    // representative maps; a draft whose identity was merged away leaves the index.
+    let rewriteApplicationIdentities (state: ApplicationIndex) maps =
+        let rows =
+            state.Rows
+            |> Seq.filter (fun draft -> SemanticIdentity.typeId maps draft.TypeId = draft.TypeId)
+            |> Seq.map (fun draft ->
+                { draft with
+                    Arguments = List.map (SemanticIdentity.typeId maps) draft.Arguments })
+            |> Seq.toList
+
+        state.Rows.Clear()
+        state.Rows.AddRange rows
+        state.ById.Clear()
+
+        for draft in rows do
+            state.ById[draft.TypeId] <- draft
+
+    let applicationNamedTypes (state: ApplicationIndex) =
+        state.Rows |> Seq.collect (fun draft -> draft.TypeId :: draft.Arguments)
 
     let registerBuiltinApplication (state: ApplicationIndex) catalog builtins (application: TypeApplicationDraft) =
         if state.ById.TryAdd(application.TypeId, application) then
@@ -865,9 +951,9 @@ module internal DeclarationIndex =
     type TemplateIndex =
         private
             { Imported: Map<TypeId, TypeHeader>
-              ById: Dictionary<TypeId, TypeHeader> }
+              ById: LayerMap<TypeId, TypeHeader> }
 
-    let createTemplates (uniqueHeaders: TypeHeader list) (importedHeaders: TypeHeader list) : TemplateIndex =
+    let createTemplates scope (uniqueHeaders: TypeHeader list) (importedHeaders: TypeHeader list) : TemplateIndex =
         let imported =
             importedHeaders |> List.map (fun header -> header.TypeId, header) |> Map.ofList
 
@@ -880,7 +966,14 @@ module internal DeclarationIndex =
                 |> Seq.map (fun (typeId, header) -> KeyValuePair(typeId, header))
             )
 
-        { Imported = imported; ById = byId }
+        { Imported = imported
+          ById = LayerMap(scope, byId) }
+
+    /// The worker-private template index (T5.2): the imported map is immutable and
+    /// shared; the combined lookup is its fork counterpart.
+    let forkTemplates (scope: LayerScope) (state: TemplateIndex) : TemplateIndex =
+        { Imported = state.Imported
+          ById = scope.Forked state.ById }
 
     let templatesById (state: TemplateIndex) =
         state.ById :> IReadOnlyDictionary<TypeId, TypeHeader>
@@ -890,13 +983,17 @@ module internal DeclarationIndex =
         | true, header -> Some header
         | _ -> None
 
+    let private registerTemplate catalog (header: TypeHeader) =
+        SemanticTypeCatalog.registerDeclaredTemplate catalog header.TypeId
+
+        SemanticTypeCatalog.registerTemplateParameters catalog header.TypeId (header.Parameters |> List.map _.TypeId)
+
     let registerTemplateIds (state: TemplateIndex) catalog =
-        state.ById.Keys
-        |> Seq.iter (SemanticTypeCatalog.registerDeclaredTemplate catalog)
+        state.ById.Values |> Seq.iter (registerTemplate catalog)
 
     let registerGeneratedTemplate (state: TemplateIndex) catalog (header: TypeHeader) =
         state.ById[header.TypeId] <- header
-        SemanticTypeCatalog.registerDeclaredTemplate catalog header.TypeId
+        registerTemplate catalog header
 
     // Preserve the first identity in this ordered source/import parameter inventory.
     // Registration uses the existing catalog; no semantic identity is allocated here.
@@ -973,7 +1070,8 @@ module internal DeclarationIndex =
                   Imported = true
                   ImportedConcrete = Some imported.Concrete
                   FieldIds = imported.FieldIds
-                  CaseIds = imported.CaseIds }
+                  CaseIds = imported.CaseIds
+                  Requests = [] }
 
             SemanticTypeCatalog.registerApplication
                 catalog
@@ -989,6 +1087,8 @@ module internal DeclarationIndex =
     // Normalization context is already adopted. Drain generated applications once;
     // each new source row precedes its identity entry, as in the original driver.
     let adoptApplications (state: ApplicationIndex) catalog normalization builtins =
+        let layers = SemanticTypeCatalog.layers catalog
+
         for application in SemanticTypeCatalog.takeGeneratedApplications catalog do
             if not (state.ById.ContainsKey application.TypeId) then
                 let draft =
@@ -998,10 +1098,16 @@ module internal DeclarationIndex =
                       Imported = false
                       ImportedConcrete = None
                       FieldIds = []
-                      CaseIds = [] }
+                      CaseIds = []
+                      Requests = [] }
 
-                state.Rows.Add draft
-                state.ById.Add(draft.TypeId, draft)
+                // Adopting an application a body created is a consequence of that creation.
+                layers.Within(
+                    IdentityClaim.ofType application.TypeId,
+                    fun () ->
+                        state.Rows.Add draft
+                        state.ById.Add(draft.TypeId, draft)
+                )
 
     // The declaration header of a source-local type or of the local template of a local
     // application; None for imported, builtin and structural types.

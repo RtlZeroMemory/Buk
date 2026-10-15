@@ -13,14 +13,14 @@ import Std.Platform.{ConsoleError, Output};
 func Run(): i32 fails ConsoleError
 {
     var output = Output.Standard;
-    'A'.Display(change output);
-    WriteRune(change output, '|');
-    'é'.Display(change output);
-    WriteRune(change output, '|');
-    '€'.Display(change output);
-    WriteRune(change output, '|');
-    '\u{10FFFF}'.Display(change output);
-    WriteRune(change output, '\n');
+    try 'A'.Display(change output);
+    try WriteRune(change output, '|');
+    try 'é'.Display(change output);
+    try WriteRune(change output, '|');
+    try '€'.Display(change output);
+    try WriteRune(change output, '|');
+    try '\u{10FFFF}'.Display(change output);
+    try WriteRune(change output, '\n');
     return 42;
 }
 

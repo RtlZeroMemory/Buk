@@ -1,0 +1,39 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 S3: for a node with another storage-owning field, the moving spelling of its Box
+// payload is the whole-owner pattern `head is Node { Data: take d, Next: .Some(take b) }`
+// (the field spelling `head.Next is .Some(take b)` needs a node whose other fields own no
+// storage; fail twin: fail/recursive-storage/is-take-field-storage-sibling.buk). Both
+// paths run: a node with a next node, and a last node whose pattern does not match.
+module Main;
+struct Node { Data: List[u8]; Next: Option[Box[Node]]; }
+func Mk(n: i32, in storage: Allocator): Option[Box[Node]]
+{
+    if n == 0 { return .None; }
+    var d = List[u8].Create(4) catch { _ => panic, };
+    d.AddReserved(1);
+    d.AddReserved(2);
+    let next = Mk(n - 1);
+    let node = Node { Data: take d, Next: take next };
+    return .Some(Box[Node].Create(take node) catch { _ => panic, });
+}
+func Tail(take head: Node): i32
+{
+    if head is Node { Data: take d, Next: .Some(take b) }
+    {
+        let inner = b.IntoInner();
+        return i32.Truncate(d.AsSpan().Count() + inner.Data.AsSpan().Count()) + 20;
+    }
+    return 18;
+}
+export func Main(in storage: Allocator): i32
+{
+    var d = List[u8].Create(4) catch { _ => panic, };
+    d.AddReserved(7);
+    let next = Mk(3);
+    let head = Node { Data: take d, Next: take next };
+    let last = List[u8].Create(4) catch { _ => panic, };
+    let alone = Node { Data: take last, Next: .None };
+    return Tail(take head) + Tail(take alone) + 1;
+}

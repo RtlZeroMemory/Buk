@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: B7: `must_drop` is a contextual keyword (only before `func` in a callable type); it
+// stays an ordinary identifier as a local, a parameter (also one of callable type), a field and a function.
+module Main;
+struct Counter { must_drop: i32; }
+func must_drop(must_drop: i32): i32 { return must_drop; }
+func Apply(must_drop: func(): i32): i32 { return must_drop(); }
+func FromField(counter: Counter): i32 { return must_drop(counter.must_drop); }
+export func Main(): i32
+{
+    let must_drop = 1;
+    return must_drop + FromField(Counter { must_drop: 10 }) + Apply(|| 31);
+}

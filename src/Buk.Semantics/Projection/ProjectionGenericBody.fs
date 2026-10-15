@@ -27,6 +27,15 @@ module internal ProjectionGenericBody =
     let rec expressionFacts (functions: HashSet<FunctionId>) (types: HashSet<TypeId>) (expression: BoundExpression) =
         types.Add expression.Type |> ignore
 
+        BoundFlow.conversionTargets expression
+        |> List.iter (fun target -> functions.Add target |> ignore)
+
+        match BoundFlow.failureDisposition expression with
+        | Some(BoundPropagate(BoundFailureSet(source, target, members))) ->
+            source :: target :: List.map fst members
+            |> List.iter (fun typeId -> types.Add typeId |> ignore)
+        | _ -> ()
+
         let nested = expressionFacts functions types
 
         match expression.Kind with
@@ -57,6 +66,7 @@ module internal ProjectionGenericBody =
         | BoundAttempt(value, _, _, _, _) -> nested value
         | BoundAwait(_, value) -> nested value
         | BoundAtomicOperation(_, _, values)
+        | BoundFloatOperation(_, values)
         | BoundIntegerNamed(_, values) -> values |> List.iter nested
         | BoundStructuredCallbackScope(functionId, values) ->
             functions.Add functionId |> ignore
@@ -122,10 +132,14 @@ module internal ProjectionGenericBody =
             |> List.iter (fun arm ->
                 arm.Condition |> Option.iter nested
                 nested arm.Value)
+        | BoundBlockValue(statements, tail) ->
+            List.iter (statementFacts functions types) statements
+            nested tail
         | BoundIs(subject, _, _, _, _) -> nested subject
         | BoundTryResult(value, _, _, _, _, _, typeId, _) ->
             types.Add typeId |> ignore
             nested value
+        | BoundFloatConstant _
         | BoundInt32Constant _
         | BoundInt64Constant _
         | BoundUnsignedConstant _
@@ -136,7 +150,7 @@ module internal ProjectionGenericBody =
         | BoundPanic
         | BoundTrap -> ()
 
-    let rec statementFacts (functions: HashSet<FunctionId>) (types: HashSet<TypeId>) (statement: BoundStatement) =
+    and statementFacts (functions: HashSet<FunctionId>) (types: HashSet<TypeId>) (statement: BoundStatement) =
         let expressionFacts = expressionFacts
 
         match statement with
@@ -166,7 +180,20 @@ module internal ProjectionGenericBody =
         | BoundBreak _
         | BoundContinue _ -> ()
 
-    let genericHirBody (source: ProjectionSourceIndex.PreparedSourceIndex) (builtins: BuiltinTypes) (body: HirBody) =
+    // A capsule position is relative to its definition's origin (decision ID1b), so an edit before
+    // the definition leaves the capsule unchanged; a synthetic position stays synthetic.
+    let private definitionRelative (definition: TextRange) (range: TextRange) =
+        if Buk.SourceSyntax.SyntheticOrigin.isSynthetic range then
+            range
+        else
+            TextRange.create (range.Start - definition.Start) range.Length
+
+    let genericHirBody
+        (source: ProjectionSourceIndex.PreparedSourceIndex)
+        (builtins: BuiltinTypes)
+        (definition: TextRange)
+        (body: HirBody)
+        =
         let typeKeys = source.TypeKeys
         let interfaceKeys = source.InterfaceKeys
         let functionKeys = source.FunctionKeys
@@ -232,7 +259,7 @@ module internal ProjectionGenericBody =
             | Take -> "take"
 
         let unsafeEvidence (evidence: UnsafeReconstructionEvidence) =
-            let range = UnsafeSiteId.range evidence.Site
+            let range = UnsafeSiteId.range evidence.Site |> definitionRelative definition
 
             let asserted proof =
                 evidence.AssertedProofClasses.Contains proof
@@ -251,7 +278,9 @@ module internal ProjectionGenericBody =
             body.UnsafeCalls
             |> List.tryFind (fun site -> site.Target = target && site.Origin = origin)
             |> Option.map (fun site ->
-                [ int64 site.Origin.Start; int64 site.Origin.Length ],
+                let origin = definitionRelative definition site.Origin
+
+                [ int64 origin.Start; int64 origin.Length ],
                 [ StableKey.value functionKeys[body.FunctionId]
                   StableKey.value targetKey
                   category
@@ -269,6 +298,7 @@ module internal ProjectionGenericBody =
             | HirPointerNullable -> "pointer-nullable"
             | HirPointerIsNotNull -> "pointer-is-not-null"
             | HirViewRead -> "view-read"
+            | HirBorrowPlace -> "borrow-place"
             | HirPointerRead -> "pointer-read"
             | HirPointerTake -> "pointer-take"
             | HirOwnedArrayAsPointer -> "owned-array-pointer"
@@ -365,6 +395,8 @@ module internal ProjectionGenericBody =
             | HirFixedArrayGetChecked -> "fixed-array-get-checked"
             | HirFixedArrayGetMutChecked -> "fixed-array-get-mut-checked"
             | HirFixedArrayIndex -> "fixed-array-index"
+            | HirViewSet -> "view-set"
+            | HirViewReplace -> "view-replace"
             | HirFixedArrayIntoIter -> "fixed-array-into-iter"
             | HirListGetChecked -> "list-get-checked"
             | HirListAddReserved -> "list-add-reserved"
@@ -385,11 +417,27 @@ module internal ProjectionGenericBody =
             | HirPropagate(HirFailureFrom functionId) ->
                 functionKey functionId
                 |> Result.map (fun key -> node "failure.from" unitKey [ key ] [] [] [] [])
+            | HirPropagate(HirFailureSetConversion(source, target, members)) ->
+                [ source; target ]
+                |> List.map resolveType
+                |> collect
+                |> Result.bind (fun keys ->
+                    members
+                    |> List.map (fun (member', conversion) ->
+                        resolveType member'
+                        |> Result.bind (fun memberKey ->
+                            match conversion with
+                            | None -> Ok(node "failure.member" memberKey [] [] [] [] [])
+                            | Some target ->
+                                functionKey target
+                                |> Result.map (fun key -> node "failure.member" memberKey [ key ] [] [] [] [])))
+                    |> collect
+                    |> Result.map (fun members -> node "failure.set" unitKey keys [] [] [] members))
 
         let rec pattern value =
             match value with
             | HirWildcard -> Ok(node "pattern.wildcard" unitKey [] [] [] [] [])
-            | HirBinding(localId, take) -> Ok(node "pattern.binding" unitKey [] [ local localId ] [ take ] [] [])
+            | HirBinding(localId, take, _) -> Ok(node "pattern.binding" unitKey [] [ local localId ] [ take ] [] [])
             // Signed bounds travel as numbers and unsigned (integer and Rune) bounds as
             // decimal texts; rehydration keeps the carrier and the HIR verifier rechecks
             // the type, signedness, fit and order.
@@ -403,6 +451,11 @@ module internal ProjectionGenericBody =
                     node "pattern.scalar-unsigned" unitKey [ typeKey ] [] [] [ string lower; string upper ] [])
             | HirScalarPattern _ -> Error(VerificationFailed "BKI229 mixed scalar pattern bounds")
             | HirBooleanPattern value -> Ok(node "pattern.bool" unitKey [] [] [ value ] [] [])
+            | HirAlternativePattern members ->
+                members
+                |> List.map pattern
+                |> collect
+                |> Result.map (node "pattern.alternative" unitKey [] [] [] [])
             | HirCasePattern(typeId, caseId, payload) ->
                 resolveType typeId
                 |> Result.bind (fun typeKey ->
@@ -445,6 +498,8 @@ module internal ProjectionGenericBody =
                 resolveType parameter
                 |> Result.bind (fun parameter -> typed' "const-parameter" [ parameter ] [] [] [] [])
             | HirInt32Constant number -> typed' "i32" [] [ int64 number ] [] [] []
+            | HirFloatConstant bits ->
+                typed' "float-bits" [] [] [] [ bits.ToString(System.Globalization.CultureInfo.InvariantCulture) ] []
             | HirInt64Constant number -> typed' "i64" [] [ number ] [] [] []
             | HirUnsignedConstant number -> typed' "unsigned" [] [] [] [ string number ] []
             | HirStringConstant bytes ->
@@ -502,6 +557,9 @@ module internal ProjectionGenericBody =
             | HirIntegerNamed(operation, operands) ->
                 expressions operands
                 |> Result.bind (typed' "integer-named" [] [] [] [ IntegerNamedOperation.encode operation ])
+            | HirFloatOperation(operation, operands) ->
+                expressions operands
+                |> Result.bind (typed' "float-operation" [] [] [] [ FloatOperation.name operation ])
             | HirStructuredCallbackScope(target, operands) ->
                 functionKey target
                 |> Result.bind (fun targetKey ->
@@ -783,20 +841,24 @@ module internal ProjectionGenericBody =
                     |> List.map (fun arm ->
                         pattern arm.Pattern
                         |> Result.bind (fun pattern ->
-                            (match arm.Condition with
-                             | Some condition -> expression condition |> Result.map List.singleton
+                            (match arm.Selection with
+                             | Some selection -> resolveType selection |> Result.map List.singleton
                              | None -> Ok [])
-                            |> Result.bind (fun condition ->
-                                expression arm.Value
-                                |> Result.map (fun value ->
-                                    node
-                                        "match-arm"
-                                        unitKey
-                                        []
-                                        []
-                                        [ arm.Condition.IsSome ]
-                                        []
-                                        (pattern :: condition @ [ value ])))))
+                            |> Result.bind (fun selection ->
+                                (match arm.Condition with
+                                 | Some condition -> expression condition |> Result.map List.singleton
+                                 | None -> Ok [])
+                                |> Result.bind (fun condition ->
+                                    expression arm.Value
+                                    |> Result.map (fun value ->
+                                        node
+                                            "match-arm"
+                                            unitKey
+                                            selection
+                                            []
+                                            [ arm.Condition.IsSome ]
+                                            []
+                                            (pattern :: condition @ [ value ]))))))
                     |> collect
                     |> Result.bind (fun arms ->
                         typed' "match" [] [ local subjectLocal; local resultLocal ] [] [] (subject :: arms)))
@@ -859,6 +921,13 @@ module internal ProjectionGenericBody =
                                     []
                                     [ value; failureNode ]))))
             | HirPanic -> typed' "panic" [] [] [] [] []
+            | HirBlockValue(statements, tail) ->
+                statements
+                |> List.map statement
+                |> collect
+                |> Result.bind (fun statements ->
+                    expression tail
+                    |> Result.bind (fun tail -> typed' "block.value" [] [] [] [] (statements @ [ tail ])))
             | HirTrap -> typed' "trap" [] [] [] [] []
             | HirAwait(site, value) ->
                 expression value
@@ -869,7 +938,7 @@ module internal ProjectionGenericBody =
                         functionKey target
                         |> Result.bind (fun targetKey -> typed' "await" [ targetKey ] [] [ true ] [] [ value ]))
 
-        let rec statement value =
+        and statement value =
             let statements values = values |> List.map statement |> collect
 
             let statementNode kind numbers flags texts children =
@@ -971,7 +1040,7 @@ module internal ProjectionGenericBody =
 
         let projectedBody =
             Map.tryFind template.Function.FunctionId hirTemplates
-            |> Option.map (_.Body >> genericHirBody)
+            |> Option.map (_.Body >> genericHirBody template.Function.Origin)
             |> Option.defaultValue (Error(VerificationFailed "BKI228 generic HIR template body is unavailable"))
 
         let takeFailureDispositions =
@@ -1000,6 +1069,7 @@ module internal ProjectionGenericBody =
                 |> collect
                 |> Result.map (fun dispositions -> index, dispositions))
             |> collect
+            |> Result.map ProjectionCodec.canonicalTakeFailures
 
         template.Parameters
         |> List.map (fun parameter -> resolveType parameter.TypeId)

@@ -1,0 +1,5 @@
+// corpus: run
+// expect-exit: 101
+module Main;
+func Index(): usize { return 1; }
+export func Main(): i32 { var bytes: [u8; 1] = [42]; let span = bytes.AsMutableSpan(); span[Index()] = 0; return 0; }

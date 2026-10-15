@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// FR1 B1-R2 (s5 recheck of bf67efc7, r3vr): a token field of a recursive node, popped once and written.
+module Main;
+struct Holder { S: Span[u8]; }
+struct RN { V: MutView[Holder]; Next: Option[Box[RN]]; }
+struct NN { V: MutView[Holder]; Next: Option[Box[i32]]; }
+func Read(arr: [Holder; 1]): u8 { return match arr[0].S.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+export func Main(in storage: Allocator): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var arr: [Holder; 1] = [Holder { S: z.AsSpan() }];
+    {
+        let a: [u8; 4] = [1; 4];
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let tail = Box[RN].Create(RN { V: v, Next: .None }) catch { _ => trap, };
+        let node = tail.IntoInner();
+        match node { RN { V: vv, Next: nx } => { vv.Set(take Holder { S: a.AsSpan() }); }, };
+    }
+    let c = Clob();
+    return i32.From(Read(arr)) + c - 7;
+}

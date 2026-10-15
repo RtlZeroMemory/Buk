@@ -73,21 +73,31 @@ module internal AbiPlanning =
                             && definition.Kind = MirSpan nativeArgumentElement)
                     ))
 
+            // A published Panic exit is the function's ABI (A27), whatever its body proves.
             let panicFunctions =
                 body.Functions
                 |> List.choose (fun function' ->
                     if
-                        function'.Blocks
-                        |> List.exists (fun block ->
-                            (block.Instructions
-                             |> List.exists (function
-                                 | MirStoreLocal(_, { Kind = MirScratchAllocator _ }) -> true
-                                 | _ -> false))
-                            || (match block.Terminator with
-                                | Some MirPanic
-                                | Some(MirCheckedBinary _) -> true
-                                | Some(MirCheckedRefCount _) -> true
-                                | _ -> Pipeline.blockHasCheckedIndex block))
+                        function'.PublishedPanic
+                        || function'.Blocks
+                           |> List.exists (fun block ->
+                               (block.Instructions
+                                |> List.exists (function
+                                    | (MirInitializeLocal(_, { Kind = MirScratchAllocator _ }) | MirStoreLocal(_,
+                                                                                                               { Kind = MirScratchAllocator _ })) ->
+                                        true
+                                    | _ -> false))
+                               || (match block.Terminator with
+                                   | Some MirPanic
+                                   | Some(MirCheckedBinary _) -> true
+                                   | Some(MirCheckedRefCount _) -> true
+                                   | _ ->
+                                       Pipeline.blockHasCheckedIndex
+                                           (fun typeId ->
+                                               body.FixedArrays
+                                               |> List.tryFind (fun array -> array.TypeId = typeId)
+                                               |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                                           block))
                     then
                         Some function'.FunctionId
                     else
@@ -511,6 +521,38 @@ module internal AbiPlanning =
                             | LinuxX64Llvm -> "sysv64"
                           PanicExitCode = 101
                           ProcessExitSymbol = if targetKind = WindowsX64 then Some "ExitProcess" else None
+                          StartupFailure =
+                            body.MainFunctionId
+                            |> Option.bind (fun main ->
+                                body.Functions |> List.tryFind (fun function' -> function'.FunctionId = main))
+                            |> Option.bind _.FailureType
+                            |> Option.map (fun failure ->
+                                { FailureType = failure
+                                  TypeName =
+                                    body.MainFunctionId
+                                    |> Option.bind (fun main -> Map.tryFind main body.EntryFailureReports)
+                                    |> Option.map _.TypeName
+                                    |> Option.orElseWith (fun () ->
+                                        BuiltinTypeIdentity.all
+                                        |> List.tryPick (fun (identity, name) ->
+                                            if BuiltinTypes.id builtins identity = failure then
+                                                Some name
+                                            else
+                                                None))
+                                    |> Option.defaultValue "<unnamed type>"
+                                  Formatted =
+                                    body.MainFunctionId
+                                    |> Option.bind (fun main -> Map.tryFind main body.EntryFailureReports)
+                                    |> Option.exists _.Formatted
+                                  Reporter =
+                                    body.MainFunctionId
+                                    |> Option.bind (fun main -> Map.tryFind main body.EntryFailureReports)
+                                    |> Option.bind _.Reporter
+                                  Cleanup = Map.tryFind failure cleanup.Targets
+                                  Sink =
+                                    match targetKind with
+                                    | WindowsX64 -> WindowsErrorSink("GetStdHandle", "WriteFile")
+                                    | LinuxX64Llvm -> PosixErrorSink "write" })
                           ProcessArguments =
                             { CountSymbol = "__buk_process_argument_count"
                               ValuesSymbol = "__buk_process_argument_values"

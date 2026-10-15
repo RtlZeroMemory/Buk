@@ -16,157 +16,7 @@ open Buk.Base
 // ProjectionCohort pins the wire/compiler compatibility identity used at admission.
 [<RequireQualifiedAccess>]
 module ProjectionCohort =
-    let current = "buk-0.1|projection-17|generic-ir-8|relation-2|async-abi-1"
-
-type StableKey = private StableKey of string
-
-// StableKey validates finite canonical identity spelling before exposing its value.
-[<RequireQualifiedAccess>]
-module StableKey =
-    let private pattern =
-        Regex("^[A-Za-z][A-Za-z0-9_]*(?:[./-][A-Za-z0-9_]+)*$", RegexOptions.CultureInvariant)
-
-    let create value =
-        if
-            not (String.IsNullOrWhiteSpace value)
-            && value.Length <= 240
-            && pattern.IsMatch value
-        then
-            Ok(StableKey value)
-        else
-            Error $"BKI101 invalid stable key '{value}'"
-
-    let value (StableKey value) = value
-
-    // A key is read by position, never by searching its text for a keyword. Its grammar is a
-    // root, then (for a package root) a module segment, then (kind, name) steps, and at most one
-    // trailing leaf such as `Self`: `<package>/<module>/<kind>/<name>(/<kind>/<name>)*[/<leaf>]`,
-    // or `buk.<namespace>/<kind>/<name>...` for a compiler-owned root. Only kind positions are
-    // compared with kind words, so a package, module, declaration or member may be named like any
-    // kind (`member`, `type`, `field`, ...).
-    let private segments key = (value key).Split('/')
-
-    // The segment index of the first step's kind.
-    let private firstStep (segments: string array) =
-        if segments[0].StartsWith("buk.", StringComparison.Ordinal) then
-            1
-        else
-            2
-
-    // The key's steps in order: (index of the kind segment, kind, name).
-    let private steps key =
-        let parts = segments key
-        let start = firstStep parts
-
-        [ for index in start..2 .. parts.Length - 2 -> index, parts[index], parts[index + 1] ]
-
-    let private prefix key (index: int) =
-        create (String.Join('/', segments key, 0, index)) |> Result.toOption
-
-    // A step, as (owner key before it, kind, the path after the kind).
-    let private stepAt key (index: int, kind: string, _: string) =
-        let parts = segments key
-
-        prefix key index
-        |> Option.map (fun owner -> owner, kind, String.Join('/', parts, index + 1, parts.Length - index - 1))
-
-    /// The last step whose kind is one of `kinds`: its owner key, kind and the path after it.
-    let lastStep (kinds: string list) key =
-        steps key
-        |> List.filter (fun (_, kind, _) -> List.contains kind kinds)
-        |> List.tryLast
-        |> Option.bind (stepAt key)
-
-    /// The first step whose kind is one of `kinds` (its owner is the shortest such prefix).
-    let firstStepOf (kinds: string list) key =
-        steps key
-        |> List.tryFind (fun (_, kind, _) -> List.contains kind kinds)
-        |> Option.bind (stepAt key)
-
-    /// The owner and name of a member key: its last step, read by step parity from the root and
-    /// module, is `member/<name>` and no leaf follows it.
-    let memberOf key =
-        let parts = segments key
-
-        match steps key |> List.tryLast with
-        | Some(index, "member", name) when index + 2 = parts.Length ->
-            prefix key index |> Option.map (fun owner -> owner, name)
-        | _ -> None
-
-    let private declarationKinds =
-        [| "type"; "function"; "interface"; "const"; "alias"; "conformance"; "ffi" |]
-
-    let private segmentIs (text: string) start length (candidate: string) =
-        candidate.Length = length
-        && String.CompareOrdinal(text, start, candidate, 0, length) = 0
-
-    /// True when a package-rooted key is a declaration key of the grammar:
-    /// `<package>/<module>/<kind>/<name>` for a type, function, interface, constant (`const`),
-    /// alias, conformance or foreign function (`ffi`), then only `member/<name>` or
-    /// `default/<name>` steps, and no leaf. A compiler-owned `buk.*` identity (a structural type
-    /// or application and its members) has its own compiler-produced spelling and is not a
-    /// package declaration key. Verification reads every declaration key, so this scans the text
-    /// in place instead of splitting it.
-    let isDeclarationKey key =
-        let text = value key
-
-        if text.StartsWith("buk.", StringComparison.Ordinal) then
-            true
-        else
-            // Segment `index` (0-based) spans [start, finish); kinds sit at even indexes >= 2.
-            let mutable valid = true
-            let mutable index = 0
-            let mutable start = 0
-
-            while valid && start <= text.Length do
-                let slash = text.IndexOf('/', start)
-                let finish = if slash < 0 then text.Length else slash
-                let length = finish - start
-
-                if index = 2 then
-                    let mutable kind = 0
-                    valid <- false
-
-                    while not valid && kind < declarationKinds.Length do
-                        valid <- segmentIs text start length declarationKinds[kind]
-                        kind <- kind + 1
-                elif index > 2 && index % 2 = 0 then
-                    valid <- segmentIs text start length "member" || segmentIs text start length "default"
-
-                index <- index + 1
-                start <- finish + 1
-
-            valid && index >= 4 && index % 2 = 0
-
-    /// True when the key names a member of a type, interface or conformance.
-    let isMember key = (memberOf key).IsSome
-
-    /// True when one of the key's steps has kind `kind`.
-    let hasStep kind key =
-        steps key |> List.exists (fun (_, stepKind, _) -> stepKind = kind)
-
-    /// The owner of a key that ends in the trailing leaf `name` (for example `<owner>/Self`).
-    let ownerOfLeaf name key =
-        let parts = segments key
-        let start = firstStep parts
-
-        if
-            parts.Length > start
-            && (parts.Length - start) % 2 = 1
-            && parts[parts.Length - 1] = name
-        then
-            prefix key (parts.Length - 1)
-        else
-            None
-
-    /// The key's root: its package name, or None for a compiler-owned `buk.*` root.
-    let package key =
-        let root = (segments key)[0]
-
-        if root.StartsWith("buk.", StringComparison.Ordinal) then
-            None
-        else
-            Some root
+    let current = "buk-0.1|projection-20|generic-ir-9|relation-2|async-abi-1"
 
 type ParameterContract =
     { Name: string
@@ -176,9 +26,11 @@ type ParameterContract =
 
 type ConstantContract =
     | Int32ConstantContract of int32
+    | FloatBitsConstantContract of uint64
     | Int64ConstantContract of int64
     | UnsignedConstantContract of uint64
     | BooleanConstantContract of bool
+    | TextConstantContract of ImmutableBytes
     | UnitConstantContract
     | ScalarRecipeConstantContract of StableKey
 
@@ -214,6 +66,29 @@ type EffectContract =
     { Domains: EffectDomain list
       Blocking: BlockingPolicy }
 
+/// A callable type's projected contract: its flags (the `must_drop` obligation
+/// permission among them, CE2), invocation, signature keys, execution, effect
+/// ceiling, relation hashes and access summary. A record, so a new contract
+/// component is one field and not another positional edit at every reader.
+type CallableShapeContract =
+    { UnsafeCallerObligation: bool
+      Scoped: bool
+      Escaping: bool
+      MustDrop: bool
+      NoAlloc: bool
+      NonBlocking: bool
+      NoPanic: bool
+      NoTrap: bool
+      Invocation: PassingMode
+      ParameterModes: PassingMode list
+      ParameterKeys: StableKey list
+      ResultKey: StableKey
+      FailureKey: StableKey option
+      Execution: ExecutionContract
+      Effects: EffectContract
+      Relations: ContentHash list
+      Accesses: BoundaryAccess list }
+
 type TypeKindContract =
     | ScalarConstantArgumentContract of ScalarConstantTermContract
     | StructContract
@@ -221,27 +96,12 @@ type TypeKindContract =
     | EnumContract
     | FlagsEnumContract
     | UnionContract
+    | FailureSetContract of StableKey list
     | TupleContract of StableKey list
     | OpaqueContract of StableKey
     | OpaqueInlineContract
     | CFunctionPointerContract of CCallingConvention * StableKey list * StableKey
-    | CallableTypeContract of
-        bool *
-        bool *
-        bool *
-        bool *
-        bool *
-        bool *
-        bool *
-        PassingMode *
-        PassingMode list *
-        StableKey list *
-        StableKey *
-        StableKey option *
-        ExecutionContract *
-        EffectContract *
-        ContentHash list *
-        BoundaryAccess list
+    | CallableTypeContract of CallableShapeContract
 
 type FieldContract = { Name: string; TypeKey: StableKey }
 
@@ -270,6 +130,35 @@ type TypeDeclarationContract =
       Fields: FieldContract list
       Cases: CaseContract list
       IntegerRepresentation: StableKey option }
+
+[<RequireQualifiedAccess>]
+module internal CallableShapeContract =
+    /// The identity flags of a projected callable shape (StableIdentity.callableTypeIdentity).
+    let identityFlags (shape: CallableShapeContract) : CallableIdentityFlags =
+        { UnsafeCallerObligation = shape.UnsafeCallerObligation
+          Scoped = shape.Scoped
+          Escaping = shape.Escaping
+          MustDrop = shape.MustDrop
+          NoAlloc = shape.NoAlloc
+          NonBlocking = shape.NonBlocking
+          NoPanic = shape.NoPanic
+          NoTrap = shape.NoTrap }
+
+/// The ownership roots a callable type's contract implies (CE2): a `func take`
+/// callable is MoveOnly, and a `must_drop` one is a MustDrop (and MoveOnly) root.
+/// The import derives a callable type's roots here instead of trusting the shape,
+/// and `ProjectionIndexVerify` rejects a shape whose root bits disagree.
+[<RequireQualifiedAccess>]
+module ProjectedCallableRoots =
+    let moveOnly (shape: TypeDeclarationContract) =
+        match shape.Kind with
+        | CallableTypeContract callable -> callable.Invocation = Take || callable.MustDrop
+        | _ -> shape.MoveOnlyRoot
+
+    let mustDrop (shape: TypeDeclarationContract) =
+        match shape.Kind with
+        | CallableTypeContract callable -> callable.MustDrop
+        | _ -> shape.MustDropRoot
 
 type RelationApplicationContract =
     { Name: string
@@ -523,6 +412,17 @@ type internal BundleManifest =
       Authority: ContentHash
       Sections: (string * ContentHash) list
       Signature: string }
+
+/// The channel hashes of one produced package image, which dependent library and executable
+/// keys bind (decision ECUT1). Implementation hashes the whole image except the per-process
+/// signature envelope, so version 1, where every consumer binds every channel, binds all physical
+/// content; a consumer that later binds fewer channels changes values, not this schema.
+type InterfaceVector =
+    { PublicContract: ContentHash
+      Implementation: ContentHash
+      Companion: ContentHash
+      Tooling: ContentHash
+      Codegen: ContentHash }
 
 type ProjectionSigner =
     private

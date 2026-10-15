@@ -3,17 +3,17 @@
 // expect-exit: 42
 // G11C control: a later argument writes another List (matrix twin tests/borrow-matrix/g11c/list-excl-other-control.buk).
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
 func FML(x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
 func Touch(change v: List[u8]): u8 { v.AddReserved(9); return 0; }
 func Other(change v: List[u8]): u8 { v.AddReserved(9); return 0; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    var values = List[u8].Create(3);
+    var values = try List[u8].Create(3);
     values.AddReserved(42);
     values.AddReserved(42);
-    var others = List[u8].Create(1);
+    var others = try List[u8].Create(1);
     var m = values.AsMutableSpan();
     return FML((change m)[0..1], Other(change others));
 }

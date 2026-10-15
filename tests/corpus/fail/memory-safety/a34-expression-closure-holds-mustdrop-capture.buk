@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM170 @ 13:29
+// ERA1 A34 (K53): an expression-bodied closure returns its value with a Take-captured
+// MustDrop value still held (an infrastructure HIR046 before). Control: the run twin.
+module Main;
+type Work = func take(): i32;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Drop(take w: Work): i32 { use held = take w; return 42; }
+export func Main(): i32
+{
+    use r = Resource { Marker: 3 };
+    return Drop([take r] || r.Marker);
+}

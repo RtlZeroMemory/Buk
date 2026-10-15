@@ -25,9 +25,98 @@ type internal PreparedPattern =
     | ReadyPattern of BoundPattern
     | ProductChildren of TypeId * (FieldId * TypeId * PatternSyntax option) list
     | CaseChildren of TypeId * CaseId * (TypeId * PatternSyntax) list
+    | AlternativeChildren of PatternSyntax * PatternSyntax * TextRange
 
 [<RequireQualifiedAccess>]
 module internal PatternBinding =
+    // Each member is tested in its original product/case context. Earlier members
+    // of that alternative precede it even when the arm has a guard: the guard runs
+    // once after the first successful member, never as a retry of the alternative.
+    let alternativeCoverageChecks checkWork (definition: TypeId -> SemanticTypeDefinition option) syntax pattern =
+        let rec sources =
+            function
+            | AlternativePattern(left, right, _) -> sources left @ sources right
+            | syntax -> [ syntax ]
+
+        let rec members =
+            function
+            | BoundAlternativePattern patterns -> List.collect members patterns
+            | pattern -> [ pattern ]
+
+        let rec walk context earlier syntax pattern =
+            seq {
+                checkWork ()
+
+                match syntax, pattern with
+                | AlternativePattern _, BoundAlternativePattern _ ->
+                    let mutable prior = earlier
+
+                    for source, member' in List.zip (sources syntax) (members pattern) do
+                        let candidate = context (PatternCoverage.ofBound member')
+                        yield PatternSyntax.range source, candidate, prior
+                        yield! walk context prior source member'
+                        prior <- prior @ [ candidate ]
+                | CasePattern(_, _, sources, _), BoundCasePattern(_, case, patterns) ->
+                    let children = List.map PatternCoverage.ofBound patterns
+
+                    for index, (source, pattern) in List.zip sources patterns |> List.indexed do
+                        let replace child =
+                            context (
+                                CoverCase(
+                                    case,
+                                    children |> List.mapi (fun i value -> if i = index then child else value)
+                                )
+                            )
+
+                        yield! walk replace earlier source pattern
+                | TuplePattern(sources, _), BoundProductPattern(_, fields) ->
+                    let children =
+                        fields
+                        |> List.map (fun (field, pattern) -> field, PatternCoverage.ofBound pattern)
+
+                    for (source, (field, pattern)) in List.zip sources fields do
+                        let replace child =
+                            context (
+                                CoverProduct(
+                                    children
+                                    |> List.map (fun (id, value) -> id, if id = field then child else value)
+                                )
+                            )
+
+                        yield! walk replace earlier source pattern
+                | ProductPattern(_, sources, _, _), BoundProductPattern(owner, fields) ->
+                    let children =
+                        fields
+                        |> List.map (fun (field, pattern) -> field, PatternCoverage.ofBound pattern)
+
+                    for name, source in sources do
+                        match
+                            name
+                            |> Option.bind (fun name ->
+                                definition owner
+                                |> Option.bind (fun owner ->
+                                    owner.Fields |> List.tryFind (fun field -> field.Name = name.Text)))
+                        with
+                        | Some field ->
+                            match List.tryFind (fst >> (=) field.FieldId) fields with
+                            | Some(_, pattern) ->
+                                let replace child =
+                                    context (
+                                        CoverProduct(
+                                            children
+                                            |> List.map (fun (id, value) ->
+                                                id, if id = field.FieldId then child else value)
+                                        )
+                                    )
+
+                                yield! walk replace earlier source pattern
+                            | None -> ()
+                        | None -> ()
+                | _ -> ()
+            }
+
+        walk id [] syntax pattern
+
     // A join forwards one disposition on every producing edge. A terminal arm
     // has no descriptor; mixed borrowed/owned precision is not supported.
     let private joinBorrowing tree range (arms: Map<int, bool>) =
@@ -50,11 +139,12 @@ module internal PatternBinding =
 
         match expression.Kind with
         | BoundLocal local ->
-            state.BodyParameters
-            |> List.exists (fun parameter ->
-                parameter.LocalId = local
-                && parameter.Mode <> Take
-                && isBorrowedType parameter.Type)
+            borrowedJoin local
+            || (state.BodyParameters
+                |> List.exists (fun parameter ->
+                    parameter.LocalId = local
+                    && parameter.Mode <> Take
+                    && isBorrowedType parameter.Type))
             || (state.Locals.Values
                 |> Seq.exists (fun binding -> binding.Id = local && binding.Borrowed && isBorrowedType binding.Type))
         | BoundField(receiver, _) ->
@@ -69,6 +159,7 @@ module internal PatternBinding =
              ))
             || nested receiver
         | BoundMatch(_, _, _, resultLocal) -> borrowedJoin resultLocal
+        | BoundBlockValue(_, tail) -> nested tail
         | BoundBinary(receiver, BoundFixedArrayIndex, _)
         | BoundUnary(BoundViewRead, receiver) -> nested receiver
         | BoundTransfer(false, _, receiver)
@@ -111,6 +202,9 @@ module internal PatternBinding =
 
     let terminalRoot isNeverType (expression: BoundExpression) =
         match expression.Kind with
+        | BoundBlockValue(statements, tail) ->
+            BoundFlow.sequenceDivergesWithFacts isNeverType statements
+            || BoundFlow.expressionDivergesWithFacts isNeverType tail
         | BoundFail _
         | BoundPanic
         | BoundTrap -> true
@@ -131,7 +225,10 @@ module internal PatternBinding =
         checkWork ()
 
         match pattern with
-        | BindingPattern(name, _) -> bind locals name
+        | BindingPattern(name, _)
+        | TypeAscribedPattern(name, _, _, _) -> bind locals name
+        | AlternativePattern(left, right, _) ->
+            foldBindings checkWork bind (foldBindings checkWork bind locals left) right
         | CasePattern(_, _, children, _)
         | TuplePattern(children, _) -> List.fold (foldBindings checkWork bind) locals children
         | ProductPattern(_, fields, _, _) -> fields |> List.map snd |> List.fold (foldBindings checkWork bind) locals
@@ -146,6 +243,7 @@ module internal PatternBinding =
         checkWork
         (definition: TypeId -> SemanticTypeDefinition option)
         view
+        resolveAnnotation
         locals
         subjectType
         syntax
@@ -179,17 +277,39 @@ module internal PatternBinding =
 
         match syntax with
         | BindingPattern(name, _) -> Map.add name.Text subjectType locals
+        | AlternativePattern(left, _, _) ->
+            evidenceScope checkWork definition view resolveAnnotation locals subjectType left
+        | TypeAscribedPattern(name, _, annotation, _) ->
+            match resolveAnnotation annotation with
+            | Some member' when owner = member' -> Map.add name.Text subjectType locals
+            | Some member' when
+                definition owner
+                |> Option.exists (fun definition ->
+                    match definition.Kind with
+                    | FailureSetType members -> List.contains member' members
+                    | _ -> false)
+                ->
+                Map.add name.Text (lend member') locals
+            | _ -> locals
         | _ ->
             children
             |> List.fold
-                (fun scope (typeId, pattern) -> evidenceScope checkWork definition view scope (lend typeId) pattern)
+                (fun scope (typeId, pattern) ->
+                    evidenceScope checkWork definition view resolveAnnotation scope (lend typeId) pattern)
                 locals
 
     // The discovery scope of one match or catch arm: the pattern's bindings first mask
     // any outer name they shadow, then take the declared child types the subject
     // exposes. Branch refinements and resource states never enter discovery.
-    let armEvidence checkWork definition view locals subjectType pattern =
-        evidenceScope checkWork definition view (maskEvidence checkWork locals pattern) subjectType pattern
+    let armEvidence checkWork definition view resolveAnnotation locals subjectType pattern =
+        evidenceScope
+            checkWork
+            definition
+            view
+            resolveAnnotation
+            (maskEvidence checkWork locals pattern)
+            subjectType
+            pattern
 
     type JoinProducer =
         | KnownProducer of TypeId
@@ -210,6 +330,7 @@ module internal PatternBinding =
             | PassingExpression(_, value, _)
             | LabeledExpression(_, value, _)
             | UnsafeExpression(_, value, _)
+            | TryExpression(value, _)
             | AwaitExpression(value, _) -> joinProducer checkWork value None
             | CaseExpression _
             | CallExpression(CaseExpression _, _, _)
@@ -329,6 +450,7 @@ module internal PatternBinding =
         (names: Token -> TypeId -> bool)
         allowBindings
         allowOpaqueProduct
+        annotatedType
         syntax
         =
         // A pattern qualifier names the matched value's type by identity: the declaration its name
@@ -343,10 +465,36 @@ module internal PatternBinding =
             Error(diagnostic id tree name.Range message)
 
         match syntax with
+        | AlternativePattern(left, right, range) -> Ok(AlternativeChildren(left, right, range))
         | WildcardPattern _ -> Ok(ReadyPattern BoundWildcard)
+        | TypeAscribedPattern(token, take, _, range) ->
+            match annotatedType, definition with
+            | Some member',
+              Some { Kind = FailureSetType members
+                     Cases = cases } when List.contains member' members ->
+                let case =
+                    cases |> List.find (fun case -> case.Fields |> List.map _.Type = [ member' ])
+
+                Ok(CaseChildren(patternSubjectType, case.CaseId, [ member', BindingPattern(token, take) ]))
+            | Some member', _ when member' = patternSubjectType ->
+                if allowBindings then
+                    match BodyState.addLocal bodyState tree token.Text subjectType false token.Range with
+                    | Some local -> Ok(ReadyPattern(BoundBinding(local, take, token.Range)))
+                    | None -> Error(diagnostic "SEM047" tree token.Range $"duplicate pattern binding '{token.Text}'")
+                else
+                    Error(diagnostic "SEM048" tree token.Range "'is' patterns cannot introduce bindings")
+            | Some member', _ ->
+                Error(
+                    diagnostic
+                        "SEM386"
+                        tree
+                        range
+                        $"type-ascribed arm selects '{describe member'}', which is not a member of '{describe patternSubjectType}'"
+                )
+            | None, _ -> Error(diagnostic "SEM386" tree range "type-ascribed arm has no resolved member type")
         | BindingPattern(token, take) when allowBindings ->
             match BodyState.addLocal bodyState tree token.Text subjectType false token.Range with
-            | Some local -> Ok(ReadyPattern(BoundBinding(local, take)))
+            | Some local -> Ok(ReadyPattern(BoundBinding(local, take, token.Range)))
             | None -> Error(diagnostic "SEM047" tree token.Range $"duplicate pattern binding '{token.Text}'")
         | BindingPattern(token, _) ->
             Error(diagnostic "SEM048" tree token.Range "'is' patterns cannot introduce bindings")
@@ -469,6 +617,8 @@ module internal PatternBinding =
             match definition, caseName with
             | None, _ -> Error(diagnostic "SEM050" tree range "case pattern requires a sum type")
             | _, None -> Error(diagnostic "SEM051" tree range "case name is missing")
+            | Some { Kind = FailureSetType _ }, Some caseName when not (SyntheticOrigin.isSynthetic caseName.Range) ->
+                Error(diagnostic "SEM386" tree range "failure-set members require type-ascribed arms")
             | Some definition, Some caseName ->
                 match typeName with
                 | Some name when not (names name definition.TypeId) -> mismatch "SEM052" name definition
@@ -505,6 +655,7 @@ module internal PatternBinding =
         | BoundBinding _ -> true
         | BoundCasePattern(_, _, payload) -> payload |> List.exists patternHasBinding
         | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> patternHasBinding)
+        | BoundAlternativePattern members -> List.exists patternHasBinding members
         | _ -> false
 
     // A pattern that takes its subject apart: a case or a product pattern.
@@ -512,6 +663,7 @@ module internal PatternBinding =
         match pattern with
         | BoundCasePattern _
         | BoundProductPattern _ -> true
+        | BoundAlternativePattern _ -> true
         | BoundBinding _
         | BoundWildcard
         | BoundScalarPattern _
@@ -545,7 +697,7 @@ module internal PatternBinding =
 
     let ownerCase cleanupSafe (definition: SemanticTypeDefinition option) caseId =
         match definition with
-        | Some definition when definition.Kind = UnionType && cleanupSafe ->
+        | Some definition when SemanticTypeKind.isUnion definition.Kind && cleanupSafe ->
             definition.Cases |> List.tryFind (fun case -> case.CaseId = caseId)
         | _ -> None
 
@@ -567,6 +719,7 @@ module internal PatternBinding =
                 candidates.Contains local.Id
                 && Some local.Id <> outgoing
                 && local.Available
+                && not local.Borrowed
                 && not (state.RepresentedPatternSubjects.Contains local.Id)
                 && not (state.DeferredLocals.Contains local.Id)
                 && not (state.ArmedUses.ContainsKey local.Id)
@@ -584,14 +737,25 @@ module internal PatternBinding =
         && (state.Locals.Values
             |> Seq.exists (fun local -> local.Id = parameter.LocalId && local.Available))
 
-    // A MustDrop owner live at an operation that may panic: nothing reclaims it on the
-    // Panic edge, because only `use`/`defer` registrations run there.
-    let panicEdgeDiagnostic tree range owner (introduced: TextRange option) =
-        { diagnostic
-              "SEM170"
-              tree
-              range
-              $"MustDrop owner '{owner}' is still live where this operation may panic; consume it first or register it with `use retained = take {owner};`" with
+    /// The diverging exits on which only `use`/`defer` registrations run: an operation that
+    /// may panic (decision MP1) and a suspension point, where a cancellation exits (decision
+    /// EI-CANCEL-MUSTDROP).
+    type ExitEdge =
+        | PanicEdge
+        | CancellationEdge
+
+    // A MustDrop owner live on a diverging exit edge: nothing reclaims it there, because
+    // only `use`/`defer` registrations run on the edge. A value without an exact @cleanup
+    // cannot be registered (SEM165), so it must be consumed before the edge.
+    let exitEdgeDiagnostic edge tree range owner (introduced: TextRange option) =
+        let message =
+            match edge with
+            | PanicEdge ->
+                $"MustDrop owner '{owner}' is still live where this operation may panic; consume it first or register it with `use retained = take {owner};`"
+            | CancellationEdge ->
+                $"MustDrop owner '{owner}' is still live at this suspension, where a cancellation exits; consume it before the suspension or, when its type has an exact @cleanup, register it with `use retained = take {owner};`"
+
+        { diagnostic "SEM170" tree range message with
             Related =
                 introduced
                 |> Option.map (fun span ->

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 13:13
+// expect-error: SEM202 @ 13:5
 // Negative twin: a by-value Look read (a snapshot) of a Copy place conflicts with a
 // live exclusive loan of it (BORROW-OWNERS-002; M6 by-value Look reads).
 module Main;

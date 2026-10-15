@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS1, section 5): a recursive node that carries a StringView relation is admitted and reclaimed.
+module Main;
+
+struct Node { Name: StringView; Next: Option[Box[Node]]; }
+
+func Build(name: StringView, count: i32, in storage: Allocator): Option[Box[Node]]
+{
+    if count == 0 { return .None; }
+    let node = Node { Name: name, Next: Build(name, count - 1) };
+    return .Some(Box[Node].Create(take node) catch { _ => panic, });
+}
+
+func Length(node: Node): usize
+{
+    if node.Next is .Some(next) { return node.Name.ByteLength() + Length(next.Get()); }
+    return node.Name.ByteLength();
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let list = Build("ab", 21);
+    if list is .Some(head) { if Length(head.Get()) != 42 { return 1; } }
+    return 42;
+}

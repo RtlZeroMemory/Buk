@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:5
+// FR1 B4 (s5 G1, wrong code on main): a generic Give[T](take h: T): Option[T] completes its application
+// contract by the EL1 reading, which backs the whole Option result by the whole `take` input. The caller's
+// recovery appended the payload selection to the Holder argument, a path it does not have, and lost the
+// loan of `a`: the program ran and read freed stack. A transfer whose source is not the result part's
+// shape now lands its source's dependencies on the selected part as a whole (SEM202).
+module Main;
+struct Holder { S: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+func Give[T](take h: T): Option[T] { return .Some(take h); }
+export func Main(): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var keep = Holder { S: z.AsSpan() };
+    {
+        let a: [u8; 4] = [1; 4];
+        let h = Holder { S: a.AsSpan() };
+        match Give(take h) { .Some(v) => { keep = v; }, .None => {}, };
+    }
+    return i32.From(Head(keep.S)) + Clob() - 7;
+}

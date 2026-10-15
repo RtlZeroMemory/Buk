@@ -18,17 +18,17 @@ conform ResourceDischarge to Discharge[Resource]
     func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
 }
 func Initialize(index: usize): Resource { return Resource { Marker: 65 }; }
-type Work = func take(): i32;
+type Work = must_drop func take(): i32;
 func Consume(take items: OwnedArray[Resource]): i32 { for value in take items { value.Close(); } return 7; }
 func Make(using policy: ResourceDischarge, in storage: Allocator): Work fails AllocError
 {
-    use items = OwnedArray[Resource].Create(3, Initialize);
-    let w: Work = [take items] || Consume(take items);
-    return w;
+    use items = try OwnedArray[Resource].Create(3, Initialize);
+    use w: Work = [take items] || Consume(take items);
+    return take w;
 }
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use f = Make(policy: policy);
+    use f = try Make(policy: policy);
     return 42;
 }
 export func Main(in storage: Allocator): i32

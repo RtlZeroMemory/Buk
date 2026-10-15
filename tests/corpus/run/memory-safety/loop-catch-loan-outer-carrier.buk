@@ -5,7 +5,7 @@
 module Main;
 
 import Std.IO.Buffered.{LineReader};
-import Std.Kernel.{Option};
+
 import Std.Platform.{Input};
 
 func Fallback(change failed: bool): Option[Span[u8]]

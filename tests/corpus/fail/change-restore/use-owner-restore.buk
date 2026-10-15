@@ -1,0 +1,33 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM171 @ 26:5
+// FR1 C3 (final review s1-F3): a `use` owner is never replaced, even after it was moved out, so
+// `h = take b` after `Drop(take h)` is SEM171, not a K64 MustDrop restore. Before the fix the binder
+// admitted it and HIR verification failed (HIR044).
+module Main;
+@must_drop struct Resource
+{
+    Counter: MutableSpan[i32];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        unsafe "Counter holds one live i32 throughout this scope"
+        {
+            let pointer = self.Counter.AsPointer();
+            pointer.Write(pointer.Read().WrappingAdd(1));
+        }
+    }
+}
+func Keep(take r: Resource): Resource [noalloc, no_panic] { return take r; }
+func Drop(take r: Resource) [noalloc, no_panic, no_trap] { r.Close(); }
+func Local(take a: Resource, take b: Resource)
+{
+    use h = take a;
+    Drop(take h);
+    h = take b;
+}
+export func Main(): i32
+{
+    var c = [0];
+    Local(Resource { Counter: c.AsMutableSpan() }, Resource { Counter: c.AsMutableSpan() });
+    return 40 + c[0];
+}

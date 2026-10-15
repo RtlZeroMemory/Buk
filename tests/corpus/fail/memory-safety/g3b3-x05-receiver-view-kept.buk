@@ -1,6 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM354
+// expect-error: SEM202 @ 9:48
 // Twin of tests/borrow-matrix/g3b3/x05-receiver-view-kept.buk.
 // G3b-3 boundary: a compiler-known view of a temporary receiver kept by a let outlives the statement.
 module Main;

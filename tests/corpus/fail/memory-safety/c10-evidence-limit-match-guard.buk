@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM203 @ 13:55
+// FR2 R2-10 limitation, owned by EMPTY-CASE-EVIDENCE-001: a match guard `if self.Item is .None` is not
+// yet empty-case evidence for the arm (guards are folded as effects, never refined on their true edge),
+// so this valid guarded update is SEM203. The `if` form (run/memory-safety/c10-generic-option-field-
+// update-guarded) is admitted.
+module Main;
+struct Bag[T] {
+    Item: Option[T];
+    func AddGuard(change self, k: i32, take t: T): i32
+    {
+        return match k { 1 if self.Item is .None => { self.Item = .Some(take t); 1 }, _ => { Drop[T](take t); 0 }, };
+    }
+}
+func Drop[T](take t: T) { return; }
+export func Main(): i32
+{
+    var b = Bag[i32] { Item: .None };
+    return b.AddGuard(1, 20) + 41;
+}

@@ -13,9 +13,9 @@ import Std.Platform.{ConsoleError, ErrorOutput, Output};
 func Report(): i32 fails ConsoleError [noalloc]
 {
     let output = Output.Standard;
-    output.Write("direct\n");
-    output.WriteLine("line");
-    ErrorOutput.Standard.WriteLine("diagnostic");
+    try output.Write("direct\n");
+    try output.WriteLine("line");
+    try ErrorOutput.Standard.WriteLine("diagnostic");
     return 42;
 }
 

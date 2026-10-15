@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 B1 valid twin of fail/view-write-landing/tuple-element-view-set-outlived.
+module Main;
+struct Holder { S: Span[u8]; }
+func Read(arr: [Holder; 1]): u8 { return match arr[0].S.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+export func Main(): i32
+{
+    let z: [u8; 1] = [42; 1];
+    let a: [u8; 4] = [42; 4];
+    var arr: [Holder; 1] = [Holder { S: z.AsSpan() }];
+    {
+        var m = arr.AsMutableSpan();
+        var t = (match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }, 5);
+        t.0.Set(take Holder { S: a.AsSpan() });
+    }
+    let c = Clob();
+    return i32.From(Read(arr)) + c - 7;
+}

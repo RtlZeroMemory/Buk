@@ -1,0 +1,4 @@
+// corpus: fail
+// expect-error: SEM202 @ 4:307
+// Twin: the shared result borrowed through the stored closure keeps values borrowed; writing it while the result is live is SEM202.
+module Main; type Work = func(): Span[i32] [relation result = .SharedFrom(self)]; func Borrow(work: Work): Span[i32] [relation result = .SharedFrom(work)] { return work(); } export func Main(): i32 { var values = [42]; let span = values.AsSpan(); let action: Work = || span; let borrowed = Borrow(action); values[0] = 1; return i32.Truncate(borrowed.Count()) + 41; }

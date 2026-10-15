@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Eq, Ord, Ordering};
+@derive(Ord)
+enum Tag { First, Second }
+@move_only @derive(Eq, Ord)
+struct Value { Tag: Tag; }
+export func Main(in storage: Allocator): i32 {
+    let left = Box[Value].Create(Value { Tag: Tag.First }) catch { _ => trap, };
+    let same = Box[Value].Create(Value { Tag: Tag.First }) catch { _ => trap, };
+    let right = Box[Value].Create(Value { Tag: Tag.Second }) catch { _ => trap, };
+    if left != same or not (left < right) { return 1; }
+    if left.Get().Tag != Tag.First or same.Get().Tag != Tag.First { return 2; }
+    return 42;
+}

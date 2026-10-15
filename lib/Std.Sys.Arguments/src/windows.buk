@@ -1,6 +1,6 @@
 module Std.Sys.Arguments;
 
-import Std.Kernel.{From, Option};
+import Std.Kernel.{From};
 
 const NativeTextTerminator: u16 = 0;
 const FirstNativeUnit: usize = 0;

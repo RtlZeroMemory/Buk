@@ -46,15 +46,21 @@ type PatternCoverageTests() =
             CaseSpace
                 [ { CaseId = wrap
                     Name = "Wrap"
+                    Member = None
                     Payload = [ inner ] }
                   { CaseId = other
                     Name = "Other"
+                    Member = None
                     Payload = [] } ]
         elif typeId = inner then
             CaseSpace
-                [ { CaseId = a; Name = "A"; Payload = [] }
+                [ { CaseId = a
+                    Name = "A"
+                    Member = None
+                    Payload = [] }
                   { CaseId = b
                     Name = "B"
+                    Member = None
                     Payload = [ i32Type ] } ]
         elif typeId = i32Type then
             ScalarSpace(false, [ -2147483648I, 2147483647I ])
@@ -388,7 +394,7 @@ type PatternCoverageNativeTests() =
             |> Helpers.get
 
         let executable =
-            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] (Path.Combine(output, "sf"))
 
         Assert.Equal(42, Helpers.run executable)
 
@@ -443,7 +449,7 @@ type PatternCoverageNativeTests() =
             |> Helpers.get
 
         let executable =
-            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] (Path.Combine(output, "sf"))
 
         Assert.Equal(42, Helpers.run executable)
 
@@ -501,6 +507,6 @@ type PatternCoverageNativeTests() =
             |> Helpers.get
 
         let executable =
-            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] (Path.Combine(output, "sf"))
 
         Assert.Equal(42, Helpers.run executable)

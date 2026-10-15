@@ -86,7 +86,7 @@ type NativeExecutionTests() =
                 with
                 | Error(ConsumerDiagnostics diagnostics), Some id ->
                     Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = id && diagnostic.Stage = "binding")
-                | Ok compiled, None -> Assert.NotEmpty compiled.Artifact.ObjectBytes
+                | Ok compiled, None -> Assert.NotEmpty(NativeObjects.entries compiled.Artifact.Objects)
                 | result, _ -> failwithf "imported %s expected %A, got %A" operation expected result
 
     [<Theory;
@@ -234,7 +234,7 @@ path = "vendor/probe.lib"
             let action =
                 match scenario with
                 | "wait" ->
-                    "let first = child.Wait(); let cached = child.Wait(); if first != 42 or cached != 42 { return 0; }"
+                    "let first = try child.Wait(); let cached = try child.Wait(); if first != 42 or cached != 42 { return 0; }"
                 | "failure" ->
                     "let code = child.Wait() catch { .Native(value) => value, .Allocation(_) => 0, }; if code != 1234 { return 0; }"
                 | "panic" -> "panic;"
@@ -249,8 +249,8 @@ func Run(in storage: Allocator): i32 fails ProcessError {{
     let path = match arguments.GetPath(1) {{ .None => fail ProcessError.Native(87), .Some(value) => value, }};
     var index: usize = 0;
     while index < 8 {{
-        var command = Process.Command(path);
-        use child = command.Spawn();
+        var command = try Process.Command(path);
+        use child = try command.Spawn();
         {action}
         index = index + 1;
     }}
@@ -357,7 +357,7 @@ path = "probe/vendor/probe.lib"
             let executable =
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    compiled.Artifact.ObjectBytes
+                    compiled.Artifact.Objects
                     [ nativeObject ]
                     (Path.Combine(root, "source-free"))
 
@@ -431,7 +431,7 @@ path = "probe/vendor/probe.lib"
     member _.``generic StorageDestination specializes from authenticated Allocator constraint``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; func Build[A](in storage: A): i32 fails AllocError requires A: Allocator { let values = List[i32].Create(1); return 42; } export func Main(in storage: Allocator): i32 { return Build[Allocator]() catch { _ => 0, }; }"
+                "module Main; func Build[A](in storage: A): i32 fails AllocError requires A: Allocator { let values = try List[i32].Create(1); return 42; } export func Main(in storage: Allocator): i32 { return Build[Allocator]() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -443,7 +443,7 @@ path = "probe/vendor/probe.lib"
     member _.``opaque custom Allocator implementation specializes statically``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; opaque CustomAllocator: Allocator; func Build[A](in storage: A): i32 fails AllocError requires A: Allocator { let values = List[i32].Create(1); return 42; } export func Main(in storage: Allocator): i32 { return Build[CustomAllocator]() catch { _ => 0, }; }"
+                "module Main; opaque CustomAllocator: Allocator; func Build[A](in storage: A): i32 fails AllocError requires A: Allocator { let values = try List[i32].Create(1); return 42; } export func Main(in storage: Allocator): i32 { return Build[CustomAllocator]() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -642,7 +642,7 @@ export func Main(): i32
     member _.``direct consuming List iteration transfers each element``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(2); values.AddReserved(20); values.AddReserved(22); var total = 0; for value in take values { total = total + value; } return total; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; union Option[T] { None, Some(T) } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[i32].Create(2); values.AddReserved(20); values.AddReserved(22); var total = 0; for value in take values { total = total + value; } return total; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -654,7 +654,7 @@ export func Main(): i32
     member _.``tuple storage fields reclaim on ordinary scope exit``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; func Run(in storage: Allocator): i32 fails AllocError { let inner = List[i32].Create(1); let pair: (List[i32], i32) = (take inner, 0); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; func Run(in storage: Allocator): i32 fails AllocError { let inner = try List[i32].Create(1); let pair: (List[i32], i32) = (take inner, 0); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -673,7 +673,7 @@ export func Main(): i32
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
-        Assert.True(File.Exists artifact.ObjectPath)
+        Assert.All(artifact.ObjectPaths, fun path -> Assert.True(File.Exists path))
         Assert.True(File.Exists artifact.ExecutablePath)
         Assert.Equal(value, Helpers.run artifact.ExecutablePath)
 
@@ -785,7 +785,7 @@ export func Main(): i32
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -874,25 +874,25 @@ export func Main(): i32 {{
             $"""module Main;
 struct Cell {{ Value: i32; }}
 @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }}
-func Dispatch[T](func take action(T): i32 fails i32, value: T): i32 fails i32 {{ return action(value); }}
+func Dispatch[T](must_drop func take action(T): i32 fails i32, value: T): i32 fails i32 {{ return try action(value); }}
 func FailCell(): Cell fails i32 {{ fail 21; }}
 func Work(take owner: Resource): i32 fails i32 {{
-    return {application}(action: |item| {{ owner.Close(); return item.Value; }}, value: FailCell());
+    return try {application}(action: |item| {{ owner.Close(); return item.Value; }}, value: try FailCell());
 }}
 export func Main(): i32 {{ return Work(Resource {{ Value: 42 }}) catch {{ error => error, }}; }}"""
 
-        let bound = Helpers.bind source |> Helpers.get
+        // The `must_drop` closure owns `owner` (CALLABLE-ENV-DROP-001), so its transfer
+        // before the failing argument is the binder's SEM173 at the inferred call; the
+        // MIR SEM352 (MIR057) tripwire behind it is no longer reachable from source.
+        match Helpers.bind source with
+        | Error diagnostics ->
+            let problem = diagnostics |> List.find (fun problem -> problem.Id = "SEM173")
 
-        Hir.lower bound
-        |> Hir.verify (Helpers.builtins bound.Module.Context)
-        |> Helpers.get
-        |> ignore
-
-        let root = Helpers.tempSourcePackage source
-
-        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM352" "'Work'" diagnostics
-        | result -> failwithf "expected unprotected pre-entry ownership rejection, got %A" result
+            Assert.Equal(
+                $"{application}(action: |item| {{ owner.Close(); return item.Value; }}, value: try FailCell())",
+                source.Substring(problem.Range.Value.Start, problem.Range.Value.Length)
+            )
+        | Ok _ -> failwith "expected unprotected pre-entry ownership rejection"
 
     [<Theory;
       InlineData(false);
@@ -964,7 +964,7 @@ export func Main(): i32 {{
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 

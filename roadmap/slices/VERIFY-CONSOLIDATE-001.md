@@ -8,7 +8,7 @@
 | Unblocks | cheaper feature slices, faster compiles, HIR-COLLAPSE-001, QUERY-DRIVER-001 |
 | Decisions | P2 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | retired from the lane order by decision FN6 (13 October 2026): item 5 goes to EXPLAIN-BORROW-QUERY-001, the MIR half of item 4 to BORROW-QUALIFY-001 T5.4, and items 1 and 2's remainder are dropped. Earlier: closed by [PERF-VERIFY-001](PERF-VERIFY-001.md) (superseded 9 October 2026 by the compiler performance plan, because measured data showed item 3's verify-once unsound until the defer, reclaim and await facts move to SemanticGeneric; PERF-VERIFY-001 moved them and delivers item 3; its [sprint record](../assessments/perf-verify-001/README.md) holds the outcome) |
 
 ## Goal
 
@@ -45,6 +45,10 @@ since WARM-BUILD-001). Each includes a full borrow solve per function.
    source, so only forged HIR reaches HIR046 for that owner, and no forged-HIR
    test pins it (the pattern-payload, defer and short-circuit owners have one):
    add that case with this item.
+   *HIR part done by PERF-VERIFY-001 T3.9:* HIR checks the published claims
+   (`HirCallSummaries`); HIR046 reads the callee's checked `NoPanic`; the forged
+   MustDrop Take Panic-edge test is in `HirCallSummaryTests`. `MirCallContracts`
+   still re-solves.
 5. Keep DIAG-002's rule classification (`MirRejection`, `MirSourceRule`) with the
    moved borrow pass, and give `explain borrow` the pass's own witnesses. Today
    `MirAdmission.borrowConflictsWithWork` re-solves for explanations with its own

@@ -1,0 +1,5 @@
+// corpus: fail
+// expect-error: SEM138 @ 5:1
+module Main;
+@must_drop struct Problem { Marker: i32; }
+export func Main() fails Problem { fail Problem { Marker: 42 }; }

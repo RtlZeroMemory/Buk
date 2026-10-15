@@ -7,11 +7,11 @@ production owner.
 Buk files use .buk. Blocks use braces and statements end with semicolons.
 General block-tail returns do not exist; a narrow expression body is allowed.
 
-Current `if` is statement control; `match` produces values. Value `if`,
-value-position blocks and `_ = expression;` are
-[ratified design](control-patterns.md#conditional-expressions-and-value-blocks)
-([decision D3](../development/decision-log.md#language-decisions)); they are
-admitted when the language capability ledger records them as implemented.
+`if` selects values when both branches are present, and controls statements
+otherwise. Value `if` branches and value-position match/catch arm blocks may
+end with one unterminated tail expression. Statement arm blocks contain only
+statements; `{}` yields Unit. `_ = expression;` discards only values proven
+free of MustDrop obligations. See [control and patterns](control-patterns.md#conditional-expressions-and-value-blocks).
 
     func Main(): i32
     {
@@ -25,6 +25,9 @@ admitted when the language capability ledger records them as implemented.
 Its normative segment, escaped-brace, width, precision, and specifier grammar
 is in [grammar.md](grammar.md); braces contain ordinary expressions and static
 specifiers, never runtime format parsing.
+Static interpolation is implemented through ordinary typed formatting products
+and shared captures. Sink spelling, supported presentations, evaluation order
+and backing rules are owned by [formatting](../std/formatting.md).
 
 The current compiler uses `func`, name-first parameters, an optional `: ReturnType`, an
 optional fails clause, an optional execution clause, and one optional trailing
@@ -47,7 +50,11 @@ nonescaping by default:
 Use a grouped first-class callable type only when outer parameter disposition
 and invocation kind intentionally differ, such as
 `take handler: (func(Event): Result)`. Callable values and grouped callable types
-use `func`, `func change`, or `func take`.
+use `func`, `func change`, or `func take`. A one-shot callable that may own
+cleanup obligations carries the `must_drop` permission after the scope prefix:
+`func Run(must_drop func take job(): i32)` or
+`take job: scoped must_drop func take(): i32`
+([callables](callables.md#the-obligation-permission-must_drop)).
 
 ## Bindings and passing
 
@@ -160,7 +167,8 @@ Imports are explicit and may be grouped:
     import Std.{Args, Path, Result, String};
 
 `import` occurs at module scope. Resource `use name = expression;` occurs only
-inside a body.
+inside a body; `use name: Type = expression;` gives the initializer its expected
+type as `let` does, which a `must_drop` closure local needs.
 
 Pattern precedence is primary, then optional `name @ pattern`, then
 left-associative `|`. `take` applies only to binding leaves or payload bindings;

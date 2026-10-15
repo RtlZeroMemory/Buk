@@ -1,0 +1,11 @@
+// corpus: check
+// deps: Std.Kernel
+// PERF-IDENTITY-001 T4.7 fact script (default-noop witnesses), before: the slot's callable
+// payload is unmarked, so the default no-op witness is admitted by its type (CE5). The pair
+// edits only the payload type's declaration; it becomes must_drop.
+module Main;
+
+@default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; }
+type Work = func take(): i32;
+func Prepare(using cleanup: Cleanup[Work]): i32 { return 42; }
+export func Main(): i32 { return Prepare(); }

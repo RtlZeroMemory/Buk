@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM351 @ 11:47
+// FR2 R2-11 limitation, owned by BORROW-PRECISION-SURVIVORS-001 Survivor 3: a span of a user struct's
+// inline array, returned through a call on an indexed element (`Items(arr[i].L)`), is a false SEM351
+// (pre-existing on main). The in-place `arr[i].L.A.AsSpan()` and the non-indexed `Items(b.L)`
+// (run/borrow-precision/call-result-span-of-field-non-indexed) are admitted.
+module Main;
+struct Inner { A: [i32; 2]; }
+func Items(i: Inner): Span[i32] { return i.A.AsSpan(); }
+struct B { L: Inner; }
+func Elem(arr: [B; 2], i: usize): Span[i32] { return Items(arr[i].L); }
+export func Main(): i32
+{
+    var arr: [B; 2] = [B { L: Inner { A: [42, 1] } }, B { L: Inner { A: [3, 4] } }];
+    let s = Elem(arr, 0);
+    return s[0];
+}

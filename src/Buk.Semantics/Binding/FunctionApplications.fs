@@ -28,20 +28,47 @@ module internal FunctionApplications =
 
     type State =
         private
-            { Drafts: ResizeArray<FunctionApplicationDraft>
-              Interfaces: ResizeArray<SemanticFunctionApplication>
-              Headers: Dictionary<FunctionId * TypeId list, FunctionHeader>
-              InterfaceIds: Dictionary<FunctionId * TypeId list, FunctionId>
+            { Drafts: LayerList<FunctionApplicationDraft>
+              Interfaces: LayerList<SemanticFunctionApplication>
+              Headers: LayerMap<FunctionId * TypeId list, FunctionHeader>
+              InterfaceIds: LayerMap<FunctionId * TypeId list, FunctionId>
+              ExecutionCalls: LayerMap<FunctionId * ExecutionCall, FunctionId>
               Growth: InstantiationGrowth.Ledger<FunctionId, GrowthSite> }
 
-    let create () =
-        { Drafts = ResizeArray<FunctionApplicationDraft>()
-          Interfaces = ResizeArray<SemanticFunctionApplication>()
-          Headers = Dictionary<FunctionId * TypeId list, FunctionHeader>()
-          InterfaceIds = Dictionary<FunctionId * TypeId list, FunctionId>()
-          Growth = InstantiationGrowth.create () }
+    let create scope =
+        { Drafts = LayerList(scope, ResizeArray<FunctionApplicationDraft>())
+          Interfaces = LayerList(scope, ResizeArray<SemanticFunctionApplication>())
+          Headers = LayerMap(scope, Dictionary<FunctionId * TypeId list, FunctionHeader>())
+          InterfaceIds = LayerMap(scope, Dictionary<FunctionId * TypeId list, FunctionId>())
+          ExecutionCalls = LayerMap(scope, Dictionary<FunctionId * ExecutionCall, FunctionId>())
+          Growth = InstantiationGrowth.createIn scope }
+
+    /// The worker-private application state (T5.2): forked stores, with each draft
+    /// cloned so its mutable local-identity assignment is private scratch (the canonical
+    /// assignment runs after the merge, in draft order).
+    let fork (scope: LayerScope) (state: State) : State =
+        let drafts = scope.Forked state.Drafts
+
+        for index in 0 .. drafts.Count - 1 do
+            let draft = drafts[index]
+            drafts[index] <- { draft with LocalIds = draft.LocalIds }
+
+        { Drafts = drafts
+          Interfaces = scope.Forked state.Interfaces
+          Headers = scope.Forked state.Headers
+          InterfaceIds = scope.Forked state.InterfaceIds
+          ExecutionCalls = scope.Forked state.ExecutionCalls
+          Growth = InstantiationGrowth.fork scope state.Growth }
 
     let growth state = state.Growth
+
+    // Declaration completion records the implementation it already selected.
+    // Execution consumes these edges without performing another dispatch search.
+    let recordExecutionCall state caller site target =
+        state.ExecutionCalls[(caller, site)] <- target
+
+    let executionCalls state =
+        state.ExecutionCalls |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq
 
     let tryHeader state key = state.Headers.TryGetValue key
     let addDraft state draft = state.Drafts.Add draft
@@ -50,6 +77,9 @@ module internal FunctionApplications =
     let addInterface state (application: SemanticFunctionApplication) =
         state.Interfaces.Add application
         state.InterfaceIds.Add((application.TemplateFunctionId, application.Arguments), application.FunctionId)
+
+    let hasInterface state template arguments =
+        state.InterfaceIds.ContainsKey((template, arguments))
 
     let requestInterface state template arguments context =
         match state.InterfaceIds.TryGetValue((template, arguments)) with
@@ -279,33 +309,12 @@ module internal FunctionApplications =
                 template.Syntax.Range
                 $"generic parameter '{parameter.Name}' expects {parameter.Kind}, found {actual}")
 
-    // Called only after kind admission and the live allocator scan. Box lookup
-    // precedes substitution; neither branch resolves declarations or allocates IDs.
-    let prepareSourceArguments
-        tree
-        (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
-        (template: FunctionHeader)
-        arguments
-        hasAllocator
-        allocatorArgumentsAdmitted
-        =
+    // Called only after kind admission and the live allocator scan. Capability
+    // rejection precedes substitution and allocates no identities.
+    let prepareSourceArguments tree (template: FunctionHeader) arguments hasAllocator allocatorArgumentsAdmitted =
         if hasAllocator && not allocatorArgumentsAdmitted then
             Error(
                 diagnostic "SEM148" tree template.Syntax.Range "Allocator cannot be used as a generic function argument"
-            )
-        elif
-            arguments
-            |> List.exists (fun typeId ->
-                match applications.TryGetValue typeId with
-                | true, { Template = BuiltinTemplate BuiltinBox } -> true
-                | _ -> false)
-        then
-            Error(
-                diagnostic
-                    "SEM150"
-                    tree
-                    template.Syntax.Range
-                    "Box cannot be used as a generic function argument before owner provenance"
             )
         else
             Ok(appliedSubstitution template arguments)

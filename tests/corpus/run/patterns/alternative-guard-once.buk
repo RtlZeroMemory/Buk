@@ -1,0 +1,18 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+struct Counter { Value: i32; }
+func Subject(change counter: Counter): (bool, bool) { counter.Value += 1; return (true, true); }
+func Guard(change counter: Counter, flag: bool): bool { counter.Value += 1; return not flag; }
+export func Main(): i32
+{
+    var counter = Counter { Value: 0 };
+    var guards = Counter { Value: 0 };
+    let value = match Subject(change counter)
+    {
+        (true, item) | (item, true) if Guard(change guards, item) => 0,
+        _ => 42,
+    };
+    if counter.Value != 1 or guards.Value != 1 { return 1; }
+    return value;
+}

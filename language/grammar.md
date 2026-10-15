@@ -4,10 +4,17 @@ This document owns the normative syntactic skeleton. Lexical token details,
 precedence, and recovery are compiler-owned refinements that cannot admit a
 shape outside these productions. Semantic restrictions belong to topic owners.
 
-Ratified change ([decision D3](../development/decision-log.md#language-decisions)):
-[conditional expressions and value blocks](control-patterns.md#conditional-expressions-and-value-blocks)
-are ratified design. Their productions join the baseline below when they are
-implemented; until then the grammar is unchanged.
+Conditional expressions and arm blocks follow
+[the conditional-expression owner](control-patterns.md#conditional-expressions-and-value-blocks).
+Function and statement control bodies keep explicit statements and returns.
+Statement-position match/catch arm blocks contain ordinary statements and no
+tail expression; a live arm falls through as Unit. Empty product expressions
+`Name {}` are admitted by grammar context. At the outer level of a control
+header, empty braces belong to the control body; an expression inside its own
+delimiters admits empty products: call arguments, parenthesized and tuple
+expressions, array and repeat literal elements, field values, interpolation
+holes and an unsafe value body. Identifier capitalization and
+name resolution do not decide that parse.
 
 The current scalar-constant implementation admits `[export] const Name [: Type]
 = expression;` at module scope and `const Name [: Type] = expression;` in statement
@@ -20,6 +27,9 @@ scalar initializer expressions. Repeat counts use ordinary scalar constant
 normalization. Dependent generic values, named type extents and remaining static
 positions are not completed by this bounded admission.
 Scalar evaluation limits belong to [metaprogramming](metaprogramming.md).
+A text constant requires an explicit `StringView` annotation and one SC3 string
+literal at module or inherent scope. Local and associated text constants are
+rejected; text is not evaluated by the scalar evaluator.
 
 ```ebnf
 file          = { attribute }, module_decl, { import_decl | declaration } ;
@@ -40,7 +50,8 @@ attribute_segment = name | "export" ;
 
 function      = [ "extern" ], [ "unsafe" ], "func", name,
                 [ generic_params ], parameters, [ ":", type ],
-                [ "fails", [ type ] ], function_tail ;
+                [ "fails", [ failure_type ] ], function_tail ;
+failure_type  = type, { "|", type } ;
 function_tail = [ execution ], [ facts ], [ requires_clause ], ";" |
                 [ execution ], [ facts ], [ requires_clause ],
                 ( block | "=", expression, ";" ) ;
@@ -51,10 +62,10 @@ parameter     = receiver | storage_destination | using_parameter |
                 callback_parameter |
                 [ passing_mode ], parameter_name, ":", type,
                 [ "=", expression ] ;
-callback_parameter = "func", [ passing_mode ], parameter_name,
+callback_parameter = [ "must_drop" ], "func", [ passing_mode ], parameter_name,
                 "(", [ callable_parameter,
                 { ",", callable_parameter }, [ "," ] ], ")",
-                [ ":", type ], [ "fails", type ], [ execution ],
+                [ ":", type ], [ "fails", failure_type ], [ execution ],
                 [ callback_facts ] ;
 callback_facts = "[", callback_fact, { ",", callback_fact }, "]" ;
 callback_fact = "noalloc" | "nonblocking" | "no_panic" | "no_trap" ;
@@ -155,7 +166,7 @@ opaque_interface_type = "opaque", type_path ;
 extern_callable_type = "extern", "(", string, ")", "unsafe",
                   callable_signature ;
 callable_type   = [ "unsafe" ], callable_signature ;
-callable_signature = [ "scoped" | "escaping" ], [ "noalloc" ],
+callable_signature = [ "scoped" | "escaping" ], [ "must_drop" ], [ "noalloc" ],
                   [ "nonblocking" ], [ "no_panic" ], [ "no_trap" ],
                   "func", [ passing_mode ],
                   "(", [ callable_parameter,
@@ -164,15 +175,16 @@ callable_signature = [ "scoped" | "escaping" ], [ "noalloc" ],
 callable_parameter = [ passing_mode ], ( name, ":", type | type ) ;
 
 block           = "{", { statement }, "}" ;
-statement       = binding | const_decl | resource_binding | expression, ";" |
+statement       = binding | const_decl | resource_binding | discard_stmt | expression, ";" |
                   return_stmt | fail_stmt | break_stmt | continue_stmt |
                   if_stmt | loop_stmt | defer_stmt | scratch_stmt |
                   unsafe_statement | const_control(statement) | const_eval | block ;
 binding         = ( "let" | "var" ), pattern, [ ":", type ],
                   "=", expression, ";" ;
-resource_binding = "use", name, "=", expression, ";" ;
+resource_binding = "use", name, [ ":", type ], "=", expression, ";" ;
+discard_stmt    = "_", "=", expression, ";" ;
 loop_stmt       = [ label, ":" ], ( "while", expression, block |
-                  [ "await" ], "for", pattern, "in", expression, block |
+                  [ "try" ], [ "await" ], "for", pattern, "in", expression, block |
                   "loop", block ) ;
 return_stmt     = "return", [ expression ], ";" ;
 fail_stmt       = "fail", expression, ";" ;
@@ -186,10 +198,12 @@ scratch_stmt    = "scratch", expression, "as", name, block ;
 pattern         = or_pattern ;
 or_pattern      = bind_pattern, { "|", bind_pattern } ;
 bind_pattern    = [ name, "@" ], primary_pattern ;
-primary_pattern = "_" | binding_pattern | pattern_literal | tuple_pattern |
+primary_pattern = "_" | binding_pattern | typed_pattern | pattern_literal |
+                  tuple_pattern |
                   case_path, [ product_pattern | tuple_pattern ] |
                   range_pattern | quote_pattern ;
 binding_pattern = [ "take" ], name ;
+typed_pattern   = [ "take" ], name, ":", type ;
 
 expression      = assignment ;
 assignment      = catch_expr, [ assign_op, assignment ] ;
@@ -213,10 +227,13 @@ postfix_bracket = "[", neutral_bracket_item,
                   { ",", neutral_bracket_item }, [ "," ], "]" ;
 neutral_bracket_item = [ name, "=" ], balanced_token_subtree ;
 primary         = literal | ".", name | path | product_literal |
-                  array_literal | tuple_or_group | block |
+                  array_literal | tuple_or_group | conditional_expression |
                   match_expression | closure | quotation |
                   unsafe_expr | format_expression | splice |
                   "panic" | "trap" ;
+conditional_expression = "if", expression, arm_block, "else",
+                         ( arm_block | conditional_expression ) ;
+arm_block       = "{", { statement }, [ expression ], "}" ;
 product_update_body = "{", [ argument, { ",", argument }, [ "," ] ], "}" ;
 format_expression = interpolated_string_literal ;
 unsafe_expr     = "unsafe", string, unsafe_value_body ;
@@ -244,7 +261,7 @@ capture         = [ "copy" | "change" | "take" ], name ;
 
 match_expression = "match", expression, match_body ;
 match_body      = "{", match_arm, { match_arm }, "}" ;
-match_arm       = pattern, [ "if", expression ], "=>", expression, "," ;
+match_arm       = pattern, [ "if", expression ], "=>", ( expression | arm_block ), "," ;
 call            = "(", [ argument, { ",", argument }, [ "," ] ], ")" ;
 argument        = [ argument_label, ":" ], expression ;
 argument_label  = name | "in" | "into" ;
@@ -277,6 +294,11 @@ fact            = name, [ "(", [ expression, { ",", expression } ], ")" ] ;
 identifier      = identifier_start, { identifier_continue } ;
 integer         = decimal_integer | hexadecimal_integer | binary_integer ;
 float           = decimal_float ;
+decimal_float   = decimal_digits, ".", decimal_digits, [ decimal_exponent ] |
+                  decimal_digits, decimal_exponent ;
+decimal_exponent = ( "e" | "E" ), [ "+" | "-" ], decimal_digits ;
+decimal_digits  = decimal_digit, { [ "_" ], decimal_digit } ;
+decimal_digit   = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
 rune            = rune_literal ;
 byte            = byte_literal ;
 string          = string_literal ;
@@ -288,6 +310,26 @@ format_spec     = format_alignment, [ ".", decimal_integer ], [ identifier ] |
                   ".", decimal_integer, [ identifier ] | identifier ;
 format_alignment = ( "<" | ">" | "^" ), decimal_integer ;
 ```
+
+A leading `if` in a block is an `if` statement, except in an `arm_block` (or
+another block that may end with a value): there an `if … else …` whose branches
+yield a value and that closes the block is the block's `conditional_expression`
+tail. In statement position an `if` is always a statement, so its branch blocks
+have no tail.
+
+`must_drop` is a contextual keyword, recognized only in its prefix position
+before `func` (in `callable_signature` and `callback_parameter`); elsewhere it
+is an ordinary identifier. It is admitted only on a `func take` type (SEM419 on
+`func` and `func change`), and `extern_callable_type` does not admit it
+(SYN106, as for `scoped`); a misordered or repeated prefix is SYN179. The
+annotated `resource_binding` gives its initializer an expected type, as a
+`binding` annotation does ([callables](callables.md#the-obligation-permission-must_drop)).
+
+A `failure_type` written with `|` is a failure set
+([failure](failure.md)); `|` there is the set separator, distinct from the
+or-pattern `|` of `or_pattern`. A `typed_pattern` (`error: ParseError`) selects
+the failure-set member of that type in a `catch` or `match` arm and binds it;
+over a subject of exactly that type it binds the whole subject.
 
 ## Meta grammar completion
 
@@ -473,8 +515,9 @@ lane admits named free/inherent/interface-default bodies; source conformance
 method generators reject until separately admitted. Generated result
 conformances do not widen that source grammar scope.
 `yields T` and `: Return` are mutually exclusive; extern/compile-time-only/bodyless/expression
-bodies reject. Bare `fails` inference is not added for generators: absent means
-Never, otherwise the Error type is written (possibly an ordinary generic).
+bodies reject. A private generator may write bare `fails`, inferring the
+normalized failure set of its escaping failures (IT4); otherwise absent means
+Never and the Error type is written (possibly an ordinary generic or a set).
 `yield` is a statement scoped to the nearest generator body; return-with-value
 rejects. In the first alternative, next is reserved contextually at the start
 of the yield operand for the second alternative; parentheses disambiguate a

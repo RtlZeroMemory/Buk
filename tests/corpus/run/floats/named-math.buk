@@ -1,0 +1,23 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+
+export func Main(): i32
+{
+    let a = -2.5;
+    let b: f32 = 1.5;
+    if a.Round() != -3.0 or b.Round() != 2.0 { return 1; }
+    if a.Floor() != -3.0 or a.Ceil() != -2.0 or a.Trunc() != -2.0 { return 2; }
+    if a.Abs() != 2.5 { return 3; }
+    let square: f32 = 9.0;
+    if square.Sqrt() != 3.0 { return 4; }
+    let zero: f32 = -0.0;
+    if zero.Sqrt().ToBits() != zero.ToBits() { return 5; }
+    let negative = -1.0;
+    if negative.Sqrt() == negative.Sqrt() { return 6; }
+    let first = 1.0000000000000002;
+    let second = 0.9999999999999998;
+    if first * second - 1.0 != 0.0 { return 7; }
+    if first.MulAdd(second, -1.0) == 0.0 { return 8; }
+    return 42;
+}

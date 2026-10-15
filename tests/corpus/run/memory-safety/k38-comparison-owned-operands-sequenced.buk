@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Controls of fail/memory-safety/k38-comparison-owned-temporary-before-exit and
+// a29-take-callable-before-exiting-argument: operands bound first compare (equal and
+// unequal, storage owners reclaimed once), a temporary whose other operand cannot exit
+// compares in place, a Look callable takes an exiting argument, and a Take callable is
+// invoked with its argument computed first. 20 + 2 + 20.
+module Main;
+import Std.Kernel.{Eq, Rejected};
+@derive(Eq) struct Holder { Items: List[i32]; }
+func Make(n: i32, in storage: Allocator): Holder
+{
+    var items = List[i32].Create(1) catch { _ => panic, };
+    items.Add(n) catch { _ => panic, };
+    return Holder { Items: take items };
+}
+func Look(f: func(v: i32): i32, x: i32): i32 { return f(x + 1); }
+func Run(take job: func take(v: i32): i32, x: i32): i32 { let v = x + 1; return job(v); }
+export func Main(in storage: Allocator): i32
+{
+    let first = Make(1);
+    let second = Make(1);
+    let third = Make(2);
+    if not (first == second) or first == third { return 1; }
+    if Make(3) == second { return 2; }
+    return Look(|v| v - 1, 20) + Run(|v| v + 1, 0) + 20;
+}

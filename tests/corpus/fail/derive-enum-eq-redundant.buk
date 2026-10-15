@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM340 @ 6:2
+module Main;
+import Std.Kernel.{Eq};
+@derive(Eq)
+enum Tag { First, Second }
+export func Main(): i32 { return 42; }

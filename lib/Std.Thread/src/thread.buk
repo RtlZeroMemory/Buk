@@ -29,7 +29,7 @@ struct ThreadStorage
         requires T: MustDrop, E: MustDrop;
 }
 
-type ThreadWork[T,E] = scoped func take(): T fails E;
+type ThreadWork[T,E] = scoped must_drop func take(): T fails E;
 
 @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E]
 {
@@ -46,18 +46,18 @@ type ThreadWork[T,E] = scoped func take(): T fails E;
 // The started thread retains `work`, so the result is stated as backed by it; inference does not read
 // a callable-only input's environment as a result source.
 @trusted(retained-callback-start)
-export func Spawn[T,E](func take work(): T fails E, in storage: Allocator): ThreadSpawn[T,E] [backed_by(result, work)]
+export func Spawn[T,E](must_drop func take work(): T fails E, in storage: Allocator): ThreadSpawn[T,E] [backed_by(result, work)]
     requires T: MustDrop, E: MustDrop;
 
 @trusted(structured-callback-scope)
 export func Scope[E](
     capacity: usize,
-    func take body(change ThreadScope[E]) fails E,
-    using bodyDischarge: Discharge[scoped func take(change ThreadScope[E]) fails E],
+    must_drop func take body(change ThreadScope[E]) fails E,
+    using bodyDischarge: Discharge[scoped must_drop func take(change ThreadScope[E]) fails E],
     in storage: Allocator,
 ): ThreadScopeOutcome[E] fails AllocError;
 
-type ThreadScopeWork[E] = scoped func take() fails E;
+type ThreadScopeWork[E] = scoped must_drop func take() fails E;
 
 @move_only @must_drop @no_suspend export
 struct ScopedStartFailure[E]
@@ -114,5 +114,5 @@ export view struct ThreadScope[E]
     State: NullableMutPtr[C.Void];
 
     @trusted(structured-child-start)
-    export func Spawn(change self, func take work() fails E): ScopedSpawn[E];
+    export func Spawn(change self, must_drop func take work() fails E): ScopedSpawn[E];
 }

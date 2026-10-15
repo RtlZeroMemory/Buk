@@ -114,7 +114,10 @@ runtime-link imports: every Change input retains every Take and Look input.
   Change parameter's storage (through views, indexed places, write-token
   referents and retained locals): a stored loan whose source is not a stated or
   inferred retention source is SEM351. A view of the callee's own storage is
-  never a retention source.
+  never a retention source. Whether a store survives to an exit is one reaching
+  walk from every exit (`MirStoreRecovery.survivesExits`): a walk that reaches
+  the store, or one with no preserving mutation, decides it; otherwise the
+  per-exit `originReaches` walks decide it (PERF-IDENTITY-001 T4.11(d)).
 - **Caller.** `BorrowIssue.callRetentions` resolves each retention to the
   argument places (`viewedPlace`: an array element is its array;
   `MirFacts.mutatorRetention` for the intrinsic mutators), and
@@ -385,10 +388,6 @@ is killed where its issuing store executes again. The implemented loop rules:
   argument or capture) names no affine index. A loan whose affine index names
   a local that a store can change between the loan's creation and a use
   covers the whole indexed place.
-- **Declaration kill.** A loan is also killed at a redeclaration that lies on
-  a cycle through its issue point, but only when every carrier root of the
-  loan (including carriers of loans derived from it) is redeclared on that
-  cycle before it.
 - **Joins.** A `catch`, `attempt` or value `match`/`if` join stored into a
   carrier issues its operands' loans at the join store, so an earlier
   iteration's loan ends where the join store executes again, whichever edge
@@ -400,16 +399,16 @@ is killed where its issuing store executes again. The implemented loop rules:
   an `if` or `while`, kept past that scope, through a `break` or `continue`, or
   across the backedge, is rejected at the scope end. The store that initializes
   the local's next declaration begins new storage and is not a second write of
-  the old one. Limitations: the bindings of a negated or `or` test, of a match
-  guard, and of an `is` test inside a value expression get no scope end yet
-  (their frame slots stay function-lifetime), since no single scope end is
-  definitely assigned on every path; a pattern binding has no source range, so
-  its SEM202 says "the borrowed place" instead of its name; and a Look binding
-  of a non-Copy payload is a copy of the payload in its own slot, so a view of
-  it ends with the arm or branch even though the language lends the payload in
-  place (`language/control-patterns.md`). The cyclic-redeclaration kill above predates
-  scope ends and could be expressed through them (a follow-up in
-  MEMORY-SAFETY-003).
+  the old one. Negated, `or`, guard and value-expression pattern bindings end
+  at their actual lexical boundary, authenticated by MirFacts' settled possible
+  storage activations. Lowering omits only ends with no reaching activation;
+  partially active joins do not move an end before a later use. Independent
+  admission rejects an unauthenticated end or a fresh overwrite on any path.
+  A pattern binding's exact name range survives into MIR local origins. A
+  shared non-Copy binding aliases its payload place (BA10), so its storage end
+  does not destroy the observed owner. Loan kills require all carrier roots,
+  including derived carriers, to have ended; a surviving outer carrier keeps
+  the loan live across a loop's next declaration.
 
 Return and fail payloads are checked for local backing before they escape the
 frame, through nested aggregates, borrowing calls and immutable local
@@ -545,7 +544,19 @@ keep their complete immutable meaning guards and contain no classification cache
   path of their types and its prefixes (a bound of the lattice height: a fact
   pairs a result place with an input place, or a Change input with a retained
   input; RR-13); an exhausted component
-  takes its conservative ceiling as Explicit. It derives forwarded associated
+  takes its conservative ceiling as Explicit. Each member's inference records
+  the facts it read: every callee row it probed through its own boundary facts
+  (found or absent, by object identity, with a call-reading memo of its own),
+  the slot contracts and the conformances. A pass re-infers only the members
+  whose recorded reads changed since their latest inference; the others would
+  repeat it exactly, and a row is replaced only when its contract changes, so
+  an equal contract cuts off its readers. Every pass therefore yields the
+  iterates of a pass over every member, and a pass with nothing to infer still
+  counts against the budget: the fixed point, the exhaustion outcome and the
+  Verified/Unavailable classification are those of the full pass schedule,
+  while a non-recursive member is inferred once (PERF-IDENTITY-001 T4.11(a)).
+  The recorded reads are the dependencies of the MIR query family
+  `Contracts(scc)`. It derives forwarded associated
   relations (P3b) once a conformance's members are final (a caller through that
   interface depends on those members) and writes every application's contract
   from its template's at its substitution (P3c). The P3c completion reads a
@@ -583,9 +594,14 @@ keep their complete immutable meaning guards and contain no classification cache
   conflict (SEM202), and the callee reads the value the argument had when it
   was evaluated (G11, RR-06/RR-07). Passing is therefore final at lowering and
   P4 does not exist; `AbiPlan` reads the final contract.
-- **P6.** At SemanticGeneric, `MirSummaryScheduler.verifyVerified` re-derives
-  every Verified contract (MIR062 when it differs; a member whose slot relation
-  P3b derived after the member was final may equal either derivation), and
+- **P6.** At SemanticGeneric, every verification policy checks contract-state
+  coverage, rejects an Unavailable access contract and requires an imported
+  capsule template's published access contract to cover its body
+  (`MirSummaryScheduler.verifyContractStatesWithWork`). Under Paranoid and
+  Shadow, `verifyRederivationWithWork` also re-derives every Verified contract
+  this compile produced (MIR062 when it differs; a member whose slot relation
+  P3b derived after the member was final may equal either derivation;
+  decision VC1-R: Production trusts the summary scheduler's own output), and
   `refinementViolations` reports SEM356 at a conformance member or default
   body that does not refine its interface method, and SEM359 at a function
   coercion's MIR point (the statement or argument that holds it) or at the
@@ -604,10 +620,11 @@ keep their complete immutable meaning guards and contain no classification cache
   compilation reads it after instantiation verified SemanticGeneric;
   `PackageCompilation.projectPackageInterface` (interface publication without
   compilation) takes `MirAdmission.verifiedContracts`, the full SemanticGeneric
-  admission; the session's public view (`CompilerSession.PublicProjection`, read
-  by explanation and API comparison of modules whose bodies may still hold loan
-  errors) takes `MirAdmission.checkedContracts`, P6's contract checks alone
-  (re-derivation, SEM356/SEM359), and publishes nothing.
+  admission under the request's verification policy; the session's public view
+  (`CompilerSession.PublicProjection`, read by explanation and API comparison of
+  modules whose bodies may still hold loan errors) takes
+  `MirAdmission.checkedContracts`, P6's contract checks alone (state coverage,
+  re-derivation under Paranoid, SEM356/SEM359), and publishes nothing.
 - **Local values in inference (G2a).** `MirRelationInference.inferFrom` reads
   every local through one per-local join (RE1, an upper bound over every path):
   the origins and facts of all its whole stores (a parameter written in the
@@ -668,13 +685,27 @@ keep their complete immutable meaning guards and contain no classification cache
   and its state, and projection publishes it; BKI225 also rejects an
   Unavailable access state and a stated ceiling published as anything else.
   HIR bodies carry only stated summaries.
-- **P6 for access.** `verifyVerified` re-derives every Verified summary
-  (MIR062 when it differs) and requires a capsule's published summary to
-  cover the consumer's derivation (MIR062: an invalid imported fact). At
-  SemanticGeneric admission the order is: authority, refinement (the SEM
-  rules below), the structural verifier, then re-derivation, since inference
-  presumes a well-formed body; an accepted body passes all four, so the order
-  only decides which invariant a forged body reports first.
+- **P6 for access.** In every policy a capsule's published summary must cover
+  the consumer's derivation (MIR062: an invalid imported fact); under Paranoid
+  and Shadow every Verified summary is also re-derived (MIR062 when it
+  differs). At SemanticGeneric admission the order is: authority, refinement
+  (the SEM rules below; a source contract error dominates verifier invariants
+  by design), the structural verifier, the contract-state checks, then
+  re-derivation, since inference presumes a well-formed body. Inside the
+  structural verifier the order is: the header checks (MIR015 deferred-snapshot
+  shape, MIR007 phase, MIR008 module name), SemanticGeneric materialization of
+  the reachable applications, then the shape pre-pass (MIR021, PERF-VERIFY-001
+  T3.11, `MirValueVerification.verifyShapes`) over every effective function,
+  before program metadata is checked and before every flow, borrow,
+  relation-inference and provenance producer of verification. Program-metadata
+  facts (transfer placement, closure captures, type and call facts) are
+  computed before it and zip no payload with its case's fields. So a forged
+  malformed sum reports MIR021 unless an earlier check (authority, refinement,
+  a header check) rejects it first; refinement walks such a body without
+  zipping payloads and ends in a structured outcome (a test pins it). An
+  accepted body passes all of them, so the order only decides which invariant
+  a forged body reports first. Moving the shape pre-pass ahead of refinement is
+  a PERF-IDENTITY-001 item (ruling R56).
   `refinementViolations` reports SEM201 at the first access outside a stated
   ceiling (`AccessOutsideStatedSummary`, located at its MIR point), SEM356
   when a conformance member's summary exceeds its interface method's stated
@@ -724,9 +755,43 @@ verified-empty.
 One package compilation (hosted by `PackageCompilation.compileLeafLibrary`,
 `SourceFreeCompilation` and `CompilerSession`) runs these phases in order.
 Phases P2 to P6 run inside `MirAdmission.lower` and the SemanticGeneric
-verification that `MirAdmission.instantiateWithWork` starts with
-(`MirAdmission.fs:48-56`), so only the admission owner constructs Verified
-contracts (BA4).
+verification that `MirAdmission.instantiateWithWork` starts with, so only the
+admission owner constructs Verified contracts (BA4).
+
+**Verification policy (decision VC1, amending WB3).** Every `MirAdmission`
+transition takes the request's `VerificationPolicy` (`BUK_VERIFY`, read only by
+`BuildRequest`) as an explicit parameter, passed by `CompilationDriver`.
+Production verifies each function once, at SemanticGeneric (authority,
+refinement, structure, borrow, flow, cleanup, P6 contract states), and trusts
+the admitted transforms after it. One class is also verified at Specialized in
+every policy: functions Selectable at SemanticGeneric that specialization
+resolves Suspending, whose suspension facts first exist there
+(`MirAdmission.verifyRewritten` over `resolvedSuspending`, rulings R63, R68,
+R70). Instantiated and devirtualized bodies are covered by VC1-T and by
+CONFREF1's refinement at admission (P6, BKI202). Paranoid also runs, fresh and
+without reuse facts or certificates, the Instantiated, Specialized, Primitive
+and CodegenReady verifiers, P6 re-derivation and per-pass LLVM verification. Shadow
+runs Production's route plus those MIR checks and records their rejections
+(`buk.ps1 test -VerifyShadow`); `shadow-assert`, which the S3 `tests` step uses
+(decision CORPUS1), fails the request on one. A verifier exception inside a
+skipped check is a finding under Shadow (recorded, or failing under assert);
+cancellation and work capacity propagate. A Shadow compilation that wrote
+records is neither memoized nor stored, so a later Shadow request writes them
+again. Shadow covers the compilation driver's transitions; three entry points
+run no Shadow re-derivation and record nothing: `MirAdmission.verifiedContracts`
+(interface-only projection) and `MirAdmission.checkedContracts` (the session's
+public view for explanation and API comparison) re-derive under Paranoid only,
+and `MirAdmission.suspensionConflictsWithWork` (`bukc explain execution`)
+reports suspension conflicts and drops the instantiation's recorded
+rejections. S3's shadow-assert therefore guards compiled programs, not those
+inspection routes. The checks Production skips charge
+their own counter `verify-work` (capped at `MaxMirWork`), so mir-work and
+capacity outcomes are identical across policies. The async planner's
+suspension conflicts at Specialized are transform output and are reported in
+every policy. Only SemanticGeneric admission reuses the previous candidate's
+borrow and flow certificates (never under Paranoid); the `.bki` import is always
+fully verified. Forged-input entries (`tryAdmit<Phase>Unchecked`) verify every
+phase fresh in every policy.
 
 | Phase | Work | Summaries it reads |
 | --- | --- | --- |
@@ -1067,6 +1132,9 @@ argument token move to the call; BORROW-OWNERS-002's acceptance lists them
   temporaries, and invoke predecessors), its created facts (compiler-known views,
   borrowing-call results by their lending relations, closure captures with BA2's
   modes whatever mode passes the closure), its carried facts, then its lent fact.
+  A transient walk rooted at a local's load gives the same facts for every load
+  of that local, so it is computed once per function (`memoizedWalk`); a reused
+  walk repeats its cyclic-temporary report (PERF-IDENTITY-001 T4.11(d)).
   A Look argument is Shared when its value is non-Copy or the callee receives it by
   address (`MirParameterPassing.ofSignature`), otherwise a Copy read. Places are
   `BorrowAffine.argumentPlace` (fields and fixed-array elements, which the binder's
@@ -1145,20 +1213,24 @@ none through aliases, generics, callables or `.bki`.
   Shared token before the conflict solve: any pass or capture (Look lends it
   exclusively; Change and Take give its write authority), `SplitAtMut`,
   `GetMutChecked`, `GetDisjointMut`, an exclusive subslice, mutable iteration,
-  and a field store through a MutView. It is SEM202 (`SharedTokenWrite`),
+  a field or payload store through a MutView, `Set`, `Replace`, and a mutable
+  span element store. It is SEM202 (`SharedTokenWrite`),
   located at the use, and the message names the shared source. Holders come
   from the source's `let` and `use` locals and pattern bindings
   (`BoundaryLoanProgram.DeclaredLocals` and `PatternLocals`, the latter from the
-  authority-bound `MirBody.SourcePatternLocals`), so a lowering temporary is
-  never an immutable holder. Reads stay open: a
+  authority-bound `MirBody.SourcePatternLocals`; a generic application's are its
+  template's, mapped through the authority-bound `MirBody.ApplicationLocals` at
+  every phase, decision APPFACTS1), so a lowering temporary is never an
+  immutable holder. Reads stay open: a
   downgraded token is read through its shared form (`AsSpan()`, `GetChecked`,
   `Count`).
 - **The binder decides nothing.** `sharedDowngrade`, `sharedContainer`,
   `markReachedAuthority` and `LocalBinding.SharedDowngrade` are deleted, and
   with them M8's `sharedParameters`/`sharedRoots` in `BorrowAccesses`;
   `addLentTokenWrite` only adds the lent token's write access. The binder's
-  mutability rule (a `let` span cannot be split or indexed mutably) stays, and
-  `GetDisjointMut` outside Std.Kernel (the Std function taking `change span`)
+  descriptor mutability rule stays: replacing a token requires Change and
+  consuming it requires Take. Directly held `let` and Look tokens can split,
+  index and update their referents under OD2b. `GetDisjointMut` outside Std.Kernel (the Std function taking `change span`)
   needs a mutable receiver place: SEM202 instead of the infrastructure HIR026
   an immutable receiver used to reach.
 - **D-2.** A Look pass or capture of a Shared token is SEM202 whatever the

@@ -5,10 +5,10 @@
 | Lane | L2 |
 | Minimum review tier | C |
 | Depends on | SCALAR-001 (landed) |
-| Unblocks | STD-TEXT-001 M3–M4 of the Std rewrite plan (float specs and float text; it absorbs PARSE-001's float half), JSON numbers, the data-processing product focus; INTERP-001 (float specifiers) |
+| Unblocks | PARSE-001 (float parse/format), JSON numbers, temporal durations, the data-processing product focus |
 | Decisions | P2 |
-| Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3), stdlib-core before |
-| Status | queued |
+| Profile | stdlib-core |
+| Status | landed |
 
 ## Goal
 
@@ -34,9 +34,6 @@ currently "design-only".
     input;
   - explicit `Round`, `Floor`, `Ceil` and `Trunc` are separate operations;
   - `f32↔f64`: `From` for widening; narrowing is a named rounding operation.
-  - exact bit conversions `ToBits(self): u64` and `FromBits(bits: u64): f64`
-    (`u32` for `f32`), which the float-text algorithms of the
-    [Std rewrite plan](../stdlib-rewrite-plan.md) (STD-TEXT-001 M4) need.
 - Named math operations: `Sqrt`, `Abs`, `Min`, `Max` (NaN rules stated),
   `MulAdd`. Transcendentals are out of scope (a later Std slice through LLVM
   intrinsics).
@@ -48,7 +45,8 @@ currently "design-only".
 
 ## Out of scope
 
-Formatting and parsing (PARSE-001), SIMD, fast-math flags.
+Parsing (PARSE-001), SIMD, fast-math flags. Static float formatting is delivered
+with the paired INTERP-001 implementation, under decision IB1.
 
 ## Design notes and known code sites
 
@@ -82,3 +80,11 @@ FFI test.
 ## Flagship use
 
 Aggregation and statistics in the flagship.
+
+D-2026-10-07-23 selects the separately exercised
+[bsum statistics example](../../dogfood/bsum/examples/statistics.buk), composed
+with the current internal aggregation source. Exact counts are combined before
+explicit `f64.RoundFrom` conversion and division; two-place output reports total
+input bytes per nonblank data line, including terminators and blank-line bytes.
+Zero data lines print `n/a` before dividing. This finite adoption adds no
+production CLI switch, table column, public package or exported internal API.

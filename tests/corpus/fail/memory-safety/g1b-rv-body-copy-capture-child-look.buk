@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 22:32
+// expect-error: SEM351 @ 22:36
 // Mirror of tests/borrow-matrix/g1b/rv-body-copy-capture-child-look.buk (G1b).
 // Review (a) probe p01: the child Look-captures a body copy capture, a value in the body frame (fail-closed).
 // Body copy-captures a local; child Look-captures the body capture (slot of body?).
@@ -11,17 +11,17 @@ func Slow(n: i32): i32 { var i = 0; var acc = 0; while i < 30000000 { acc = acc 
 func SlowStore(change target: i32, value: i32) { let s = Slow(0); target = s + value; }
 func SlowSpan(change target: i32, values: Span[i32]) { let s = Slow(0); target = s + match values.GetChecked(0) { .None => 0, .Some(v) => v, }; }
 func Store(change target: i32, value: i32) { target = value; }
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Clobber(n: i32): i32 { var x: [i32; 256] = [n; 256]; x[1] = n + 1; return x[1] + x[255]; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;
     let local = 42;
-    Consume(take Scope[i32](1, [copy local, change seen] |scope| {
+    Consume(take try Scope[i32](1, [copy local, change seen] |scope| {
         match scope.Spawn(|| SlowStore(change seen, local)) {
-            .Started => Ignore(),
+            .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),
         };

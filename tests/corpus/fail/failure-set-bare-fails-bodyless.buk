@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM093 @ 7:1
+// expect-error: SEM412 @ 7:22
+// IT4: a bodyless boundary has nothing to infer from (SEM093 still reports the missing body).
+module Main;
+func Bodyless(): i32 fails;
+export func Main(): i32 { return 0; }

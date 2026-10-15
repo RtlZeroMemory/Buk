@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 24:29
+// expect-error: SEM351 @ 24:33
 // Mirror of tests/borrow-matrix/g1b/scope-closure-outside-scope.buk (G1b).
 // WC-08 respelling: a closure with a ThreadScope parameter that is NOT the Scope body (an
 // ordinary helper calls it) spawns a child that Look-captures a local of the body that
@@ -9,21 +9,21 @@ module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScope, ThreadScopeOutcome};
 func Store(change target: i32, value: i32) { target = value; }
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Apply(change scope: ThreadScope[i32], func take body(change ThreadScope[i32]) fails i32) fails i32
 {
-    body(change scope);
+    try body(change scope);
 }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;
-    Consume(take Scope[i32](1, |scope| {
+    Consume(take try Scope[i32](1, |scope| {
         let local = 42;
-        Apply(change scope, |inner| {
+        try Apply(change scope, |inner| {
             match inner.Spawn(|| Store(change seen, local)) {
-                .Started => Ignore(),
+                .Started => {},
                 .NotStarted(failure) => Discard(take failure.Work),
                 .Capacity(failure) => Discard(take failure.Work),
             };

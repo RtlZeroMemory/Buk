@@ -39,9 +39,9 @@ type SharedDowngradeTests() =
           [| "func F(change h: Holder) { W(h.Span); } " + changeHolder; true |]
           [| "func F(h: Holder) { let t = h.Span; W(t); } " + lookHolder; false |]
           [| "func F(change h: Holder) { let t = h.Span; W(t); } " + changeHolder; true |]
-          [| "struct Cell { X: u8; } struct CellHolder { Span: MutableSpan[Cell]; } func Ignore() { } func Mutate(item: MutView[Cell]) { item.X = 7; } func F(h: CellHolder) { var s = h.Span; let maybe: Option[MutView[Cell]] = s.GetMutChecked(0); match maybe { .None => Ignore(), .Some(item) => Mutate(item), }; } export func Main(): i32 { var cells: [Cell; 1] = [Cell { X: 42 }; 1]; let h = CellHolder { Span: cells.AsMutableSpan() }; F(h); return i32.From(cells[0].X); } "
+          [| "struct Cell { X: u8; } struct CellHolder { Span: MutableSpan[Cell]; }  func Mutate(item: MutView[Cell]) { item.X = 7; } func F(h: CellHolder) { var s = h.Span; let maybe: Option[MutView[Cell]] = s.GetMutChecked(0); match maybe { .None => {}, .Some(item) => Mutate(item), }; } export func Main(): i32 { var cells: [Cell; 1] = [Cell { X: 42 }; 1]; let h = CellHolder { Span: cells.AsMutableSpan() }; F(h); return i32.From(cells[0].X); } "
              false |]
-          [| "struct Cell { X: u8; } struct CellHolder { Span: MutableSpan[Cell]; } func Ignore() { } func Mutate(item: MutView[Cell]) { item.X = 7; } func F(change h: CellHolder) { var s = h.Span; let maybe: Option[MutView[Cell]] = s.GetMutChecked(0); match maybe { .None => Ignore(), .Some(item) => Mutate(item), }; } export func Main(): i32 { var cells: [Cell; 1] = [Cell { X: 42 }; 1]; var h = CellHolder { Span: cells.AsMutableSpan() }; F(change h); return i32.From(cells[0].X); } "
+          [| "struct Cell { X: u8; } struct CellHolder { Span: MutableSpan[Cell]; }  func Mutate(item: MutView[Cell]) { item.X = 7; } func F(change h: CellHolder) { var s = h.Span; let maybe: Option[MutView[Cell]] = s.GetMutChecked(0); match maybe { .None => {}, .Some(item) => Mutate(item), }; } export func Main(): i32 { var cells: [Cell; 1] = [Cell { X: 42 }; 1]; var h = CellHolder { Span: cells.AsMutableSpan() }; F(change h); return i32.From(cells[0].X); } "
              true |]
           [| "func F(h: Holder) { var s = h.Span; let part = (change s)[1..]; W(part); } "
              + lookHolder
@@ -113,6 +113,12 @@ type SharedDowngradeTests() =
           [| "func F(change h: Holder) { Invoke(|| W(h.Span)); } " + changeHolder
              false |]
           [| "func F(change h: Holder) { let s = h.Span; Invoke(|| W(s)); } " + changeHolder
+             true |]
+          [| "func F(change h: Holder) { let s = h.Span; let f: scoped func() = || W(s); Invoke(f); } "
+             + changeHolder
+             true |]
+          [| "func F(change h: Holder) { let s = h.Span; Invoke(|| { W(s); W(s); }); } "
+             + changeHolder
              true |]
           [| "func F(s: MutableSpan[u8]) { W(s); } " + main "F(a.AsMutableSpan());"
              true |]
@@ -291,13 +297,55 @@ type SharedDowngradeTests() =
             match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
             | Ok _ -> true
             | Error(UserDiagnostics diagnostics) ->
+                if admitted then
+                    failwithf "legal downgrade neighbor rejected: %s; %A" source diagnostics
+
                 Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
                 Assert.All(diagnostics, fun diagnostic -> Assert.Equal("borrow", diagnostic.Stage))
+
                 false
             | result -> failwithf "MIR failed outside the downgrade rule: %A" result
 
         Assert.Equal(admitted, hirAdmitted)
         Assert.Equal(admitted, mirAdmitted)
+
+    [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    [<InlineData("Invoke(|| W(s));")>]
+    [<InlineData("let f: scoped func() = || W(s); Invoke(f);")>]
+    [<InlineData("Invoke(|| { W(s); W(s); });")>]
+    member _.``fresh and stored closure capture one write authority``(invoke: string) =
+        let source =
+            "module Main; union Option[T] { None, Some(T) } "
+            + writer
+            + $"func F(change h: Holder) {{ let s = h.Span; {invoke} }} "
+            + changeHolder
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(7, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``copied prior closure and fresh closure keep distinct capture authorities``() =
+        let source =
+            "module Main; union Option[T] { None, Some(T) } "
+            + writer
+            + "struct Pair { Left: func(); Right: func(); } func Call(f: func()) { f(); } func Apply(pair: Pair) { Call(pair.Left); Call(pair.Right); } "
+            + main "let s = a.AsMutableSpan(); let f: func() = || W(s); Apply(Pair { Left: f, Right: || W(s) });"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) ->
+            Assert.True(
+                diagnostics
+                |> List.exists (fun diagnostic -> diagnostic.Id = "SEM125" || diagnostic.Id = "SEM202"),
+                sprintf "%A" diagnostics
+            )
+        | result -> failwithf "distinct closure capture guards were merged: %A" result
 
     [<Fact; Trait("Category", "HIR"); Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
     member _.``later whole-owner retirement does not authorize earlier field store moves``() =
@@ -439,6 +487,30 @@ type SharedDowngradeTests() =
         let mirReach =
             BorrowTokenReach.body mirTypeDefinitions mirIsCopy Set.empty declared patterns mirFunction
 
+        // MIR locals are function-local identities. Match the existing source-origin rows,
+        // rather than comparing the HIR allocation numbers across lowering.
+        let declarationOrigin local =
+            mainBody.Statements
+            |> List.choose (function
+                | HirLocalDeclaration(identity, _, _, origin) when identity = local -> Some origin
+                | _ -> None)
+            |> List.exactlyOne
+
+        let mirLocal origin =
+            mir.LocalOrigins
+            |> List.filter (fun row -> row.FunctionId = mirFunction.FunctionId && row.Origin = origin)
+            |> List.exactlyOne
+            |> _.LocalId
+
+        let ownerLocal = mirLocal (declarationOrigin ownerLocal)
+        let projectionLocal = mirLocal (declarationOrigin projectionLocal)
+
+        let bindingLocal =
+            HirFacts.bodyPatternOrigins mainBody
+            |> List.find (fst >> (=) bindingLocal)
+            |> snd
+            |> mirLocal
+
         let rec isOwnerTransfer (value: MirValue) =
             match value.Kind with
             | MirTransfer(true, _, { Kind = MirLoadLocal source }) when source = ownerLocal -> true
@@ -501,7 +573,7 @@ type SharedDowngradeTests() =
                                             Instructions =
                                                 block.Instructions
                                                 |> List.map (function
-                                                    | MirStoreLocal(local, value) ->
+                                                    | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                                         MirStoreLocal(local, forgeValue local value)
                                                     | MirSnapshotLocal(local, value) ->
                                                         MirStoreLocal(local, forgeValue local value)

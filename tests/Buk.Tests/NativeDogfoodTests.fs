@@ -21,14 +21,14 @@ open Buk.Mir
 open Buk.SourceSyntax
 open Xunit
 
-[<Trait("Slice", "stdlib")>]
-type NativeDogfoodTests() =
+// Shared by the dogfood tests and the native output parity goldens.
+module internal TrackedPackages =
     // Tests never read or write a tracked lock: a dogfood package builds from a private copy
     // of lib/ and the package, laid out as in the repository so its relative dependency
     // paths resolve unchanged. Tracked locks record the host target and toolchain
     // (decision HH2), so building in place would rewrite them, or fail --locked, on
     // another host; lock currency is the harness lock-check's concern.
-    static let copyTrackedPackage (repository: string) (package: string) =
+    let copy (repository: string) (package: string) =
         let root = Helpers.testArtifactRoot ("tracked-" + Path.GetFileName package)
 
         let copy (source: string) (target: string) =
@@ -48,6 +48,10 @@ type NativeDogfoodTests() =
         let packageRoot = Path.Combine(root, package)
         copy (Path.Combine(repository, package)) packageRoot
         Path.Combine(packageRoot, "buk.toml")
+
+[<Trait("Slice", "stdlib")>]
+type NativeDogfoodTests() =
+    static let copyTrackedPackage repository package = TrackedPackages.copy repository package
 
     // Rift is a multi-module package: every member file is copied beside its entry.
     static let copyRiftSources repository root =
@@ -142,6 +146,40 @@ type NativeDogfoodTests() =
         Assert.Equal(expectedExit, child.ExitCode)
         Assert.Equal<byte>(Encoding.UTF8.GetBytes expectedOutput, output.ToArray())
         Assert.Equal("", error)
+
+    // OD8 idiom gate (PRELUDE-RESULT-001) until the S3 idiom gate exists: no
+    // first-party module outside Std.Kernel names a prelude identity in a Kernel
+    // import. Std.Kernel declares them, so its own package imports are not prelude.
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``first-party sources omit redundant prelude imports``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let preludeImport =
+            RegularExpressions.Regex(@"import\s+Std\.Kernel\.\{[^}]*\b(Option|Result)\b")
+
+        // Two module fixtures import a prelude name on purpose: they pin that an explicit
+        // import and the prelude coexist (no SEM364) and that a sibling's explicit Result import
+        // and the prelude name share one identity. The canonical repair source is F#, not .buk.
+        let intentional =
+            set
+                [ "tests/corpus/run/modules-prelude-without-import/src/maybe.buk"
+                  "tests/corpus/run/modules-attempt-result-unimported/src/wrap.buk" ]
+
+        let offenders =
+            [ Path.Combine(repository, "lib")
+              Path.Combine(repository, "dogfood")
+              Path.Combine(repository, "tests") ]
+            |> List.collect (fun root -> Directory.GetFiles(root, "*.buk", SearchOption.AllDirectories) |> List.ofArray)
+            |> List.filter (fun path ->
+                let relative = Path.GetRelativePath(repository, path).Replace('\\', '/')
+
+                not (relative.StartsWith "lib/Std.Kernel/")
+                && not (intentional.Contains relative)
+                && not (relative.Split('/') |> Array.contains ".buk")
+                && not (relative.Split('/') |> Array.exists (fun part -> part = "bin" || part = "obj"))
+                && preludeImport.IsMatch(File.ReadAllText path))
+
+        Assert.Empty offenders
 
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Native"); Trait("Category", "Dogfood")>]
     member _.``Rift compares differently chunked native reads and propagates late failure``(fault: bool) =
@@ -369,7 +407,7 @@ path = "vendor/short{extension}"
             |> Helpers.get
 
         let sourceFreeExecutable =
-            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] sourceFree
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] sourceFree
 
         let runOne executable arguments =
             let start =
@@ -533,6 +571,52 @@ path = "vendor/short{extension}"
         Assert.Empty report.Diagnostics
         Assert.Contains(report.Facts, fun fact -> fact.Kind = "check")
 
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Dogfood")>]
+    member _.``bsum statistics example combines exact totals before rounded division``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let manifest = copyTrackedPackage repository "dogfood/bsum"
+        let packageRoot = Path.GetDirectoryName manifest
+        let sourceRoot = Path.Combine(packageRoot, "example-src")
+        Directory.CreateDirectory sourceRoot |> ignore
+        File.Copy(Path.Combine(packageRoot, "src", "aggregate.buk"), Path.Combine(sourceRoot, "aggregate.buk"))
+        File.Copy(Path.Combine(packageRoot, "examples", "statistics.buk"), Path.Combine(sourceRoot, "main.buk"))
+
+        let configuration =
+            File
+                .ReadAllText(manifest)
+                .Replace("root = \"src\"", "root = \"example-src\"")
+                .Replace("entry = \"src/main.buk\"", "entry = \"example-src/main.buk\"")
+
+        File.WriteAllText(manifest, configuration)
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let artifact =
+            Service.build manifest (Path.Combine(packageRoot, "out")) |> Helpers.get
+
+        let start =
+            ProcessStartInfo(
+                artifact.ExecutablePath,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        use child = Process.Start start
+        let output = child.StandardOutput.ReadToEnd()
+        let error = child.StandardError.ReadToEnd()
+        child.WaitForExit()
+        Assert.Equal(0, child.ExitCode)
+
+        Assert.Equal(
+            "first: bytes=5 data=2 ratio=2.50\nsecond: bytes=8 data=1 ratio=8.00\ncombined: bytes=13 data=3 ratio=4.33\nempty: bytes=0 data=0 ratio=n/a\nblank: bytes=3 data=0 ratio=n/a\nmixed: bytes=7 data=2 ratio=3.50\n",
+            output
+        )
+
+        Assert.Equal("", error)
+
     // bsum is the flagship (FLAGSHIP-001). Fixtures are written byte-exact here, so
     // CRLF input and a CR/LF pair split across the 4096-byte read buffer survive
     // checkout line-ending policy. Golden tables follow dogfood/bsum/README.md.
@@ -577,7 +661,7 @@ path = "vendor/short{extension}"
             |> Helpers.get
 
         let sourceFreeExecutable =
-            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] sourceFree
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] sourceFree
 
         let inputs = Path.Combine(root, "inputs")
         Directory.CreateDirectory inputs |> ignore
@@ -955,20 +1039,20 @@ import Std.Platform.{ConsoleError, ErrorOutput, Output};
 
 func Emit[W](change writer: W, value: i64) fails W.Error requires W: TextWriter
 {
-    W.Write(change writer, "value=");
-    value.Display(change writer);
-    WriteRune(change writer, 'é');
-    WriteRune(change writer, '\n');
+    try W.Write(change writer, "value=");
+    try value.Display(change writer);
+    try WriteRune(change writer, 'é');
+    try WriteRune(change writer, '\n');
 }
 
 func Run(): i32 fails ConsoleError
 {
     var output = Output.Standard;
     var error = ErrorOutput.Standard;
-    Emit(change output, -7);
-    Emit(change error, 12);
-    output.WriteLine("out");
-    error.WriteLine("err");
+    try Emit(change output, -7);
+    try Emit(change error, 12);
+    try output.WriteLine("out");
+    try error.WriteLine("err");
     return 42;
 }
 

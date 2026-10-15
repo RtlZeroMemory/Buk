@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM100 @ 8:1
+// CALLABLE-ENV-DROP-001: A conformance cannot drop the `must_drop` permission of an interface method parameter.
+module Main;
+interface Runner { func Run(self, take job: must_drop func take(): i32): i32; }
+struct Plain { Id: i32; }
+conform Plain to Runner
+{
+    func Run(self, take job: func take(): i32): i32 { return job(); }
+}
+export func Main(): i32 { return 42; }

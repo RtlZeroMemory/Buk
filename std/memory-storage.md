@@ -12,6 +12,27 @@ compiler-owned Direct/infallible/noalloc/no-panic/no-trap plan that releases the
 final backing owner; it is not user-implementable and never recursively
 finalizes semantic resources.
 
+StorageReclaim of an owner also reclaims the backing of every storage owner it
+transitively owns: nested owners (a `List[List[u8]]`, a struct holding a
+`Box`) and the owners of [recursive types](../language/types.md#recursive-types)
+(`Option[Box[Node]]` lists, `List[Tree]` trees, mutually recursive forests).
+Each backing allocation is released exactly once through the allocator its
+owner captured, in an unspecified order. The cost is linear in the number of
+owned allocations, grouped Arena or Scratch backing included, because one
+structure may mix providers; the native stack model is in
+[memory](../language/memory-allocation.md#recursive-storage-and-the-native-stack).
+Recursive storage is obligation-free, so this reclaim never runs code.
+
+The remaining elements of a collection whose payload owns storage are reclaimed
+the same way. When `DischargeRemaining` on `List` or `OwnedArray`, the implicit
+discharge of a `SmallList` or of a dropped `SmallList` iterator, or
+`SmallList.Clear` disposes of an obligation-free payload (the no-op policy), the
+storage of each remaining element, from the cursor on, is reclaimed before the
+count is cleared; a partially consumed collection reclaims only its live
+elements. A failed `AddReserved` reclaims its storage-bearing payload before
+the Panic. A MustDrop payload is consumed only by the collection's captured
+`Discharge[T]` policy, and its element storage is never reclaimed implicitly.
+
 Allocator carries provider identity and checked allocate/resize/free behavior.
 Raw Layout operations are advanced trusted infrastructure. Ordinary users use
 typed owners. Provider identity survives MIR for specialization.
@@ -112,6 +133,10 @@ compiler-verified capture-discharge thunk before erasing the environment.
 
 Expected target information also flows through transparent aliases, return
 positions and ordinary generic substitution. The foundation factory's selected
+The erased type's environment cleanup contract is the callable obligation
+permission: `Box[erased func take(...)]` holds obligation-free environments,
+and `Box[erased must_drop func take(...)]` is MustDrop
+([callables](../language/callables.md#the-obligation-permission-must_drop)).
 Discharge[F] consumes an uncommitted callable on allocation rejection; its
 AllocError contract does not promise ownership return. A retaining API that does
 promise return preserves that callable in its declared rejected payload instead.

@@ -116,7 +116,7 @@ module internal LlvmDeclarations =
             llvmModule.AddFunction(asyncCompanionSymbol symbol asyncAbiDigest, type')
 
         if privateLinkage then
-            value.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+            value.Linkage <- LLVMLinkage.LLVMExternalLinkage
 
         asyncInitializerTypes.Add(functionId, type')
         asyncInitializers.Add(functionId, value)
@@ -186,6 +186,7 @@ module internal LlvmDeclarations =
         (llvmModule: LLVMModuleRef)
         (unit: CodegenUnit)
         (functionSymbols: Map<FunctionId, string>)
+        (symbols: Map<FunctionId, string>)
         (mir: UncheckedMir)
         (foreignAbi: Map<FunctionId, PlannedForeignFunction>)
         (llvmType: TypeId -> LLVMTypeRef)
@@ -271,15 +272,12 @@ module internal LlvmDeclarations =
                     )
 
             let exportedSymbol = Map.tryFind function'.FunctionId functionSymbols
-
-            let symbol =
-                exportedSymbol
-                |> Option.defaultValue $"buk_fn_{FunctionId.value function'.FunctionId}"
+            let symbol = symbols[function'.FunctionId]
 
             let mutable functionValue = llvmModule.AddFunction(symbol, functionType)
 
             if exportedSymbol.IsNone then
-                functionValue.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                functionValue.Linkage <- LLVMLinkage.LLVMExternalLinkage
 
             let attributes =
                 exportedPlan
@@ -393,6 +391,7 @@ module internal LlvmDeclarations =
         (llvmModule: LLVMModuleRef)
         (unit: CodegenUnit)
         (functionSymbols: Map<FunctionId, string>)
+        (symbols: Map<FunctionId, string>)
         (mir: UncheckedMir)
         (runtimePhysicalType: RuntimePhysicalType -> LLVMTypeRef)
         (asyncInitializerTypes: Dictionary<FunctionId, LLVMTypeRef>)
@@ -419,10 +418,7 @@ module internal LlvmDeclarations =
         for function' in mir.Functions do
             if function'.Execution = Buk.Semantics.Suspending then
                 let exportedSymbol = Map.tryFind function'.FunctionId functionSymbols
-
-                let symbol =
-                    exportedSymbol
-                    |> Option.defaultValue $"buk_fn_{FunctionId.value function'.FunctionId}"
+                let symbol = symbols[function'.FunctionId]
 
                 declareAsyncInitializer
                     function'.FunctionId
@@ -448,7 +444,7 @@ module internal LlvmDeclarations =
                     )
 
                 if exportedSymbol.IsNone then
-                    cancel.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                    cancel.Linkage <- LLVMLinkage.LLVMExternalLinkage
 
                 asyncCancelFunctions.Add(function'.FunctionId, cancel)
 

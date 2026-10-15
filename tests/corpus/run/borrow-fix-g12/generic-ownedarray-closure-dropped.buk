@@ -18,12 +18,12 @@ conform ResourceDischarge to Discharge[Resource]
     func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
 }
 func Initialize(index: usize): Resource { return Resource { Marker: 65 }; }
-type Work = func take(): i32;
-func Pass(take work: Work): Work { return work; }
+type Work = must_drop func take(): i32;
+func Pass(take work: Work): Work { return take work; }
 func Consume(take items: OwnedArray[Resource]): i32 { for value in take items { value.Close(); } return 7; }
 func Run[T](using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use items = OwnedArray[Resource].Create(3, Initialize);
+    use items = try OwnedArray[Resource].Create(3, Initialize);
     use f = Pass([take items] || Consume(take items));
     return 42;
 }

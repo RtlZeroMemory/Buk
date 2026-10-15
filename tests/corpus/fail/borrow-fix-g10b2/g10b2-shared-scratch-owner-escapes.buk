@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 14:5
+// A Shared owner of a scratch-allocated OwnedArray escapes the scratch block: the backing
+// recovery reads Create's Take argument at the call, before the move retires it.
+module Main;
+func Make(in storage: Allocator): Shared[OwnedArray[u32]]
+{
+    scratch 256 as temp {
+    var slots = OwnedArray[u32].Create(2, |index| 1, in: temp) catch { _ => panic, };
+    use a = Shared[OwnedArray[u32]].Create(take slots) catch { _ => panic, };
+
+
+    return take a;
+    }
+}
+export func Main(in storage: Allocator): i32 { use kept = Make(); return 42; }

@@ -100,9 +100,9 @@ type NativeWriteFailureTests() =
 
         let run =
             if operation = 0 then
-                "func Run(change input: Input, change output: Output, change buffer: MutableSpan[u8]): i32 fails WriteAllError[Fault] { WriteAll(change output, buffer.AsSpan().Prefix(PayloadLength)); return Invalid; }"
+                "func Run(change input: Input, change output: Output, change buffer: MutableSpan[u8]): i32 fails WriteAllError[Fault] { try WriteAll(change output, buffer.AsSpan().Prefix(PayloadLength)); return Invalid; }"
             else
-                "func Run(change input: Input, change output: Output, change buffer: MutableSpan[u8]): i32 fails CopyError[Fault,Fault] { let total = Copy(change input, change output, change buffer); return Invalid; }"
+                "func Run(change input: Input, change output: Output, change buffer: MutableSpan[u8]): i32 fails CopyError[Fault,Fault] { let total = try Copy(change input, change output, change buffer); return Invalid; }"
 
         let recover =
             if operation = 0 then
@@ -114,7 +114,7 @@ type NativeWriteFailureTests() =
             $"""module Main;
 import Std.IO.{{Reader,Writer,WriteAll,WriteAllError,Copy,CopyError}};
 import Counter.{{Mark,GetCount,GetCode}};
-import Std.Kernel.{{Option}};
+
 const Invalid: i32 = 0;
 const Success: i32 = 42;
 const InitialCalls: i32 = 0;
@@ -224,9 +224,9 @@ export func Main(): i32 {{
 
                 let call =
                     if copy then
-                        "Copy(change input, change output, change buffer);"
+                        "try Copy(change input, change output, change buffer);"
                     else
-                        "WriteAll(change output, bytes.AsSpan());"
+                        "try WriteAll(change output, bytes.AsSpan());"
 
                 let io =
                     if operation = 6 then
@@ -398,7 +398,9 @@ path = "vendor/counter{extension}"
             let start =
                 ProcessStartInfo(executable, UseShellExecute = false, RedirectStandardOutput = true)
 
-            use child = Process.Start start
+            use child =
+                Buk.Compiler.ChildProcess.start System.Threading.CancellationToken.None start
+
             let output = child.StandardOutput.ReadToEnd().Replace("\r\n", "\n")
             child.WaitForExit()
             Assert.Equal((if panicRecovery then 101 else 42), child.ExitCode)
@@ -422,7 +424,7 @@ path = "vendor/counter{extension}"
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 [ nativeObject ]
                 (Path.Combine(root, "source-free"))
 
@@ -470,15 +472,15 @@ func Recover(error: WriteAllError[ConsoleError]): i32 {
     return match error { .Writer(fault) => ConsoleFailure(fault), .NoProgress => UnexpectedProgressFailure, };
 }
 func EmptyProbe(change probe: Probe, bytes: Span[u8]): i32 fails WriteAllError[ConsoleError] {
-    WriteAll(change probe, bytes);
+    try WriteAll(change probe, bytes);
     return Success;
 }
 func EmptyOutput(change output: Output, bytes: Span[u8]): i32 fails WriteAllError[ConsoleError] {
-    WriteAll(change output, bytes);
+    try WriteAll(change output, bytes);
     return Success;
 }
 func NonemptyOutput(change output: Output, bytes: Span[u8]): i32 fails WriteAllError[ConsoleError] {
-    WriteAll(change output, bytes);
+    try WriteAll(change output, bytes);
     return Invalid;
 }
 export func Main(): i32 {
@@ -608,7 +610,7 @@ path = "vendor/counter{extension}"
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 [ nativeObject ]
                 (Path.Combine(root, "source-free"))
 
@@ -639,7 +641,7 @@ path = "vendor/counter{extension}"
     member _.``native failure barriers precede one conversion and identity bypasses From``(moveOnly: bool) =
         let source =
             """module Main;
-import Std.Kernel.{From,Result};
+import Std.Kernel.{From};
 union Low { Code(i32) }
 union High { Converted(Low) }
 conform High to From[Low] {
@@ -648,8 +650,8 @@ conform High to From[Low] {
 // If identity propagation invokes another conversion, execution will Panic.
 conform High to From[High] { func From(take value: High): High { panic; } }
 func Reject(): i32 fails Low { fail Low.Code(42); }
-func Forward(): i32 fails High { return Reject(); }
-func Identity(): i32 fails High { return Forward(); }
+func Forward(): i32 fails High { return try Reject(); }
+func Identity(): i32 fails High { return try Forward(); }
 func NativeCatch(): i32 fails High { return Reject() catch { .Code(value) => value, }; }
 func NativeAttempt(): i32 fails High {
     let outcome: Result[i32,Low] = attempt Reject();

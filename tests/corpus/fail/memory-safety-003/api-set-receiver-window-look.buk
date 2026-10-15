@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 14:5
+// Decision K52 (BP-REPLACE-RECEIVER): passing the held receiver by Look inside the stored
+// value is rejected too. A Look MutView parameter carries the view's write authority, so
+// the argument rule rejects the call twin `PutL(slot, Touch(slot))` and the view write
+// alike. The run control api-set-receiver-window-sequenced reads first, in its own
+// statement.
+module Main;
+func Touch(slot: MutView[u8]): u8 { return 7; }
+export func Main(): i32 {
+    var a: [u8; 1] = [0];
+    var slot = match a.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    slot.Set(Touch(slot));
+    return i32.From(a[0]) + 35;
+}

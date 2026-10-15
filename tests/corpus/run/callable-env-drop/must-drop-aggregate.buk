@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: A struct with a `must_drop` callable field is MustDrop transitively: built, destructured, and
+// its member disposed of by `use`.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+type Job = must_drop func take(): i32;
+@must_drop struct Task { Job: Job; Id: i32; }
+func Open(take task: Task): i32 { return match task { Task { Job: job, Id: id } => Finish(take job) + id, }; }
+func Finish(take job: Job): i32 { use held = take job; return held(); }
+export func Main(): i32
+{
+    use r = Resource { Marker: 42 };
+    return Open(Task { Job: [take r] || Release(take r), Id: 0 });
+}

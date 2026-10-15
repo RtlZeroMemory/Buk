@@ -1,0 +1,20 @@
+// corpus: fail
+// expect-error: SEM149 @ 13:5
+// ERA1 A41: a MustDrop Change place is assigned only while it is moved out. After the restore it holds a value again,
+// so a second assignment would discard that obligation: the binder rejects it at the assignment (the HIR044 rule
+// stays the verifier's backstop).
+module Main;
+@must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } }
+func Keep(take r: Resource): Resource [noalloc, no_panic] { return take r; }
+func Twice(change r: Resource, take a: Resource, take b: Resource)
+{
+    use old = Keep(take r);
+    r = take a;
+    r = take b;
+}
+export func Main(): i32
+{
+    use r = Resource { Value: 40 };
+    Twice(change r, Resource { Value: 1 }, Resource { Value: 2 });
+    return r.Value + 2;
+}

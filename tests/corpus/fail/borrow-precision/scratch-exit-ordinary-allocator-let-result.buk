@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 9:69
+// The callee stores the allocation in a local before returning it; the caller still returns scratch-backed storage (SEM351).
+// (BORROW-PRECISION-CLOSEOUT-001 matrix reconciliation.)
+module Main;
+func One(in storage: Allocator): List[i32] { var values = List[i32].Create(1) catch { _ => panic, }; values.AddReserved(21); return values; }
+func Make(other: Allocator): List[i32] { let v = One(in: other); return v; }
+func Leak(in storage: Allocator): List[i32] { scratch 256 as temp { return Make(temp); } }
+export func Main(in storage: Allocator): i32 { let kept = Leak(in: storage); return i32.Truncate(kept.Count()) + 41; }

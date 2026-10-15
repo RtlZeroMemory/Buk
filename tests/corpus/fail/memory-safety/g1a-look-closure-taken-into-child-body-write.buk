@@ -11,16 +11,16 @@ module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};
 func Store(change target: i32, value: i32) { target = value; }
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var values: [i32; 2] = [41, 0];
     var seen = 0;
-    Consume(take Scope[i32](1, |scope| {
+    Consume(take try Scope[i32](1, |scope| {
         match scope.Spawn([values, change seen] || Store(change seen, values[0] + 1)) {
-            .Started => Ignore(),
+            .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),
         };

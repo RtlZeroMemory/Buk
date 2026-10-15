@@ -346,6 +346,14 @@ nothing. `bukc measure native` never writes the lock. The
 deterministic JSON lock records package versions, manifest/source hashes,
 dependency identities, target, profile, and toolchain identity.
 
+`bukc prepare [--profile <p>] <buk.toml>...` compiles the named library
+packages and their dependencies through the ordinary dependency route and
+publishes them into the user's library store; it writes no outputs, refuses
+executable packages (PRP001), and reads authority fresh, so only a later build
+whose library keys match (equal profile, toolchain, grant scopes and closure
+images) is served from the store. `pwsh ./tools/buk.ps1 grants` prepares every
+tracked `lib/` package this way.
+
 `bukc package <buk.toml> --out <archive.zip>` uses the existing packaging writer
 and canonical resolver. Executable products contain `buk.toml`, `buk.lock`,
 the executable, verified runtime payloads and declared/license files; their
@@ -405,6 +413,13 @@ builtin identity rather than a declaration (decision GC4); a module's own
 declaration named `Copy` shadows it like any prelude name. It provides no
 ambient services and does not weaken exact module resolution.
 
+Prelude `Option` and `Result` come from the authenticated Buk.Std.Kernel
+identity in the declared dependency graph. The compiler does not fetch Kernel
+or add a dependency to make them available. Explicit imports, current-module
+and local declarations keep the ordinary shadowing order. `attempt` requests
+the authenticated Result application directly, even when a user declaration
+owns the spelling `Result`; a graph without that identity cannot use `attempt`.
+
 The canonical form omits prelude names. An explicit import member is
 redundant only when it is proven so by resolved identity: it resolves to
 exactly the identity the prelude would supply for that name in that module,
@@ -433,6 +448,34 @@ have no System fallback. Typed startup failure is reported at the runtime
 boundary and maps to a failing process status; Panic is contained/reported by
 startup policy, Trap terminates, and ordinary typed failure/process exit remain
 distinct.
+
+Fallible entry signatures are `export func Main(): i32 fails E` and
+`export func Main() fails E`. Success exits with the returned i32 or 0 for
+Unit. An escaped typed failure first runs Main's ordinary armed cleanup.
+Startup then owns the failure and exits with status 1 after reporting and
+discharging it. A MustDrop failure requires its exact `@cleanup` role; otherwise
+admission names the failure type and suggests catching and discharging it in
+Main. Startup teardown and allocator-balance checks follow that discharge.
+
+Under D-2026-10-07-18, formatting selects the authenticated
+`Std.Kernel.Format.DisplayFormat.Display` nominal conformance, through ordinary
+generic instantiation and verified calls, with
+`Std.Platform.ErrorOutput.Standard` as the TextWriter. These declarations come
+from the already declared graph; no package is fetched or added and source
+imports solely for startup reporting are unnecessary. A selected conformance
+with missing Platform is a located Main diagnostic suggesting the dependency
+or handling/reporting the failure inside Main. Without the canonical protocol
+or conformance, startup writes `error: <failure type name>` and a newline to
+stderr without requiring Platform.
+
+Formatted reporting writes `error: `, calls Display with Look on the original
+failure, and writes a newline if Display succeeds. It does not allocate,
+buffer or sanitize formatter output; a formatter may itself write newlines.
+A typed writer failure stops the attempt without retry or recursion. Its value
+is disposed normally and the escaped original is discharged exactly once.
+Original cleanup is armed before user formatting, so formatter Panic uses
+ordinary armed cleanup and startup's Panic exit policy; Trap remains fatal
+without cleanup. Original cleanup follows normal/write-failure reporting.
 
 .bki contents and contract identity are owned by
 [compiler projection](../compiler/projection-interface.md).

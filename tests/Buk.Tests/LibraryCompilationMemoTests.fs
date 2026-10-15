@@ -80,11 +80,11 @@ module private LibraryMemoFixture =
         app, library
 
     let work limits =
-        CompilationHost.compilationWork CancellationToken.None limits
+        Helpers.compilationWork (BuildRequest.ofProcess ()) limits
 
     let product: LibraryCompilationMemo.LibraryProduct =
         { Bundle = [| 1uy; 2uy |]
-          Object = [| 3uy |] }
+          Objects = NativeSupport.syntheticObjects [| 3uy |] }
 
     // Memo work is charged and replayed inside a query evaluation, as PackageCompilation runs it.
     // Each request uses its own executor, so the evaluation is never a query-cache hit.
@@ -100,14 +100,15 @@ module private LibraryMemoFixture =
     let buildWith memo refreshLock manifestPath output =
         NativeBuild.buildWithSessionMeasured
             memo
+            { Inspect = false }
             (PackageCompilation.createSessionWithPolicyMeasured
-                CancellationToken.None
+                (BuildRequest.ofProcess ())
                 QueryLimits.defaults
                 manifestPath
                 true)
             refreshLock
             output
-            true
+            WorkMeasure.Measured
 
     let build memo manifestPath output =
         buildWith memo true manifestPath output |> Helpers.get
@@ -125,8 +126,8 @@ module private LibraryMemoFixture =
 
     let libraryFiles output =
         [ for package in [ "memo-base"; "memo-mid" ] do
-              for extension in [ ".bki"; objectExtension ] do
-                  Path.Combine(output, package + extension) ]
+              yield Path.Combine(output, package + ".bki")
+              yield! NativeSupport.packageObjects output package objectExtension ]
 
     let bytes (paths: string list) = paths |> List.map File.ReadAllBytes
 
@@ -156,6 +157,73 @@ module private LibraryMemoFixture =
 
         Path.Combine(root, name, "buk.toml")
 
+    /// The INT-1 lib+app fixture (S5-R109): 70 library functions, so the root's MIR runs
+    /// dispatched batches at width; `build jobs cache output` compiles it fresh into a private
+    /// store and returns the artifact and its request executor.
+    let int1Fixture (name: string) (measure: WorkMeasure) =
+        let root = Helpers.testArtifactRoot name
+
+        let write (relative: string) (text: string) =
+            // The module's own `write`; this binding shadows it only after definition.
+            write root relative text
+
+        let declarations =
+            [ for index in 0..69 -> $"func F{index:D3}(): i32 {{ return {index}; }}" ]
+            |> String.concat " "
+
+        let calls = [ for index in 0..69 -> $"F{index:D3}()" ] |> String.concat " + "
+
+        write "lib/buk.toml" "[package]\nname = \"int1-lib\"\nkind = \"library\"\nroot = \"src\"\n"
+
+        write "lib/src/lib.buk" $"module Int1.Lib; {declarations} export func Total(): i32 {{ return {calls}; }}"
+
+        write
+            "buk.toml"
+            "[package]\nname = \"int1-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nlib = { path = \"lib\" }\n"
+
+        write
+            "src/main.buk"
+            "module Main; import Int1.Lib.{Total}; export func Main(): i32 { if Total() == 2415 { return 42; } return 7; }"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let request jobs cacheName =
+            let baseRequest = BuildRequest.ofProcess ()
+
+            let variables =
+                System.Collections.Generic.Dictionary<string, string>(
+                    baseRequest.Environment,
+                    BuildRequest.environmentComparer
+                )
+
+            variables["BUK_CACHE_DIR"] <- Path.Combine(root, cacheName)
+            variables["BUK_CACHE_KEY_DIR"] <- Path.Combine(root, cacheName + "-keys")
+
+            { baseRequest with
+                UserStore = true
+                JobsOverride = Some(string jobs)
+                Environment =
+                    variables
+                    |> Seq.map (fun pair -> pair.Key, pair.Value)
+                    |> BuildRequest.environment
+                    |> Helpers.get }
+
+        let build jobs cacheName output =
+            NativeBuild.buildWithSessionMeasured
+                (LibraryCompilationMemo.create 32)
+                { Inspect = false }
+                (PackageCompilation.createSessionWithPolicyMeasured
+                    (request jobs cacheName)
+                    QueryLimits.defaults
+                    manifest
+                    true)
+                true
+                (Path.Combine(root, output))
+                measure
+            |> Helpers.get
+
+        build
+
 [<Trait("Slice", "native")>]
 type LibraryCompilationMemoTests() =
 
@@ -166,11 +234,21 @@ type LibraryCompilationMemoTests() =
         let memo = LibraryCompilationMemo.create 8
 
         let session, linker =
-            PackageCompilation.createSessionWithPolicyMeasured CancellationToken.None QueryLimits.defaults manifest true
+            PackageCompilation.createSessionWithPolicyMeasured
+                (BuildRequest.ofProcess ())
+                QueryLimits.defaults
+                manifest
+                true
             |> Helpers.get
 
         let cold, coldQueries =
-            NativeBuild.buildWithSessionMeasured memo (Ok(session, linker)) true (Path.Combine(root, "cold")) true
+            NativeBuild.buildWithSessionMeasured
+                memo
+                { Inspect = false }
+                (Ok(session, linker))
+                true
+                (Path.Combine(root, "cold"))
+                WorkMeasure.Measured
             |> Helpers.get
 
         Assert.Equal(2L, LibraryMemoFixture.misses coldQueries)
@@ -183,10 +261,11 @@ type LibraryCompilationMemoTests() =
 
         PackageCompilation.consumerImports
             memo
-            CancellationToken.None
+            (BuildRequest.ofProcess ())
             QueryLimits.defaults
             importQueries
             session.Snapshot
+            (FfiBindgen.captureAuthorities (BuildRequest.ofProcess ()) QueryLimits.defaults session.Snapshot)
         |> Helpers.get
         |> ignore
 
@@ -229,6 +308,46 @@ type LibraryCompilationMemoTests() =
             Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Query")>]
+    member _.``INT-1 measured session build charges identical request work at jobs 1 and 8``() =
+        // Integration defect INT-1 (S5-R109): a fresh measured-session build of a
+        // lib+app package charged mir-work into Statistics().RequestWork at jobs8
+        // but none at jobs1 on the combined tree. Serial execution defines truth:
+        // the whole RequestWork map must be job-identical.
+        let build = LibraryMemoFixture.int1Fixture "int1-work-parity" WorkMeasure.Measured
+
+        let work (queries: QueryExecutor) = queries.Statistics().RequestWork
+
+        let fresh1, fresh1Queries = build 1 "store" "fresh1"
+        Assert.Equal(42, Helpers.run fresh1.ExecutablePath)
+
+        let fresh8, fresh8Queries = build 8 "store8" "fresh8"
+        Assert.Equal(42, Helpers.run fresh8.ExecutablePath)
+        Assert.Equal<Map<string, int64>>(work fresh1Queries, work fresh8Queries)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Query")>]
+    member _.``INT-1 aggregate session build charges equal non-empty mir-work at jobs 1 and 8``() =
+        // The second direction of INT-1 exactness (REVMIR-r3 F2): inside an aggregate
+        // session the serial checks charge, so dispatched workers must keep charging. The
+        // same fixture under WorkMeasure.Aggregate must report equal, non-empty mir-work.
+        let build =
+            LibraryMemoFixture.int1Fixture "int1-aggregate-work" WorkMeasure.Aggregate
+
+        let work (queries: QueryExecutor) = queries.Statistics().RequestWork
+
+        let fresh1, fresh1Queries = build 1 "store" "fresh1"
+        Assert.Equal(42, Helpers.run fresh1.ExecutablePath)
+
+        let fresh8, fresh8Queries = build 8 "store8" "fresh8"
+        Assert.Equal(42, Helpers.run fresh8.ExecutablePath)
+
+        let mirWork (queries: QueryExecutor) =
+            work queries |> Map.tryFind "mir-work" |> Option.defaultValue 0L
+
+        Assert.True(mirWork fresh1Queries > 0L, "aggregate jobs1 build charged no mir-work")
+        Assert.Equal(mirWork fresh1Queries, mirWork fresh8Queries)
+        Assert.Equal<Map<string, int64>>(work fresh1Queries, work fresh8Queries)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Query")>]
     member _.``library source edits miss by content while identical copies and restored sources hit``() =
         let root = LibraryMemoFixture.create ()
         let manifest = LibraryMemoFixture.manifest root
@@ -244,21 +363,22 @@ type LibraryCompilationMemoTests() =
         File.WriteAllText(source, original.Replace("return Keep(40);", "return Missing(40);"))
 
         match LibraryMemoFixture.buildWith memo true manifest (Path.Combine(root, "broken")) with
-        | Error(PackageDiagnostics([ failed ], [ diagnostic ])) ->
+        | Error(PackageDiagnostics([ failed ], [ diagnostic ]), _) ->
             Assert.Equal(source, failed.SourceFile)
             Assert.Equal("SEM017", diagnostic.Id)
         | other -> failwithf "expected a library diagnostic, got %A" other
 
         Assert.Equal(2, LibraryCompilationMemo.count memo)
 
-        // The edit changes memo-base's identity and therefore memo-mid's dependency key.
+        // The edit changes memo-base's own identity, but not its produced image, which is all
+        // memo-mid's key binds of it (decision ECUT1): memo-base recompiles, memo-mid hits.
         File.WriteAllText(source, original.Replace("Keep(40)", "Keep(41)"))
 
         let edited, editedQueries =
             LibraryMemoFixture.build memo manifest (Path.Combine(root, "edited"))
 
-        Assert.Equal(2L, LibraryMemoFixture.misses editedQueries)
-        Assert.Equal(0L, LibraryMemoFixture.hits editedQueries)
+        Assert.Equal(1L, LibraryMemoFixture.misses editedQueries)
+        Assert.Equal(1L, LibraryMemoFixture.hits editedQueries)
         Assert.Equal(43, Helpers.run edited.ExecutablePath)
 
         File.WriteAllText(source, original)
@@ -417,7 +537,7 @@ type LibraryCompilationMemoTests() =
         | Ok(_, queries), Ok _ ->
             Assert.Equal(0L, LibraryMemoFixture.hits queries)
             Assert.Equal(1L, LibraryMemoFixture.misses queries)
-        | Error actual, Error expected ->
+        | Error(actual, _), Error(expected, _) ->
             Assert.Equal(CompilationHost.compilerFailureText expected, CompilationHost.compilerFailureText actual)
         | actual, expected -> failwithf "ungranted memo build %A differs from unmemoized %A" actual expected
 
@@ -431,7 +551,7 @@ type LibraryCompilationMemoTests() =
         // The library's failure is attributed to its own source and its cascade replaced by PRJ032.
         let missingAuthority output =
             match LibraryMemoFixture.buildWith memo true manifest (Path.Combine(root, output)) with
-            | Error(PackageDiagnostics([ source ], [ diagnostic ])) ->
+            | Error(PackageDiagnostics([ source ], [ diagnostic ]), _) ->
                 Assert.Equal(librarySource, source.SourceFile)
                 Assert.Equal("PRJ032", diagnostic.Id)
                 Assert.Contains("memo-trusted needs trusted primitives authority", diagnostic.Notes)
@@ -499,7 +619,7 @@ type LibraryCompilationMemoTests() =
                 root
                 work
                 snapshot
-                (FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits root
+                (FfiBindgen.captureAuthorities work.Request work.Queries.Limits root
                  |> Helpers.get)
                 []
             |> LibraryCompilationMemo.keyValue
@@ -562,11 +682,12 @@ type LibraryCompilationMemoTests() =
                 LibraryCompilationMemo.obtain
                     memo
                     request
+                    ("fixture", "fixture")
                     (LibraryCompilationMemo.key
                         root
                         work
                         snapshot
-                        (FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits root
+                        (FfiBindgen.captureAuthorities work.Request work.Queries.Limits root
                          |> Helpers.get)
                         [])
                     LibraryMemoFixture.noStore
@@ -621,7 +742,7 @@ type LibraryCompilationMemoTests() =
                 app
                 (LibraryMemoFixture.work QueryLimits.defaults)
                 library
-                (FfiBindgen.captureAuthorities CancellationToken.None QueryLimits.defaults app
+                (FfiBindgen.captureAuthorities (BuildRequest.ofProcess ()) QueryLimits.defaults app
                  |> Helpers.get)
                 []
 
@@ -636,23 +757,36 @@ type LibraryCompilationMemoTests() =
                 let work = LibraryMemoFixture.work QueryLimits.defaults
 
                 LibraryMemoFixture.inQuery work (fun () ->
-                    LibraryCompilationMemo.obtain memo work key LibraryMemoFixture.noStore (fun () ->
-                        compiling.Set()
-                        Assert.True(finish.Wait timeout)
-                        Ok LibraryMemoFixture.product)))
+                    LibraryCompilationMemo.obtain
+                        memo
+                        work
+                        ("fixture", "fixture")
+                        key
+                        LibraryMemoFixture.noStore
+                        (fun () ->
+                            compiling.Set()
+                            Assert.True(finish.Wait timeout)
+                            Ok LibraryMemoFixture.product)))
 
         Assert.True(compiling.Wait timeout)
 
         let waiterWork =
-            CompilationHost.compilationWork cancellation.Token QueryLimits.defaults
+            Helpers.compilationWork
+                (BuildRequest.withCancellation cancellation.Token (BuildRequest.ofProcess ()))
+                QueryLimits.defaults
 
         let waiter =
             Task.Run(fun () ->
                 LibraryMemoFixture.inQuery waiterWork (fun () ->
                     waiting.Set()
 
-                    LibraryCompilationMemo.obtain memo waiterWork key LibraryMemoFixture.noStore (fun () ->
-                        failwith "a cancelled waiter must not compile")))
+                    LibraryCompilationMemo.obtain
+                        memo
+                        waiterWork
+                        ("fixture", "fixture")
+                        key
+                        LibraryMemoFixture.noStore
+                        (fun () -> failwith "a cancelled waiter must not compile")))
 
         // Past the evaluation's own cancellation check, the waiter's only cancellation point
         // is the gate the first request holds.
@@ -672,7 +806,7 @@ type LibraryCompilationMemoTests() =
         let later = LibraryMemoFixture.work QueryLimits.defaults
 
         LibraryMemoFixture.inQuery later (fun () ->
-            LibraryCompilationMemo.obtain memo later key LibraryMemoFixture.noStore (fun () ->
+            LibraryCompilationMemo.obtain memo later ("fixture", "fixture") key LibraryMemoFixture.noStore (fun () ->
                 failwith "a retained key must hit"))
         |> Helpers.get
         |> ignore
@@ -695,7 +829,8 @@ type LibraryCompilationMemoTests() =
                 app
                 (LibraryMemoFixture.work limits)
                 library
-                (FfiBindgen.captureAuthorities CancellationToken.None limits app |> Helpers.get)
+                (FfiBindgen.captureAuthorities (BuildRequest.ofProcess ()) limits app
+                 |> Helpers.get)
                 []
 
         let memo = LibraryCompilationMemo.create 4
@@ -714,10 +849,16 @@ type LibraryCompilationMemoTests() =
                 LibraryMemoFixture.inQuery work (fun () ->
                     charge work prior
 
-                    LibraryCompilationMemo.obtain memo work key LibraryMemoFixture.noStore (fun () ->
-                        compilations <- compilations + 1
-                        charge work 10
-                        Ok LibraryMemoFixture.product))
+                    LibraryCompilationMemo.obtain
+                        memo
+                        work
+                        ("fixture", "fixture")
+                        key
+                        LibraryMemoFixture.noStore
+                        (fun () ->
+                            compilations <- compilations + 1
+                            charge work 10
+                            Ok LibraryMemoFixture.product))
 
             result |> Result.map ignore, work.Queries.Statistics().RequestWork
 

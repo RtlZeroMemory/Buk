@@ -1,0 +1,21 @@
+// corpus: run
+// expect-exit: 42
+// A Suspending function keeps a local of an applied generic struct that holds a closure
+// (`Holder[i64]`) across an await. The await plan stored at lowering and the
+// SemanticGeneric frame check read the same type facts, so the application's closure
+// field is resolved alike on both sides (was internal error MIR051; PERF-VERIFY-001 R63).
+// Siblings: await-closure-holder-in-generic, await-closure-generic-holder.
+module Main;
+type Look = func(): i32;
+struct Holder[T] { W: Look; Id: T; }
+interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; }
+func Twice(value: i32): i32 { return value * 2; }
+export func Suspend(waiter: erased Waiter, seed: i32): i32
+{
+    let k = seed + 1;
+    let h = Holder[i64] { W: [copy k] || Twice(k), Id: 7 };
+    let r = await waiter.Wait();
+    let f: Look = h.W;
+    return f() + r;
+}
+export func Main(): i32 { return 42; }

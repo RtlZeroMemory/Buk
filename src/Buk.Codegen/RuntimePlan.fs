@@ -367,7 +367,7 @@ module RuntimePlan =
                     let instruction =
                         function
                         | MirSnapshotLocal(_, value)
-                        | MirStoreLocal(_, value)
+                        | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                         | MirStoreField(_, _, value)
                         | MirEvaluate value -> uses [ value ]
                         | _ -> []
@@ -592,9 +592,11 @@ module RuntimePlan =
                         | MirSnapshotLocal(local,
                                            { Type = addressType
                                              Kind = MirFunctionAddress target })
-                        | MirStoreLocal(local,
-                                        { Type = addressType
-                                          Kind = MirFunctionAddress target }) when
+                        | (MirInitializeLocal(local,
+                                              { Type = addressType
+                                                Kind = MirFunctionAddress target }) | MirStoreLocal(local,
+                                                                                                    { Type = addressType
+                                                                                                      Kind = MirFunctionAddress target })) when
                             addressType = builtins.USize
                             && Map.tryFind local localTypes = Some builtins.USize
                             ->
@@ -717,11 +719,17 @@ module RuntimePlan =
                     function'.FailureType
                     |> Option.defaultWith (fun () -> invalid "does not expose a typed runtime outcome")
 
+                // A body that cannot fail instantiates the outcome's Body case
+                // at the authenticated Never type (`fails Never` normalizes to
+                // no failure); its invocation then has no failure edge.
+                let bodyFailure =
+                    bodyContract.FailureType
+                    |> Option.orElse (Map.tryFind NeverType body.AuthenticatedTypes)
+                    |> Option.defaultWith (fun () -> invalid "body callable does not expose a failure type")
+
                 let (runErrorCases, capacityErrorType): RuntimeRunErrorCasePlan list * TypeId =
-                    match Map.tryFind runErrorType types, bodyContract.FailureType with
-                    | Some { Kind = MirUnion; Cases = cases }, Some bodyFailure when
-                        semanticRoles.RunErrorType = runErrorType
-                        ->
+                    match Map.tryFind runErrorType types with
+                    | Some { Kind = MirUnion; Cases = cases } when semanticRoles.RunErrorType = runErrorType ->
                         let byId = cases |> List.map (fun case' -> case'.CaseId, case') |> Map.ofList
 
                         let panicPayloadType =
@@ -775,7 +783,7 @@ module RuntimePlan =
                     |> List.collect _.Instructions
                     |> List.choose (function
                         | MirSnapshotLocal(local, value)
-                        | MirStoreLocal(local, value) -> Some(local, value)
+                        | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) -> Some(local, value)
                         | _ -> None)
                     |> List.groupBy fst
                     |> List.map (fun (local, values) -> local, values |> List.map snd)
@@ -829,8 +837,10 @@ module RuntimePlan =
                         | Some(MirGoto next) -> exactBodySuccess (Set.add blockId visiting) next
                         | _ -> false
 
-                if bodyFailureBlock |> Option.exists (exactBodyFailure Set.empty) |> not then
-                    invalid "does not wrap the body failure in the authenticated runtime Body carrier"
+                match bodyContract.FailureType, bodyFailureBlock with
+                | Some _, Some failure when exactBodyFailure Set.empty failure -> ()
+                | None, None -> ()
+                | _ -> invalid "does not wrap the body failure in the authenticated runtime Body carrier"
 
                 if not (exactBodySuccess Set.empty bodySuccessBlock) then
                     invalid "does not return the authenticated body success value unchanged"
@@ -891,8 +901,7 @@ module RuntimePlan =
                         dischargeType
                         builtins.Allocator
                         bodyContract.ResultType
-                        (bodyContract.FailureType
-                         |> Option.defaultWith (fun () -> invalid "body callable does not expose a failure type"))
+                        bodyFailure
                         builtins.AllocError
                         (runErrorCases |> List.find (_.Role >> (=) PanicError) |> _.PayloadType)
                         semanticRoles
@@ -1026,7 +1035,8 @@ module RuntimePlan =
                             | MirViewStruct -> "view-struct"
                             | MirEnum -> "enum"
                             | MirFlagsEnum -> "flags"
-                            | MirUnion -> "union"
+                            | MirUnion
+                            | MirFailureSet _ -> "union"
                             | MirTuple elements -> "tuple:" + (elements |> List.map nested |> String.concat ",")
                             | MirOpaque representation -> "opaque:" + nested representation
                             | MirErasedInterface _ -> "erased-interface"
@@ -1081,9 +1091,13 @@ module RuntimePlan =
                         identity
 
         let planFunction (function': MirFunction) =
-            let awaits = function'.Frame |> Option.map _.AwaitPoints |> Option.defaultValue []
+            let awaits = function'.AwaitPlan
 
-            let frameClosureStores = awaits |> List.collect _.FrameClosureStores |> Set.ofList
+            let frameClosureSites =
+                awaits
+                |> List.collect _.FrameClosureSites
+                |> List.distinct
+                |> List.sortBy (fun site -> BlockId.value site.Block, site.Position, site.Ordinal)
 
             let retained =
                 [ yield! function'.Parameters |> List.map _.LocalId
@@ -1115,30 +1129,26 @@ module RuntimePlan =
                           | _ -> None) ]
                 |> List.distinctBy fst
 
+            // A frame field per closure site whose environment stays live across a suspension.
             let closureTypes =
-                function'.Blocks
-                |> List.collect (fun block ->
-                    block.Instructions
-                    |> List.indexed
-                    |> List.map (fun (index, instruction) -> block.Id, index, instruction))
-                |> List.choose (fun (block, index, instruction) ->
-                    match instruction with
-                    | MirSnapshotLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) })
-                    | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) when
-                        Set.contains (block, index) frameClosureStores
-                        ->
-                        let physicalType =
-                            captures
-                            |> List.map (fun (_, capture) ->
-                                match capture.Kind with
-                                | MirPass(_, (Look | Change), _, _, _) -> RuntimePointer
-                                | MirPass _ -> RuntimeValue capture.Type
-                                | _ -> invalidOp "verified closure capture lacks a passing mode")
-                            |> RuntimeStruct
+                frameClosureSites
+                |> List.map (fun site ->
+                    let captures =
+                        match MirClosureEnvironments.thunkAt function' site |> Option.map _.Kind with
+                        | Some(MirClosedThunk(_, captures, _, _, _)) -> captures
+                        | _ -> raise (RuntimePlanInvariant "CGN004 verified frame closure site names no closure")
 
-                        let _, alignment = physicalLayout physicalType
-                        Some(block, index, physicalType, alignment)
-                    | _ -> None)
+                    let physicalType =
+                        captures
+                        |> List.map (fun (_, capture) ->
+                            match capture.Kind with
+                            | MirPass(_, (Look | Change), _, _, _) -> RuntimePointer
+                            | MirPass _ -> RuntimeValue capture.Type
+                            | _ -> raise (RuntimePlanInvariant "CGN004 verified closure capture lacks a passing mode"))
+                        |> RuntimeStruct
+
+                    let _, alignment = physicalLayout physicalType
+                    site, physicalType, alignment)
 
             let resultTypes =
                 function'.Blocks
@@ -1175,8 +1185,7 @@ module RuntimePlan =
             |> List.iter (fun (local, physicalType) -> add (RetainedLocal local) physicalType 1)
 
             closureTypes
-            |> List.iter (fun (block, index, physicalType, alignment) ->
-                add (ClosureEnvironment(block, index)) physicalType alignment)
+            |> List.iter (fun (site, physicalType, alignment) -> add (ClosureEnvironment site) physicalType alignment)
 
             if not resultTypes.IsEmpty then
                 let size = resultTypes |> List.map (valueLayout >> fst) |> List.max
@@ -1569,8 +1578,9 @@ module RuntimePlan =
 
     let plan target layout abi mir =
         try
-            planUnchecked target layout abi mir
-        with RuntimePlanFailure message ->
-            Error message
+            planUnchecked target layout abi mir |> Result.mapError CodegenRejected
+        with
+        | RuntimePlanFailure message -> Error(CodegenRejected message)
+        | RuntimePlanInvariant message -> Error(CodegenInvariant message)
 
     let verify target layout abi mir plan' = plan target layout abi mir = Ok plan'

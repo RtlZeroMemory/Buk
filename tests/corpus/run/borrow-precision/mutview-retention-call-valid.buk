@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Valid twin: the retained view and its holder are read before the source changes.
+module Main;
+func SetSlot(change slot: MutView[Span[u8]], take incoming: Span[u8]) { slot.Set(take incoming); }
+func SwapSlot(change slot: MutView[Span[u8]], take incoming: Span[u8]): Span[u8] { return slot.Replace(take incoming); }
+export func Main(): i32
+{
+    var a: [u8; 1] = [20];
+    var b: [u8; 1] = [22];
+    var holders: [Span[u8]; 1] = [a.AsSpan()];
+    var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    let old = SwapSlot(change slot, b.AsSpan());
+    let first = i32.From(old[0]);
+    let total = first + i32.From(holders[0][0]);
+    b[0] = 0;
+    a[0] = 0;
+    return total;
+}

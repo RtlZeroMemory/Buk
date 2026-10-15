@@ -6,9 +6,9 @@
 | Minimum review tier | C |
 | Depends on | none (follows PRELUDE-RESULT-001 in lane L1, for lane order only) |
 | Unblocks | cleaner Std/dogfood; removes `Ignore()` and helper-function workarounds |
-| Decisions | D3, D7 |
+| Decisions | D3, D7, D-2026-10-07-12, D-2026-10-07-15, D-2026-10-07-18, D-2026-10-07-24 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed (PR67, bundle SYNTAX-ERGO-001) |
 
 ## Goal
 
@@ -38,9 +38,11 @@ Every line written before this lands must be migrated later.
    blocks still reject tail expressions (no general tail-valued blocks).
 3. **Discard statement** `_ = expression;`. It is rejected unless the value's
    type is proven free of MustDrop obligations, with a diagnostic naming the
-   obligation. It is allowed for Copy and obligation-free values. A generic `T`
-   whose MustDrop status is unknown in the body (no constraint such as
-   `T: Copy` proves it obligation-free) is rejected.
+   obligation. It is allowed for Copy and obligation-free values. Generic `T`
+   follows the ratified BF-G3 model: an unbounded `T` admits only arguments
+   without cleanup obligations and may be discarded; `requires T: MustDrop`
+   is rejected; a Look `T` stays borrowed (GC4). (Amended by PR67 review
+   finding P6: the earlier "unknown T is rejected" wording contradicted BF-G3.)
 4. **`{}` as a Unit arm** in `match` and `catch` arms (verify the current
    admission; admit it where missing).
 5. **Fallible `Main`** (D7): `export func Main(): i32 fails E` and
@@ -49,8 +51,8 @@ Every line written before this lands must be migrated later.
      exits with status 0.
    - An escaped failure runs all of `Main`'s registered `use`/`defer` cleanup
      as it leaves `Main` (the ordinary controlled-exit order), then startup
-     writes one line to stderr: `error: <failure type name>`. After TEXT-001 it
-     uses `Format`, if the failure type conforms.
+     writes `error: <failure type name>` and a newline to stderr, or uses the
+     canonical DisplayFormat conformance and ErrorOutput sink under D18 below.
    - Startup owns the escaped failure value. If its type is obligation-free,
      nothing more happens. If it is MustDrop, startup discharges it exactly once
      through its type's `@cleanup` role, after the stderr line and before exit.
@@ -59,6 +61,19 @@ Every line written before this lands must be migrated later.
      suggests catching and discharging the failure inside `Main`.
    - The process exits with status 1.
    - Panic and Trap are unchanged.
+   - D18: select actual `Std.Kernel.Format.DisplayFormat.Display` through
+     ordinary nominal conformance, generic instantiation and verified calls.
+     Use `Std.Platform.ErrorOutput.Standard` from the already declared graph;
+     neither manifests nor source imports are added by startup. A selected
+     conformance without Platform is a located Main diagnostic suggesting the
+     dependency or handling the failure in Main. Without the canonical
+     protocol/conformance, type-name reporting needs no Platform. Write the
+     prefix, Display with Look on the original error, and a newline on success.
+     Do not buffer, allocate or sanitize user output. Typed sink failure stops
+     the attempt and disposes its error normally, without recursion or retry.
+     Arm original cleanup before formatting so Panic uses ordinary cleanup;
+     Trap remains fatal without cleanup. Discharge the escaped error once after
+     normal/write-failure reporting and exit 1.
 6. Migrate first-party Buk:
    - remove `Ignore()`, `let ignored =`, `CollectAddItem`-style helpers;
    - convert Rift's match pyramid to `is not`;
@@ -118,8 +133,8 @@ expressions and value blocks") plus the D7 rules above.
 - Discard:
   - `_ = f();` works for Copy results;
   - rejected for MustDrop results;
-  - rejected for a generic `T` whose MustDrop status is unknown, accepted when
-    a constraint proves it obligation-free;
+  - accepted for an unbounded generic `T` and rejected for `requires T:
+    MustDrop` (BF-G3);
   - side effects run exactly once.
 - Fallible `Main`:
   - an escaped failure gives exit status 1 and the stderr line;
@@ -158,7 +173,12 @@ the new shapes. Update `development/buk-code-standards.md` examples.
 
 ## Flagship use
 
-Use value `if`, `_ =` and fallible `Main` in the flagship and in Rift/Weave.
+Use value `if`, `_ =` and arm blocks where they clarify the flagship and
+Rift/Weave. D-2026-10-07-24 preserves each application's explicit Main catches,
+stderr policy and chosen exit mappings. Catching and reporting inside Main is
+ordinary Buk; do not add an artificial `fails E` declaration to a fully handled
+Main. Qualify actual escaping fallible Main with the dedicated native startup
+matrix, including D7/D18 success, failure, formatting and cleanup behavior.
 
 Flagship feedback (FLAGSHIP-001, bsum pain point 12), for this slice's design
 gate: bsum needed statement-position block arms such as

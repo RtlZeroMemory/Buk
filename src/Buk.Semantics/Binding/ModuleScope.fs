@@ -50,7 +50,9 @@ module internal ModuleScope =
               DependencyImports: Map<string, ImportedName option> array
               ClaimedNames: Set<string> array
               Imported: ImportedNames
-              Reported: Dictionary<int * string, Diagnostic> }
+              // Keyed by the use position (an empty range, so a kept body product's replay moves
+              // it with the body) and the name.
+              Reported: LayerMap<TextRange * string, Diagnostic> }
 
     /// One binder name table seen from each member module. `Fallback` serves a use outside every
     /// member (a compiler-synthesized declaration): the first declaration of each name.
@@ -323,7 +325,7 @@ module internal ModuleScope =
 
     /// Builds the scope and reports module-graph problems: duplicate module names, invalid
     /// intra-package imports and names bound twice in one module (SEM370).
-    let create (tree: SyntaxTree) (imported: ImportedNames) =
+    let create (layers: LayerScope) (tree: SyntaxTree) (imported: ImportedNames) =
         let modules = tree.Modules |> List.toArray
         let names = modules |> Array.map moduleName
         let problems = ResizeArray<Diagnostic>()
@@ -514,8 +516,45 @@ module internal ModuleScope =
           DependencyImports = dependencyImports
           ClaimedNames = claimedNames declared packageImports dependencyImports imported
           Imported = imported
-          Reported = Dictionary() },
+          Reported = LayerMap<TextRange * string, Diagnostic>(layers).Unjournaled() },
         problems |> Seq.toList
+
+    // The module namespace has one top-level binding per spelling. When the sole
+    // explicit claim is exactly its authenticated prelude identity, deleting that
+    // claim leaves the same identity beneath every local scope. User declarations
+    // and package imports do not satisfy this proof.
+    let redundantPreludeImports scope =
+        scope.Modules
+        |> Array.mapi (fun index module' ->
+            module'.Imports
+            |> List.choose (fun import' ->
+                let redundant (member': Token) =
+                    (member'.Text = "Option" || member'.Text = "Result")
+                    && (match binding scope index member'.Text, Map.tryFind member'.Text scope.Imported.Prelude with
+                        | FromDependency(Some actual), Some expected -> actual = expected
+                        | _ -> false)
+
+                let remaining = import'.Members |> List.filter (redundant >> not)
+
+                if remaining.Length = import'.Members.Length then
+                    None
+                else
+                    let replacement =
+                        if remaining.IsEmpty then
+                            ""
+                        else
+                            let path = import'.Path |> List.map _.Text |> String.concat "."
+                            let members = remaining |> List.map _.Text |> String.concat ", "
+                            $"import {path}.{{{members}}};"
+
+                    Some
+                        { Id = "CAN011"
+                          Range = import'.Range
+                          Replacement = replacement
+                          Message = "omit redundant authenticated prelude imports"
+                          Facts = [ "proof", "identical-module-resolution" ] }))
+        |> Array.toList
+        |> List.concat
 
     // Why a loaded dependency declaration is not nameable in `current`, with what would make it so.
     let private notImported scope (current: ModuleSyntax) (name: string) =
@@ -594,12 +633,11 @@ module internal ModuleScope =
 
     // Problems accumulate here rather than in the binder's error list: speculative resolution
     // may discard binder errors, but a visibility violation must never be dropped.
-    let private report scope key (problem: Diagnostic option) =
+    // The store is unjournaled for that reason, and logged, so a replayed body reports again.
+    let private report scope (position: int, name: string) (problem: Diagnostic option) =
         problem
         |> Option.iter (fun problem ->
-            lock scope.Reported (fun () ->
-                if not (scope.Reported.ContainsKey key) then
-                    scope.Reported.Add(key, problem)))
+            lock scope.Reported (fun () -> scope.Reported.Offer(({ Start = position; Length = 0 }, name), problem)))
 
     /// True when the module of a use at `range` binds `name` itself: its own declaration of any
     /// kind, or an import. The prelude and an unbound name do not count, so a builtin prelude
@@ -630,7 +668,7 @@ module internal ModuleScope =
     let reportedAt scope offset =
         lock scope.Reported (fun () ->
             scope.Reported
-            |> Seq.tryFind (fun pair -> fst pair.Key = offset)
+            |> Seq.tryFind (fun pair -> (fst pair.Key).Start = offset)
             |> Option.map _.Value)
 
     /// Every recorded visibility problem, once per use site, in source order.
@@ -640,6 +678,15 @@ module internal ModuleScope =
             |> Seq.sortBy (fun pair -> pair.Key)
             |> Seq.map _.Value
             |> Seq.toList)
+
+    /// The worker-private scope (T5.2): the membership and name views are immutable and
+    /// shared; only the reported-problems store is replaced by its fork counterpart, so a
+    /// private binding records its visibility problems as logged writes the merge replays.
+    /// Both routes into the store (the declaration state and `DeclarationIndex.Names`)
+    /// must name this one forked scope.
+    let fork (layers: LayerScope) (scope: Scope) : Scope =
+        { scope with
+            Reported = layers.Forked scope.Reported }
 
     /// The representation (fields, cases, construction, patterns) of a module-private type used
     /// from another module; names both files.

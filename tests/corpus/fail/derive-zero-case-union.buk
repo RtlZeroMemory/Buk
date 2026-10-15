@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM382 @ 11:2
+// expect-error: SEM382 @ 11:2
+// expect-error: SEM382 @ 11:2
+// expect-error: SEM382 @ 11:2
+// DERIVE-001/D15: a zero-case union stays an admitted type, but every derive
+// selector on it is vacuous (one SEM382 per selector).
+module Main;
+import Std.Kernel.{Eq, From, Hash, Ord};
+@derive(Eq, Hash, Ord, From)
+union Nothing {}
+export func Main(): i32 { return 42; }

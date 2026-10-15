@@ -1,0 +1,43 @@
+// corpus: run
+// deps: Std.Kernel, Std.Sync, Std.Thread
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: `ThreadScope.Spawn` of a child closure that took a counted resource: the child closes it
+// exactly once (41 + 1). The body creates the resource, so its own environment only borrows
+// the flag and the default body Discharge is admitted by value. The count also shows that the scope's events List,
+// disposed through its compiler-built structural discharge (ERA1 A39, ruling K62), runs no cleanup a second time.
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+import Std.Thread.{Scope, ScopedSpawn, ThreadScopeOutcome};
+struct Flag { Hit: Atomic[i32]; }
+@must_drop struct Handle
+{
+    F: Shared[Flag];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return match self { Handle { F: f } => Mark(take f), }; }
+}
+func Mark(take f: Shared[Flag]) [noalloc, no_panic, no_trap] { let v = f.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hit.Load(LoadOrder.Acquire); }
+func Release(take h: Handle): i32 { h.Close(); return 0; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
+func Handled(take spawn: ScopedSpawn[i32]) {
+    match spawn {
+        .Started => {},
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    };
+}
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Shut(take h: Handle) { h.Close(); }
+func Run(flag: Shared[Flag], in storage: Allocator): i32 fails AllocError
+{
+    Consume(take try Scope[i32](1, |scope| {
+        use h = Handle { F: flag.Retain() };
+        Handled(take scope.Spawn([take h] || { Shut(take h); return; }));
+    }, in: storage));
+    return 0;
+}
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(41) }) catch { _ => panic, };
+    let zero = Run(flag) catch { _ => 7, };
+    return Hits(flag) + zero;
+}

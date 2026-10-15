@@ -24,7 +24,7 @@ type RuntimeScopeTests() =
         match
             RuntimeSupport.buildThread
                 "runtime-scope-suspending-work"
-                "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Work[C](runtime: Runtime[C]): i32 { await runtime.Yield(); return 42; } func Serve[C](runtime: Runtime[C]): i32 fails i32 { use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1); let result = match scope.Spawn(|| await Work(runtime)) { .Started(child) => match await child.Join() { .Completed(value) => value, _ => 0, }, .Capacity(work) => 0, }; use outcome = await scope.Finish(); let ignored = outcome.Count(); return result; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }"
+                "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Work[C](runtime: Runtime[C]): i32 { await runtime.Yield(); return 42; } func Serve[C](runtime: Runtime[C]): i32 fails i32 { use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1); let result = match scope.Spawn(|| await Work(runtime)) { .Started(child) => match await child.Join() { .Completed(value) => value, _ => 0, }, .Capacity(work) => 0, }; use outcome = await scope.Finish(); let ignored = outcome.Count(); return result; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| try await Serve(runtime), in: storage) catch { _ => 0, }; }"
         with
         // BORROW-FIX-G1C2: suspending Runtime Scope.Spawn work is a located SEM231 at the spawn (it was
         // the internal HIR058 before).
@@ -43,7 +43,7 @@ type RuntimeScopeTests() =
         (body: string, setup: string, diagnosticId: string)
         =
         let source =
-            $"module Main; import Std.Thread.{{Spawn}}; @no_send struct Seed {{ Value: i32; }} export func Main(in storage: Allocator): i32 {{ {setup} return match Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => 42, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
+            $"module Main; import Std.Thread.{{Spawn}}; @no_send struct Seed {{ Value: i32; }} export func Main(in storage: Allocator): i32 {{ {setup} return match Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => 42, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](must_drop func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
 
         match RuntimeSupport.buildThread "thread-block-crossing" source with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
@@ -64,7 +64,7 @@ type RuntimeScopeTests() =
         (body: string, diagnosticId: string)
         =
         let source =
-            $"module Main; import Std.Thread.{{Spawn}}; export func Main(in storage: Allocator): i32 {{ return match Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => 42, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
+            $"module Main; import Std.Thread.{{Spawn}}; export func Main(in storage: Allocator): i32 {{ return match Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => 42, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](must_drop func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
 
         match RuntimeSupport.buildThread "thread-block-result-rejection" source with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->

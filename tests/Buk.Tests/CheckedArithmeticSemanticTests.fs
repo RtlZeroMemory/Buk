@@ -16,6 +16,255 @@ open Xunit
 
 [<Trait("Slice", "semantics")>]
 type CheckedArithmeticSemanticTests() =
+    [<Fact; Trait("Category", "ConstantWorkCapture")>]
+    member _.``uncaptured constant visits and explicit spends allocate no replay records``() =
+        let budget = Meta.constantBudget ()
+
+        for _ in 1..100 do
+            Meta.visitConstantWork budget
+
+        let before = System.GC.GetAllocatedBytesForCurrentThread()
+
+        for _ in 1..10000 do
+            Meta.visitConstantWork budget
+
+        let allocated = System.GC.GetAllocatedBytesForCurrentThread() - before
+        Assert.InRange(allocated, 0L, 1024L)
+        Assert.Equal(55436, budget.Remaining)
+
+        for _ in 1..100 do
+            Meta.trySpendConstantWork budget 1 |> ignore
+
+        let beforeSpends = System.GC.GetAllocatedBytesForCurrentThread()
+
+        for _ in 1..10000 do
+            Meta.trySpendConstantWork budget 1 |> ignore
+
+        let allocatedSpends = System.GC.GetAllocatedBytesForCurrentThread() - beforeSpends
+        Assert.InRange(allocatedSpends, 0L, 1024L)
+        Assert.Equal(45336, budget.Remaining)
+
+    [<Theory; InlineData(0); InlineData(1); InlineData(2); InlineData(3); InlineData(4)>]
+    [<Trait("Category", "ConstantWorkCapture")>]
+    member _.``constant receipts preserve exact visit capacity without a partial refused replay``(available: int) =
+        let builtins = Helpers.semanticContext () |> Helpers.builtins
+        let file = SourceFileId.create 1
+
+        let literal position =
+            { Type = builtins.Bool
+              Origin = TextRange.create position 1
+              Kind = BoundBooleanConstant true }
+
+        let expression =
+            { literal 0 with
+                Kind = BoundBinary(literal 1, BoundAnd, literal 2) }
+
+        let captured = Meta.constantBudget ()
+
+        let result, receipt =
+            Meta.captureConstantWork captured (fun () -> Meta.evaluateConstant captured builtins file expression)
+
+        result |> Helpers.get |> ignore
+        Assert.Equal(65533, captured.Remaining)
+
+        let serial = Meta.constantBudget ()
+        let replayed = Meta.constantBudget ()
+        Assert.True(Meta.trySpendConstantWork serial (65536 - available))
+        Assert.True(Meta.trySpendConstantWork replayed (65536 - available))
+        let before = replayed.Remaining
+        Assert.Equal(available >= 3, Meta.constantWorkCurrent replayed receipt)
+        Assert.Equal(before, replayed.Remaining)
+        let serialResult = Meta.evaluateConstant serial builtins file expression
+        Assert.Equal(Result.isOk serialResult, Meta.tryReplayConstantWork replayed receipt)
+
+        match serialResult with
+        | Ok _ -> Assert.Equal(serial.Remaining, replayed.Remaining)
+        | Error problem ->
+            Assert.Equal(before, replayed.Remaining)
+            let freshResult = Meta.evaluateConstant replayed builtins file expression
+            Assert.True((serialResult = freshResult))
+            Assert.Equal(serial.Remaining, replayed.Remaining)
+            Assert.Equal("SEM324", problem.Id)
+            Assert.Equal(Some file, problem.FileId)
+            Assert.Equal(Some(TextRange.create available 1), problem.Range)
+
+    [<Fact; Trait("Category", "ConstantWorkCapture")>]
+    member _.``constant receipts include actual short circuit and explicit spends``() =
+        let builtins = Helpers.semanticContext () |> Helpers.builtins
+        let file = SourceFileId.create 1
+
+        let source =
+            { Type = builtins.Bool
+              Origin = TextRange.create 0 1
+              Kind = BoundBooleanConstant false }
+
+        let skipped =
+            { source with
+                Kind = BoundUnary(BoundNot, source) }
+
+        let expression =
+            { source with
+                Kind = BoundBinary(source, BoundAnd, skipped) }
+
+        let action budget =
+            Assert.True(Meta.trySpendConstantWork budget 3)
+            Meta.evaluateConstant budget builtins file expression |> Helpers.get |> ignore
+            Assert.True(Meta.trySpendConstantWork budget 0)
+            Assert.True(Meta.trySpendConstantWork budget 2)
+
+        let original = Meta.constantBudget ()
+        let _, receipt = Meta.captureConstantWork original (fun () -> action original)
+        let serial = Meta.constantBudget ()
+        action serial
+        let replayed = Meta.constantBudget ()
+        Assert.True(Meta.constantWorkCurrent replayed receipt)
+        Assert.True(Meta.tryReplayConstantWork replayed receipt)
+        Assert.Equal(65529, original.Remaining)
+        Assert.Equal(serial.Remaining, replayed.Remaining)
+
+    [<Theory; InlineData(-1); InlineData(65537)>]
+    [<Trait("Category", "ConstantWorkCapture")>]
+    member _.``refused constant spends cannot become current receipts``(amount: int) =
+        let original = Meta.constantBudget ()
+
+        let accepted, receipt =
+            Meta.captureConstantWork original (fun () -> Meta.trySpendConstantWork original amount)
+
+        Assert.False accepted
+        Assert.Equal(-1, original.Remaining)
+        let replayed = Meta.constantBudget ()
+        Assert.False(Meta.constantWorkCurrent replayed receipt)
+        Assert.Equal(65536, replayed.Remaining)
+        Assert.False(Meta.tryReplayConstantWork replayed receipt)
+        Assert.Equal(65536, replayed.Remaining)
+
+    [<Fact; Trait("Category", "ConstantWorkCapture")>]
+    member _.``failed constant trace refuses replay even with a larger current balance``() =
+        let original = Meta.constantBudget ()
+        Assert.True(Meta.trySpendConstantWork original 65536)
+
+        let accepted, receipt =
+            Meta.captureConstantWork original (fun () -> Meta.trySpendConstantWork original 1)
+
+        Assert.False accepted
+        let replayed = Meta.constantBudget ()
+        Assert.False(Meta.constantWorkCurrent replayed receipt)
+        Assert.False(Meta.tryReplayConstantWork replayed receipt)
+        Assert.Equal(65536, replayed.Remaining)
+
+    [<Fact; Trait("Category", "ConstantWorkCapture")>]
+    member _.``replaying constant work inside a capture records the actual charges once``() =
+        let source = Meta.constantBudget ()
+
+        let _, child =
+            Meta.captureConstantWork source (fun () ->
+                Meta.visitConstantWork source
+                Assert.True(Meta.trySpendConstantWork source 2))
+
+        let outer = Meta.constantBudget ()
+
+        let _, parent =
+            Meta.captureConstantWork outer (fun () ->
+                Assert.True(Meta.tryReplayConstantWork outer child)
+                Meta.visitConstantWork outer)
+
+        Assert.Equal(65532, outer.Remaining)
+        let replayed = Meta.constantBudget ()
+        Assert.True(Meta.tryReplayConstantWork replayed parent)
+        Assert.Equal(outer.Remaining, replayed.Remaining)
+
+    [<Theory; InlineData(false); InlineData(true)>]
+    [<Trait("Category", "ConstantWorkCapture")>]
+    member _.``nested failed constant capture leaves the outer actual prefix intact``(cancel: bool) =
+        let budget = Meta.constantBudget ()
+
+        let _, receipt =
+            Meta.captureConstantWork budget (fun () ->
+                try
+                    Meta.captureConstantWork budget (fun () ->
+                        Meta.visitConstantWork budget
+
+                        if cancel then
+                            raise (System.OperationCanceledException())
+                        else
+                            raise (System.InvalidOperationException("nested capture")))
+                    |> ignore
+                with
+                | :? System.OperationCanceledException when cancel -> ()
+                | :? System.InvalidOperationException when not cancel -> ()
+
+                Meta.visitConstantWork budget)
+
+        Assert.Equal(65534, budget.Remaining)
+        let replayed = Meta.constantBudget ()
+        Assert.True(Meta.tryReplayConstantWork replayed receipt)
+        Assert.Equal(budget.Remaining, replayed.Remaining)
+
+    [<Fact; Trait("Category", "ConstantWorkCapture")>]
+    member _.``nested constant captures observe each actual visit once per scope``() =
+        let budget = Meta.constantBudget ()
+
+        let child, parent =
+            Meta.captureConstantWork budget (fun () ->
+                Meta.visitConstantWork budget
+
+                let _, child =
+                    Meta.captureConstantWork budget (fun () ->
+                        Meta.visitConstantWork budget
+                        Assert.True(Meta.trySpendConstantWork budget 2))
+
+                Meta.visitConstantWork budget
+                child)
+
+        Assert.Equal(65531, budget.Remaining)
+        let parentBudget = Meta.constantBudget ()
+        let childBudget = Meta.constantBudget ()
+        Assert.True(Meta.tryReplayConstantWork parentBudget parent)
+        Assert.True(Meta.tryReplayConstantWork childBudget child)
+        Assert.Equal(65531, parentBudget.Remaining)
+        Assert.Equal(65533, childBudget.Remaining)
+
+    [<Theory; InlineData(false); InlineData(true)>]
+    [<Trait("Category", "ConstantWorkCapture")>]
+    member _.``failed constant captures close without refunding actual work``(cancel: bool) =
+        let budget = Meta.constantBudget ()
+
+        let failure: exn =
+            if cancel then
+                System.OperationCanceledException()
+            else
+                System.InvalidOperationException("capture failure")
+
+        let thrown =
+            Assert.ThrowsAny<System.Exception>(fun () ->
+                Meta.captureConstantWork budget (fun () ->
+                    Meta.visitConstantWork budget
+                    raise failure)
+                |> ignore)
+
+        Assert.Same(failure, thrown)
+        Assert.Equal(65535, budget.Remaining)
+
+        let _, next =
+            Meta.captureConstantWork budget (fun () -> Meta.visitConstantWork budget)
+
+        Assert.Equal(65534, budget.Remaining)
+        let replayed = Meta.constantBudget ()
+        Assert.True(Meta.tryReplayConstantWork replayed next)
+        Assert.Equal(65535, replayed.Remaining)
+
+    [<Fact; Trait("Category", "ConstantWorkCapture")>]
+    member _.``empty constant receipt preserves the original exhausted current guard``() =
+        let original = Meta.constantBudget ()
+        let _, empty = Meta.captureConstantWork original ignore
+        Assert.True(Meta.trySpendConstantWork original 65536)
+        Assert.True(Meta.constantWorkCurrent original empty)
+        Assert.True(Meta.tryReplayConstantWork original empty)
+        Assert.Equal(0, original.Remaining)
+        Meta.visitConstantWork original
+        Assert.False(Meta.constantWorkCurrent original empty)
+        Assert.Equal(-1, original.Remaining)
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``scalar recipe adapter preserves concrete skipped calls without claiming deferred calls``() =
         let context = SemanticContext.create ()
@@ -425,9 +674,6 @@ type CheckedArithmeticSemanticTests() =
     [<InlineData("struct Broken { Value: Missing; }", "Broken")>]
     [<InlineData("struct Broken { Value: List[Allocator]; }", "Broken")>]
     [<InlineData("type Invalid = List[Allocator]; struct Broken { Value: Invalid; }", "Broken")>]
-    [<InlineData("struct Holder[T] { Item: T; } struct Broken { Value: Holder[Box[i32]]; }", "Broken")>]
-    [<InlineData("struct Holder[T] { Item: T; } type Invalid = Holder[Box[i32]]; struct Broken { Value: Invalid; }",
-                 "Broken")>]
     member _.``failed nominal completion remains a source failure when referenced``
         (declaration: string, typeName: string)
         =
@@ -465,18 +711,16 @@ type CheckedArithmeticSemanticTests() =
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM180")
 
     [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
-    [<InlineData(false); InlineData(true)>]
-    member _.``skipped constant calls preserve constructed type admission``(invalid: bool) =
-        let argument = if invalid then "Box[i32]" else "i32"
-
+    [<InlineData("i32", null); InlineData("Box[i32]", null); InlineData("Allocator", "SEM148")>]
+    member _.``skipped constant calls preserve constructed type admission``(argument: string, rejected: string) =
         let result =
             Helpers.bind
                 $"module Main; struct Holder[T] {{ Value: i32; }} func Read[T](value: T): bool {{ return false; }} const Flag: bool = true or Read(Holder[{argument}] {{ Value: 0 }}); export func Main(): i32 {{ return 42; }}"
 
-        if invalid then
+        if not (isNull rejected) then
             match result with
             | Ok _ -> failwith "skipped constant call admitted an invalid constructed type"
-            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM150")
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = rejected)
         else
             let program = result |> Helpers.get
 
@@ -644,11 +888,15 @@ type CheckedArithmeticSemanticTests() =
         let source =
             $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} union Slot[T] {{ Empty, Full(T) }} struct Holder[T] {{ Value: Slot[T]; }} {signature} export func Main(): i32 {{ let update: scoped func(change holder: Holder[Resource]) = |holder| {{ if {condition} {{ holder.Value = Slot[Resource].Empty; }} return; }}; return 42; }}"
 
-        let program = Helpers.bind source |> Helpers.get
-
-        match program |> Hir.lower |> Hir.verify (Helpers.builtins program.Module.Context) with
-        | Ok _ when guarded -> ()
-        | Error problem when not guarded -> Assert.Contains("HIR044 field update discarding an obligation", problem)
+        // An unproven replacement is the binder's located SEM203 (FR1 C10).
+        match Helpers.bind source with
+        | Ok program when guarded ->
+            program
+            |> Hir.lower
+            |> Hir.verify (Helpers.builtins program.Module.Context)
+            |> Helpers.get
+            |> ignore
+        | Error diagnostics when not guarded -> Assert.Equal<string list>([ "SEM203" ], diagnostics |> List.map _.Id)
         | result -> failwithf "unexpected empty-case admission: %A" result
 
     [<Fact; Trait("Category", "SemanticCore")>]
@@ -1923,7 +2171,7 @@ type CheckedArithmeticSemanticTests() =
     [<Fact; Trait("Category", "MIR")>]
     member _.``reservation append requires mutable receiver authority``() =
         let source =
-            "module Main; func Append(in storage: Allocator) fails AllocError { var values = List[i32].Create(1); values.AddReserved(42); } export func Main(): i32 { return 42; }"
+            "module Main; func Append(in storage: Allocator) fails AllocError { var values = try List[i32].Create(1); values.AddReserved(42); } export func Main(): i32 { return 42; }"
 
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -2060,7 +2308,9 @@ type CheckedArithmeticSemanticTests() =
                 function'.Blocks
                 |> List.collect _.Instructions
                 |> List.exists (function
-                    | MirStoreLocal(_, { Kind = MirInt32Constant 7 }) -> true
+                    | (MirInitializeLocal(_, { Kind = MirInt32Constant 7 }) | MirStoreLocal(_,
+                                                                                            { Kind = MirInt32Constant 7 })) ->
+                        true
                     | _ -> false))
             |> _.FunctionId
 
@@ -2390,7 +2640,8 @@ type CheckedArithmeticSemanticTests() =
                                                 Instructions =
                                                     block.Instructions
                                                     |> List.map (function
-                                                        | MirStoreLocal(local, value) ->
+                                                        | (MirInitializeLocal(local, value) | MirStoreLocal(local,
+                                                                                                            value)) ->
                                                             MirStoreLocal(local, rewriteMir value)
                                                         | MirSnapshotLocal(local, value) ->
                                                             MirSnapshotLocal(local, rewriteMir value)

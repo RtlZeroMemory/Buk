@@ -6,17 +6,17 @@
 module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};
-func Ignore() { return; }
+
 func Sink(take s: MutableSpan[u8]) { return; }
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var a: [u8; 4] = [41; 4];
-    Consume(take Scope[i32](1, |scope| {
+    Consume(take try Scope[i32](1, |scope| {
         let m = a.AsMutableSpan();
         match scope.Spawn([take m] || Sink(take m)) {
-            .Started => Ignore(),
+            .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),
         };

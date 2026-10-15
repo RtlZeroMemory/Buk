@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 7:48
+// D19: a shared (Look) Box parameter grants no mutation.
+module Main;
+struct Cell { Value: i32; }
+func Invalid(value: Box[Cell]) { let payload = value.GetMut(); payload.Value = 42; }
+export func Main(): i32 { return 42; }

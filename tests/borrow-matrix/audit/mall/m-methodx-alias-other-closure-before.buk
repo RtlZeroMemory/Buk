@@ -3,7 +3,7 @@
 // matrix: C=methodx K=alias W=other X=closure U=before
 // Audit expectation: accept:42
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 struct B
 {
     Bytes: [u8; 4];

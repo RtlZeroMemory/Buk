@@ -143,6 +143,28 @@ type ExpressionInferenceTests() =
             Assert.Equal(defaults.Length, defaults |> List.map _.Span |> List.distinct |> List.length)
         | Ok _ -> failwith "bind-only fixed result was retyped after defaults"
 
+    // The float twin: a float literal default cited by the later SEM019 derives its note
+    // from the same evidence role owner as the integer default.
+    [<Fact; Trait("Category", "Inference")>]
+    member _.``bind only array conflicts retain actual float default origins``() =
+        let source =
+            "module Main; func Pick[T](values: [T; 3], seed: T): T requires T: Copy { return seed; } export func Main(): i32 { let work: func(f32): f32 = |value| value; let result = Pick([work(1.0), 2.5, 3.5], 4.5); return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics ->
+            let problem = diagnostics |> List.find (fun problem -> problem.Id = "SEM019")
+
+            let defaults =
+                problem.Related
+                |> List.filter (fun related -> related.Label.Contains("float literal defaulted to f64"))
+
+            let start = source.IndexOf(", 2.5, 3.5], 4.5);", System.StringComparison.Ordinal)
+
+            Assert.Equal<int list>([ start + 2; start + 7; start + 13 ], defaults |> List.map _.Span.Start |> List.sort)
+            Assert.Equal<int list>([ 3; 3; 3 ], defaults |> List.map _.Span.Length)
+            Assert.DoesNotContain(problem.Related, fun related -> related.Label.Contains("defaulted to i32"))
+        | Ok _ -> failwith "bind-only fixed float result was retyped after defaults"
+
     [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     [<InlineData("var", "change action", true)>]
     [<InlineData("var", "action", false)>]
@@ -249,6 +271,42 @@ type ExpressionInferenceTests() =
         reject
             $"module Main; func Chain[T,U,R](input: T, func first(T): U, func second(U): R): R {{ return second(first(input)); }} export func Main(): i32 {{ let result = Chain(second: |ignored| 42, first: |item| {{ {body} }}, input: 1); return result; }}"
 
+    // A value `if` shares the match join; its diagnostics name the `if` the user wrote
+    // and a branch mismatch reports expected and found (PR67 review P7).
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``value if diagnostics name the if and report expected and found``() =
+        let problems source =
+            match Helpers.bind source with
+            | Ok _ -> failwith "admitted"
+            | Error problems -> problems |> List.map (fun problem -> problem.Id, problem.Message)
+
+        let annotated =
+            problems "module Main; export func Main(): i32 { let c: i32 = if true { 1 } else { false }; return c; }"
+
+        Assert.Contains(
+            ("SEM064", "if branches must have the same result type: expected 'i32', found 'bool'"),
+            annotated
+        )
+
+        let condition =
+            problems "module Main; export func Main(): i32 { return if 5 { 1 } else { 2 }; }"
+
+        Assert.Contains(("SEM061", "if condition must be bool"), condition)
+
+        let matched =
+            problems
+                "module Main; export func Main(): i32 { let c: i32 = match true { true => 1, false => false, }; return c; }"
+
+        Assert.Contains(
+            matched,
+            fun (id, message) ->
+                id = "SEM064"
+                && message.StartsWith "match arms must have the same result type: expected"
+        )
+
+        for _, message in annotated @ condition do
+            Assert.DoesNotContain("match", message)
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``conflicting whole call evidence points to the call with a conflict reason``() =
         let source =
@@ -319,7 +377,12 @@ type ExpressionInferenceTests() =
             |> List.collect _.Evidence
             |> List.filter (fun (role, _) -> role = "expected result")
 
-        Assert.Empty origins
+        // The selected slot owns its expected type: its origin is the callee's
+        // parameter declaration (CALLABLE-ENV-DROP-001), never `let result: i32`.
+        Assert.NotEmpty origins
+
+        for _, range in origins do
+            Assert.Equal("value: Option[bool]", source.Substring(range.Start, range.Length))
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
     member _.``source ordered product admission still rejects duplicate typed field identities``() =
@@ -520,7 +583,7 @@ type ExpressionInferenceTests() =
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
     member _.``expected collection owner reaches its selected factory``() =
         verify
-            "module Main; func Probe(in storage: Allocator): i32 fails AllocError { let values: List[i32] = List.Create(capacity: 1, in: storage); return 42; } export func Main(): i32 { return 42; }"
+            "module Main; func Probe(in storage: Allocator): i32 fails AllocError { let values: List[i32] = try List.Create(capacity: 1, in: storage); return 42; } export func Main(): i32 { return 42; }"
         |> ignore
 
     [<Theory; Trait("Category", "SemanticCore")>]
@@ -558,3 +621,22 @@ type ExpressionInferenceTests() =
     member _.``unanchored or conflicting match arms do not select a common result``(arms: string) =
         reject
             $"module Main; union Option[T] {{ None, Some(T) }} export func Main(): i32 {{ let selected = match true {{ {arms}, }}; return 42; }}"
+
+    // INTERP-001: a hole whose type has no DisplayFormat conformance is rejected at the
+    // hole and the diagnostic names that type; an unknown specifier is rejected statically.
+    [<Theory; Trait("Category", "Inference")>]
+    [<InlineData("struct Plain { Value: i32; } export func Main(): i32 { let pack = $\"{Plain { Value: 42 }}\"; return 42; }",
+                 "SEM342",
+                 "'Plain'")>]
+    [<InlineData("export func Main(): i32 { let pack = $\"{42:q}\"; return 42; }", "SEM344", "")>]
+    member _.``interpolation rejects unformattable holes by type and unknown specifiers``
+        (body: string, id: string, named: string)
+        =
+        let root = Helpers.tempKernelSourcePackage ("module Main; " + body)
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) ->
+            let problem = diagnostics |> List.exactlyOne
+            Assert.Equal(id, problem.Id)
+            Assert.Contains(named, problem.Message)
+        | result -> failwithf "expected one user diagnostic, got %A" result

@@ -1,0 +1,30 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 19:68
+// FR1 B1 (s5-F1, e8): a capturing closure stored through a MutView held in a `take` struct parameter
+// keeps its environment in the callee's frame; before the fix the caller segfaulted.
+module Main;
+type Work = func take(): i32;
+struct H { W: Work; }
+struct VH { V: MutView[H]; }
+func Sum(take xs: List[i32]): i32 { let s = xs.AsSpan(); return s[0] + s[1]; }
+func Make(a: i32, in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(a);
+    xs.AddReserved(2);
+    return xs;
+}
+func Clobber(a: i32, b: i32, c: i32): i32 { var q: [i32; 32] = [a; 32]; q[3] = b + c; return q[3] - b - c + q[5] - a; }
+func PutV(take vh: VH, in storage: Allocator) { let xs = Make(40); vh.V.Set(H { W: [take xs] || Sum(take xs) }); }
+export func Main(in storage: Allocator): i32
+{
+    var arr: [H; 1] = [H { W: || 0 }];
+    {
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        PutV(take VH { V: v });
+    }
+    let z = Clobber(1, 2, 3);
+    return 42;
+}

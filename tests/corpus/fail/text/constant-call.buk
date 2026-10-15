@@ -1,0 +1,5 @@
+// corpus: fail
+// expect-error: SEM322 @ 4:60
+module Main;
+func F(): StringView { return "a"; } const X: StringView = F();
+export func Main(): i32 { return 42; }

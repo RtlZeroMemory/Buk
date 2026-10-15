@@ -129,9 +129,11 @@ module ImportedTypeCatalog =
                 ScalarValue(
                     match value with
                     | Int32ConstantContract number -> ScalarInt32 number
+                    | FloatBitsConstantContract bits -> ScalarFloatBits bits
                     | Int64ConstantContract number -> ScalarInt64 number
                     | UnsignedConstantContract number -> ScalarUnsigned number
                     | BooleanConstantContract value -> ScalarBoolean value
+                    | TextConstantContract _
                     | UnitConstantContract
                     | ScalarRecipeConstantContract _ -> invalidOp "verified scalar recipe contains a nonliteral value"
                 )
@@ -159,6 +161,7 @@ module ImportedTypeCatalog =
                 ScalarValueContract(
                     match value with
                     | ScalarInt32 number -> Int32ConstantContract number
+                    | ScalarFloatBits number -> FloatBitsConstantContract number
                     | ScalarInt64 number -> Int64ConstantContract number
                     | ScalarUnsigned number -> UnsignedConstantContract number
                     | ScalarBoolean value -> BooleanConstantContract value
@@ -354,6 +357,11 @@ module ImportedTypeCatalog =
                             SemanticTypeCatalog.tryCallable wireCatalog typeId,
                             SemanticTypeCatalog.tryConstructor wireCatalog typeId
                         with
+                        | _ when SemanticTypeCatalog.tryFailureSet wireCatalog typeId |> Option.isSome ->
+                            StableIdentity.failureSetKey (
+                                (SemanticTypeCatalog.tryFailureSet wireCatalog typeId).Value
+                                |> List.map normalizedKey
+                            )
                         | _, _, Some constructor ->
                             let arguments = List.map (Option.map normalizedKey) constructor.Arguments
 
@@ -384,13 +392,7 @@ module ImportedTypeCatalog =
 
                             let identity =
                                 ProjectionIndexVerify.callableTypeIdentity
-                                    contract.UnsafeCallerObligation
-                                    contract.Scoped
-                                    contract.Escaping
-                                    contract.NoAlloc
-                                    contract.NonBlocking
-                                    contract.NoPanic
-                                    contract.NoTrap
+                                    (CallableIdentityFlags.ofContract contract)
                                     contract.Invocation
                                     contract.ParameterModes
                                     references
@@ -417,7 +419,7 @@ module ImportedTypeCatalog =
                 types <- Map.add key typeId types
                 key
 
-        let cursor = TypeNormalization.beginSubstitution Set.empty (semanticType root)
+        let cursor = TypeNormalization.beginSubstitution (semanticType root)
 
         let mutable step =
             TypeNormalization.advanceSubstitution wireNormalization cursor substitution None
@@ -430,6 +432,17 @@ module ImportedTypeCatalog =
             | TypeNormalization.SubstitutionDemand(original, shape, values) ->
                 let replacement =
                     match shape with
+                    | TypeNormalization.FailureSetShape ->
+                        let typeId, next =
+                            SemanticTypeCatalog.requestFailureSet
+                                wireCatalog
+                                context
+                                (TypeNormalization.neverType wireNormalization)
+                                values
+
+                        context <- next
+                        normalizedKey typeId |> ignore
+                        typeId
                     | TypeNormalization.ConstantShape argument ->
                         let outcome =
                             TypeNormalization.normalizeConstantWithBudget
@@ -896,6 +909,7 @@ module ImportedTypeCatalog =
                             | EnumContract -> EnumType
                             | FlagsEnumContract -> FlagsEnumType
                             | UnionContract -> UnionType
+                            | FailureSetContract members -> FailureSetType(List.map resolveType members)
                             | TupleContract elements -> TupleType(elements |> List.map resolveType)
                             | OpaqueContract target -> OpaqueType(resolveType target)
                             | OpaqueInlineContract -> OpaqueType builtins.Unit
@@ -905,26 +919,28 @@ module ImportedTypeCatalog =
                                     parameters |> List.map resolveType,
                                     resolveType result
                                 )
-                            | CallableTypeContract(unsafe',
-                                                   scoped,
-                                                   escaping,
-                                                   noAlloc,
-                                                   nonblocking,
-                                                   noPanic,
-                                                   noTrap,
-                                                   invocation,
-                                                   modes,
-                                                   parameters,
-                                                   result,
-                                                   failure,
-                                                   execution,
-                                                   effects,
-                                                   relations,
-                                                   accesses) ->
+                            | CallableTypeContract { UnsafeCallerObligation = unsafe'
+                                                     Scoped = scoped
+                                                     Escaping = escaping
+                                                     MustDrop = mustDrop
+                                                     NoAlloc = noAlloc
+                                                     NonBlocking = nonblocking
+                                                     NoPanic = noPanic
+                                                     NoTrap = noTrap
+                                                     Invocation = invocation
+                                                     ParameterModes = modes
+                                                     ParameterKeys = parameters
+                                                     ResultKey = result
+                                                     FailureKey = failure
+                                                     Execution = execution
+                                                     Effects = effects
+                                                     Relations = relations
+                                                     Accesses = accesses } ->
                                 CallableType
                                     { UnsafeCallerObligation = unsafe'
                                       Scoped = scoped
                                       Escaping = escaping
+                                      MustDrop = mustDrop
                                       NoAlloc = noAlloc
                                       NonBlocking = nonblocking
                                       Effects = Set.ofList effects.Domains
@@ -976,8 +992,8 @@ module ImportedTypeCatalog =
                               ModuleOwned = false
                               Representation = shape.Representation
                               Kind = kind
-                              MoveOnlyRoot = shape.MoveOnlyRoot
-                              MustDropRoot = shape.MustDropRoot
+                              MoveOnlyRoot = ProjectedCallableRoots.moveOnly shape
+                              MustDropRoot = ProjectedCallableRoots.mustDrop shape
                               NoSendRoot = shape.NoSendRoot
                               NoSuspendRoot = shape.NoSuspendRoot
                               Fields = importedFields
@@ -1047,22 +1063,9 @@ module ImportedTypeCatalog =
             | TypeDeclaration { Kind = TupleContract elements } ->
                 elements
                 |> List.iter (fun key -> addSymbolicDependent key contract.DeclarationKey)
-            | TypeDeclaration { Kind = CallableTypeContract(_,
-                                                            _,
-                                                            _,
-                                                            _,
-                                                            _,
-                                                            _,
-                                                            _,
-                                                            _,
-                                                            _,
-                                                            parameters,
-                                                            result,
-                                                            failure,
-                                                            _,
-                                                            _,
-                                                            _,
-                                                            _) } ->
+            | TypeDeclaration { Kind = CallableTypeContract { ParameterKeys = parameters
+                                                              ResultKey = result
+                                                              FailureKey = failure } } ->
                 (result :: (parameters @ Option.toList failure))
                 |> List.iter (fun key -> addSymbolicDependent key contract.DeclarationKey)
             | TypeDeclaration { Kind = ScalarConstantArgumentContract term } ->
@@ -1169,10 +1172,25 @@ module ImportedTypeCatalog =
         let wireCatalog =
             SemanticTypeCatalog.create importedTypeDefinitions [] wireConstructors
 
+        for KeyValue(key, typeId) in types do
+            SemanticTypeCatalog.registerStableTypeKey wireCatalog typeId key
+
+        for KeyValue(interfaceId, key) in interfaceKeys do
+            SemanticTypeCatalog.registerStableInterfaceKey wireCatalog interfaceId key
+
         let wireNormalization = TypeNormalization.create wireCatalog
         // Scalar selection needs data-only structural substitution; represented
         // layout reconstruction has separate readiness and shares this catalog.
         let constantNormalization = TypeNormalization.create wireCatalog
+
+        let never =
+            StableKey.create (AuthenticatedTypeIdentity.stableKey NeverType)
+            |> Result.toOption
+            |> Option.filter authenticatedTypeKeys.Contains
+            |> Option.bind (fun key -> Map.tryFind key types)
+
+        never |> Option.iter (TypeNormalization.registerNeverType wireNormalization)
+        never |> Option.iter (TypeNormalization.registerNeverType constantNormalization)
 
         TypeNormalization.beginReconstruction wireNormalization Set.empty [] []
         |> ignore
@@ -1257,6 +1275,11 @@ module ImportedTypeCatalog =
             match contract.Shape with
             | TypeDeclaration _ when not parameters.IsEmpty ->
                 SemanticTypeCatalog.registerDeclaredTemplate wireCatalog (resolveType contract.DeclarationKey)
+
+                SemanticTypeCatalog.registerTemplateParameters
+                    wireCatalog
+                    (resolveType contract.DeclarationKey)
+                    (parameters |> List.map _.TypeId)
             | InterfaceDeclaration value ->
                 let interfaceId = resolveInterface contract.DeclarationKey
 
@@ -1533,31 +1556,34 @@ module ImportedTypeCatalog =
                                     | EnumContract -> EnumType
                                     | FlagsEnumContract -> FlagsEnumType
                                     | UnionContract -> UnionType
+                                    | FailureSetContract members -> FailureSetType(List.map typeId members)
                                     | TupleContract elements -> TupleType(elements |> List.map typeId)
                                     | OpaqueContract _ -> OpaqueType fields.Head.Type
                                     | OpaqueInlineContract -> OpaqueType builtins.Unit
                                     | CFunctionPointerContract(convention, parameters, result) ->
                                         CFunctionPointerType(convention, parameters |> List.map typeId, typeId result)
-                                    | CallableTypeContract(unsafe',
-                                                           scoped,
-                                                           escaping,
-                                                           noAlloc,
-                                                           nonblocking,
-                                                           noPanic,
-                                                           noTrap,
-                                                           invocation,
-                                                           modes,
-                                                           parameters,
-                                                           result,
-                                                           failure,
-                                                           execution,
-                                                           effects,
-                                                           relations,
-                                                           accesses) ->
+                                    | CallableTypeContract { UnsafeCallerObligation = unsafe'
+                                                             Scoped = scoped
+                                                             Escaping = escaping
+                                                             MustDrop = mustDrop
+                                                             NoAlloc = noAlloc
+                                                             NonBlocking = nonblocking
+                                                             NoPanic = noPanic
+                                                             NoTrap = noTrap
+                                                             Invocation = invocation
+                                                             ParameterModes = modes
+                                                             ParameterKeys = parameters
+                                                             ResultKey = result
+                                                             FailureKey = failure
+                                                             Execution = execution
+                                                             Effects = effects
+                                                             Relations = relations
+                                                             Accesses = accesses } ->
                                         CallableType
                                             { UnsafeCallerObligation = unsafe'
                                               Scoped = scoped
                                               Escaping = escaping
+                                              MustDrop = mustDrop
                                               NoAlloc = noAlloc
                                               NonBlocking = nonblocking
                                               Effects = Set.ofList effects.Domains
@@ -1577,8 +1603,8 @@ module ImportedTypeCatalog =
                                               EntersRuntimeHost = false
                                               Relations = resolveRelations relations
                                               AccessSummary = AccessSummary.create accesses }
-                                  MoveOnlyRoot = shape.MoveOnlyRoot
-                                  MustDropRoot = shape.MustDropRoot
+                                  MoveOnlyRoot = ProjectedCallableRoots.moveOnly shape
+                                  MustDropRoot = ProjectedCallableRoots.mustDrop shape
                                   NoSendRoot = shape.NoSendRoot
                                   NoSuspendRoot = shape.NoSuspendRoot
                                   Fields = fields

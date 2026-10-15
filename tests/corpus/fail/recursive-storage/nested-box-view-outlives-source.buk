@@ -1,0 +1,29 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// FR1 B2 (found while fixing s5-F2): no loop; the view sits two Box levels down. `take tail` inside
+// `Box.Create` is read at the call's terminator, before the call moves it (BorrowRecovery.recoverValue);
+// read after the call it had no reaching definition and its loan was lost.
+module Main;
+struct Node { S: Span[u8]; Next: Option[Box[Node]]; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var found = z.AsSpan();
+    {
+        let a: [u8; 4] = [1; 4];
+        let tail = Box[Node].Create(Node { S: a.AsSpan(), Next: .None }) catch { _ => trap, };
+        let mid = Box[Node].Create(Node { S: z.AsSpan(), Next: .Some(take tail) }) catch { _ => trap, };
+        let n1 = mid.IntoInner();
+        let rest = n1.Next;
+        match rest
+        {
+            .None => { found = z.AsSpan(); },
+            .Some(b) => { let n2 = b.IntoInner(); found = n2.S; },
+        };
+    }
+    let c = Clob();
+    return i32.From(Head(found)) + c - 7;
+}

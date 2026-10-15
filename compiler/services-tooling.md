@@ -6,8 +6,15 @@ numeric literals through the existing lexer/parser and ordinary library compiler
 `bukc numeric-policy <root> --out <report.json> [--strict]`. Report mode writes
 current debt and qualification failures; strict mode exits unsuccessfully unless
 all discovered sources and package/target pairs qualify and no diagnostic or
-numeric violation remains. Reports use `buk.numeric-policy.v2` and record source,
-manifest, snapshot and authority inputs with per-file/per-target diagnostics.
+numeric violation remains. Reports use `buk.numeric-policy.v3` and record source,
+manifest, snapshot and authority inputs with per-file/per-target diagnostics. The
+`packages` table attributes the aggregate `mirWork` to each compiled (package,
+target): `ownMirWork` is its compilation, `replayedMirWork` the retained work
+replayed into later qualifications, `charges` how often either was charged. The
+rows sum to `mirWork`, and `distinctMirWork` is the sum of own work (decision MW1),
+which equals compiling each (package, target) once unless the run's library memo
+evicts an entry and compiles it again. Each run has its own memo, so a report is
+a function of its inputs, not of what the process compiled before.
 
 Inventory discovers every manifest and `.buk` file, including ignored/generated
 files, all declared source roots and inactive target variants. Missing, orphaned,

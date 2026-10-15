@@ -1,0 +1,32 @@
+@link(test) module Main;
+import Std.Kernel.{Discharge};
+export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_trace(): i32 [noalloc, no_panic, no_trap];
+@must_drop struct Resource {
+    Value: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "observe the exact resource cleanup at the native boundary" { mark_cleanup(self.Value); }
+    }
+}
+enum ResourceDischarge { Policy }
+conform ResourceDischarge to Discharge[Resource] {
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); }
+}
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError {
+    use owners = try List[Resource].Create(1);
+    owners.AddReserved(Resource { Value: 20 });
+    let slots = owners.AsMutableSpan();
+    let slot = match slots.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    use old = slot.Replace(Resource { Value: 22 });
+    let total = old.Value + slot.Value;
+    old.Close();
+    return total;
+}
+export func Main(in storage: Allocator): i32 {
+    let answer = Run(policy: ResourceDischarge.Policy) catch { _ => 0, };
+    unsafe "distinguish both old and replacement resource cleanups" {
+        if answer == 42 and cleanup_count() == 2 and cleanup_trace() == 2022 { return 42; }
+    }
+    return 0;
+}

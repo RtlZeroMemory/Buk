@@ -76,8 +76,13 @@ and a generic that returns or stores one of its inputs either declares that
 bound or takes the input with `take` (decision GC4). A Change place lends the
 caller's value: a value that is not proven Copy may be moved out of it only when
 the place is restored before every exit, and an exit that leaves it moved out
-(a return, a failure edge, the closing brace, or an operation that may panic)
-is SEM207 at that exit. BORROW-DIAGNOSTICS-001 implements this source check for
+(a return, a failure edge, the closing brace, an operation that may panic, or a
+suspension, where a cancellation exits) is SEM207 at that exit. The place is
+restored by an assignment. A storage owner's restore moves a named operand
+without a marker, as for any non-Copy value; a MustDrop place is restored with
+`h = take next;`, since a MustDrop value keeps its visible `take` in every store,
+and its assignment is admitted only while the place is moved out, so no
+obligation is overwritten. BORROW-DIAGNOSTICS-001 implements this source check for
 an expression closure's synthesized return in this PR, while preserving the
 independent HIR restoration invariant. A Take capture of a non-Copy Look
 parameter likewise reports SEM207 at the capture.
@@ -94,7 +99,12 @@ infallible, noalloc, panic-free, and trap-free; it may specialize to a no-op for
 grouped Arena backing and never recursively discharges semantic obligations in
 elements. String/List/map/OwnedBytes/Path/Box/builder backing therefore does not
 make the nominal value MustDrop merely because System or fixed storage is
-individually reclaimable.
+individually reclaimable. An owned unmarked `func take` callable is a storage
+owner too: its obligation-free environment is reclaimed exactly once through the
+callable descriptor's cleanup word wherever its holder dies without invoking it,
+on every exit (CE1, [callables](callables.md#the-obligation-permission-must_drop)).
+A `must_drop` callable is a MustDrop root instead, disposed of by invocation,
+`use` or transfer.
 
 A use-eligible type has one @cleanup role:
 
@@ -131,15 +141,27 @@ for such an owner on Panic, so the program is rejected at that operation;
 consuming the owner first or registering it with `use retained = take owner;`
 admits it.
 
+A suspension point is a cancellation exit by the same rule (decision
+EI-CANCEL-MUSTDROP): cancellation is structured diverging control (see
+[async execution](async-execution.md)), and only registrations run on it. Such
+an owner must not be live at an `await` (an awaited call included) or an
+`await for` step; the program is rejected at the suspension (SEM170). A value
+with an exact `@cleanup` can be registered with `use retained = take owner;`;
+one without (a Finish-only MustDrop value, a MustDrop-permitted generic `T`)
+must be consumed before the suspension. A `take` argument of the awaited call
+is not live there: the invocation's cancellation rollback owns it.
+
 Defer registers an arbitrary synchronous infallible, noalloc, panic-free, trap-free Unit
 action. It cannot await, fail, or transfer control. Use and defer share one
 compile-time registration stack and run in reverse order on controlled exits,
 including Panic. There is no
 runtime armed flag, universal destructor, or destructor table.
 
-A standalone expression cannot discard a known storage-holding aggregate or
-collection without an owned disposition (SEM149). Bind it so statement/scope
-retirement has a complete owner, or transfer it to an ordinary consumer. A sum's
+A standalone expression cannot discard a known storage owner (a `Box`, `List`,
+`OwnedArray` or unmarked `func take` callable) or an aggregate that holds one
+without an owned disposition (SEM149). Bind it so statement/scope retirement has
+a complete owner, discard it explicitly with `_ =`, or transfer it to an
+ordinary consumer. A sum's
 empty case still has its type's storage classification. This is a storage-owner
 admission rule, distinct from MustDrop and from the generic fresh-value rule
 below; it grants no implicit semantic cleanup.
@@ -163,8 +185,9 @@ the disposition and diagnostics name the owner on each edge.
 
 A generic body never disposes of a value by a disposal fixed only at
 instantiation (decision BF-G3). A type parameter without a bound admits only
-type arguments with no cleanup obligation (no MustDrop root, no Shared or Weak
-claim, no member that carries one); every application checks this from the
+type arguments with no cleanup obligation (no MustDrop root, such as a
+`must_drop` callable, no Shared or Weak claim, no member that carries one);
+every application checks this from the
 signature and reports SEM095 at the call, also where a generic caller forwards
 its own parameter. `requires T: MustDrop` is a permission: `T` then admits
 every argument, and the body treats `T` as a MustDrop root whose cleanup is
@@ -205,33 +228,41 @@ only for that obligation-free closed payload. Source declarations targeting
 `Unit` for a marked interface reject, preventing collision or provider hijack;
 explicit providers use their own nominal type and retain lexical precedence.
 
-For a callable payload, its contract type alone cannot prove this condition:
-two values with the same callable type may close over different environments.
-The call site therefore authenticates the exact bound callable value. A
-capture-free value is obligation-free; Look and Change captures borrow and do
-not transfer a cleanup obligation; each Take capture recursively contributes
-its owned cleanup obligations. A callable value whose concrete environment is
-not available for verification receives no default. This value-specific proof
-is repeated even when the generic application or compiler-owned conformance was
-already materialized, so an earlier capture-free call cannot authorize a later
-ownership-bearing closure of the same callable type.
+For a callable payload, the obligation permission decides
+([callables](callables.md#the-obligation-permission-must_drop), decision CE5).
+An unmarked callable type admits only obligation-free environments, so its
+contract proves the condition by type: the default is admitted for every value
+of the type, also for a mutable or not-yet-initialized slot, and the dropped
+value's environment is reclaimed as storage (CE1). A `must_drop` callable type
+may hold an ownership-bearing environment, and two values of it may close over
+different environments, so its type proves nothing. At a one-shot boundary the
+call site therefore authenticates the exact bound value: a capture-free value
+is obligation-free, Look and Change captures borrow and transfer no cleanup
+obligation, and each Take capture recursively contributes its owned cleanup
+obligations; a value whose concrete environment is not available for
+verification receives no default. This value-specific proof is repeated even
+when the generic application or compiler-owned conformance was already
+materialized, so an earlier capture-free call cannot authorize a later
+ownership-bearing closure of the same type. The witness's compiler-owned body
+disposes of its `must_drop` Take parameter through the callable's environment
+cleanup, never by a silent fall-through.
 
 A policy captured for a mutable or not-yet-initialized payload slot must remain
 valid for every value that slot admits. No-op capture therefore requires
-obligation-freedom stable under the payload's type contract. Callable or other
-environment-dependent payloads require explicit Discharge at construction;
-proof about an initial value cannot authorize later resource-bearing
-replacements. Once captures policy before any initialization attempt or retry.
-The value-specific proof above remains valid for a one-shot boundary; it is
-not proof about unknown future contents. This rule belongs to the existing
-ownership checker and applies uniformly to captured-policy owners.
+obligation-freedom stable under the payload's type contract. A `must_drop`
+callable or another environment-dependent payload requires explicit Discharge
+at construction; proof about an initial value cannot authorize later
+resource-bearing replacements. Once captures policy before any initialization
+attempt or retry. The value-specific proof above remains valid for a one-shot
+boundary; it is not proof about unknown future contents. This rule belongs to
+the existing ownership checker and applies uniformly to captured-policy owners.
 
 The compiler may synthesize this no-op only for obligation-free T. A container
 holding MustDrop elements is an obligation carrier and may resolve abandoned
 elements only through the concrete `Discharge[T]` policy explicitly captured at
 construction. Pop/Remove transfer ownership. `Drain` takes a repeatable
 `func change consumer(take T)` that is Direct, infallible, panic-free, and
-trap-free, and transfers every element exactly once. StorageReclaim never recursively destroys or discharges elements.
+trap-free, and transfers every element exactly once. StorageReclaim never performs semantic discharge or resource cleanup of elements; reclaiming the backing of nested and recursive owned storage is storage reclaim, not element destruction.
 
 Consuming iteration transfers the carrier obligation to `IntoIter`. Every loop
 exit exhausts or explicitly discharges the residual iterator.
@@ -240,6 +271,30 @@ Cancellation drains children and pending operations before cleanup can close
 their backing. Panic performs controlled frame cleanup and a surviving
 containment owner drains its domain work before publishing `Panicked`. Trap
 does not unwind and is not recoverable inside the process.
+
+## StorageReclaim of recursive owners
+
+StorageReclaim of an owner reclaims the backing of every storage owner it
+transitively owns, nested owners and the owners of
+[recursive types](types.md#recursive-types) alike. For a recursive structure it
+keeps every StorageReclaim property:
+- it is Direct, infallible, noalloc, panic-free and trap-free;
+- it runs no code and discharges no semantic obligation, because recursive
+  storage is obligation-free;
+- it releases each backing allocation exactly once, through the allocator
+  captured by the owner of that allocation;
+- the order in which allocations are released is unspecified, and safe code
+  cannot observe it.
+
+Its cost is linear in the number of owned allocations, even when a provider's
+per-allocation reclaim is a no-op, as with grouped Arena or Scratch backing,
+because one structure may mix providers. Every exit reclaims the same way:
+scope end, assignment over an occupied owned place, `Replace`, `MutView.Set`,
+typed failure, Panic, cancellation, `break` and `continue`, allocation failure,
+partial initialization and the last `Shared` release. `IntoInner` moves the
+payload out and reclaims only that `Box`'s backing. The native stack the
+reclaim uses is specified in
+[memory](memory-allocation.md#recursive-storage-and-the-native-stack).
 
 ## Duplication and shared ownership
 

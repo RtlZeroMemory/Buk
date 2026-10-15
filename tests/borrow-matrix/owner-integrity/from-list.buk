@@ -1,10 +1,10 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
 module Main;
-import Std.Kernel.{Option};
+
 struct Holder { V: OwnedArray[i32]; }
 func Run(in storage: Allocator): i32 fails AllocError {
-    var source = List[i32].Create(1);
+    var source = try List[i32].Create(1);
     source.AddReserved(42);
     let holder = Holder { V: OwnedArray[i32].FromList(take source) };
     return match holder.V.GetChecked(0) { .Some(value) => value, .None => 0, };

@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// FR1 B1 (s5-F1, v5d): `.Replace` through a MutView held in a struct field lands on `arr`.
+module Main;
+struct Holder { S: Span[u8]; }
+struct VH { V: MutView[Holder]; }
+func Read(arr: [Holder; 1]): u8 { return match arr[0].S.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+export func Main(): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var arr: [Holder; 1] = [Holder { S: z.AsSpan() }];
+    {
+        let a: [u8; 4] = [1; 4];
+        var m = arr.AsMutableSpan();
+        var h = VH { V: match m.GetMutChecked(0) { .Some(x) => x, .None => trap, } };
+        let old = h.V.Replace(take Holder { S: a.AsSpan() });
+    }
+    let c = Clob();
+    return i32.From(Read(arr)) + c - 7;
+}

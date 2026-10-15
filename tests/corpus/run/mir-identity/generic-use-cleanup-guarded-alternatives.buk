@@ -1,0 +1,20 @@
+// corpus: run
+// expect-exit: 38
+// PERF-IDENTITY-001 T4.5: two instances of a generic with a `use` of a must_drop resource, a
+// capturing closure and guarded pattern alternatives; each instance numbers its own locals.
+module Main;
+interface Gate { func Check(self): i32; }
+struct Code { Value: i32; }
+conform Code to Gate { func Check(self): i32 { return self.Value; } }
+struct Wide { Count: i32; }
+conform Wide to Gate { func Check(self): i32 { return self.Count + 1; } }
+@must_drop struct Resource[T] { Value: T; @cleanup func Close(take self) requires T: Gate { return; } }
+type Score = func(): i32;
+func Measure[T](take value: T, flag: i32): i32 requires T: Gate
+{
+    use item = Resource[T] { Value: value };
+    let base = item.Value.Check();
+    let bonus: Score = [copy base] || base + 1;
+    return match (flag, base) { (v, 11) | (11, v) if v == 1 => bonus(), (v, 13) | (13, v) if v > 5 => base + v, _ => 0, };
+}
+export func Main(): i32 { return Measure(Code { Value: 11 }, 1) + Measure(Wide { Count: 12 }, 13); }

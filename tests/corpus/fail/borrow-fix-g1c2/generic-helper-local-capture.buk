@@ -10,14 +10,14 @@ module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScope, ThreadScopeOutcome};
 func Store(change target: i32, value: i32) { target = value; }
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Helper[E](change scope: ThreadScope[E], change seen: i32) fails E
 {
     let local = 42;
     match scope.Spawn(|| Store(change seen, local)) {
-        .Started => Ignore(),
+        .Started => {},
         .NotStarted(failure) => Discard(take failure.Work),
         .Capacity(failure) => Discard(take failure.Work),
     };
@@ -25,8 +25,8 @@ func Helper[E](change scope: ThreadScope[E], change seen: i32) fails E
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;
-    Consume(take Scope[i32](1, |scope| {
-        Helper(change scope, change seen);
+    Consume(take try Scope[i32](1, |scope| {
+        try Helper(change scope, change seen);
     }, in: storage));
     return seen;
 }

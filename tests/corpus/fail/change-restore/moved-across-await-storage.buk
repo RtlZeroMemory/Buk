@@ -1,0 +1,29 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM207 @ 16:5
+// ERA1 A38/A40 (decision GC4): a storage-owning Change parameter moved out and still moved out at a suspension. A
+// cancellation exits there and would leave the caller's place moved out, so the await is rejected at its statement.
+// The valid twin, restored before the await, is run/change-restore/restored-before-await.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Make(value: i32, in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| value) catch { _ => trap, }; }
+func Keep(take v: OwnedArray[i32]): OwnedArray[i32] { return v; }
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Swap[C](runtime: Runtime[C], change values: OwnedArray[i32], in storage: Allocator): i32
+{
+    let old = Keep(take values);
+    await runtime.Yield();
+    values = Make(2, in: storage);
+    return Head(old.AsSpan());
+}
+func Serve[C](runtime: Runtime[C], in storage: Allocator): i32
+{
+    var values = Make(40, in: storage);
+    let seen = await Swap(runtime, change values, in: storage);
+    return seen + Head(values.AsSpan());
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime, in: storage), in: storage) catch { _ => 0, };
+}

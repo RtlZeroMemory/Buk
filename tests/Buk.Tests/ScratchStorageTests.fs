@@ -31,7 +31,7 @@ type ScratchStorageTests() =
     member _.``scratch exact capacity allocates and reclaims through the ordinary owner``() =
         let artifact =
             build
-                "module Main; func Consume(take value: Box[i32]): i32 { return value.Get(); } func Run(): i32 fails AllocError { scratch 4 as temp { let value = Box[i32].Create(42, in: temp); return Consume(take value); } } export func Main(): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; func Consume(take value: Box[i32]): i32 { return value.Get(); } func Run(): i32 fails AllocError { scratch 4 as temp { let value = try Box[i32].Create(42, in: temp); return Consume(take value); } } export func Main(): i32 { return Run() catch { _ => 0, }; }"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -40,14 +40,14 @@ type ScratchStorageTests() =
     member _.``scratch loop entry resets one lexical reservation``() =
         let artifact =
             build
-                "module Main; func Consume(take value: Box[i32]): i32 { return value.Get(); } func Run(): i32 fails AllocError { var total = 0; var index = 0; while index < 2 { scratch 4 as temp { let value = Box[i32].Create(21, in: temp); total = total + Consume(take value); } index = index + 1; } return total; } export func Main(): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; func Consume(take value: Box[i32]): i32 { return value.Get(); } func Run(): i32 fails AllocError { var total = 0; var index = 0; while index < 2 { scratch 4 as temp { let value = try Box[i32].Create(21, in: temp); total = total + Consume(take value); } index = index + 1; } return total; } export func Main(): i32 { return Run() catch { _ => 0, }; }"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("func Run(capacity: usize): i32 { scratch capacity as temp { return 42; } }")>]
-    [<InlineData("func Run(): Box[i32] fails AllocError { scratch 4 as temp { let value = Box[i32].Create(42, in: temp); return value; } }")>]
+    [<InlineData("func Run(): Box[i32] fails AllocError { scratch 4 as temp { let value = try Box[i32].Create(42, in: temp); return value; } }")>]
     member _.``scratch rejects runtime capacity and escaping ownership``(declaration: string) =
         let result =
             Helpers.bind ("module Main; " + declaration + " export func Main(): i32 { return 42; }")
@@ -58,7 +58,7 @@ type ScratchStorageTests() =
     member _.``noalloc rejects allocation routed through scratch``() =
         let result =
             build
-                "module Main; func Consume(take value: Box[i32]): i32 { return value.Get(); } func Run(): i32 fails AllocError [noalloc] { scratch 4 as temp { let value = Box[i32].Create(42, in: temp); return Consume(take value); } } export func Main(): i32 { return 42; }"
+                "module Main; func Consume(take value: Box[i32]): i32 { return value.Get(); } func Run(): i32 fails AllocError [noalloc] { scratch 4 as temp { let value = try Box[i32].Create(42, in: temp); return Consume(take value); } } export func Main(): i32 { return 42; }"
 
         Assert.True(Result.isError result, sprintf "%A" result)
 
@@ -70,7 +70,7 @@ type ScratchStorageTests() =
 
         let exhausted =
             build
-                "module Main; func Run(): i32 fails AllocError { scratch 3 as temp { let value = Box[i32].Create(42, in: temp); return 0; } } export func Main(): i32 { return Run() catch { _ => 42, }; }"
+                "module Main; func Run(): i32 fails AllocError { scratch 3 as temp { let value = try Box[i32].Create(42, in: temp); return 0; } } export func Main(): i32 { return Run() catch { _ => 42, }; }"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run zero.ExecutablePath)
@@ -81,7 +81,7 @@ type ScratchStorageTests() =
     [<InlineData(15, 101)>]
     member _.``scratch alignment padding consumes usable capacity``(capacity: int, expected: int) =
         let source =
-            $"module Main; func Byte(take value: Box[u8]): i32 {{ return 20; }} func Wide(take value: Box[i64]): i32 {{ return 22; }} func Run(): i32 fails AllocError {{ scratch {capacity} as temp {{ let first = Box[u8].Create(1, in: temp); let left = Byte(take first); let second = Box[i64].Create(2, in: temp); return left + Wide(take second); }} }} export func Main(): i32 {{ return Run() catch {{ _ => 0, }}; }}"
+            $"module Main; func Byte(take value: Box[u8]): i32 {{ return 20; }} func Wide(take value: Box[i64]): i32 {{ return 22; }} func Run(): i32 fails AllocError {{ scratch {capacity} as temp {{ let first = try Box[u8].Create(1, in: temp); let left = Byte(take first); let second = try Box[i64].Create(2, in: temp); return left + Wide(take second); }} }} export func Main(): i32 {{ return Run() catch {{ _ => 0, }}; }}"
 
         let artifact = build source |> Helpers.get
         Assert.Equal(expected, Helpers.run artifact.ExecutablePath)
@@ -90,12 +90,12 @@ type ScratchStorageTests() =
     member _.``scratch reclaim is monotonic and resize consumes a new region``() =
         let repeated =
             build
-                "module Main; func Consume(take value: Box[i32]): i32 { return value.Get(); } func Run(): i32 fails AllocError { scratch 4 as temp { let first = Box[i32].Create(20, in: temp); let ignored = Consume(take first); let second = Box[i32].Create(22, in: temp); return ignored + Consume(take second); } } export func Main(): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; func Consume(take value: Box[i32]): i32 { return value.Get(); } func Run(): i32 fails AllocError { scratch 4 as temp { let first = try Box[i32].Create(20, in: temp); let ignored = Consume(take first); let second = try Box[i32].Create(22, in: temp); return ignored + Consume(take second); } } export func Main(): i32 { return Run() catch { _ => 0, }; }"
             |> Helpers.get
 
         let resized =
             build
-                "module Main; func Consume(take values: List[i32]): i32 { let count = values.Count(); return 42; } func Run(): i32 fails AllocError { scratch 12 as temp { var values = List[i32].Create(1, in: temp); values.AddReserved(42); values.Reserve(1); return Consume(take values); } } export func Main(): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; func Consume(take values: List[i32]): i32 { let count = values.Count(); return 42; } func Run(): i32 fails AllocError { scratch 12 as temp { var values = try List[i32].Create(1, in: temp); values.AddReserved(42); try values.Reserve(1); return Consume(take values); } } export func Main(): i32 { return Run() catch { _ => 0, }; }"
             |> Helpers.get
 
         Assert.Equal(101, Helpers.run repeated.ExecutablePath)
@@ -105,7 +105,7 @@ type ScratchStorageTests() =
     member _.``nested and generic scratch regions retain distinct capacity``() =
         let artifact =
             build
-                "module Main; func Consume(take value: Box[i32]): i32 { return value.Get(); } func Generic[const N: usize](value: i32): i32 fails AllocError { scratch N as temp { let item = Box[i32].Create(value, in: temp); return Consume(take item); } } func Run(): i32 fails AllocError { scratch 4 as outer { let first = Box[i32].Create(20, in: outer); let left = Consume(take first); scratch 4 as inner { let second = Box[i32].Create(20, in: inner); let middle = Consume(take second); return left + middle + Generic[4](2); } } } export func Main(): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; func Consume(take value: Box[i32]): i32 { return value.Get(); } func Generic[const N: usize](value: i32): i32 fails AllocError { scratch N as temp { let item = try Box[i32].Create(value, in: temp); return Consume(take item); } } func Run(): i32 fails AllocError { scratch 4 as outer { let first = try Box[i32].Create(20, in: outer); let left = Consume(take first); scratch 4 as inner { let second = try Box[i32].Create(20, in: inner); let middle = Consume(take second); return left + middle + try Generic[4](2); } } } export func Main(): i32 { return Run() catch { _ => 0, }; }"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -186,10 +186,10 @@ type ScratchStorageTests() =
                 [ StableKey.create "s07-scratch" |> Helpers.get, Path.Combine(output, "s07-scratch.bki"), true ]
             |> Helpers.get
 
-        Assert.NotEmpty(compiled.Artifact.ObjectBytes)
+        Assert.NotEmpty(NativeObjects.entries compiled.Artifact.Objects)
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("type Work = func take(): i32; func Run(): Work fails AllocError { scratch 4 as temp { let value = Box[i32].Create(42, in: temp); let work: Work = [take value] || value.Get(); return work; } }",
+    [<InlineData("type Work = func take(): i32; func Run(): Work fails AllocError { scratch 4 as temp { let value = try Box[i32].Create(42, in: temp); let work: Work = [take value] || value.Get(); return work; } }",
                  "SEM351")>]
     member _.``MIR rejects a take capture escaping from scratch``(declaration: string, expectedId: string) =
         let result =
@@ -214,8 +214,8 @@ type ScratchStorageTests() =
         | result -> failwithf "unexpected storage-view authority result: %A" result
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("func Run(): View[i32] fails AllocError { scratch 4 as temp { var value = Box[i32].Create(42, in: temp); return value.Get(); } }")>]
-    [<InlineData("type Work = func(): i32; func Run(): Work fails AllocError { scratch 4 as temp { let value = Box[i32].Create(42, in: temp); return [take value] || value.Get(); } }")>]
+    [<InlineData("func Run(): View[i32] fails AllocError { scratch 4 as temp { var value = try Box[i32].Create(42, in: temp); return value.Get(); } }")>]
+    [<InlineData("type Work = func(): i32; func Run(): Work fails AllocError { scratch 4 as temp { let value = try Box[i32].Create(42, in: temp); return [take value] || value.Get(); } }")>]
     [<InlineData("interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter): i32 { scratch 4 as temp { return await waiter.Wait(); } }")>]
     member _.``scratch rejects view callable and suspension escape``(declaration: string) =
         let result =

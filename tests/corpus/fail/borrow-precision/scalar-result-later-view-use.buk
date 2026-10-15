@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+module Main;
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 0, .Some(n) => n, }; }
+func Write(change a: [u8; 2], value: u8): i32 { a[0] = value; return i32.From(value); }
+export func Main(): i32
+{
+    var a: [u8; 2] = [35; 2];
+    let s = a.AsSpan();
+    let result = Write(change a, Read(s));
+    return result + i32.From(Read(s));
+}

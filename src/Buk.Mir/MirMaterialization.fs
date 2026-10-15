@@ -51,9 +51,49 @@ type internal MirSubstitutionCatalog =
       SymbolicAssociated: Set<TypeId * TypeId list>
       ActiveAssociated: HashSet<TypeId * TypeId list> }
 
+/// Which function applications a materialization produces. ReachableApplications
+/// materializes only those a root or an already materialized body targets; its roots are
+/// read only when the body has an application to materialize.
+type internal MaterializationSelection =
+    | AllApplications
+    | ReachableApplications of roots: Lazy<FunctionId list> * targets: (MirFunction -> FunctionId list)
+
+/// A body's materialized type applications (definitions, interned applications, the
+/// context after interning) and the constant failures that materialization added. One
+/// phase computes it once; function materialization extends the body with it and
+/// replays its failures, as its former recomputation added them.
+type internal MaterializedApplications =
+    { Types: MirTypeDefinition list
+      Applications: MirTypeApplication list
+      Context: SemanticContext
+      ConstantFailures: Diagnostic list }
+
+/// The mutable cluster one function materialization reads and writes
+/// (PERF-PARALLEL-001 T5.3): its substitution catalog, the interned-application
+/// tables, the pending interned demands and the next dense identities, under its own
+/// work charge. The serial driver owns one state; a speculative task materializes one
+/// application against a private state forked from it and is accepted only when it
+/// allocated and interned nothing.
+type private FunctionMaterializationState =
+    { Catalog: MirSubstitutionCatalog
+      InternedApplications: Dictionary<FunctionId * TypeId list, FunctionId>
+      InternedFailures: Dictionary<FunctionId, TypeId option>
+      PendingApplications: Queue<MirFunctionApplication>
+      mutable NextIdentity: int * int
+      CheckWork: unit -> unit }
+
+/// One application's speculative materialization outcome (PERF-PARALLEL-001 T5.3),
+/// validated against the serial state at its canonical point or discarded whole.
+type private FunctionMaterializationSpeculation =
+    { Result: MirFunction option
+      Receipt: ConstantWorkReceipt
+      ConstantFailures: Diagnostic list
+      SubstitutionRequests: int64
+      ConstantNormalizationRequests: int64
+      WroteCatalogs: bool }
+
 module internal MirMaterialization =
     open MirFacts
-    open MirRelationInference
 
     let createSubstitutionCatalog
         (body: UncheckedMir)
@@ -111,8 +151,40 @@ module internal MirMaterialization =
 
         let semanticCatalog = SemanticTypeCatalog.create [] [] semanticConstructors
 
+        for KeyValue(identity, key) in body.StableTypeKeys do
+            SemanticTypeCatalog.registerStableTypeKey
+                semanticCatalog
+                identity
+                (StableKey.create key |> Result.defaultWith invalidOp)
+
+        for KeyValue(identity, key) in body.StableInterfaceKeys do
+            SemanticTypeCatalog.registerStableInterfaceKey
+                semanticCatalog
+                identity
+                (StableKey.create key |> Result.defaultWith invalidOp)
+
+        for definition in body.Types do
+            match definition.Kind with
+            | MirFailureSet members ->
+                SemanticTypeCatalog.registerFailureSetIdentity semanticCatalog definition.TypeId members
+            | _ -> ()
+
         for template in body.TypeTemplates do
             SemanticTypeCatalog.registerDeclaredTemplate semanticCatalog template.Definition.TypeId
+
+            SemanticTypeCatalog.registerTemplateParameters
+                semanticCatalog
+                template.Definition.TypeId
+                (template.Parameters |> List.map _.TypeId)
+
+            SemanticTypeCatalog.registerBorrowType
+                semanticCatalog
+                template.Definition.TypeId
+                (MirParameterPassing.borrowView template.Definition)
+
+        // MIR's views of its types key callable identity as the binder's do (EL1).
+        for KeyValue(typeId, definition) in typeDefinitions do
+            SemanticTypeCatalog.registerBorrowType semanticCatalog typeId (MirParameterPassing.borrowView definition)
 
         for array in fixedArrays.Values do
             SemanticTypeCatalog.registerFixedArray
@@ -169,6 +241,7 @@ module internal MirMaterialization =
 
             match value.Kind with
             | MirInt32Constant number -> term (ScalarValue(ScalarInt32 number))
+            | MirFloatConstant number -> term (ScalarValue(ScalarFloatBits number))
             | MirInt64Constant number -> term (ScalarValue(ScalarInt64 number))
             | MirUnsignedConstant number -> term (ScalarValue(ScalarUnsigned number))
             | MirBooleanConstant value -> term (ScalarValue(ScalarBoolean value))
@@ -265,6 +338,11 @@ module internal MirMaterialization =
 
         TypeNormalization.enableAssociatedSelection normalization
 
+        TypeNormalization.registerCopyProof normalization (fun constraints subject ->
+            let copyBound = GenericBounds.copyBounds constraints
+            let queries = copyQueries builtins typeDefinitions fixedArrays copyBound
+            queries.Bound subject)
+
         { Builtins = builtins
           Context = body.Context
           SemanticCatalog = semanticCatalog
@@ -321,6 +399,31 @@ module internal MirMaterialization =
               Message = message
               Related = []
               Notes = [] }
+
+    // The independent verifier uses the same normalized conformance proof as
+    // declaration completion and HIR, against this phase's frozen raw catalog.
+    let prerequisitesSatisfied
+        (catalog: MirSubstitutionCatalog)
+        (available: MirConstraint list)
+        (required: MirConstraint list)
+        =
+        let semantic (value: MirConstraint) : SemanticConstraint =
+            { Subject = value.Subject
+              InterfaceId = value.InterfaceId
+              Arguments = value.Arguments }
+
+        let context = catalog.Context
+
+        let proof =
+            TypeNormalization.provesPrerequisitesWithBudget
+                catalog.Normalization
+                context
+                catalog.ConstantBudget
+                (available |> List.map semantic)
+                Map.empty
+                (required |> List.map semantic)
+
+        proof.Value && proof.Failures.IsEmpty && proof.Context = context
 
     let private constantFailure (catalog: MirSubstitutionCatalog) id message =
         catalog.ConstantFailures.Add
@@ -572,7 +675,17 @@ module internal MirMaterialization =
 
                 typeId
 
+    // Callable identity is keyed by the completed contract (EL1), as the semantic catalog
+    // keys it: a substituted spelling meets the concrete one.
+    let completedCallable (catalog: MirSubstitutionCatalog) (contract: CallableContract) =
+        SemanticTypeCatalog.completedCallable
+            catalog.SemanticCatalog
+            (SemanticContext.builtins catalog.Context)
+            contract
+
     let internCallable (catalog: MirSubstitutionCatalog) (contract: CallableContract) =
+        let contract = completedCallable catalog contract
+
         match catalog.InternedCallablesByKey.TryGetValue contract with
         | true, typeId -> typeId
         | _ ->
@@ -595,10 +708,11 @@ module internal MirMaterialization =
                           Sealed = false
                           InlineOpaque = false
                           ModuleOwned = false
-                          MoveOnlyRoot = contract.Invocation = Take
-                          MustDropRoot = false
+                          MoveOnlyRoot = CallableContract.moveOnlyRoot contract
+                          MustDropRoot = CallableContract.mustDropRoot contract
                           NoSendRoot = false
                           NoSuspendRoot = false
+                          EmptyCaseUpdateEligible = false
                           Fields = []
                           Cases = []
                           FiniteScalar = None }
@@ -643,12 +757,70 @@ module internal MirMaterialization =
                       MustDropRoot = false
                       NoSendRoot = false
                       NoSuspendRoot = false
+                      EmptyCaseUpdateEligible = false
                       Fields = fields
                       Cases = []
                       FiniteScalar = None }
 
                 catalog.InternedStructuralTypes.Add definition
                 typeId
+
+    let private substituteFailureSet (catalog: MirSubstitutionCatalog) original members =
+        let never = TypeNormalization.neverType catalog.Normalization
+
+        let members =
+            SemanticTypeCatalog.normalizeFailureMembers catalog.SemanticCatalog never members
+
+        match members with
+        | [] ->
+            never
+            |> Option.defaultWith (fun () -> invalidOp "failure-set normalization requires authenticated Never")
+        | [ member' ] -> member'
+        | _ ->
+            match SemanticTypeCatalog.tryFailureSetByShape catalog.SemanticCatalog members with
+            | Some identity -> identity
+            | None when not catalog.InternMissingApplications -> original
+            | None ->
+                let identity, next =
+                    SemanticTypeCatalog.requestFailureSet catalog.SemanticCatalog catalog.Context never members
+
+                catalog.Context <- next
+
+                let created =
+                    SemanticTypeCatalog.failureSetDefinitions catalog.SemanticCatalog
+                    |> Seq.find (fun definition -> definition.TypeId = identity)
+
+                let definition: MirTypeDefinition =
+                    { TypeId = identity
+                      Name = created.Name
+                      Kind = MirFailureSet members
+                      Representation = None
+                      Sealed = false
+                      InlineOpaque = false
+                      ModuleOwned = false
+                      MoveOnlyRoot = false
+                      MustDropRoot = false
+                      NoSendRoot = false
+                      NoSuspendRoot = false
+                      EmptyCaseUpdateEligible = false
+                      Fields = []
+                      FiniteScalar = None
+                      Cases =
+                        created.Cases
+                        |> List.map (fun case ->
+                            { CaseId = case.CaseId
+                              Name = case.Name
+                              DiscriminantBits = case.DiscriminantBits
+                              FlagsRole = case.FlagsRole
+                              Fields =
+                                case.Fields
+                                |> List.map (fun field ->
+                                    { FieldId = field.FieldId
+                                      Name = field.Name
+                                      Type = field.Type }) }) }
+
+                catalog.InternedStructuralTypes.Add definition
+                identity
 
     let substituteWithCatalog (checkWork: unit -> unit) (catalog: MirSubstitutionCatalog) substitution root =
         catalog.SubstitutionRequests <- catalog.SubstitutionRequests + 1L
@@ -688,6 +860,17 @@ module internal MirMaterialization =
                 | None when resolved.ContainsKey typeId -> ()
                 | None when catalog.Constants.ContainsKey typeId ->
                     resolved[typeId] <- constantIdentity catalog substitution typeId catalog.Constants[typeId]
+                | None when
+                    expanded
+                    && (SemanticTypeCatalog.tryFailureSet catalog.SemanticCatalog typeId).IsSome
+                    ->
+                    active.Remove typeId |> ignore
+
+                    let members =
+                        (SemanticTypeCatalog.tryFailureSet catalog.SemanticCatalog typeId).Value
+                        |> List.map value
+
+                    resolved[typeId] <- substituteFailureSet catalog typeId members
                 | None when expanded ->
                     active.Remove typeId |> ignore
 
@@ -737,6 +920,8 @@ module internal MirMaterialization =
                             if replacement = original then
                                 typeId
                             else
+                                let replacement = completedCallable catalog replacement
+
                                 match Map.tryFind replacement callablesByKey with
                                 | Some identity -> identity
                                 | None when catalog.InternMissingApplications -> internCallable catalog replacement
@@ -839,6 +1024,10 @@ module internal MirMaterialization =
                     pending.Push(typeId, true)
 
                     match Map.tryFind typeId tuples, Map.tryFind typeId callables with
+                    | _ when (SemanticTypeCatalog.tryFailureSet catalog.SemanticCatalog typeId).IsSome ->
+                        (SemanticTypeCatalog.tryFailureSet catalog.SemanticCatalog typeId).Value
+                        |> List.rev
+                        |> List.iter (fun member' -> pending.Push(member', false))
                     | Some elements, _ ->
                         elements
                         |> List.fold
@@ -1338,6 +1527,7 @@ module internal MirMaterialization =
                       MustDropRoot = mustDropRoot
                       NoSendRoot = false
                       NoSuspendRoot = false
+                      EmptyCaseUpdateEligible = false
                       Fields = []
                       Cases = []
                       FiniteScalar = None }
@@ -1452,7 +1642,8 @@ module internal MirMaterialization =
                         match definition.Kind with
                         | MirCallable contract ->
                             { definition with
-                                MoveOnlyRoot = contract.Invocation = Take }
+                                MoveOnlyRoot = CallableContract.moveOnlyRoot contract
+                                MustDropRoot = CallableContract.mustDropRoot contract }
                         | _ -> definition
                         |> Some))
         |> fun definitions ->
@@ -1471,16 +1662,75 @@ module internal MirMaterialization =
         else
             Error(failures |> Seq.map _.Message |> String.concat "\n")
 
+    /// One phase's materialization of a body's type applications, with the constant
+    /// failures it added, for a caller that also materializes the body's functions: it
+    /// passes this to materializeFunctionsWithWork instead of having it recompute them.
+    let internal materializedApplicationsWithWork
+        checkWork
+        builtins
+        (constantFailures: ResizeArray<Diagnostic>)
+        concreteOnly
+        (body: UncheckedMir)
+        : MaterializedApplications =
+        let reported = constantFailures.Count
+
+        let types, applications, context =
+            materializeApplicationsWithWork checkWork builtins constantFailures concreteOnly body
+
+        { Types = types
+          Applications = applications
+          Context = context
+          ConstantFailures = constantFailures |> Seq.skip reported |> List.ofSeq }
+
+    /// The type facts of await planning before specialization, and with them of the
+    /// SemanticGeneric frame check: a body's own definitions and its materialized type
+    /// applications' definitions, the definitions SemanticGeneric verification reads. The
+    /// producer at lowering and the checker read this one function, so a type application
+    /// that holds a closure (`Holder[i64]`) is resolved alike on both sides (T3.4, R63).
+    let internal semanticClosureTypes (body: UncheckedMir) (materialized: MaterializedApplications) =
+        MirClosureEnvironments.types (body.Types @ materialized.Types) body.FixedArrays
+
+    /// The body with its materialized applications: their context, interned applications
+    /// and definitions appended.
+    let internal withMaterializedApplications (materialized: MaterializedApplications) (body: UncheckedMir) =
+        { body with
+            Context = materialized.Context
+            TypeApplications = body.TypeApplications @ materialized.Applications
+            Types = body.Types @ materialized.Types }
+
     // These applications are discovered by materialization. Their lowered call sites
     // already use the template contract; discovery has no additional source origin.
     let private concreteFunctionApplication
+        (catalog: MirSubstitutionCatalog)
         functionId
         bodyId
         templateId
         arguments
         (template: MirFunctionTemplate)
         : MirFunctionApplication =
+        // Each discovered application numbers its own locals (PERF-IDENTITY-001 T4.5): the
+        // template's parameters, then its declarations (snapshots introduced by MIR lowering
+        // included) in block order, from 1.
+        let locals =
+            [ yield! template.Function.Parameters |> List.map _.LocalId
+              for block in template.Function.Blocks do
+                  yield!
+                      block.Instructions
+                      |> List.choose (MirInstruction.declaration >> Option.map (fun (local, _, _) -> local)) ]
+            |> List.distinct
+            |> List.mapi (fun index source -> source, LocalId.create (index + 1))
+
         { FunctionId = functionId
+          // The instance key over this catalog's type keys, by the one rule MirTypeKeys.instance
+          // also spells (FunctionKeys.instance over SemanticTypeCatalog.stableTypeKey). Not routed
+          // through MirTypeKeys.resolver: that module follows this one (its program resolver builds
+          // its catalog with this module's builder), and this catalog grows while it interns, so
+          // its walker's own memo (the catalog's StableTypeKeys) is the resolver here.
+          StableKey =
+            FunctionKeys.instance
+                template.Function.StableKey
+                (arguments
+                 |> List.map (SemanticTypeCatalog.stableTypeKey catalog.SemanticCatalog))
           BodyId = bodyId
           TemplateFunctionId = templateId
           ConcurrencyPrimitive = template.Function.ConcurrencyPrimitive
@@ -1488,7 +1738,7 @@ module internal MirMaterialization =
           Blocking = template.Function.Blocking
           Arguments = arguments
           GenerativeDomain = None
-          LocalIds = []
+          LocalIds = locals
           InstantiationOrigin = None
           Concrete = true
           Relations = template.Function.Relations }
@@ -1500,7 +1750,7 @@ module internal MirMaterialization =
     // concurrency/compiler primitives, seed every imported FunctionApplication, or
     // retain a conformance after intern fails. Selectable adapter recipes such as
     // Iterator.Next must still intern so Instantiated can rewrite the invoke.
-    let internal internConcreteConformanceMethods (checkWork: unit -> unit) (body: UncheckedMir) =
+    let internal internConcreteConformanceMethods checkWork builtins constantFailures (body: UncheckedMir) =
         let functionTemplates =
             body.FunctionTemplates
             |> mapWithWork checkWork (fun template -> template.Function.FunctionId, template)
@@ -1583,7 +1833,7 @@ module internal MirMaterialization =
             template.Function.ConcurrencyPrimitive.IsSome
             || template.Function.CompilerPrimitive.IsSome
 
-        let intern templateId arguments (template: MirFunctionTemplate) =
+        let intern catalog templateId arguments (template: MirFunctionTemplate) =
             if skipInternTemplate template then
                 false
             elif not (residualGeneric arguments) && existing.Add((templateId, arguments)) then
@@ -1591,61 +1841,82 @@ module internal MirMaterialization =
                 let bodyId = BodyId.create (snd nextIdentity)
                 nextIdentity <- fst nextIdentity + 1, snd nextIdentity + 1
 
-                extras.Add(concreteFunctionApplication functionId bodyId templateId arguments template)
+                extras.Add(concreteFunctionApplication catalog functionId bodyId templateId arguments template)
 
                 true
             else
                 false
 
-        let typeApplicationsByKey =
-            body.TypeApplications
-            |> mapWithWork checkWork (fun application ->
-                (application.TemplateTypeId, application.Arguments), application)
-
         let interfacesById =
             body.Interfaces
             |> mapWithWork checkWork (fun interface' -> interface'.InterfaceId, interface')
 
-        let substitute subst typeId =
-            let rec go visiting current =
-                if Set.contains current visiting then
-                    current
-                elif Map.containsKey current subst then
-                    go (Set.add current visiting) subst[current]
-                else
-                    match Map.tryFind current typeApplications with
-                    | None -> current
-                    | Some application ->
-                        let arguments = application.Arguments |> List.map (go (Set.add current visiting))
+        let interfaceMethods =
+            body.Interfaces
+            |> List.collect (fun interface' ->
+                interface'.Methods
+                |> List.map (fun method' -> method'.FunctionId, (interface'.InterfaceId, interface', method')))
+            |> Map.ofList
 
-                        if arguments = application.Arguments then
-                            current
-                        else
-                            Map.tryFind (application.TemplateTypeId, arguments) typeApplicationsByKey
-                            |> Option.map _.TypeId
-                            |> Option.defaultValue current
+        let interfaceApplications =
+            body.FunctionApplications
+            |> mapWithWork checkWork (fun application -> application.FunctionId, application)
 
-            go Set.empty typeId
+        // Nested receivers may first become concrete while following a generic
+        // method body. Use the materialization catalog to intern their identities
+        // before selecting the conformance; returning these facts keeps later
+        // function materialization on the same identities and semantic context.
+        let _, catalog =
+            structuralTypeSubstitutionCatalogWithWork checkWork builtins constantFailures body
+
+        catalog.InternMissingApplications <- true
+        let substitute = substituteWithCatalog checkWork catalog
+
+        let applicationFacts () =
+            catalog.InternedById.Values
+            |> Seq.fold
+                (fun facts application ->
+                    checkWork ()
+                    Map.add application.TypeId application facts)
+                typeApplications
 
         let interfaceValueCall (value: MirValue) =
             match value.Kind with
-            | MirInterfaceCall(receiver, interfaceId, slot, _, _)
-            | MirInterfaceMethodAddress(receiver, interfaceId, slot, _) -> Some(receiver, interfaceId, slot)
+            | MirInterfaceCall(receiver, interfaceId, slot, _, interfaceArguments)
+            | MirInterfaceMethodAddress(receiver, interfaceId, slot, interfaceArguments) ->
+                Some(receiver, interfaceId, slot, interfaceArguments)
             | _ -> None
 
         let terminatorCall terminator =
             match terminator with
-            | Some(MirInterfaceInvoke(receiver, interfaceId, slot, _, _, _, _))
-            | Some(MirInterfaceInvokeNoPanic(receiver, interfaceId, slot, _, _, _))
-            | Some(MirInterfaceInvokePanic(receiver, interfaceId, slot, _, _, _, _))
-            | Some(MirInterfaceInvokeFailurePanic(receiver, interfaceId, slot, _, _, _, _, _)) ->
-                Some(receiver, interfaceId, slot)
+            | Some(MirInterfaceInvoke(receiver, interfaceId, slot, _, _, _, interfaceArguments))
+            | Some(MirInterfaceInvokeNoPanic(receiver, interfaceId, slot, _, _, interfaceArguments))
+            | Some(MirInterfaceInvokePanic(receiver, interfaceId, slot, _, _, _, interfaceArguments))
+            | Some(MirInterfaceInvokeFailurePanic(receiver, interfaceId, slot, _, _, _, _, interfaceArguments)) ->
+                Some(receiver, interfaceId, slot, interfaceArguments)
             | _ -> None
 
         let collectInvokes subst (function': MirFunction) =
+            // Method-generic slots are applications, not binding slot identities.
+            // Preserve their substituted arguments when following a selected body;
+            // otherwise nested dispatch loses W and its concrete implementation.
+            let selected (receiver, interfaceId, slot, interfaceArguments) =
+                selectInterfaceMethod interfaceMethods interfaceApplications slot
+                |> Option.bind (fun ((owner, _, method'), arguments) ->
+                    if owner = interfaceId && method'.Parameters.Length = arguments.Length then
+                        Some(
+                            substitute subst receiver,
+                            interfaceId,
+                            method'.FunctionId,
+                            interfaceArguments |> List.map (substitute subst),
+                            arguments |> List.map (substitute subst)
+                        )
+                    else
+                        None)
+
             let rec collect (value: MirValue) =
-                [ match interfaceValueCall value with
-                  | Some(receiver, interfaceId, slot) -> yield substitute subst receiver, interfaceId, slot
+                [ match interfaceValueCall value |> Option.bind selected with
+                  | Some invoke -> yield invoke
                   | None -> ()
                   yield! MirValue.children value |> List.collect collect ]
 
@@ -1653,71 +1924,85 @@ module internal MirMaterialization =
             |> List.collect (fun block ->
                 (block.Instructions |> List.collect MirInstruction.values |> List.collect collect)
                 @ (MirTerminator.blockValues block.Terminator |> List.collect collect)
-                @ (match terminatorCall block.Terminator with
-                   | Some(receiver, interfaceId, slot) -> [ substitute subst receiver, interfaceId, slot ]
+                @ (match terminatorCall block.Terminator |> Option.bind selected with
+                   | Some invoke -> [ invoke ]
                    | None -> []))
 
-        let pending = Queue<TypeId * InterfaceId * FunctionId>()
-        let seen = HashSet<TypeId * InterfaceId * FunctionId>()
+        let pending = Queue<TypeId * InterfaceId * FunctionId * TypeId list * TypeId list>()
+        let seen = HashSet<TypeId * InterfaceId * FunctionId * TypeId list * TypeId list>()
         let opaqueSubjects = body.OpaqueInterfaces |> List.map _.TypeId |> Set.ofList
 
         let erasedSubjects = body.ErasedInterfaces |> List.map _.TypeId |> Set.ofList
 
-        for function' in body.Functions do
-            if function'.ConcurrencyPrimitive.IsNone && function'.CompilerPrimitive.IsNone then
-                for invoke in collectInvokes Map.empty function' do
+        let pendingFunctions = Queue<Map<TypeId, TypeId> * MirFunction>()
+        let seenFunctions = HashSet<FunctionId * Map<TypeId, TypeId>>()
+
+        let enqueueFunction subst (function': MirFunction) =
+            if seenFunctions.Add(function'.FunctionId, subst) then
+                pendingFunctions.Enqueue(subst, function')
+
+        // Follow only applications reached from executable bodies. A generic
+        // caller may call a concrete generic method directly, whose own body
+        // dispatches through a slot. Looking only at the first caller misses
+        // that slot; seeding every imported recipe reaches unused adapters.
+        let drainFunctions () =
+            while pendingFunctions.Count > 0 do
+                checkWork ()
+                let subst, function' = pendingFunctions.Dequeue()
+
+                for invoke in collectInvokes subst function' do
                     pending.Enqueue invoke
 
-        // Walk FunctionApplications that executable functions actually call.
-        // Seeding every imported recipe interns unused Iterator.Next (Selectable)
-        // into Instantiated and fails Direct RuntimeHost with MIR051.
-        let referencedApplications =
-            HashSet(
-                body.Functions
-                |> List.collect (MirFacts.functionFunctionTargets checkWork typeDefinitions Map.empty)
-            )
+                for target in functionFunctionTargets checkWork typeDefinitions Map.empty function' do
+                    match Map.tryFind target interfaceApplications with
+                    | Some application ->
+                        match Map.tryFind application.TemplateFunctionId functionTemplates with
+                        | Some template when
+                            not (skipInternTemplate template)
+                            && template.Parameters.Length = application.Arguments.Length
+                            ->
+                            let arguments = application.Arguments |> List.map (substitute subst)
 
-        for application in body.FunctionApplications do
-            checkWork ()
+                            if not (residualGeneric arguments) then
+                                let selected =
+                                    List.zip (template.Parameters |> List.map _.TypeId) arguments |> Map.ofList
 
-            if referencedApplications.Contains application.FunctionId then
-                match Map.tryFind application.TemplateFunctionId functionTemplates with
-                | Some template when
-                    template.Parameters.Length = application.Arguments.Length
-                    && not (skipInternTemplate template)
-                    ->
-                    let subst =
-                        List.zip (template.Parameters |> List.map _.TypeId) application.Arguments
-                        |> Map.ofList
+                                enqueueFunction selected template.Function
+                        | _ -> ()
+                    | None -> ()
 
-                    for invoke in collectInvokes subst template.Function do
-                        pending.Enqueue invoke
-                | _ -> ()
+        for function' in body.Functions do
+            if function'.ConcurrencyPrimitive.IsNone && function'.CompilerPrimitive.IsNone then
+                enqueueFunction Map.empty function'
+
+        drainFunctions ()
 
         while pending.Count > 0 do
             checkWork ()
-            let subject, interfaceId, slot = pending.Dequeue()
+
+            let subject, interfaceId, slot, interfaceArguments, methodArguments =
+                pending.Dequeue()
 
             if
-                residualGeneric [ subject ]
+                residualGeneric (subject :: interfaceArguments @ methodArguments)
                 || opaqueSubjects.Contains subject
                 || erasedSubjects.Contains subject
-                || not (seen.Add(subject, interfaceId, slot))
+                || not (seen.Add(subject, interfaceId, slot, interfaceArguments, methodArguments))
             then
                 ()
             else
                 match Map.tryFind interfaceId interfacesById with
-                | Some interface' when interface'.Parameters.IsEmpty ->
+                | Some interface' when interface'.Parameters.Length = interfaceArguments.Length ->
                     match
                         selectExactConformance
                             constructors
-                            typeApplications
+                            (applicationFacts ())
                             typeDefinitions
                             fixedArrays
                             conformances
                             subject
                             interface'.InterfaceId
-                            []
+                            interfaceArguments
                     with
                     | ExactConformance(conformance, bindings) ->
                         match conformance.MethodBindings |> List.tryFind (fun binding -> binding.Slot = slot) with
@@ -1730,14 +2015,17 @@ module internal MirMaterialization =
                                 let conformanceArgs =
                                     conformance.Parameters |> List.map (fun parameter -> mapped parameter.TypeId)
 
+                                let explicitArguments = conformanceArgs @ methodArguments
+
                                 let internArgs =
-                                    if template.Parameters.Length = conformanceArgs.Length then
-                                        Some conformanceArgs
+                                    if template.Parameters.Length = explicitArguments.Length then
+                                        Some explicitArguments
                                     elif binding.Kind = DefaultFulfillment then
                                         let ownerPrefix =
                                             substitute bindings conformance.TargetTypeId
                                             :: (conformance.InterfaceArguments |> List.map (substitute bindings))
                                             @ (conformance.AssociatedTypes |> List.map (substitute bindings))
+                                            @ methodArguments
 
                                         if template.Parameters.Length = ownerPrefix.Length then
                                             Some ownerPrefix
@@ -1748,37 +2036,106 @@ module internal MirMaterialization =
 
                                 match internArgs with
                                 | Some arguments ->
-                                    if intern binding.Target arguments template then
+                                    if intern catalog binding.Target arguments template then
                                         internedConformances.Add conformance.ConformanceId |> ignore
 
                                     let subst =
                                         List.zip (template.Parameters |> List.map _.TypeId) arguments |> Map.ofList
 
-                                    for invoke in collectInvokes subst template.Function do
-                                        pending.Enqueue invoke
+                                    enqueueFunction subst template.Function
+                                    drainFunctions ()
                                 | None -> ()
                             | _ -> ()
                         | _ -> ()
                     | _ -> ()
                 | _ -> ()
 
-        List.ofSeq extras, Set.ofSeq internedConformances
+        { body with
+            Context = catalog.Context
+            TypeApplications = body.TypeApplications @ List.ofSeq catalog.InternedById.Values
+            Types = body.Types @ List.ofSeq catalog.InternedStructuralTypes
+            FunctionApplications = body.FunctionApplications @ List.ofSeq extras },
+        Set.ofSeq internedConformances
+
+    /// The function targets application reachability follows from one body (calls,
+    /// addresses, cleanups of its types, imported cleanups), over `typeDefinitions`.
+    let internal reachabilityTargets checkWork (typeDefinitions: Map<TypeId, MirTypeDefinition>) (body: UncheckedMir) =
+        let cleanupTargets =
+            body.ImportedFunctions
+            |> List.choose (fun function' ->
+                if function'.IsCleanup then
+                    function'.OwnerTypeId |> Option.map (fun owner -> owner, function'.FunctionId)
+                else
+                    None)
+            |> List.groupBy fst
+            |> List.map (fun (owner, values) -> owner, List.map snd values)
+            |> Map.ofList
+
+        functionFunctionTargets checkWork typeDefinitions cleanupTargets
+
+    /// The roots of application reachability (ReachableApplications): every target of a
+    /// body's functions and templates, its concrete applications, the entry point and its
+    /// failure reporter and cleanup, C exports, conformance method bindings, interface
+    /// methods and imported take-failure dispositions. SemanticGeneric verification and
+    /// instantiation share it, so instantiation materializes only the applications
+    /// SemanticGeneric verified (PERF-VERIFY-001 T3.4(c)).
+    let internal reachabilityRoots (targets: MirFunction -> FunctionId list) (body: UncheckedMir) =
+        let originals = body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+
+        [ yield! originals |> List.collect targets
+          yield!
+              body.FunctionApplications
+              |> List.filter _.Concrete
+              |> List.map _.FunctionId
+              |> Set.ofList
+          yield! body.MainFunctionId |> Option.toList
+          yield!
+              body.EntryFailureReports
+              |> Map.toList
+              |> List.collect (fun (_, plan) -> Option.toList plan.Reporter @ Option.toList plan.Cleanup)
+          yield! body.CExports |> List.map fst
+          yield!
+              body.Conformances
+              |> List.collect _.MethodBindings
+              |> List.collect (fun { Slot = slot; Target = target } -> [ slot; target ])
+          yield! body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId
+          yield!
+              body.ImportedFunctions
+              |> List.collect (fun function' ->
+                  function'.TakeFailureDispositions
+                  |> List.collect snd
+                  |> List.choose (function
+                      | Discharged target
+                      | Committed target -> Some target
+                      | _ -> None)) ]
 
     let internal materializeFunctionsWithWork
         (checkWork: unit -> unit)
+        // The request's work transport when `checkWork` is its mir-work charge
+        // (PERF-PARALLEL-001 T5.3): eligible applications may materialize speculatively
+        // against private state forks at its job width. Other routes pass None.
+        (dispatchWork: MirWork option)
         builtins
-        constantFailures
+        (constantFailures: ResizeArray<Diagnostic>)
         concreteOnly
+        (selection: MaterializationSelection)
+        (precomputed: MaterializedApplications option)
         (body: UncheckedMir)
         =
-        let materializedTypes, internedApps, appContext =
-            materializeApplicationsWithWork checkWork builtins constantFailures concreteOnly body
+        // A caller that already materialized this body's applications hands them over.
+        // Their failures are replayed here, at the point where the former recomputation
+        // added its own. For the verification and admission callers that recomputation
+        // read the same body, builtins and `concreteOnly` with a fresh catalog and budget,
+        // so it produced the same values and failures. The instantiation route is narrower
+        // (see materializeExtendedFunctionsWithWork).
+        let materialized =
+            match precomputed with
+            | Some materialized ->
+                constantFailures.AddRange materialized.ConstantFailures
+                materialized
+            | None -> materializedApplicationsWithWork checkWork builtins constantFailures concreteOnly body
 
-        let body =
-            { body with
-                Context = appContext
-                TypeApplications = body.TypeApplications @ internedApps
-                Types = body.Types @ materializedTypes }
+        let body = withMaterializedApplications materialized body
 
         let typeApplications =
             body.TypeApplications
@@ -1922,7 +2279,8 @@ module internal MirMaterialization =
                    |> Map.ofList)) with
                 InternMissingApplications = concreteOnly }
 
-        let substituteType = substituteWithCatalog checkWork substitutionCatalog
+        let substituteType (state: FunctionMaterializationState) =
+            substituteWithCatalog state.CheckWork state.Catalog
 
         let dispositionCopy typeId =
             isDispositionCopyTypeUnder builtins concreteTypes fixedArrays CopyBounds.concrete typeId
@@ -1971,7 +2329,7 @@ module internal MirMaterialization =
 
         let pendingApplications = Queue<MirFunctionApplication>()
 
-        let mutable nextIdentity =
+        let initialIdentity =
             let functionIds =
                 [ yield 0
                   yield!
@@ -1999,24 +2357,41 @@ module internal MirMaterialization =
 
             List.max functionIds + 1, List.max bodyIds + 1
 
-        let internConcreteApplication templateId arguments (template: MirFunctionTemplate) =
-            match internedApplications.TryGetValue((templateId, arguments)) with
+        // The serial materialization state (T5.3): the canonical owner of every identity
+        // this materialization allocates, in the schedule's demand order.
+        let serialState: FunctionMaterializationState =
+            { Catalog = substitutionCatalog
+              InternedApplications = internedApplications
+              InternedFailures = internedFailures
+              PendingApplications = pendingApplications
+              NextIdentity = initialIdentity
+              CheckWork = checkWork }
+
+        let internConcreteApplication
+            (state: FunctionMaterializationState)
+            templateId
+            arguments
+            (template: MirFunctionTemplate)
+            =
+            match state.InternedApplications.TryGetValue((templateId, arguments)) with
             | true, functionId -> functionId
             | false, _ ->
-                let functionId = FunctionId.create (fst nextIdentity)
-                let bodyId = BodyId.create (snd nextIdentity)
-                nextIdentity <- fst nextIdentity + 1, snd nextIdentity + 1
-                internedApplications[(templateId, arguments)] <- functionId
+                let functionId = FunctionId.create (fst state.NextIdentity)
+                let bodyId = BodyId.create (snd state.NextIdentity)
+                state.NextIdentity <- fst state.NextIdentity + 1, snd state.NextIdentity + 1
+                state.InternedApplications[(templateId, arguments)] <- functionId
 
                 let substitution =
                     List.zip template.Parameters arguments
                     |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
                     |> Map.ofList
 
-                internedFailures[functionId] <-
-                    collapseNever (template.Function.FailureType |> Option.map (substituteType substitution))
+                state.InternedFailures[functionId] <-
+                    collapseNever (template.Function.FailureType |> Option.map (substituteType state substitution))
 
-                pendingApplications.Enqueue(concreteFunctionApplication functionId bodyId templateId arguments template)
+                state.PendingApplications.Enqueue(
+                    concreteFunctionApplication state.Catalog functionId bodyId templateId arguments template
+                )
 
                 functionId
 
@@ -2036,8 +2411,8 @@ module internal MirMaterialization =
                        conformance.Parameters
                        |> List.exists (fun parameter -> parameter.TypeId = argument)))
 
-        let specializedApplication templateId arguments template functionId =
-            match internedApplications.TryGetValue((templateId, arguments)) with
+        let specializedApplication (state: FunctionMaterializationState) templateId arguments template functionId =
+            match state.InternedApplications.TryGetValue((templateId, arguments)) with
             | true, interned -> interned
             | false, _ ->
                 match
@@ -2048,28 +2423,28 @@ module internal MirMaterialization =
                 | Some application -> application.FunctionId
                 | None ->
                     if concreteOnly && not (residualGeneric arguments) then
-                        internConcreteApplication templateId arguments template
+                        internConcreteApplication state templateId arguments template
                     else
                         functionId
 
-        let substituteFunction substitution functionId =
+        let substituteFunction (state: FunctionMaterializationState) substitution functionId =
             match Map.tryFind functionId functionApplications with
             | None ->
                 match Map.tryFind functionId functionTemplates with
                 | Some template ->
                     let arguments =
                         template.Parameters
-                        |> List.map (fun parameter -> substituteType substitution parameter.TypeId)
+                        |> List.map (fun parameter -> substituteType state substitution parameter.TypeId)
 
-                    specializedApplication functionId arguments template functionId
+                    specializedApplication state functionId arguments template functionId
                 | None when cleanupOwners.ContainsKey functionId ->
-                    Map.tryFind (substituteType substitution cleanupOwners[functionId]) cleanupsByOwner
+                    Map.tryFind (substituteType state substitution cleanupOwners[functionId]) cleanupsByOwner
                     |> Option.defaultValue functionId
                 | None ->
                     functionApplicationsByKey
                     |> Map.toSeq
                     |> Seq.choose (fun ((template, _), application) ->
-                        checkWork ()
+                        state.CheckWork()
 
                         if template = functionId && application.Concrete then
                             Some application.FunctionId
@@ -2079,10 +2454,12 @@ module internal MirMaterialization =
                     |> Seq.tryExactlyOne
                     |> Option.defaultValue functionId
             | Some application ->
-                let arguments = application.Arguments |> List.map (substituteType substitution)
+                let arguments =
+                    application.Arguments |> List.map (substituteType state substitution)
 
                 match Map.tryFind application.TemplateFunctionId functionTemplates with
-                | Some template -> specializedApplication application.TemplateFunctionId arguments template functionId
+                | Some template ->
+                    specializedApplication state application.TemplateFunctionId arguments template functionId
                 | None ->
                     functionApplicationsByKey
                     |> Map.tryFind (application.TemplateFunctionId, arguments)
@@ -2090,10 +2467,9 @@ module internal MirMaterialization =
                     |> Option.map _.FunctionId
                     |> Option.defaultValue functionId
 
-        let rec substituteField originalOwner replacementOwner fieldId =
+        let rec substituteField (state: FunctionMaterializationState) originalOwner replacementOwner fieldId =
             match
-                tryCatalogApplication substitutionCatalog originalOwner,
-                tryCatalogApplication substitutionCatalog replacementOwner
+                tryCatalogApplication state.Catalog originalOwner, tryCatalogApplication state.Catalog replacementOwner
             with
             | Some original, Some replacement when
                 (original.TemplateTypeId = builtins.View
@@ -2102,7 +2478,7 @@ module internal MirMaterialization =
                 && original.Arguments.Length = 1
                 && replacement.Arguments.Length = 1
                 ->
-                substituteField original.Arguments.Head replacement.Arguments.Head fieldId
+                substituteField state original.Arguments.Head replacement.Arguments.Head fieldId
             | Some original, Some replacement ->
                 original.FieldIds
                 |> List.tryFind (snd >> (=) fieldId)
@@ -2122,10 +2498,9 @@ module internal MirMaterialization =
                     |> Option.defaultValue fieldId
                 | _ -> fieldId
 
-        let rec substituteCase originalOwner replacementOwner caseId =
+        let rec substituteCase (state: FunctionMaterializationState) originalOwner replacementOwner caseId =
             match
-                tryCatalogApplication substitutionCatalog originalOwner,
-                tryCatalogApplication substitutionCatalog replacementOwner
+                tryCatalogApplication state.Catalog originalOwner, tryCatalogApplication state.Catalog replacementOwner
             with
             | Some original, Some replacement when
                 (original.TemplateTypeId = builtins.View
@@ -2134,7 +2509,7 @@ module internal MirMaterialization =
                 && original.Arguments.Length = 1
                 && replacement.Arguments.Length = 1
                 ->
-                substituteCase original.Arguments.Head replacement.Arguments.Head caseId
+                substituteCase state original.Arguments.Head replacement.Arguments.Head caseId
             | Some original, Some replacement ->
                 original.CaseIds
                 |> List.tryFind (snd >> (=) caseId)
@@ -2143,7 +2518,15 @@ module internal MirMaterialization =
                 |> Option.defaultValue caseId
             | _ -> caseId
 
-        let tryMaterialize (application: MirFunctionApplication) =
+        let tryMaterialize (state: FunctionMaterializationState) (application: MirFunctionApplication) =
+            let checkWork = state.CheckWork
+            let substitutionCatalog = state.Catalog
+            let constantFailures = state.Catalog.ConstantFailures
+            let substituteType = substituteType state
+            let substituteFunction = substituteFunction state
+            let substituteField = substituteField state
+            let substituteCase = substituteCase state
+            let internedFailures = state.InternedFailures
             checkWork ()
 
             functionTemplates
@@ -2254,7 +2637,7 @@ module internal MirMaterialization =
                         | _ -> localId
 
                     let local localId =
-                        Map.tryFind localId locals |> Option.defaultValue localId
+                        MirApplicationLocals.copyOf application.FunctionId locals localId
 
                     let rollbackPlace (place: MirRollbackPlace) : MirRollbackPlace =
                         { Root = local place.Root
@@ -2270,6 +2653,41 @@ module internal MirMaterialization =
                         checkWork ()
                         let replacementType = substituteType substitution input.Type
 
+                        let setMember owner caseId =
+                            Map.tryFind owner concreteTypes
+                            |> Option.bind (fun definition ->
+                                match definition.Kind with
+                                | MirFailureSet _ ->
+                                    definition.Cases
+                                    |> List.tryFind (fun case -> case.CaseId = caseId)
+                                    |> Option.bind (fun case -> case.Fields |> List.tryExactlyOne)
+                                    |> Option.map (fun field -> substituteType substitution field.Type)
+                                | _ -> None)
+
+                        let memberCase owner member' =
+                            Map.tryFind owner concreteTypes
+                            |> Option.orElseWith (fun () ->
+                                substitutionCatalog.InternedStructuralTypes
+                                |> Seq.tryFind (fun definition -> definition.TypeId = owner))
+                            |> Option.bind (fun definition ->
+                                match definition.Kind with
+                                | MirFailureSet _ ->
+                                    definition.Cases
+                                    |> List.tryFind (fun case -> case.Fields |> List.map _.Type = [ member' ])
+                                | _ -> None)
+
+                        // A member that this application substitutes by a whole set has no case
+                        // of its own after flattening; its operations become set casts/tests.
+                        let failureSetMembers typeId =
+                            Map.tryFind typeId concreteTypes
+                            |> Option.orElseWith (fun () ->
+                                substitutionCatalog.InternedStructuralTypes
+                                |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
+                            |> Option.bind (fun definition ->
+                                match definition.Kind with
+                                | MirFailureSet members -> Some members
+                                | _ -> None)
+
                         let kind =
                             match input.Kind with
                             | MirScalarConstantRecipe term ->
@@ -2277,6 +2695,7 @@ module internal MirMaterialization =
                                 | Ok { Expression = ScalarValue literal } ->
                                     match literal with
                                     | ScalarInt32 number -> MirInt32Constant number
+                                    | ScalarFloatBits number -> MirFloatConstant number
                                     | ScalarInt64 number -> MirInt64Constant number
                                     | ScalarUnsigned number -> MirUnsignedConstant number
                                     | ScalarBoolean flag -> MirBooleanConstant flag
@@ -2302,6 +2721,7 @@ module internal MirMaterialization =
                                 | Ok { Expression = ScalarValue literal } ->
                                     match literal with
                                     | ScalarInt32 number -> MirInt32Constant number
+                                    | ScalarFloatBits number -> MirFloatConstant number
                                     | ScalarInt64 number -> MirInt64Constant number
                                     | ScalarUnsigned number -> MirUnsignedConstant number
                                     | ScalarBoolean flag -> MirBooleanConstant flag
@@ -2329,7 +2749,22 @@ module internal MirMaterialization =
                                     List.map (substituteType substitution) arguments
                                 )
                             | MirTransfer(retires, disarm, transferred) ->
-                                MirTransfer(retires, disarm, value transferred)
+                                let replaced: MirValue = value transferred
+
+                                match transferred.Kind, replaced.Kind with
+                                // A member projection that became a set cast already moves
+                                // (or copies) its owner into a fresh value.
+                                | MirCasePayload _, MirUnary(MirFailureSetCast, operand) ->
+                                    match operand.Kind with
+                                    | MirTransfer _ -> replaced.Kind
+                                    | _ when dispositionCopy operand.Type -> replaced.Kind
+                                    | _ ->
+                                        MirUnary(
+                                            MirFailureSetCast,
+                                            { Kind = MirTransfer(retires, disarm, operand)
+                                              Type = operand.Type }
+                                        )
+                                | _ -> MirTransfer(retires, disarm, replaced)
                             | MirPass(index, mode, retires, disarm, passed) ->
                                 MirPass(index, mode, retires, disarm, value passed)
                             | MirCall(functionId, arguments) ->
@@ -2475,6 +2910,31 @@ module internal MirMaterialization =
                                 )
                             | MirUnary(MirProcessArgument target, operand) ->
                                 MirUnary(MirProcessArgument(substituteFunction substitution target), value operand)
+                            | MirUnary(MirFailureSetTest members, operand) ->
+                                let operand = value operand
+
+                                let selected =
+                                    members
+                                    |> List.collect (fun member' ->
+                                        let member' = substituteType substitution member'
+                                        failureSetMembers member' |> Option.defaultValue [ member' ])
+
+                                match failureSetMembers operand.Type with
+                                | Some owned ->
+                                    MirUnary(
+                                        MirFailureSetTest(
+                                            owned |> List.filter (fun member' -> List.contains member' selected)
+                                        ),
+                                        operand
+                                    )
+                                | None -> MirBooleanConstant(List.contains operand.Type selected)
+                            | MirUnary(MirFailureSetCast, operand) ->
+                                let operand = value operand
+
+                                if operand.Type = replacementType then
+                                    operand.Kind
+                                else
+                                    MirUnary(MirFailureSetCast, operand)
                             | MirUnary(operation, operand) -> MirUnary(operation, value operand)
                             | MirBinary(left, MirScopeSpawn target, right) ->
                                 MirBinary(
@@ -2497,6 +2957,8 @@ module internal MirMaterialization =
                             | MirBinary(left, operation, right) -> MirBinary(value left, operation, value right)
                             | MirAtomicOperation(operation, plan, arguments) ->
                                 MirAtomicOperation(operation, plan, arguments |> List.map value)
+                            | MirFloatOperation(operation, arguments) ->
+                                MirFloatOperation(operation, arguments |> List.map value)
                             | MirIntegerNamed(operation, arguments) ->
                                 MirIntegerNamed(operation, arguments |> List.map value)
                             | MirStructuredCallbackScope(target, arguments) ->
@@ -2539,19 +3001,59 @@ module internal MirMaterialization =
                                 MirField(replacement, substituteField receiver.Type replacement.Type fieldId)
                             | MirSumCase(typeId, caseId, payload) ->
                                 let owner = substituteType substitution typeId
-                                MirSumCase(owner, substituteCase typeId owner caseId, payload |> List.map value)
+                                let payload = payload |> List.map value
+
+                                match setMember typeId caseId with
+                                | Some member' ->
+                                    match memberCase owner member', payload with
+                                    | Some case, _ -> MirSumCase(owner, case.CaseId, payload)
+                                    | None, [ payload ] when member' = owner -> payload.Kind
+                                    | None, [ payload ] when (failureSetMembers member').IsSome ->
+                                        MirUnary(MirFailureSetCast, payload)
+                                    | _ -> MirSumCase(owner, caseId, payload)
+                                | None -> MirSumCase(owner, substituteCase typeId owner caseId, payload)
                             | MirCaseTest(receiver, caseId) ->
                                 let replacement = value receiver
-                                MirCaseTest(replacement, substituteCase receiver.Type replacement.Type caseId)
+
+                                match setMember receiver.Type caseId with
+                                | Some member' ->
+                                    match memberCase replacement.Type member', failureSetMembers member' with
+                                    | Some case, _ -> MirCaseTest(replacement, case.CaseId)
+                                    | None, Some members when member' <> replacement.Type ->
+                                        MirUnary(MirFailureSetTest members, replacement)
+                                    | None, _ -> MirBooleanConstant(member' = replacement.Type)
+                                | None ->
+                                    MirCaseTest(replacement, substituteCase receiver.Type replacement.Type caseId)
                             | MirCasePayload(receiver, caseId, fieldId, consuming) ->
                                 let replacement = value receiver
 
-                                MirCasePayload(
-                                    replacement,
-                                    substituteCase receiver.Type replacement.Type caseId,
-                                    substituteField receiver.Type replacement.Type fieldId,
-                                    consuming
-                                )
+                                match setMember receiver.Type caseId with
+                                | Some member' ->
+                                    match memberCase replacement.Type member' with
+                                    | Some case ->
+                                        MirCasePayload(replacement, case.CaseId, case.Fields.Head.FieldId, consuming)
+                                    | None when member' <> replacement.Type && (failureSetMembers member').IsSome ->
+                                        if consuming && not (dispositionCopy replacement.Type) then
+                                            MirUnary(
+                                                MirFailureSetCast,
+                                                { Kind = MirTransfer(true, None, replacement)
+                                                  Type = replacement.Type }
+                                            )
+                                        else
+                                            MirUnary(MirFailureSetCast, replacement)
+                                    | None when member' = replacement.Type ->
+                                        if consuming && not (dispositionCopy replacement.Type) then
+                                            MirTransfer(true, None, replacement)
+                                        else
+                                            replacement.Kind
+                                    | None -> MirCasePayload(replacement, caseId, fieldId, consuming)
+                                | None ->
+                                    MirCasePayload(
+                                        replacement,
+                                        substituteCase receiver.Type replacement.Type caseId,
+                                        substituteField receiver.Type replacement.Type fieldId,
+                                        consuming
+                                    )
                             | MirOpaquePack(implementer, packed) ->
                                 MirOpaquePack(substituteType substitution implementer, value packed)
                             | MirErasedPack(implementer, interfaceId, packed) ->
@@ -2560,6 +3062,45 @@ module internal MirMaterialization =
                             | constant -> constant
 
                         { Kind = kind; Type = replacementType }
+
+                    // A failure set that this application normalizes to one member has no
+                    // aggregate left: its member payload projection became the whole owner
+                    // (copied or transferred), so the owner's retirement marker is dropped.
+                    let collapsedSetRetirement item =
+                        match item with
+                        | MirRetireLocal(_, typeId) ->
+                            match Map.tryFind typeId concreteTypes |> Option.map _.Kind with
+                            | Some(MirFailureSet members) ->
+                                let replacement = substituteType substitution typeId
+
+                                members
+                                |> List.exists (fun member' -> substituteType substitution member' = replacement)
+                            | _ -> false
+                        | _ -> false
+
+                    // A member projection that became a narrowing set cast moves the whole
+                    // owner, so that owner's later retirement marker in the block is dropped.
+                    let castRetiredOwners (instructions: MirInstruction list) =
+                        let moved = HashSet<LocalId>()
+
+                        instructions
+                        |> List.filter (fun item ->
+                            match item with
+                            | MirRetireLocal(local, _) when moved.Contains local -> false
+                            | _ ->
+                                let rec values (value: MirValue) =
+                                    value :: (MirValue.children value |> List.collect values)
+
+                                MirInstruction.values item
+                                |> List.collect values
+                                |> List.iter (fun nested ->
+                                    match nested.Kind with
+                                    | MirUnary(MirFailureSetCast,
+                                               ({ Kind = MirTransfer(true, _, { Kind = MirLoadLocal local }) } | { Kind = MirLoadLocal local })) ->
+                                        moved.Add local |> ignore
+                                    | _ -> ())
+
+                                true)
 
                     let instruction =
                         let cleanupAction =
@@ -2602,6 +3143,7 @@ module internal MirMaterialization =
                         | MirSnapshotLocal(localId, stored) ->
                             let stored = value stored
                             MirSnapshotLocal(local localId, stored)
+                        | MirInitializeLocal(localId, stored) -> MirInitializeLocal(local localId, value stored)
                         | MirStoreLocal(localId, stored) -> MirStoreLocal(local localId, value stored)
                         | MirStoreField(localId, path, stored) ->
                             MirStoreField(
@@ -3009,7 +3551,14 @@ module internal MirMaterialization =
                                 | _ -> panic
 
                             MirCallableInvoke(callable, arguments, success, failure, panic)
-                        | MirBranch(condition, yes, no) -> MirBranch(value condition, yes, no)
+                        | MirBranch(condition, yes, no) ->
+                            let condition = value condition
+
+                            match condition.Kind with
+                            | MirBooleanConstant selected ->
+                                orphanedFailureBlocks.Add(if selected then no else yes)
+                                MirGoto(if selected then yes else no)
+                            | _ -> MirBranch(condition, yes, no)
                         | other -> other
 
                     let runtimeHostRoles =
@@ -3091,6 +3640,7 @@ module internal MirMaterialization =
 
                     let materialized: MirFunction =
                         { FunctionId = application.FunctionId
+                          StableKey = application.StableKey
                           BodyId = application.BodyId
                           OwnerTypeId = template.Function.OwnerTypeId |> Option.map (substituteType substitution)
                           HasReceiver = template.Function.HasReceiver
@@ -3107,7 +3657,9 @@ module internal MirMaterialization =
                           RuntimeLinkRole = template.Function.RuntimeLinkRole
                           Execution = template.Function.Execution
                           PublishedExecution = template.Function.PublishedExecution
-                          Frame = None
+                          // An instantiation is the instantiating package's own code.
+                          PublishedPanic = false
+                          AwaitPlan = []
                           Relations = application.Relations
                           AccessSummary = AccessSummary.instantiate lookWriteToken template.Function.AccessSummary
                           Parameters =
@@ -3151,9 +3703,11 @@ module internal MirMaterialization =
                                 { block with
                                     Instructions =
                                         block.Instructions
+                                        |> List.filter (collapsedSetRetirement >> not)
                                         |> List.map (fun item ->
                                             checkWork ()
                                             instruction item)
+                                        |> castRetiredOwners
                                     Terminator =
                                         block.Terminator
                                         |> Option.map (fun item ->
@@ -3190,38 +3744,332 @@ module internal MirMaterialization =
                     // export check verifies the materialized body refines it.
                     Some materialized)
 
+        // One application's speculative materialization (PERF-PARALLEL-001 T5.3): a
+        // private state over catalog forks, snapshotted interned tables and identities,
+        // under the worker's charge and a private constant budget. Interning anything -
+        // a catalog write, a new application, a queued demand or a spent dense identity -
+        // marks the outcome for discard: allocation stays the serial schedule's alone in
+        // its canonical demand order, so accepted outcomes keep the serial bodies, dense
+        // IDs and work for every job count. (The T5.3 design's stable-key rounds would
+        // reassign dense IDs by sorted key; retaining demand order preserves the exact
+        // fingerprints and mirWork the proof matrix pins. Conformance-method interning
+        // stays in this driver as an eligible application like any other.)
+        let speculateMaterialize
+            (worker: MirWork)
+            (application: MirFunctionApplication)
+            : FunctionMaterializationSpeculation =
+            let catalogFork, catalogWrote =
+                SemanticTypeCatalog.forkSpeculative serialState.Catalog.SemanticCatalog
+
+            match TypeNormalization.forkSpeculative catalogFork serialState.Catalog.Normalization with
+            | None -> invalidOp "a speculative materialization task met a live reconstruction"
+            | Some(stateFork, stateWrote) ->
+                let snapshotContext = serialState.Catalog.Context
+                let failures = ResizeArray<Diagnostic>()
+                let budget = Meta.constantBudget ()
+
+                let taskCatalog =
+                    { serialState.Catalog with
+                        Context = snapshotContext
+                        SemanticCatalog = catalogFork
+                        Normalization = stateFork
+                        ConstantIdentities = Dictionary(serialState.Catalog.ConstantIdentities)
+                        ConstantBudget = budget
+                        ConstantNormalizationRequests = 0L
+                        SubstitutionRequests = 0L
+                        ConstantFailures = failures
+                        InternedById = Dictionary(serialState.Catalog.InternedById)
+                        InternedByKey = Dictionary(serialState.Catalog.InternedByKey)
+                        InternedCallablesById = Dictionary(serialState.Catalog.InternedCallablesById)
+                        InternedCallablesByKey = Dictionary(serialState.Catalog.InternedCallablesByKey)
+                        InternedTuplesById = Dictionary(serialState.Catalog.InternedTuplesById)
+                        InternedTuplesByKey = Dictionary(serialState.Catalog.InternedTuplesByKey)
+                        InternedStructuralTypes = ResizeArray(serialState.Catalog.InternedStructuralTypes)
+                        ActiveAssociated = HashSet(serialState.Catalog.ActiveAssociated) }
+
+                let taskState: FunctionMaterializationState =
+                    { Catalog = taskCatalog
+                      InternedApplications = Dictionary(serialState.InternedApplications)
+                      InternedFailures = Dictionary(serialState.InternedFailures)
+                      PendingApplications = Queue()
+                      NextIdentity = serialState.NextIdentity
+                      CheckWork = worker.Check }
+
+                let result, receipt =
+                    Meta.captureConstantWork budget (fun () -> tryMaterialize taskState application)
+
+                let wrote =
+                    catalogWrote ()
+                    || stateWrote ()
+                    || taskCatalog.Context <> snapshotContext
+                    || taskCatalog.InternedById.Count <> serialState.Catalog.InternedById.Count
+                    || taskCatalog.InternedByKey.Count <> serialState.Catalog.InternedByKey.Count
+                    || taskCatalog.InternedCallablesById.Count
+                       <> serialState.Catalog.InternedCallablesById.Count
+                    || taskCatalog.InternedCallablesByKey.Count
+                       <> serialState.Catalog.InternedCallablesByKey.Count
+                    || taskCatalog.InternedTuplesById.Count
+                       <> serialState.Catalog.InternedTuplesById.Count
+                    || taskCatalog.InternedTuplesByKey.Count
+                       <> serialState.Catalog.InternedTuplesByKey.Count
+                    || taskCatalog.InternedStructuralTypes.Count
+                       <> serialState.Catalog.InternedStructuralTypes.Count
+                    || taskCatalog.ActiveAssociated.Count <> serialState.Catalog.ActiveAssociated.Count
+                    || taskState.InternedApplications.Count <> serialState.InternedApplications.Count
+                    || taskState.InternedFailures.Count <> serialState.InternedFailures.Count
+                    || taskState.PendingApplications.Count > 0
+                    || taskState.NextIdentity <> serialState.NextIdentity
+
+                { Result = result
+                  Receipt = receipt
+                  ConstantFailures = List.ofSeq failures
+                  SubstitutionRequests = taskCatalog.SubstitutionRequests
+                  ConstantNormalizationRequests = taskCatalog.ConstantNormalizationRequests
+                  WroteCatalogs = wrote }
+
+        // Validates one speculative materialization at its canonical point: the R78
+        // receipt current for and then spent through the serial budget, charges
+        // replayed in canonical order, failures appended and counters advanced. A
+        // discarded outcome spent and charged nothing.
+        let applyMaterializationSpeculation
+            (work: MirWork)
+            (speculation: FunctionMaterializationSpeculation)
+            (charges: WorkCharge list)
+            =
+            let catalog = serialState.Catalog
+
+            if
+                speculation.WroteCatalogs
+                || not (Meta.constantWorkCurrent catalog.ConstantBudget speculation.Receipt)
+            then
+                false
+            elif not (Meta.tryReplayConstantWork catalog.ConstantBudget speculation.Receipt) then
+                false
+            else
+                work.Traces.Replay charges
+                catalog.SubstitutionRequests <- catalog.SubstitutionRequests + speculation.SubstitutionRequests
+
+                catalog.ConstantNormalizationRequests <-
+                    catalog.ConstantNormalizationRequests
+                    + speculation.ConstantNormalizationRequests
+
+                catalog.ConstantFailures.AddRange speculation.ConstantFailures
+                true
+
         let rootTargets =
             body.Functions
             |> List.collect (functionFunctionTargets checkWork concreteTypes Map.empty)
             |> Set.ofList
 
-        let materializedExisting =
+        let eligible =
             body.FunctionApplications
             |> List.filter (fun application ->
                 not concreteOnly
                 || application.Concrete
                 || (rootTargets.Contains application.FunctionId
                     && not (residualGeneric application.Arguments)))
-            |> List.choose tryMaterialize
 
-        let extras = ResizeArray<MirFunction>()
+        // Speculative dispatch of the eligible applications (PERF-PARALLEL-001 T5.3):
+        // every eligible application materializes against a private state fork; the
+        // serial schedule below consumes each outcome at its canonical point (the
+        // eligible order, resp. the reachability order) or materializes serially. The
+        // first serial step that writes either shared catalog or the interning state
+        // invalidates every outstanding speculation, whose forks predate it.
+        let dispatch =
+            match dispatchWork with
+            | Some work when work.Jobs > 1 && eligible.Length >= 2 -> Some work
+            | _ -> None
 
-        while pendingApplications.Count > 0 do
-            checkWork ()
-            tryMaterialize (pendingApplications.Dequeue()) |> Option.iter extras.Add
+        let precomputed =
+            match dispatch with
+            | Some work ->
+                MirWorkSpeculation.map work eligible speculateMaterialize
+                |> List.zip eligible
+                |> List.map (fun (application, outcome) -> application.FunctionId, outcome)
+                |> Map.ofList
+            | None -> Map.empty
 
-        materializedExisting @ List.ofSeq extras
+        let mutable speculationLive = dispatch.IsSome
+
+        let watchChanged, endWatches =
+            match dispatch with
+            | Some _ ->
+                let catalogChanged =
+                    SemanticTypeCatalog.watchWrites serialState.Catalog.SemanticCatalog
+
+                let stateChanged = TypeNormalization.watchWrites serialState.Catalog.Normalization
+
+                let snapshot =
+                    serialState.Catalog.Context,
+                    serialState.Catalog.InternedById.Count,
+                    serialState.Catalog.InternedStructuralTypes.Count,
+                    serialState.NextIdentity
+
+                (fun () ->
+                    catalogChanged ()
+                    || stateChanged ()
+                    || snapshot
+                       <> (serialState.Catalog.Context,
+                           serialState.Catalog.InternedById.Count,
+                           serialState.Catalog.InternedStructuralTypes.Count,
+                           serialState.NextIdentity)),
+                fun () ->
+                    SemanticTypeCatalog.endWatch serialState.Catalog.SemanticCatalog
+                    TypeNormalization.endWatch serialState.Catalog.Normalization
+            | None -> (fun () -> false), ignore
+
+        let materializeOne (application: MirFunctionApplication) =
+            let serial () =
+                let result = tryMaterialize serialState application
+
+                if dispatch.IsSome && watchChanged () then
+                    speculationLive <- false
+
+                result
+
+            match dispatch, Map.tryFind application.FunctionId precomputed with
+            | Some work, Some outcome when speculationLive ->
+                match outcome.Outcome with
+                | Choice1Of2 speculation when applyMaterializationSpeculation work speculation outcome.Charges ->
+                    work.Families.Count "functions-materialized-speculative"
+                    speculation.Result
+                | _ ->
+                    work.Families.Count "functions-materialized-speculative-discarded"
+                    serial ()
+            | _ -> serial ()
+
+        let drive () =
+            match selection with
+            | AllApplications ->
+                let materializedExisting = eligible |> List.choose materializeOne
+
+                let extras = ResizeArray<MirFunction>()
+
+                while serialState.PendingApplications.Count > 0 do
+                    checkWork ()
+
+                    materializeOne (serialState.PendingApplications.Dequeue())
+                    |> Option.iter extras.Add
+
+                materializedExisting @ List.ofSeq extras
+            | ReachableApplications _ when eligible.IsEmpty -> []
+            | ReachableApplications(roots, targets) ->
+                // Only applications that a root or an already reached body names are
+                // materialized; the result is the reached subset of AllApplications, in
+                // the same order (existing applications first, then interned ones).
+                let candidates = Dictionary<FunctionId, int * MirFunctionApplication>()
+
+                eligible
+                |> List.iteri (fun index application -> candidates[application.FunctionId] <- (index, application))
+
+                let mutable nextExtra = eligible.Length
+
+                let registerPending () =
+                    while serialState.PendingApplications.Count > 0 do
+                        checkWork ()
+                        let application = serialState.PendingApplications.Dequeue()
+                        candidates[application.FunctionId] <- (nextExtra, application)
+                        nextExtra <- nextExtra + 1
+
+                let reached = ResizeArray<int * MirFunction>()
+                let visited = HashSet<FunctionId>()
+                let pending = Queue<FunctionId>(roots.Value: FunctionId seq)
+
+                while pending.Count > 0 do
+                    checkWork ()
+                    let target = pending.Dequeue()
+
+                    if visited.Add target then
+                        match candidates.TryGetValue target with
+                        | true, (index, application) ->
+                            match materializeOne application with
+                            | Some function' ->
+                                registerPending ()
+                                reached.Add(index, function')
+                                targets function' |> List.iter pending.Enqueue
+                            | None -> registerPending ()
+                        | false, _ -> ()
+
+                reached |> Seq.sortBy fst |> Seq.map snd |> List.ofSeq
+
+        let materialized =
+            match dispatch with
+            | Some _ ->
+                try
+                    drive ()
+                finally
+                    endWatches ()
+            | None -> drive ()
+
+        materialized
         |> fun functions ->
             functions,
-            List.ofSeq substitutionCatalog.InternedById.Values,
-            List.ofSeq substitutionCatalog.InternedStructuralTypes,
-            substitutionCatalog.Context
+            List.ofSeq serialState.Catalog.InternedById.Values,
+            List.ofSeq serialState.Catalog.InternedStructuralTypes,
+            serialState.Catalog.Context
+
+    /// Function materialization of a body extended by its own `materialized` applications
+    /// (instantiation). When `materialized` interned no application, `materialized` is
+    /// handed over instead of re-materializing the extended body. The binder closes the
+    /// applications of compiled source, so this is the route compiled programs take.
+    ///
+    /// What the hand-over relies on: the re-materialization and `materialized` agree as
+    /// TypeId-keyed definitions, as context and as failures. They need not agree as lists.
+    /// A structural type (tuple, callable, failure set) that `materialized` interned is
+    /// found by shape when the extended body is materialized again, and is not
+    /// re-interned. The former route then carried duplicate definitions, which every
+    /// consumer here collapses, because each one is keyed by TypeId (`concreteTypes`,
+    /// `fieldOwners`, `callables`, `tuples`, the catalog definitions). Only the charged
+    /// work differed.
+    ///
+    /// Not proven here: the re-materialization's substitution catalog also sees the
+    /// application definitions that `materialized` added. That includes their Copy proofs
+    /// (registerCopyProof, copyQueries) and borrow views (registerBorrowType). This code
+    /// does not show that this larger definition set cannot change a substituted
+    /// definition. That equality rests on evidence: ruling R20's instrumentation found
+    /// 0 differences over 5,993 probes (all Std packages and the full corpus; no probe
+    /// interned an application), and the T1.5 review's Copy-gated associated-selection
+    /// probe found none either.
+    ///
+    /// An interned application brings definitions, and possibly further applications,
+    /// that only a materialization of the extended body produces. In that case the body
+    /// is re-materialized as before.
+    let internal materializeExtendedFunctionsWithWork
+        checkWork
+        (dispatchWork: MirWork option)
+        builtins
+        constantFailures
+        concreteOnly
+        selection
+        (materialized: MaterializedApplications)
+        (body: UncheckedMir)
+        =
+        if materialized.Applications.IsEmpty then
+            materializeFunctionsWithWork
+                checkWork
+                dispatchWork
+                builtins
+                constantFailures
+                concreteOnly
+                selection
+                (Some materialized)
+                body
+        else
+            materializeFunctionsWithWork
+                checkWork
+                dispatchWork
+                builtins
+                constantFailures
+                concreteOnly
+                selection
+                None
+                (withMaterializedApplications materialized body)
 
     let internal materializeFunctions builtins concreteOnly body =
         let failures = ResizeArray<Diagnostic>()
 
         let values, _, _, _ =
-            materializeFunctionsWithWork ignore builtins failures concreteOnly body
+            materializeFunctionsWithWork ignore None builtins failures concreteOnly AllApplications None body
 
         if failures.Count = 0 then
             Ok values

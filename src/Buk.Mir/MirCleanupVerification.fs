@@ -24,103 +24,6 @@ type internal MirRetirementFacts =
 module internal MirCleanupVerification =
     open MirFacts
 
-    let rec private borrowedProjectionRoot (value: MirValue) =
-        match value.Kind with
-        | MirLoadLocal local -> Some local
-        | MirField(receiver, _)
-        | MirCasePayload(receiver, _, _, _)
-        | MirBinary(receiver, MirFixedArrayIndex, _)
-        | MirUnary(MirViewRead, receiver)
-        | MirOpaquePack(_, receiver)
-        | MirErasedPack(_, _, receiver)
-        | MirTransfer(false, _, receiver) -> borrowedProjectionRoot receiver
-        | _ -> None
-
-    let private borrowedStoredValue definitions borrowed movesDescriptor value =
-        (borrowedProjectionRoot value
-         |> Option.exists (fun root -> Set.contains root borrowed))
-        || (not movesDescriptor && lendsHeldWriteToken definitions false value)
-
-    let borrowedLocals
-        expectedPhase
-        (genericParameterTypes: Set<TypeId>)
-        (isCopy: TypeId -> bool)
-        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
-        (movingStores: Set<BlockId * int>)
-        (function': MirFunction)
-        =
-        let localTypes =
-            (function'.Parameters
-             |> List.map (fun parameter -> parameter.LocalId, parameter.Type))
-            @ (function'.Blocks
-               |> List.collect (fun block ->
-                   block.Instructions
-                   |> List.choose (function
-                       | MirDeclareLocal(local, _, typeId) -> Some(local, typeId)
-                       | _ -> None)))
-            |> Map.ofList
-
-        let isBorrowedType typeId =
-            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
-            | Some(MirView _)
-            | Some(MirMutView _) -> true
-            | _ -> not (isCopy typeId)
-
-        // A Look parameter of an unproven type parameter is borrowed like a non-Copy
-        // value, and so is a local bound to one (GC4); a `requires T: Copy` bound proves
-        // the value Copy, so a binding of it is a copy.
-        let direct =
-            function'.Parameters
-            |> List.choose (fun parameter ->
-                if parameter.Mode = Look && isBorrowedType parameter.Type then
-                    Some parameter.LocalId
-                else
-                    None)
-            |> Set.ofList
-
-        let changeRoots =
-            function'.Parameters
-            |> List.choose (fun parameter ->
-                if
-                    parameter.Mode = Change
-                    && isBorrowedType parameter.Type
-                    && not (expectedPhase = SemanticGeneric && genericParameterTypes.Contains parameter.Type)
-                then
-                    Some parameter.LocalId
-                else
-                    None)
-            |> Set.ofList
-
-        let stores =
-            function'.Blocks
-            |> List.collect (fun block ->
-                block.Instructions
-                |> List.indexed
-                |> List.choose (fun (index, instruction) ->
-                    match instruction with
-                    | MirSnapshotLocal(local, value)
-                    | MirStoreLocal(local, value) -> Some(local, value, movingStores.Contains(block.Id, index))
-                    | _ -> None))
-
-        let mutable borrowed = Set.union direct changeRoots
-        let mutable changed = true
-
-        while changed do
-            changed <- false
-
-            for local, value, movesDescriptor in stores do
-                if
-                    borrowedStoredValue typeDefinitions borrowed movesDescriptor value
-                    && Map.tryFind local localTypes |> Option.exists isBorrowedType
-                then
-                    let next = Set.add local borrowed
-
-                    if next <> borrowed then
-                        borrowed <- next
-                        changed <- true
-
-        borrowed
-
     // Whole-body borrowing is not permission to discard a fresh storage owner.
     // Reject mixed stores at admission, before reclaim insertion uses that fact.
     // Change roots are deliberately absent: replacing the caller's slot is valid.
@@ -137,11 +40,11 @@ module internal MirCleanupVerification =
         |> List.exists (fun block ->
             block.Instructions
             |> List.exists (function
-                | MirStoreLocal(local, value)
+                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value))
                 | MirSnapshotLocal(local, value) ->
                     aliases.Contains local
                     && Set.contains value.Type storageTypes
-                    && not (borrowedStoredValue definitions sources false value)
+                    && not (MirReclaimPlan.borrowedStoredValue definitions sources false value)
                 | MirDeclareLocal _
                 | MirStoreField _
                 | MirEvaluate _
@@ -499,7 +402,7 @@ module internal MirCleanupVerification =
         let evaluateInstruction stack =
             function
             | MirSnapshotLocal(_, value)
-            | MirStoreLocal(_, value)
+            | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
             | MirStoreField(_, _, value)
             | MirEvaluate value -> evaluateValue stack value
             | _ -> stack
@@ -541,7 +444,7 @@ module internal MirCleanupVerification =
         let instructionRetirements =
             function
             | MirSnapshotLocal(_, value)
-            | MirStoreLocal(_, value)
+            | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
             | MirStoreField(_, _, value)
             | MirEvaluate value -> retiredLocals value
             | MirRetireLocal(local, _) -> [ local ]
@@ -589,7 +492,7 @@ module internal MirCleanupVerification =
                         let used =
                             match instruction with
                             | MirSnapshotLocal(_, value)
-                            | MirStoreLocal(_, value)
+                            | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                             | MirEvaluate value -> valueLocals value
                             | MirStoreField(local, _, value) -> local :: valueLocals value
                             | _ -> []
@@ -609,7 +512,7 @@ module internal MirCleanupVerification =
                         if
                             match instruction with
                             | MirSnapshotLocal(target, value)
-                            | MirStoreLocal(target, value) ->
+                            | (MirInitializeLocal(target, value) | MirStoreLocal(target, value)) ->
                                 heldPlaces value
                                 |> List.exists (fun (source, heldType) ->
                                     source <> target
@@ -625,10 +528,13 @@ module internal MirCleanupVerification =
 
                         match instruction with
                         | MirSnapshotLocal(local, _)
-                        | MirStoreLocal(local, _) when (staticOwners before).Contains local ->
+                        | (MirInitializeLocal(local, _) | MirStoreLocal(local, _)) when
+                            (staticOwners before).Contains local
+                            ->
                             problem <- Some "MIR052 active cleanup owner is overwritten"
                         | MirSnapshotLocal(local, _)
-                        | MirStoreLocal(local, _) -> cleaned <- Set.remove local cleaned
+                        | (MirInitializeLocal(local, _) | MirStoreLocal(local, _)) ->
+                            cleaned <- Set.remove local cleaned
                         | MirRegisterCleanup(_, MirStaticCleanup(owner, _, _))
                         | MirRegisterCleanup(_, MirIntrinsicCleanup(owner, _, _)) when
                             (staticOwners stack).Contains owner || cleaned.Contains owner
@@ -874,8 +780,8 @@ module internal MirCleanupVerification =
 
         hasRawOwnerConstituent
 
-    let rec validTransferValue hasRawOwnerConstituent allowTransfer (value: MirValue) =
-        let validTransferValue = validTransferValue hasRawOwnerConstituent
+    let rec validTransferValue arrayLength hasRawOwnerConstituent allowTransfer (value: MirValue) =
+        let validTransferValue = validTransferValue arrayLength hasRawOwnerConstituent
 
         let owned value =
             not (hasRawOwnerConstituent value) && validTransferValue true value
@@ -902,7 +808,7 @@ module internal MirCleanupVerification =
                 | MirStructuredCallbackScope _ -> true
                 // The total operation table owns primitive panic/trap effects.
                 | kind ->
-                    MirOperation.valueEffect kind
+                    MirOperation.valueEffect arrayLength kind
                     |> Option.exists (fun effect -> PrimitiveEffect.mayPanic effect || PrimitiveEffect.mayTrap effect))
 
         let ordered (values: MirValue list) =
@@ -939,10 +845,13 @@ module internal MirCleanupVerification =
             && validTransferValue false storage
         | MirStructuredCallbackScope _ -> false
         | MirSumCase(_, _, values) -> ordered values && List.forall owned values
-        | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirBoxIntoInner), nested) -> owned nested
+        | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirBoxIntoInner | MirFailureSetCast), nested) ->
+            owned nested
         | MirUnary((MirListDischargeRemaining | MirSmallListDischargeRemaining | MirSharedRelease | MirWeakRelease | MirCallableDischarge | MirRetainedCallbackFinish _),
                    nested) -> validTransferValue true nested
         | MirBinary(left, MirFixedArrayIntoIter, right) -> owned left && validTransferValue false right
+        | MirBinary(left, MirViewReplace, right) ->
+            ordered [ left; right ] && validTransferValue false left && owned right
         | MirBinary(left, MirRetainedCallbackStart _, right) ->
             validTransferValue false left && validTransferValue true right
         | MirBinary(left, (MirScopeSpawn _ | MirStructuredChildStart _), right) ->
@@ -1070,7 +979,8 @@ module internal MirCleanupVerification =
                             | Choice1Of2 head :: tail when head = field.FieldId -> Some tail
                             | _ -> None)
                         definition.Fields
-                | MirUnion ->
+                | MirUnion
+                | MirFailureSet _ ->
                     let caseHeads =
                         paths
                         |> List.choose (function
@@ -1097,7 +1007,8 @@ module internal MirCleanupVerification =
 
     let projectionPair (context: MirRetirementFacts) (block: MirBlock) local ownerType index =
         match block.Instructions |> List.tryItem index, block.Instructions |> List.tryItem (index + 1) with
-        | Some(MirDeclareLocal(target, _, targetType)), Some(MirStoreLocal(stored, value)) when
+        | Some(MirDeclareLocal(target, _, targetType)),
+          Some((MirInitializeLocal(stored, value) | MirStoreLocal(stored, value))) when
             target = stored && targetType = value.Type
             ->
             projectionPath context local ownerType value
@@ -1187,7 +1098,9 @@ module internal MirCleanupVerification =
             |> List.indexed
             |> List.choose (fun (index, instruction) ->
                 match instruction with
-                | MirStoreLocal(_, value) when validAggregateProjectionStore expectedPhase context block index value ->
+                | (MirInitializeLocal(_, value) | MirStoreLocal(_, value)) when
+                    validAggregateProjectionStore expectedPhase context block index value
+                    ->
                     Some(block.Id, index)
                 | _ -> None))
         |> Set.ofList
@@ -1195,7 +1108,7 @@ module internal MirCleanupVerification =
     // All retirement consumers read the same current function locations and
     // contextual Copy predicate; none independently infers descriptor moves.
     let borrowedLocalsForRetirement expectedPhase genericParameterTypes isCopy context function' =
-        borrowedLocals
+        MirReclaimPlan.borrowedLocals
             expectedPhase
             genericParameterTypes
             isCopy
@@ -1218,6 +1131,86 @@ module internal MirCleanupVerification =
 
         Set.difference borrowed changeRoots
 
+    // A narrowing set cast (its target members a strict subset of its source's) is
+    // valid only as the selected edge of a membership test of some of those members
+    // over the same receiver: the block's single predecessor branches here on that
+    // test, and nothing in the block reassigns the receiver's root before the cast.
+    let invalidFailureSetNarrowing (typeDefinitions: Map<TypeId, MirTypeDefinition>) (functions: MirFunction list) =
+        let members typeId =
+            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+            | Some(MirFailureSet members) -> members
+            | _ -> [ typeId ]
+
+        let strip (value: MirValue) =
+            match value.Kind with
+            | MirTransfer(_, _, nested) -> nested
+            | _ -> value
+
+        // The frame local whose place the moved receiver names (the canonical place root).
+        let root value =
+            MirValue.argumentWindowRoot (strip value)
+
+        functions
+        |> List.exists (fun function' ->
+            function'.Blocks
+            |> List.exists (fun block ->
+                let predecessors (target: MirBlock) =
+                    function'.Blocks
+                    |> List.filter (fun candidate ->
+                        match candidate.Terminator with
+                        | Some terminator -> MirTerminator.successors terminator |> List.contains target.Id
+                        | None -> false)
+
+                // Empty forwarding blocks between the test and the arm keep the selection.
+                let rec selectedAt (current: MirBlock) visited (receiver: MirValue) target =
+                    match predecessors current with
+                    | [ predecessor ] when not (Set.contains predecessor.Id visited) ->
+                        match predecessor.Terminator with
+                        | Some(MirBranch({ Kind = MirUnary(MirFailureSetTest tested, testedReceiver) },
+                                         whenTrue,
+                                         whenFalse)) ->
+                            whenTrue = current.Id
+                            && whenFalse <> current.Id
+                            && Set.isSubset (Set.ofList tested) (Set.ofList target)
+                            && strip testedReceiver = strip receiver
+                        | Some(MirGoto _) when predecessor.Instructions.IsEmpty ->
+                            selectedAt predecessor (Set.add predecessor.Id visited) receiver target
+                        | _ -> false
+                    | _ -> false
+
+                let selected receiver target =
+                    selectedAt block (Set.singleton block.Id) receiver target
+
+                let rec values (value: MirValue) =
+                    value :: (MirValue.children value |> List.collect values)
+
+                block.Instructions
+                |> List.fold
+                    (fun (invalid, reassigned: Set<LocalId>) instruction ->
+                        let narrowing =
+                            MirInstruction.values instruction
+                            |> List.collect values
+                            |> List.exists (fun value ->
+                                match value.Kind with
+                                | MirUnary(MirFailureSetCast, operand) ->
+                                    let source = members operand.Type
+                                    let target = members value.Type
+
+                                    target.Length < source.Length
+                                    && List.forall (fun member' -> List.contains member' source) target
+                                    && (not (selected operand target)
+                                        || root operand |> Option.exists reassigned.Contains)
+                                | _ -> false)
+
+                        // Any whole or field store into a local reassigns (part of) its value.
+                        let reassigned =
+                            MirInstruction.writtenLocal instruction
+                            |> Option.fold (fun written local -> Set.add local written) reassigned
+
+                        invalid || narrowing, reassigned)
+                    (false, Set.empty)
+                |> fst))
+
     let invalidTransferPlacement
         expectedPhase
         (builtins: BuiltinTypes)
@@ -1231,7 +1224,11 @@ module internal MirCleanupVerification =
         let hasRawOwnerConstituent =
             rawOwnerConstituent effectiveTypeDefinitions retirementCopy
 
-        let validTransferValue = validTransferValue hasRawOwnerConstituent
+        let arrayLength typeId =
+            Map.tryFind typeId retirementFacts.FixedArrays
+            |> Option.bind (fun array -> ConstantExtent.tryValue array.Length)
+
+        let validTransferValue = validTransferValue arrayLength hasRawOwnerConstituent
         let aggregateRetirementShape = aggregateRetirementShape retirementFacts
         let projectionPair = projectionPair retirementFacts
 
@@ -1240,7 +1237,7 @@ module internal MirCleanupVerification =
 
         let invalidTransferPlacement =
             effectiveFunctions
-            |> List.exists (fun function' ->
+            |> List.tryFind (fun function' ->
                 let borrowedPatternLocals =
                     lazy
                         (borrowedLocalsForRetirement
@@ -1267,11 +1264,14 @@ module internal MirCleanupVerification =
                         && (block.Instructions
                             |> List.skipWhile (function
                                 | MirSnapshotLocal(stored, _)
-                                | MirStoreLocal(stored, _) when stored = local -> false
+                                | (MirInitializeLocal(stored, _) | MirStoreLocal(stored, _)) when stored = local ->
+                                    false
                                 | _ -> true)
                             |> function
                                 | MirSnapshotLocal(stored, _) :: rest
-                                | MirStoreLocal(stored, _) :: rest when stored = local ->
+                                | (MirInitializeLocal(stored, _) | MirStoreLocal(stored, _)) :: rest when
+                                    stored = local
+                                    ->
                                     rest
                                     |> List.forall (function
                                         | MirRunCleanups _ -> true
@@ -1295,7 +1295,11 @@ module internal MirCleanupVerification =
                             | MirField _
                             | MirUnary(MirViewRead, _)
                             | MirCasePayload _ ->
-                                borrowedStoredValue effectiveTypeDefinitions borrowedPatternLocals false value
+                                MirReclaimPlan.borrowedStoredValue
+                                    effectiveTypeDefinitions
+                                    borrowedPatternLocals
+                                    false
+                                    value
                             | _ -> false)
 
                     let validExplicitLocalTransfer (value: MirValue) =
@@ -1317,7 +1321,9 @@ module internal MirCleanupVerification =
                             && (incoming
                                 |> List.forall (fun predecessor ->
                                     match predecessor.Instructions |> List.tryLast with
-                                    | Some(MirStoreLocal(stored, candidate)) when stored = target ->
+                                    | Some((MirInitializeLocal(stored, candidate) | MirStoreLocal(stored, candidate))) when
+                                        stored = target
+                                        ->
                                         match candidate.Kind with
                                         | MirTransfer(true, _, { Kind = MirLoadLocal candidateSource }) ->
                                             candidateSource <> target && validTransferValue true candidate
@@ -1394,19 +1400,31 @@ module internal MirCleanupVerification =
                         && not (hasRawOwnerConstituent value)
                         && validTransferValue true value
 
+                    // The index of each local's last declaration in this block, built once
+                    // per block on first use: a store at `index` precedes a declaration of
+                    // its local exactly when that local's last declaration lies after it.
+                    let lastDeclarations =
+                        lazy
+                            (let indexes = Dictionary<LocalId, int>(HashIdentity.Structural)
+
+                             block.Instructions
+                             |> List.iteri (fun index instruction ->
+                                 MirInstruction.declaration instruction
+                                 |> Option.iter (fun (declared, _, _) -> indexes[declared] <- index))
+
+                             indexes)
+
                     let invalid =
                         (block.Instructions
                          |> List.indexed
                          |> List.exists (fun (index, instruction) ->
                              match instruction with
                              | MirSnapshotLocal(_, value) -> not (validTransferValue false value)
-                             | MirStoreLocal(local, value) ->
+                             | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                  let declaredLater =
-                                     block.Instructions
-                                     |> List.skip (index + 1)
-                                     |> List.exists (function
-                                         | MirDeclareLocal(declared, _, _) when declared = local -> true
-                                         | _ -> false)
+                                     match lastDeclarations.Value.TryGetValue local with
+                                     | true, last -> last > index
+                                     | false, _ -> false
 
                                  declaredLater
                                  || not (
@@ -1487,4 +1505,4 @@ module internal MirCleanupVerification =
 
                     invalidMixed || invalid))
 
-        invalidTransferPlacement
+        invalidTransferPlacement |> Option.map _.FunctionId

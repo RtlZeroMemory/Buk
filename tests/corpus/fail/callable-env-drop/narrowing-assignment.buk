@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM025 @ 11:5
+// CALLABLE-ENV-DROP-001: Assigning a `must_drop` value to an unmarked `var` is SEM025 with the permission note.
+module Main;
+type Work = func take(): i32;
+func Run(take job: must_drop func take(): i32): i32
+{
+    use held = take job;
+    var w: Work = || 1;
+    w = held;
+    return w();
+}
+export func Main(): i32 { return Run(|| 42); }

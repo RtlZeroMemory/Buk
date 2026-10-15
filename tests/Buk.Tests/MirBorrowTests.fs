@@ -25,7 +25,8 @@ type MirBorrowTests() =
               Location = None
               SourceLocal = None }
 
-        let fresh () : BorrowRecoveryProblem = { Problem = None; Rule = None }
+        let fresh () =
+            RecoveryProblem.create MirDiagnosticOrder.unmapped
 
         let ruleThenInvariant = fresh ()
         RecoveryProblem.setRule ruleThenInvariant rule "MIR061 user"
@@ -151,7 +152,9 @@ type MirBorrowTests() =
             let rewriteBody (body: MirFunction) =
                 let rewriteInstruction =
                     function
-                    | MirStoreLocal(local, ({ Kind = MirProduct(owner, fields) } as value)) when
+                    | (MirInitializeLocal(local, ({ Kind = MirProduct(owner, fields) } as value)) | MirStoreLocal(local,
+                                                                                                                  ({ Kind = MirProduct(owner,
+                                                                                                                                       fields) } as value))) when
                         retain && owner = holder.TypeId && body.FunctionId <> saveId
                         ->
                         let borrowed =
@@ -203,7 +206,11 @@ type MirBorrowTests() =
                                 |> List.tryPick (function
                                     | MirEvaluate({ Kind = MirCall(target, _) } as value)
                                     | MirSnapshotLocal(_, ({ Kind = MirCall(target, _) } as value))
-                                    | MirStoreLocal(_, ({ Kind = MirCall(target, _) } as value)) when target = applyId ->
+                                    | (MirInitializeLocal(_, ({ Kind = MirCall(target, _) } as value)) | MirStoreLocal(_,
+                                                                                                                       ({ Kind = MirCall(target,
+                                                                                                                                         _) } as value))) when
+                                        target = applyId
+                                        ->
                                         Some(block, value)
                                     | _ -> None)
                             | _ -> None)
@@ -217,7 +224,8 @@ type MirBorrowTests() =
                         |> List.filter (function
                             | MirEvaluate candidate
                             | MirSnapshotLocal(_, candidate)
-                            | MirStoreLocal(_, candidate) when candidate = value -> false
+                            | (MirInitializeLocal(_, candidate) | MirStoreLocal(_, candidate)) when candidate = value ->
+                                false
                             | _ -> true)
 
                     { body with
@@ -374,12 +382,17 @@ type MirBorrowTests() =
                                                                     cleanup
                                                                 ) }
                                                     )
-                                                | MirStoreLocal(local,
-                                                                ({ Kind = MirClosedThunk(_,
-                                                                                         captures,
-                                                                                         resultType,
-                                                                                         failureType,
-                                                                                         cleanup) } as value)) when
+                                                | (MirInitializeLocal(local,
+                                                                      ({ Kind = MirClosedThunk(_,
+                                                                                               captures,
+                                                                                               resultType,
+                                                                                               failureType,
+                                                                                               cleanup) } as value)) | MirStoreLocal(local,
+                                                                                                                                     ({ Kind = MirClosedThunk(_,
+                                                                                                                                                              captures,
+                                                                                                                                                              resultType,
+                                                                                                                                                              failureType,
+                                                                                                                                                              cleanup) } as value))) when
                                                     retarget
                                                     ->
                                                     retargeted <- retargeted + 1
@@ -457,7 +470,9 @@ type MirBorrowTests() =
                         |> List.map (fun body ->
                             let rewrite =
                                 function
-                                | MirStoreLocal(target, ({ Kind = MirProduct(typeId, fields) } as value)) when
+                                | (MirInitializeLocal(target, ({ Kind = MirProduct(typeId, fields) } as value)) | MirStoreLocal(target,
+                                                                                                                                ({ Kind = MirProduct(typeId,
+                                                                                                                                                     fields) } as value))) when
                                     typeId = holder.TypeId
                                     && (body.Parameters
                                         |> List.exists (fun parameter ->
@@ -560,12 +575,17 @@ type MirBorrowTests() =
                                             block.Instructions
                                             |> List.choose (fun instruction ->
                                                 match instruction with
-                                                | MirStoreLocal(local,
-                                                                ({ Kind = MirSumCase(owner,
-                                                                                     case,
-                                                                                     [ { Kind = MirTransfer(true,
-                                                                                                            Some _,
-                                                                                                            value) } ]) } as stored)) when
+                                                | (MirInitializeLocal(local,
+                                                                      ({ Kind = MirSumCase(owner,
+                                                                                           case,
+                                                                                           [ { Kind = MirTransfer(true,
+                                                                                                                  Some _,
+                                                                                                                  value) } ]) } as stored)) | MirStoreLocal(local,
+                                                                                                                                                            ({ Kind = MirSumCase(owner,
+                                                                                                                                                                                 case,
+                                                                                                                                                                                 [ { Kind = MirTransfer(true,
+                                                                                                                                                                                                        Some _,
+                                                                                                                                                                                                        value) } ]) } as stored))) when
                                                     armed
                                                     ->
                                                     changed <- changed + 1
@@ -759,7 +779,9 @@ type MirBorrowTests() =
                             |> List.collect _.Instructions
                             |> List.tryPick (function
                                 | MirSnapshotLocal(_, ({ Kind = MirUnary(MirMutableSpanAsSpan, _) } as value))
-                                | MirStoreLocal(_, ({ Kind = MirUnary(MirMutableSpanAsSpan, _) } as value)) ->
+                                | (MirInitializeLocal(_, ({ Kind = MirUnary(MirMutableSpanAsSpan, _) } as value)) | MirStoreLocal(_,
+                                                                                                                                  ({ Kind = MirUnary(MirMutableSpanAsSpan,
+                                                                                                                                                     _) } as value))) ->
                                     Some value
                                 | _ -> None)
 
@@ -779,8 +801,12 @@ type MirBorrowTests() =
                                             match instruction with
                                             | MirSnapshotLocal(_,
                                                                ({ Kind = MirCasePayload(_, caseId, field, _) } as value))
-                                            | MirStoreLocal(_,
-                                                            ({ Kind = MirCasePayload(_, caseId, field, _) } as value)) when
+                                            | (MirInitializeLocal(_,
+                                                                  ({ Kind = MirCasePayload(_, caseId, field, _) } as value)) | MirStoreLocal(_,
+                                                                                                                                             ({ Kind = MirCasePayload(_,
+                                                                                                                                                                      caseId,
+                                                                                                                                                                      field,
+                                                                                                                                                                      _) } as value))) when
                                                 shape.StartsWith("sum-")
                                                 && caseId = case.CaseId
                                                 && field = case.Fields[if reject then 0 else 1].FieldId
@@ -927,7 +953,10 @@ type MirBorrowTests() =
             work.Blocks
             |> List.collect _.Instructions
             |> List.pick (function
-                | MirStoreLocal(local, { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) when
+                | (MirInitializeLocal(local, { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) | MirStoreLocal(local,
+                                                                                                                              { Kind = MirTransfer(true,
+                                                                                                                                                   _,
+                                                                                                                                                   { Kind = MirLoadLocal source }) })) when
                     source = parameter
                     ->
                     Some local
@@ -1134,7 +1163,10 @@ type MirBorrowTests() =
                                                         Instructions =
                                                             block.Instructions
                                                             |> List.map (function
-                                                                | MirStoreLocal(local, _) when local = returned ->
+                                                                | (MirInitializeLocal(local, _) | MirStoreLocal(local,
+                                                                                                                _)) when
+                                                                    local = returned
+                                                                    ->
                                                                     replaced <- replaced + 1
                                                                     MirStoreLocal(local, retired)
                                                                 | instruction -> instruction) }
@@ -1161,7 +1193,7 @@ type MirBorrowTests() =
 
         let hir =
             Helpers.parse
-                $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take value: Resource): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; let actionValue: scoped func take(): i32 = {captures} || Consume(take resource); use action = take actionValue; return action(); }}"
+                $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take value: Resource): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; use action: scoped must_drop func take(): i32 = {captures} || Consume(take resource); return action(); }}"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1179,7 +1211,7 @@ type MirBorrowTests() =
         let closureId, captured =
             main.Statements
             |> List.pick (function
-                | HirLocalDeclaration(_, _, { Kind = HirClosedThunk(target, values, _, _) }, _) ->
+                | HirUse(_, _, _, { Kind = HirClosedThunk(target, values, _, _) }, _) ->
                     Some(target, snd (Assert.Single values))
                 | _ -> None)
 
@@ -1230,6 +1262,68 @@ type MirBorrowTests() =
         | Error problem -> Assert.Contains("HIR047", problem)
         | Ok _ -> failwith "caller cleanup ID leaked into the generated body"
 
+    // CALLABLE-ENV-DROP-001 (CE1): the storage variant of the plan test below. An unmarked
+    // closure that took a Box has a plan with one `Reclaims` entry and no action; CodegenReady
+    // rejects the plan with the reclaim omitted, and with a reclaim of a capture it did not take.
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR")>]
+    member _.``CodegenReady authenticates storage-only closure environment plans``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; func Read(take b: Box[i32]): i32 { return b.IntoInner(); } func Run(in storage: Allocator): i32 { let b = Box[i32].Create(5) catch { _ => trap, }; let action: func take(): i32 = [take b] || Read(take b); return action() + 37; } export func Main(in storage: Allocator): i32 { return Run(); }"
+
+        let valid = Pipeline.value ready
+
+        let captures, cleanup =
+            valid.Functions
+            |> List.collect _.Blocks
+            |> List.collect _.Instructions
+            |> List.pick (function
+                | MirInitializeLocal(_, { Kind = MirClosedThunk(_, captures, _, _, cleanup) })
+                | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, cleanup) }) when not captures.IsEmpty ->
+                    Some(captures, cleanup)
+                | _ -> None)
+
+        Assert.Empty(cleanup.Actions)
+        Assert.Empty(cleanup.Origins)
+        let field, _ = Assert.Single(captures)
+        let reclaimed, _ = Assert.Single(cleanup.Reclaims)
+        Assert.Equal(field, reclaimed)
+
+        let forge rewrite =
+            let thunk (value: MirValue) =
+                match value.Kind with
+                | MirClosedThunk(target, captures, resultType, failureType, cleanup) when not captures.IsEmpty ->
+                    { value with
+                        Kind = MirClosedThunk(target, captures, resultType, failureType, rewrite cleanup) }
+                | _ -> value
+
+            { valid with
+                Functions =
+                    valid.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirInitializeLocal(local, value) ->
+                                                    MirInitializeLocal(local, thunk value)
+                                                | MirStoreLocal(local, value) -> MirStoreLocal(local, thunk value)
+                                                | instruction -> instruction) }) }) }
+
+        for name, forged in
+            [ "omitted", forge (fun cleanup -> { cleanup with Reclaims = [] })
+              "foreign",
+              forge (fun cleanup ->
+                  { cleanup with
+                      Reclaims = cleanup.Reclaims |> List.map (fun (_, typeId) -> FieldId.create 999, typeId) }) ] do
+            match Pipeline.tryAdmitUnchecked (Pipeline.builtins ready) forged with
+            | Error problem -> Assert.Contains("MIR079", problem)
+            | Ok _ -> failwith $"CodegenReady admitted a {name} closure storage reclaim"
+
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR")>]
     member _.``CodegenReady authenticates closure environment cleanup plans``() =
         let context = Helpers.semanticContext ()
@@ -1237,7 +1331,7 @@ type MirBorrowTests() =
 
         let validReady =
             Helpers.codegenReadySource
-                "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Alternate(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; } func Consume(take value: Resource): i32 { let result = value.Value; value.Close(); return result; } export func Main(): i32 { use first = Resource { Value: 20 }; use second = Resource { Value: 22 }; let actionValue: scoped func take(): i32 = [take first, take second] || Consume(take first) + Consume(take second); use action = take actionValue; return action(); }"
+                "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Alternate(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; } func Consume(take value: Resource): i32 { let result = value.Value; value.Close(); return result; } export func Main(): i32 { use first = Resource { Value: 20 }; use second = Resource { Value: 22 }; use action: scoped must_drop func take(): i32 = [take first, take second] || Consume(take first) + Consume(take second); return action(); }"
 
         let valid = Pipeline.value validReady
 
@@ -1246,7 +1340,12 @@ type MirBorrowTests() =
             |> List.collect _.Blocks
             |> List.collect _.Instructions
             |> List.pick (function
-                | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, cleanup) }) when
+                | (MirInitializeLocal(_, { Kind = MirClosedThunk(_, captures, _, _, cleanup) }) | MirStoreLocal(_,
+                                                                                                                { Kind = MirClosedThunk(_,
+                                                                                                                                        captures,
+                                                                                                                                        _,
+                                                                                                                                        _,
+                                                                                                                                        cleanup) })) when
                     cleanup.Actions.Length > 1
                     ->
                     Some(captures, cleanup)
@@ -1301,7 +1400,7 @@ type MirBorrowTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirStoreLocal(local, value) ->
+                                                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                                     MirStoreLocal(local, omitCleanup value)
                                                 | instruction -> instruction) }) }) }
 
@@ -1343,7 +1442,7 @@ type MirBorrowTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirStoreLocal(local, value) ->
+                                                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                                     MirStoreLocal(local, reorderCleanup value)
                                                 | instruction -> instruction) }) }) }
 
@@ -1355,7 +1454,17 @@ type MirBorrowTests() =
             |> List.collect _.Blocks
             |> List.collect _.Instructions
             |> List.choose (function
-                | MirStoreLocal(_, { Kind = MirClosedThunk(_, _, _, _, cleanup) }) ->
+                | (MirInitializeLocal(_, { Kind = MirClosedThunk(_, _, _, _, cleanup) }) | (MirInitializeLocal(_,
+                                                                                                               { Kind = MirClosedThunk(_,
+                                                                                                                                       _,
+                                                                                                                                       _,
+                                                                                                                                       _,
+                                                                                                                                       cleanup) }) | MirStoreLocal(_,
+                                                                                                                                                                   { Kind = MirClosedThunk(_,
+                                                                                                                                                                                           _,
+                                                                                                                                                                                           _,
+                                                                                                                                                                                           _,
+                                                                                                                                                                                           cleanup) }))) ->
                     cleanup.Actions
                     |> List.tryPick (function
                         | MirClosureStaticCleanup(_, typeId, target) -> Some(target, typeId)
@@ -1401,7 +1510,7 @@ type MirBorrowTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirStoreLocal(local, value) ->
+                                                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                                     MirStoreLocal(local, forgeCleanupAction rewrite value)
                                                 | instruction -> instruction) }) }) }
 
@@ -1434,12 +1543,17 @@ type MirBorrowTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirStoreLocal(local,
-                                                                ({ Kind = MirClosedThunk(target,
-                                                                                         captures,
-                                                                                         resultType,
-                                                                                         failureType,
-                                                                                         cleanup) } as value)) ->
+                                                | (MirInitializeLocal(local,
+                                                                      ({ Kind = MirClosedThunk(target,
+                                                                                               captures,
+                                                                                               resultType,
+                                                                                               failureType,
+                                                                                               cleanup) } as value)) | MirStoreLocal(local,
+                                                                                                                                     ({ Kind = MirClosedThunk(target,
+                                                                                                                                                              captures,
+                                                                                                                                                              resultType,
+                                                                                                                                                              failureType,
+                                                                                                                                                              cleanup) } as value))) ->
                                                     let origins =
                                                         cleanup.Origins
                                                         |> List.map (fun (cleanupId, action) ->
@@ -1540,3 +1654,123 @@ type MirBorrowTests() =
         match Hir.verify builtins forgedCapsule with
         | Error message -> Assert.Contains("HIR027", message)
         | Ok _ -> failwith "forged indexed Change aliases crossed opaque HIR admission"
+
+    [<Theory; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
+    [<InlineData("g2a-caller-callback-alias-overwritten")>]
+    [<InlineData("g2a-caller-callback-index-independent")>]
+    member _.``callback final stores preserve only reaching captured sources``(name: string) =
+        let root = Helpers.repositoryRoot System.AppContext.BaseDirectory
+
+        let source =
+            System.IO.File.ReadAllText(
+                System.IO.Path.Combine(root, "tests", "corpus", "run", "borrow-precision", name + ".buk")
+            )
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let conflicts = Pipeline.borrowConflictsWithWork ignore generic
+        Assert.True(conflicts.IsEmpty, sprintf "%A\ncontracts=%A" conflicts (Pipeline.contracts generic).Functions)
+
+        generic
+        |> MirText.instantiate
+        |> Result.bind MirText.specialize
+        |> Result.bind MirText.primitive
+        |> Result.bind MirText.codegenReady
+        |> Helpers.get
+        |> ignore
+
+    [<Theory; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
+    [<InlineData("scratch-change-overwrite-preallocated")>]
+    [<InlineData("g2c-capture-view-store-field-valid")>]
+    [<InlineData("callback-transitive-local-replacement")>]
+    [<InlineData("w05-fixed-array-element-other-index-valid")>]
+    [<InlineData("closure-copy-before-later-argument")>]
+    [<InlineData("closure-copy-after-replacement")>]
+    [<InlineData("callback-repeated-view-definition")>]
+    member _.``final carrier replacements preserve exact loan lifetimes``(name: string) =
+        let root = Helpers.repositoryRoot System.AppContext.BaseDirectory
+
+        let source =
+            System.IO.File.ReadAllText(
+                System.IO.Path.Combine(root, "tests", "corpus", "run", "borrow-precision", name + ".buk")
+            )
+
+        let context = Helpers.semanticContext ()
+
+        let source =
+            source
+                .Replace("import Std.Kernel.{Range};", "")
+                .Replace(
+                    "module Main;",
+                    "module Main; union Option[T] { None, Some(T) } struct Range[T] { Start: T; End: T; }"
+                )
+
+        let bound = Helpers.bindKernelFixture context source |> Helpers.get
+        let builtins = Helpers.builtins context
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let conflicts = Pipeline.borrowConflictsWithWork ignore generic
+
+        let result =
+            generic
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
+
+        Assert.True(Result.isOk result && conflicts.IsEmpty, sprintf "%A\n%A" result conflicts)
+
+        if name = "g2c-capture-view-store-field-valid" then
+            let carry = bound.Module.Functions |> List.find (_.Name >> (=) "Carry")
+            let target = { Root = ResultRoot; Path = [ "S" ] }
+            let right = { Root = ParameterRoot 1; Path = [] }
+
+            let expected =
+                RelationDescriptor.create [ ExclusiveBorrow(target, [ right ]); BackedBy(target, [ right ]) ]
+                |> Helpers.get
+
+            Assert.Equal(expected, (Pipeline.contracts generic).Functions[carry.FunctionId].Relations)
+
+    [<Theory; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
+    [<InlineData("closure-copy-before-later-argument", "if Head(current)", "a[0] = 7; if Head(current)")>]
+    [<InlineData("callback-repeated-view-definition", "if Head(chosen)", "a[0] = 7; if Head(chosen)")>]
+    member _.``captured copies keep their actual construction referent``(name: string, before: string, after: string) =
+        let root = Helpers.repositoryRoot System.AppContext.BaseDirectory
+
+        let source =
+            System.IO.File.ReadAllText(
+                System.IO.Path.Combine(root, "tests", "corpus", "run", "borrow-precision", name + ".buk")
+            )
+
+        let source =
+            source
+                .Replace(before, after)
+                .Replace("import Std.Kernel.{Range};", "")
+                .Replace("module Main;", "module Main; struct Range[T] { Start: T; End: T; }")
+
+        let context = Helpers.semanticContext ()
+        let bound = Helpers.bindKernelFixture context source |> Helpers.get
+        let builtins = Helpers.builtins context
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        Assert.NotEmpty(Pipeline.borrowConflictsWithWork ignore generic)

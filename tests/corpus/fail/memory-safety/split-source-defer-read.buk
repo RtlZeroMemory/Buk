@@ -1,13 +1,13 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 17:5
 // A deferred use keeps a SplitAtMut half live to the end of its scope, so the owner
 // read before that end conflicts with the half's exclusive borrow.
 module Main;
 struct P { X: i32; }
 func Zero(cell: MutView[P]) [noalloc, no_panic, no_trap] { cell.X = 0; }
-func Ignore() [noalloc, no_panic, no_trap] { return; }
-func Clear(change span: MutableSpan[P]) [noalloc, no_panic, no_trap] { match span.GetMutChecked(0) { .Some(p) => Zero(p), .None => Ignore(), }; }
+
+func Clear(change span: MutableSpan[P]) [noalloc, no_panic, no_trap] { match span.GetMutChecked(0) { .Some(p) => Zero(p), .None => {}, }; }
 export func Main(): i32
 {
     var cells: [P; 4] = [P { X: 42 }; 4];

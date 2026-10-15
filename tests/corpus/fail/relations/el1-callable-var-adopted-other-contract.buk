@@ -1,0 +1,16 @@
+// corpus: fail
+// expect-error: SEM025 @ 13:5
+// RE6: an adopted `var` callable takes only a value of its own contract; a value of
+// another (narrower) contract is a mismatch, not a coercion.
+module Main;
+struct Buffer { Bytes: [u8; 4]; }
+type Pick = func(change Buffer, change Buffer): MutableSpan[u8];
+type Narrow = func(change left: Buffer, change right: Buffer): MutableSpan[u8] [relation result = .ExclusiveFrom(left)];
+func Left(change left: Buffer, change right: Buffer): MutableSpan[u8] { return left.Bytes.AsMutableSpan(); }
+func Swap(other: Narrow): i32
+{
+    var pick: Pick = Left;
+    pick = other;
+    return 42;
+}
+export func Main(): i32 { return 42; }

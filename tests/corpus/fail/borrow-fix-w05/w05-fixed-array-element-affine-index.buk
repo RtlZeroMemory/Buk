@@ -1,6 +1,6 @@
 // corpus: fail
-// expect-error: SEM202 @ 11:50
-// expect-error: SEM202 @ 11:68
+// expect-error: SEM125 @ 11:50
+// Former oracle: SEM202 @ 11:68
 // Mirror of tests/borrow-matrix/w05/fixed-array-element-affine-index.buk.
 // W05: an element read at a parameter index `s.A[i]` of a whole-holder alias carries the reborrow of `h.A` (base: wrong code).
 module Main;

@@ -85,12 +85,47 @@ fails with `NumericConversionError.OutOfRange` outside the scalar values.
 that check; its caller vouches for the scalar value inside a reasoned unsafe
 block.
 
-Future floating conversion remains design-only. A float-to-integer conversion
-must reject NaN, infinity, fractional input, out-of-range input, and values not
-exactly representable by the selected destination; rounding is a separate named
-operation with an explicit direction. Float-to-float conversion must define
-range and exactness and preserve signed zero. None of these rules admits float
-execution or adds float cases to `From`, `TryFrom`, or `Truncate` today.
+`f32` and `f64` are IEEE-754 binary32 and binary64. Decimal literals require a
+fraction or exponent and may contain digit separators. They round directly at
+their contextually selected width using nearest-even; an unconstrained float
+literal defaults to f64 after available concrete context propagates. Typed
+values do not change width implicitly. A finite literal whose correctly rounded
+value at its width is infinite is rejected at the literal (SEM006); a literal
+below the smallest subnormal rounds to the nearest subnormal or to zero as
+ordinary IEEE rounding (decision FB6).
+
+Arithmetic `+ - * / %` is IEEE arithmetic with nearest-even rounding and no
+overflow Panic. `%` is fmod-style remainder (truncated quotient), with the sign
+of its finite dividend. Overflow yields signed infinity; invalid operations
+yield NaN. Ordinary multiply followed by add retains two roundings. `MulAdd`
+is fused with one rounding. Arithmetic promises no NaN sign or payload stability.
+Comparisons are ordered IEEE predicates, except `!=`, which is true when either
+operand is NaN. Both zero signs compare equal. Floats implement neither Eq nor
+Ord. `Float.TotalCompare` compares same-width representations by IEEE totalOrder,
+distinguishing zero signs, NaN signs, signaling/quiet state and payloads.
+
+`ToBits` and `FromBits` preserve every representation bit, with u32 for f32 and
+u64 for f64. `Abs` clears the sign bit, including on zero, infinity and NaN.
+`Sqrt` preserves negative zero, yields positive infinity for positive infinity,
+and NaN for negative nonzero inputs or NaN. `Round` rounds halfway away from
+zero. `Floor`, `Ceil` and `Trunc` round toward negative infinity, positive
+infinity and zero respectively; they preserve zero signs and pass through
+infinities and NaNs. No operation specifies a resulting NaN payload.
+`Min`/`Max` return the number when exactly one operand is NaN, NaN when both are
+NaN, and negative/positive zero respectively when both operands compare zero.
+
+Integer-to-float `From` exists only when every source value is exactly
+representable by the destination significand. Otherwise `RoundFrom` explicitly
+rounds nearest-even. f32-to-f64 `From` is exact; f64-to-f32 `RoundFrom` rounds
+nearest-even and overflow yields signed infinity. Widening and narrowing
+preserve signed zero. Integer `TryFrom` accepts only finite, integral,
+in-range float values and otherwise fails with NumericConversionError.OutOfRange.
+No integer conversion implicitly rounds a fractional value.
+
+Float constants admit literals, references to admitted float constants and sign
+negation through the same exact typed representation path as runtime literals.
+Arithmetic, math and conversion folding outside this subset are rejected at
+their source expression; host arithmetic does not establish runtime bit parity.
 
 Unconstrained integer literals default to i32. The accepted
 [expression-local defaulting amendment](inference.md#delayed-integer-defaulting--separate-semantic-amendment)
@@ -286,6 +321,121 @@ only through explicit AtOffset or TimeZone.Map. Period has structural Eq/Hash
 but no Ord; OffsetDateTime/ZonedDateTime timeline ordering is explicit through
 their Instant.
 
+## Recursive types
+
+A type may own values of its own type, directly or through other types, only
+through separately allocated storage:
+
+```buk
+struct Node { Value: i32; Next: Option[Box[Node]]; }
+struct Tree { Label: i32; Children: List[Tree]; }
+union Expr { Literal(i64), Add(Box[Expr], Box[Expr]), Call(List[Expr]) }
+@derive(Eq, Ord) union Chain[T] { Nil, Cons(T, Box[Chain[T]]) }
+```
+
+**Edges.** The type graph has two kinds of edge:
+- a *storage edge* is the payload edge of a separately allocated storage owner:
+  `Box[T]`, `List[T]` and `OwnedArray[T]`;
+- an *inline edge* is every other containment: struct fields, union case
+  payload fields, tuple elements, the representation of an opaque type, and the
+  element of `[T; N]` and of `SmallList[T, N]` whatever the extent (nonzero,
+  zero or dependent). `SmallList` never spills to separate storage, so it is
+  never a storage edge, and a zero extent still counts as an edge.
+
+**Membership.** A type is *storage-recursive* when it is a member of a strongly
+connected component of the type graph that contains at least one storage edge.
+Membership is the rule: a type that only reaches such a component, such as
+`struct App { Count: i32; Root: Tree; }` or a `@must_drop` holder of a `Tree`,
+is ordinary and follows the ordinary rules. Mutual recursion
+(`Forest { Trees: List[Tree] }` with `Tree { Sub: Option[Box[Forest]] }`),
+recursion through fixed arrays and `SmallList` of storage owners
+(`[Option[Box[Node]]; 2]`, `SmallList[Box[Node], 4]`), through an opaque
+wrapper of a collection, and generic recursion are all legal, subject to the
+two rules below. Recursion through `Shared[T]` or `Weak[T]` claims is not
+storage recursion; claims are MustDrop roots released explicitly.
+
+**Inline-only cycles (SEM044).** A component whose cycles consist of inline
+edges alone has no finite size: `struct Node { Items: [Node; 2]; }`,
+`struct Node { Items: SmallList[Node, 0]; }` and `opaque Bad: Node;` with
+`struct Node { B: Bad; }` are SEM044 at each member declaration. Types that
+only reach the component are not reported again. The message names the inline
+member and suggests `Box`, `List` or `OwnedArray` for it.
+
+**Recursive storage is obligation-free (SEM150).** No member of a
+storage-recursive component may reach an obligation root, following inline and
+storage edges alike, so a `List[Handle]` field is a root path. The roots are:
+- a `@must_drop` type, or one that owns an exact `@cleanup`;
+- a `Shared[T]` or `Weak[T]` claim;
+- an erased interface owner, whose reclaim would run a stored discharge;
+- a `must_drop` callable member, whose environment may own an obligation
+  (decisions CE2 and CE10);
+- a MustDrop-permitted type parameter, in the generic function positions that
+  [generics](generics-interfaces.md) names;
+- a missing definition or an exhausted walk, which fail closed.
+
+A cycle back edge contributes nothing, and the declaration's own type
+parameters are unbounded, not roots; a concrete application such as
+`Tree[Handle]` is checked where it is requested. The non-owning `Allocator`
+capability is not a root. An unmarked callable member, repeatable or consuming
+(`func take`), is a storage leaf, not a root: its environment is obligation-free
+(decision CE1), and the node's reclaim reclaims the storage that environment
+owns through the callable's cleanup word, exactly once (a Take invocation
+consumes it first). The reclaim of a callable member's environment recurses
+natively once per nesting level (one callable whose environment holds a node
+whose callable member holds another), so that depth is bounded by the native
+stack rather than by the recursive-storage stack model
+([RECURSIVE-RESOURCE-001](../roadmap/slices/RECURSIVE-RESOURCE-001.md) owns a
+constant-stack reclaim through callable environments). SEM150 is reported at each declaration whose own member introduces a root,
+naming the member and the path to the root, and at each source syntax that
+requests an obligation-carrying concrete application. Written type syntax
+requests each application at the syntax that names it, so
+`Option[Box[Tree[Handle]]]` is one report, at `Tree`. An inferred type, such as
+the tuple result of a generic call, requests every application it contains, at
+the expression whose type it is. Reports are ordered by the package source path,
+then the source offset. A
+resource held by a recursive structure lives in a non-recursive owner, for
+example a `List[File]` indexed from the nodes, or in a holder that only reaches
+the recursive part.
+
+**Recursive types need a finite value (SEM417).** A storage-recursive
+declaration that safe Buk cannot construct is SEM417:
+`struct Node { Next: Box[Node]; }`, `struct Pair { Items: [Box[Pair]; 2]; }` and
+`struct Stream[T] { Head: T; Tail: Box[Stream[T]]; }` have no finite value. The
+inhabitation rules apply at declarations, with the declaration's own type
+parameters assumed inhabited:
+- a struct or tuple is inhabited when every member is; a union when some case
+  has every payload inhabited (a case without payload counts);
+- `Box[T]`, `Shared[T]` and `Weak[T]` are inhabited exactly when `T` is, and
+  so is `[T; N]` with a nonzero or dependent `N`;
+- `List`, `OwnedArray`, `SmallList` and `[T; 0]` are always inhabited;
+- `Never` and zero-case unions are uninhabited; every other type is inhabited.
+
+SEM417 is reported only when the cycle itself is the cause (the least fixed
+point of these rules marks a member uninhabited and the greatest fixed point
+marks it inhabited), once per component, at its first member declaration by
+package source path and source offset. A member that is uninhabited for a reason
+outside the cycle, such as a `Never` field, keeps its ordinary meaning.
+Applications are not rechecked after instantiation, so `Tree[Never]` is not
+reported. The message names the cycle's members and suggests
+`Option[Box[...]]` or a collection.
+
+**Precedence.** SEM044 suppresses SEM150 and SEM417 for the same component.
+SEM150 and SEM417 are independent: a component that is both obligation-carrying
+and uninhabited gets both, each at its own location. A growing application that
+GR1 rejects with SEM080 is not also reported as an inline cycle.
+
+**Generic recursion.** Generic recursive types are checked at their
+declarations and at their concrete applications. A type whose members
+instantiate one of its own templates with strictly growing arguments, directly
+or through mutually recursive templates, is SEM080 under GR1
+([generics](generics-interfaces.md)).
+
+Recursive owners are ordinary owners: moves, `IntoInner`, assignment over an
+occupied place, `Replace`, views, patterns and every exit follow the ordinary
+ownership and borrowing rules. Their StorageReclaim is specified in
+[ownership](ownership.md#storagereclaim-of-recursive-owners) and its native
+stack model in [memory](memory-allocation.md#recursive-storage-and-the-native-stack).
+
 ## Inherent scalar constants
 
 Struct/view-struct, enum/union and opaque bodies may own ordinary
@@ -309,6 +459,27 @@ it cannot reuse the first application's value. Const parameters have exact usize
 kind. The [S01 inventory](../roadmap/history/s01-const-index-acceptance.md) records dependent
 values, associated defaults and required extents. S15 admits flags enums under
 CORE-BITS-001; inherent Cases/Count occupy this same member namespace.
+
+## Text constants
+
+Module and inherent constants admit `const Name: StringView = "literal";`.
+The annotation is required and the initializer is exactly one string literal,
+with the ordinary escape set. References, calls, concatenation, conditionals
+and other initializers are rejected. Local StringView constants and
+interface/conformance associated text constants remain outside this scope.
+
+The bytes have static backing, with no relation to local or parameter storage.
+Uses normalize to the same literal in concrete and generic bodies. A generic
+nominal owner may declare an invariant text constant; every valid application
+or alias selects that same value. Visibility and authenticated owner/member
+identity follow ordinary constants; an exported inherent constant requires an
+exported owner.
+
+Exported values are part of PublicContractHash. Private text reached only by
+an exported generic body is embedded in its capsule without exposing the
+private declaration: editing it changes the capsule/body identity and consumer
+specializations, while leaving the public contract hash unchanged. A private
+literal reached by no exported body affects neither public contract nor capsule.
 
 ## Integer operations amendment
 

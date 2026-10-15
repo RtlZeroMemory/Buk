@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM327 @ 9:5
+// A conformance cannot supply an associated StringView constant for a scalar requirement.
+module Main;
+interface Sized { const Size: i32; }
+struct Thing { Count: i32; }
+conform Thing to Sized
+{
+    const Size: StringView = "1";
+}
+export func Main(): i32 { return 42; }

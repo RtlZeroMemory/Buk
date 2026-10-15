@@ -1,0 +1,13 @@
+// corpus: run
+// expect-exit: 42
+// C07: failure-set identities are completed with the EL1 callable reading
+// (CALLABLE-IDENTITY-EL1-001). The unannotated `func(View[Cell]): View[Cell]` member of
+// A's set and B's explicitly annotated spelling of the same reading are one member, so
+// the two sets are one type in any order and `try A(...)` needs no conversion (the PR70
+// compiler alone reported SEM385 here).
+module Main;
+struct Cell { V: i32; }
+union Wrap[T] { Held(T) }
+func A(flag: bool): i32 fails Wrap[func(View[Cell]): View[Cell]] | i32 { if flag { fail 1; } return 40; }
+func B(flag: bool): i32 fails i32 | Wrap[func(value: View[Cell]): View[Cell] [relation result = .SharedFrom(self, value)]] { return try A(flag) + 2; }
+export func Main(): i32 { return B(false) catch { _ => 1, }; }

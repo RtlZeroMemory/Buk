@@ -144,6 +144,12 @@
       "bukc": {
         "type": "Project",
         "dependencies": {
+          "FSharp.Core": "[10.1.301, )"
+        }
+      },
+      "bukc-host": {
+        "type": "Project",
+        "dependencies": {
           "Buk.Backend.Llvm": "[1.0.0, )",
           "FSharp.Core": "[10.1.301, )"
         }

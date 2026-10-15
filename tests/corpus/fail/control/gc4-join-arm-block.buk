@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM207 @ 6:12
+// An arm block that yields a Look parameter cannot transfer it out of a match (GC4).
+module Main;
+func Pick[T](a: T, b: T, flag: bool): T {
+    return match flag { true => { let n = 1; a }, false => b, };
+}
+export func Main(): i32 { return Pick(1, 2, true) + 41; }

@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM130 @ 9:5
+// A Unit block handler does not recover a non-Unit operand in statement position (D12).
+module Main;
+union E { Bad }
+func Compute(): i32 fails E { fail .Bad; }
+export func Main(): i32
+{
+    Compute() catch { .Bad => { let marker = 1; _ = marker; }, };
+    return 42;
+}

@@ -1,0 +1,22 @@
+// corpus: run
+// expect-exit: 42
+// Inference sees through `try` like `await` (C19-TRY-INFER): whole-call inference takes T
+// from a later `try` argument, nominal inference takes it from a `try` field value, and a
+// match join adopts the u8 of its `try` arm. Before the fix the first two were SEM039 and
+// SEM083.
+module Main;
+struct Cell { Value: i32; }
+struct Holder[T] { Value: T; }
+func Dispatch[T](func take action(T): i32 fails i32, value: T): i32 fails i32 { return try action(value); }
+func MakeCell(value: i32): Cell fails i32 { if value < 0 { fail value; } return Cell { Value: value }; }
+func Small(value: u8): u8 fails i32 { if value == 0 { fail 7; } return value; }
+func Whole(): i32 fails i32 { return try Dispatch(action: |item| { return item.Value; }, value: try MakeCell(20)); }
+func Nominal(): i32 fails i32 { let holder = Holder { Value: try MakeCell(12) }; return holder.Value.Value; }
+func Joined(flag: bool): i32 fails i32
+{
+    let picked = match flag { true => try Small(10), false => 200, };
+    if picked == 10 { return 10; }
+    return 0;
+}
+func Run(): i32 fails i32 { return try Whole() + try Nominal() + try Joined(true); }
+export func Main(): i32 { return Run() catch { error => error, }; }

@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 13:88
+// FR1 B1-R3 (s5 recheck of 3cae7da8, n18): a callee that moves the payload out of its `take Box[VH]` parameter
+// and writes a view of its local array through the token it holds stores into the caller's referent (SEM351,
+// as for `take h: VH`). The walk's place for the payload is the parameter's (a Box adds no projection), and the
+// parameter-token check typed it with the Box opaque, so the library published no escape and the caller read
+// freed stack (exit 1).
+module Main;
+struct Holder { S: Span[u8]; }
+struct VH { V: MutView[Holder]; }
+
+func PutOB(take o: Box[VH]): i32 { let a: [u8; 4] = [1; 4]; var inner = o.IntoInner(); inner.V.Set(take Holder { S: a.AsSpan() }); return 0; }
+func Read(arr: [Holder; 1]): u8 { return match arr[0].S.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+export func Main(in storage: Allocator): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var arr: [Holder; 1] = [Holder { S: z.AsSpan() }];
+    {
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let b = Box[VH].Create(VH { V: v }) catch { _ => trap, };
+        let k = PutOB(take b);
+    }
+    let c = Clob();
+    return i32.From(Read(arr)) + c - 7;
+}

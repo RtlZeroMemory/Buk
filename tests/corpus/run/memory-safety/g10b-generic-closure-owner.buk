@@ -1,0 +1,21 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// BORROW-PRECISION-CLOSEOUT-001: Box payloads that own storage are admitted (SEM150 retired);
+// RuntimeCancellationTests "Box payload storage owners reclaim payload and Box exactly once"
+// counts each payload and Box reclaim natively.
+// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-generic-closure-owner.buk.
+// G10R2 probe routed to G10B: the owner twin of g10b-generic-closure-scalar. A Box of an
+// owner payload was SEM150 before PR69 (BF-G10R2); it now runs (decision BP-NESTED-STORAGE).
+module Main;
+func Hold[T](take value: T, in storage: Allocator): i32
+{
+    let run: scoped func take(): T = || take value;
+    let b = Box[T].Create(run()) catch { _ => trap, };
+    return 42;
+}
+export func Main(in storage: Allocator): i32
+{
+    let value = OwnedArray[u8].Create(2, |i| 1) catch { _ => trap, };
+    return Hold(take value);
+}

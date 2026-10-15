@@ -18,6 +18,7 @@ type HirUnaryOperator =
     | HirPointerNullable
     | HirPointerIsNotNull
     | HirViewRead
+    | HirBorrowPlace
     | HirPointerRead
     | HirPointerTake
     | HirOwnedArrayAsPointer
@@ -82,6 +83,15 @@ type HirUnaryOperator =
 type HirFailureConversion =
     | HirFailureIdentity
     | HirFailureFrom of FunctionId
+    | HirFailureSetConversion of source: TypeId * target: TypeId * members: (TypeId * FunctionId option) list
+
+[<RequireQualifiedAccess>]
+module HirFailureConversion =
+    let targets =
+        function
+        | HirFailureIdentity -> []
+        | HirFailureFrom target -> [ target ]
+        | HirFailureSetConversion(_, _, members) -> members |> List.choose snd
 
 type HirCallFailure =
     | HirPropagate of HirFailureConversion
@@ -120,7 +130,10 @@ type HirBinaryOperator =
     | HirMutableSpanGetMutChecked
     | HirFixedArrayGetChecked
     | HirFixedArrayGetMutChecked
+    /// The checked element place of a fixed array or of a MutableSpan.
     | HirFixedArrayIndex
+    | HirViewSet
+    | HirViewReplace
     | HirFixedArrayIntoIter
     | HirListGetChecked
     | HirListAddReserved
@@ -136,24 +149,43 @@ type HirBinaryOperator =
 
 type HirPattern =
     | HirWildcard
-    | HirBinding of LocalId * bool
+    | HirBinding of LocalId * bool * TextRange
     /// An inclusive scalar interval over the named integer or Rune type; a literal has
     /// lower = upper. The verifier checks the type, carrier signedness, fit and order.
     | HirScalarPattern of TypeId * ScalarPatternValue * ScalarPatternValue
     | HirBooleanPattern of bool
     | HirCasePattern of TypeId * CaseId * HirPattern list
     | HirProductPattern of TypeId * (FieldId * HirPattern) list
+    | HirAlternativePattern of HirPattern list
+
+// HIR's coverage adapter preserves the same pattern algebra as the binder.
+[<RequireQualifiedAccess>]
+module HirPattern =
+    let rec coverage =
+        function
+        | HirWildcard
+        | HirBinding _ -> CoverAny
+        | HirScalarPattern(_, lower, upper) -> CoverInterval(ScalarPattern.key lower, ScalarPattern.key upper)
+        | HirBooleanPattern value -> CoverBoolean value
+        | HirCasePattern(_, case, payload) -> CoverCase(case, List.map coverage payload)
+        | HirProductPattern(_, fields) -> CoverProduct(fields |> List.map (fun (field, child) -> field, coverage child))
+        | HirAlternativePattern members -> CoverAlternative(List.map coverage members)
 
 type HirMatchArm =
-    { Pattern: HirPattern
-      Condition: HirExpression option
-      Value: HirExpression
-      Origin: TextRange }
+    {
+        Pattern: HirPattern
+        /// A source type-ascribed arm's selected member; verified against the pattern.
+        Selection: TypeId option
+        Condition: HirExpression option
+        Value: HirExpression
+        Origin: TextRange
+    }
 
 and HirExpressionKind =
     | HirConstantParameter of TypeId
     | HirAssociatedConstant of AssociatedConstantSelection
     | HirInt32Constant of int32
+    | HirFloatConstant of uint64
     | HirInt64Constant of int64
     | HirUnsignedConstant of uint64
     | HirStringConstant of ImmutableBytes
@@ -185,6 +217,7 @@ and HirExpressionKind =
     | HirBinary of HirExpression * HirBinaryOperator * HirExpression
     | HirAtomicOperation of AtomicOperation * AtomicSemanticPlan * HirExpression list
     | HirIntegerNamed of IntegerNamedOperation * HirExpression list
+    | HirFloatOperation of FloatOperation * HirExpression list
     | HirStructuredCallbackScope of FunctionId * HirExpression list
     // The checked operation carries the ordinary failure edge while preserving
     // the authenticated, atomic disjoint-view result contract.
@@ -195,6 +228,7 @@ and HirExpressionKind =
     | HirField of HirExpression * FieldId
     | HirSumCase of TypeId * CaseId * HirExpression list
     | HirMatch of HirExpression * LocalId * HirMatchArm list * LocalId
+    | HirBlockValue of HirStatement list * HirExpression
     | HirIs of HirExpression * LocalId * HirPattern * LocalId * bool
     | HirFail of LocalId * HirExpression * TypeId * HirCallFailure
     | HirCatch of HirExpression * LocalId * HirExpression * LocalId
@@ -210,6 +244,22 @@ and HirExpression =
       Type: TypeId
       Origin: TextRange }
 
+and HirStatement =
+    | HirLocalDeclaration of LocalId * bool * HirExpression * TextRange
+    | HirAssignment of LocalId * HirExpression * TextRange
+    | HirFieldAssignment of HirExpression * HirExpression * TextRange
+    | HirExpressionStatement of HirExpression * TextRange
+    | HirReturn of LocalId * HirExpression * TextRange
+    | HirIf of HirExpression * HirStatement list * HirStatement list * TextRange
+    | HirWhile of HirExpression * HirStatement list * TextRange
+    | HirLoop of HirStatement list * TextRange
+    | HirBreak of TextRange
+    | HirContinue of TextRange
+    | HirDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
+    | HirUse of CleanupId * LocalId * CleanupTarget * HirExpression * TextRange
+    | HirAwaitFor of HirStatement list * TextRange
+    | HirBlock of HirStatement list * TextRange
+
 // HIR's operator adapter onto the canonical PrimitiveEffect table (BA4); OwnershipAgreementTests
 // checks that it agrees with BoundOperation and MirOperation on every operator.
 [<RequireQualifiedAccess>]
@@ -224,6 +274,7 @@ module HirOperation =
         | HirPointerNullable
         | HirPointerIsNotNull
         | HirViewRead
+        | HirBorrowPlace
         | HirPointerRead
         | HirPointerTake
         | HirOwnedArrayAsPointer
@@ -298,6 +349,8 @@ module HirOperation =
         | HirLessEqual
         | HirGreater
         | HirGreaterEqual
+        | HirViewReplace
+        | HirViewSet
         | HirPointerWrite
         | HirPointerOffset
         | HirStringGetByteChecked
@@ -335,9 +388,12 @@ module HirOperation =
 
     /// The primitive effect of an expression's own operation, or None for a form that is not a
     /// primitive operation (calls, callable calls, panic and trap have their own contracts).
-    let expressionEffect (kind: HirExpressionKind) =
+    let expressionEffect (arrayLength: TypeId -> uint64 option) (kind: HirExpressionKind) =
         match kind with
+        | HirFloatOperation _ -> Some PrimitiveEffect.Total
         | HirUnary(operation, _) -> Some(unaryEffect operation)
+        | HirBinary(left, HirFixedArrayIndex, { Kind = HirUnsignedConstant index }) ->
+            Some(PrimitiveEffect.checkedIndex (arrayLength left.Type) (Some index))
         | HirBinary(_, operation, _) -> Some(binaryEffect operation)
         | HirListAdd(false, _, _, _, _, _, _) -> Some PrimitiveEffect.CheckedCapacity
         | HirScratchAllocator _ -> Some PrimitiveEffect.ScratchExhaustion
@@ -352,6 +408,40 @@ type HirUnsafeCallSite =
       Origin: TextRange
       Reason: string }
 
+/// One immediate structural part of a HIR node: an operand expression or, for a
+/// value block and a compound statement, a nested statement.
+[<RequireQualifiedAccess>]
+type HirPart =
+    | Expression of HirExpression
+    | Statement of HirStatement
+
+// What this module is:
+// HirValueIf is the one HIR encoding of a value `if c { a } else { b }`.
+// What it does:
+// Recognizes `match true { true if c => a, _ => b }` and returns its condition and arms.
+// Why and how:
+// The binder emits this shape for a value `if` and binds `c` as an ordinary condition
+// (it may retire owners; both branches see its effects). Every later phase that gives
+// the condition statement-`if` semantics (HIR ownership and cleanup verification, MIR
+// lowering) recognizes it here. A source `match` guard cannot retire (SEM126), so the
+// shape written by hand only ever carries a non-retiring condition.
+[<RequireQualifiedAccess>]
+module HirValueIf =
+    let tryParts (subject: HirExpression) (arms: HirMatchArm list) =
+        if subject.Kind = HirBooleanConstant true && arms.Length = 2 then
+            let yes, no = arms[0], arms[1]
+
+            if
+                yes.Pattern = HirBooleanPattern true
+                && no.Pattern = HirWildcard
+                && no.Condition.IsNone
+            then
+                yes.Condition |> Option.map (fun condition -> condition, yes, no)
+            else
+                None
+        else
+            None
+
 // What this module is:
 // HirExpression is the structural child view of raw HIR expressions.
 // What it does:
@@ -361,8 +451,90 @@ type HirUnsafeCallSite =
 // or interpreting calls, ownership or effects.
 [<RequireQualifiedAccess>]
 module HirExpression =
-    let children (expression: HirExpression) =
+    let failureDisposition (expression: HirExpression) =
         match expression.Kind with
+        | HirCall(_, _, failure, _)
+        | HirCallableCall(_, _, failure, _)
+        | HirInterfaceCall(_, _, _, _, failure, _, _) -> failure
+        | HirBoxCreate(_, failure, _)
+        | HirListReserve(_, _, failure)
+        | HirListAdd(_, _, _, _, _, _, failure)
+        | HirSmallListSet(_, _, _, _, _, _, failure)
+        | HirMutableSpanGetDisjointMutChecked(_, _, _, _, _, failure)
+        | HirFail(_, _, _, failure)
+        | HirTryResult(_, _, _, _, _, _, _, failure) -> Some failure
+        // Every other form carries no failure disposition of its own; handlers (catch,
+        // attempt) and wrappers hold their operands' dispositions on those operands (BA3).
+        | HirConstantParameter _
+        | HirAssociatedConstant _
+        | HirInt32Constant _
+        | HirFloatConstant _
+        | HirInt64Constant _
+        | HirUnsignedConstant _
+        | HirStringConstant _
+        | HirBooleanConstant _
+        | HirUnitConstant
+        | HirLocal _
+        | HirFunctionAddress _
+        | HirInterfaceMethodAddress _
+        | HirTransfer _
+        | HirPass _
+        | HirClosedThunk _
+        | HirOpaquePack _
+        | HirErasedPack _
+        | HirUnary _
+        | HirBinary _
+        | HirAtomicOperation _
+        | HirStructuredCallbackScope _
+        | HirProduct _
+        | HirFixedArray _
+        | HirFixedArrayRepeat _
+        | HirIntegerNamed _
+        | HirFloatOperation _
+        | HirField _
+        | HirSumCase _
+        | HirMatch _
+        | HirBlockValue _
+        | HirIs _
+        | HirCatch _
+        | HirAttempt _
+        | HirAwait _
+        | HirScratchAllocator _
+        | HirPanic
+        | HirTrap -> None
+
+    let conversionTargets expression =
+        match failureDisposition expression with
+        | Some(HirPropagate conversion) -> HirFailureConversion.targets conversion
+        | _ -> []
+
+    let rec statementRoots =
+        function
+        | HirLocalDeclaration(_, _, value, _)
+        | HirAssignment(_, value, _)
+        | HirExpressionStatement(value, _)
+        | HirReturn(_, value, _)
+        | HirUse(_, _, _, value, _) -> [ value ]
+        | HirFieldAssignment(target, value, _) -> [ target; value ]
+        | HirIf(condition, yes, no, _) ->
+            condition :: (List.collect statementRoots yes @ List.collect statementRoots no)
+        | HirWhile(condition, body, _) -> condition :: List.collect statementRoots body
+        | HirLoop(body, _)
+        | HirAwaitFor(body, _)
+        | HirBlock(body, _) -> List.collect statementRoots body
+        | HirBreak _
+        | HirContinue _
+        | HirDefer _ -> []
+
+    /// The immediate parts of an expression, in one exhaustive case split. A value
+    /// block yields its statements as statements (never flattened into their
+    /// expressions) and then its tail, so a walker that owns statement facts
+    /// (declarations, writes, cleanups, exits) routes them through its statement case.
+    let parts (expression: HirExpression) =
+        let expressions values = List.map HirPart.Expression values
+
+        match expression.Kind with
+        | HirBlockValue(statements, tail) -> List.map HirPart.Statement statements @ [ HirPart.Expression tail ]
         | HirTransfer(_, _, value)
         | HirPass(_, _, _, _, value)
         | HirOpaquePack(_, value)
@@ -372,46 +544,73 @@ module HirExpression =
         | HirField(value, _)
         | HirIs(value, _, _, _, _)
         | HirFail(_, value, _, _)
-        | HirAwait(_, value) -> [ value ]
+        | HirAwait(_, value)
+        | HirAttempt(value, _, _, _, _)
+        | HirTryResult(value, _, _, _, _, _, _, _) -> [ HirPart.Expression value ]
         | HirCall(_, _, _, values)
         | HirStructuredCallbackScope(_, values)
         | HirBoxCreate(_, _, values)
         | HirInterfaceCall(_, _, _, _, _, values, _)
         | HirAtomicOperation(_, _, values)
+        | HirFloatOperation(_, values)
         | HirIntegerNamed(_, values)
         | HirFixedArray values
-        | HirSumCase(_, _, values) -> values
-        | HirCallableCall(callable, _, _, values) -> callable :: values
-        | HirMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) -> [ left; right ]
+        | HirSumCase(_, _, values) -> expressions values
+        | HirCallableCall(callable, _, _, values) -> expressions (callable :: values)
         | HirClosedThunk(_, captures, _, _)
-        | HirProduct(_, captures) -> captures |> List.map snd
+        | HirProduct(_, captures) -> captures |> List.map (snd >> HirPart.Expression)
+        | HirMutableSpanGetDisjointMutChecked(left, right, _, _, _, _)
         | HirListReserve(left, right, _)
-        | HirBinary(left, _, right) -> [ left; right ]
-        | HirListAdd(_, first, second, _, _, _, _) -> [ first; second ]
-        | HirSmallListSet(first, second, third, _, _, _, _) -> [ first; second; third ]
+        | HirBinary(left, _, right)
+        | HirListAdd(_, left, right, _, _, _, _)
+        | HirCatch(left, _, right, _) -> expressions [ left; right ]
+        | HirSmallListSet(first, second, third, _, _, _, _) -> expressions [ first; second; third ]
         | HirMatch(subject, _, arms, _) ->
             subject
             :: (arms |> List.collect (fun arm -> Option.toList arm.Condition @ [ arm.Value ]))
-        | HirCatch(value, _, handler, _) -> [ value; handler ]
-        | HirAttempt(value, _, _, _, _) -> [ value ]
-        | HirTryResult(value, _, _, _, _, _, _, _) -> [ value ]
-        | _ -> []
+            |> expressions
+        | HirConstantParameter _
+        | HirAssociatedConstant _
+        | HirFloatConstant _
+        | HirInt32Constant _
+        | HirInt64Constant _
+        | HirUnsignedConstant _
+        | HirStringConstant _
+        | HirBooleanConstant _
+        | HirUnitConstant
+        | HirLocal _
+        | HirFunctionAddress _
+        | HirInterfaceMethodAddress _
+        | HirScratchAllocator _
+        | HirPanic
+        | HirTrap -> []
 
-type HirStatement =
-    | HirLocalDeclaration of LocalId * bool * HirExpression * TextRange
-    | HirAssignment of LocalId * HirExpression * TextRange
-    | HirFieldAssignment of HirExpression * HirExpression * TextRange
-    | HirExpressionStatement of HirExpression * TextRange
-    | HirReturn of LocalId * HirExpression * TextRange
-    | HirIf of HirExpression * HirStatement list * HirStatement list * TextRange
-    | HirWhile of HirExpression * HirStatement list * TextRange
-    | HirLoop of HirStatement list * TextRange
-    | HirBreak of TextRange
-    | HirContinue of TextRange
-    | HirDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
-    | HirUse of CleanupId * LocalId * CleanupTarget * HirExpression * TextRange
-    | HirAwaitFor of HirStatement list * TextRange
-    | HirBlock of HirStatement list * TextRange
+    /// The expression-only view of `parts`: every nested operand once, with a value
+    /// block's statements reduced to their root expressions (statement facts dropped).
+    let children (expression: HirExpression) =
+        parts expression
+        |> List.collect (function
+            | HirPart.Statement statement -> statementRoots statement
+            | HirPart.Expression operand -> [ operand ])
+
+    /// The immediate parts of a statement, shallow: its own operand expressions
+    /// and its directly nested statements, in source order.
+    let statementParts statement =
+        match statement with
+        | HirLocalDeclaration(_, _, value, _)
+        | HirAssignment(_, value, _)
+        | HirExpressionStatement(value, _)
+        | HirReturn(_, value, _)
+        | HirUse(_, _, _, value, _) -> [ HirPart.Expression value ]
+        | HirFieldAssignment(target, value, _) -> [ HirPart.Expression target; HirPart.Expression value ]
+        | HirIf(condition, yes, no, _) -> HirPart.Expression condition :: List.map HirPart.Statement (yes @ no)
+        | HirWhile(condition, body, _) -> HirPart.Expression condition :: List.map HirPart.Statement body
+        | HirLoop(body, _)
+        | HirAwaitFor(body, _)
+        | HirBlock(body, _) -> List.map HirPart.Statement body
+        | HirBreak _
+        | HirContinue _
+        | HirDefer _ -> []
 
 type HirParameter =
     { LocalId: LocalId
@@ -425,6 +624,8 @@ type HirBody =
       FunctionId: FunctionId
       ModuleName: string
       Name: string
+      // The function's stable key (FunctionKeys): MIR and native symbols read it.
+      StableKey: FunctionKey
       OwnerTypeId: TypeId option
       IsCleanup: bool
       HasReceiver: bool
@@ -432,6 +633,11 @@ type HirBody =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      // The binder's published exit and failure claims (FunctionSummaries.finalizeFunction);
+      // HirCallSummaries checks them against the body and its callees' claims (T3.9).
+      Infallible: bool
+      NoPanic: bool
+      NoTrap: bool
       Effects: Set<EffectDomain>
       Blocking: BlockingPolicy
       CompilerPrimitive: CompilerPrimitive option
@@ -461,6 +667,7 @@ type HirTypeKind =
     | HirEnum
     | HirFlagsEnum
     | HirUnion
+    | HirFailureSet of TypeId list
     | HirTuple of TypeId list
     | HirOpaque of TypeId
     | HirErasedInterface of InterfaceId
@@ -480,6 +687,14 @@ type HirTypeKind =
     | HirCFunctionPointer of CCallingConvention * TypeId list * TypeId
     | HirCallable of CallableContract
 
+[<RequireQualifiedAccess>]
+module HirTypeKind =
+    let isUnion =
+        function
+        | HirUnion
+        | HirFailureSet _ -> true
+        | _ -> false
+
 type HirCaseDefinition =
     { CaseId: CaseId
       Name: string
@@ -488,20 +703,26 @@ type HirCaseDefinition =
       FlagsRole: FiniteScalarCaseRole }
 
 type HirTypeDefinition =
-    { TypeId: TypeId
-      Name: string
-      Kind: HirTypeKind
-      Representation: CRepresentation option
-      Sealed: bool
-      InlineOpaque: bool
-      ModuleOwned: bool
-      MoveOnlyRoot: bool
-      MustDropRoot: bool
-      NoSendRoot: bool
-      NoSuspendRoot: bool
-      Fields: HirFieldDefinition list
-      Cases: HirCaseDefinition list
-      FiniteScalar: FiniteScalarFacts option }
+    {
+        TypeId: TypeId
+        Name: string
+        Kind: HirTypeKind
+        Representation: CRepresentation option
+        Sealed: bool
+        InlineOpaque: bool
+        ModuleOwned: bool
+        MoveOnlyRoot: bool
+        MustDropRoot: bool
+        NoSendRoot: bool
+        NoSuspendRoot: bool
+        /// The empty-case update exception fact (R2-5): recorded at lowering from the declared
+        /// roots by OwnershipObligations.emptyCaseUpdateEligible and kept unchanged when
+        /// verified HIR closes MoveOnlyRoot over members.
+        EmptyCaseUpdateEligible: bool
+        Fields: HirFieldDefinition list
+        Cases: HirCaseDefinition list
+        FiniteScalar: FiniteScalarFacts option
+    }
 
 type HirGenericParameter =
     { TypeId: TypeId
@@ -541,6 +762,7 @@ module HirTypeDefinition =
         | HirEnum
         | HirFlagsEnum
         | HirUnion
+        | HirFailureSet _
         | HirTuple _
         | HirCallable _
         | HirCFunctionPointer _ -> DeclaredRepresentation
@@ -583,6 +805,16 @@ module HirTypeDefinition =
         representation definition
         |> OwnershipObligations.ownedDispositionShape definition.MustDropRoot (storedMembers definition)
 
+    /// Whether the definition's EmptyCaseUpdateEligible fact is admissible for its roots
+    /// (OwnershipObligations.emptyCaseUpdateFactAdmissible; HIR012).
+    let emptyCaseUpdateFactAdmissible (definition: HirTypeDefinition) =
+        OwnershipObligations.emptyCaseUpdateFactAdmissible
+            definition.EmptyCaseUpdateEligible
+            (definition.Kind = HirUnion)
+            definition.MoveOnlyRoot
+            definition.MustDropRoot
+            (definition.Cases |> List.exists (fun case -> case.Fields.IsEmpty))
+
     /// Whether a value's own storage can back a view: an aggregate with fields, cases
     /// or elements. Scalars, enums and handle types lend only what they point to.
     let borrowCapable
@@ -592,7 +824,7 @@ module HirTypeDefinition =
         =
         fixedArrays.ContainsKey typeId
         || (match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
-            | Some(HirStruct | HirViewStruct | HirUnion | HirTuple _ | HirOpaque _ | HirSmallList _ | HirSmallListIterator _ | HirAtomic _) ->
+            | Some(HirStruct | HirViewStruct | HirUnion | HirFailureSet _ | HirTuple _ | HirOpaque _ | HirSmallList _ | HirSmallListIterator _ | HirAtomic _) ->
                 true
             | _ -> false)
 
@@ -625,6 +857,7 @@ module HirTypeDefinition =
         | HirViewStruct -> BorrowComposite(true, false, fields definition.Fields, cases (), [])
         | HirStruct
         | HirUnion
+        | HirFailureSet _
         | HirEnum -> BorrowComposite(false, false, fields definition.Fields, cases (), [])
         | HirTuple elements -> BorrowComposite(false, false, fields definition.Fields, cases (), elements)
         | HirOpaque representation ->
@@ -660,6 +893,19 @@ module HirTypeDefinition =
                 |> Option.map (fun array -> array.ElementTypeId, ConstantExtent.isZero array.Length))
             (fun typeId -> Map.tryFind typeId typeDefinitions |> Option.map borrowView)
 
+/// HIR's callable identities, keyed as the binder interns them: by the completed EL1
+/// reading over the one classifier (CALLABLE-IDENTITY-EL1-001). A substituted contract is
+/// completed before lookup, so a generic application's callable parameter meets the
+/// concrete spelling's identity.
+type HirCallableIdentities =
+    { ByShape: Map<CallableContract, TypeId>
+      Classifier: BorrowClassifierOf<VirtualType> }
+
+[<RequireQualifiedAccess>]
+module HirCallableIdentities =
+    let tryFind (identities: HirCallableIdentities) contract =
+        Map.tryFind (CallableContract.identity identities.Classifier contract) identities.ByShape
+
 type HirFunctionTemplate =
     { Body: HirBody
       Parameters: HirGenericParameter list
@@ -689,6 +935,8 @@ type HirFunctionApplication =
 
 type HirInterfaceMethod =
     { FunctionId: FunctionId
+      // The slot's stable key (FunctionKeys): interface applications instantiate it.
+      StableKey: FunctionKey
       Origin: TextRange
       HasReceiver: bool
       Parameters: HirGenericParameter list
@@ -956,12 +1204,24 @@ module HirPrimitiveAuthority =
 
 type HirProgram =
     { Context: SemanticContext
+      // Only known source owners are represented; missing metadata refuses retained replay.
+      SourceCoordinates: BodyReuse.SourceCoordinates
       ModuleName: string
+      // The package segment of source stable keys (BoundModule.IdentityPackage); native symbols
+      // hash it as the package key.
+      IdentityPackage: string
       AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
       MainFunctionId: FunctionId option
+      EntryFailureReports: Map<FunctionId, EntryFailureReport>
       CExports: (FunctionId * string) list
       Types: HirTypeDefinition list
+      StableTypeKeys: Map<TypeId, string>
+      // Interface keys (FunctionKeys.programInterfaceKeys): type keys over associated constants
+      // read them when MIR keys generic instances.
+      StableInterfaceKeys: Map<InterfaceId, string>
+      // Complete source/generated/slot/import declaration keys, owned by FunctionKeys.
+      StableFunctionKeys: Map<FunctionId, FunctionKey>
       // The declaring module of each named type: a source type's module record (MD1), an imported
       // type's `<package>/<module>` from the key its import resolved. Names are unique per module.
       TypeModules: Map<TypeId, string>
@@ -994,11 +1254,38 @@ module internal HirTypeModules =
         | [| package; module'; _; _ |] -> $"{package}/{module'}"
         | _ -> key
 
-    /// Source types by their module record (MD1), imported types by the key their import resolved.
+    let private closureEnvironmentLeaf = "/<closure environment>"
+
+    // A closure environment is named within its closure (decision ID1: keyed
+    // `<closure key>/environment`, displayed `closure_<n>_environment`), so its display name is not
+    // unique in its module. Its uniqueness is its generated origin, one environment per closure
+    // origin, which binding asserts (BND004, a compiler invariant). Its namespace marks it exempt from the per-module
+    // name check and carries no semantic ID.
+    let private closureEnvironment (bound: BoundModule) typeId =
+        (Map.tryFind typeId bound.Modules.Types |> Option.defaultValue "")
+        + closureEnvironmentLeaf
+
+    /// Whether a namespace is a module's closure-environment namespace (exempt from HIR011's
+    /// per-module name check).
+    let isClosureEnvironment (moduleName: string) =
+        moduleName.EndsWith(closureEnvironmentLeaf, System.StringComparison.Ordinal)
+
+    /// Source types by their module record (MD1), imported types by the key their import resolved,
+    /// closure environments by their closure.
     let ofBound (bound: BoundModule) =
-        bound.ImportedKeys.Types
-        |> Map.map (fun _ key -> ofKey key)
-        |> Map.fold (fun modules typeId module' -> Map.add typeId module' modules) bound.Modules.Types
+        let modules =
+            bound.ImportedKeys.Types
+            |> Map.map (fun _ key -> ofKey key)
+            |> Map.fold (fun modules typeId module' -> Map.add typeId module' modules) bound.Modules.Types
+
+        bound.Modules.ClosureEnvironments
+        |> Map.fold
+            (fun modules typeId _ ->
+                if Map.containsKey typeId modules then
+                    Map.add typeId (closureEnvironment bound typeId) modules
+                else
+                    modules)
+            modules
 
     /// Adds imported types a completion brought in, by their resolved keys.
     let withImported (keys: ImportedDeclarationKeys) (modules: Map<TypeId, string>) =

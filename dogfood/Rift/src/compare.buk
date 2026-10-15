@@ -31,16 +31,16 @@ func SameBytes(left: Span[u8], right: Span[u8]): bool
 
 internal func CompareFiles(left: Path, right: Path): bool fails FileError
 {
-    use leftFile = File.OpenRead(left.AsView());
-    use rightFile = File.OpenRead(right.AsView());
+    use leftFile = try File.OpenRead(left.AsView());
+    use rightFile = try File.OpenRead(right.AsView());
     var leftBytes: [u8; CompareBufferBytes] = [ClearedByte; CompareBufferBytes];
     var rightBytes: [u8; CompareBufferBytes] = [ClearedByte; CompareBufferBytes];
     var leftBuffer = leftBytes.AsMutableSpan();
     var rightBuffer = rightBytes.AsMutableSpan();
     loop
     {
-        let leftCount = ReadUpTo(change leftFile, change leftBuffer);
-        let rightCount = ReadUpTo(change rightFile, change rightBuffer);
+        let leftCount = try ReadUpTo(change leftFile, change leftBuffer);
+        let rightCount = try ReadUpTo(change rightFile, change rightBuffer);
         if leftCount != rightCount { return false; }
         if not SameBytes(leftBuffer.AsSpan().Prefix(leftCount), rightBuffer.AsSpan().Prefix(rightCount))
         {
@@ -52,9 +52,9 @@ internal func CompareFiles(left: Path, right: Path): bool fails FileError
 
 func EntryCount(path: Path, in storage: Allocator): usize fails FileError
 {
-    use entries = Directory.Open(path.AsView());
+    use entries = try Directory.Open(path.AsView());
     var count = EmptyEntryCount;
-    for entry in entries
+    try for entry in entries
     {
         if entry.IsReparsePoint() { fail FileError.UnsupportedReparsePoint; }
         count = count + CountedEntry;
@@ -64,16 +64,16 @@ func EntryCount(path: Path, in storage: Allocator): usize fails FileError
 
 func CompareEntry(leftParent: Path, leftEntry: DirectoryEntry, rightParent: Path, in storage: Allocator): bool fails RiftError
 {
-    use rightEntries = Directory.Open(rightParent.AsView());
-    for rightEntry in rightEntries
+    use rightEntries = try Directory.Open(rightParent.AsView());
+    try for rightEntry in rightEntries
     {
         if leftEntry.SameName(rightEntry)
         {
             if leftEntry.IsDirectory() != rightEntry.IsDirectory() { return false; }
-            let left = JoinEntry(leftParent.AsView(), leftEntry);
-            let right = JoinEntry(rightParent.AsView(), rightEntry);
-            if leftEntry.IsDirectory() { return CompareDirectories(left, right); }
-            return CompareFiles(left, right);
+            let left = try JoinEntry(leftParent.AsView(), leftEntry);
+            let right = try JoinEntry(rightParent.AsView(), rightEntry);
+            if leftEntry.IsDirectory() { return try CompareDirectories(left, right); }
+            return try CompareFiles(left, right);
         }
     }
     return false;
@@ -81,11 +81,11 @@ func CompareEntry(leftParent: Path, leftEntry: DirectoryEntry, rightParent: Path
 
 internal func CompareDirectories(left: Path, right: Path, in storage: Allocator): bool fails RiftError
 {
-    if EntryCount(left) != EntryCount(right) { return false; }
-    use leftEntries = Directory.Open(left.AsView());
-    for leftEntry in leftEntries
+    if try EntryCount(left) != try EntryCount(right) { return false; }
+    use leftEntries = try Directory.Open(left.AsView());
+    try for leftEntry in leftEntries
     {
-        if not CompareEntry(left, leftEntry, right) { return false; }
+        if not try CompareEntry(left, leftEntry, right) { return false; }
     }
     return true;
 }

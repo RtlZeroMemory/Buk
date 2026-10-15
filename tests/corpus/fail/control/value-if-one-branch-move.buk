@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM117
+module Main;
+@move_only struct Token { Value: i32; }
+func Take(take value: Token): i32 { return value.Value; }
+func Read(flag: bool, take value: Token): i32
+{
+    let chosen = if flag { Take(take value) } else { 0 };
+    return value.Value + chosen;
+}
+export func Main(): i32 { return 42; }

@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Exact surviving probe: tests/borrow-matrix/g4b2b4/addreserved-owned-temporary-valid.buk
+module Main;
+func One(v: i32, in storage: Allocator): List[i32] { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(v); return l; }
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 99, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[List[i32]].Create(1) catch { _ => trap, };
+    l.AddReserved(One(42, in: storage));
+    return match l.AsSpan().GetChecked(0) { .None => 0, .Some(m) => Head(m.AsSpan()), };
+}

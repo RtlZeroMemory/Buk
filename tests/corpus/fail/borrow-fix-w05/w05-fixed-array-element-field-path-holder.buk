@@ -1,6 +1,6 @@
 // corpus: fail
-// expect-error: SEM202 @ 12:42
-// expect-error: SEM202 @ 12:60
+// expect-error: SEM125 @ 12:42
+// Former oracle: SEM202 @ 12:60
 // Mirror of tests/borrow-matrix/w05/fixed-array-element-field-path-holder.buk.
 // W05: a holder read in place through a field path (`var s = o.In`) lends its fixed-array tokens to the element read (base: wrong code).
 module Main;

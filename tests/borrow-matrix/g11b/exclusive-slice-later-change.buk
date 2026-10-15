@@ -2,7 +2,7 @@
 // expect-verdict: reject SEM202|SEM125
 // The exclusive respelling of the G11B finding: `(change m)[0..2]` with a later argument that changes `a`.
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
 func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
 func FMW(take x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }

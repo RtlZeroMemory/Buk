@@ -18,12 +18,64 @@ module internal MirVerification =
     open MirBorrow
     open MirValueVerification
 
-    let internal verifyUncheckedWithStructures
+    /// The locals the planned defer executions and storage reclaims of a body before
+    /// specialization read (PLANS' MirReclaimPlan.plannedUses, R23), for await planning: a pure
+    /// function of the body and its effective type definitions (`definitions`: its own, and at
+    /// SemanticGeneric its materialized applications'), so lowering's planner and the frame
+    /// check agree. Projection stores are classified over the body's own functions and
+    /// templates.
+    let internal semanticPlannedUses
+        checkWork
+        builtins
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (body: UncheckedMir)
+        =
+        let fixedArrays =
+            body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+        let copyBound = MirFacts.copyBoundTypes body
+        let copy = MirFacts.copyQueries builtins definitions fixedArrays copyBound
+
+        let retirement: MirRetirementFacts =
+            { Builtins = builtins
+              Definitions = definitions
+              FixedArrays = fixedArrays
+              ExactCleanupOwners =
+                MirCleanupVerification.exactCleanupOwners
+                    body
+                    (body.Functions @ (body.FunctionTemplates |> List.map _.Function))
+              CopyBound = copyBound }
+
+        let facts =
+            MirReclaimPlan.plannedEventFacts checkWork builtins definitions fixedArrays copy.Bound (fun _ -> Set.empty)
+
+        fun (function': MirFunction) ->
+            let stores =
+                MirCleanupVerification.aggregateProjectionStoreLocations body.Phase retirement function'
+
+            MirReclaimPlan.plannedUses
+                { facts with
+                    MovingStores = fun _ -> stores }
+                function'
+
+    // `scope` narrows the per-function checks (flow, cleanup, borrow) to the named functions;
+    // every body-wide check still reads the whole body. Instantiation reports the functions
+    // whose Instantiated form can differ from SemanticGeneric (MirTransforms.instantiateWithWork).
+    let internal verifyScopedWithStructures
+        (scope: Set<FunctionId> option)
         (structureFor: MirFunction -> MirFunctionStructure)
         (sourceMetadataFor: UncheckedMir -> MirContracts.SourceMetadata)
-        (borrowReuse: BorrowReuse option)
-        (flowReuse: MirFlowVerification.FlowReuse option)
+        // The request's query families: a SemanticGeneric function's verification is its
+        // Verified(function) product (PERF-IDENTITY-001 T4.8); None verifies every function fresh.
+        (families: MirVerifiedFamily option)
+        // The request's work transport when `checkWork` is its mir-work charge
+        // (PERF-PARALLEL-001 T5.3): the per-function loop may dispatch speculative
+        // verification tasks at its job width. Verify-work routes pass None and stay serial.
+        (dispatchWork: MirWork option)
         (checkWork: unit -> unit)
+        // Runs one function's verification as that function's work segment (PERF-IDENTITY-001
+        // T4.5, ruling R53); it never changes which functions are verified or their order.
+        (functionSegment: MirFunction -> (unit -> Result<unit, MirRejection>) -> Result<unit, MirRejection>)
         (expectedPhase: MirPhase)
         (builtins: BuiltinTypes)
         (concurrencyPrimitives: Map<FunctionId, ConcurrencyPrimitive option>)
@@ -140,14 +192,16 @@ module internal MirVerification =
         elif body.ModuleName = "" then
             Error(InvariantViolation "MIR008 module has no name")
         else
-            let materializedTypes, materializedApplications =
+            let materialized =
                 if expectedPhase = SemanticGeneric then
-                    let materializedTypes, materializedApplications, _ =
-                        materializeApplicationsWithWork checkWork builtins constantFailures false body
-
-                    materializedTypes, materializedApplications
+                    Some(materializedApplicationsWithWork checkWork builtins constantFailures false body)
                 else
-                    [], []
+                    None
+
+            let materializedTypes, materializedApplications =
+                match materialized with
+                | Some materialized -> materialized.Types, materialized.Applications
+                | None -> [], []
 
             let effectiveTypes = body.Types @ materializedTypes
 
@@ -158,83 +212,61 @@ module internal MirVerification =
 
             let generatedBodies = HashSet<FunctionId * BodyId>()
 
-            let cleanupTargets =
-                body.ImportedFunctions
-                |> List.choose (fun function' ->
-                    if function'.IsCleanup then
-                        function'.OwnerTypeId |> Option.map (fun owner -> owner, function'.FunctionId)
-                    else
-                        None)
-                |> List.groupBy fst
-                |> List.map (fun (owner, values) -> owner, List.map snd values)
-                |> Map.ofList
-
+            // A body's targets are a pure function of that body; verification asks for
+            // the same caller repeatedly (once per generated application's evidence).
             let functionTargets =
-                MirFacts.functionFunctionTargets checkWork effectiveTypeDefinitions cleanupTargets
+                let targetsOf = reachabilityTargets checkWork effectiveTypeDefinitions body
+
+                let known = Dictionary<MirFunction, FunctionId list>(HashIdentity.Reference)
+
+                fun (function': MirFunction) ->
+                    match known.TryGetValue function' with
+                    | true, targets -> targets
+                    | false, _ ->
+                        let targets = targetsOf function'
+                        known[function'] <- targets
+                        targets
 
             let mutable generatedTypeApplications = []
 
             let effectiveFunctions =
                 if expectedPhase = SemanticGeneric then
+                    // Constant typing can leave an application whose call was
+                    // short-circuited away. Retain its metadata, but materialize and
+                    // verify a symbolic body only when an executable/metadata edge
+                    // needs it.
+                    let targets = functionTargets
+                    let roots = lazy (reachabilityRoots targets body)
+
                     let applications, internedApplications, _, _ =
-                        materializeFunctionsWithWork checkWork builtins constantFailures false body
+                        materializeFunctionsWithWork
+                            checkWork
+                            None
+                            builtins
+                            constantFailures
+                            false
+                            (ReachableApplications(roots, targets))
+                            materialized
+                            body
 
                     generatedTypeApplications <- internedApplications
 
-                    // Constant typing can leave an application whose call was
-                    // short-circuited away. Retain its metadata, but verify a
-                    // symbolic body only when an executable/metadata edge needs it.
-                    let originals = body.Functions @ (body.FunctionTemplates |> List.map _.Function)
-                    let targets = functionTargets
+                    for application in applications do
+                        generatedBodies.Add(application.FunctionId, application.BodyId) |> ignore
 
-                    let concreteIds =
-                        body.FunctionApplications
-                        |> List.filter _.Concrete
-                        |> List.map _.FunctionId
-                        |> Set.ofList
+                    // A materialized application's await points are planned from its own
+                    // body, over the type facts its frame check reads (T3.4, R63).
+                    let awaitTypes =
+                        lazy (MirMaterialization.semanticClosureTypes body materialized.Value)
 
-                    let roots =
-                        [ yield! originals |> List.collect targets
-                          yield! concreteIds
-                          yield! body.MainFunctionId |> Option.toList
-                          yield! body.CExports |> List.map fst
-                          yield!
-                              body.Conformances
-                              |> List.collect _.MethodBindings
-                              |> List.collect (fun { Slot = slot; Target = target } -> [ slot; target ])
-                          yield! body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId
-                          yield!
-                              body.ImportedFunctions
-                              |> List.collect (fun function' ->
-                                  function'.TakeFailureDispositions
-                                  |> List.collect snd
-                                  |> List.choose (function
-                                      | Discharged target
-                                      | Committed target -> Some target
-                                      | _ -> None)) ]
-
-                    let byId =
-                        applications
-                        |> List.map (fun function' -> function'.FunctionId, function')
-                        |> Map.ofList
-
-                    let needed = HashSet<FunctionId>()
-                    let pending = Queue<FunctionId>(roots)
-
-                    while pending.Count > 0 do
-                        checkWork ()
-                        let target = pending.Dequeue()
-
-                        if needed.Add target then
-                            Map.tryFind target byId
-                            |> Option.iter (fun function' -> targets function' |> List.iter pending.Enqueue)
+                    let awaitUses =
+                        lazy (semanticPlannedUses checkWork builtins effectiveTypeDefinitions body)
 
                     let applications =
                         applications
-                        |> List.filter (fun function' -> needed.Contains function'.FunctionId)
-
-                    for application in applications do
-                        generatedBodies.Add(application.FunctionId, application.BodyId) |> ignore
+                        |> List.map (fun application ->
+                            { application with
+                                AwaitPlan = MirAsync.semanticPlan awaitTypes awaitUses application })
 
                     body.Functions @ (body.FunctionTemplates |> List.map _.Function) @ applications
                 else
@@ -349,9 +381,7 @@ module internal MirVerification =
                     tuplesByKey
                     body.Interfaces
                     body.Conformances
-                    (body.Types
-                     |> List.map (fun definition -> definition.TypeId, definition)
-                     |> Map.ofList)
+                    effectiveTypeDefinitions
 
             // A symbolic copy owns only the free parameters of its exact template
             // substitution. The witness set contains materializer outputs, not raw bodies.
@@ -674,100 +704,96 @@ module internal MirVerification =
             // Scalar executable recipes are legal only in an owning generic
             // body, with its own parameters and constraint evidence. Structural
             // value verification remains separate from these semantic demands.
-            for function' in effectiveFunctions do
-                let parameters, constraints =
-                    evidenceByBody[(function'.FunctionId, function'.BodyId)]
+            // The recipe check is the per-value callback of the closure-capture walk, so
+            // each value is visited (and charged) once (PERF-REDUNDANT-001 T1.3).
+            let closureCaptures =
+                closureCaptureParameters
+                    checkWork
+                    (fun function' ->
+                        let parameters, constraints =
+                            evidenceByBody[(function'.FunctionId, function'.BodyId)]
 
-                if
-                    not (
-                        validSignatureConstants
-                            substitutionCatalog
-                            parameters
-                            constraints
-                            (function'.ResultType
-                             :: ((function'.Parameters |> List.map _.Type) @ Option.toList function'.FailureType))
-                    )
-                then
-                    constantFailures.Add
-                        { Id = "MIR015"
-                          Category = Semantic
-                          Stage = "MIR"
-                          FileId = None
-                          Range = None
-                          Message = "signature scalar recipe lacks its owning constraint evidence"
-                          Related = []
-                          Notes = [] }
-
-                let owned =
-                    parameters
-                    |> List.map (fun parameter -> parameter.TypeId, parameter.Kind)
-                    |> Map.ofList
-
-                let pending = Stack<MirValue>()
-
-                for block in function'.Blocks do
-                    block.Instructions
-                    |> List.collect MirInstruction.values
-                    |> List.iter pending.Push
-
-                    MirTerminator.blockValues block.Terminator |> List.iter pending.Push
-
-                while pending.Count > 0 do
-                    checkWork ()
-                    let value = pending.Pop()
-
-                    match value.Kind with
-                    | MirScalarConstantRecipe term ->
-                        let mutable valid = expectedPhase = SemanticGeneric && term.ValueType = value.Type
-                        let terms = Stack<ScalarConstantTerm>()
-                        terms.Push term
-
-                        while valid && terms.Count > 0 do
-                            checkWork ()
-
-                            if not (Meta.trySpendConstantWork substitutionCatalog.ConstantBudget 1) then
-                                valid <- false
-
-                            let current = terms.Pop()
-
-                            match current.Expression with
-                            | ScalarValue _ -> ()
-                            | ScalarParameter parameter ->
-                                valid <- valid && Map.tryFind parameter owned = Some(ConstKind current.ValueType)
-                            | ScalarAssociatedConstant selection ->
-                                valid <-
-                                    valid
-                                    && validConstantSelection
-                                        substitutionCatalog
-                                        parameters
-                                        constraints
-                                        selection
-                                        current.ValueType
-                            | ScalarUnary(_, nested) -> terms.Push nested
-                            | ScalarBinary(left, _, right) ->
-                                terms.Push left
-                                terms.Push right
-
-                        if valid then
-                            match normalizeConstant substitutionCatalog Map.empty term with
-                            | Ok normalized -> valid <- normalized = term
-                            | Error problem ->
-                                constantFailures.Add problem
-                                valid <- false
-
-                        if not valid then
+                        if
+                            not (
+                                validSignatureConstants
+                                    substitutionCatalog
+                                    parameters
+                                    constraints
+                                    (function'.ResultType
+                                     :: ((function'.Parameters |> List.map _.Type)
+                                         @ Option.toList function'.FailureType))
+                            )
+                        then
                             constantFailures.Add
                                 { Id = "MIR015"
                                   Category = Semantic
                                   Stage = "MIR"
                                   FileId = None
                                   Range = None
-                                  Message = "scalar recipe lacks its owning parameter or associated constraint evidence"
+                                  Message = "signature scalar recipe lacks its owning constraint evidence"
                                   Related = []
                                   Notes = [] }
-                    | _ -> ()
 
-                    MirValue.children value |> List.iter pending.Push
+                        let owned =
+                            parameters
+                            |> List.map (fun parameter -> parameter.TypeId, parameter.Kind)
+                            |> Map.ofList
+
+                        fun value ->
+                            match value.Kind with
+                            | MirScalarConstantRecipe term ->
+                                let mutable valid = expectedPhase = SemanticGeneric && term.ValueType = value.Type
+                                let terms = Stack<ScalarConstantTerm>()
+                                terms.Push term
+
+                                while valid && terms.Count > 0 do
+                                    checkWork ()
+
+                                    if not (Meta.trySpendConstantWork substitutionCatalog.ConstantBudget 1) then
+                                        valid <- false
+
+                                    let current = terms.Pop()
+
+                                    match current.Expression with
+                                    | ScalarValue _ -> ()
+                                    | ScalarParameter parameter ->
+                                        valid <-
+                                            valid && Map.tryFind parameter owned = Some(ConstKind current.ValueType)
+                                    | ScalarAssociatedConstant selection ->
+                                        valid <-
+                                            valid
+                                            && validConstantSelection
+                                                substitutionCatalog
+                                                parameters
+                                                constraints
+                                                selection
+                                                current.ValueType
+                                    | ScalarUnary(_, nested) -> terms.Push nested
+                                    | ScalarBinary(left, _, right) ->
+                                        terms.Push left
+                                        terms.Push right
+
+                                if valid then
+                                    match normalizeConstant substitutionCatalog Map.empty term with
+                                    | Ok normalized -> valid <- normalized = term
+                                    | Error problem ->
+                                        constantFailures.Add problem
+                                        valid <- false
+
+                                if not valid then
+                                    constantFailures.Add
+                                        { Id = "MIR015"
+                                          Category = Semantic
+                                          Stage = "MIR"
+                                          FileId = None
+                                          Range = None
+                                          Message =
+                                            "scalar recipe lacks its owning parameter or associated constraint evidence"
+                                          Related = []
+                                          Notes = [] }
+                            | _ -> ())
+                    body
+                    effectiveFunctions
 
             let validTypes = MirFacts.validTypeInventory builtins body effectiveTypes
 
@@ -906,8 +932,6 @@ module internal MirVerification =
             let compilerPrimitives =
                 functionsById |> Map.map (fun _ function' -> function'.CompilerPrimitive)
 
-            let closureCaptures = closureCaptureParameters checkWork body effectiveFunctions
-
             let invalidSourceMetadata =
                 MirContracts.invalidSourceMetadata
                     structureFor
@@ -924,6 +948,7 @@ module internal MirVerification =
                   ExpectedPhase = expectedPhase
                   Definitions = typeDefinitions
                   FixedArrays = fixedArrays
+                  StorageOwnerTypes = lazy (MirStorageOwners.reachingWithWork ignore body.Types body.FixedArrays)
                   Copy = copyQueries
                   RequiresCleanup = requiresCleanup
                   Constructors = constructors
@@ -936,13 +961,23 @@ module internal MirVerification =
                   ValidTypes = validTypes
                   Fields = fields
                   EffectiveFunctions = effectiveFunctions
-                  Signatures = signatures }
+                  Signatures = signatures
+                  // Before specialization the frame check reads the type facts await planning
+                  // read (MirMaterialization.semanticClosureTypes, R63).
+                  ClosureEnvironments =
+                    lazy
+                        (match materialized with
+                         | Some materialized -> semanticClosureTypes body materialized
+                         | None -> MirClosureEnvironments.typesOf typeDefinitions fixedArrays)
+                  PlannedUses = lazy (semanticPlannedUses checkWork builtins effectiveTypeDefinitions body) }
 
             let callFacts = MirCallContracts.analyze typeFacts
             let bodyIds = effectiveFunctions |> List.map _.BodyId |> Set.ofList
 
             let invalidCleanupRoles = MirContracts.invalidCleanupRoles typeFacts
 
+            // Each function's parameters and declared locals, in that function's own local
+            // numbering (PERF-IDENTITY-001 T4.5).
             let localIds =
                 effectiveFunctions
                 |> List.collect (fun function' ->
@@ -952,7 +987,8 @@ module internal MirVerification =
                            block.Instructions
                            |> List.choose (function
                                | MirDeclareLocal(local, _, _) -> Some local
-                               | _ -> None))))
+                               | _ -> None)))
+                    |> List.map (fun local -> function'.FunctionId, local))
 
             let interfaceIds = body.Interfaces |> List.map _.InterfaceId |> Set.ofList
             let conformanceIds = body.Conformances |> List.map _.ConformanceId |> Set.ofList
@@ -999,23 +1035,28 @@ module internal MirVerification =
 
             let programChecks: MirProgramMetadataChecks =
                 { InvalidTransferPlacement = invalidTransferPlacement
+                  InvalidFailureSetNarrowing =
+                    MirCleanupVerification.invalidFailureSetNarrowing effectiveTypeDefinitions effectiveFunctions
                   InvalidGenericMetadata = invalidGenericMetadata
                   InvalidSourceMetadata = invalidSourceMetadata
                   InvalidAccessMetadata = invalidAccessMetadata
                   InvalidInterfaceMetadata = invalidInterfaceMetadata
                   InvalidCleanupRoles = invalidCleanupRoles }
 
+            // The shape pre-pass first (T3.11, ruling R17): every later producer presumes it.
             match
-                MirContracts.verifyProgramMetadata
-                    typeFacts
-                    callFacts
-                    structuralFacts
-                    hiddenFacts
-                    programChecks
-                    effectiveTypes
-                    cases
-                    bodyIds.Count
-                    localIds
+                MirValueVerification.verifyShapes cases effectiveFunctions
+                |> Result.bind (fun () ->
+                    MirContracts.verifyProgramMetadata
+                        typeFacts
+                        callFacts
+                        structuralFacts
+                        hiddenFacts
+                        programChecks
+                        effectiveTypes
+                        cases
+                        bodyIds.Count
+                        localIds)
             with
             | Error problem -> Error(InvariantViolation problem)
             | Ok() ->
@@ -1107,11 +1148,13 @@ module internal MirVerification =
                             |> Set.ofList
                             |> Set.union implementations)
                         |> Option.defaultValue Set.empty
-                      BorrowReuse = borrowReuse
+                      BorrowReads = MirReadLog()
                       BoundaryLoans =
                         lazy
                             (let program =
                                 BorrowModel.boundaryLoanProgram
+                                    expectedPhase
+                                    checkWork
                                     structureFor
                                     builtins
                                     constructors
@@ -1127,36 +1170,299 @@ module internal MirVerification =
                                     contractStates
                                     (Set.ofList body.SourceLocals)
                                     (Set.ofList body.SourcePatternLocals)
-                                    body.FunctionApplications
+                                    body.ApplicationLocals
                                     (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
                                     genericParameterTypes
                                     copyBoundTypes
                                     aggregateProjectionStores
+                                    (MirDiagnosticOrder.pointOrder body)
 
                              { program with Copy = copyQueries }) }
 
+                // With families, the shared program-wide products a function's verification may
+                // force are forced here, at one fixed point before any function, so a reused
+                // function never leaves their work to another one (MIRID review F3).
+                let verifiedRoute =
+                    match families with
+                    | Some families when expectedPhase = SemanticGeneric -> Some families
+                    | _ -> None
+
+                let environment =
+                    match verifiedRoute with
+                    | Some _ ->
+                        typeFacts.StorageOwnerTypes.Force() |> ignore
+                        typeFacts.ClosureEnvironments.Force() |> ignore
+                        typeFacts.PlannedUses.Force() |> ignore
+                        MirFlowVerification.environmentDigest functionFacts
+                    | None -> lazy ""
+
                 let verifyFunction =
-                    MirFlowVerification.verifyFunctionWithReuse flowReuse checkWork functionFacts
+                    match verifiedRoute with
+                    | Some families ->
+                        MirFlowVerification.verifiedFunction
+                            families
+                            body.IdentityPackage
+                            environment
+                            checkWork
+                            functionFacts
+                            None
+                    | None -> MirFlowVerification.verifyFunction checkWork functionFacts
+
+                // One function's speculative verification task (PERF-PARALLEL-001 T5.3):
+                // a private context over copy-on-write catalog forks, a fresh recorded
+                // crossing state, a fresh read log and fresh copy/cleanup query memos,
+                // charging the worker's recorder and a private constant budget whose
+                // captured receipt the caller validates. Nothing shared is written: any
+                // fork write (a stable-key Offer included), context advance or new
+                // interned identity marks the outcome for discard.
+                let speculateFunction (worker: MirWork) (function': MirFunction) : MirVerificationSpeculation =
+                    let taskCopy =
+                        MirFacts.copyQueries builtins effectiveTypeDefinitions fixedArrays copyBoundTypes
+
+                    let taskTypes =
+                        { typeFacts with
+                            Copy = taskCopy
+                            RequiresCleanup = MirFacts.cleanupQuery builtins boundaryTypes
+                            PlannedUses = lazy (semanticPlannedUses worker.Check builtins effectiveTypeDefinitions body) }
+
+                    let catalogFork, catalogWrote =
+                        SemanticTypeCatalog.forkSpeculative substitutionCatalog.SemanticCatalog
+
+                    match TypeNormalization.forkSpeculative catalogFork substitutionCatalog.Normalization with
+                    | None -> invalidOp "a speculative verification task met a live reconstruction"
+                    | Some(stateFork, stateWrote) ->
+                        let snapshotContext = substitutionCatalog.Context
+                        let failures = ResizeArray<Diagnostic>()
+                        let budget = Meta.constantBudget ()
+
+                        let taskCatalog =
+                            { substitutionCatalog with
+                                Context = snapshotContext
+                                SemanticCatalog = catalogFork
+                                Normalization = stateFork
+                                ConstantIdentities = Dictionary(substitutionCatalog.ConstantIdentities)
+                                ConstantBudget = budget
+                                ConstantNormalizationRequests = 0L
+                                SubstitutionRequests = 0L
+                                ConstantFailures = failures
+                                InternedById = Dictionary(substitutionCatalog.InternedById)
+                                InternedByKey = Dictionary(substitutionCatalog.InternedByKey)
+                                InternedCallablesById = Dictionary(substitutionCatalog.InternedCallablesById)
+                                InternedCallablesByKey = Dictionary(substitutionCatalog.InternedCallablesByKey)
+                                InternedTuplesById = Dictionary(substitutionCatalog.InternedTuplesById)
+                                InternedTuplesByKey = Dictionary(substitutionCatalog.InternedTuplesByKey)
+                                InternedStructuralTypes = ResizeArray(substitutionCatalog.InternedStructuralTypes)
+                                ActiveAssociated = HashSet(substitutionCatalog.ActiveAssociated) }
+
+                        let crossing =
+                            MirFacts.createRecordedCrossingFacts builtins effectiveTypeDefinitions fixedArrays
+
+                        let program = functionFacts.BoundaryLoans.Value
+
+                        let taskEvents =
+                            program.PlannedEvents
+                            |> Option.map (fun events ->
+                                { events with
+                                    CheckWork = worker.Check
+                                    RequiresCleanup =
+                                        lazy
+                                            (MirFacts.cleanupQuery
+                                                builtins
+                                                { Definitions = events.Definitions
+                                                  TypeApplications = Map.empty
+                                                  ApplicationTemplates = Map.empty
+                                                  ConstructorTemplates = Map.empty
+                                                  Templates = Map.empty
+                                                  FixedArrays = program.FixedArrays })
+                                    IsCopy =
+                                        (MirFacts.copyQueries
+                                            builtins
+                                            program.TypeDefinitions
+                                            program.FixedArrays
+                                            program.CopyBound)
+                                            .Bound })
+
+                        let taskProgram =
+                            { program with
+                                Crossing = crossing
+                                Copy = taskCopy
+                                PlannedEvents = taskEvents }
+
+                        let reads = MirReadLog()
+
+                        let taskContext =
+                            { functionFacts with
+                                Types = taskTypes
+                                Dispatch =
+                                    { dispatchFacts with
+                                        Types = taskTypes
+                                        Substitution = taskCatalog }
+                                Crossing = crossing
+                                BorrowReads = reads
+                                BoundaryLoans = lazy taskProgram }
+
+                        let result, receipt =
+                            Meta.captureConstantWork budget (fun () ->
+                                MirFlowVerification.verifyFunction worker.Check taskContext function')
+
+                        let wrote =
+                            catalogWrote ()
+                            || stateWrote ()
+                            || taskCatalog.Context <> snapshotContext
+                            || taskCatalog.InternedById.Count <> substitutionCatalog.InternedById.Count
+                            || taskCatalog.InternedByKey.Count <> substitutionCatalog.InternedByKey.Count
+                            || taskCatalog.InternedCallablesById.Count
+                               <> substitutionCatalog.InternedCallablesById.Count
+                            || taskCatalog.InternedCallablesByKey.Count
+                               <> substitutionCatalog.InternedCallablesByKey.Count
+                            || taskCatalog.InternedTuplesById.Count
+                               <> substitutionCatalog.InternedTuplesById.Count
+                            || taskCatalog.InternedTuplesByKey.Count
+                               <> substitutionCatalog.InternedTuplesByKey.Count
+                            || taskCatalog.InternedStructuralTypes.Count
+                               <> substitutionCatalog.InternedStructuralTypes.Count
+                            || taskCatalog.ActiveAssociated.Count <> substitutionCatalog.ActiveAssociated.Count
+
+                        { Result = result
+                          Charges = []
+                          Receipt = receipt
+                          ConstantFailures = List.ofSeq failures
+                          SubstitutionRequests = taskCatalog.SubstitutionRequests
+                          ConstantNormalizationRequests = taskCatalog.ConstantNormalizationRequests
+                          CrossingQueries = crossing.Queries
+                          CrossingRoots =
+                            match crossing.Log with
+                            | Some log -> List.ofSeq log
+                            | None -> []
+                          ContractReads = reads.Contracts
+                          BodyReads = reads.Bodies
+                          WroteCatalogs = wrote }
+
+                // A dispatched function on the caller: its validated outcome is consumed
+                // exactly where the serial result would be produced, inside its product
+                // on the families route; a discarded outcome verifies serially.
+                let verifyDispatched (work: MirWork) (speculation: MirVerificationSpeculation) function' =
+                    match verifiedRoute with
+                    | Some families ->
+                        MirFlowVerification.verifiedFunction
+                            families
+                            body.IdentityPackage
+                            environment
+                            checkWork
+                            functionFacts
+                            (Some(work, speculation))
+                            function'
+                    | None ->
+                        if MirFlowVerification.applySpeculation work functionFacts speculation then
+                            work.Families.Count "functions-verified-speculative"
+                            speculation.Result
+                        else
+                            work.Families.Count "functions-verified-speculative-discarded"
+                            MirFlowVerification.verifyFunction checkWork functionFacts function'
 
                 cleanupFlowProblem
                 |> Option.map (InvariantViolation >> Error)
                 |> Option.defaultWith (fun () ->
-                    let problems =
+                    let scopedFunctions =
                         effectiveFunctions
-                        |> List.map verifyFunction
+                        |> List.filter (fun function' ->
+                            scope |> Option.forall (fun scope -> scope.Contains function'.FunctionId))
+
+                    // Speculative dispatch (PERF-PARALLEL-001 T5.3): the shared lazies a
+                    // task may force are forced here on the caller (charge-neutral
+                    // constructions; the families route already froze them above), the
+                    // shared catalogs are write-watched while outcomes merge in canonical
+                    // order, and the first serial step that writes either catalog
+                    // invalidates every outstanding speculation, whose forks predate it.
+                    let verifyAll () =
+                        match dispatchWork with
+                        | Some work when work.Jobs > 1 && scopedFunctions.Length >= 2 ->
+                            typeFacts.StorageOwnerTypes.Force() |> ignore
+                            typeFacts.ClosureEnvironments.Force() |> ignore
+
+                            let sharedProgram = functionFacts.BoundaryLoans.Value
+
+                            sharedProgram.PlannedEvents
+                            |> Option.iter (fun events -> events.StorageOwnerTypes.Force() |> ignore)
+
+                            let catalogChanged =
+                                SemanticTypeCatalog.watchWrites substitutionCatalog.SemanticCatalog
+
+                            let stateChanged = TypeNormalization.watchWrites substitutionCatalog.Normalization
+
+                            let snapshot =
+                                substitutionCatalog.Context,
+                                substitutionCatalog.InternedById.Count,
+                                substitutionCatalog.InternedByKey.Count,
+                                substitutionCatalog.InternedCallablesById.Count,
+                                substitutionCatalog.InternedCallablesByKey.Count,
+                                substitutionCatalog.InternedTuplesById.Count,
+                                substitutionCatalog.InternedTuplesByKey.Count,
+                                substitutionCatalog.InternedStructuralTypes.Count
+
+                            let sharedChanged () =
+                                catalogChanged ()
+                                || stateChanged ()
+                                || snapshot
+                                   <> (substitutionCatalog.Context,
+                                       substitutionCatalog.InternedById.Count,
+                                       substitutionCatalog.InternedByKey.Count,
+                                       substitutionCatalog.InternedCallablesById.Count,
+                                       substitutionCatalog.InternedCallablesByKey.Count,
+                                       substitutionCatalog.InternedTuplesById.Count,
+                                       substitutionCatalog.InternedTuplesByKey.Count,
+                                       substitutionCatalog.InternedStructuralTypes.Count)
+
+                            try
+                                let speculations = MirWorkSpeculation.map work scopedFunctions speculateFunction
+
+                                let mutable live = true
+
+                                [ for function', outcome in List.zip scopedFunctions speculations do
+                                      let result =
+                                          functionSegment function' (fun () ->
+                                              match outcome.Outcome, live with
+                                              | Choice1Of2 speculation, true ->
+                                                  verifyDispatched
+                                                      work
+                                                      { speculation with
+                                                          Charges = outcome.Charges }
+                                                      function'
+                                              | _ -> verifyFunction function')
+
+                                      if sharedChanged () then
+                                          live <- false
+
+                                      yield function', result ]
+                            finally
+                                SemanticTypeCatalog.endWatch substitutionCatalog.SemanticCatalog
+                                TypeNormalization.endWatch substitutionCatalog.Normalization
+                        | _ ->
+                            scopedFunctions
+                            |> List.map (fun function' ->
+                                function', functionSegment function' (fun () -> verifyFunction function'))
+
+                    let problems =
+                        verifyAll ()
                         |> List.choose (function
-                            | Error problem -> Some problem
-                            | Ok() -> None)
+                            | function', Error problem -> Some(function', problem)
+                            | _, Ok() -> None)
 
                     // A rejected source function can leave a caller's facts incomplete, so
                     // the user's located diagnostic is reported before another function's
-                    // invariant failure. The program is rejected either way.
-                    problems
-                    |> List.tryFind (function
-                        | SourceViolation _ -> true
-                        | InvariantViolation _ -> false)
-                    |> Option.orElse (List.tryHead problems)
-                    |> Option.map Error
+                    // invariant failure. The program is rejected either way. Within a class
+                    // the first failing function in canonical source order is reported
+                    // (decision DS1), never the first in list or ID order.
+                    let source, invariant =
+                        problems
+                        |> List.partition (function
+                            | _, SourceViolation _ -> true
+                            | _, InvariantViolation _ -> false)
+
+                    (if source.IsEmpty then invariant else source)
+                    |> MirDiagnosticOrder.sortFunctions body fst
+                    |> List.tryHead
+                    |> Option.map (snd >> Error)
                     |> Option.defaultValue (Ok()))
                 |> Result.bind (fun () ->
                     if constantFailures.Count = 0 then
@@ -1167,6 +1473,50 @@ module internal MirVerification =
                         |> String.concat "\n"
                         |> InvariantViolation
                         |> Error)
+
+    let internal verifyUncheckedWithStructures
+        structureFor
+        sourceMetadataFor
+        families
+        checkWork
+        functionSegment
+        expectedPhase
+        builtins
+        concurrencyPrimitives
+        concurrencySignatures
+        importedOpaqueBodyIds
+        opaqueAccessRows
+        importedFunctionIds
+        fieldProjectionFunctionIds
+        opaqueOwnerRows
+        opaqueOwnedTypes
+        sealedTypes
+        sealedOwnedTypes
+        contractStates
+        body
+        =
+        verifyScopedWithStructures
+            None
+            structureFor
+            sourceMetadataFor
+            families
+            None
+            checkWork
+            functionSegment
+            expectedPhase
+            builtins
+            concurrencyPrimitives
+            concurrencySignatures
+            importedOpaqueBodyIds
+            opaqueAccessRows
+            importedFunctionIds
+            fieldProjectionFunctionIds
+            opaqueOwnerRows
+            opaqueOwnedTypes
+            sealedTypes
+            sealedOwnedTypes
+            contractStates
+            body
 
     // Raw entry points derive fresh observations; only the admission owner can carry
     // exact immutable function products through its opaque phase lineage.
@@ -1191,8 +1541,8 @@ module internal MirVerification =
             (MirFacts.functionStructures ())
             (MirContracts.sourceMetadata ())
             None
-            None
             checkWork
+            (fun _ verify -> verify ())
             phase
             builtins
             primitives

@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM173
+// A Copy hole computed from an owned temporary lends that temporary to a call; like
+// the same call argument, it must follow every hole that can exit.
+module Main;
+import Std.Memory.Text.{String};
+func Make(in storage: Allocator): String { return String.ToOwned("abc") catch { _ => panic, }; }
+func Count(): i32 { return 7; }
+export func Main(in storage: Allocator): i32
+{
+    let pack = $"[{Make().ByteLength()}|{Count()}]";
+    return 42;
+}

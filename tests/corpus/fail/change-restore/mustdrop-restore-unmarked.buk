@@ -1,0 +1,22 @@
+// corpus: fail
+// expect-error: SEM120 @ 15:9
+// expect-error: SEM207 @ 16:1
+// expect-error: SEM170 @ 12:31
+// ERA1 A41, ruling K64: a MustDrop value keeps its visible `take` in every store, a local or Change-place assignment
+// included. Restoring a moved-out MustDrop Change parameter from a named value without the marker is SEM120 at the
+// operand; the valid spelling `h = take next;` is run/change-restore/mustdrop-restore. With the move rejected, `r`
+// stays moved out at the closing brace (SEM207) and `next` is never consumed (SEM170).
+module Main;
+@must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } }
+func Keep(take r: Resource): Resource [noalloc, no_panic] { return take r; }
+func Swap(change r: Resource, take next: Resource)
+{
+    use old = Keep(take r);
+    r = next;
+}
+export func Main(): i32
+{
+    use r = Resource { Value: 40 };
+    Swap(change r, Resource { Value: 2 });
+    return r.Value + 2;
+}

@@ -1,0 +1,14 @@
+// corpus: run
+// expect-exit: 42
+// A catch inside one branch stays local: the other branch's failure propagates to the caller.
+module Main;
+union E { Bad }
+func Failed(): i32 fails E { fail .Bad; }
+func Pick(flag: bool): i32 fails E { return if flag { Failed() catch { _ => 1, } } else { try Failed() }; }
+export func Main(): i32
+{
+    let local = Pick(true) catch { _ => 100, };
+    if local != 1 { return 1; }
+    let propagated = Pick(false) catch { _ => 41, };
+    return local + propagated;
+}

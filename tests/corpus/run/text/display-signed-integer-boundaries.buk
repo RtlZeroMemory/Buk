@@ -18,14 +18,14 @@ import Std.Platform.{ConsoleError, Output};
 func Row[T](change output: Output, minimum: T, maximum: T, zero: T, minusOne: T) fails ConsoleError
     requires T: DisplayFormat
 {
-    minimum.Display(change output);
-    WriteRune(change output, ' ');
-    maximum.Display(change output);
-    WriteRune(change output, ' ');
-    zero.Display(change output);
-    WriteRune(change output, ' ');
-    minusOne.Display(change output);
-    WriteRune(change output, '\n');
+    try minimum.Display(change output);
+    try WriteRune(change output, ' ');
+    try maximum.Display(change output);
+    try WriteRune(change output, ' ');
+    try zero.Display(change output);
+    try WriteRune(change output, ' ');
+    try minusOne.Display(change output);
+    try WriteRune(change output, '\n');
 }
 
 func Run(): i32 fails ConsoleError
@@ -35,35 +35,35 @@ func Run(): i32 fails ConsoleError
     let i8Maximum: i8 = 127;
     let i8Zero: i8 = 0;
     let i8MinusOne: i8 = -1;
-    Row(change output, i8Minimum, i8Maximum, i8Zero, i8MinusOne);
+    try Row(change output, i8Minimum, i8Maximum, i8Zero, i8MinusOne);
     let i16Minimum: i16 = -32768;
     let i16Maximum: i16 = 32767;
     let i16Zero: i16 = 0;
     let i16MinusOne: i16 = -1;
-    Row(change output, i16Minimum, i16Maximum, i16Zero, i16MinusOne);
+    try Row(change output, i16Minimum, i16Maximum, i16Zero, i16MinusOne);
     let i32Minimum: i32 = -2147483648;
     let i32Maximum: i32 = 2147483647;
-    Row(change output, i32Minimum, i32Maximum, 0, -1);
+    try Row(change output, i32Minimum, i32Maximum, 0, -1);
     let i64Minimum: i64 = -9223372036854775808;
     let i64Maximum: i64 = 9223372036854775807;
     let i64Zero: i64 = 0;
     let i64MinusOne: i64 = -1;
-    Row(change output, i64Minimum, i64Maximum, i64Zero, i64MinusOne);
+    try Row(change output, i64Minimum, i64Maximum, i64Zero, i64MinusOne);
     let isizeMinimum: isize = -9223372036854775808;
     let isizeMaximum: isize = 9223372036854775807;
     let isizeZero: isize = 0;
     let isizeMinusOne: isize = -1;
-    Row(change output, isizeMinimum, isizeMaximum, isizeZero, isizeMinusOne);
+    try Row(change output, isizeMinimum, isizeMaximum, isizeZero, isizeMinusOne);
     let edges: [i32; 6] = [-10, 10, -9, 9, -100, 1000000];
     var index: usize = 0;
     while index < edges.Count()
     {
-        if index != 0 { WriteRune(change output, ' '); }
+        if index != 0 { try WriteRune(change output, ' '); }
         let edge: i32 = edges[index];
-        edge.Display(change output);
+        try edge.Display(change output);
         index = index + 1;
     }
-    WriteRune(change output, '\n');
+    try WriteRune(change output, '\n');
     return 42;
 }
 

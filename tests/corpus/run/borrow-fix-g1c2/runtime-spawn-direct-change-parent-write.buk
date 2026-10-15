@@ -1,0 +1,36 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 46
+// Mirror of tests/borrow-matrix/g1c2/runtime-spawn-direct-change-parent-write.buk (G1C2).
+// Direct respelling of g1c/ie31-runtime-spawn-change-capture-parent-write: the child
+// Change-captures `value`, and the parent passes `value` by change while it owns the
+// Child. The work does not suspend, so it completes inside Spawn (41), and
+// `Child[i32,i32]` cannot hold the callable: `child` is a pattern local of the generic
+// `Serve[C]`, whose application keeps its template's source-local facts at every phase
+// (decision APPFACTS1), so the change of `value` meets no live capture: 5 + 41 = 46.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy, Child, ChildOutcome};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Settle(outcome: ChildOutcome[i32,i32]): i32 { return match outcome { .Completed(v) => v, _ => 0, }; }
+func WriteThenJoin(change target: i32, take child: Child[i32,i32]): i32
+{
+    target = 5;
+    return Settle(await child.Join()) + target;
+}
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    var value = 40;
+    use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1);
+    let seen = match scope.Spawn(|| { value = value + 1; return value; }) {
+        .Started(child) => await WriteThenJoin(change value, take child),
+        .Capacity(work) => 0,
+    };
+    use outcome = await scope.Finish();
+    _ = outcome.Count();
+    return seen;
+}
+export func Main(in storage: Allocator): i32
+{
+    let config = Config();
+    return RuntimeHost.Run(config, |runtime| try await Serve(runtime), in: storage) catch { _ => 0, };
+}

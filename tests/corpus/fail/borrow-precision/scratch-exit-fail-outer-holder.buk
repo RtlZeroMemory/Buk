@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 17:22
+// A3 (PR69 review, ruling REJECT): an exit taken inside a scratch block ends the region
+// before the outer owner is dropped, so an outer owner still holding scratch storage
+// would be dropped through the freed scratch allocator (SEM329 at the exit).
+// Failure edge.
+module Main;
+func Cond(x: i32): bool { return x == 1; }
+func Fill(change out: List[u32], in storage: Allocator) { var values = List[u32].Create(4, in: storage) catch { _ => trap, }; values.AddReserved(42); out = values; }
+func Run(in storage: Allocator): i32 fails i32
+{
+    var outer = List[u32].Create(1) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        Fill(change outer, in: temp);
+        if Cond(1) { fail 3; }
+        outer = List[u32].Create(1) catch { _ => trap, };
+    }
+    return 7;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 42, }; }

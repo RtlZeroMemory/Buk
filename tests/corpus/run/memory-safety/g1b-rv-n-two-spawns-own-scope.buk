@@ -7,9 +7,9 @@ module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScope, ThreadScopeOutcome};
 func Store(change target: i32, value: i32) { target = value; }
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Slow(n: i32): i32 { var i = 0; var acc = 0; while i < 30000000 { acc = acc + n; i = i + 1; } return acc; }
 func Clobber(n: i32): i32 { var x: [i32; 64] = [n; 64]; x[1] = n + 1; return x[1] + x[63]; }
 func SlowStore(change target: i32, value: i32) { target = Slow(0) + value; }
@@ -18,14 +18,14 @@ func Run(in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;
     var other = 1;
-    Consume(take Scope[i32](2, |scope| {
+    Consume(take try Scope[i32](2, |scope| {
         match scope.Spawn(|| Store(change seen, 42)) {
-            .Started => Ignore(),
+            .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),
         };
         match scope.Spawn(|| Store(change other, 2)) {
-            .Started => Ignore(),
+            .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),
         };

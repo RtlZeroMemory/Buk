@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The caller-allocator twin: the upgraded claim keeps the control block of the caller's
+// storage live after the local owner and Weak are released (BORROW-PRECISION-CLOSEOUT-001).
+module Main;
+struct Cell { Value: i32; }
+func Upgraded(in storage: Allocator): Option[Shared[Cell]] {
+
+        use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
+        use weak = owner.Downgrade();
+        return weak.Upgrade();
+}
+func Read(take owner: Shared[Cell]): i32 { let value = owner.Get().Value; owner.Release(); return value; }
+export func Main(in storage: Allocator): i32 { return match Upgraded() { .None => 0, .Some(owner) => Read(take owner), }; }

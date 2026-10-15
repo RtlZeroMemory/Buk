@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM202 @ 18:5
+// An awaited call's result borrows `buffer` and is kept live only by a pending defer
+// while `buffer` is written. Without the defer plans in await liveness only Primitive sees
+// the deferred read (the case of the integration's R23 wiring test; PERF-VERIFY-001 R63).
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+struct Buffer { Bytes: [u8; 8]; }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func HeadLater[C](runtime: Runtime[C], buffer: Buffer): Span[u8] { await runtime.Yield(); return buffer.Bytes.AsSpan(); }
+func Touch(s: Span[u8]) { return; }
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    var buffer = Buffer { Bytes: [7; 8] };
+    let head = await HeadLater(runtime, buffer);
+    defer { Touch(head); }
+    buffer.Bytes[0] = 9;
+    return 42;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| try await Serve(runtime), in: storage) catch { _ => 0, };
+}

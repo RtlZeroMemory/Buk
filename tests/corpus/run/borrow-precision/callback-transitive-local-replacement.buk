@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Range};
+func Poke(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Read(s: MutableSpan[u8]): u8 { unsafe "index 0 is within the span" { return s.AsPointer().Offset(0).Read(); } }
+func Carry2(change left: MutableSpan[u8], change right: MutableSpan[u8], change other: MutableSpan[u8]): usize
+{
+    var chosen = (change left)[0..1];
+    var current = (change right)[0..4];
+    var swap: scoped func change() = [change chosen, change current, change other] ||
+    {
+        current = (change other)[0..4];
+        chosen = (change current)[0..1];
+    };
+    swap();
+    Poke(change chosen);
+    let n = chosen.Count();
+    return n + usize.From(Read(other));
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [11; 4];
+    var b: [u8; 4] = [23; 4];
+    var c: [u8; 4] = [42; 4];
+    var l = a.AsMutableSpan();
+    var r = b.AsMutableSpan();
+    var o = c.AsMutableSpan();
+    return i32.Truncate(Carry2(change l, change r, change o)) + 34;
+}

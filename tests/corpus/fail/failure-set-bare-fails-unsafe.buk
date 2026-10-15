@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM412 @ 8:24
+// IT4: an unsafe boundary keeps spelling its failure type.
+module Main;
+enum ReadError { Missing }
+func ReadA(): i32 fails ReadError { fail ReadError.Missing; }
+unsafe func Raw(): i32 fails { return try ReadA(); }
+export func Main(): i32 { return 0; }

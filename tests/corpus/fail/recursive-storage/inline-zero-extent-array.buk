@@ -1,0 +1,6 @@
+// corpus: fail
+// expect-error: SEM044 @ 5:1
+// RECURSIVE-STORAGE-001 (RS1): a zero extent counts as an inline edge too (previously an infrastructure HIR012).
+module Main;
+struct Node { Items: [Node; 0]; V: i32; }
+export func Main(): i32 { return 42; }

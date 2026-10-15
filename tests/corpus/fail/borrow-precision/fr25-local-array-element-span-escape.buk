@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM351 @ 9:5
+// A5 (PR69 review) negative twin: a span of an element of a local array is the local's
+// storage, which ends with the function, so returning it escapes.
+module Main;
+func Local(): Span[u8]
+{
+    let rows: [[u8; 2]; 2] = [[1; 2], [2; 2]];
+    return rows[1].AsSpan();
+}
+export func Main(): i32 { let s = Local(); return 42; }

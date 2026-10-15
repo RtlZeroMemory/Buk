@@ -24,9 +24,9 @@ conform u64 to From[Meters]
 func Run(): i32 fails ConsoleError
 {
     var output = Output.Standard;
-    Hex(Meters { Value: 42 }).Display(change output);
-    WriteRune(change output, ' ');
-    Binary(Meters { Value: 42 }).Display(change output);
+    try Hex(Meters { Value: 42 }).Display(change output);
+    try WriteRune(change output, ' ');
+    try Binary(Meters { Value: 42 }).Display(change output);
     return 42;
 }
 

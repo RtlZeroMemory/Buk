@@ -381,6 +381,7 @@ module internal ConstructionBinding =
 
             let arm =
                 { Pattern = pattern
+                  Selection = None
                   Condition = None
                   Value = value
                   Origin = subject.Origin }
@@ -424,7 +425,7 @@ module internal ConstructionBinding =
                     if replaced field && isCopy field.Type then
                         BoundWildcard
                     else
-                        BoundBinding(sourceBindings[field.FieldId], false))
+                        BoundBinding(sourceBindings[field.FieldId], false, range))
             )
 
         let complete (transferred: BoundExpression) =
@@ -437,7 +438,7 @@ module internal ConstructionBinding =
                 |> List.map (fun (field, _) -> field.FieldId, read field)
 
             List.foldBack
-                (fun (_, (value, local)) inner -> singleArm value (BoundBinding(local, false)) inner)
+                (fun (_, (value, local)) inner -> singleArm value (BoundBinding(local, false, value.Origin)) inner)
                 bound
                 (singleArm transferred pattern (expression ownerType (BoundProduct(ownerType, lateFields @ readFields))))
 

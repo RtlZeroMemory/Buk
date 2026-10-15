@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS4 stack model): a 1,000,000-node singly linked list built by head insertion and
+// dropped at scope end. The reclaim routine iterates along the last occupied owner, so the native stack stays
+// constant; a recursive reclaim would overflow the 1 MiB main stack long before the end.
+module Main;
+
+struct Node { Value: i32; Next: Option[Box[Node]]; }
+
+func Top(head: Option[Box[Node]]): i32
+{
+    return match head { .Some(node) => node.Get().Value, .None => 0, };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var head: Option[Box[Node]] = .None;
+    var i = 0;
+    while i < 1000000
+    {
+        let node = Box[Node].Create(Node { Value: i, Next: take head }) catch { _ => panic, };
+        head = .Some(take node);
+        i = i + 1;
+    }
+    if Top(head) != 999999 { return 1; }
+    return 42;
+}

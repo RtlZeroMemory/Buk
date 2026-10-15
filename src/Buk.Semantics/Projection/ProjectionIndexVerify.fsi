@@ -87,13 +87,7 @@ module internal ProjectionIndexVerify =
     val effectContract: Set<EffectDomain> -> BlockingPolicy -> EffectContract
 
     val callableTypeIdentity:
-        bool ->
-        bool ->
-        bool ->
-        bool ->
-        bool ->
-        bool ->
-        bool ->
+        CallableIdentityFlags ->
         PassingMode ->
         PassingMode list ->
         StableKey list ->

@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM202 a loan of a view parameter stays on the parameter, so the reslice held in t conflicts with the store back into out (SEM351 on base); the direct `out = Slice(out)` is accepted (G2c4)
 // G2c4 respelling of result-relation-self-valid: the in-place reslice of the Change parameter passes through a local.
 module Main;
 import Std.Kernel.{Range};

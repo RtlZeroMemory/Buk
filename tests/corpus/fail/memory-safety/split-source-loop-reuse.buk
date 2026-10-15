@@ -3,7 +3,7 @@
 // expect-error: SEM202
 // A half kept from the previous trip overlaps this trip's half of the same span.
 module Main;
-import Std.Kernel.{Option};
+
 struct P { X: u8; }
 func ReadP(s: MutableSpan[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(p) => p.X, }; }
 func Poke(s: MutableSpan[P]) { if s.GetMutChecked(0) is .Some(p) { p.X = 7; } }

@@ -5,9 +5,9 @@
 // Result[List[T], AllocError].
 module Main;
 
-import Std.Kernel.{Result};
 
-func Make(in storage: Allocator): List[u32] fails AllocError { return List[u32].Create(8); }
+
+func Make(in storage: Allocator): List[u32] fails AllocError { return try List[u32].Create(8); }
 
 export func Main(in storage: Allocator): i32
 {

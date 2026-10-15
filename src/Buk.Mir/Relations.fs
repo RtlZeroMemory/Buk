@@ -163,6 +163,9 @@ type CrossingDemand =
 type SuspensionRequirement =
     | NoSuspendRequirement
     | RetainedSharedBackingRequirement
+    // A closure environment held across a suspension whose site runs again while an earlier
+    // environment from it is still held: one frame slot cannot hold both (MirClosureEnvironments).
+    | ClosureEnvironmentRequirement
     | ContextRequirement of CrossingFact
 
 type SuspensionResumePolicy =
@@ -204,7 +207,13 @@ type RelationInput =
       RegionChildren: (RegionId * RegionId) list
       Marks: ArenaMark list
       BackingsAfterMarks: (BackingId * MarkId) list
-      Rewinds: ArenaRewind list }
+      Rewinds: ArenaRewind list
+      // Points that exist only in the solve and stand for no source position of their own
+      // (the planned cleanup executions and storage reclaims of a body before Primitive,
+      // PERF-VERIFY-001 R58). A planned point can be a conflict, but a conflict's "used later"
+      // witness is the nearest use at a point outside this set; a planned use is the witness
+      // only when no other use of the loan is reachable.
+      SyntheticPoints: Set<PointId> }
 
 type RelationError =
     | InvalidPoint of PointId
@@ -236,10 +245,16 @@ type RelationError =
     | UnsatisfiedSuspensionContext of PointId * Place * CrossingFact
     | InvalidatedLiveBacking of PointId * LoanId * BackingId
 
-type RelationSolution =
+// The (loan, point) pairs where each loan is live, and where each change reservation
+// is reserved or active, sorted by loan and point. No verdict reads them; they are an
+// inspection of the solve, flattened only when forced.
+type RelationLoanStates =
     { LiveLoans: (LoanId * PointId) list
       ReservedChanges: (LoanId * PointId) list
-      ActiveChanges: (LoanId * PointId) list
+      ActiveChanges: (LoanId * PointId) list }
+
+type RelationSolution =
+    { LoanStates: Lazy<RelationLoanStates>
       ConflictWitnesses: (RelationError * LoanId * PointId option) list
       Errors: RelationError list
       Telemetry: RelationTelemetry }
@@ -255,6 +270,53 @@ and RelationTelemetry =
 
 // Relations interprets the input graph and loan facts into conflicts and witnesses.
 // Its per-call indexes share one budget; no state is retained between analyses.
+/// The explicit sort key of a relation error (decision DS1, NR1): its point (none sorts
+/// first), then the error itself in its structural order (case in declaration order, then its
+/// numeric identities), so `PointId 9` precedes `PointId 10`.
+type RelationErrorKey = { Point: int; Error: RelationError }
+
+[<RequireQualifiedAccess>]
+module RelationError =
+    /// The point an error is reported at, when it has one.
+    let point =
+        function
+        | InvalidPoint point
+        | DeadLoanUse(_, point)
+        | ConflictingLoans(point, _, _)
+        | ConflictingAccess(point, _, _)
+        | InvalidSharedClaimPoint(_, point)
+        | InvalidCrossingPoint point
+        | UnsatisfiedCrossingDemand(point, _, _)
+        | NoSuspendAcrossSuspension(point, _)
+        | MissingRetainedSuspensionBacking(point, _)
+        | UnsatisfiedSuspensionContext(point, _, _)
+        | InvalidatedLiveBacking(point, _, _) -> Some point
+        | DuplicateLoan _
+        | UnknownLoan _
+        | ActivationWithoutReservation _
+        | CompletionWithoutActivation _
+        | InvalidBacking _
+        | DuplicateBacking _
+        | InvalidMark _
+        | DuplicateMark _
+        | CyclicRegion _
+        | MultipleRegionParents _
+        | InvalidGeneration _
+        | ContradictoryDisjoint _
+        | ContradictoryDisjointLoan _
+        | DuplicateSharedClaim _
+        | InvalidSharedClaimLoan _
+        | ContradictorySharedLoanBacking _
+        | ContradictoryCrossingEvidence _ -> None
+
+    let key error =
+        { Point = point error |> Option.map PointId.value |> Option.defaultValue -1
+          Error = error }
+
+    /// The solver's error order.
+    let compare (left: RelationError) (right: RelationError) =
+        Operators.compare (key left) (key right)
+
 [<RequireQualifiedAccess>]
 module Relations =
     // Unknown or exhausted affine proofs remain possible overlap. Only a proven
@@ -454,8 +516,12 @@ module Relations =
             add successors source target
             add predecessors target source)
 
+        // Point sets are bitsets over the points in ascending order (DenseAnalysis), so
+        // their iteration is the ascending order the F# sets they replace had.
+        let pointIndex = DenseIndex(Set.toArray points)
+
         let reachable (table: Dictionary<PointId, ResizeArray<PointId>>) starts blocked =
-            let reached = HashSet<PointId>()
+            let reached = DenseSet pointIndex
             let pending = Queue<PointId>()
             starts |> Seq.iter pending.Enqueue
 
@@ -463,12 +529,12 @@ module Relations =
                 charge 1
                 let point = pending.Dequeue()
 
-                if points.Contains point && reached.Add point && not (blocked point) then
+                if reached.Add point && not (blocked point) then
                     match table.TryGetValue point with
                     | true, next -> next |> Seq.iter pending.Enqueue
                     | _ -> ()
 
-            reached |> Set.ofSeq
+            reached
 
         let loanIds = input.Loans |> List.map _.Loan
         let reservationIds = input.ChangeReservations |> List.map _.Loan
@@ -594,7 +660,7 @@ module Relations =
             |> Map.ofList
             |> Map.map (fun _ -> List.map snd >> Set.ofList)
 
-        let live = Dictionary<LoanId, Set<PointId>>()
+        let live = Dictionary<LoanId, DenseSet<PointId>>()
         let kinds = Dictionary<LoanId, LoanKind * Place>()
 
         // A loan is live where issue-reachability meets use-reachability backwards.
@@ -609,7 +675,7 @@ module Relations =
             let uses = Map.tryFind issue.Loan usesByLoan |> Option.defaultValue Set.empty
             let forward = reachable successors [ issue.Point ] kills.Contains
             let backward = reachable predecessors uses kills.Contains
-            let livePoints = Set.difference (Set.intersect forward backward) kills
+            let livePoints = (forward.Intersect backward).ExceptKeys kills
             charge livePoints.Count
             live[issue.Loan] <- livePoints
             kinds[issue.Loan] <- issue.Kind, issue.Place
@@ -618,8 +684,8 @@ module Relations =
             |> Set.filter (forward.Contains >> not)
             |> Set.iter (fun point -> errors.Add(DeadLoanUse(issue.Loan, point))))
 
-        let reserved = Dictionary<LoanId, Set<PointId>>()
-        let active = Dictionary<LoanId, Set<PointId>>()
+        let reserved = Dictionary<LoanId, DenseSet<PointId>>()
+        let active = Dictionary<LoanId, DenseSet<PointId>>()
 
         // Reservation permits a pre-activation interval distinct from exclusive use.
         // Completion cuts both intervals; reachability checks reject an activation or
@@ -655,7 +721,7 @@ module Relations =
             let activationReach =
                 reservation.ActivatedAt
                 |> Option.map (fun point -> reachable successors [ point ] stops.Contains)
-                |> Option.defaultValue Set.empty
+                |> Option.defaultValue (DenseSet pointIndex)
 
             match reservation.ActivatedAt with
             | Some activation when not (reservationReach.Contains activation) || kills.Contains activation ->
@@ -667,11 +733,9 @@ module Relations =
                 errors.Add(CompletionWithoutActivation reservation.Loan)
             | _ -> ()
 
-            let reservedPoints =
-                Set.difference (Set.difference reservationReach activationReach) stops
-
-            let activePoints = Set.difference activationReach stops
-            let livePoints = Set.difference reservationReach stops
+            let reservedPoints = (reservationReach.Except activationReach).ExceptKeys stops
+            let activePoints = activationReach.ExceptKeys stops
+            let livePoints = reservationReach.ExceptKeys stops
 
             Map.tryFind reservation.Loan usesByLoan
             |> Option.defaultValue Set.empty
@@ -699,14 +763,14 @@ module Relations =
 
             reserved', active'
 
-        let orderedLoans = allLoanIds |> Set.toList |> List.sortBy LoanId.value
+        let orderedLoans = allLoanIds |> Set.toArray |> Array.sortBy LoanId.value
 
         let issuePoints =
             (validLoans |> List.map (fun loan -> loan.Loan, loan.Point))
             @ (validReservations |> List.map (fun loan -> loan.Loan, loan.ReservedAt))
             |> Map.ofList
 
-        let reachableFrom = Dictionary<PointId, Set<PointId>>()
+        let reachableFrom = Dictionary<PointId, DenseSet<PointId>>()
 
         let reaches source target =
             let reached =
@@ -817,8 +881,10 @@ module Relations =
         let claimState = Dictionary<PointId, Set<SharedClaimId>>()
         let claimOut = Dictionary<PointId, Set<SharedClaimId>>()
 
-        reachablePoints
-        |> Set.iter (fun point ->
+        let reachableOrder = reachablePoints.Keys
+
+        reachableOrder
+        |> Seq.iter (fun point ->
             claimState[point] <- if entryPoints.Contains point then Set.empty else allClaims
             claimOut[point] <- if entryPoints.Contains point then Set.empty else allClaims)
 
@@ -831,7 +897,7 @@ module Relations =
         while claimsChanged do
             claimsChanged <- false
 
-            for point in reachablePoints do
+            for point in reachableOrder do
                 charge 1
 
                 let incomingClaims =
@@ -923,6 +989,9 @@ module Relations =
             else
                 match demand.Requirement with
                 | NoSuspendRequirement -> errors.Add(NoSuspendAcrossSuspension(demand.Point, demand.Place))
+                // The async frame planner owns closure environment crossings; no borrow fact
+                // demands one, so a demand of it is invalid input.
+                | ClosureEnvironmentRequirement -> errors.Add(InvalidCrossingPoint demand.Point)
                 | ContextRequirement fact ->
                     let satisfied =
                         match input.SuspensionResumePolicy, fact with
@@ -937,7 +1006,7 @@ module Relations =
                 | RetainedSharedBackingRequirement ->
                     let retained =
                         orderedLoans
-                        |> List.exists (fun loan ->
+                        |> Array.exists (fun loan ->
                             match kinds.TryGetValue loan, live.TryGetValue loan with
                             | (true, (BackingLoan, _)), (true, livePoints) when livePoints.Contains demand.Point ->
                                 let carriesDemand =
@@ -1023,11 +1092,11 @@ module Relations =
                         && not (sameAuthority left right)
                         && canCoexist left right
                     then
-                        let coexistence = Set.intersect live[left] live[right]
+                        let coexistence = live[left].Intersect live[right]
                         charge coexistence.Count
 
-                        coexistence
-                        |> Set.iter (fun point ->
+                        coexistence.Keys
+                        |> Seq.iter (fun point ->
                             if placeOverlapsAt point leftPlace rightPlace then
                                 let leftReserved, leftActive = state left point
                                 let rightReserved, rightActive = state right point
@@ -1066,7 +1135,7 @@ module Relations =
                 errors.Add(InvalidPoint access.Point)
 
             orderedLoans
-            |> List.iter (fun loan ->
+            |> Array.iter (fun loan ->
                 charge 1
 
                 let kind, place = kinds[loan]
@@ -1252,7 +1321,7 @@ module Relations =
 
         let invalidate point invalidatedBackings =
             orderedLoans
-            |> List.iter (fun loan ->
+            |> Array.iter (fun loan ->
                 charge 1
 
                 if live.ContainsKey loan && live[loan].Contains point then
@@ -1352,16 +1421,18 @@ module Relations =
 
                 invalidate rewind.Point invalidated)
 
-        let pairs (table: Dictionary<LoanId, Set<PointId>>) =
+        let pairs (table: Dictionary<LoanId, DenseSet<PointId>>) =
             table
-            |> Seq.collect (fun pair -> pair.Value |> Seq.map (fun point -> pair.Key, point))
+            |> Seq.collect (fun pair -> pair.Value.Keys |> Seq.map (fun point -> pair.Key, point))
             |> Seq.sortBy (fun (loan, point) -> LoanId.value loan, PointId.value point)
             |> Seq.toList
 
         // Breadth-first search chooses a nearest surviving use for a conflict.
         // Sorted successor IDs make equal-distance witness selection reproducible;
         // kills remain barriers and this diagnostic search also consumes work.
-        let nearestUse loan start =
+        // The witness is a use at a source point when one is reachable; a synthetic
+        // point's use is the witness only otherwise (RelationInput.SyntheticPoints).
+        let nearestUseAmong (admits: PointId -> bool) loan start =
             let targets = Map.tryFind loan usesByLoan |> Option.defaultValue Set.empty
             let kills = Map.tryFind loan killsByLoan |> Option.defaultValue Set.empty
             let reached = HashSet<PointId>()
@@ -1374,7 +1445,7 @@ module Relations =
                 let point = pending.Dequeue()
 
                 if points.Contains point && reached.Add point && not (kills.Contains point) then
-                    if targets.Contains point then
+                    if targets.Contains point && admits point then
                         found <- Some point
                     else
                         match successors.TryGetValue point with
@@ -1383,7 +1454,15 @@ module Relations =
 
             found
 
-        let finalErrors = errors |> Seq.distinct |> Seq.sortBy string |> Seq.toList
+        let nearestUse loan start =
+            if input.SyntheticPoints.IsEmpty then
+                nearestUseAmong (fun _ -> true) loan start
+            else
+                nearestUseAmong (input.SyntheticPoints.Contains >> not) loan start
+                |> Option.orElseWith (fun () -> nearestUseAmong (fun _ -> true) loan start)
+
+        let finalErrors =
+            errors |> Seq.distinct |> Seq.sortWith RelationError.compare |> Seq.toList
 
         let conflictWitnesses =
             finalErrors
@@ -1395,9 +1474,11 @@ module Relations =
                 | InvalidatedLiveBacking(point, loan, _) -> [ error, loan, nearestUse loan point ]
                 | _ -> [])
 
-        { LiveLoans = pairs live
-          ReservedChanges = pairs reserved
-          ActiveChanges = pairs active
+        { LoanStates =
+            lazy
+                { LiveLoans = pairs live
+                  ReservedChanges = pairs reserved
+                  ActiveChanges = pairs active }
           ConflictWitnesses = conflictWitnesses
           Errors = finalErrors
           Telemetry =

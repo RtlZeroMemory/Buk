@@ -265,7 +265,7 @@ type ProjectionExecutionTests() =
 
             File.WriteAllText(
                 Path.Combine(library, "src", "storage.buk"),
-                "module Generic.Storage; export opaque CustomAllocator: Allocator; export func Seed(): i32 { return 0; } export func Answer[A](in storage: A): i32 fails AllocError requires A: Allocator { let values = List[i32].Create(1); return 42; }"
+                "module Generic.Storage; export opaque CustomAllocator: Allocator; export func Seed(): i32 { return 0; } export func Answer[A](in storage: A): i32 fails AllocError requires A: Allocator { let values = try List[i32].Create(1); return 42; }"
             )
 
             File.WriteAllText(
@@ -345,7 +345,7 @@ type ProjectionExecutionTests() =
             let executable =
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    sourceFree.Artifact.ObjectBytes
+                    sourceFree.Artifact.Objects
                     []
                     (Path.Combine(root, "source-free"))
 
@@ -371,7 +371,7 @@ type ProjectionExecutionTests() =
 
             File.WriteAllText(
                 Path.Combine(library, "src", "aggregate.buk"),
-                "module Aggregate.Api; export sealed struct Public { Value: i32; } @move_only export sealed struct MovePublic { Value: i32; } export sealed struct GenericPublic[T] { Value: T; } export sealed union GenericChoice[T] { Some(T), Empty } export interface Marker { func Mark(self): i32; } export struct HiddenStorage { Data: i32; } conform HiddenStorage to Marker { func Mark(self): i32 { return self.Data; } } export opaque Hidden { Value: HiddenStorage; export func Read(self): i32 { return self.Value.Data; } } @move_only export opaque MoveHidden { Value: i32; export func Read(self): i32 { return self.Value; } } @must_drop export opaque DropHidden { Value: i32; @cleanup func Close(take self) { return; } } export opaque Explicit { Value: i32; } conform Explicit to Marker { func Mark(self): i32 { return 40; } } export opaque Represented: HiddenStorage { } export union ParseError { Invalid } export func MakePublic(): Public { return Public { Value: 40 }; } export func IncrementPublic(change value: Public): i32 { let updated = take value with { Value: value.Value + 1 }; return updated.Value; } export func ParsePublic(input: i32): Public fails ParseError { if input == 40 { return Public { Value: input }; } fail ParseError.Invalid; } export func ParseAndRead(input: i32): i32 fails ParseError { let value = ParsePublic(input); return value.Value; } export func ParseHeader(input: [u8; 2]): Public fails ParseError { if input[0] == 40 and input[1] == 2 { return Public { Value: 42 }; } fail ParseError.Invalid; } export func ParseHiddenHeader(input: [u8; 2]): Hidden fails ParseError { if input[0] == 40 and input[1] == 2 { return Hidden { Value: HiddenStorage { Data: 42 } }; } fail ParseError.Invalid; } export func EchoPublic(take value: Public): Public { return take value; } export func ValidatePublic(value: Public): bool { return value.Value == 40; } export func BorrowPublic(value: View[Public]): View[Public] [borrows(result, value), backed_by(result, value)] { return value; } export func ReadPublic(value: View[Public]): i32 { return value.Value; } export func UpdatePublic(value: MutView[Public]): i32 { value.Value = value.Value + 1; return value.Value; } export func MakeMovePublic(): MovePublic { return MovePublic { Value: 40 }; } export func EchoMovePublic(take value: MovePublic): MovePublic { return take value; } export func MakeGenericPublic(): GenericPublic[i32] { return GenericPublic[i32] { Value: 40 }; } export func MakeGenericChoice[T](take value: T): GenericChoice[T] { return GenericChoice[T].Some(value); } export func ConsumeGenericChoice[T](take value: GenericChoice[T]): T { return match value { .Some(item) => item, .Empty => panic, }; } export func MakeHidden(): Hidden { return Hidden { Value: HiddenStorage { Data: 0 } }; } export func ReadHiddenView(value: View[Hidden]): i32 { return value.Value.Data; } export func UpdateHiddenView(value: MutView[Hidden]): i32 { value.Value.Data = value.Value.Data + 1; return value.Value.Data; } export func MakeMoveHidden(): MoveHidden { return MoveHidden { Value: 0 }; } export func EchoMoveHidden(take value: MoveHidden): MoveHidden { return take value; } export func MakeDropHidden(): DropHidden { return DropHidden { Value: 42 }; } export func ConsumeDropHidden(take value: DropHidden): i32 { let result = value.Value; value.Close(); return result; } export func MakeExplicit(): Explicit { return Explicit { Value: 40 }; } export func MakeRepresented(): Represented { return Represented { Value: HiddenStorage { Data: 0 } }; } export func MakeGenericHidden(): GenericHidden[i32] { return GenericHidden[i32] { First: 0, Second: 0 }; } export opaque GenericHidden[T] { First: T; Second: i32; export func Read(self): i32 { return self.Second; } } @move_only export struct Payload { Value: i32; } export sealed union PayloadChoice { Some(Payload), Empty } export func MakePayloadChoice(): PayloadChoice { return PayloadChoice.Some(Payload { Value: 40 }); } export opaque Legacy: i32 { } export func MakeLegacy(): Legacy { return Legacy { Value: 0 }; }"
+                "module Aggregate.Api; export sealed struct Public { Value: i32; } @move_only export sealed struct MovePublic { Value: i32; } export sealed struct GenericPublic[T] { Value: T; } export sealed union GenericChoice[T] { Some(T), Empty } export interface Marker { func Mark(self): i32; } export struct HiddenStorage { Data: i32; } conform HiddenStorage to Marker { func Mark(self): i32 { return self.Data; } } export opaque Hidden { Value: HiddenStorage; export func Read(self): i32 { return self.Value.Data; } } @move_only export opaque MoveHidden { Value: i32; export func Read(self): i32 { return self.Value; } } @must_drop export opaque DropHidden { Value: i32; @cleanup func Close(take self) { return; } } export opaque Explicit { Value: i32; } conform Explicit to Marker { func Mark(self): i32 { return 40; } } export opaque Represented: HiddenStorage { } export union ParseError { Invalid } export func MakePublic(): Public { return Public { Value: 40 }; } export func IncrementPublic(change value: Public): i32 { let updated = take value with { Value: value.Value + 1 }; return updated.Value; } export func ParsePublic(input: i32): Public fails ParseError { if input == 40 { return Public { Value: input }; } fail ParseError.Invalid; } export func ParseAndRead(input: i32): i32 fails ParseError { let value = try ParsePublic(input); return value.Value; } export func ParseHeader(input: [u8; 2]): Public fails ParseError { if input[0] == 40 and input[1] == 2 { return Public { Value: 42 }; } fail ParseError.Invalid; } export func ParseHiddenHeader(input: [u8; 2]): Hidden fails ParseError { if input[0] == 40 and input[1] == 2 { return Hidden { Value: HiddenStorage { Data: 42 } }; } fail ParseError.Invalid; } export func EchoPublic(take value: Public): Public { return take value; } export func ValidatePublic(value: Public): bool { return value.Value == 40; } export func BorrowPublic(value: View[Public]): View[Public] [borrows(result, value), backed_by(result, value)] { return value; } export func ReadPublic(value: View[Public]): i32 { return value.Value; } export func UpdatePublic(value: MutView[Public]): i32 { value.Value = value.Value + 1; return value.Value; } export func MakeMovePublic(): MovePublic { return MovePublic { Value: 40 }; } export func EchoMovePublic(take value: MovePublic): MovePublic { return take value; } export func MakeGenericPublic(): GenericPublic[i32] { return GenericPublic[i32] { Value: 40 }; } export func MakeGenericChoice[T](take value: T): GenericChoice[T] { return GenericChoice[T].Some(value); } export func ConsumeGenericChoice[T](take value: GenericChoice[T]): T { return match value { .Some(item) => item, .Empty => panic, }; } export func MakeHidden(): Hidden { return Hidden { Value: HiddenStorage { Data: 0 } }; } export func ReadHiddenView(value: View[Hidden]): i32 { return value.Value.Data; } export func UpdateHiddenView(value: MutView[Hidden]): i32 { value.Value.Data = value.Value.Data + 1; return value.Value.Data; } export func MakeMoveHidden(): MoveHidden { return MoveHidden { Value: 0 }; } export func EchoMoveHidden(take value: MoveHidden): MoveHidden { return take value; } export func MakeDropHidden(): DropHidden { return DropHidden { Value: 42 }; } export func ConsumeDropHidden(take value: DropHidden): i32 { let result = value.Value; value.Close(); return result; } export func MakeExplicit(): Explicit { return Explicit { Value: 40 }; } export func MakeRepresented(): Represented { return Represented { Value: HiddenStorage { Data: 0 } }; } export func MakeGenericHidden(): GenericHidden[i32] { return GenericHidden[i32] { First: 0, Second: 0 }; } export opaque GenericHidden[T] { First: T; Second: i32; export func Read(self): i32 { return self.Second; } } @move_only export struct Payload { Value: i32; } export sealed union PayloadChoice { Some(Payload), Empty } export func MakePayloadChoice(): PayloadChoice { return PayloadChoice.Some(Payload { Value: 40 }); } export opaque Legacy: i32 { } export func MakeLegacy(): Legacy { return Legacy { Value: 0 }; }"
             )
 
             File.WriteAllText(
@@ -384,7 +384,7 @@ type ProjectionExecutionTests() =
 
             File.WriteAllText(
                 Path.Combine(tool, "src", "main.buk"),
-                "module Main; import Std.Kernel.{Option}; import Aggregate.Api.{MakePublic, IncrementPublic, BorrowPublic, ReadPublic, UpdatePublic, ParsePublic, ParseAndRead, ParseHeader, ParseHiddenHeader, ParseError, EchoPublic, ValidatePublic, MakeMovePublic, EchoMovePublic, MakeGenericPublic, MakeGenericChoice, ConsumeGenericChoice, MakeHidden, ReadHiddenView, UpdateHiddenView, MakeMoveHidden, EchoMoveHidden, MakeDropHidden, ConsumeDropHidden, MakeExplicit, MakeRepresented, MakeGenericHidden, Hidden, MoveHidden, DropHidden, Explicit, Represented, Marker, GenericHidden, GenericChoice, MakePayloadChoice, PayloadChoice, Payload, MakeLegacy, Legacy, Public}; struct HiddenHolder { Value: Hidden; } func BorrowMutableHidden(change owner: HiddenHolder): MutView[Hidden] [borrows(result, owner.Value), backed_by(result, owner.Value)] { return owner.Value; } struct PublicHolder { Value: Public; } func BorrowPublicField(owner: View[PublicHolder]): View[Public] [borrows(result, owner), backed_by(result, owner)] { return owner.Value; } func BorrowMutablePublicField(change owner: PublicHolder): MutView[Public] [borrows(result, owner.Value), backed_by(result, owner.Value)] { return owner.Value; } struct Cell { Value: i32; } struct CleanupCell { Value: i32; } struct CleanupOwner { Value: CleanupCell; } func BorrowCleanup(change owner: CleanupOwner): MutView[CleanupCell] [borrows(result, owner.Value), backed_by(result, owner.Value)] { return owner.Value; } @must_drop struct CleanupProbe { Target: MutView[CleanupCell]; Code: i32; @cleanup func Close(take self) { self.Target.Value = self.Code; return; } } func CleanupFailure(change owner: CleanupOwner): i32 fails ParseError { use probe = CleanupProbe { Target: BorrowCleanup(change owner), Code: 43 }; fail ParseError.Invalid; } func ObserveCleanup(change owner: CleanupOwner): i32 { { use probe = CleanupProbe { Target: BorrowCleanup(change owner), Code: 43 }; } return owner.Value.Value; } func ObserveCleanupFailure(change owner: CleanupOwner): i32 { let ignored = CleanupFailure(change owner) catch { _ => 0, }; return owner.Value.Value; } func Echo(take value: Hidden): Hidden { return take value; } func EchoGeneric(take value: GenericHidden[i32]): GenericHidden[i32] { return take value; } func ComposeView(input: View[Cell]): i32 { return input.Value; } func ComposeMut(input: MutView[Cell]): i32 { input.Value = input.Value + 1; return input.Value; } func RunView(values: [Cell; 1]): i32 { let span = values.AsSpan(); return match span.GetChecked(0) { .None => 0, .Some(item) => ComposeView(item), }; } func RunMut(change values: [Cell; 1]): i32 { var mutable = values.AsMutableSpan(); return match mutable.GetMutChecked(0) { .None => 0, .Some(item) => ComposeMut(item), }; } func Observe(value: Public): i32 { return value.Value; } func Use[T](value: T): i32 requires T: Marker { return value.Mark(); } func AcceptView(value: View[Represented]) { return; } func AcceptMut(change value: MutView[Represented]) { return; } export func Main(): i32 { let validHeader: [u8; 2] = [40, 2]; let invalidHeader: [u8; 2] = [40, 3]; let header = ParseHeader(validHeader) catch { _ => MakePublic(), }; if header.Value != 42 { return 0; } let invalid = ParseHeader(invalidHeader) catch { _ => MakePublic(), }; if invalid.Value != 40 { return 0; } let opaqueHeader = ParseHiddenHeader(validHeader) catch { _ => MakeHidden(), }; if opaqueHeader.Read() != 42 { return 0; } let invalidOpaque = ParseHiddenHeader(invalidHeader) catch { _ => MakeHidden(), }; if invalidOpaque.Read() != 0 { return 0; } let parsed = ParsePublic(40) catch { _ => MakePublic(), }; if not ValidatePublic(parsed) { return 0; } if (ParseAndRead(41) catch { _ => 0, }) != 0 { return 0; } let viewOwner: [Cell; 1] = [Cell { Value: 40 }]; if RunView(viewOwner) != 40 { return 0; } var mutOwner: [Cell; 1] = [Cell { Value: 40 }]; if RunMut(change mutOwner) != 41 { return 0; } var publicOwner = MakePublic(); if IncrementPublic(change publicOwner) != 41 { return 0; } let viewHolders: [PublicHolder; 1] = [PublicHolder { Value: MakePublic() }]; let viewSpan = viewHolders.AsSpan(); let publicView = match viewSpan.GetChecked(0) { .Some(item) => item, .None => panic, }; if ReadPublic(BorrowPublic(BorrowPublicField(publicView))) != 40 { return 0; } var mutablePublicHolder = PublicHolder { Value: MakePublic() }; if UpdatePublic(BorrowMutablePublicField(change mutablePublicHolder)) != 41 { return 0; } if mutablePublicHolder.Value.Value != 41 { return 0; } var cleanupOwner = CleanupOwner { Value: CleanupCell { Value: 40 } }; if ObserveCleanup(change cleanupOwner) != 43 { return 0; } var failureOwner = CleanupOwner { Value: CleanupCell { Value: 40 } }; if ObserveCleanupFailure(change failureOwner) != 43 { return 0; } if EchoPublic(take MakePublic()).Value != 40 { return 0; } if Observe(MakePublic()) != 40 { return 0; } let movedPublic = EchoMovePublic(take MakeMovePublic()); if movedPublic.Value != 40 { return 0; } let wholeMatched = match MakeMovePublic() { owned => owned.Value, }; if wholeMatched != 40 { return 0; } let wholeTaken = match MakeMovePublic() { take owned => owned.Value, }; if wholeTaken != 40 { return 0; } let move = MakeMoveHidden(); let movedHidden = EchoMoveHidden(take move); if movedHidden.Read() != 0 { return 0; } let dropped = ConsumeDropHidden(take MakeDropHidden()); if Use[Explicit](MakeExplicit()) != 40 { return 0; } let represented = MakeRepresented(); represented; let genericPublic = MakeGenericPublic(); if genericPublic.Value != 40 { return 0; } if match MakePublic() { Public { Value: item } => item, } != 40 { return 0; } let choiceResult = match MakeGenericChoice[i32](2) { .Some(item) => item, .Empty => 0, }; if choiceResult != 2 { return 0; } let genericChoice = MakeGenericChoice[i32](2); let genericChoiceResult = ConsumeGenericChoice[i32](take genericChoice); if genericChoiceResult != 2 { return 0; } let hiddenOwners: [Hidden; 1] = [MakeHidden()]; let hiddenSpan = hiddenOwners.AsSpan(); let hiddenView = match hiddenSpan.GetChecked(0) { .Some(item) => item, .None => panic, }; if ReadHiddenView(hiddenView) != 0 { return 0; } var hiddenHolder = HiddenHolder { Value: MakeHidden() }; if UpdateHiddenView(BorrowMutableHidden(change hiddenHolder)) != 1 { return 0; } if hiddenHolder.Value.Read() != 1 { return 0; } let hidden = MakeHidden(); let observed = hidden.Read(); if observed != 0 { return 0; } let moved = Echo(take hidden); if moved.Read() != 0 { return 0; } let generic = MakeGenericHidden(); let genericObserved = generic.Read(); if genericObserved != 0 { return 0; } let genericMoved = EchoGeneric(take generic); if genericMoved.Read() != 0 { return 0; } return dropped; }"
+                "module Main;  import Aggregate.Api.{MakePublic, IncrementPublic, BorrowPublic, ReadPublic, UpdatePublic, ParsePublic, ParseAndRead, ParseHeader, ParseHiddenHeader, ParseError, EchoPublic, ValidatePublic, MakeMovePublic, EchoMovePublic, MakeGenericPublic, MakeGenericChoice, ConsumeGenericChoice, MakeHidden, ReadHiddenView, UpdateHiddenView, MakeMoveHidden, EchoMoveHidden, MakeDropHidden, ConsumeDropHidden, MakeExplicit, MakeRepresented, MakeGenericHidden, Hidden, MoveHidden, DropHidden, Explicit, Represented, Marker, GenericHidden, GenericChoice, MakePayloadChoice, PayloadChoice, Payload, MakeLegacy, Legacy, Public}; struct HiddenHolder { Value: Hidden; } func BorrowMutableHidden(change owner: HiddenHolder): MutView[Hidden] [borrows(result, owner.Value), backed_by(result, owner.Value)] { return owner.Value; } struct PublicHolder { Value: Public; } func BorrowPublicField(owner: View[PublicHolder]): View[Public] [borrows(result, owner), backed_by(result, owner)] { return owner.Value; } func BorrowMutablePublicField(change owner: PublicHolder): MutView[Public] [borrows(result, owner.Value), backed_by(result, owner.Value)] { return owner.Value; } struct Cell { Value: i32; } struct CleanupCell { Value: i32; } struct CleanupOwner { Value: CleanupCell; } func BorrowCleanup(change owner: CleanupOwner): MutView[CleanupCell] [borrows(result, owner.Value), backed_by(result, owner.Value)] { return owner.Value; } @must_drop struct CleanupProbe { Target: MutView[CleanupCell]; Code: i32; @cleanup func Close(take self) { self.Target.Value = self.Code; return; } } func CleanupFailure(change owner: CleanupOwner): i32 fails ParseError { use probe = CleanupProbe { Target: BorrowCleanup(change owner), Code: 43 }; fail ParseError.Invalid; } func ObserveCleanup(change owner: CleanupOwner): i32 { { use probe = CleanupProbe { Target: BorrowCleanup(change owner), Code: 43 }; } return owner.Value.Value; } func ObserveCleanupFailure(change owner: CleanupOwner): i32 { let ignored = CleanupFailure(change owner) catch { _ => 0, }; return owner.Value.Value; } func Echo(take value: Hidden): Hidden { return take value; } func EchoGeneric(take value: GenericHidden[i32]): GenericHidden[i32] { return take value; } func ComposeView(input: View[Cell]): i32 { return input.Value; } func ComposeMut(input: MutView[Cell]): i32 { input.Value = input.Value + 1; return input.Value; } func RunView(values: [Cell; 1]): i32 { let span = values.AsSpan(); return match span.GetChecked(0) { .None => 0, .Some(item) => ComposeView(item), }; } func RunMut(change values: [Cell; 1]): i32 { var mutable = values.AsMutableSpan(); return match mutable.GetMutChecked(0) { .None => 0, .Some(item) => ComposeMut(item), }; } func Observe(value: Public): i32 { return value.Value; } func Use[T](value: T): i32 requires T: Marker { return value.Mark(); } func AcceptView(value: View[Represented]) { return; } func AcceptMut(change value: MutView[Represented]) { return; } export func Main(): i32 { let validHeader: [u8; 2] = [40, 2]; let invalidHeader: [u8; 2] = [40, 3]; let header = ParseHeader(validHeader) catch { _ => MakePublic(), }; if header.Value != 42 { return 0; } let invalid = ParseHeader(invalidHeader) catch { _ => MakePublic(), }; if invalid.Value != 40 { return 0; } let opaqueHeader = ParseHiddenHeader(validHeader) catch { _ => MakeHidden(), }; if opaqueHeader.Read() != 42 { return 0; } let invalidOpaque = ParseHiddenHeader(invalidHeader) catch { _ => MakeHidden(), }; if invalidOpaque.Read() != 0 { return 0; } let parsed = ParsePublic(40) catch { _ => MakePublic(), }; if not ValidatePublic(parsed) { return 0; } if (ParseAndRead(41) catch { _ => 0, }) != 0 { return 0; } let viewOwner: [Cell; 1] = [Cell { Value: 40 }]; if RunView(viewOwner) != 40 { return 0; } var mutOwner: [Cell; 1] = [Cell { Value: 40 }]; if RunMut(change mutOwner) != 41 { return 0; } var publicOwner = MakePublic(); if IncrementPublic(change publicOwner) != 41 { return 0; } let viewHolders: [PublicHolder; 1] = [PublicHolder { Value: MakePublic() }]; let viewSpan = viewHolders.AsSpan(); let publicView = match viewSpan.GetChecked(0) { .Some(item) => item, .None => panic, }; if ReadPublic(BorrowPublic(BorrowPublicField(publicView))) != 40 { return 0; } var mutablePublicHolder = PublicHolder { Value: MakePublic() }; if UpdatePublic(BorrowMutablePublicField(change mutablePublicHolder)) != 41 { return 0; } if mutablePublicHolder.Value.Value != 41 { return 0; } var cleanupOwner = CleanupOwner { Value: CleanupCell { Value: 40 } }; if ObserveCleanup(change cleanupOwner) != 43 { return 0; } var failureOwner = CleanupOwner { Value: CleanupCell { Value: 40 } }; if ObserveCleanupFailure(change failureOwner) != 43 { return 0; } if EchoPublic(take MakePublic()).Value != 40 { return 0; } if Observe(MakePublic()) != 40 { return 0; } let movedPublic = EchoMovePublic(take MakeMovePublic()); if movedPublic.Value != 40 { return 0; } let wholeMatched = match MakeMovePublic() { owned => owned.Value, }; if wholeMatched != 40 { return 0; } let wholeTaken = match MakeMovePublic() { take owned => owned.Value, }; if wholeTaken != 40 { return 0; } let move = MakeMoveHidden(); let movedHidden = EchoMoveHidden(take move); if movedHidden.Read() != 0 { return 0; } let dropped = ConsumeDropHidden(take MakeDropHidden()); if Use[Explicit](MakeExplicit()) != 40 { return 0; } let represented = MakeRepresented(); represented; let genericPublic = MakeGenericPublic(); if genericPublic.Value != 40 { return 0; } if match MakePublic() { Public { Value: item } => item, } != 40 { return 0; } let choiceResult = match MakeGenericChoice[i32](2) { .Some(item) => item, .Empty => 0, }; if choiceResult != 2 { return 0; } let genericChoice = MakeGenericChoice[i32](2); let genericChoiceResult = ConsumeGenericChoice[i32](take genericChoice); if genericChoiceResult != 2 { return 0; } let hiddenOwners: [Hidden; 1] = [MakeHidden()]; let hiddenSpan = hiddenOwners.AsSpan(); let hiddenView = match hiddenSpan.GetChecked(0) { .Some(item) => item, .None => panic, }; if ReadHiddenView(hiddenView) != 0 { return 0; } var hiddenHolder = HiddenHolder { Value: MakeHidden() }; if UpdateHiddenView(BorrowMutableHidden(change hiddenHolder)) != 1 { return 0; } if hiddenHolder.Value.Read() != 1 { return 0; } let hidden = MakeHidden(); let observed = hidden.Read(); if observed != 0 { return 0; } let moved = Echo(take hidden); if moved.Read() != 0 { return 0; } let generic = MakeGenericHidden(); let genericObserved = generic.Read(); if genericObserved != 0 { return 0; } let genericMoved = EchoGeneric(take generic); if genericMoved.Read() != 0 { return 0; } return dropped; }"
             )
 
             File.WriteAllText(Path.Combine(tool, "buk.toml"), toolManifest)
@@ -416,9 +416,7 @@ type ProjectionExecutionTests() =
                     |> List.min
 
                 let sharedImports =
-                    consumerSource
-                        .Substring(0, consumerSource.IndexOf("struct Cell", StringComparison.Ordinal))
-                        .Replace("import Std.Kernel.{Option}; ", "")
+                    consumerSource.Substring(0, consumerSource.IndexOf("struct Cell", StringComparison.Ordinal))
 
                 let source = sharedImports + source.Substring(declarationStart)
 
@@ -561,7 +559,7 @@ type ProjectionExecutionTests() =
             let sourceFreeExecutable =
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    sourceFree.Artifact.ObjectBytes
+                    sourceFree.Artifact.Objects
                     []
                     (Path.Combine(root, "source-free"))
 
@@ -646,7 +644,7 @@ type ProjectionExecutionTests() =
             let executable =
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    sourceFree.Artifact.ObjectBytes
+                    sourceFree.Artifact.Objects
                     []
                     (Path.Combine(root, "source-free"))
 
@@ -975,7 +973,7 @@ type ProjectionExecutionTests() =
     [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
     member _.``default noop capability is authenticated and equal source free``() =
         let source =
-            "module Cleanup.Api; @default_noop export interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } export func Through[T](take value: T, using cleanup: Cleanup[T]): i32 { cleanup.Cleanup(take value); return 42; } export func Forward[T](take value: T): T { return value; } export type Work = scoped noalloc no_panic no_trap func take(): i32; @must_drop export struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } export func Consume(take resource: Resource): i32 [noalloc, no_panic, no_trap] { resource.Close(); return 1; } export func Invoke(take work: Work, using cleanup: Cleanup[Work]): i32 { cleanup.Cleanup(take work); return 42; }"
+            "module Cleanup.Api; @default_noop export interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } export func Through[T](take value: T, using cleanup: Cleanup[T]): i32 { cleanup.Cleanup(take value); return 42; } export func Forward[T](take value: T): T { return value; } export type Work = scoped must_drop noalloc no_panic no_trap func take(): i32; @must_drop export struct Resource { Value: i32; @cleanup export func Close(take self) [noalloc, no_panic, no_trap] { return; } } export func Consume(take resource: Resource): i32 [noalloc, no_panic, no_trap] { resource.Close(); return 1; } export func Invoke(take work: Work, using cleanup: Cleanup[Work]): i32 { cleanup.Cleanup(take work); return 42; } export type Plain = func take(): i32; export func InvokePlain(take work: Plain, using cleanup: Cleanup[Plain]): i32 { cleanup.Cleanup(take work); return 42; }"
 
         let context = SemanticContext.create ()
 
@@ -1388,12 +1386,27 @@ type ProjectionExecutionTests() =
 
             Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+            // CE5 by type (CALLABLE-ENV-DROP-001): an unmarked library callable type is
+            // obligation-free by its contract, so the default no-op admits a storage-owning
+            // closure by type through the projection, and the dropped work reclaims its List
+            // (a leak exits 103).
+            File.WriteAllText(
+                Path.Combine(tool, "src", "main.buk"),
+                "module Main; import Cleanup.Api.{InvokePlain}; func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); } export func Main(in storage: Allocator): i32 { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return InvokePlain([take xs] || Sum(take xs)); }"
+            )
+
+            let byType =
+                Service.build (Path.Combine(tool, "buk.toml")) (Path.Combine(root, "out-by-type"))
+                |> ProjectionFixture.get
+
+            Assert.Equal(42, Helpers.run byType.ExecutablePath)
+
             for index, (rejected, expected) in
                 [ "module Main; import Cleanup.Api.{Consume, Invoke, Resource}; func Free(): i32 { return Invoke(|| 1); } func Owned(take resource: Resource): i32 { let answer = Invoke([take resource] || Consume(take resource)); return answer; } export func Main(): i32 { return Free(); }",
                   "SEM144"
                   "module Main; import Cleanup.Api.{Consume, Invoke, Resource}; func Owned(take resource: Resource): i32 { let answer = Invoke([take resource] || Consume(take resource)); return answer; } func Free(): i32 { return Invoke(|| 1); } export func Main(): i32 { return Free(); }",
                   "SEM144"
-                  "module Main; import Cleanup.Api.{Forward, Work}; export func Main(): i32 { let work: Work = Forward[Work](|| 42); return work(); }",
+                  "module Main; import Cleanup.Api.{Forward}; type Unmarked = scoped noalloc no_panic no_trap func take(): i32; export func Main(): i32 { let work: Unmarked = Forward[Unmarked](|| 42); return work(); }",
                   "SEM299"
                   "module Main; import Cleanup.Api.{Through}; func Bad(take value: [Box[i32]; 1]): i32 { return Through[[Box[i32]; 1]](take value); } export func Main(): i32 { return 42; }",
                   "SEM144" ]
@@ -1407,6 +1420,102 @@ type ProjectionExecutionTests() =
         finally
             if Directory.Exists root then
                 Directory.Delete(root, true)
+
+    // CALLABLE-ENV-DROP-001: the `must_drop` permission is equal source free. The producer's
+    // `Hold(take job: Job)` and MustDrop-permitted `Keep[T]` admit a Resource-owning closure
+    // that the consumer disposes of, its unmarked `Drop(take w: Work)` and generic `G[T]` reclaim
+    // storage-owning closures they never invoke, and `Drop` rejects a Resource-owning one at the
+    // consumer's capture (SEM418), with the producer source present and deleted alike.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "Callable")>]
+    member _.``callable must_drop permission is equal source free``() =
+        let resource =
+            "@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } } func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }"
+
+        let disposes =
+            $"module Main; import Jobs.{{Hold, Job, Keep}}; {resource} export func Main(): i32 {{ use first = Resource {{ Marker: 42 }}; use second = Resource {{ Marker: 7 }}; use kept: Job = Keep[Job]([take second] || Release(take second)); let skipped = Hold(take kept, false); return Hold([take first] || Release(take first), true) + skipped; }}"
+
+        let rejects =
+            $"module Main; import Jobs.{{Drop}}; {resource} export func Main(): i32 {{ use r = Resource {{ Marker: 42 }}; return Drop([take r] || Release(take r)); }}"
+
+        // `param-drop` and the generic drop: storage-owning closures the producer's unmarked
+        // `Drop` and `G[T]` never invoke are reclaimed (a leak exits 103).
+        let drops =
+            "module Main; import Jobs.{Drop, G, Work}; func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); } func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); xs.AddReserved(2); return xs; } export func Main(in storage: Allocator): i32 { let a = Make(); let b = Make(); return Drop([take a] || Sum(take a)) + G[Work]([take b] || Sum(take b)); }"
+
+        let root = Helpers.tempSourcePackage disposes
+        let library = Path.Combine(root, "jobs")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "jobs.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Jobs; export type Work = func take(): i32; export type Job = must_drop func take(): i32; export func Drop(take w: Work): i32 { return 0; } export func G[T](take t: T): i32 { return 42; } export func Hold(take job: Job, go: bool): i32 { use held = take job; if go { return held(); } return 0; } export func Keep[T](take value: T): T requires T: MustDrop { return take value; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"callable-jobs\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\njobs = { path = \"jobs\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let witness (diagnostics: Diagnostic list) =
+            diagnostics
+            |> List.filter (fun diagnostic -> diagnostic.Id = "SEM418")
+            |> List.map _.Range
+            |> List.exactlyOne
+
+        let mainSource = Path.Combine(root, "src", "main.buk")
+        File.WriteAllText(mainSource, drops)
+
+        let dropped =
+            Service.build manifest (Path.Combine(root, "out-drops")) |> Helpers.get
+
+        Assert.Equal(42, Helpers.run dropped.ExecutablePath)
+        File.WriteAllText(mainSource, rejects)
+
+        let withSource =
+            match Service.build manifest (Path.Combine(root, "out-rejects")) with
+            | Error(UserDiagnostics diagnostics) -> witness diagnostics
+            | other -> failwithf "expected SEM418 with the producer source, found %A" other
+
+        File.Delete librarySource
+        File.Delete mainSource
+
+        let compile index (source: string) =
+            Service.compilePublishedSourceFree
+                (Buk.Project.Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create index)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "callable-jobs" |> Helpers.get, Path.Combine(output, "callable-jobs.bki"), true ]
+
+        let compiled = compile 1 disposes |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(output, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let droppedFree =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                (compile 3 drops |> Helpers.get).Artifact.Objects
+                []
+                (Path.Combine(output, "source-free-drops"))
+
+        Assert.Equal(42, Helpers.run droppedFree)
+
+        match compile 2 rejects with
+        | Error(ConsumerDiagnostics diagnostics) -> Assert.Equal(withSource, witness diagnostics)
+        | other -> failwithf "expected source-free SEM418, found %A" other
 
     [<Fact; Trait("Category", "Projection"); Trait("Category", "StdCore")>]
     member _.``fixed and owned collection operations execute through public source-free projection``() =
@@ -1439,7 +1548,7 @@ export func Fixed(): i32
 
 export func Owned(in storage: Allocator): i32 fails AllocError
 {
-    var values = OwnedArray[i32].Create(2, Initialize);
+    var values = try OwnedArray[i32].Create(2, Initialize);
     if values.Count() == 2 { return 42; }
     return 0;
 }
@@ -1561,7 +1670,7 @@ export func Main(): i32 { return 42; }
 
         File.WriteAllText(
             Path.Combine(library, "src", "small.buk"),
-            "module Small.Api; import Std.Kernel.{Option}; func Add(change total: i32, take value: i32) [noalloc, no_panic, no_trap] { if value == 20 { total = 20; } if value == 22 { total = 42; } return; } export func Sum(change values: SmallList[i32, 2]): i32 { var total = 42; values.Drain([change total] |take value| Add(change total, take value)); return total; }"
+            "module Small.Api;  func Add(change total: i32, take value: i32) [noalloc, no_panic, no_trap] { if value == 20 { total = 20; } if value == 22 { total = 42; } return; } export func Sum(change values: SmallList[i32, 2]): i32 { var total = 42; values.Drain([change total] |take value| Add(change total, take value)); return total; }"
         )
 
         File.WriteAllText(
@@ -1599,7 +1708,7 @@ export func Main(): i32 { return 42; }
         |> ignore
 
         for rejected in
-            [ "module Main; enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; } func Ignore() { return; } export func Main(): i32 { var values = SmallList[i32, 1].Create(); values.Add(42) catch { _ => Ignore(), }; let iterator = values.IntoIter(); return values.Count(); }"
+            [ "module Main; enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; }  export func Main(): i32 { var values = SmallList[i32, 1].Create(); values.Add(42) catch { _ => {}, }; let iterator = values.IntoIter(); return values.Count(); }"
               "module Main; export func Main(): i32 { let values = SmallList[i32, 1].Create(); let wrong: SmallList[i32, 1] = values.IntoIter(); return 0; }" ] do
             Assert.True(Helpers.bind rejected |> Result.isError)
 
@@ -2009,7 +2118,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty pairConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries pairConsumer.Artifact.Objects)
 
             let bumpConsumer =
                 Service.compileSourceFreeConsumer
@@ -2020,7 +2129,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty bumpConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries bumpConsumer.Artifact.Objects)
 
             let noopConsumer =
                 Service.compileSourceFreeConsumer
@@ -2031,7 +2140,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty noopConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries noopConsumer.Artifact.Objects)
 
             let bumpGenericConsumer =
                 Service.compileSourceFreeConsumer
@@ -2139,7 +2248,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty wrapperConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries wrapperConsumer.Artifact.Objects)
 
             let unwrapConsumer =
                 Service.compileSourceFreeConsumer
@@ -2150,7 +2259,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty unwrapConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries unwrapConsumer.Artifact.Objects)
 
             let expectedResultConsumer =
                 Service.compileSourceFreeConsumer
@@ -2177,46 +2286,46 @@ export func Snapshot[T](ignored: T): i32
                 fun function' -> function'.FunctionId = inferredApplication.FunctionId
             )
 
-            Assert.NotEmpty expectedResultConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries expectedResultConsumer.Artifact.Objects)
 
             let dispositionConsumer =
                 Service.compileSourceFreeConsumer
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 13)
                     (Encoding.UTF8.GetBytes
-                        "module Main; import Model.Core.{DisposeThenFail, E, Resource}; func Probe(take value: Resource): i32 fails E { return DisposeThenFail(take value); } export func Main(): i32 { return 42; }")
+                        "module Main; import Model.Core.{DisposeThenFail, E, Resource}; func Probe(take value: Resource): i32 fails E { return try DisposeThenFail(take value); } export func Main(): i32 { return 42; }")
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty dispositionConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries dispositionConsumer.Artifact.Objects)
 
             let genericDispositionConsumer =
                 Service.compileSourceFreeConsumer
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 23)
                     (Encoding.UTF8.GetBytes
-                        "module Main; import Model.Core.{E, Forward, Resource}; func Probe(take value: Resource): i32 fails E { return Forward(take value, 0); } export func Main(): i32 { return 42; }")
+                        "module Main; import Model.Core.{E, Forward, Resource}; func Probe(take value: Resource): i32 fails E { return try Forward(take value, 0); } export func Main(): i32 { return 42; }")
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty genericDispositionConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries genericDispositionConsumer.Artifact.Objects)
 
             let copyTakeConsumer =
                 Service.compileSourceFreeConsumer
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 25)
                     (Encoding.UTF8.GetBytes
-                        "module Main; import Model.Core.{CopyTake, E}; func Probe(): i32 fails E { return CopyTake[i32](take 42, 0); } export func Main(): i32 { return 42; }")
+                        "module Main; import Model.Core.{CopyTake, E}; func Probe(): i32 fails E { return try CopyTake[i32](take 42, 0); } export func Main(): i32 { return 42; }")
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty copyTakeConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries copyTakeConsumer.Artifact.Objects)
 
             for fileId, source in
                 [ 26,
-                  "module Main; import Model.Core.{CopyArray, E}; func Probe(): i32 fails E { let value: [i32; 1] = [42]; return CopyArray[i32](take value, 0); } export func Main(): i32 { return 42; }"
+                  "module Main; import Model.Core.{CopyArray, E}; func Probe(): i32 fails E { let value: [i32; 1] = [42]; return try CopyArray[i32](take value, 0); } export func Main(): i32 { return 42; }"
                   27,
-                  "module Main; import Model.Core.{E, EmptyOwnedArray}; func Probe(): i32 fails E { let value: [Box[i32]; 0] = []; return EmptyOwnedArray[i32](take value, 0); } export func Main(): i32 { return 42; }" ] do
+                  "module Main; import Model.Core.{E, EmptyOwnedArray}; func Probe(): i32 fails E { let value: [Box[i32]; 0] = []; return try EmptyOwnedArray[i32](take value, 0); } export func Main(): i32 { return 42; }" ] do
                 let fixedArrayConsumer =
                     Service.compileSourceFreeConsumer
                         (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
@@ -2225,7 +2334,7 @@ export func Snapshot[T](ignored: T): i32
                         dependency
                     |> ProjectionFixture.get
 
-                Assert.NotEmpty fixedArrayConsumer.Artifact.ObjectBytes
+                Assert.NotEmpty(NativeObjects.entries fixedArrayConsumer.Artifact.Objects)
 
             let genericAccessConsumer =
                 Service.compileSourceFreeConsumer
@@ -2257,7 +2366,7 @@ export func Snapshot[T](ignored: T): i32
                 |> List.find (fun function' -> function'.FunctionId = accessApplication.FunctionId)
 
             Assert.Equal(expectedGenericAccess, instantiatedAccess.AccessSummary)
-            Assert.NotEmpty genericAccessConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries genericAccessConsumer.Artifact.Objects)
 
             let consumer =
                 Service.compileSourceFreeConsumer
@@ -2273,18 +2382,18 @@ export func Snapshot[T](ignored: T): i32
                 fun body -> body.FunctionId = (Hir.value consumer.Hir).MainFunctionId.Value
             )
 
-            Assert.NotEmpty consumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries consumer.Artifact.Objects)
 
             let addressConsumer =
                 Service.compileSourceFreeConsumer
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 4)
                     (Encoding.UTF8.GetBytes
-                        "module Main; import Model.Core.{AddReserved, Cell, Exclusive, Mutable, Shared, Slice}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let shared = Shared(box.Get()); var exclusiveView = box.GetMut(); let exclusive = Exclusive(exclusiveView); var values = List[Cell].Create(1); values.AddReserved(cell); let sliced = Slice(values.AsSpan()); var mutableSpan = values.AsMutableSpan(); let changed = Mutable(mutableSpan); return shared + exclusive + sliced + changed - 125; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
+                        "module Main; import Model.Core.{AddReserved, Cell, Exclusive, Mutable, Shared, Slice}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = try Box[Cell].Create(cell); let shared = Shared(box.Get()); var exclusiveView = box.GetMut(); let exclusive = Exclusive(exclusiveView); var values = try List[Cell].Create(1); values.AddReserved(cell); let sliced = Slice(values.AsSpan()); var mutableSpan = values.AsMutableSpan(); let changed = Mutable(mutableSpan); return shared + exclusive + sliced + changed - 125; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty addressConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries addressConsumer.Artifact.Objects)
 
             let nestedBorrowConsumer =
                 Service.compileSourceFreeConsumer
@@ -2295,7 +2404,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty nestedBorrowConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries nestedBorrowConsumer.Artifact.Objects)
 
             let nestedInvokeConsumer =
                 Service.compileSourceFreeConsumer
@@ -2306,7 +2415,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty nestedInvokeConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries nestedInvokeConsumer.Artifact.Objects)
 
             let cleanupConsumer =
                 Service.compileSourceFreeConsumer
@@ -2317,14 +2426,14 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty cleanupConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries cleanupConsumer.Artifact.Objects)
 
             match
                 Service.compileSourceFreeConsumer
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 6)
                     (Encoding.UTF8.GetBytes
-                        "module Main; import Model.Core.{Borrow, Cell, Exclusive}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(box.Get()); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
+                        "module Main; import Model.Core.{Borrow, Cell, Exclusive}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = try Box[Cell].Create(cell); let borrowed = Borrow(box.Get()); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
                     dependency
             with
             | Error(ConsumerDiagnostics diagnostics) ->
@@ -2336,11 +2445,19 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 9)
                     (Encoding.UTF8.GetBytes
-                        "module Main; import Model.Core.{Borrow, BorrowFallible, Cell, Exclusive}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(BorrowFallible(box.Get(), 1)); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
+                        "module Main; import Model.Core.{Borrow, BorrowFallible, Cell, Exclusive}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = try Box[Cell].Create(cell); let borrowed = Borrow(BorrowFallible(box.Get(), 1)); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
                     dependency
             with
+            // The nested fallible call is a computed final argument with its own point
+            // (BORROW-PRECISION-CLOSEOUT-001, ruling 4): the conflict is located at the
+            // exclusive borrow of `box` while `borrowed` is live (formerly SEM354).
             | Error(ConsumerDiagnostics diagnostics) ->
-                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM354")
+                Assert.Contains(
+                    diagnostics,
+                    fun diagnostic ->
+                        diagnostic.Id = "SEM202"
+                        && diagnostic.Message = "'box' is changed here while 'borrowed', which borrows from it, is still live"
+                )
             | result -> failwithf "expected imported invoke loan conflict, got %A" result
 
             let host = Buk.Project.Target.admittedHost () |> ProjectionFixture.get
@@ -2390,12 +2507,18 @@ export func Snapshot[T](ignored: T): i32
 
             let producerLlvm =
                 Abi.plan host producerMir
-                |> Result.bind (Backend.renderLibrary (producerSymbols ProjectionFixture.package))
+                |> Result.bind (
+                    Backend.renderLibrary
+                        Buk.Base.WorkerBudget.shared
+                        1
+                        System.Threading.CancellationToken.None
+                        (producerSymbols ProjectionFixture.package)
+                )
                 |> ProjectionFixture.get
 
             let consumerLlvm =
                 Abi.plan host consumer.Mir
-                |> Result.bind Backend.render
+                |> Result.bind (Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None)
                 |> ProjectionFixture.get
 
             let identitySymbol = identityContract.CodeSymbol |> Option.get
@@ -2406,7 +2529,13 @@ export func Snapshot[T](ignored: T): i32
 
             let otherLlvm =
                 Abi.plan host producerMir
-                |> Result.bind (Backend.renderLibrary otherSymbols)
+                |> Result.bind (
+                    Backend.renderLibrary
+                        Buk.Base.WorkerBudget.shared
+                        1
+                        System.Threading.CancellationToken.None
+                        otherSymbols
+                )
                 |> ProjectionFixture.get
 
             Assert.DoesNotContain($"@{identitySymbol}", otherLlvm)
@@ -2416,6 +2545,10 @@ export func Snapshot[T](ignored: T): i32
                 Abi.plan host producerMir
                 |> Result.bind (
                     Backend.emitLibraryObjectWithAsyncAbiAnchors
+                        Buk.Base.WorkerBudget.shared
+                        1
+                        None
+                        System.Threading.CancellationToken.None
                         (producerSymbols ProjectionFixture.package)
                         target.AsyncAbiAnchors.Head
                         []
@@ -2423,7 +2556,8 @@ export func Snapshot[T](ignored: T): i32
                 |> ProjectionFixture.get
 
             let producerObject = Path.Combine(root, "model.obj")
-            File.WriteAllBytes(producerObject, producerArtifact.ObjectBytes)
+
+            let producerObjects = NativeObjects.write producerObject producerArtifact.Objects
 
             let linker =
                 Helpers.executableOnPath (
@@ -2433,58 +2567,42 @@ export func Snapshot[T](ignored: T): i32
                         "clang"
                 )
 
-            let linkAndRun stem (objectBytes: byte array) expected =
+            let linkAndRun stem (objects: NativeObjectSet) expected =
                 let objectPath = Path.Combine(root, stem + ".obj")
                 let executablePath = Path.Combine(root, stem + ".exe")
-                File.WriteAllBytes(objectPath, objectBytes)
+                let objectPaths = NativeObjects.write objectPath objects
 
                 let plan =
-                    Buk.Compiler.Service.createLinkPlanMany host linker [ objectPath; producerObject ] executablePath
+                    Buk.Compiler.Service.createLinkPlanMany host linker (objectPaths @ producerObjects) executablePath
                     |> Buk.Compiler.Service.verifyLinkPlan
                     |> ProjectionFixture.get
                     |> LinkPlan.value
 
-                let start =
-                    ProcessStartInfo(
-                        plan.LinkerPath,
-                        UseShellExecute = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true
-                    )
-
+                let start = ProcessStartInfo(plan.LinkerPath)
                 plan.Arguments |> List.iter start.ArgumentList.Add
-                use link = Process.Start start
-                link.WaitForExit()
-                Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
+                let link = ChildProcess.run (BuildRequest.ofProcess ()) start
+                Assert.True(link.ExitCode = 0, link.StandardOutput + link.StandardError)
 
                 use run = Process.Start(ProcessStartInfo(executablePath, UseShellExecute = false))
                 run.WaitForExit()
                 Assert.Equal(expected, run.ExitCode)
 
-            let linkFails stem (consumerBytes: byte array) (providerBytes: byte array) =
+            let linkFails stem (consumerObjects: NativeObjectSet) (providerObjects: NativeObjectSet) =
                 let objectPath = Path.Combine(root, stem + ".obj")
                 let providerPath = Path.Combine(root, stem + "-provider.obj")
                 let executablePath = Path.Combine(root, stem + ".exe")
-                File.WriteAllBytes(objectPath, consumerBytes)
-                File.WriteAllBytes(providerPath, providerBytes)
+                let objectPaths = NativeObjects.write objectPath consumerObjects
+                let providerPaths = NativeObjects.write providerPath providerObjects
 
                 let plan =
-                    Buk.Compiler.Service.createLinkPlanMany host linker [ objectPath; providerPath ] executablePath
+                    Buk.Compiler.Service.createLinkPlanMany host linker (objectPaths @ providerPaths) executablePath
                     |> Buk.Compiler.Service.verifyLinkPlan
                     |> ProjectionFixture.get
                     |> LinkPlan.value
 
-                let start =
-                    ProcessStartInfo(
-                        plan.LinkerPath,
-                        UseShellExecute = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true
-                    )
-
+                let start = ProcessStartInfo(plan.LinkerPath)
                 plan.Arguments |> List.iter start.ArgumentList.Add
-                use link = Process.Start start
-                link.WaitForExit()
+                let link = ChildProcess.run (BuildRequest.ofProcess ()) start
                 Assert.NotEqual(0, link.ExitCode)
 
             let staleAnchor = "__buk_async_abi_" + String.replicate 64 "f"
@@ -2492,32 +2610,50 @@ export func Snapshot[T](ignored: T): i32
 
             let staleConsumer =
                 Abi.plan host consumer.Mir
-                |> Result.bind (Backend.emitObjectWithAsyncAbiAnchors [ staleAnchor ])
+                |> Result.bind (
+                    Backend.emitObjectWithAsyncAbiAnchors
+                        Buk.Base.WorkerBudget.shared
+                        1
+                        None
+                        System.Threading.CancellationToken.None
+                        [ staleAnchor ]
+                )
                 |> ProjectionFixture.get
 
             let staleProvider =
                 Abi.plan host producerMir
                 |> Result.bind (
                     Backend.emitLibraryObjectWithAsyncAbiAnchors
+                        Buk.Base.WorkerBudget.shared
+                        1
+                        None
+                        System.Threading.CancellationToken.None
                         (producerSymbols ProjectionFixture.package)
                         staleAnchor
                         []
                 )
                 |> ProjectionFixture.get
 
-            linkFails "stale-projection-new-object" staleConsumer.ObjectBytes producerArtifact.ObjectBytes
-            linkFails "new-projection-stale-object" consumer.Artifact.ObjectBytes staleProvider.ObjectBytes
+            linkFails "stale-projection-new-object" staleConsumer.Objects producerArtifact.Objects
+            linkFails "new-projection-stale-object" consumer.Artifact.Objects staleProvider.Objects
 
             let forgedNativeThreadConsumer =
                 Abi.plan host consumer.Mir
-                |> Result.bind (Backend.emitObjectWithAsyncAbiAnchors [ forgedNativeThreadAnchor ])
+                |> Result.bind (
+                    Backend.emitObjectWithAsyncAbiAnchors
+                        Buk.Base.WorkerBudget.shared
+                        1
+                        None
+                        System.Threading.CancellationToken.None
+                        [ forgedNativeThreadAnchor ]
+                )
                 |> ProjectionFixture.get
 
-            linkFails "forged-native-thread-abi" forgedNativeThreadConsumer.ObjectBytes producerArtifact.ObjectBytes
+            linkFails "forged-native-thread-abi" forgedNativeThreadConsumer.Objects producerArtifact.Objects
 
-            linkAndRun "consumer" consumer.Artifact.ObjectBytes 41
-            linkAndRun "address" addressConsumer.Artifact.ObjectBytes 41
-            linkAndRun "cleanup" cleanupConsumer.Artifact.ObjectBytes 42
+            linkAndRun "consumer" consumer.Artifact.Objects 41
+            linkAndRun "address" addressConsumer.Artifact.Objects 41
+            linkAndRun "cleanup" cleanupConsumer.Artifact.Objects 42
 
             let linkedRead fileNumber stem argument expected =
                 let compiled =
@@ -2529,7 +2665,7 @@ export func Snapshot[T](ignored: T): i32
                         dependency
                     |> ProjectionFixture.get
 
-                linkAndRun stem compiled.Artifact.ObjectBytes expected
+                linkAndRun stem compiled.Artifact.Objects expected
 
             linkedRead 4 "failure" 0 42
             linkedRead 5 "panic" 1 101
@@ -2560,7 +2696,7 @@ export func Snapshot[T](ignored: T): i32
                   "module Main; import Model.Core.{Earlier, Snapshot}; export func Main(): i32 { if Earlier(41, 42) != 41 { return 1; } if Earlier(false, true) { return 2; } if Snapshot(1) != 42 { return 3; } return Snapshot(true); }",
                   42
                   "reservation-panic",
-                  "module Main; import Model.Core.{AddReserved}; func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(0); AddReserved(change values); return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }",
+                  "module Main; import Model.Core.{AddReserved}; func Run(in storage: Allocator): i32 fails AllocError { var values = try List[i32].Create(0); AddReserved(change values); return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }",
                   101 ] do
                 let compiled =
                     Service.compileSourceFreeConsumer
@@ -2570,7 +2706,7 @@ export func Snapshot[T](ignored: T): i32
                         dependency
                     |> ProjectionFixture.get
 
-                linkAndRun stem compiled.Artifact.ObjectBytes expected
+                linkAndRun stem compiled.Artifact.Objects expected
 
             Assert.False(File.Exists sourcePath)
         finally
@@ -2783,25 +2919,63 @@ export func Snapshot[T](ignored: T): i32
 
                 let anchorObject = Path.Combine(root, "anchor.obj")
 
-                let anchorArtifact =
-                    Backend.emitLibraryObjectWithAsyncAbiAnchors
-                        Map.empty
-                        input.Targets.Head.AsyncAbiAnchors.Head
-                        []
-                        compiled.Abi
+                // The anchor provider is a distinct unit: re-emitting the
+                // consumer unit as a library would define every consumer
+                // symbol a second time under external cross-partition linkage.
+                // A minimal unrelated library unit provides only the anchor
+                // (in its support partition) plus its own unrelated function.
+                let anchorContext = SemanticContext.create ()
+
+                let anchorBound =
+                    Text.admit
+                        (SourceFileId.create 907)
+                        (Encoding.UTF8.GetBytes "module Anchor.Core; export func AnchorValue(): i32 { return 0; }")
+                    |> ProjectionFixture.get
+                    |> Parser.parse
+                    |> Binding.bindModule anchorContext
                     |> ProjectionFixture.get
 
-                File.WriteAllBytes(anchorObject, anchorArtifact.ObjectBytes)
+                let anchorHir =
+                    Hir.lower { Module = anchorBound; Main = None }
+                    |> Hir.verifyLibrary (SemanticContext.builtins anchorContext)
+                    |> ProjectionFixture.get
+
+                let anchorMir =
+                    anchorHir
+                    |> Pipeline.lower (SemanticContext.builtins anchorContext)
+                    |> Pipeline.instantiate
+                    |> Result.bind Pipeline.specialize
+                    |> Result.bind Pipeline.primitive
+                    |> Result.bind Pipeline.codegenReady
+                    |> ProjectionFixture.get
+
+                let anchorArtifact =
+                    Abi.plan host anchorMir
+                    |> Result.bind (
+                        Backend.emitLibraryObjectWithAsyncAbiAnchors
+                            Buk.Base.WorkerBudget.shared
+                            1
+                            None
+                            System.Threading.CancellationToken.None
+                            Map.empty
+                            input.Targets.Head.AsyncAbiAnchors.Head
+                            []
+                    )
+                    |> ProjectionFixture.get
+
+                let anchorObjects = NativeObjects.write anchorObject anchorArtifact.Objects
 
                 let executable =
                     let consumerObject = Path.Combine(root, "consumer.obj")
                     let executable = Path.Combine(root, "source-free-run.exe")
-                    File.WriteAllBytes(consumerObject, compiled.Artifact.ObjectBytes)
+
+                    let consumerObjects = NativeObjects.write consumerObject compiled.Artifact.Objects
 
                     let dependencyObjects =
-                        Directory.GetFiles(Path.GetDirectoryName runtimeArtifact.ObjectPath, "*.obj")
+                        Directory.GetFiles(Path.GetDirectoryName runtimeArtifact.ObjectPaths.Head, "*.obj")
                         |> Array.filter (fun path ->
-                            Path.GetFullPath path <> Path.GetFullPath runtimeArtifact.ObjectPath)
+                            runtimeArtifact.ObjectPaths
+                            |> List.forall (fun root -> Path.GetFullPath path <> Path.GetFullPath root))
                         |> Array.toList
 
                     Assert.NotEmpty dependencyObjects
@@ -2810,26 +2984,16 @@ export func Snapshot[T](ignored: T): i32
                         Service.createLinkPlanMany
                             host
                             (Helpers.nativeLinker ())
-                            (consumerObject :: dependencyObjects @ [ anchorObject ])
+                            (consumerObjects @ dependencyObjects @ (anchorObjects @ []))
                             executable
                         |> Service.verifyLinkPlan
                         |> ProjectionFixture.get
                         |> LinkPlan.value
 
-                    let linkStart =
-                        ProcessStartInfo(
-                            plan.LinkerPath,
-                            UseShellExecute = false,
-                            RedirectStandardOutput = true,
-                            RedirectStandardError = true
-                        )
-
+                    let linkStart = ProcessStartInfo(plan.LinkerPath)
                     plan.Arguments |> List.iter linkStart.ArgumentList.Add
-                    use link = Process.Start linkStart
-                    let output = link.StandardOutput.ReadToEnd()
-                    let error = link.StandardError.ReadToEnd()
-                    link.WaitForExit()
-                    Assert.True(link.ExitCode = 0, output + error)
+                    let link = ChildProcess.run (BuildRequest.ofProcess ()) linkStart
+                    Assert.True(link.ExitCode = 0, link.StandardOutput + link.StandardError)
                     executable
 
                 Assert.Equal(42, Helpers.run executable)
@@ -3528,7 +3692,7 @@ export func Snapshot[T](ignored: T): i32
             let executable =
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    sourceFree.Artifact.ObjectBytes
+                    sourceFree.Artifact.Objects
                     []
                     (Path.Combine(root, "source-free"))
 

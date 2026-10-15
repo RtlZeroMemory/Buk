@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Closures in a loop that leaves by continue and break: each environment is used before the
+// expression runs again, so one slot serves 1,000,000 iterations; the value kept past the
+// break is the last one (k = 41 at i = 500041).
+module Main;
+type Look = func(): i32;
+export func Main(): i32
+{
+    var kept: Look = || 0;
+    var i = 0;
+    var total = 0;
+    while i < 1000000
+    {
+        i = i + 1;
+        let k = i % 100;
+        let current: Look = [copy k] || k;
+        if k % 2 == 0 { total = total + current() - k; continue; }
+        if i == 500041 { kept = current; break; }
+        total = total + current() - k;
+    }
+    return total + kept() + 1;
+}

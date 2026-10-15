@@ -1,7 +1,7 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM202 @ 12:5
-// (G10B2: the second SEM202 at the same position is the duplicated report G7 removes)
+// expect-error: SEM329 @ 12:5
+// G10B2: one SEM329 at the scratch block (G7 removed the duplicated SEM202 once listed).
 // Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-add-outer-loop.buk.
 // Repeated appends of scratch-allocated Lists into a List declared outside the block.
 module Main;

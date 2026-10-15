@@ -1,0 +1,34 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS9, Step 8): Option and Result satisfy Ord as generic arguments: one generic Smaller
+// over Option[Key], Option[Option[i32]] and Result[Key, i32], where Key is a derived struct.
+module Main;
+import Std.Kernel.{Eq, Ord, Ordering};
+
+@derive(Eq, Ord) struct Key { Major: i32; Minor: i32; }
+
+func Smaller[T](left: T, right: T): bool requires T: Ord
+{
+    return match left.Compare(right) { .Less => true, .Equal => false, .Greater => false, };
+}
+
+export func Main(): i32
+{
+    let low: Option[Key] = .Some(Key { Major: 1, Minor: 9 });
+    let high: Option[Key] = .Some(Key { Major: 2, Minor: 0 });
+    if not Smaller(low, high) { return 1; }
+    if Smaller(high, low) { return 2; }
+    if not Smaller(Option[Key].None, low) { return 3; }
+    let nestedNone: Option[Option[i32]] = .Some(.None);
+    let nestedSome: Option[Option[i32]] = .Some(.Some(0));
+    if not Smaller(Option[Option[i32]].None, nestedNone) { return 4; }
+    if not Smaller(nestedNone, nestedSome) { return 5; }
+    let ok: Result[Key, i32] = .Ok(Key { Major: 7, Minor: 7 });
+    let okLess: Result[Key, i32] = .Ok(Key { Major: 7, Minor: 6 });
+    let err: Result[Key, i32] = .Err(0);
+    if not Smaller(ok, err) { return 6; }
+    if not Smaller(okLess, ok) { return 7; }
+    if Smaller(err, ok) { return 8; }
+    return 42;
+}

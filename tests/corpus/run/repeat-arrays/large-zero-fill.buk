@@ -1,0 +1,29 @@
+// corpus: run
+// expect-exit: 42
+// Zero repeats of more than 64 flattened elements are cleared in memory, including a nested
+// repeat whose outer extent alone is below the bound; every element reads 0.
+module Main;
+
+export func Main(): i32
+{
+    let wide: [i64; 1000] = [0; 1000];
+    let nested: [[i32; 4]; 100] = [[0; 4]; 100];
+    var index: usize = 0;
+
+    while index < 1000
+    {
+        if wide[index] != 0 { return 1; }
+        index = index + 1;
+    }
+
+    index = 0;
+
+    while index < 100
+    {
+        if nested[index][0] != 0 { return 2; }
+        if nested[index][3] != 0 { return 3; }
+        index = index + 1;
+    }
+
+    return 42;
+}

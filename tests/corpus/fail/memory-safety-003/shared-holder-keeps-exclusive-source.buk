@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+module Main;
+struct P { X: i32; }
+view struct Holder { Slot: MutView[P]; }
+export func Main(): i32 {
+    var ps: [P; 1] = [P { X: 42 }];
+    var m = ps.AsMutableSpan();
+    let slot = match m.GetMutChecked(0) { .Some(x) => x, .None => panic, };
+    let hold: [Holder; 1] = [Holder { Slot: slot }];
+    let observed = hold.AsSpan();
+    m[0].X = 0;
+    return observed[0].Slot.X;
+}

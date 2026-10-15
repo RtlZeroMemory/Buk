@@ -1,0 +1,41 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS5, Step 9): a derived Eq and Ord over a linked list through Option[Box[Node]]
+// compare structurally. Equal 3-node lists are == and Equal; lists differing only at the last node are != and
+// ordered by that value; a prefix is Less because None < Some.
+module Main;
+import Std.Kernel.{Eq, Ord, Ordering};
+
+@derive(Eq, Ord) struct Node { Value: i32; Next: Option[Box[Node]]; }
+
+func List3(a: i32, b: i32, c: i32, in storage: Allocator): Node
+{
+    let third = Box[Node].Create(Node { Value: c, Next: .None }) catch { _ => trap, };
+    let second = Box[Node].Create(Node { Value: b, Next: .Some(take third) }) catch { _ => trap, };
+    return Node { Value: a, Next: .Some(take second) };
+}
+
+func List2(a: i32, b: i32, in storage: Allocator): Node
+{
+    let second = Box[Node].Create(Node { Value: b, Next: .None }) catch { _ => trap, };
+    return Node { Value: a, Next: .Some(take second) };
+}
+
+func Rank(order: Ordering): i32 { return match order { .Less => 1, .Equal => 2, .Greater => 3, }; }
+
+export func Main(in storage: Allocator): i32
+{
+    let left = List3(1, 2, 3);
+    let same = List3(1, 2, 3);
+    let larger = List3(1, 2, 4);
+    let prefix = List2(1, 2);
+    if not (left == same) { return 1; }
+    if Rank(left.Compare(same)) != 2 { return 2; }
+    if not (left != larger) { return 3; }
+    if Rank(left.Compare(larger)) != 1 { return 4; }
+    if Rank(larger.Compare(left)) != 3 { return 5; }
+    if not (prefix < left) { return 6; }
+    if Rank(left.Compare(prefix)) != 3 { return 7; }
+    return 42;
+}

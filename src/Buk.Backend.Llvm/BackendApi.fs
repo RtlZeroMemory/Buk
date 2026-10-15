@@ -11,54 +11,137 @@ open Buk.Codegen
 
 [<RequireQualifiedAccess>]
 module Backend =
-    let renderVerified = LlvmModule.render
-    let emitVerifiedObject = LlvmModule.emitObject
-    let emitVerifiedInspectedObject = LlvmModule.emitInspectedObject
+    /// Borrows actual mapped files and IAT bindings for the entire callback.
+    /// Only preparation refusal is outer Error; callback outcomes execute once.
+    let withNativeImageObservation bind =
+        LlvmModule.withNativeImageObservation bind
 
-    let emitVerifiedInspectedObjectWithAsyncAbiAnchors required =
-        LlvmModule.emitInspectedObjectWithAsyncAbiAnchors required
+    /// Committed-memory region queries native import-table walks made on this thread.
+    let nativeRegionQueryCount () = LlvmModule.regionQueryCount ()
 
-    let emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors symbols provided required =
-        LlvmModule.emitInspectedLibraryObjectWithAsyncAbiAnchors symbols provided required
+    /// Actual loaded toolchain images, available only for Buk's fixed resolver cohort.
+    let nativeImageFiles () = LlvmModule.nativeImageFiles ()
 
-    let emitVerifiedObjectWithAsyncAbiAnchors required =
-        LlvmModule.emitObjectWithAsyncAbiAnchors required
+    /// Native target machines alive in this process (pool instrumentation for tests).
+    let liveTargetMachines () = LlvmModule.liveTargetMachines ()
 
-    let emitVerifiedLibraryObjectWithAsyncAbiAnchors symbols provided required =
-        LlvmModule.emitLibraryObjectWithAsyncAbiAnchors symbols provided required
+    /// Borrows loaded bases only while the caller binds their backing through its lease.
+    let withNativeImageFiles bind = LlvmModule.withNativeImageFiles bind
+
+    // The verified family is the compiler's route: its caller passes per-pass verification
+    // (the request's Paranoid verification policy) from its request. Raw supplied plans are test inputs and run
+    // without per-pass verification.
+    let renderVerified workers jobs cancellation verifyEachPass unit =
+        LlvmModule.render workers jobs cancellation verifyEachPass unit
+
+    let emitVerifiedObject workers jobs cache cancellation verifyEachPass unit =
+        LlvmModule.emitObject workers jobs cache cancellation verifyEachPass unit
+
+    let emitVerifiedInspectedObject workers jobs cache cancellation verifyEachPass unit =
+        LlvmModule.emitInspectedObject workers jobs cache cancellation verifyEachPass unit
+
+    let emitVerifiedInspectedObjectWithAsyncAbiAnchors workers jobs cache cancellation verifyEachPass required =
+        LlvmModule.emitInspectedObjectWithAsyncAbiAnchors workers jobs cache cancellation verifyEachPass required
+
+    let emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
+        workers
+        jobs
+        cache
+        cancellation
+        verifyEachPass
+        symbols
+        provided
+        required
+        =
+        LlvmModule.emitInspectedLibraryObjectWithAsyncAbiAnchors
+            workers
+            jobs
+            cache
+            cancellation
+            verifyEachPass
+            symbols
+            provided
+            required
+
+    let emitVerifiedObjectWithAsyncAbiAnchors workers jobs cache cancellation verifyEachPass required =
+        LlvmModule.emitObjectWithAsyncAbiAnchors workers jobs cache cancellation verifyEachPass required
+
+    let emitVerifiedLibraryObjectWithAsyncAbiAnchors
+        workers
+        jobs
+        cache
+        cancellation
+        verifyEachPass
+        symbols
+        provided
+        required
+        =
+        LlvmModule.emitLibraryObjectWithAsyncAbiAnchors
+            workers
+            jobs
+            cache
+            cancellation
+            verifyEachPass
+            symbols
+            provided
+            required
 
     let private withVerified action (unit: CodegenUnit) =
         match Abi.admit unit with
         | Some verified -> action verified
         | None -> Error $"LLVM001 unsupported target '{unit.Abi.Target.Triple}'"
 
-    let render unit = withVerified LlvmModule.render unit
+    let render workers jobs cancellation unit =
+        withVerified (LlvmModule.render workers jobs cancellation false) unit
 
-    let renderLibrary symbols unit =
-        withVerified (LlvmModule.renderLibrary symbols) unit
+    let renderLibrary workers jobs cancellation symbols unit =
+        withVerified (LlvmModule.renderLibrary workers jobs cancellation false symbols) unit
 
-    let renderWithAsyncAbiAnchors required unit =
-        withVerified (LlvmModule.renderWithAsyncAbiAnchors required) unit
+    let renderWithAsyncAbiAnchors workers jobs cancellation required unit =
+        withVerified (LlvmModule.renderWithAsyncAbiAnchors workers jobs cancellation false required) unit
 
-    let emitObject unit = withVerified LlvmModule.emitObject unit
+    let emitObject workers jobs cache cancellation unit =
+        withVerified (LlvmModule.emitObject workers jobs cache cancellation false) unit
 
-    let emitObjectWithAsyncAbiAnchors required unit =
-        withVerified (LlvmModule.emitObjectWithAsyncAbiAnchors required) unit
+    let emitObjectWithAsyncAbiAnchors workers jobs cache cancellation required unit =
+        withVerified (LlvmModule.emitObjectWithAsyncAbiAnchors workers jobs cache cancellation false required) unit
 
-    let emitLibraryObject symbols unit =
-        withVerified (LlvmModule.emitLibraryObject symbols) unit
+    let emitLibraryObject workers jobs cache cancellation symbols unit =
+        withVerified (LlvmModule.emitLibraryObject workers jobs cache cancellation false symbols) unit
 
-    let emitLibraryObjectWithAsyncAbiAnchors symbols provided required unit =
-        withVerified (LlvmModule.emitLibraryObjectWithAsyncAbiAnchors symbols provided required) unit
+    let emitLibraryObjectWithAsyncAbiAnchors workers jobs cache cancellation symbols provided required unit =
+        withVerified
+            (LlvmModule.emitLibraryObjectWithAsyncAbiAnchors
+                workers
+                jobs
+                cache
+                cancellation
+                false
+                symbols
+                provided
+                required)
+            unit
 
-    let emitInspectedObject unit =
-        withVerified LlvmModule.emitInspectedObject unit
+    let emitInspectedObject workers jobs cache cancellation unit =
+        withVerified (LlvmModule.emitInspectedObject workers jobs cache cancellation false) unit
 
-    let emitInspectedObjectWithAsyncAbiAnchors required unit =
-        withVerified (LlvmModule.emitInspectedObjectWithAsyncAbiAnchors required) unit
+    let emitInspectedObjectWithAsyncAbiAnchors workers jobs cache cancellation required unit =
+        withVerified
+            (LlvmModule.emitInspectedObjectWithAsyncAbiAnchors workers jobs cache cancellation false required)
+            unit
 
-    let emitInspectedLibraryObject symbols unit =
-        withVerified (LlvmModule.emitInspectedLibraryObject symbols) unit
+    let emitInspectedLibraryObject workers jobs cache cancellation symbols unit =
+        withVerified (LlvmModule.emitInspectedLibraryObject workers jobs cache cancellation false symbols) unit
 
-    let emitInspectedLibraryObjectWithAsyncAbiAnchors symbols provided required unit =
-        withVerified (LlvmModule.emitInspectedLibraryObjectWithAsyncAbiAnchors symbols provided required) unit
+    let emitInspectedLibraryObjectWithAsyncAbiAnchors workers jobs cache cancellation symbols provided required unit =
+        withVerified
+            (LlvmModule.emitInspectedLibraryObjectWithAsyncAbiAnchors
+                workers
+                jobs
+                cache
+                cancellation
+                false
+                symbols
+                provided
+                required)
+            unit

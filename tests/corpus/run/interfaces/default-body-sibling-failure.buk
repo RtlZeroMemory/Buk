@@ -12,8 +12,8 @@ interface Sink
     func Put(change self, value: i32) fails Self.Error;
     func PutTwice(change self, value: i32) fails Self.Error
     {
-        self.Put(value);
-        self.Put(value);
+        try self.Put(value);
+        try self.Put(value);
     }
 }
 
@@ -31,13 +31,13 @@ conform Counter to Sink
 
 func Twice(change counter: Counter, value: i32): i32 fails Full
 {
-    counter.PutTwice(value);
+    try counter.PutTwice(value);
     return counter.Total;
 }
 
 func Generic[S](change sink: S, value: i32): i32 fails S.Error requires S: Sink
 {
-    sink.PutTwice(value);
+    try sink.PutTwice(value);
     return 0;
 }
 

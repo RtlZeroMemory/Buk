@@ -242,6 +242,13 @@ built on the shared structural inference work. Integer defaults remain
 **i32**; the change is when genuinely unconstrained literals become i32.
 Floating literal behavior is outside this amendment.
 
+FLOAT-001 uses the same delayed-default region for decimal floating literals.
+An exact f32 or f64 expected type, typed operand or selected generic argument
+anchors a floating literal before defaulting. Unconstrained floating literals
+default to f64; integer literals still default to i32. The selected width parses
+the decimal spelling directly, so an f32 literal is not rounded through f64.
+Already typed integer and floating values do not widen or convert implicitly.
+
 Within one region, retain unresolved integer-literal variables through the
 existing arithmetic/operand type equations. This includes parentheses, unary
 negation and literal-only arithmetic where the operator's own typing permits

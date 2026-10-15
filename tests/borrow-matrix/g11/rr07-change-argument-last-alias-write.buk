@@ -1,5 +1,6 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM125
+// expect-verdict: reject SEM202
+// Oracle (BORROW-PRECISION-CLOSEOUT-001): the final computed Copy argument has its own point, so the alias write meets the Change reservation (2 SEM202, as PR66 reports rr07a; completion matrix).
 // Control (rejected before the fix too): the writing argument is the last one.
 module Main;
 func W(s: MutableSpan[u8]): u8 { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } return 0; }

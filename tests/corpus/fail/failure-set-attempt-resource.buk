@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM175 @ 14:77
+// ERROR-COMPOSE-001 (C06): attempt cannot hide a resource-bearing member of a set.
+module Main;
+struct Flag { Hit: i32; }
+@must_drop struct Ticket
+{
+    F: Shared[Flag];
+    @cleanup func Close(take self) { return match self { Ticket { F: f } => f.Release(), }; }
+}
+enum B { Two }
+func Raise(flag: Shared[Flag]): i32 fails Ticket | B { fail Ticket { F: flag.Retain() }; }
+func Keep(flag: Shared[Flag]): i32 { let outcome: Result[i32, Ticket | B] = attempt Raise(flag); return 1; }
+export func Main(): i32 { return 42; }

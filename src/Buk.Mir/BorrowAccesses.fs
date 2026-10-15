@@ -1,7 +1,7 @@
 // What this file is:
 // BorrowAccesses owns access generation for the borrow solve.
 // What it does:
-// Generates the accesses of every MIR form, applies callee access summaries, kills loans at overwrites, declarations and scope ends, adds structured-child reservations, argument windows and suspension and crossing demands, for BorrowSolve.solveAccesses, which runs this generation and then solves.
+// Generates the accesses of every MIR form, applies callee access summaries, kills loans at overwrites and actual scope ends, adds structured-child reservations, argument windows and suspension and crossing demands, for BorrowSolve.solveAccesses, which runs this generation and then solves.
 // Why and how:
 // The solver can only see what this module generates (D3 module 10). One function per access family (BORROW-SPLIT-002): each pass reads the one AccessPass of a function and appends to its loan and access collections in the original order; BorrowSolve builds the relation input from the result.
 namespace Buk.Mir
@@ -30,9 +30,9 @@ module internal BorrowAccesses =
             State: BorrowCollectedLoans
             AccessFacts: BorrowAccessFacts
             Entries: (PointId * PointId option * MirInstruction option * MirValue list) list
-            SuccessorsByPoint: Map<PointId, PointId list>
-            PredecessorsByPoint: Map<PointId, PointId list>
-            TerminatorsByPoint: Map<PointId, MirTerminator option>
+            SuccessorsByPoint: DenseMap<PointId, PointId list>
+            PredecessorsByPoint: DenseMap<PointId, PointId list>
+            TerminatorsByPoint: DenseMap<PointId, MirTerminator option>
             Accesses: ResizeArray<Access>
             CrossingDemands: ResizeArray<CrossingDemand>
             /// The named places an owner creation takes as its payload, by creation point.
@@ -103,7 +103,7 @@ module internal BorrowAccesses =
                     RecoveryProblem.set recoveryProblem
                     <| Some $"MIR061 {pass} exceeds the bounded work limit"
                 elif not (stop current) then
-                    Map.tryFind current adjacency
+                    DenseMap.tryFind current adjacency
                     |> Option.defaultValue []
                     |> List.iter pending.Push
 
@@ -130,7 +130,8 @@ module internal BorrowAccesses =
         let indexed =
             Map.tryFind carrier origins.Initializers
             |> Option.map unwrapped
-            |> Option.bind (checkedPredecessorValue blocks)
+            // A constant in-bounds index (BA13) is an inline address, not a checked terminator.
+            |> Option.map (fun value -> checkedPredecessorValue blocks value |> Option.defaultValue value)
             |> Option.exists (fun value ->
                 match value.Kind with
                 | MirBinary(_, MirFixedArrayIndex, _) ->
@@ -177,7 +178,7 @@ module internal BorrowAccesses =
                             if stored then
                                 roots |> List.forall (contains >> not)
                             else
-                                match Map.tryFind at terminatorsByPoint |> Option.flatten with
+                                match DenseMap.tryFind at terminatorsByPoint |> Option.flatten with
                                 | Some(MirCheckedBinary(left, MirFixedArrayIndex, right, _, _, _)) ->
                                     (place [] left |> Option.exists (fun source -> source.Root = carrier))
                                     && not (contains right)
@@ -263,7 +264,7 @@ module internal BorrowAccesses =
                     RecoveryProblem.set recoveryProblem
                     <| Some "MIR061 indexed reservation recovery exceeds the bounded work limit"
                 elif visited.Add at then
-                    match Map.tryFind at terminatorsByPoint |> Option.flatten with
+                    match DenseMap.tryFind at terminatorsByPoint |> Option.flatten with
                     | Some(MirCheckedBinary(_, MirFixedArrayIndex, _, _, _, _)) ->
                         match Map.tryFind at childCarriersByPoint |> Option.defaultValue [] with
                         | [ child ] -> current <- Map.tryFind child consumersByCarrier
@@ -312,14 +313,15 @@ module internal BorrowAccesses =
 
         let visited = HashSet<LoanId>()
         let pending = Stack<_>()
-        let result = ResizeArray<Place>()
+        let result = ResizeArray<LoanIssue * Place>()
         pending.Push(issue, carriers)
 
         while pending.Count > 0 do
             let parent, carriers = pending.Pop()
 
             if visited.Add parent.Loan then
-                result.AddRange carriers
+                for carrier in carriers do
+                    result.Add(parent, carrier)
 
                 if carriesLifetime parent.Kind && derivedUsesCarry parent then
                     for child, childCarriers in issues do
@@ -328,11 +330,42 @@ module internal BorrowAccesses =
                             && not (carrierGuardIds.Contains child.Loan)
                             && preserves parent.Kind child.Kind
                             && (carriers
-                                |> Seq.exists (fun carrier -> Relations.placeOverlaps carrier child.Place))
+                                |> Seq.exists (fun carrier ->
+                                    Relations.placeOverlaps carrier child.Place
+                                    && (not (heldTokenLoans.Contains parent.Loan) || carries carrier child.Place)
+                                    && carrierReaches
+                                        accessPass.Recovery
+                                        accessPass.State.CarrierOrigins
+                                        parent
+                                        carrier
+                                        child.Point))
                         then
                             pending.Push(child, childCarriers)
 
         result |> Seq.distinct |> Seq.toList
+
+    // The locals each point moves out whole (BorrowForms.movedLocal at any depth).
+    let private movedWholeLocals (accessPass: AccessPass) =
+        let rec moved (value: MirValue) =
+            (BorrowForms.movedLocal value |> Option.toList)
+            @ (MirValue.children value |> List.collect moved)
+
+        accessPass.Entries
+        |> List.choose (fun (pointId, _, _, roots) ->
+            match roots |> List.collect moved with
+            | [] -> None
+            | locals -> Some(pointId, Set.ofList locals))
+        |> Map.ofList
+
+    // A result carrier guard (issueResultCarrierGuard) is a shared loan of its own
+    // carrier. Moving the carrier out whole carries the guarded payload, with the loans
+    // that recovery issues again for the destination, so the move is not a use of the
+    // guard and ends it (A26: `var u = Make(); Eat(take u)` was SEM202).
+    let private selfGuard (state: BorrowCollectedLoans) (issue: LoanIssue) (carriers: Place seq) =
+        state.CarrierGuardIds.Contains issue.Loan
+        && not (state.HeldTokenLoans.Contains issue.Loan)
+        && not (state.CaptureLoans.Contains issue.Loan)
+        && Seq.contains issue.Place carriers
 
     // Overwriting a whole carrier ends the loans that it alone holds for its
     // old value. Store recovery issued again, for the copy's own carrier,
@@ -370,10 +403,22 @@ module internal BorrowAccesses =
             |> Map.ofList
             |> Map.map (fun _ -> List.map snd >> Set.ofList)
 
+        let movedWholeLocals = movedWholeLocals accessPass
+
         let storeKills =
             issues
             |> Seq.choose (fun (issue, carriers) ->
-                if
+                if selfGuard state issue carriers then
+                    let roots = carriers |> Seq.map _.Root |> Set.ofSeq
+
+                    let moves =
+                        movedWholeLocals
+                        |> Map.filter (fun _ locals -> not (Set.intersect locals roots).IsEmpty)
+                        |> Map.keys
+                        |> Set.ofSeq
+
+                    if moves.IsEmpty then None else Some(issue.Loan, moves)
+                elif
                     carrierGuardIds.Contains issue.Loan
                     && not (state.HeldTokenLoans.Contains issue.Loan)
                     && not (state.CaptureLoans.Contains issue.Loan)
@@ -389,7 +434,7 @@ module internal BorrowAccesses =
                             (Map.tryFind root scopeEnds |> Option.defaultValue Set.empty)
                     )
                 else
-                    match useCarriers issue carriers |> List.map _.Root |> List.distinct with
+                    match useCarriers issue carriers |> List.map (snd >> _.Root) |> List.distinct with
                     | [ root ] -> Map.tryFind root wholeStores |> Option.map (fun stores -> issue.Loan, stores)
                     | _ -> None)
             |> Map.ofSeq
@@ -400,6 +445,43 @@ module internal BorrowAccesses =
 
         storeKills
 
+    // The places one point uses for a loan: its values' places (`rootPlaces`, the same
+    // for every loan) and its instruction's implicit use. Reclaim reads the captured
+    // allocator, not borrowed payload elements: only allocation backing stays live
+    // through cleanup. A place rooted in `moved` (a self guard's carrier moved out whole
+    // here, selfGuard) is not a use.
+    let private pointUses
+        (accessPass: AccessPass)
+        (issue: LoanIssue)
+        (moved: Set<LocalId>)
+        instruction
+        (rootPlaces: Place list)
+        =
+        let implicitUse =
+            match instruction with
+            | Some(MirStoreField(local, _, _)) -> Some { Root = local; Projections = [] }
+            | Some(MirStorageReclaim place) when accessPass.State.AllocationBackingLoans.Contains issue.Loan ->
+                Some
+                    { Root = place.Root
+                      Projections = place.FieldPath |> List.map (snd >> FieldProjection) }
+            | Some(MirStorageReclaim _)
+            | Some(MirDeclareLocal _)
+            | Some((MirInitializeLocal _ | MirStoreLocal _))
+            | Some(MirSnapshotLocal _)
+            | Some(MirEvaluate _)
+            | Some(MirRegisterCleanup _)
+            | Some(MirRunCleanups _)
+            | Some(MirRetireLocal _)
+            | Some(MirStorageDead _)
+            | Some(MirReserveArgument _)
+            | Some(MirReleaseArgument _)
+            | Some(MirCancellationSnapshot _)
+            | Some(MirSuspendPoint _)
+            | None -> None
+
+        rootPlaces @ (implicitUse |> Option.toList)
+        |> List.filter (fun place -> not (moved.Contains place.Root))
+
     let private loanUses (accessPass: AccessPass) (storeKills: Map<LoanId, Set<PointId>>) =
         let issues = accessPass.State.Issues
         let carrierGuardIds = accessPass.State.CarrierGuardIds
@@ -407,9 +489,18 @@ module internal BorrowAccesses =
         let valuePlaces = valuePlaces accessPass.Origins.Boundary.Calls.Definitions
         let useCarriers = useCarriers accessPass
         let reachable = reachableIn accessPass "loan use recovery"
+        let movedWholeLocals = movedWholeLocals accessPass
+
+        // Each entry's value places, computed once for every loan and only when a loan
+        // reaches the entry.
+        let entries =
+            accessPass.Entries
+            |> List.map (fun (pointId, _, instruction, roots) ->
+                pointId, instruction, lazy (roots |> List.collect valuePlaces))
 
         let uses =
             [ for issue, carriers in issues do
+                  let movedCarrierEndsGuard = selfGuard accessPass.State issue carriers
                   let carriers = useCarriers issue carriers
                   // A derived loan may reuse a mutable local that held an older
                   // value. Only uses reachable after this issue belong to the
@@ -425,115 +516,81 @@ module internal BorrowAccesses =
                       else
                           None
 
-                  for pointId, _, instruction, roots in accessPass.Entries do
-                      // Reclaim reads the captured allocator, not borrowed payload
-                      // elements. Only allocation backing stays live through cleanup.
-                      let implicitUse =
-                          match instruction with
-                          | Some(MirStoreField(local, _, _)) -> Some { Root = local; Projections = [] }
-                          | Some(MirStorageReclaim place) when
-                              accessPass.State.AllocationBackingLoans.Contains issue.Loan
-                              ->
-                              Some
-                                  { Root = place.Root
-                                    Projections = place.FieldPath |> List.map (snd >> FieldProjection) }
-                          | Some(MirStorageReclaim _)
-                          | Some(MirDeclareLocal _)
-                          | Some(MirStoreLocal _)
-                          | Some(MirSnapshotLocal _)
-                          | Some(MirEvaluate _)
-                          | Some(MirRegisterCleanup _)
-                          | Some(MirRunCleanups _)
-                          | Some(MirRetireLocal _)
-                          | Some(MirStorageDead _)
-                          | Some(MirReserveArgument _)
-                          | Some(MirReleaseArgument _)
-                          | Some(MirCancellationSnapshot _)
-                          | Some(MirSuspendPoint _)
-                          | None -> None
-
-                      let used = (roots |> List.collect valuePlaces) @ (implicitUse |> Option.toList)
-
+                  for pointId, instruction, rootPlaces in entries do
                       if
                           reachableUses.Contains pointId
                           && (guardReachable |> Option.forall (Set.contains pointId))
-                          && (carriers
-                              |> Seq.exists (fun carrier -> used |> List.exists (Relations.placeOverlaps carrier)))
                       then
-                          yield issue.Loan, pointId ]
+                          let moved =
+                              if movedCarrierEndsGuard then
+                                  Map.tryFind pointId movedWholeLocals |> Option.defaultValue Set.empty
+                              else
+                                  Set.empty
+
+                          let used = pointUses accessPass issue moved instruction rootPlaces.Value
+
+                          if
+                              carriers
+                              |> Seq.exists (fun (supportingIssue, carrier) ->
+                                  used |> List.exists (Relations.placeOverlaps carrier)
+                                  && carrierReaches
+                                      accessPass.Recovery
+                                      accessPass.State.CarrierOrigins
+                                      supportingIssue
+                                      carrier
+                                      pointId)
+                          then
+                              yield issue.Loan, pointId ]
 
         uses
 
-    // A local declared anew on every trip through a loop no longer carries
-    // the preceding trip's view. A redeclaration on a cycle through the issue
-    // cuts the old loan only when every carrier root is redeclared on that
-    // cycle before it; an outer carrier, or one redeclared only after it,
-    // keeps the loan live (DECLARATION-KILL-001).
-    let private addDeclarationKills (accessPass: AccessPass) =
-        let function' = accessPass.Recovery.Function
-        let pointIds = accessPass.Recovery.PointIds
-        let point block index = pointIds[(block, index)]
+    // Ending the storage of every carrier ends that loan's lifetime. The same
+    // lowering-owned event handles ordinary exits and cyclic redeclaration:
+    // a later declaration starts fresh storage, rather than killing an old loan
+    // merely because another trip happens to declare a local with the same ID.
+    let private addScopeKills (accessPass: AccessPass) =
         let issues = accessPass.State.Issues
         let loanKills = accessPass.State.LoanKills
         let successorsByPoint = accessPass.SuccessorsByPoint
-        let predecessorsByPoint = accessPass.PredecessorsByPoint
         let useCarriers = useCarriers accessPass
+        let reachable = reachableIn accessPass "scope-end loan kill recovery"
 
-        let declarations =
+        let scopeEnds =
             accessPass.Entries
             |> List.choose (fun (pointId, _, instruction, _) ->
                 instruction
-                |> Option.bind MirInstruction.declaration
-                |> Option.map (fun (local, _, _) -> local, pointId))
+                |> Option.bind MirInstruction.storageEnd
+                |> Option.map (fun local -> local, pointId))
 
-        let declarationPoints =
-            declarations
+        let endingPoints =
+            scopeEnds
             |> List.groupBy fst
             |> Map.ofList
             |> Map.map (fun _ -> List.map snd >> Set.ofList)
 
-        let entryPoint = point function'.Blocks.Head.Id 0
-        let withoutDeclaration = Dictionary<PointId, Set<PointId>>()
-        let beforeRedeclaration = Dictionary<PointId * LocalId, Set<PointId>>()
-        let reachable = reachableIn accessPass "loop declaration kill recovery"
+        let beforeEnd = Dictionary<PointId * LocalId, Set<PointId>>()
 
-        let reachableWithout declaration =
-            match withoutDeclaration.TryGetValue declaration with
+        let reachableBeforeEnd issuePoint root =
+            match beforeEnd.TryGetValue((issuePoint, root)) with
             | true, points -> points
             | _ ->
-                let points = reachable successorsByPoint ((=) declaration) entryPoint
-                withoutDeclaration.Add(declaration, points)
-                points
-
-        // The points an issue reaches before the root is declared again.
-        let reachableBeforeRedeclaration issuePoint root =
-            match beforeRedeclaration.TryGetValue((issuePoint, root)) with
-            | true, points -> points
-            | _ ->
-                let redeclared = Map.tryFind root declarationPoints |> Option.defaultValue Set.empty
-
-                let points = reachable successorsByPoint redeclared.Contains issuePoint
-                beforeRedeclaration.Add((issuePoint, root), points)
+                let ends = Map.tryFind root endingPoints |> Option.defaultValue Set.empty
+                let points = reachable successorsByPoint ends.Contains issuePoint
+                beforeEnd.Add((issuePoint, root), points)
                 points
 
         for issue, carriers in issues do
-            let forward = reachable successorsByPoint (fun _ -> false) issue.Point
-            let backward = reachable predecessorsByPoint (fun _ -> false) issue.Point
-            let roots = useCarriers issue carriers |> List.map _.Root |> List.distinct
+            let roots = useCarriers issue carriers |> List.map (snd >> _.Root) |> List.distinct
 
-            declarations
-            |> List.filter (fun (local, declaration) ->
-                List.contains local roots
-                && forward.Contains declaration
-                && backward.Contains declaration
-                && not ((reachableWithout declaration).Contains issue.Point)
-                && roots
-                   |> List.forall (fun root ->
-                       root = local
-                       || not ((reachableBeforeRedeclaration issue.Point root).Contains declaration)))
-            |> List.map snd
-            |> List.distinct
-            |> List.iter (fun declaration -> loanKills.Add(issue.Loan, declaration))
+            for local, ending in scopeEnds do
+                if
+                    List.contains local roots
+                    && (reachableBeforeEnd issue.Point local).Contains ending
+                    && roots
+                       |> List.forall (fun root ->
+                           root = local || not ((reachableBeforeEnd issue.Point root).Contains ending))
+                then
+                    loanKills.Add(issue.Loan, ending)
 
     // The child's reservation of one place: exclusive (a Change) or shared.
     let private reserveStructuredChild (accessPass: AccessPass) pointId afterPoint exclusive source =
@@ -564,111 +621,6 @@ module internal BorrowAccesses =
             )
 
         loan
-
-    // BR-60 with FR-08: an argument window holds the place its argument names shared from
-    // the argument's evaluation (the reserve) until the later sequenced arguments are
-    // evaluated (each release of the same window). The loan has no carrier: it is used at
-    // its releases and ends on every edge that leaves the window, so a later argument may
-    // read the place, while a write, a move or a live exclusive loan of it inside the
-    // window conflicts. A failing later argument leaves the window; a window whose later
-    // arguments all diverge has no release and holds nothing. Returns the loan uses.
-    let private addArgumentWindows (accessPass: AccessPass) =
-        let origins = accessPass.Origins
-        let state = accessPass.State
-        let recoveryProblem = accessPass.Recovery.Problem
-
-        let argumentPlace =
-            argumentPlace origins.Boundary.Calls.Definitions origins.Blocks origins.Affine
-
-        let reachable = reachableIn accessPass "argument window recovery"
-        let typeDefinitions = origins.Boundary.Calls.Definitions
-        let typeAtPlace = typeAtPlace typeDefinitions origins.Boundary.FixedArrays
-
-        let stableOwnerPaths =
-            stableOwnerPaths
-                typeDefinitions
-                accessPass.AccessFacts.StableOwnerTypes
-                recoveryProblem
-                accessPass.AccessFacts.OwnerPaths
-
-        let stableOwnerSources =
-            stableOwnerSources accessPass.Recovery accessPass.AccessFacts.RepeatedAllocations
-
-        // The callee may read through a held owner, so the window also holds the stable
-        // sources it owns (an owned array's elements), as an access of it reaches them.
-        let ownedSources at (place: Place) =
-            match Map.tryFind place.Root state.LocalTypes with
-            | Some typeId ->
-                typeAtPlace typeId place.Projections
-                |> Option.map stableOwnerPaths
-                |> Option.defaultValue []
-                |> List.collect (fun path ->
-                    stableOwnerSources
-                        at
-                        { Kind = MirLoadLocal place.Root
-                          Type = typeId }
-                        (place.Projections @ path)
-                    |> Option.defaultValue [])
-            | None -> []
-
-        let events =
-            accessPass.Entries
-            |> List.choose (fun (at, _, instruction, _) ->
-                instruction
-                |> Option.bind MirInstruction.argumentWindow
-                |> Option.map (fun (window, reserved) -> at, window, reserved))
-
-        let releases =
-            events
-            |> List.choose (fun (at, window, reserved) ->
-                match reserved with
-                | None -> Some(window, at)
-                | Some _ -> None)
-            |> List.groupBy fst
-            |> Map.ofList
-            |> Map.map (fun _ -> List.map snd >> Set.ofList)
-
-        [ for at, window, reserved in events do
-              match reserved, Map.tryFind window releases with
-              | Some value, ends when recoveryProblem.Problem.IsNone ->
-                  match argumentPlace [] value, ends with
-                  | None, _ ->
-                      RecoveryProblem.set recoveryProblem
-                      <| Some "MIR061 an argument window reserves a value that names no place"
-                  | Some place, Some ends ->
-                      let backwards =
-                          ends
-                          |> Set.toList
-                          |> List.map (reachable accessPass.PredecessorsByPoint ((=) at))
-                          |> Set.unionMany
-
-                      let forwards = reachable accessPass.SuccessorsByPoint ends.Contains at
-                      let region = Set.intersect backwards forwards
-
-                      for held in place :: ownedSources at place |> List.distinct do
-                          let loan = LoanId.create state.NextLoan
-                          state.NextLoan <- state.NextLoan + 1
-
-                          state.Issues.Add(
-                              { Loan = loan
-                                Origin = OriginId.create (LoanId.value loan)
-                                Place = held
-                                Kind = SharedLoan
-                                Point = at },
-                              ResizeArray()
-                          )
-
-                          for source, target in accessPass.AccessFacts.Edges do
-                              if region.Contains source && (ends.Contains source || not (region.Contains target)) then
-                                  state.LoanKills.Add(loan, target)
-
-                          for release in ends do
-                              if region.Contains release then
-                                  yield loan, release
-                  | Some _, None -> ()
-              // A release, or any window once recovery has failed closed.
-              | Some _, _
-              | None, _ -> () ]
 
     let private carrying (accessPass: AccessPass) (captured: Place) =
         accessPass.State.Issues
@@ -859,36 +811,6 @@ module internal BorrowAccesses =
                 | _ -> ()
 
         structuredWork
-
-    // A scoped local's storage ends at each MirStorageDead, where every live
-    // loan of it conflicts. The store that initializes its next declaration
-    // (a loop's next trip) begins new storage, so it is not a second write
-    // of the old one.
-    let private scopedInitializers (accessPass: AccessPass) =
-        let function' = accessPass.Recovery.Function
-        let pointIds = accessPass.Recovery.PointIds
-        let point block index = pointIds[(block, index)]
-
-        let scoped =
-            function'.Blocks
-            |> Seq.collect _.Instructions
-            |> Seq.choose MirInstruction.storageEnd
-            |> Set.ofSeq
-
-        function'.Blocks
-        |> Seq.collect (fun block ->
-            block.Instructions
-            |> List.pairwise
-            |> List.indexed
-            |> List.choose (fun (index, (declaration, store)) ->
-                // A store (not a snapshot) right after the declaration of a scoped local.
-                match MirInstruction.declaration declaration, MirInstruction.wholeDefinition store with
-                | Some(declared, _, _), Some(stored, _) when
-                    declared = stored && store.IsMirStoreLocal && scoped.Contains stored
-                    ->
-                    Some(point block.Id (index + 1))
-                | _ -> None))
-        |> HashSet
 
     // The caller access of a Take operand (D-2): a retiring Take of a named place
     // transfers it to a new owner, and a non-retiring one copies it, which reads it.
@@ -1225,6 +1147,7 @@ module internal BorrowAccesses =
             | MirClosedThunk(_, captures, _, _, _) -> (captures |> List.collect (snd >> roots)) @ nested
             | MirConstantParameter _
             | MirScalarConstantRecipe _
+            | MirFloatConstant _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _
@@ -1244,6 +1167,7 @@ module internal BorrowAccesses =
             | MirUnary _
             | MirBinary _
             | MirAtomicOperation _
+            | MirFloatOperation _
             | MirIntegerNamed _
             | MirStructuredCallbackScope _
             | MirProduct _
@@ -1255,8 +1179,8 @@ module internal BorrowAccesses =
             | MirCasePayload _
             | MirInvokeSuccess _
             | MirInvokeFailure _
-            | MirAwait _
             | MirScratchAllocator _ -> nested
+            | MirAwait _ -> MirAsync.unstrippedAwait value
 
         values |> List.collect captured |> Set.ofList
 
@@ -1326,6 +1250,7 @@ module internal BorrowAccesses =
             | MirTransfer _
             | MirConstantParameter _
             | MirScalarConstantRecipe _
+            | MirFloatConstant _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _
@@ -1344,6 +1269,7 @@ module internal BorrowAccesses =
             | MirUnary _
             | MirBinary _
             | MirAtomicOperation _
+            | MirFloatOperation _
             | MirIntegerNamed _
             | MirStructuredCallbackScope _
             | MirFixedArrayValue _
@@ -1353,14 +1279,15 @@ module internal BorrowAccesses =
             | MirCasePayload _
             | MirInvokeSuccess _
             | MirInvokeFailure _
-            | MirAwait _
             | MirScratchAllocator _ -> []
+            | MirAwait _ -> MirAsync.unstrippedAwait value
 
         match instruction with
-        | Some(MirStoreLocal(root, value)) when not (Set.contains root captured) -> moves root false value
+        | Some((MirInitializeLocal(root, value) | MirStoreLocal(root, value))) when not (Set.contains root captured) ->
+            moves root false value
         | Some(MirStoreField(root, path, value)) when not (Set.contains root captured) && not (viewed path) ->
             moves root false value
-        | Some(MirStoreLocal _)
+        | Some((MirInitializeLocal _ | MirStoreLocal _))
         | Some(MirStoreField _)
         | Some(MirDeclareLocal _)
         | Some(MirSnapshotLocal _)
@@ -1384,6 +1311,10 @@ module internal BorrowAccesses =
         // read where the check ran (fixedArrayReadAccess), so a later use of that
         // value names no place here.
         let place = place typeDefinitions
+
+        let argumentPlace =
+            argumentPlace typeDefinitions accessPass.Origins.Blocks accessPass.Origins.Affine
+
         let directCall = directCall accessPass.Origins.Boundary
         let readArguments = readArguments accessPass
 
@@ -1393,6 +1324,14 @@ module internal BorrowAccesses =
                 descriptorReads operand
             | MirUnary((MirStringByteCount | MirSpanCount | MirMutableSpanCount | MirFixedArrayCount | MirListCount | MirListCapacity | MirListIsEmpty),
                        operand) -> descriptorReads operand
+            | MirBinary(_, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) when
+                argumentPlace [] value |> Option.isSome
+                ->
+                // A nested element read has the same selected place as a root
+                // element read; evaluating its index still reads that value.
+                argumentPlace [] value
+                |> Option.toList
+                |> fun selected -> selected @ readValuePlaces index
             | _ ->
                 match place [] value, directCall value with
                 | Some source, _ -> [ source ]
@@ -1414,6 +1353,8 @@ module internal BorrowAccesses =
 
         readValuePlaces
 
+    // The suspensions of a body whose awaits are not lowered yet: its AwaitPlan, from
+    // SemanticGeneric on (T3.4). After Primitive lowering the suspend markers carry them.
     let private plannedSuspensions (accessPass: AccessPass) =
         let function' = accessPass.Recovery.Function
         let pointIds = accessPass.Recovery.PointIds
@@ -1424,11 +1365,9 @@ module internal BorrowAccesses =
              |> List.exists (fun block ->
                  block.Instructions |> List.exists (MirInstruction.suspension >> Option.isSome))
          then
-             None
+             []
          else
-             function'.Frame)
-        |> Option.map _.AwaitPoints
-        |> Option.defaultValue []
+             function'.AwaitPlan)
         |> List.map (fun planned ->
             point planned.BlockId planned.InstructionIndex, planned.LiveLocals @ planned.PendingLiveLocals)
         |> Map.ofList
@@ -1481,7 +1420,7 @@ module internal BorrowAccesses =
 
     let private entryTerminator (accessPass: AccessPass) pointId (instruction: MirInstruction option) =
         if instruction.IsNone then
-            Map.tryFind pointId accessPass.TerminatorsByPoint |> Option.flatten
+            DenseMap.tryFind pointId accessPass.TerminatorsByPoint |> Option.flatten
         else
             None
 
@@ -1501,6 +1440,7 @@ module internal BorrowAccesses =
                   Kind = ReadAccess })
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -1521,6 +1461,7 @@ module internal BorrowAccesses =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -1532,8 +1473,8 @@ module internal BorrowAccesses =
         | MirCasePayload _
         | MirInvokeSuccess _
         | MirInvokeFailure _
-        | MirAwait _
         | MirScratchAllocator _ -> None
+        | MirAwait _ -> MirAsync.unstrippedAwait value
 
     let internal addReadAccesses (accessPass: AccessPass) stableMoves pointId terminatorCall roots =
         let readArguments = readArguments accessPass
@@ -1623,6 +1564,7 @@ module internal BorrowAccesses =
             | _ -> ()
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -1643,6 +1585,7 @@ module internal BorrowAccesses =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -1654,8 +1597,8 @@ module internal BorrowAccesses =
         | MirCasePayload _
         | MirInvokeSuccess _
         | MirInvokeFailure _
-        | MirAwait _
         | MirScratchAllocator _ -> ()
+        | MirAwait _ -> MirAsync.unstrippedAwait value
 
     // A closure literal's captures access their places where the literal is evaluated
     // (BA2), whatever then holds the closure: an argument, a Runtime Scope child
@@ -1711,6 +1654,7 @@ module internal BorrowAccesses =
                     addAccess MoveAccess passed
                 | MirConstantParameter _
                 | MirScalarConstantRecipe _
+                | MirFloatConstant _
                 | MirInt32Constant _
                 | MirInt64Constant _
                 | MirUnsignedConstant _
@@ -1731,6 +1675,7 @@ module internal BorrowAccesses =
                 | MirUnary _
                 | MirBinary _
                 | MirAtomicOperation _
+                | MirFloatOperation _
                 | MirIntegerNamed _
                 | MirStructuredCallbackScope _
                 | MirProduct _
@@ -1742,13 +1687,14 @@ module internal BorrowAccesses =
                 | MirCasePayload _
                 | MirInvokeSuccess _
                 | MirInvokeFailure _
-                | MirAwait _
                 | MirScratchAllocator _ -> ()
+                | MirAwait _ -> MirAsync.unstrippedAwait capture
         | MirCall(_, arguments)
         | MirInterfaceCall(_, _, _, arguments, _) -> addCallAccesses pointId (directCall value) arguments
         | MirCallableCall(callable, arguments) -> addCallAccesses pointId (directCall value) (callable :: arguments)
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -1765,6 +1711,7 @@ module internal BorrowAccesses =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -1776,8 +1723,8 @@ module internal BorrowAccesses =
         | MirCasePayload _
         | MirInvokeSuccess _
         | MirInvokeFailure _
-        | MirAwait _
         | MirScratchAllocator _ -> ()
+        | MirAwait _ -> MirAsync.unstrippedAwait value
 
     // The accesses one evaluated value makes where it is evaluated.
     let private addValueAccesses (rules: CallAccessRules) stableMoves pointId (value: MirValue) =
@@ -1849,7 +1796,7 @@ module internal BorrowAccesses =
     let private reborrowedViewOnly (accessPass: AccessPass) local =
         let state = accessPass.State
 
-        (viewedPlace accessPass.Origins Set.empty { Root = local; Projections = [] }).Root
+        (viewedPlace accessPass.Origins { Root = local; Projections = [] }).Root
         <> local
         && (state.Issues
             |> Seq.forall (fun (issue, _) ->
@@ -1861,7 +1808,6 @@ module internal BorrowAccesses =
 
     let private addInstructionAccesses
         (accessPass: AccessPass)
-        (scopedInitializers: HashSet<PointId>)
         (loanUses: (LoanId * PointId) list)
         pointId
         (instruction: MirInstruction option)
@@ -1943,20 +1889,19 @@ module internal BorrowAccesses =
                     { Point = pointId
                       Place = backingPlace
                       Kind = WriteThroughAccess carrier }
-        | Some(MirSnapshotLocal(local, _))
-        | Some(MirStoreLocal(local, _)) when not (scopedInitializers.Contains pointId) ->
+        | Some(MirStoreLocal(local, _)) ->
             accesses.Add
                 { Point = pointId
                   Place = { Root = local; Projections = [] }
                   Kind = WriteAccess }
-        // A scoped initializer's store initializes fresh storage (scopedInitializers): no write
-        // of an earlier value. Declarations, evaluations (their values' accesses come from
+        // A lowering-owned initializer or immutable snapshot begins fresh storage
+        // (independently checked by flow): no write of an earlier value. Declarations, evaluations (their values' accesses come from
         // addValueAccesses), cleanup registration and runs, cancellation snapshots and
         // suspension points (demands come from addSuspensionDemands) access no place
         // themselves. An argument window's markers access nothing: its loan comes from
         // addArgumentWindows. Retirement above checks loans without moving payloads again.
         | Some(MirSnapshotLocal _)
-        | Some(MirStoreLocal _)
+        | Some((MirInitializeLocal _ | MirStoreLocal _))
         | Some(MirDeclareLocal _)
         | Some(MirEvaluate _)
         | Some(MirRegisterCleanup _)
@@ -1979,13 +1924,130 @@ module internal BorrowAccesses =
 
         stableBackingMoves typeDefinitions captured
 
+    // Every array that a stable backing move of the body put into an owner: what an owner
+    // access or an argument window that does not resolve to its sources may reach.
+    let private movedStableBackings (accessPass: AccessPass) =
+        let place = place accessPass.Origins.Boundary.Calls.Definitions
+        let stableBackingMoves = bodyStableBackingMoves accessPass
+
+        accessPass.Entries
+        |> List.collect (fun (_, _, instruction, _) -> stableBackingMoves instruction)
+        |> List.choose (fun (_, array, _) -> place [] array)
+        |> List.distinct
+
+    // BR-60 with FR-08: an argument window holds the place its argument names shared from
+    // the argument's evaluation (the reserve) until the later sequenced arguments are
+    // evaluated (each release of the same window). The loan has no carrier: it is used at
+    // its releases and ends on every edge that leaves the window, so a later argument may
+    // read the place, while a write, a move or a live exclusive loan of it inside the
+    // window conflicts. A failing later argument leaves the window; a window whose later
+    // arguments all diverge has no release and holds nothing. Returns the loan uses.
+    let private addArgumentWindows (accessPass: AccessPass) =
+        let origins = accessPass.Origins
+        let state = accessPass.State
+        let recoveryProblem = accessPass.Recovery.Problem
+
+        let argumentPlace =
+            argumentPlace origins.Boundary.Calls.Definitions origins.Blocks origins.Affine
+
+        let reachable = reachableIn accessPass "argument window recovery"
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+        let typeAtPlace = typeAtPlace typeDefinitions origins.Boundary.FixedArrays
+
+        let stableOwnerPaths =
+            stableOwnerPaths
+                typeDefinitions
+                accessPass.AccessFacts.StableOwners
+                recoveryProblem
+                accessPass.AccessFacts.OwnerPaths
+
+        let stableOwnerSources =
+            stableOwnerSources accessPass.Recovery accessPass.AccessFacts.RepeatedAllocations
+
+        let movedBackings = lazy (movedStableBackings accessPass)
+
+        // The callee may read through a held owner, so the window also holds the stable
+        // sources it owns (an owned array's elements), as an access of it reaches them. A
+        // path that does not resolve to its sources (a holder changed by a call, an inexact
+        // store, a definition cycle) holds every array a stable backing move put into an
+        // owner, as an unresolved owner access does (fail-closed).
+        let ownedSources at (place: Place) =
+            match Map.tryFind place.Root state.LocalTypes with
+            | Some typeId ->
+                typeAtPlace typeId place.Projections
+                |> Option.map stableOwnerPaths
+                |> Option.defaultValue []
+                |> List.collect (fun path ->
+                    stableOwnerSources
+                        at
+                        { Kind = MirLoadLocal place.Root
+                          Type = typeId }
+                        (place.Projections @ path)
+                    |> Option.defaultWith (fun () -> movedBackings.Value))
+            | None -> []
+
+        let events =
+            accessPass.Entries
+            |> List.choose (fun (at, _, instruction, _) ->
+                instruction
+                |> Option.bind MirInstruction.argumentWindow
+                |> Option.map (fun (window, reserved) -> at, window, reserved))
+
+        let releases =
+            events
+            |> List.choose (fun (at, window, reserved) ->
+                match reserved with
+                | None -> Some(window, at)
+                | Some _ -> None)
+            |> List.groupBy fst
+            |> Map.ofList
+            |> Map.map (fun _ -> List.map snd >> Set.ofList)
+
+        [ for at, window, reserved in events do
+              match reserved, Map.tryFind window releases with
+              | Some value, ends when recoveryProblem.Problem.IsNone ->
+                  match argumentPlace [] value, ends with
+                  | None, _ ->
+                      RecoveryProblem.set recoveryProblem
+                      <| Some "MIR061 an argument window reserves a value that names no place"
+                  | Some place, Some ends ->
+                      let backwards =
+                          ends
+                          |> Set.toList
+                          |> List.map (reachable accessPass.PredecessorsByPoint ((=) at))
+                          |> Set.unionMany
+
+                      let forwards = reachable accessPass.SuccessorsByPoint ends.Contains at
+                      let region = Set.intersect backwards forwards
+
+                      for held in place :: ownedSources at place |> List.distinct do
+                          let loan = LoanId.create state.NextLoan
+                          state.NextLoan <- state.NextLoan + 1
+
+                          state.Issues.Add(
+                              { Loan = loan
+                                Origin = OriginId.create (LoanId.value loan)
+                                Place = held
+                                Kind = SharedLoan
+                                Point = at },
+                              ResizeArray()
+                          )
+
+                          for source, target in accessPass.AccessFacts.Edges do
+                              if region.Contains source && (ends.Contains source || not (region.Contains target)) then
+                                  state.LoanKills.Add(loan, target)
+
+                          for release in ends do
+                              if region.Contains release then
+                                  yield loan, release
+                  | Some _, None -> ()
+              // A release, or any window once recovery has failed closed.
+              | Some _, _
+              | None, _ -> () ]
+
     // Every entry's suspension demands, reads, value, terminator and instruction
     // accesses, in entry order.
-    let private addEntryAccesses
-        (rules: CallAccessRules)
-        (scopedInitializers: HashSet<PointId>)
-        (loanUses: (LoanId * PointId) list)
-        =
+    let private addEntryAccesses (rules: CallAccessRules) (loanUses: (LoanId * PointId) list) =
         let accessPass = rules.Pass
         let terminatorCall = terminatorCall accessPass.Origins.Boundary
         let plannedSuspensions = plannedSuspensions accessPass
@@ -2004,11 +2066,37 @@ module internal BorrowAccesses =
 
             addReadAccesses accessPass stableMoves pointId terminatorCall roots
 
-            for value in roots |> List.collect values do
-                addValueAccesses rules stableMoves pointId value
+            let evaluated = roots |> List.collect values
+
+            // An exclusive view formed inline only to be read (`a[0]` on the right of
+            // `a[0] += 4`, a constant index BA13 keeps inline; a span formed only for its
+            // Count) reads its source: it forms no exclusive view that outlives the read.
+            let readAddresses =
+                let exclusiveView (value: MirValue) =
+                    match MirOperation.valueClassification accessPass.Origins.Boundary.Calls.Definitions value with
+                    | Some use' -> use'.Classification.ExclusiveUse = ExclusiveLoanUse
+                    | None -> false
+
+                HashSet<MirValue>(
+                    evaluated
+                    |> List.choose (fun value ->
+                        match value.Kind with
+                        | MirUnary(MirViewRead, ({ Kind = MirBinary(_, MirFixedArrayIndex, _) } as address))
+                        | MirUnary((MirMutableSpanCount | MirSpanCount), address) when exclusiveView address ->
+                            Some address
+                        | _ -> None),
+                    HashIdentity.Reference
+                )
+
+            for value in evaluated do
+                if readAddresses.Contains value then
+                    addTransferAccess rules stableMoves pointId value
+                    addCallAndCaptureAccesses rules pointId value
+                else
+                    addValueAccesses rules stableMoves pointId value
 
             addTerminatorAccesses rules pointId terminator terminatorCall
-            addInstructionAccesses accessPass scopedInitializers loanUses pointId instruction
+            addInstructionAccesses accessPass loanUses pointId instruction
 
     // The arrays each iterator root owns (WC-13): the arrays the stores of the root
     // moved through a consuming iterator (stableBackingMoves), with their points, closed
@@ -2082,6 +2170,7 @@ module internal BorrowAccesses =
                 @ nested
             | MirConstantParameter _
             | MirScalarConstantRecipe _
+            | MirFloatConstant _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _
@@ -2102,6 +2191,7 @@ module internal BorrowAccesses =
             | MirUnary _
             | MirBinary _
             | MirAtomicOperation _
+            | MirFloatOperation _
             | MirIntegerNamed _
             | MirStructuredCallbackScope _
             | MirProduct _
@@ -2113,8 +2203,8 @@ module internal BorrowAccesses =
             | MirCasePayload _
             | MirInvokeSuccess _
             | MirInvokeFailure _
-            | MirAwait _
             | MirScratchAllocator _ -> nested
+            | MirAwait _ -> MirAsync.unstrippedAwait value
 
         accessPass.Entries
         |> List.collect (fun (pointId, _, _, roots) ->
@@ -2207,20 +2297,15 @@ module internal BorrowAccesses =
                 | _ -> false)
 
         let stableOwnerPaths =
-            stableOwnerPaths typeDefinitions accessFacts.StableOwnerTypes recovery.Problem accessFacts.OwnerPaths
+            stableOwnerPaths typeDefinitions accessFacts.StableOwners recovery.Problem accessFacts.OwnerPaths
 
         let stableOwnerSources = stableOwnerSources recovery accessFacts.RepeatedAllocations
-        let place = place typeDefinitions
         let stableBackingMoves = bodyStableBackingMoves accessPass
 
         // An owner access that does not resolve to its sources (the holder was changed
         // by a call or a callback, or reached from an unresolved store) may reach any
         // array a stable backing move put into an owner: it accesses them all (fail-closed).
-        let movedBackings =
-            accessPass.Entries
-            |> List.collect (fun (_, _, instruction, _) -> stableBackingMoves instruction)
-            |> List.choose (fun (_, array, _) -> place [] array)
-            |> List.distinct
+        let movedBackings = movedStableBackings accessPass
 
         let originalAccesses = accesses |> Seq.toList
         let ownerCreationPayloads = accessPass.OwnerCreationPayloads
@@ -2363,6 +2448,103 @@ module internal BorrowAccesses =
     // Access construction consumes completed loan/export facts once, in the original
     // pass order: reservations and kills, loan uses, structured children, then the
     // accesses and demands of every entry and their stable owners.
+    // PERF-VERIFY-001 T3.2, T3.3 (rulings R29, R31, R32, R39): a body before Primitive still
+    // registers its cleanups and has no storage reclaims, so every borrow stage sees each
+    // execution MirDeferPlan plans, in the form Primitive MIR evaluates it (MirDeferPlan.callForm,
+    // with the action's contract), and each reclaim MirReclaimPlan plans, at its own point
+    // (MirFacts.withPlannedPoints), in Primitive's order: executions in plan order before the
+    // `MirRunCleanups` instruction they replace or before the fail or panic terminator that
+    // unwinds (Primitive evaluates them before the terminator's own values); reclaims before
+    // their instruction, after the unwinding at a block's end, or on their branch edge. The
+    // boundary facts returned give this body that graph; the map locates each planned point at
+    // its site. A body whose defer plan has a problem gets no executions: defer expansion
+    // rejects it in every mode.
+    let internal withPlannedPoints
+        (program: BoundaryLoanProgram)
+        (boundary: BorrowBoundaryFacts)
+        (function': MirFunction)
+        =
+        match program.PlannedEvents with
+        | Some facts ->
+            let executions, reclaims = MirReclaimPlan.plannedEvents facts function'
+
+            if executions.IsEmpty && reclaims.IsEmpty then
+                boundary, Map.empty
+            else
+                let structure = boundary.StructureFor function'
+
+                let planned, edges =
+                    MirReclaimPlan.plannedInstructions executions reclaims function'
+
+                let graph, locations =
+                    MirFacts.withPlannedPoints structure.Cfg.Graph.Value planned edges
+
+                let plannedStructure =
+                    { structure with
+                        Cfg =
+                            { structure.Cfg with
+                                Graph = Lazy<MirFunctionGraph>.CreateFromValue graph } }
+
+                { boundary with
+                    StructureFor =
+                        fun body ->
+                            if body.FunctionId = function'.FunctionId then
+                                plannedStructure
+                            else
+                                boundary.StructureFor body },
+                locations
+        | None -> boundary, Map.empty
+
+    /// Witnesses located at a planned point are reported at its site (withPlannedPoints).
+    /// A planned execution never replaces the user statement's access (ruling R59): a
+    /// conflict at a planned point is dropped when the statement at its site conflicts on the
+    /// same borrowed place, so the user's access is the one reported there. A scope's end is
+    /// no statement access: a planned reclaim before it stays its own witness (R51).
+    let internal relocatePlanned
+        (locations: Map<BlockId * int, BlockId * int>)
+        (problem: string option, witnesses: BoundaryWitnesses)
+        =
+        if locations.IsEmpty then
+            problem, witnesses
+        else
+            let at location =
+                Map.tryFind location locations |> Option.defaultValue location
+
+            let userConflicts =
+                witnesses.Borrows
+                |> List.filter (fun conflict ->
+                    not (locations.ContainsKey conflict.ConflictLocation)
+                    && (match conflict.Error with
+                        | ConflictingAccess(_, _, ScopeEndAccess) -> false
+                        | _ -> true))
+                |> List.map (fun conflict -> conflict.ConflictLocation, conflict.Source.Root)
+                |> Set.ofList
+
+            let sharesUserConflict (conflict: BorrowConflict) =
+                Map.tryFind conflict.ConflictLocation locations
+                |> Option.exists (fun site -> userConflicts.Contains(site, conflict.Source.Root))
+
+            problem,
+            { witnesses with
+                Borrows =
+                    witnesses.Borrows
+                    |> List.filter (sharesUserConflict >> not)
+                    |> List.map (fun conflict ->
+                        { conflict with
+                            IssuedLocation = at conflict.IssuedLocation
+                            WitnessUseLocation = Option.map at conflict.WitnessUseLocation
+                            ConflictLocation = at conflict.ConflictLocation })
+                Suspensions =
+                    witnesses.Suspensions
+                    |> List.map (fun conflict ->
+                        { conflict with
+                            Location = at conflict.Location })
+                Rules =
+                    witnesses.Rules
+                    |> List.map (fun rule ->
+                        { rule with
+                            Location = Option.map at rule.Location }) }
+
     let internal generateAccesses
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
@@ -2372,13 +2554,19 @@ module internal BorrowAccesses =
         : GeneratedAccesses =
         let accessPass = accessPass origins recovery state accessFacts entries
         addIndexedReservations accessPass (indexedConsumers accessPass)
-        let storeKills = addStoreKills accessPass
-        let loanUses = loanUses accessPass storeKills
-        addDeclarationKills accessPass
+        addStoreKills accessPass |> ignore
+        addScopeKills accessPass
+
+        let lifetimeKills =
+            state.LoanKills
+            |> Seq.groupBy fst
+            |> Seq.map (fun (loan, kills) -> loan, kills |> Seq.map snd |> Set.ofSeq)
+            |> Map.ofSeq
+
+        let loanUses = loanUses accessPass lifetimeKills
         let structuredWork = addStructuredChildReservations accessPass
         let loanUses = loanUses @ addArgumentWindows accessPass
-        let scopedInitializers = scopedInitializers accessPass
-        addEntryAccesses (callAccessRules accessPass structuredWork) scopedInitializers loanUses
+        addEntryAccesses (callAccessRules accessPass structuredWork) loanUses
         let sharedBackingReleases = addStableOwnerAccesses accessPass
 
         freshenAffineIndices

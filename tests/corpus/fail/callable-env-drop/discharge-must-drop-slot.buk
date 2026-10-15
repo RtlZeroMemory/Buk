@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM144 @ 12:1
+// CALLABLE-ENV-DROP-001: A Discharge requested for a slot of future values (a `using` capability with no bound value
+// to prove) over a `must_drop` callable payload: the no-op default has no value proof, so it is
+// refused (SEM144) and the slot needs an explicit Discharge. An unmarked payload is admitted
+// by its type (CE5).
+module Main;
+@default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; }
+type Job = must_drop func take(): i32;
+type Work = func take(): i32;
+func Prepare(using cleanup: Cleanup[Job]): i32 { return 21; }
+func PrepareWork(using cleanup: Cleanup[Work]): i32 { return 21; }
+export func Main(): i32 { return PrepareWork() + Prepare(); }

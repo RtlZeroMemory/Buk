@@ -4,7 +4,7 @@
 // The valid twin of carried-loan-user-field-store-write: the write follows the
 // holder's last use.
 module Main;
-import Std.Kernel.{Option};
+
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
 struct Holder

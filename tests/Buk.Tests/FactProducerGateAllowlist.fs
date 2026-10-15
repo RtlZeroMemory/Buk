@@ -51,6 +51,9 @@ module internal FactProducerGateAllowlist =
     let private accepts =
         "open: an unlisted form is accepted (true, Ok, not invalid, or an unchanged state) without the check the named forms get"
 
+    let private failSafe =
+        "closed: an unlisted form names no place or known case, so it proves no empty case and an update that needs the evidence is rejected (SEM203, HIR044)"
+
     let private successors =
         "open: re-lists terminator successors instead of using MirTerminator.successors; a new terminator would have none"
 
@@ -66,6 +69,7 @@ module internal FactProducerGateAllowlist =
         inFile
             (mir "BorrowAccesses")
             [ "unwrapped", 1, fallsBack
+              "addEntryAccesses/readAddresses", 1, selects
               "indexedConsumer/indexed", 1, absent
               "indexedConsumer/changeConsumer", 1, absent
               "indexedConsumer/uses/allowed", 1, fallsBack
@@ -83,9 +87,7 @@ module internal FactProducerGateAllowlist =
               "readValuePlaces/descriptorReads", 1, delegates ]
         @ inFile
             (mir "BorrowAffine")
-            [ "affineValueFor", 1, absent
-              "passedLocalRoot", 1, absent
-              "changedArgumentRoots/parameterIndex", 1, fallsBack
+            [ "changedArgumentRoots/parameterIndex", 1, fallsBack
               "changedCallRootsInValue", 1, absent
               "changedRootsAfterTerminator", 1, absent
               "changedRootsInValue", 2, all [ delegates; absent ]
@@ -96,9 +98,11 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (mir "BorrowArguments")
             [ "checkedElement", 1, absent
+              "carriedFacts/resultCarrier/createdResult", 1, delegates
+              "createdFacts/borrowingCallTemporary/holds", 1, fallsBack
               "lentPlace/evaluated", 1, fallsBack
-              "transientFacts/nested/direct", 1, absent
-              "transientFacts/nested/children", 1, delegates
+              "transientPass", 1, absent
+              "transientChildren", 1, delegates
               "lentFacts", 1, absent
               "callFacts/modes", 1, absent
               "callFacts/passed", 1, fallsBack ]
@@ -123,7 +127,8 @@ module internal FactProducerGateAllowlist =
               "callerOrigins", 1, absent ]
         @ inFile
             (mir "BorrowForwarding")
-            [ "carrierPropagation/storeAt", 1, absent
+            [ "forwardStores/readPoint", 1, fallsBack
+              "consumedByTakeAtTerminator/failureDischarges", 1, selects
               "closureSources", 1, absent
               "callDropsProvenance", 1, absent
               "rejectDroppedProvenance/ordinaryValue", 1, absent
@@ -140,7 +145,9 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (mir "BorrowIssue")
             [ "closureCaptureDependencies/walk", 3, all [ delegates; typeGuarded; fallsBack ]
-              "viewedPlace/viewed", 2, all [ absent; fallsBack ]
+              "valueViews/viewed", 1, fallsBack // an invoke success that is no checked index reads the call's exclusive result relation
+              "collectLoans/storeAt", 1, selects
+              "rejectExitScratchBacking", 1, selects
               "loanIssueContext/canonicalDisjointSource", 1, absent
               "partitionNext/remainingCarrier", 1, absent
               "issuePartitionLoans", 3, absent
@@ -149,15 +156,18 @@ module internal FactProducerGateAllowlist =
               "issueStoredLoans", 3, all [ byOther; absent ]
               "collectLoans", 1, absent
               "carriesImportedLoan/detachedScalar", 1, absent ]
-        @ inFile (mir "BorrowPlaces") [ "placeWith", 1, all [ fallsBack; absent ] ]
+        @ inFile
+            (mir "BorrowPlaces")
+            [ "placeWith", 1, all [ fallsBack; delegates ] // the element arm delegates to the caller's element resolver
+              "isStoredPlace", 1, selects ]
         @ inFile
             (mir "BorrowRecovery")
             [ "graphEnvironments", 1, absent
               "graphEnvironments/capturedEnvironments", 1, delegates
               "changedCapturePlaces", 1, absent
               "containsCallableCall", 1, delegates
-              "storesReaching/unknownCaptures", 1, absent
-              "storesReaching", 1, selects
+              "valueProducerPoint", 1, fallsBack
+              "recoverValue/constructedAggregate", 1, selects
               "stableOwnerSources/resolve", 1, fallsBack
               "stableOwnerSources/resolveAllocation", 1, fallsBack
               "resultCall", 1, fallsBack
@@ -165,7 +175,15 @@ module internal FactProducerGateAllowlist =
               "recoverAggregate", 1, fallsBack
               "callerView/captured", 1, byOther
               "recoverValue/evaluated", 1, byOther
-              "recoverValue", 5, all [ byOther; fallsBack; delegates; typeGuarded ]
+              "recoverValue", 10, all [ byOther; fallsBack; selects; delegates; typeGuarded ]
+              "callbackExits/matches", 1, selects
+              "callbackExits/outcome", 2, selects
+              "callbackReplaces", 1, selects
+              "callbackReplaces/normalExits", 1, selects
+              "callbackReplaces/success", 1, selects
+              "callbackViewOrigins/view", 1, fallsBack
+              "invokedClosure/callable", 2, all [ fallsBack; selects ]
+              "invokedClosure/literal", 1, fallsBack
               "callbackStores/destination", 1, absent ]
         @ inFile
             (mir "BorrowSolve")
@@ -182,17 +200,25 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (mir "MirBorrow")
             [ "argumentTemporaries", 1, absent
+              "collectBoundaryLoans/originFacts", 1, selects
               "rejectUnmaterializedInitializers/success", 1, rejects
               "rejectUnmaterializedInitializers/materialized", 2, rejects
-              "boundaryConflicts/mutableLocals", 1, selects ]
+              "boundaryFunctions/mutableLocals", 1, selects ]
         @ inFile
             (mir "MirRelationInference")
-            [ "rootLocal", 1, absent
+            [ "changeWriteFlowsWith/passed", 1, fallsBack
+              "elementRootOf/elementRoots/unwrapped", 1, fallsBack
+              "inferFrom/allocationFactsAt", 1, delegates
+              "inferFrom/payloadObservation", 1, selects
+              "retentionChangedAt", 1, selects
+              "retentionConstantIndex/immutable", 1, selects
+              "retentionInputsAt", 2, all [ fallsBack; delegates ]
+              "mayChangeLocal", 2, selects
               "elementRootOf/elementRoots", 2, absent
               "storageView", 1, absent
               "inferFrom/originMode/derived", 2, fallsBack
               "inferRetentions/wholeStores", 1, selects
-              "inferRetentions/inputs", 1, delegates
+              "flowInsensitiveRetentionInputs/inputs", 1, delegates
               "inferFrom/copiedRawDescriptor/projected", 1, absent
               "inferFrom", 2, absent
               "inferFrom/place", 1, fallsBack
@@ -233,6 +259,42 @@ module internal FactProducerGateAllowlist =
             [ "isStaticConstant", 1, absent
               "typeOperands", 1, absent
               "valueEffect", 1, absent ]
+        // PERF-VERIFY-001 T3.2: the cleanup-stack walk moved out of defer expansion
+        // (primitiveWithWork/expandDefers/processSeed and its nested arms at efbff990).
+        @ inFile
+            (mir "MirDeferPlan")
+            // T3.3: defer expansion's value and terminator rewrite moved here from
+            // primitiveWithWork/expandDefers (rewriteValue's non-closure arms are rewriteNode).
+            [ "rewritePasses", 1, rejects
+              "rewriteNode", 1, leaves
+              "evaluationKeepsTransfer", 1, absent
+              "rewriteArguments", 1, leaves
+              "rewriteStorageArguments", 1, delegates
+              "rewriteTerminator", 1, leaves
+              "successors", 1, successors
+              "walkValue", 1, leaves
+              "passArgument", 1, rejects
+              "passArgument/nestedCleanup", 1, absent
+              "walkRoots/stack", 1, rejects
+              "walkTerminator", 2, all [ leaves; delegates ]
+              "walkBlockTerminator/next", 1, delegates
+              "walkBlockTerminator", 1, absent ]
+        // T3.3: the reclaim plan moved out of primitiveWithWork/addReclaims, scopeEndLiveness and
+        // MirCleanupVerification.borrowedLocals.
+        @ inFile
+            (mir "MirReclaimPlan")
+            [ "borrowedProjectionRoot", 1, absent
+              "borrowedLocals/localTypes", 1, selects
+              "borrowedLocals/stores", 1, selects
+              "retirements/visit", 1, delegates
+              "valueReads", 1, delegates
+              "terminatorEdges", 1, absent
+              "instructionReclaims", 1, absent
+              "terminatorReclaims", 1, absent
+              "terminatorReclaims/available", 1, accepts
+              "localTypes", 1, selects
+              "declarationOrder", 1, selects
+              "hasStorageOwners", 1, selects ]
         @ inFile
             (mir "MirFacts")
             [ "validIntrinsicCleanup", 1, rejects
@@ -270,17 +332,15 @@ module internal FactProducerGateAllowlist =
               "ownership", 3, all [ byOther; accepts ]
               "verifyFunction/validStorageDischarge/discharge", 1, fallsBack
               "verifyFunction/validStorageDischarge", 1, delegates
-              "verifyFunction/containsAwait", 1, delegates
               "verifyFunction/suspendPoints", 1, selects
               "verifyFunction/provenanceTypes", 1, selects
               "verifyFunction/containsLoad", 1, leaves
               "verifyFunction/validOwnedLocal/stores", 1, selects
-              "verifyFunction/validProvenanceInstruction", 6, all [ rejects; byOther; accepts ]
+              "verifyFunction/validProvenanceInstruction", 5, all [ rejects; byOther; accepts ]
               "verifyFunction/validCleanupValue", 1, rejects
               "verifyFunction/validExpandedCleanupInstruction", 5, rejects
               "verifyFunction/panicContinuation", 1, delegates
-              "verifyFunction/invokeValues", 1, absent
-              "verifyFunction/resolvedByCopyOnlyCase", 1, absent
+              "verifyFunction/resolvedByCopyOnlyCase", 1, rejects // the owner stays unresolved and is reported
               "verifyFunction/hasUnauthenticatedPanicCall", 1, delegates
               "verifyFunction/hasUncheckedOperation", 1, leaves
               "verifyFunction/verifyFormWithMode/invalidDispatch", 1, accepts
@@ -323,13 +383,18 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (binding "BoundFlow")
             [ "changedReceiver", 1, absent
+              "emptyCasePlace", 1, failSafe
+              "constructedCase", 1, failSafe
+              "unprovenEmptyCaseUpdates/effects", 1, delegates
+              "unprovenEmptyCaseUpdates/refine", 1, delegates
+              "freshProjection/root", 1, rejects
               "placeRoot", 1, absent
               "throughIndex", 1, absent
               "expressionCalls/own", 1, selects
-              "statementCalls", 1, leaves
+              "statementCalls/own", 1, selects
               "expressionInterfaceCalls/own", 1, selects
               "statementInterfaceCalls", 1, leaves
-              "statementDeferredTargets", 1, leaves
+              "statementDeferredTargets/own", 1, selects
               "expressionDrainTargets", 1, delegates
               "statementDrainTargets", 1, leaves
               "expressionLocals", 1, leaves
@@ -340,15 +405,14 @@ module internal FactProducerGateAllowlist =
               "applicationExpressionLocals", 1, delegates
               "applicationStatementLocals", 1, leaves
               "expandNoopEvidence/expand", 1, fallsBack
-              "containsBreakForCurrentLoop", 1, leaves
-              "staysInCurrentLoop", 1, leaves
               "statementDivergesWithFacts", 1, leaves
               "retainedOwnerLocals", 1, leaves
-              "transferRequirements", 3, all [ fallsBack; leaves ]
-              "owningClosureCandidates", 1, leaves ]
+              "transferRequirements", 3, all [ fallsBack; leaves ] ]
         @ inFile
             (binding "BodyBinding")
-            [ "prepareDefinition/prepareOrdinary/adoptsKnownBody/known", 1, absent
+            [ "prepareDefinition/prepareOrdinary/knownBody", 1, fallsBack // no adoption: a call through the local needs a full reading (SEM357)
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/placeRoot", 1, fallsBack
+              "prepareDefinition/prepareOrdinary/bindStatement/scratchBacking", 1, delegates
               "prepareDefinition/prepareOrdinary/coerceCallableArgument", 2, fallsBack
               "prepareDefinition/prepareOrdinary/negatedPatternLocals", 1, absent
               "prepareDefinition/prepareOrdinary/bindRepeatedCallback/statements", 2, all [ byOther; rejects ]
@@ -357,16 +421,16 @@ module internal FactProducerGateAllowlist =
               "prepareDefinition/prepareOrdinary/bindBinary", 2, all [ rejects; fallsBack ]
               "prepareDefinition/prepareOrdinary/bindExpressionCore/bindRetainedCall", 1, rejects
               "prepareDefinition/prepareOrdinary/bindExpressionCore", 3, all [ fallsBack; absent ]
-              "prepareDefinition/prepareOrdinary/bindExpressionCore/resultType", 2, rejects
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/resultType", 1, rejects
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/functionId", 1, rejects
               "prepareDefinition/prepareOrdinary/bindExpressionCore/outgoing", 1, absent
               "prepareDefinition/prepareOrdinary/bindExpressionCore/ownsFreshResult", 1, accepts
               "prepareDefinition/prepareOrdinary/bindExpressionCore/boundSubject", 2, fallsBack
               "prepareDefinition/prepareOrdinary/bindOrdinaryTransferInto/externalFieldAuthority", 1, absent
-              "prepareDefinition/prepareOrdinary/bindStatements", 1, selects
-              "prepareDefinition/prepareOrdinary/bindStatement", 8, all [ fallsBack; absent; rejects; accepts ]
+              "prepareDefinition/prepareOrdinary/bindStatement", 7, all [ fallsBack; absent; rejects; accepts ]
               "prepareDefinition/prepareOrdinary/bindStatement/moved", 1, accepts
               "prepareDefinition/prepareOrdinary/bindStatement/elementLocals", 1, selects
-              "prepareDefinition/prepareOrdinary/bindStatement/snapshotPlace", 2, fallsBack
+              "prepareDefinition/prepareOrdinary/bindStatement/snapshotPlace", 1, fallsBack
               "prepareDefinition/prepareOrdinary/bindStatement/boundValue/payload", 1, fallsBack
               "prepareDefinition/prepareOrdinary/bindStatement/value", 1, fallsBack ]
         @ inFile
@@ -374,14 +438,15 @@ module internal FactProducerGateAllowlist =
             [ "captureDemands/visit", 1, delegates
               "propagateFailure/propagateReturnedFailure/kind", 1, leaves
               "repeatableGeneration", 1, leaves ]
-        @ inFile (hir "HirModel") [ "expressionEffect", 1, absent; "children", 1, leaves ]
+        @ inFile (hir "HirModel") [ "expressionEffect", 1, absent ]
         @ inFile
             (hir "HirOwnershipVerification")
-            [ "verifyEmptyCaseUpdatesWithFacts/place", 1, absent
+            [ "emptyCasePlace", 1, absent
               "verifyEmptyCaseUpdatesWithFacts/effects", 1, delegates
               "verifyEmptyCaseUpdatesWithFacts/refine", 1, delegates
               "verifyEmptyCaseUpdatesWithFacts/sequence/next/storedType", 1, fallsBack
-              "verifyEmptyCaseUpdatesWithFacts/sequence/next", 2, accepts
+              "verifyEmptyCaseUpdatesWithFacts/sequence/next", 1, accepts
+              "constructedCase", 1, failSafe
               "hasCapturedExit", 1, absent
               "ownershipExpressionWithFacts/propagates", 1, absent
               "ownershipExpressionWithFacts/mayPanic", 1, delegates
@@ -399,12 +464,14 @@ module internal FactProducerGateAllowlist =
               "verifyCleanupExpressionCoreWithFacts", 1, accepts
               "verifyCleanupStatementsWithFacts/next", 1, accepts
               "verifyCleanupStatementsWithFacts", 1, accepts
-              "verifyOwnershipStatementsWithFacts/leavesLoop/continues", 1, absent
               "verifyOwnershipStatementsWithFacts/next/directNegated", 1, absent
+              "verifyOwnershipStatementsWithFacts/next/edgeAvailable", 1, selects
               "verifyOwnershipStatementsWithFacts/introduced", 1, absent
               "deferredReadsWithFacts", 1, leaves
               "retiredLocalsWithFacts", 1, delegates
-              "verifyDeferredLivenessWithFacts/next", 1, accepts ]
+              "verifyDeferredLivenessWithFacts/valueBlocks", 1, selects
+              "verifyDeferredLivenessWithFacts/next", 1, accepts
+              "negatedPatternOwners", 1, selects ]
         @ inFile
             (hir "HirBorrowedFacts")
             [ "subjectOrigin", 1, absent
@@ -415,9 +482,12 @@ module internal FactProducerGateAllowlist =
     let private mirCatchAlls =
         inFile
             (mir "MirCleanupVerification")
-            [ "borrowedLocals/localTypes", 1, selects
-              "borrowedProjectionRoot", 1, absent
-              "borrowedLocals/stores", 1, selects
+            [ // ERROR-COMPOSE-001 (MIR086): the narrowing cast is picked out of the values,
+              // an unlisted predecessor terminator is no selecting test (rejected), and
+              // strip removes only the top transfer; the root is the canonical place root.
+              "invalidFailureSetNarrowing/narrowing", 1, selects
+              "invalidFailureSetNarrowing/selectedAt", 1, rejects
+              "invalidFailureSetNarrowing/strip", 1, keeps
               "verifyCleanupFlow", 1, selects
               "verifyCleanupFlow/valueLocals", 1, leaves
               "verifyCleanupFlow/heldPlaces", 1, fallsBack
@@ -457,11 +527,13 @@ module internal FactProducerGateAllowlist =
               "rawOwnerConstituent/freshWriteTokenProjection/root", 1, fallsBack
               "rawOwnerConstituent/hasRawOwnerConstituent", 1, leaves
               "invalidTransferPlacement/invalidTransferPlacement/containsRetiringTransfer", 1, leaves
-              "invalidTransferPlacement/invalidTransferPlacement/invalid/declaredLater", 1, absent
               "invalidTransferPlacement/invalidTransferPlacement/invalid", 2, accepts ]
         @ inFile
             (mir "MirValueVerification")
             [ "validDisjointResult", 2, all [ byOther; rejects ]
+              // T3.11's shape pre-pass: only a sum construction has a payload arity; verifyValue
+              // checks every form fully afterwards.
+              "sumShapeHolds", 1, accepts
               "verifyValue/takeProjectionAllowed", 1, accepts
               "verifyValue/passedValue", 2, fallsBack
               "verifyValue/place", 1, absent
@@ -485,18 +557,17 @@ module internal FactProducerGateAllowlist =
               "verifyValue/verify/arithmetic", 1, absent ]
         @ inFile
             (mir "MirTransforms")
-            [ "resolveInterfaceCalls/value", 1, leaves
-              "resolveInterfaceCalls/instruction", 1, leaves
-              "resolveInterfaceCalls/terminator", 1, leaves
-              "resolveInterfaceCalls/blocks/terminator", 1, leaves
-              "resolveInterfaceCalls/reachesPanic", 2, absent
-              "resolveInterfaceCalls", 1, absent
+            [ "interfaceRewriter/value", 1, leaves
+              "interfaceRewriter/instruction", 1, leaves
+              "interfaceRewriter/terminator", 1, leaves
+              "panicReachingFunctions/blockPanics", 1, absent
+              "panicReachingFunctions/reachesPanic", 1, absent
+              "prunePanicExits/blocks/terminator", 1, leaves
+              "functionHoldsResidualSite/instructionHoldsSite", 1, fallsBack
               "instantiateWithWork/instantiated/concreteValue", 1, accepts
               "instantiateWithWork/instantiated/concreteInstruction", 1, accepts
               "instantiateWithWork/instantiated/concreteTerminator", 1, accepts
               "instantiateWithWork/instantiated/valueUsesNativeThread", 1, delegates
-              "primitiveWithWork/retirements/visit", 1, delegates
-              "primitiveWithWork/containsAwait", 1, delegates
               "primitiveWithWork/transferredPlace", 1, absent
               "primitiveWithWork/invokeOperands", 1, absent
               "primitiveWithWork/takenPlaces", 1, absent
@@ -506,9 +577,6 @@ module internal FactProducerGateAllowlist =
               "primitiveWithWork/expandDefers/linkedInvokeBlocks", 1, absent
               "primitiveWithWork/expandDefers/canonicalRollbackOrigins/candidate", 2, all [ rejects; absent ]
               "primitiveWithWork/expandDefers/canonicalRollbackOrigins/candidates", 1, absent
-              "primitiveWithWork/expandDefers/rewriteValue/rewriteArguments/nestedCleanup", 1, absent
-              "primitiveWithWork/expandDefers/rewriteValue/rewriteArguments", 1, rejects
-              "primitiveWithWork/expandDefers/rewriteValue/nestedCleanup", 1, absent
               "primitiveWithWork/expandDefers/rewriteValue/capturedFieldEntries", 1, rejects
               "primitiveWithWork/expandDefers/rewriteValue/takenCapturedLocals", 1, absent
               "primitiveWithWork/expandDefers/rewriteValue/cleanupIds", 1, absent
@@ -516,24 +584,16 @@ module internal FactProducerGateAllowlist =
               "primitiveWithWork/expandDefers/rewriteValue/canonicalOrigins", 1, absent
               "primitiveWithWork/expandDefers/rewriteValue/cleanup", 1, absent
               "primitiveWithWork/expandDefers/rewriteValue", 1, leaves
-              "primitiveWithWork/expandDefers/rewriteArguments", 1, leaves
-              "primitiveWithWork/expandDefers/rewriteStorageArguments", 1, delegates
-              "primitiveWithWork/expandDefers/rewriteTerminator", 1, leaves
-              "primitiveWithWork/expandDefers/processSeed", 4, all [ leaves; absent ]
-              "primitiveWithWork/expandDefers/processSeed/preserveTransfer", 1, absent
-              "primitiveWithWork/expandDefers/processSeed/nextStack", 1, delegates
-              "primitiveWithWork/expandDefers/processSeed/successors", 1, successors
-              "primitiveWithWork/addReclaims/localTypes", 1, selects
-              "primitiveWithWork/addReclaims/order", 1, selects
-              "primitiveWithWork/addReclaims/reads", 1, delegates
+              "primitiveWithWork/expandDefers/expandInstruction", 1, leaves
+              "primitiveWithWork/expandDefers/invokes", 1, absent
+              "primitiveWithWork/expandDefers/expandTerminator", 1, absent
               "primitiveWithWork/addReclaims/retiredByTerminator", 1, accepts
-              "primitiveWithWork/addReclaims", 2, absent
-              "primitiveWithWork/addReclaims/block", 2, absent
+              "primitiveWithWork/addReclaims", 1, absent
+              "primitiveWithWork/addReclaims/block", 1, absent
               "cancellationStorageReclaims/semanticReclaims", 1, absent
-              "primitiveWithWork/addReclaims/available", 1, accepts
               "primitiveWithWork/validateDisjointTerminator", 1, accepts
-              "primitiveWithWork/specializedFunctions", 1, leaves
-              "codegenReadyWithWork/ready/blocks/instructions", 1, leaves ]
+              "primitiveWithWork/specializeFunction", 1, leaves
+              "codegenReadyFunction/blocks/instructions", 1, leaves ]
         @ inFile
             (mir "MirContracts")
             [ "invalidSnapshots/writes", 1, selects
@@ -597,7 +657,11 @@ module internal FactProducerGateAllowlist =
               "verifyFunction/factFor", 1, absent
               "verifyFunction/validateReconstruction/validate", 3, all [ rejects; delegates ]
               "verifyFunction/collect", 1, absent
-              "verifyFunction", 1, absent ]
+              // The fallsBack arm (PR69, `| _ -> Map.empty`) fails closed: an unlisted instruction keeps no
+              // snapshot facts, so extentValue stops at the snapshot load and an imported result proof whose
+              // extent needed it gets no provenance fact; the reconstruction is rejected.
+              "verifyFunction", 1, fallsBack
+              "verifyFunction/changes", 1, selects ]
         @ inFile
             (mir "MirAuthority")
             [ "captureEventEffectAuthority/concurrencySignatures", 1, leaves
@@ -615,8 +679,14 @@ module internal FactProducerGateAllowlist =
               "internConcreteConformanceMethods/interfaceValueCall", 1, absent
               "internConcreteConformanceMethods/terminatorCall", 1, absent
               "materializeFunctionsWithWork/tryMaterialize/snapshotAliases", 1, absent
-              "materializeFunctionsWithWork/tryMaterialize/value/kind", 2, leaves
-              "materializeFunctionsWithWork/tryMaterialize/terminator", 1, leaves ]
+              // ERROR-COMPOSE-001 set casts: a member projection that became a set cast, a
+              // collapsed member case and a constant branch are refined; every other form
+              // takes the general rewrite (fallsBack). Retirement markers of moved or
+              // collapsed set owners are picked out of the block (selects).
+              "materializeFunctionsWithWork/tryMaterialize/value/kind", 5, all [ leaves; fallsBack ]
+              "materializeFunctionsWithWork/tryMaterialize/terminator", 2, all [ leaves; fallsBack ]
+              "materializeFunctionsWithWork/tryMaterialize/castRetiredOwners", 2, selects
+              "materializeFunctionsWithWork/tryMaterialize/collapsedSetRetirement", 1, selects ]
 
     /// The other fact producers' catch-alls.
     let catchAlls: (string * string * int * string) list = factCatchAlls @ mirCatchAlls
@@ -633,7 +703,9 @@ module internal FactProducerGateAllowlist =
         @ oversizedIn
             (mir "MirRelationInference")
             [ "inferFrom"; "inferFrom/factsComposite"; "inferFrom/sourceFactsComposite" ]
-        @ oversizedIn (mir "MirSummaryScheduler") [ "witnessedAccesses"; "produceWithBudget"; "refinementViolations" ]
+        @ oversizedIn
+            (mir "MirSummaryScheduler")
+            [ "witnessedAccesses"; "produceWithBudgetAndWork"; "refinementViolations" ]
         @ oversizedIn
             (mir "MirFlowVerification")
             [ "verifyFunction"
@@ -671,7 +743,6 @@ module internal FactProducerGateAllowlist =
               "prepareDefinition/prepareOrdinary/bindExpressionCore/bindArgumentsWithConstraints/bindArgumentCore"
               "prepareDefinition/prepareOrdinary/bindExpressionCore/bindArgumentsWithConstraints/bindArgumentCore/bind"
               "prepareDefinition/prepareOrdinary/bindExpressionCore/bindArgumentsWithConstraints/bindImplicit"
-              "prepareDefinition/prepareOrdinary/bindExpressionCore/fillOmittedFailureSelection"
               "prepareDefinition/prepareOrdinary/bindExpressionCore/bindRetainedCall"
               "prepareDefinition/prepareOrdinary/bindExpressionCore/bindOrdinaryInferredCall"
               "prepareDefinition/prepareOrdinary/bindExpressionCore/bindSelectedInterfaceCall"
@@ -692,7 +763,6 @@ module internal FactProducerGateAllowlist =
         @ oversizedIn
             (hir "HirOwnershipVerification")
             [ "verifyEmptyCaseUpdatesWithFacts/sequence"
-              "verifyEmptyCaseUpdatesWithFacts/sequence/next"
               "ownershipExpressionCoreWithFacts"
               "verifyCleanupExpressionCoreWithFacts"
               "verifyCleanupStatementsWithFacts/next"
@@ -705,22 +775,19 @@ module internal FactProducerGateAllowlist =
               "invalidTransferPlacement"
               "invalidTransferPlacement/invalidTransferPlacement"
               "invalidTransferPlacement/invalidTransferPlacement/invalid" ]
+        @ oversizedIn (mir "MirDeferPlan") [ "rewriteTerminator" ]
         @ oversizedIn (mir "MirValueVerification") [ "verifyValue"; "verifyValue/verify" ]
         @ oversizedIn
             (mir "MirTransforms")
-            [ "resolveInterfaceCalls"
-              "resolveInterfaceCalls/value"
-              "resolveInterfaceCalls/terminator"
-              "resolveInterfaceCalls/reachesPanic"
+            [ "interfaceRewriter"
+              "interfaceRewriter/value"
+              "interfaceRewriter/terminator"
               "instantiateWithWork"
               "instantiateWithWork/instantiated"
               "primitiveWithWork"
               "primitiveWithWork/expandDefers"
               "primitiveWithWork/expandDefers/canonicalRollbackOrigins"
               "primitiveWithWork/expandDefers/rewriteValue"
-              "primitiveWithWork/expandDefers/rewriteTerminator"
-              "primitiveWithWork/expandDefers/processSeed"
-              "primitiveWithWork/expandDefers/processSeed/emitCleanup"
               "primitiveWithWork/addReclaims" ]
         @ oversizedIn
             (mir "MirContracts")
@@ -779,4 +846,5 @@ module internal FactProducerGateAllowlist =
               "materializeFunctionsWithWork/tryMaterialize/value/kind/cleanup"
               "materializeFunctionsWithWork/tryMaterialize/instruction"
               "materializeFunctionsWithWork/tryMaterialize/terminator"
-              "materializeFunctionsWithWork/tryMaterialize/materialized" ]
+              "materializeFunctionsWithWork/tryMaterialize/materialized"
+              "materializeFunctionsWithWork/speculateMaterialize" ]

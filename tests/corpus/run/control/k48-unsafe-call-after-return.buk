@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// ERA1 K48 (pre-existing on main 1a694005: internal error MIR063): an unsafe call in code
+// after a `return` inside an unsafe block still needs its block, but no path reaches it,
+// so MIR lowers no call there and records no unsafe call site for it.
+module Main;
+unsafe func Raw(v: i32): i32 { return v; }
+export func Main(): i32
+{
+    unsafe "dead code after a return inside an unsafe block"
+    {
+        return 42;
+        if Raw(1) != 0 { return 3; }
+    }
+    return 0;
+}

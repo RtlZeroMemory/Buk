@@ -21,12 +21,27 @@ module internal TypeSyntaxBinding =
 
     type State =
         private
-            { Resolved: Dictionary<TextRange, SemanticTypeAlias>
+            { Resolved: LayerMap<TextRange, SemanticTypeAlias>
               Active: ResizeArray<TextRange * string> }
 
-    let create () =
-        { Resolved = Dictionary<TextRange, SemanticTypeAlias>()
+    let create scope =
+        { Resolved = LayerMap(scope, Dictionary<TextRange, SemanticTypeAlias>())
           Active = ResizeArray<TextRange * string>() }
+
+    /// The worker-private alias state (T5.2): the resolved store is its fork
+    /// counterpart; the ordered active alias chain is copied, never guessed empty.
+    let fork (scope: LayerScope) (state: State) : State =
+        { Resolved = scope.Forked state.Resolved
+          Active = ResizeArray(state.Active) }
+
+    // EL1 reconciliation (CALLABLE-IDENTITY-EL1-001): resolved aliases follow
+    // completeIdentities' representative maps.
+    let rewriteIdentities state maps =
+        for key in Seq.toList state.Resolved.Keys do
+            state.Resolved[key] <- SemanticIdentity.alias maps state.Resolved[key]
+
+    let aliasTargets state =
+        state.Resolved.Values |> Seq.map _.TargetTypeId
 
     // An alias is identified by its declaration (two modules may declare the same name).
     let beginAlias state tree (alias: TypeAliasHeader) =
@@ -180,11 +195,30 @@ module internal TypeSyntaxBinding =
         | NamedTokens of Token * Token list list
         | FixedArrayTokens of Token list * Token list
         | CallableTokens of Token list
+        | FailureSetTokens of Token list
 
     // Bracket classification preserves the first outer semicolon. The driver
     // parses/evaluates the extent before resolving the element type.
     let classifyTokens tree (tokens: Token list) =
+        let mutable depth = 0
+
+        let hasSet =
+            tokens
+            |> List.exists (fun token ->
+                match token.Kind with
+                | LeftBracket
+                | LeftParen ->
+                    depth <- depth + 1
+                    false
+                | RightBracket
+                | RightParen ->
+                    depth <- depth - 1
+                    false
+                | Pipe -> depth = 0
+                | _ -> false)
+
         match tokens with
+        | _ when hasSet -> Ok(FailureSetTokens tokens)
         | _ when tokens |> List.exists (fun token -> token.Kind = FuncKeyword) -> Ok(CallableTokens tokens)
         | { Kind = LeftBracket } :: rest when not rest.IsEmpty && (List.last rest).Kind = RightBracket ->
             let inner = rest |> List.take (rest.Length - 1)
@@ -291,6 +325,7 @@ module internal TypeSyntaxBinding =
     type AliasStep =
         | AliasValue of TypeId option
         | AliasTuple of TypeId list
+        | AliasFailureSet of TypeId list
         | AliasCallable of CallableContract
         | AliasConstructor of TypeId * TypeId option list
         | AliasApplication of TypeApplicationTemplate * TypeId list
@@ -331,6 +366,8 @@ module internal TypeSyntaxBinding =
                     tuple, callable, SemanticTypeCatalog.tryConstructor catalog typeId, applications.TryGetValue typeId
                 with
                 | Some { Kind = TupleType elements }, _, _, _ -> AliasTuple elements
+                | _ when (SemanticTypeCatalog.tryFailureSet catalog typeId).IsSome ->
+                    AliasFailureSet((SemanticTypeCatalog.tryFailureSet catalog typeId).Value)
                 | _, Some { Kind = CallableType contract }, _, _ -> AliasCallable contract
                 | _, _, Some constructor, _ -> AliasConstructor(constructor.TemplateTypeId, constructor.Arguments)
                 | _, _, None, (true, application) -> AliasApplication(application.Template, application.Arguments)
@@ -554,6 +591,8 @@ module internal TypeSyntaxBinding =
                | BuiltinTypeIdentity.U32
                | BuiltinTypeIdentity.U64
                | BuiltinTypeIdentity.USize
+               | BuiltinTypeIdentity.F32
+               | BuiltinTypeIdentity.F64
                | BuiltinTypeIdentity.Bool
                | BuiltinTypeIdentity.Rune
                | BuiltinTypeIdentity.Unit
@@ -695,6 +734,16 @@ module internal TypeSyntaxBinding =
         (isCopyScalar: TypeId -> bool)
         =
         match collectResults parameterTypes, resultType, failureType, declaredEffects with
+        // CE9: only a `func take` callable can own its environment; a repeatable kind
+        // is always borrow-only, so the permission would only make a Copy type MoveOnly.
+        | _ when callable.MustDrop.IsSome && callable.Invocation <> Take ->
+            Error(
+                diagnostic
+                    "SEM419"
+                    tree
+                    callable.MustDrop.Value
+                    "must_drop applies only to a `func take` callable type: a repeatable callable cannot take ownership of its environment"
+            )
         | Ok parameterTypes, Ok resultType, Ok failureType, Ok declaredEffects when
             not (callable.Scoped && callable.Escaping)
             && not (callable.NonBlocking && declaredEffects.Blocking = Some BlockingPolicy.Blocking)
@@ -774,6 +823,7 @@ module internal TypeSyntaxBinding =
                 { UnsafeCallerObligation = callable.Unsafe
                   Scoped = callable.Scoped
                   Escaping = callable.Escaping
+                  MustDrop = callable.MustDrop.IsSome
                   NoAlloc = callable.NoAlloc
                   NonBlocking = blocking = BlockingPolicy.NonBlocking
                   Effects = DeclaredEffects.ceilingDomains declaredEffects
@@ -857,6 +907,7 @@ module internal TypeSyntaxBinding =
         | UnitRequest
         | FixedArrayRequest of TypeSyntax * ExpressionSyntax
         | TupleRequest of TypeSyntax * TypeSyntax list
+        | FailureSetRequest of TypeSyntax * TypeSyntax list
         | ForeignRequest of TypeSyntax * Token option * TypeSyntax list * TypeSyntax option
         | CallableRequest of TypeSyntax * CallableTypeSyntax
         | AssociatedNameRequest of TypeSyntax * string
@@ -873,6 +924,7 @@ module internal TypeSyntaxBinding =
             | None ->
                 match syntax.Boundary, syntax.Name, syntax.Associated with
                 | TupleSyntax elements, _, _ -> Ok(TupleRequest(syntax, elements))
+                | FailureSetSyntax members, _, _ -> Ok(FailureSetRequest(syntax, members))
                 | ForeignFunctionSyntax(convention, parameters, result), _, _ ->
                     Ok(ForeignRequest(syntax, convention, parameters, result))
                 | CallableSyntax callable, _, _ -> Ok(CallableRequest(syntax, callable))
@@ -912,27 +964,15 @@ module internal TypeSyntaxBinding =
     // with no source anchor at all is a package-level diagnostic (decision MD3).
     let normalizationProblem
         tree
-        (templates: IReadOnlyDictionary<TypeId, TypeHeader>)
         normalization
         (interfaces: Map<InterfaceId, SemanticInterface<AssociatedConstantDefault>>)
         (anchor: TextRange option)
         failure
         =
-        let templateRange template =
-            match templates.TryGetValue template with
-            | true, header -> Some header.Syntax.Range
-            | _ -> anchor
-
         let code, range, message =
             match failure with
             | TypeNormalization.AllocatorTypeArgument ->
                 "SEM148", anchor, "Allocator cannot be stored in a generic type"
-            | TypeNormalization.BoxTypeArgument template ->
-                "SEM150",
-                templateRange template,
-                "Box cannot be used as a generic type argument before owner provenance"
-            | TypeNormalization.ExpandingValueLayout template ->
-                "SEM080", templateRange template, "generic application has expanding recursive value layout"
             | TypeNormalization.ConstructorApplicationFailure(TypeNormalization.InvalidConstructorApplication message) ->
                 "SEM281", anchor, message
             | TypeNormalization.ConstructorApplicationFailure TypeNormalization.UnavailableConstructorTemplate ->

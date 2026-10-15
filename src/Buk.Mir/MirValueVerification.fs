@@ -68,6 +68,57 @@ module internal MirValueVerification =
                        |> Option.exists (fun (owner, case') -> owner = failureType && case'.Fields.IsEmpty))))
         && validDisjointResult builtins typeDefinitions fixedArrays isMutablePlace left right resultType
 
+    // Every value root a function evaluates, through the canonical traversals (BA3).
+    let private functionValueRoots (function': MirFunction) =
+        [ for block in function'.Blocks do
+              for instruction in block.Instructions do
+                  yield! MirInstruction.values instruction
+
+                  match MirInstruction.argumentWindow instruction with
+                  | Some(_, Some value) -> yield value
+                  | _ -> ()
+
+              yield! MirTerminator.blockValues block.Terminator ]
+
+    // MIR021's shape: a sum construction names a case of its own type, with exactly that case's
+    // payload arity.
+    let private sumShapeHolds (cases: Map<CaseId, TypeId * MirCaseDefinition>) (value: MirValue) =
+        match value.Kind with
+        | MirSumCase(typeId, caseId, payload) ->
+            match Map.tryFind caseId cases with
+            | Some(owner, case) -> owner = typeId && case.Fields.Length = payload.Length
+            | None -> false
+        | _ -> true
+
+    // Whether any value of the function breaks a shape rule (an explicit stack: values nest deeply).
+    let private malformedShape cases (function': MirFunction) =
+        let pending = Stack<MirValue>(functionValueRoots function')
+        let mutable malformed = false
+
+        while not malformed && pending.Count > 0 do
+            let value = pending.Pop()
+
+            if sumShapeHolds cases value then
+                for child in MirValue.children value do
+                    pending.Push child
+            else
+                malformed <- true
+
+        malformed
+
+    /// The context-free shape rules (PERF-VERIFY-001 T3.11, ruling R17): MIR021, a sum construction
+    /// names a case of its own type with exactly that case's payload arity. MIR verification runs it
+    /// over every effective function, in every policy, after its header checks and SemanticGeneric
+    /// materialization and before any flow, borrow, relation-inference or provenance fact producer,
+    /// whose payload walks presume it; verifyValue checks the same rule again with types. At
+    /// SemanticGeneric admission the authority and P6 refinement checks run first (a source contract
+    /// error dominates verifier invariants; ruling R56). No source program produces MIR021.
+    let verifyShapes cases (functions: MirFunction list) =
+        if functions |> List.exists (malformedShape cases) then
+            Error "MIR021 invalid sum construction"
+        else
+            Ok()
+
     let verifyValue
         (builtins: BuiltinTypes)
         (authenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>)
@@ -375,7 +426,19 @@ module internal MirValueVerification =
         let rec place (candidate: MirValue) =
             match candidate.Kind with
             | MirLoadLocal _ -> true
-            | MirField(receiver, _) -> place receiver
+            | MirField(receiver, _) ->
+                place receiver
+                || (Map.tryFind receiver.Type typeDefinitions
+                    |> Option.exists (fun definition ->
+                        match definition.Kind with
+                        | MirView _
+                        | MirMutView _ -> true
+                        | _ -> false))
+            | MirUnary(MirViewRead, address) ->
+                match Map.tryFind address.Type typeDefinitions with
+                | Some { Kind = MirView payload }
+                | Some { Kind = MirMutView payload } -> payload = candidate.Type
+                | _ -> false
             | _ -> false
 
         let mutablePlace = MirFacts.mutablePlace typeDefinitions mutableLocals
@@ -437,6 +500,11 @@ module internal MirValueVerification =
             else
                 match value.Kind with
                 | MirInt32Constant _ when value.Type = builtins.I32 -> Ok()
+                | MirFloatConstant bits when
+                    value.Type = builtins.F64
+                    || (value.Type = builtins.F32 && bits <= uint64 System.UInt32.MaxValue)
+                    ->
+                    Ok()
                 | MirInt64Constant number when IntegerConversion.signedConstantFits builtins value.Type number -> Ok()
                 | MirScalarConstantRecipe term when
                     typeFacts.ExpectedPhase = SemanticGeneric && term.ValueType = value.Type
@@ -631,6 +699,26 @@ module internal MirValueVerification =
                                 | MirClosureIntrinsicCleanup(field, _, _)
                                 | MirClosureCallableCleanup(field, _) -> [ field ])
 
+                        // An unmarked callable capture is a storage owner (CE1): the plan
+                        // reclaims it, or disposes of it through the cleanup word when a moved
+                        // `use` registration became its action. Every other Take callable and
+                        // every MustDrop capture is an action.
+                        let callableActionFields =
+                            cleanup.Actions
+                            |> List.choose (function
+                                | MirClosureCallableCleanup(field, _) -> Some field
+                                | MirClosureDeferredThunk _
+                                | MirClosureStaticCleanup _
+                                | MirClosureIntrinsicCleanup _ -> None)
+                            |> Set.ofList
+
+                        let takeCallable typeId =
+                            Map.tryFind typeId typeDefinitions
+                            |> Option.exists (fun definition ->
+                                match definition.Kind with
+                                | MirCallable contract -> contract.Invocation = Take
+                                | _ -> false)
+
                         let expectedDischarged =
                             captures
                             |> List.rev
@@ -638,14 +726,24 @@ module internal MirValueVerification =
                                 match capture.Kind with
                                 | MirPass(_, Take, true, _, _) when
                                     mustDrop capture.Type
-                                    || (Map.tryFind capture.Type typeDefinitions
-                                        |> Option.exists (fun definition ->
-                                            match definition.Kind with
-                                            | MirCallable contract -> contract.Invocation = Take
-                                            | _ -> false))
+                                    || (takeCallable capture.Type
+                                        && (not (ownsStorage capture.Type) || callableActionFields.Contains field))
                                     ->
                                     Some field
                                 | _ -> None)
+
+                        // MIR079 (CE8): a closure typed as an unmarked callable holds an
+                        // obligation-free environment, so its plan has no semantic action: no
+                        // static `@cleanup`, deferred thunk or intrinsic discharge, and no
+                        // nested `must_drop` callable cleanup. Its word runs only storage reclaim.
+                        let obligationFreePlan =
+                            contract.MustDrop
+                            || (cleanup.Actions
+                                |> List.forall (function
+                                    | MirClosureCallableCleanup(_, typeId) -> not (mustDrop typeId)
+                                    | MirClosureDeferredThunk _
+                                    | MirClosureStaticCleanup _
+                                    | MirClosureIntrinsicCleanup _ -> false))
 
                         let expectedReclaims =
                             captures
@@ -684,6 +782,7 @@ module internal MirValueVerification =
                             Result.isOk capturesValid
                             && (not requireClosureCleanup
                                 || (originsExact
+                                    && obligationFreePlan
                                     && List.forall actionValid originActions
                                     && exactFields discharged expectedDischarged
                                     && cleanup.Reclaims.Length = (cleanup.Reclaims
@@ -910,10 +1009,24 @@ module internal MirValueVerification =
                     match Map.tryFind operand.Type typeDefinitions with
                     | Some { Kind = MirRawPointer((NullableReadPointer | NullableMutablePointer), _) } -> verify operand
                     | _ -> Error "MIR081 invalid nullable pointer test"
+                | MirUnary(MirBorrowPlace, operand) ->
+                    let trackedPlace = MirFacts.heldPlace operand || MirValue.isViewRead operand
+
+                    match Map.tryFind value.Type typeDefinitions with
+                    | Some { Kind = MirView payload } when payload = operand.Type && trackedPlace ->
+                        verifyPassed Look operand
+                    | _ -> Error "MIR070 invalid shared place capture"
                 | MirUnary(MirViewRead, operand) ->
                     match Map.tryFind operand.Type typeDefinitions with
                     | Some { Kind = MirView payload } when value.Type = payload -> verify operand
                     | Some { Kind = MirMutView payload } when value.Type = payload && isCopy payload -> verify operand
+                    // A write token held behind an exclusive view (a token bound through a
+                    // nested pattern over a field, FR1 C9) is read in place as a reborrow, as
+                    // one held in a field is (OD2b); the borrow walk follows it to what it views.
+                    | Some { Kind = MirMutView payload } when
+                        value.Type = payload && MirParameterPassing.writeToken typeDefinitions payload
+                        ->
+                        verify operand
                     | _ -> Error "MIR070 invalid Copy read through View"
                 | MirUnary(MirPointerRead, operand) ->
                     match Map.tryFind operand.Type typeDefinitions with
@@ -1001,6 +1114,35 @@ module internal MirValueVerification =
                     match Map.tryFind operand.Type typeDefinitions with
                     | Some { Kind = MirBox payload } when payload = value.Type -> verify operand
                     | _ -> Error "MIR070 invalid Box.IntoInner"
+                // Failure-set casts move between flattened sets whose member lists nest; a
+                // non-set member type is its one-member set. Never is never a member.
+                | MirUnary(MirFailureSetCast, operand) ->
+                    let members typeId =
+                        match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+                        | Some(MirFailureSet members) -> Some members, true
+                        | _ -> Some [ typeId ], false
+
+                    match members operand.Type, members value.Type with
+                    | (Some source, sourceSet), (Some target, targetSet) when
+                        operand.Type <> value.Type
+                        && (sourceSet || targetSet)
+                        && not (List.isEmpty source)
+                        && not (List.isEmpty target)
+                        && (List.forall (fun member' -> List.contains member' target) source
+                            || List.forall (fun member' -> List.contains member' source) target)
+                        ->
+                        verify operand
+                    | _ -> Error "MIR084 invalid failure-set cast"
+                | MirUnary(MirFailureSetTest members, operand) ->
+                    match Map.tryFind operand.Type typeDefinitions |> Option.map _.Kind with
+                    | Some(MirFailureSet owned) when
+                        value.Type = builtins.Bool
+                        && not members.IsEmpty
+                        && List.distinct members = members
+                        && List.forall (fun member' -> List.contains member' owned) members
+                        ->
+                        verify operand
+                    | _ -> Error "MIR085 invalid failure-set membership test"
                 | MirUnary(MirSharedGet, operand) ->
                     match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
                     | Some { Kind = MirShared payload }, Some { Kind = MirView viewed } when payload = viewed ->
@@ -1415,30 +1557,41 @@ module internal MirValueVerification =
 
                     let arrayType =
                         match receiverKind with
-                        | Some(MirView payload)
-                        | Some(MirMutView payload) -> payload
+                        | Some(MirView payload | MirMutView payload) -> payload
                         | _ -> left.Type
 
-                    match Map.tryFind arrayType fixedArrays with
-                    | Some array when right.Type = builtins.USize && place left ->
+                    let element =
+                        match Map.tryFind arrayType typeDefinitions |> Option.map _.Kind with
+                        | Some(MirSpan payload) -> Some(payload, false)
+                        | Some(MirMutableSpan payload) -> Some(payload, true)
+                        | _ ->
+                            Map.tryFind arrayType fixedArrays
+                            |> Option.map (fun array ->
+                                array.ElementTypeId,
+                                (receiverKind = Some(MirMutView arrayType)
+                                 || (receiverKind <> Some(MirView arrayType) && mutablePlace left)))
+
+                    match element with
+                    | Some(payload, writable) when right.Type = builtins.USize && place left ->
                         let validResult =
                             if
                                 Map.tryFind value.Type typeDefinitions
-                                |> Option.exists (fun definition -> definition.Kind = MirMutView array.ElementTypeId)
+                                |> Option.exists (fun definition -> definition.Kind = MirMutView payload)
                             then
-                                receiverKind = Some(MirMutView arrayType)
-                                || (receiverKind <> Some(MirView arrayType) && mutablePlace left)
-                            elif isCopy array.ElementTypeId then
-                                value.Type = array.ElementTypeId
-                            else
+                                writable
+                            elif
                                 Map.tryFind value.Type typeDefinitions
-                                |> Option.exists (fun definition -> definition.Kind = MirView array.ElementTypeId)
+                                |> Option.exists (fun definition -> definition.Kind = MirView payload)
+                            then
+                                true // The source place was authenticated above.
+                            else
+                                isCopy payload && value.Type = payload
 
                         if validResult then
                             verify left |> Result.bind (fun () -> verify right)
                         else
-                            Error "MIR073 invalid fixed-array index result"
-                    | _ -> Error "MIR073 invalid fixed-array index"
+                            Error "MIR073 invalid element index result"
+                    | _ -> Error "MIR073 invalid element index"
                 | MirBinary(storage, MirRetainedCallbackStart primitiveTarget, operand) ->
                     let validSpawn =
                         hasConcurrencySignature
@@ -1605,7 +1758,7 @@ module internal MirValueVerification =
                         && value.Type = builtins.Unit
                         && mutablePlace left
                         ->
-                        verify left |> Result.bind (fun () -> verify passed)
+                        verifyPassed Change left |> Result.bind (fun () -> verify passed)
                     | _ -> Error "MIR072 invalid List.AddReserved"
                 | MirBinary(left, MirStructuredChildStart primitiveTarget, right) ->
                     let validPrimitive =
@@ -1781,6 +1934,11 @@ module internal MirValueVerification =
                             |> List.tryFind Result.isError
                             |> Option.defaultValue (Ok()))
                     | _ -> Error "MIR078 invalid Scope.Spawn"
+                | MirBinary(left, MirViewReplace, right) ->
+                    match Map.tryFind left.Type typeDefinitions with
+                    | Some { Kind = MirMutView payload } when right.Type = payload && value.Type = payload && place left ->
+                        verify left |> Result.bind (fun () -> verify right)
+                    | _ -> Error "MIR079 invalid authenticated view update"
                 | MirBinary(left, MirPointerWrite, right) ->
                     match Map.tryFind left.Type typeDefinitions with
                     | Some { Kind = MirRawPointer(MutablePointer, payload) } when
@@ -1982,6 +2140,20 @@ module internal MirValueVerification =
                         verified |> List.tryFind Result.isError |> Option.defaultValue (Ok())
                     else
                         Error "MIR083 invalid atomic operation"
+                | MirFloatOperation(operation, operands) ->
+                    if
+                        FloatOperation.valid
+                            builtins
+                            operation
+                            value.Type
+                            (List.map (fun (operand: MirValue) -> operand.Type) operands)
+                    then
+                        operands
+                        |> List.map verify
+                        |> List.tryFind Result.isError
+                        |> Option.defaultValue (Ok())
+                    else
+                        Error "MIR004 invalid float operation"
                 | MirIntegerNamed(operation, operands) ->
                     let signed typeId =
                         IntegerConversion.admitted builtins typeId |> Option.exists snd
@@ -2133,6 +2305,7 @@ module internal MirValueVerification =
                         comparison
                         && (value.Type <> builtins.Bool
                             || (not (isInteger left.Type)
+                                && not (FloatOperation.isFloat builtins left.Type)
                                 && left.Type <> builtins.Bool
                                 && left.Type <> builtins.Rune))
                     then
@@ -2270,7 +2443,7 @@ module internal MirValueVerification =
                             // View/MutView of its declared type.
                             let heldToken =
                                 match Map.tryFind field.Type typeDefinitions |> Option.map _.Kind with
-                                | Some(MirView _ | MirMutView _) -> true
+                                | Some(MirView _ | MirMutView _ | MirMutableSpan _) -> true
                                 | _ -> false
 
                             let expectedTypes =
@@ -2299,6 +2472,9 @@ module internal MirValueVerification =
                                     actual.UnsafeCallerObligation = expected.UnsafeCallerObligation
                                     && actual.Scoped = expected.Scoped
                                     && actual.Escaping = expected.Escaping
+                                    // CE2: an unmarked value widens into a `must_drop` field,
+                                    // never the reverse (the twin of CallableContract.satisfies).
+                                    && (expected.MustDrop || not actual.MustDrop)
                                     && actual.NoAlloc = expected.NoAlloc
                                     && actual.NonBlocking = expected.NonBlocking
                                     && actual.Effects = expected.Effects

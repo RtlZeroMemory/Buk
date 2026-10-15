@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (section 5): assigning to an occupied recursive field reclaims the old subtree once.
+module Main;
+
+struct Node { Value: i32; Next: Option[Box[Node]]; }
+
+func Build(count: i32, in storage: Allocator): Option[Box[Node]]
+{
+    if count == 0 { return .None; }
+    let node = Node { Value: count, Next: Build(count - 1) };
+    return .Some(Box[Node].Create(take node) catch { _ => panic, });
+}
+
+func Sum(node: Node): i32
+{
+    if node.Next is .Some(next) { return node.Value + Sum(next.Get()); }
+    return node.Value;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var head = Node { Value: 30, Next: Build(20) };
+    head.Next = Build(4);
+    head.Next = Build(2);
+    return Sum(head) + 9;
+}

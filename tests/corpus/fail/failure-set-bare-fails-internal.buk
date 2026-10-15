@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM412 @ 8:29
+// IT4: a package-wide (public but not exported) boundary spells its failure type.
+module Main;
+enum ReadError { Missing }
+func ReadA(): i32 fails ReadError { fail ReadError.Missing; }
+internal func Shared(): i32 fails { return try ReadA(); }
+export func Main(): i32 { return 0; }

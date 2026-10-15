@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 18:5
+// Set lends its held receiver by Look under the argument window and runs the one argument
+// rule (K27/K52), so the `change slot` argument is a call-authority conflict, as in the
+// call twin PutL(slot, Next(change slot, ...)); SEM202 before A13.
+module Main;
+
+func Next(change slot: MutView[u8], take replacement: MutView[u8]): u8 {
+    slot = replacement;
+    return 42;
+}
+export func Main(): i32 {
+    var a: [u8; 1] = [0];
+    var b: [u8; 1] = [0];
+    var slot = match a.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    let replacement = match b.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    slot.Set(Next(change slot, take replacement));
+    if b[0] != 0 { return 1; }
+    return i32.From(a[0]);
+}

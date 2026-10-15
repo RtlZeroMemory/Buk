@@ -124,14 +124,21 @@ module internal DeclarationContracts =
     // Published draft facts are immutable; selection/link updates stay here.
     type BoundaryState =
         private
-            { Opaque: Dictionary<TypeId, OpaqueInterfaceDraft>
-              Erased: Dictionary<TypeId, ErasedInterfaceDraft>
-              ErasedByContract: Dictionary<InterfaceId * TypeId list, ErasedInterfaceDraft> }
+            { Opaque: LayerMap<TypeId, OpaqueInterfaceDraft>
+              Erased: LayerMap<TypeId, ErasedInterfaceDraft>
+              ErasedByContract: LayerMap<InterfaceId * TypeId list, ErasedInterfaceDraft> }
 
-    let createBoundaries () =
-        { Opaque = Dictionary()
-          Erased = Dictionary()
-          ErasedByContract = Dictionary() }
+    let createBoundaries scope =
+        { Opaque = LayerMap(scope, Dictionary())
+          Erased = LayerMap(scope, Dictionary())
+          ErasedByContract = LayerMap(scope, Dictionary()) }
+
+    /// The worker-private boundary state (T5.2): forked stores (drafts are immutable
+    /// records shared as values).
+    let forkBoundaries (scope: LayerScope) (state: BoundaryState) : BoundaryState =
+        { Opaque = scope.Forked state.Opaque
+          Erased = scope.Forked state.Erased
+          ErasedByContract = scope.Forked state.ErasedByContract }
 
     let tryOpaque state typeId = state.Opaque.TryGetValue typeId
     let opaque state typeId = state.Opaque[typeId]
@@ -363,7 +370,14 @@ module internal DeclarationContracts =
     let typeAttributeProblems tree (header: TypeHeader) =
         attributeProblems
             tree
-            (Set.ofList [ "must_drop"; "move_only"; "no_send"; "no_suspend"; "repr"; "unsafe" ])
+            (Set.ofList
+                [ "must_drop"
+                  "move_only"
+                  "no_send"
+                  "no_suspend"
+                  "repr"
+                  "unsafe"
+                  "derive" ])
             header.Syntax.Attributes
 
     let functionAttributeProblems tree (header: FunctionHeader) =
@@ -416,6 +430,20 @@ module internal DeclarationContracts =
                 && header.Syntax.DeclarationOnly <> bodyRequired
                 && not header.CExported
 
+            // CE7: the work or body a trusted concurrency surface takes may own resources, so
+            // its canonical header declares it `must_drop func take` (an unmarked closure
+            // widens into it). Runtime `Scope.Spawn` types its work by an unbounded W, so a
+            // resource-owning runtime child stays SEM095 at the call until ASYNC-SCOPES-001
+            // types that work as a callable (coordinator-approved amendment K44).
+            let mustDropWork index =
+                header.ParameterTypes
+                |> List.tryItem index
+                |> Option.bind (fun typeId -> Map.tryFind typeId definitionsById)
+                |> Option.exists (fun definition ->
+                    match definition.Kind with
+                    | CallableType contract -> contract.Invocation = Take && contract.MustDrop
+                    | _ -> false)
+
             let concurrencyShape primitive =
                 header.CompilerPrimitive.IsNone
                 && (match primitive with
@@ -425,6 +453,7 @@ module internal DeclarationContracts =
                         && not header.HasReceiver
                         && not header.IsCleanup
                         && header.GenerativeParameter.IsSome
+                        && mustDropWork 1
                     | RuntimeScopeSpawn ->
                         common true
                         && header.OwnerTypeId.IsSome
@@ -462,18 +491,21 @@ module internal DeclarationContracts =
                         && header.OwnerTypeId.IsNone
                         && not header.HasReceiver
                         && not header.IsCleanup
+                        && mustDropWork 0
                     | StructuredCallbackScope ->
                         common false
                         && header.OwnerTypeId.IsNone
                         && not header.HasReceiver
                         && not header.IsCleanup
                         && header.ParameterModes = [ Look; Take; Look; Look ]
+                        && mustDropWork 1
                     | StructuredChildStart ->
                         common false
                         && header.OwnerTypeId.IsSome
                         && header.HasReceiver
                         && not header.IsCleanup
-                        && header.ParameterModes = [ Change; Take ])
+                        && header.ParameterModes = [ Change; Take ]
+                        && mustDropWork 1)
 
             let runtimeLinkShape role =
                 header.CompilerPrimitive.IsNone
@@ -723,6 +755,11 @@ module internal DeclarationContracts =
     type CleanupIndex = private CleanupIndex of Dictionary<TypeId, FunctionHeader>
 
     let createCleanupIndex () = CleanupIndex(Dictionary())
+
+    /// The worker-private cleanup index (T5.2): a copy of the completed table, so a
+    /// private publication cannot write the canonical index.
+    let forkCleanupIndex (CleanupIndex values) =
+        CleanupIndex(Dictionary<TypeId, FunctionHeader>(values))
 
     let tryCleanup (CleanupIndex values) typeId = values.TryGetValue typeId
 

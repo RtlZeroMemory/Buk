@@ -155,9 +155,28 @@ trailing leaf such as `Self`. A package declaration key is
 `<package>/<module>/<kind>/<name>` for a `type`, `function`, `interface`,
 `const`, `alias`, `conformance` or `ffi` declaration, followed only by
 `member/<name>` or `default/<name>` steps; a member key's owner and name are
-its last step. Semantic index verification refuses a package declaration key
-outside this grammar (BKI249). Compiler-owned `buk.*` identities keep their
-compiler-produced spelling; no package may take the `buk.` root.
+its last step. A closure or defer thunk is keyed by its parent's key (its
+declaration's, or its enclosing closure's or defer's) followed by `closure/<n>`
+or `defer/<n>`, `n` counting that kind from zero in depth-first source order
+within the parent's body, and a closure's environment type by its closure's
+key followed by the leaf `environment` (decision ID1); its display name is
+`closure_<n>`, `defer_<n>` or `closure_<n>_environment`, on the producer and on
+every consumer. An environment's name is unique within its closure, not its
+module: its uniqueness is its origin, one environment per closure origin, and
+every published environment has one (binding asserts both as a compiler invariant, BND004), so HIR's
+per-module type-name check (HIR011) exempts environments. A generative domain is
+keyed `<declaration key>/generative/<k>`, `k` its allocating call's source order
+among that declaration's domains. A declaration key holds at most 240 characters;
+a generated key (generated steps after a declaration key, or after a structural
+member) holds at most 1024 (BKI101 at creation). Two projected functions with one key are refused
+(BKI252). Semantic index verification refuses a package declaration key
+outside this grammar (BKI249). Capsule positions (unsafe evidence and unsafe
+call sites) are relative to their definition's origin, and take-failure
+dispositions and conformance constraints are ordered by their stable spelling
+(decision ID1b), so an edit elsewhere leaves a capsule's bytes unchanged; the
+decoder refuses either list in another order (BKI154, BKI115).
+Compiler-owned `buk.*` identities keep their compiler-produced spelling; no
+package may take the `buk.` root.
 
 Builtin bounds are ordinary constraint rows whose interface key is a
 compiler-owned identity, not a declaration. Two exist: the Allocator protocol,
@@ -196,6 +215,18 @@ projects the same structural type therefore projects one identical contract, so
 a consumer of several such bundles sees one declaration. Verification rejects a
 structural declaration whose key does not match its shape or whose module key
 names a package module.
+
+A callable type contract (`CallableShapeContract`) is a record with eight flags:
+unsafe caller obligation, `scoped`, `escaping`, the `must_drop` obligation
+permission, `noalloc`, `nonblocking`, `no_panic` and `no_trap`
+([callables](../language/callables.md#the-obligation-permission-must_drop)).
+The permission is part of the structural key, so a marked and an unmarked type
+are distinct declarations. The declaration's root bits are derived from the
+contract (`ProjectedCallableRoots`): MoveOnly for a `func take` or `must_drop`
+type, MustDrop exactly for a `must_drop` type. Verification rejects a callable
+declaration whose root bits disagree with its flag in either direction, and the
+importer derives the roots from the contract rather than trusting the bits. The
+eighth flag advanced the cohort to `projection-20`.
 
 Constructor holes/aliases, associated constructors, Iterator Item/Error/
 ItemRelation/Next, callable kind/capture ceilings and erased-environment cleanup
@@ -651,3 +682,17 @@ and default-method consumers before claiming distribution support. Debug
 companions retain generator source origins without making source a compilation
 requirement. This is an accepted future schema obligation, not implemented
 projection breadth.
+
+## Literal text constants
+
+An ordinary constant member may carry `TextConstantContract` with decoded,
+strict UTF-8 bytes. The existing member record encodes those bytes as
+`t:<base64>`; its authenticated owner/member key and visibility are unchanged.
+Uses normalize to the existing static string expression in ordinary and generic
+bodies. No separate text table or static-data lowering path exists.
+
+An exported constant value participates in PublicContractHash. A private
+constant reached only by an exported generic participates in that capsule's
+hash and body identity, without changing the public contract. An unreached
+private constant changes neither identity. Source-free consumers authenticate
+and verify the same record and capsule before using the bytes.

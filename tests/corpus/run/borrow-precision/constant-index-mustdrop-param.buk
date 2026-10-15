@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BA13 twin of fail/borrow-fix-g1c2/index-*-mustdrop-param: constant in-bounds reads and
+// writes have no Panic edge, so the owned MustDrop parameter needs no cleanup there.
+module Main;
+@must_drop struct Token { Value: i32; @cleanup func Close(take self) { return; } }
+func Finish(take token: Token): i32 { use retained = take token; return retained.Value; }
+func WriteThenFinish(change target: [i32; 2], take token: Token): i32
+{
+    target[1] = 3;
+    let x = target[0];
+    return Finish(take token) + x + target[1];
+}
+export func Main(): i32
+{
+    var values: [i32; 2] = [2, 0];
+    return WriteThenFinish(change values, take Token { Value: 37 });
+}

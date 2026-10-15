@@ -1,18 +1,19 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM168 @ 10:17
+// expect-error: SEM168 @ 11:17
 // Reading an element in a defer is a checked index as well.
+// BA13: a constant in-bounds index is panic-free, so this negative uses a runtime index.
 module Main;
 
-func Run(change o: u8): i32
+func Run(change o: u8, index: usize): i32
 {
     var a: [u8; 4] = [42; 4];
-    defer { o = a[0]; }
+    defer { o = a[index]; }
     return 42;
 }
 
 export func Main(): i32
 {
     var o: u8 = 0;
-    return Run(change o);
+    return Run(change o, 0);
 }

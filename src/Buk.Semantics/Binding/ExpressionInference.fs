@@ -25,6 +25,7 @@ module internal ExpressionInference =
     // A self equation leaves its slot open rather than claiming a concrete solution.
     let inferEquations
         (checkWork: unit -> unit)
+        (neverType: TypeId option)
         rigidTypes
         catalog
         (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
@@ -52,6 +53,10 @@ module internal ExpressionInference =
 
         let tryTuple typeId =
             SemanticTypeCatalog.tryTuple catalog typeId
+
+        // An infallible callable argument for `fails E` is evidence only when no
+        // other equation determines E: it then contributes the empty failure.
+        let absentFailures = HashSet<TypeId>()
 
         let rec infer visiting expected actual =
             checkWork ()
@@ -97,7 +102,36 @@ module internal ExpressionInference =
                       match expectedCallable.FailureType, actualCallable.FailureType with
                       | Some nestedExpected, Some nestedActual ->
                           yield! infer (Set.add expected visiting) nestedExpected nestedActual
+                      | Some nestedExpected, None when genericIds.Contains nestedExpected ->
+                          absentFailures.Add nestedExpected |> ignore
                       | _ -> () ]
+                | _ when (SemanticTypeCatalog.tryFailureSet catalog expected).IsSome ->
+                    // A set is unordered: identical members match by identity and the one
+                    // remaining generic member takes the remaining actual members. An empty
+                    // remainder is evidence only like an infallible callable (Never).
+                    let expectedMembers = (SemanticTypeCatalog.tryFailureSet catalog expected).Value
+
+                    let actualMembers =
+                        SemanticTypeCatalog.tryFailureSet catalog actual
+                        |> Option.defaultValue [ actual ]
+
+                    let shared = Set.intersect (Set.ofList expectedMembers) (Set.ofList actualMembers)
+
+                    match
+                        expectedMembers |> List.filter (shared.Contains >> not),
+                        actualMembers |> List.filter (shared.Contains >> not)
+                    with
+                    | [ parameter ], [] when genericIds.Contains parameter ->
+                        absentFailures.Add parameter |> ignore
+                        []
+                    | [ parameter ], [ single ] when genericIds.Contains parameter -> [ parameter, single ]
+                    | [ parameter ], several when genericIds.Contains parameter ->
+                        let set, next =
+                            SemanticTypeCatalog.requestFailureSet catalog context.Value neverType several
+
+                        context.Value <- next
+                        [ parameter, set ]
+                    | _ -> []
                 | _ ->
                     match applications.TryGetValue expected, applications.TryGetValue actual with
                     | (true, ({ Template = ParameterTemplate parameter } as expectedApplication)),
@@ -240,13 +274,20 @@ module internal ExpressionInference =
             inferred
             |> List.exists (snd >> List.map snd >> List.distinct >> List.length >> (<) 1)
 
+        let absentClasses = absentFailures |> Seq.map representative |> Set.ofSeq
+
         let arguments =
             genericParameters
             |> List.map (fun parameter ->
                 inferred
                 |> List.tryFind (fst >> (=) (representative parameter.TypeId))
                 |> Option.bind (snd >> List.tryHead)
-                |> Option.map snd)
+                |> Option.map snd
+                |> Option.orElseWith (fun () ->
+                    if absentClasses.Contains(representative parameter.TypeId) then
+                        neverType
+                    else
+                        None))
 
         if conflict then
             // Keep the first exact candidate with the conflict. Discovery may use it
@@ -259,6 +300,7 @@ module internal ExpressionInference =
     // Selected aggregate owners can supply field/payload equations directly above.
     let inferArguments
         checkWork
+        neverType
         rigidTypes
         catalog
         applications
@@ -281,6 +323,7 @@ module internal ExpressionInference =
 
         inferEquations
             checkWork
+            neverType
             rigidTypes
             catalog
             applications
@@ -326,13 +369,32 @@ module internal ExpressionInference =
                            match SemanticTypeCatalog.tryFixedArray catalog current with
                            | Some array -> contains (Set.add current visiting) array.ElementTypeId
                            | None ->
-                               match applications.TryGetValue current with
-                               | true, application ->
-                                   genericIds.Contains((SemanticTypeCatalog.templateId builtins) application.Template)
-                                   || (application.Arguments |> List.exists (contains (Set.add current visiting)))
-                               | _ -> false)
+                               match SemanticTypeCatalog.tryFailureSet catalog current with
+                               | Some members -> members |> List.exists (contains (Set.add current visiting))
+                               | None ->
+                                   match applications.TryGetValue current with
+                                   | true, application ->
+                                       genericIds.Contains(
+                                           (SemanticTypeCatalog.templateId builtins) application.Template
+                                       )
+                                       || (application.Arguments |> List.exists (contains (Set.add current visiting)))
+                                   | _ -> false)
 
         contains Set.empty typeId
+
+    // A delayed literal default is recorded as inference evidence under one role
+    // per literal kind. Every conflict that cites the default (SEM083 here, the
+    // later SEM019 in argument binding) derives its related note from that role.
+    let private integerDefaultRole = "integer default: i32"
+    let private floatDefaultRole = "float default: f64"
+
+    let numericDefaultNote role =
+        if role = integerDefaultRole then
+            Some "integer literal defaulted to i32 before this conflict"
+        elif role = floatDefaultRole then
+            Some "float literal defaulted to f64 before this conflict"
+        else
+            None
 
     let completeArguments tree (target: FunctionHeader) (arguments: TypeId option list) =
         let missing: string list =
@@ -361,6 +423,7 @@ module internal ExpressionInference =
           RigidTypes: Set<TypeId>
           ExpectedOrigin: TextRange option
           View: bool -> TypeId -> TypeId
+          FormatProduct: AuthenticatedTypeIdentity -> TypeId list -> TypeId option
           IsCopy: TypeId -> bool
           Definition: TypeId -> SemanticTypeDefinition option
           AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
@@ -413,6 +476,7 @@ module internal ExpressionInference =
     type private JoinEvidence =
         | Missing
         | Integer
+        | Floating
         | Value
         | Unresolved
         | Fixed of TypeId
@@ -436,12 +500,14 @@ module internal ExpressionInference =
     let private discovery queries entryRange =
         let mutable problem = None
         let mutable inferenceTypes = Set.empty
-        let integerDefaults = HashSet<TextRange>()
+        let numericDefaults = Dictionary<TextRange, string>()
 
         let defaultsIn range =
-            integerDefaults
-            |> Seq.filter (fun span -> span.Start >= range.Start && TextRange.finish span <= TextRange.finish range)
-            |> Seq.sortBy _.Start
+            numericDefaults
+            |> Seq.filter (fun item ->
+                item.Key.Start >= range.Start
+                && TextRange.finish item.Key <= TextRange.finish range)
+            |> Seq.sortBy (fun item -> item.Key.Start)
 
         // Facts live only in this discovery region. Independent slots never
         // rewalk solved children; completed arrays are reusable only for the
@@ -512,6 +578,7 @@ module internal ExpressionInference =
                         queries.CheckWork
                         queries.Definition
                         queries.View
+                        (queries.ResolveAnnotation masked.RuntimeNames masked.Constants)
                         locals.Types
                         subjectType
                         pattern }
@@ -544,6 +611,7 @@ module internal ExpressionInference =
             match evidence with
             | Missing
             | Integer
+            | Floating
             | Value
             | Unresolved -> None
             | Fixed typeId -> Some typeId
@@ -561,10 +629,11 @@ module internal ExpressionInference =
             match first, next with
             | Missing, _ -> next
             | _, Missing -> first
-            | (Integer | Value | Unresolved), Fixed _ -> next
-            | Integer, Unresolved -> Unresolved
-            | (Integer | Unresolved), Value -> Value
-            | (Integer | Value | Unresolved), Components elements -> Components(List.map (mergeEvidence first) elements)
+            | (Integer | Floating | Value | Unresolved), Fixed _ -> next
+            | (Integer | Floating), Unresolved -> Unresolved
+            | (Integer | Floating | Unresolved), Value -> Value
+            | (Integer | Floating | Value | Unresolved), Components elements ->
+                Components(List.map (mergeEvidence first) elements)
             | Components elements, (Value | Unresolved) ->
                 Components(List.map (fun element -> mergeEvidence element next) elements)
             | Components first, Components next when first.Length = next.Length ->
@@ -607,6 +676,7 @@ module internal ExpressionInference =
                     |> List.map (function
                         | Fixed typeId -> PatternBinding.KnownProducer typeId
                         | Integer
+                        | Floating
                         | Value -> PatternBinding.ValueProducer
                         | _ -> PatternBinding.UndiscoveredProducer)
 
@@ -632,17 +702,54 @@ module internal ExpressionInference =
                 |> Option.filter (NumericBinding.isInteger queries.Builtins)
                 |> Option.orElseWith (fun () ->
                     if allowIntegerDefault then
-                        integerDefaults.Add token.Range |> ignore
+                        numericDefaults[token.Range] <- integerDefaultRole
                         Some queries.Builtins.I32
+                    else
+                        None)
+            | FloatExpression token ->
+                expected
+                |> Option.filter (NumericBinding.isFloat queries.Builtins)
+                |> Option.orElseWith (fun () ->
+                    if allowIntegerDefault then
+                        numericDefaults[token.Range] <- floatDefaultRole
+                        Some queries.Builtins.F64
                     else
                         None)
             | BooleanExpression _ -> Some queries.Builtins.Bool
             | CharacterExpression token when token.Kind = ByteCharacter -> Some queries.Builtins.U8
             | CharacterExpression _ -> Some queries.Builtins.Rune
             | StringExpression _ -> Some queries.Builtins.StringView
+            | InterpolationExpression(parts, _) ->
+                let first = queries.FormatProduct FormatValueType [ queries.Builtins.StringView ]
+
+                parts
+                |> List.fold
+                    (fun prefix part ->
+                        prefix
+                        |> Option.bind (fun prefix ->
+                            let value, presentation =
+                                match part with
+                                | FormatText _ -> Some queries.Builtins.StringView, FormatValueType
+                                | FormatHole(value, spec, _) ->
+                                    expression allowIntegerDefault locals None value,
+                                    (if spec.IsSome then FormatSpecValueType else FormatValueType)
+
+                            value
+                            |> Option.bind (fun typeId ->
+                                let captured =
+                                    if queries.IsCopy typeId then
+                                        typeId
+                                    else
+                                        queries.View false typeId
+
+                                queries.FormatProduct presentation [ captured ]
+                                |> Option.bind (fun next -> queries.FormatProduct FormatPairType [ prefix; next ]))))
+                    first
             | PassingExpression(_, value, _)
             | LabeledExpression(_, value, _)
             | UnsafeExpression(_, value, _)
+            // A `try` operand propagates its failure; its value is the operand's success value.
+            | TryExpression(value, _)
             | AwaitExpression(value, _) -> expression allowIntegerDefault locals expected value
             | UnaryExpression(Not, _, _) -> Some queries.Builtins.Bool
             | UnaryExpression((Negate | BitNot), value, _)
@@ -658,7 +765,7 @@ module internal ExpressionInference =
                 | GreaterThan
                 | GreaterThanOrEqual -> Some queries.Builtins.Bool
                 | _ ->
-                    match expected |> Option.filter (NumericBinding.isInteger queries.Builtins) with
+                    match expected |> Option.filter (NumericBinding.isNumeric queries.Builtins) with
                     | Some expected ->
                         match
                             expression allowIntegerDefault locals (Some expected) left,
@@ -673,13 +780,13 @@ module internal ExpressionInference =
                         match leftType, rightType with
                         | Some leftType, Some rightType when leftType = rightType -> Some leftType
                         | Some leftType, None when
-                            NumericBinding.isInteger queries.Builtins leftType
-                            && NumericBinding.isIntegerSyntax right
+                            NumericBinding.isNumeric queries.Builtins leftType
+                            && NumericBinding.isNumericSyntax right
                             ->
                             expression allowIntegerDefault locals (Some leftType) right
                         | None, Some rightType when
-                            NumericBinding.isInteger queries.Builtins rightType
-                            && NumericBinding.isIntegerSyntax left
+                            NumericBinding.isNumeric queries.Builtins rightType
+                            && NumericBinding.isNumericSyntax left
                             ->
                             expression allowIntegerDefault locals (Some rightType) left
                         | _ -> None
@@ -908,6 +1015,15 @@ module internal ExpressionInference =
                             expression true locals None operand
                         else
                             None)
+            | ArmBlockExpression(statements, tail, _) ->
+                if List.exists (ClosureBinding.statementSyntaxDiverges queries.CheckWork) statements then
+                    None
+                else
+                    let scope = armBlockScope allowIntegerDefault locals statements
+
+                    match tail with
+                    | Some tail -> expression allowIntegerDefault scope expected tail
+                    | None -> Some queries.Builtins.Unit
             | MatchExpression(subject, arms, _) ->
                 match expected with
                 | Some _ -> expected
@@ -922,11 +1038,7 @@ module internal ExpressionInference =
                     // A `fail`, `panic` or `trap` arm supplies no type and needs none, as
                     // in the binder's join.
                     let diverges (arm: MatchArmSyntax) =
-                        match arm.Value with
-                        | FailExpression _
-                        | PanicExpression _
-                        | TrapExpression _ -> true
-                        | _ -> false
+                        ClosureBinding.terminalSyntax queries.CheckWork arm.Value
 
                     let anchor, _ =
                         joinEvidence
@@ -941,6 +1053,24 @@ module internal ExpressionInference =
                             diverges arm
                             || expression allowIntegerDefault (scopeForArm arm) (Some anchor) arm.Value = Some anchor))
             | _ -> None
+
+        and armBlockScope allow locals statements =
+            (locals, statements)
+            ||> List.fold (fun scope statement ->
+                queries.CheckWork()
+
+                match statement with
+                | BindingStatement(_, Some name, annotation, value, _) ->
+                    let expected = annotation |> Option.bind (resolveAnnotation scope)
+                    bindLocal scope name (expression allow scope expected value)
+                | TupleBindingStatement(_, names, value, _) ->
+                    match expression allow scope None value |> Option.bind queries.Definition with
+                    | Some { Kind = TupleType types } when names.Length = types.Length ->
+                        (scope, List.zip names types)
+                        ||> List.fold (fun scope (name, typeId) -> bindLocal scope name (Some typeId))
+                    | _ -> (scope, names) ||> List.fold (fun scope name -> bindLocal scope name None)
+                | ConstantStatement constant -> bindConstant scope constant
+                | _ -> scope)
 
         and array allow locals expected syntax values extent =
             let range = expressionRange syntax
@@ -1012,6 +1142,7 @@ module internal ExpressionInference =
             | PassingExpression(_, value, _)
             | LabeledExpression(_, value, _)
             | UnsafeExpression(_, value, _)
+            | TryExpression(value, _)
             | AwaitExpression(value, _) -> structuralEvidence allow locals expected value
             | TupleExpression(values, _) ->
                 let contexts =
@@ -1021,6 +1152,15 @@ module internal ExpressionInference =
                     | _ -> List.replicate values.Length Missing
 
                 Components(List.map2 (structuralEvidence allow locals) contexts values)
+            | ArmBlockExpression(statements, tail, _) ->
+                if List.exists (ClosureBinding.statementSyntaxDiverges queries.CheckWork) statements then
+                    Missing
+                else
+                    let scope = armBlockScope allow locals statements
+
+                    match tail with
+                    | Some tail -> structuralEvidence allow scope expected tail
+                    | None -> typeEvidence queries.Builtins.Unit
             | MatchExpression(subject, arms, _) ->
                 let subjectType = expression false locals None subject
 
@@ -1050,6 +1190,7 @@ module internal ExpressionInference =
                     | PanicExpression _
                     | TrapExpression _ -> Missing
                     | _ when NumericBinding.isIntegerSyntax syntax -> Integer
+                    | _ when NumericBinding.isFloatSyntax syntax -> Floating
                     | _ ->
                         match PatternBinding.joinProducer queries.CheckWork syntax None with
                         | PatternBinding.ValueProducer -> Value
@@ -1223,7 +1364,7 @@ module internal ExpressionInference =
                                let _, operand = ArgumentBinding.passing syntax
 
                                evidence.ContainsKey index
-                               && not (NumericBinding.isIntegerSyntax operand)
+                               && not (NumericBinding.isNumericSyntax operand)
                                && match operand with
                                   | ClosureExpression _ -> false
                                   | _ -> true)
@@ -1238,9 +1379,9 @@ module internal ExpressionInference =
                         let defaults =
                             if error.Id = "SEM083" then
                                 defaultsIn range
-                                |> Seq.map (fun span ->
-                                    { Span = span
-                                      Label = "integer literal defaulted to i32 before this conflict" })
+                                |> Seq.choose (fun item ->
+                                    numericDefaultNote item.Value
+                                    |> Option.map (fun label -> { Span = item.Key; Label = label }))
                                 |> Seq.toList
                             else
                                 []
@@ -1331,8 +1472,8 @@ module internal ExpressionInference =
                                           | _ -> "argument"
 
                                       yield $"{role}: {target.ParameterNames[index]}", expressionRange syntax
-                              for span in defaultsIn range do
-                                  yield "integer default: i32", span ] }
+                              for item in defaultsIn range do
+                                  yield item.Value, item.Key ] }
 
                 // MapIterator[Self, Item, ...] stays open until the callback
                 // result fills Item. Keep Self/associated substitutions so the
@@ -1400,6 +1541,7 @@ module internal ExpressionInference =
             | Components elements -> List.exists hasFixed elements
             | Missing
             | Integer
+            | Floating
             | Value
             | Unresolved -> false
 

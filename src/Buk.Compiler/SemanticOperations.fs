@@ -31,30 +31,34 @@ module internal SemanticOperations =
     open NativeBuild
     open CanonicalFixes
 
-    let grantResolvedAuthorityForTarget target manifestPath packages =
+    // In-process forms with an explicit cancellation token run as this process's request.
+    let private processRequest cancellation =
+        BuildRequest.withCancellation cancellation (BuildRequest.ofProcess ())
+
+    let grantResolvedAuthorityForTarget request target manifestPath packages =
         Target.resolve target
         |> Result.mapError (fun problem -> projectFailure [ problem ])
         |> Result.bind (fun target ->
-            match findLinker () with
+            match findLinker request with
             | None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
             | Some linker ->
-                Loader.load manifestPath target "release" (toolchainIdentity linker)
+                Loader.load (BuildRequest.resolvePath request manifestPath) target "release" (toolchainIdentity linker)
                 |> Result.mapError projectFailure
                 |> Result.bind (
-                    FfiBindgen.grantResolvedAuthority (Set.ofList packages)
+                    FfiBindgen.grantResolvedAuthorityFor request (Set.ofList packages)
                     >> Result.mapError InfrastructureFailure
                 ))
 
-    let grantResolvedAuthority manifestPath packages =
+    let grantResolvedAuthority request manifestPath packages =
         Target.admittedHost ()
         |> Result.mapError (fun problem -> InfrastructureFailure problem.Message)
-        |> Result.bind (fun target -> grantResolvedAuthorityForTarget target.Triple manifestPath packages)
+        |> Result.bind (fun target -> grantResolvedAuthorityForTarget request target.Triple manifestPath packages)
 
     let entryTypecheckRequest manifestPath (cancellation: System.Threading.CancellationToken) limits =
         if cancellation.IsCancellationRequested then
             Error CompilationCancelled
         else
-            createSessionWithPolicy cancellation limits manifestPath
+            createSessionWithPolicy (processRequest cancellation) limits manifestPath
             |> Result.bind (fun (session, _) -> session.Diagnostics())
 
     let entryTypecheckLatest
@@ -70,7 +74,7 @@ module internal SemanticOperations =
         if cancellation.IsCancellationRequested then
             Error CompilationCancelled
         else
-            createSessionWithPolicy cancellation limits manifestPath
+            createSessionWithPolicy (processRequest cancellation) limits manifestPath
             |> Result.bind (fun (session, _) -> session.CodegenUnit())
 
     open SemanticServices
@@ -186,10 +190,10 @@ module internal SemanticOperations =
         else
             SemanticExplanations.renderHuman report
 
-    let semanticApiDifference beforeManifest afterManifest =
-        createSession beforeManifest
+    let semanticApiDifference request beforeManifest afterManifest =
+        createSessionFor request beforeManifest
         |> Result.bind (fun (before, _) ->
-            createSession afterManifest
+            createSessionFor request afterManifest
             |> Result.bind (fun (after, _) ->
                 if
                     not before.Snapshot.Dependencies.IsEmpty
@@ -433,14 +437,22 @@ module internal SemanticOperations =
                        |> List.map (fun method' ->
                            $"interface method {FunctionId.value method'.FunctionId}",
                            $"interface method {method'.Name}"))
+                |> Map.ofList
+
+            // Each explanation's first line is its label; a label naming a function by its
+            // dense ID is replaced as a whole by its source name (never a substring match).
+            let named (fact: string) =
+                let split = fact.IndexOf '\n'
+                let label = if split < 0 then fact else fact.Substring(0, split)
+
+                (Map.tryFind label names |> Option.defaultValue label)
+                + fact.Substring label.Length
 
             borrowFacts
             |> List.map (fun fact ->
                 { Kind = "borrow"
                   Subject = bound.Name
-                  Properties =
-                    [ "normalized-relation",
-                      names |> List.fold (fun value (dense, name) -> value.Replace(dense, name)) fact ] })
+                  Properties = [ "normalized-relation", named fact ] })
         | "iterator" -> iteratorFacts ()
         | "ownership" -> ownershipFacts ()
         | "failure" -> failureFacts ()
@@ -493,7 +505,7 @@ module internal SemanticOperations =
 
     open CanonicalFixes
 
-    let semanticReportSingle operation manifestPath =
+    let semanticReportSingle request operation manifestPath =
         let admitted =
             set
                 [ "check"
@@ -508,7 +520,7 @@ module internal SemanticOperations =
         if not (admitted.Contains operation) then
             Error(InfrastructureFailure $"SVC001 unknown semantic report operation '{operation}'")
         else
-            createSession manifestPath
+            createSessionFor request manifestPath
             |> Result.bind (fun (session, _) ->
                 let sources = session.Snapshot.Sources
 
@@ -533,7 +545,10 @@ module internal SemanticOperations =
                               SourceFingerprint = fingerprint
                               Diagnostics = diagnostics |> List.map (semanticDiagnosticIn sources)
                               Facts = []
-                              Fixes = allocatorMigrationFixes fingerprint tree |> localized
+                              Fixes =
+                                allocatorMigrationFixes fingerprint tree
+                                @ rejectedSourceFixes fingerprint sources tree diagnostics
+                                |> localized
                               Tests =
                                 if operation = "test" then
                                     [ { Name = "compile"
@@ -571,7 +586,23 @@ module internal SemanticOperations =
                                         { SchemaVersion = 1
                                           Operation = operation
                                           SourceFingerprint = fingerprint
-                                          Diagnostics = []
+                                          Diagnostics =
+                                            program.Module.CanonicalFixCandidates
+                                            |> List.filter (fun fix -> fix.Id = "CAN020" || fix.Id = "CAN021")
+                                            |> List.map (semanticFix fingerprint)
+                                            |> localized
+                                            |> List.map (fun fix ->
+                                                { Id = fix.Id
+                                                  File = fix.File
+                                                  Severity = "warning"
+                                                  Category = "Canonicalization"
+                                                  Stage = "binding"
+                                                  Range = Some fix.Range
+                                                  Message = fix.Message
+                                                  Related = []
+                                                  Notes =
+                                                    fix.Facts
+                                                    |> List.map (fun (name, value) -> name + ": " + value) })
                                           Facts = semanticFacts operation program.Module borrowFacts
                                           Fixes =
                                             program.Module.CanonicalFixCandidates
@@ -609,8 +640,6 @@ module internal SemanticOperations =
                <> ContentHash.value (Text.hash (PackageSources.text snapshot.Sources))
         then
             Error(InfrastructureFailure "SVC008 repair snapshot or file identity is stale")
-        elif not snapshot.Dependencies.IsEmpty then
-            Error(InfrastructureFailure "SVC009 repair recheck currently requires a single source package")
         elif PackageSources.isComposite snapshot.Sources then
             Error(InfrastructureFailure "SVC017 source repair currently requires a single-module package")
         else
@@ -660,45 +689,42 @@ module internal SemanticOperations =
                             |> Result.mapError (fun problem -> InfrastructureFailure $"SVC017 {problem}")
                             |> Result.map (fun sources -> source, sources))
                         |> Result.bind (fun (source, sources) ->
-                            let candidateSnapshot =
-                                { snapshot with
-                                    Sources = sources
-                                    Identity =
-                                        ContentHash.ofString (
-                                            ContentHash.value snapshot.Identity
-                                            + ":repair:"
-                                            + ContentHash.value (Text.hash source)
-                                        ) }
-
-                            let candidate =
-                                session.Candidate(candidateSnapshot, QueryExecutor(session.Queries.Limits))
+                            let candidateSnapshot = WorkspaceSnapshot.withSources sources snapshot
 
                             session.Hir()
                             |> Result.bind (fun originalHir ->
-                                candidate.Hir()
-                                |> Result.bind (fun candidateHir ->
-                                    if Hir.dump originalHir <> Hir.dump candidateHir then
-                                        Error(
-                                            InfrastructureFailure
-                                                "SVC011 repair equivalence is not proven by normalized verified HIR"
-                                        )
-                                    else
-                                        candidate.PublicProjection()
-                                        |> Result.bind (fun projection ->
-                                            let hash =
-                                                Projection.inputPublicContract projection |> ContentHash.value
-
-                                            if hash <> originalHash then
+                                session.WithCandidate(
+                                    candidateSnapshot,
+                                    session.Queries.Limits,
+                                    false,
+                                    fun candidate ->
+                                        candidate.Hir()
+                                        |> Result.bind (fun candidateHir ->
+                                            if Hir.dump originalHir <> Hir.dump candidateHir then
                                                 Error(
                                                     InfrastructureFailure
-                                                        "SVC012 repair changes the public contract"
+                                                        "SVC011 repair equivalence is not proven by normalized verified HIR"
                                                 )
                                             else
-                                                candidate.Mir()
-                                                |> Result.map (fun _ ->
-                                                    { Source = replacement
-                                                      SourceFingerprint = ContentHash.value (Text.hash source)
-                                                      PublicContractHash = hash })))))))
+                                                candidate.PublicProjection()
+                                                |> Result.bind (fun projection ->
+                                                    let hash =
+                                                        Projection.inputPublicContract projection
+                                                        |> ContentHash.value
+
+                                                    if hash <> originalHash then
+                                                        Error(
+                                                            InfrastructureFailure
+                                                                "SVC012 repair changes the public contract"
+                                                        )
+                                                    else
+                                                        candidate.Mir()
+                                                        |> Result.map (fun _ ->
+                                                            { Source = replacement
+                                                              SourceFingerprint =
+                                                                ContentHash.value (Text.hash source)
+                                                              PublicContractHash = hash })))
+                                )))))
 
     let applySemanticRepair manifestPath request =
         createSession manifestPath
@@ -736,15 +762,18 @@ module internal SemanticOperations =
                         | Ok _ -> Ok { report with Repairs = [ request ] })
             | _ -> Ok report)
 
-    let semanticExplanationRequest subject manifestPath (cancellation: System.Threading.CancellationToken) limits =
-        if cancellation.IsCancellationRequested then
+    let private semanticExplanationWith (request: BuildRequest) limits subject manifestPath =
+        if request.Cancellation.IsCancellationRequested then
             Error CompilationCancelled
         else
-            createSessionWithPolicy cancellation limits manifestPath
+            createSessionWithPolicy request limits manifestPath
             |> Result.bind (fun (session, _) -> explainWithRepairs subject session)
 
-    let semanticExplanation subject manifestPath =
-        semanticExplanationRequest subject manifestPath System.Threading.CancellationToken.None QueryLimits.defaults
+    let semanticExplanationRequest subject manifestPath cancellation limits =
+        semanticExplanationWith (processRequest cancellation) limits subject manifestPath
+
+    let semanticExplanation request subject manifestPath =
+        semanticExplanationWith request QueryLimits.defaults subject manifestPath
 
     let openSemanticDocument manifestPath =
         createSession manifestPath
@@ -757,13 +786,12 @@ module internal SemanticOperations =
     let semanticDocumentExplanation subject (document: SemanticDocument) =
         let version, snapshot = document.Capture()
 
-        explainWithRepairs
-            subject
-            (sessionFromSnapshot
-                LibraryCompilationMemo.shared
-                System.Threading.CancellationToken.None
-                (QueryExecutor(document.Limits))
-                snapshot)
+        sessionFromSnapshot
+            LibraryCompilationMemo.shared
+            (BuildRequest.ofProcess ())
+            (QueryExecutor(document.Limits))
+            snapshot
+        |> Result.bind (explainWithRepairs subject)
         |> Result.map (fun report -> version, report)
 
     let applySemanticDocumentRepair (document: SemanticDocument) expectedVersion request =
@@ -772,22 +800,21 @@ module internal SemanticOperations =
         if version <> expectedVersion then
             Error(InfrastructureFailure "SVC016 document version is stale")
         else
-            applySemanticRepairInSession
-                (sessionFromSnapshot
-                    LibraryCompilationMemo.shared
-                    System.Threading.CancellationToken.None
-                    (QueryExecutor(document.Limits))
-                    snapshot)
-                request
+            sessionFromSnapshot
+                LibraryCompilationMemo.shared
+                (BuildRequest.ofProcess ())
+                (QueryExecutor(document.Limits))
+                snapshot
+            |> Result.bind (fun session -> applySemanticRepairInSession session request)
             |> Result.bind (fun repaired -> document.Update(expectedVersion, repaired.Source))
 
-    let emitHirSingle manifestPath =
-        createSession manifestPath
+    let emitHirSingle request manifestPath =
+        createSessionFor request manifestPath
         |> Result.bind (fun (session, _) -> session.Hir())
         |> Result.map Hir.dump
 
-    let unsafeMap manifestPath asJson =
-        createSession manifestPath
+    let unsafeMap request manifestPath asJson =
+        createSessionFor request manifestPath
         |> Result.bind (fun (session, _) -> session.Bind())
         |> Result.map (fun program ->
             let operations = program.Module.UnsafeOperations |> List.sortBy _.Origin.Start
@@ -810,8 +837,14 @@ module internal SemanticOperations =
                 |> String.concat Environment.NewLine
                 |> fun value -> if value = "" then value else value + Environment.NewLine)
 
-    let generateFfiBindings (manifestPath: string) (dependencyName: string) (moduleName: string) (outputPath: string) =
-        createSession manifestPath
+    let generateFfiBindings
+        request
+        (manifestPath: string)
+        (dependencyName: string)
+        (moduleName: string)
+        (outputPath: string)
+        =
+        createSessionFor request manifestPath
         |> Result.bind (fun (session, _) ->
             let snapshot = session.Snapshot
 
@@ -841,7 +874,13 @@ module internal SemanticOperations =
                     let header =
                         Loader.nativeResources snapshot dependency.Name NativeHeader |> List.exactlyOne
 
-                    FfiBindgen.generateConfigured configuration header.Path moduleName dependencyName outputPath
+                    FfiBindgen.generateConfiguredFor
+                        request
+                        configuration
+                        header.Path
+                        moduleName
+                        dependencyName
+                        outputPath
                     |> Result.mapError InfrastructureFailure
                 | [ dependency ] when dependency.Language <> "c" ->
                     Error(InfrastructureFailure $"native dependency '{dependencyName}' is not C")
@@ -850,8 +889,8 @@ module internal SemanticOperations =
                 | [] -> Error(InfrastructureFailure $"unknown native dependency '{dependencyName}'")
                 | _ -> Error(InfrastructureFailure $"duplicate native dependency '{dependencyName}'")))
 
-    let verifyFfiTreaties manifestPath =
-        createSession manifestPath
+    let verifyFfiTreaties request manifestPath =
+        createSessionFor request manifestPath
         |> Result.bind (fun (session, _) ->
             Loader.verifyNativeResources session.Snapshot
             |> Result.mapError projectFailure
@@ -867,46 +906,57 @@ module internal SemanticOperations =
                     |> String.concat Environment.NewLine
                     |> fun value -> if value = "" then value else value + Environment.NewLine)))
 
-    let emitMirSingle manifestPath =
-        createSession manifestPath
+    let emitMirSingle request manifestPath =
+        createSessionFor request manifestPath
         |> Result.bind (fun (session, _) -> session.Mir())
         |> Result.map Pipeline.dump
 
-    let emitLlvmSingle manifestPath =
-        createSession manifestPath
-        |> Result.bind (fun (session, _) -> session.VerifiedCodegenUnit())
-        |> Result.bind (Backend.renderVerified >> Result.mapError InfrastructureFailure)
+    let emitLlvmSingle request manifestPath =
+        createSessionFor request manifestPath
+        |> Result.bind (fun (session, _) ->
+            session.VerifiedCodegenUnit()
+            |> Result.bind (fun unit ->
+                session.VerifiesEachLlvmPass()
+                |> Result.bind (fun each ->
+                    BuildRequest.jobs request
+                    |> Result.mapError InfrastructureFailure
+                    |> Result.bind (fun jobs ->
+                        Backend.renderVerified request.Workers jobs request.Cancellation each unit
+                        |> Result.mapError InfrastructureFailure))))
 
-    let emitLlvmWithOptimization (profile: string) raw manifestPath =
+    let emitLlvmWithOptimization request (profile: string) raw manifestPath =
         let loaderProfile =
             Abi.loaderProfile profile |> Result.mapError InfrastructureFailure
 
         loaderProfile
         |> Result.bind (fun selected ->
-            createSessionWithLoaderProfile
-                System.Threading.CancellationToken.None
-                QueryLimits.defaults
-                manifestPath
-                selected)
+            createSessionWithLoaderProfile request QueryLimits.defaults manifestPath selected)
         |> Result.bind (fun (session, _) ->
             session.VerifiedCodegenUnit()
-            |> Result.bind (Backend.emitVerifiedInspectedObject >> Result.mapError InfrastructureFailure)
+            |> Result.bind (fun unit ->
+                session.VerifiesEachLlvmPass()
+                |> Result.bind (fun each ->
+                    BuildRequest.jobs request
+                    |> Result.mapError InfrastructureFailure
+                    |> Result.bind (fun jobs ->
+                        Backend.emitVerifiedInspectedObject request.Workers jobs None request.Cancellation each unit
+                        |> Result.mapError InfrastructureFailure)))
             |> Result.map (fun artifact ->
                 let texts = artifact.Inspection.Value in if raw then texts.RawLlvmText else texts.LlvmText))
 
-    let emitCHeader manifestPath =
-        createSession manifestPath
+    let emitCHeader request manifestPath =
+        createSessionFor request manifestPath
         |> Result.bind (fun (session, _) -> session.BindModule())
         |> Result.bind (fun boundModule -> FfiHeader.generate boundModule |> Result.mapError InfrastructureFailure)
 
-    let explainFfi manifestPath =
+    let explainFfi request manifestPath =
         let passing =
             function
             | CAbiIgnore -> "ignore"
             | CAbiDirect registers -> "direct(" + String.concat "," registers + ")"
             | CAbiIndirect alignment -> $"indirect(align={alignment})"
 
-        createSession manifestPath
+        createSessionFor request manifestPath
         |> Result.bind (fun (session, _) -> session.CodegenUnit())
         |> Result.map (fun unit ->
             unit.Abi.ForeignFunctions
@@ -924,7 +974,7 @@ module internal SemanticOperations =
             |> fun value -> if value = "" then value else value + Environment.NewLine)
 
     let explainBorrowRequest manifestPath cancellation limits =
-        createSessionWithPolicy cancellation limits manifestPath
+        createSessionWithPolicy (processRequest cancellation) limits manifestPath
         |> Result.bind (fun (session, _) ->
             session.MirGeneric()
             |> Result.bind (fun body ->
@@ -1007,7 +1057,7 @@ module internal SemanticOperations =
                 samples.Add(label, milliseconds, session.Queries.Records(), statistics))
             |> Result.map (fun () -> samples |> Seq.toList))
 
-    let private measureSessionWithRequests requests edit manifestPath jsonPath =
+    let private measureSessionWithRequests request requests edit manifestPath jsonPath =
         let operationId = Guid.NewGuid().ToString("N")
         let startedUtc = DateTimeOffset.UtcNow.ToString("O")
         let proc = Process.GetCurrentProcess()
@@ -1018,11 +1068,7 @@ module internal SemanticOperations =
         let load = Stopwatch.StartNew()
 
         let session =
-            createSessionWithPolicyMeasured
-                System.Threading.CancellationToken.None
-                QueryLimits.defaults
-                manifestPath
-                true
+            createSessionWithPolicyMeasured request QueryLimits.defaults manifestPath true
 
         let loadMilliseconds = load.Elapsed.TotalMilliseconds
         let operations = ResizeArray<MeasureSessionOperationV1>()
@@ -1040,14 +1086,16 @@ module internal SemanticOperations =
                     measureCounters (executor.Counters())
                 | None -> [||], [||], [||]
 
+            let runtime = processRuntimeCounters ()
+
             writeMeasureSample
                 jsonPath
-                { SchemaVersion = "buk.measure.v1"
+                { SchemaVersion = "buk.measure.v2"
                   OperationId = operationId
                   StartedUtc = startedUtc
                   CompletedUtc = DateTimeOffset.UtcNow.ToString("O")
                   Mode = "session"
-                  Manifest = Path.GetFullPath manifestPath
+                  Manifest = Path.GetFullPath(manifestPath, request.WorkingDirectory)
                   Profile = "baseline"
                   CodegenIdentity = codegenIdentity
                   CorrectnessIdentity = "not-executed-by-compiler-measurement"
@@ -1078,6 +1126,12 @@ module internal SemanticOperations =
                   WorkingSetBytes = proc.WorkingSet64
                   PrivateMemoryBytes = proc.PrivateMemorySize64
                   GcAllocatedBytesLimitation = "Managed allocations only; LLVM and linker native memory are excluded."
+                  JitCompiledMethods = runtime.JitCompiledMethods
+                  JitMilliseconds = runtime.JitMilliseconds
+                  GcGen0Collections = runtime.GcGen0Collections
+                  GcGen1Collections = runtime.GcGen1Collections
+                  GcGen2Collections = runtime.GcGen2Collections
+                  GcPauseMilliseconds = runtime.GcPauseMilliseconds
                   MeasurementEnabled = true
                   Phases = phases
                   Queries = records
@@ -1201,14 +1255,7 @@ module internal SemanticOperations =
                                                 |> Result.mapError (fun problem ->
                                                     InfrastructureFailure $"SVC017 {problem}"))
                                         |> Result.map (fun sources ->
-                                            { session.Snapshot with
-                                                Sources = sources
-                                                Identity =
-                                                    ContentHash.ofString (
-                                                        ContentHash.value session.Snapshot.Identity
-                                                        + ":edit:"
-                                                        + ContentHash.value (PackageSources.identity sources)
-                                                    ) })
+                                            WorkspaceSnapshot.withSources sources session.Snapshot)
                              with error ->
                                  Error(InfrastructureFailure $"SVC017 {error.Message}"))
 
@@ -1216,52 +1263,69 @@ module internal SemanticOperations =
                     |> Result.bind (fun () ->
                         let snapshot = editedSnapshot.Value |> Result.toOption |> Option.get
 
-                        let queries () =
-                            QueryExecutor(session.Queries.Limits, measure = true)
+                        sessionFromSnapshot
+                            LibraryCompilationMemo.shared
+                            session.Request
+                            (QueryExecutor(session.Queries.Limits, measure = true))
+                            snapshot
+                        |> Result.bind (fun control ->
 
-                        let control =
-                            sessionFromSnapshot
-                                LibraryCompilationMemo.shared
-                                session.Cancellation
-                                (queries ())
-                                snapshot
+                            try
+                                session.WithCandidate(
+                                    snapshot,
+                                    session.Queries.Limits,
+                                    true,
+                                    fun seeded ->
+                                        let mutable freshBytes = None
 
-                        let seeded = session.Candidate(snapshot, queries ())
-                        let mutable freshBytes = None
+                                        measureRequest
+                                            control
+                                            "edited-fresh-codegen"
+                                            control.CodegenUnit
+                                            (record control)
+                                        |> Result.bind (fun () ->
+                                            measureRequest
+                                                seeded
+                                                "edited-reused-codegen"
+                                                seeded.CodegenUnit
+                                                (record seeded))
+                                        |> Result.bind (fun () ->
+                                            measureRequest
+                                                control
+                                                "edited-fresh-object"
+                                                (fun () ->
+                                                    control.ObjectFile()
+                                                    |> Result.map (fun artifact ->
+                                                        freshBytes <-
+                                                            Some(NativeObjects.identity artifact.Objects)))
+                                                (record control))
+                                        |> Result.bind (fun () ->
+                                            measureRequest
+                                                seeded
+                                                "edited-reused-object"
+                                                (fun () ->
+                                                    seeded.ObjectFile()
+                                                    |> Result.bind (fun artifact ->
+                                                        if
+                                                            freshBytes = Some(
+                                                                NativeObjects.identity artifact.Objects
+                                                            )
+                                                        then
+                                                            codegenIdentity <-
+                                                                ContentHash.value (
+                                                                    NativeObjects.identity artifact.Objects
+                                                                )
 
-                        try
-                            measureRequest control "edited-fresh-codegen" control.CodegenUnit (record control)
-                            |> Result.bind (fun () ->
-                                measureRequest seeded "edited-reused-codegen" seeded.CodegenUnit (record seeded))
-                            |> Result.bind (fun () ->
-                                measureRequest
-                                    control
-                                    "edited-fresh-object"
-                                    (fun () ->
-                                        control.ObjectFile()
-                                        |> Result.map (fun artifact -> freshBytes <- Some artifact.ObjectBytes))
-                                    (record control))
-                            |> Result.bind (fun () ->
-                                measureRequest
-                                    seeded
-                                    "edited-reused-object"
-                                    (fun () ->
-                                        seeded.ObjectFile()
-                                        |> Result.bind (fun artifact ->
-                                            if freshBytes = Some artifact.ObjectBytes then
-                                                codegenIdentity <-
-                                                    ContentHash.value (ContentHash.ofBytes artifact.ObjectBytes)
-
-                                                Ok()
-                                            else
-                                                Error(
-                                                    InfrastructureFailure
-                                                        "MEASURE001 edited fresh/reused object bytes differ"
-                                                )))
-                                    (record seeded))
-                        finally
-                            control.Queries.Release()
-                            seeded.Queries.Release()))
+                                                            Ok()
+                                                        else
+                                                            Error(
+                                                                InfrastructureFailure
+                                                                    "MEASURE001 edited fresh/reused object bytes differ"
+                                                            )))
+                                                (record seeded))
+                                )
+                            finally
+                                control.Queries.Release())))
 
             let result =
                 if requests then
@@ -1284,28 +1348,31 @@ module internal SemanticOperations =
                     write "error" (compilerFailureText failure) (Some session.Queries)
                     Error failure
 
-    let measureSession manifestPath jsonPath =
-        measureSessionWithRequests false None manifestPath jsonPath
+    let measureSession request manifestPath jsonPath =
+        measureSessionWithRequests request false None manifestPath jsonPath
 
-    let measureSessionRequests manifestPath jsonPath =
-        measureSessionWithRequests true None manifestPath jsonPath
+    let measureSessionRequests request manifestPath jsonPath =
+        measureSessionWithRequests request true None manifestPath jsonPath
 
-    let measureSessionEditRequests memberPath replacementPath manifestPath jsonPath =
-        measureSessionWithRequests true (Some(memberPath, replacementPath)) manifestPath jsonPath
+    let measureSessionEditRequests request memberPath replacementPath manifestPath jsonPath =
+        measureSessionWithRequests request true (Some(memberPath, replacementPath)) manifestPath jsonPath
 
-    let semanticReport operation manifestPath =
-        createSession manifestPath
+    let semanticReport request operation manifestPath =
+        createSessionFor request manifestPath
         |> Result.bind (fun ((session, _) as resolved) ->
             if session.Snapshot.Dependencies.IsEmpty then
-                semanticReportSingle operation manifestPath
+                semanticReportSingle request operation manifestPath
             elif operation <> "concurrency" then
-                semanticReportSingle operation manifestPath
+                semanticReportSingle request operation manifestPath
             else
                 let output =
-                    Path.Combine(Path.GetTempPath(), "buk-concurrency-" + Guid.NewGuid().ToString("N"))
+                    Path.Combine(
+                        BuildRequest.temporaryDirectory request,
+                        "buk-concurrency-" + Guid.NewGuid().ToString("N")
+                    )
 
                 try
-                    buildWithSession (Ok resolved) false output
+                    buildWithSession { Inspect = false } (Ok resolved) false output
                     |> Result.bind (fun artifact ->
                         artifact.Bound.Value
                         |> Result.map (fun bound ->
@@ -1321,26 +1388,28 @@ module internal SemanticOperations =
                     if Directory.Exists output then
                         Directory.Delete(output, true))
 
-    let emitResolved manifestPath single select =
-        createSession manifestPath
+    let emitResolved request options manifestPath single select =
+        createSessionFor request manifestPath
         |> Result.bind (fun ((session, _) as resolved) ->
             if session.Snapshot.Dependencies.IsEmpty then
-                single manifestPath
+                single request manifestPath
             else
                 let output =
-                    Path.Combine(Path.GetTempPath(), "buk-emit-" + Guid.NewGuid().ToString("N"))
+                    Path.Combine(BuildRequest.temporaryDirectory request, "buk-emit-" + Guid.NewGuid().ToString("N"))
 
                 try
-                    buildWithSession (Ok resolved) false output |> Result.bind select
+                    buildWithSession options (Ok resolved) false output |> Result.bind select
                 finally
                     if Directory.Exists output then
                         Directory.Delete(output, true))
 
-    let emitHir manifestPath =
-        emitResolved manifestPath emitHirSingle (fun artifact -> artifact.HirText.Value)
+    let emitHir request manifestPath =
+        emitResolved request { Inspect = false } manifestPath emitHirSingle (fun artifact -> artifact.HirText.Value)
 
-    let emitMir manifestPath =
-        emitResolved manifestPath emitMirSingle (fun artifact -> artifact.MirText.Value)
+    let emitMir request manifestPath =
+        emitResolved request { Inspect = false } manifestPath emitMirSingle (fun artifact -> artifact.MirText.Value)
 
-    let emitLlvm manifestPath =
-        emitResolved manifestPath emitLlvmSingle (fun artifact -> artifact.LlvmText.Value)
+    let emitLlvm request manifestPath =
+        emitResolved request { Inspect = true } manifestPath emitLlvmSingle (fun artifact ->
+            artifact.LlvmText
+            |> Option.defaultValue (Error(CompilerInvariantFailure "an inspected build carries no LLVM text")))

@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: 42|42
+// expect-stdout:
+module Main;
+import Std.Kernel.Format.{DisplayFormat, TextWriter};
+import Std.Platform.{Output};
+@must_drop struct Token
+{
+    Value: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {}
+}
+conform Token to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    { try self.Value.Display(change writer); }
+}
+export func Main(): i32
+{
+    use token = Token { Value: 42 };
+    let pack = $"{unsafe "the capture reads an initialized named resource" { token }}|{(token)}\n";
+    var output = Output.Standard;
+    output.WriteFormat(pack) catch { _ => panic, };
+    return 42;
+}

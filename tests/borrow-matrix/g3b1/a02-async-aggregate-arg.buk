@@ -11,4 +11,4 @@ func Later[C](runtime: Runtime[C], n: i32): i32 fails Oops { await runtime.Yield
 func KeepLater[C](runtime: Runtime[C], take b: Box2): i32 { await runtime.Yield(); return 21; }
 
 func Serve[C](runtime: Runtime[C], in storage: Allocator): i32 fails i32 { let l = Mk(); return await KeepLater(runtime, Box2 { V: l }); }
-export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| (await Serve(runtime, in: storage)) + 21, in: storage) catch { _ => 0, }; }
+export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| (try await Serve(runtime, in: storage)) + 21, in: storage) catch { _ => 0, }; }

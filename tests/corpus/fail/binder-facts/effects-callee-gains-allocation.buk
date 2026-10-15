@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM309
+// PERF-IDENTITY-001 T4.7 fact script (effects), after: only the private callee's body
+// changed (it now allocates), so the unchanged noalloc caller is over its ceiling.
+module Main;
+
+func Count(in storage: Allocator): usize
+{
+    var l = List[u8].Create(4) catch { _ => panic, };
+    return l.Count();
+}
+
+func Make(in storage: Allocator): usize [noalloc]
+{
+    return Count();
+}
+
+export func Main(in storage: Allocator): i32 { return i32.Truncate(Make()) + 38; }

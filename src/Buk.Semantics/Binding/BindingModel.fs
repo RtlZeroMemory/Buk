@@ -233,16 +233,24 @@ type internal ErasedInterfaceDraft =
       InterfaceArguments: TypeId list }
 
 type internal TypeApplicationDraft =
-    { TypeId: TypeId
-      Template: TypeApplicationTemplate
-      Arguments: TypeId list
-      Imported: bool
-      ImportedConcrete: bool option
-      mutable FieldIds: (FieldId * FieldId) list
-      mutable CaseIds: (CaseId * CaseId) list }
+    {
+        TypeId: TypeId
+        Template: TypeApplicationTemplate
+        Arguments: TypeId list
+        Imported: bool
+        ImportedConcrete: bool option
+        mutable FieldIds: (FieldId * FieldId) list
+        mutable CaseIds: (CaseId * CaseId) list
+        /// The source syntaxes of the current package that requested this application,
+        /// written or inferred, in request order (RS2 reports there, never at the copied
+        /// template origin). An application that only a materialization demanded has
+        /// none; it inherits its demander's through the GR1 ledger.
+        mutable Requests: TextRange list
+    }
 
 type BindingImports =
-    { Types: SemanticTypeDefinition list
+    { TypeLayer: SemanticTypeCatalog.ImportLayer option
+      Types: SemanticTypeDefinition list
       TypeTemplates: SemanticTypeTemplate list
       TypeApplications: SemanticTypeApplication list
       TypeConstructors: SemanticTypeConstructor list
@@ -252,6 +260,7 @@ type BindingImports =
       FixedArrays: SemanticFixedArray list
       Functions: ImportedFunction list
       FunctionTemplates: ImportedGenericFunction list
+      ExecutionBodies: Map<FunctionId, ExecutionBodyDependencies>
       FunctionApplications: SemanticFunctionApplication list
       Interfaces: SemanticInterface list
       Conformances: SemanticConformance list
@@ -267,7 +276,8 @@ type BindingImports =
 [<RequireQualifiedAccess>]
 module BindingImports =
     let empty =
-        { Types = []
+        { TypeLayer = None
+          Types = []
           TypeTemplates = []
           TypeApplications = []
           TypeConstructors = []
@@ -277,6 +287,7 @@ module BindingImports =
           FixedArrays = []
           Functions = []
           FunctionTemplates = []
+          ExecutionBodies = Map.empty
           FunctionApplications = []
           Interfaces = []
           Conformances = []
@@ -332,6 +343,19 @@ module internal BindingModel =
               Message = message
               Related = []
               Notes = [] }
+
+    /// A compiler invariant the binder detects (a generated function or environment without
+    /// its own origin, PERF-IDENTITY-001 R86): category `Invariant`, which the driver reports
+    /// as a compiler invariant failure, never as a user diagnostic.
+    let invariantDiagnostic (tree: SyntaxTree) range message =
+        { Id = "BND004"
+          Category = Invariant
+          Stage = "binding"
+          FileId = Some tree.FileId
+          Range = Some range
+          Message = message
+          Related = []
+          Notes = [] }
 
     /// A problem at `range` when the producer has one, otherwise package-level.
     let diagnosticAt id tree (range: TextRange option) message =
@@ -414,11 +438,13 @@ module internal BindingModel =
     let expressionRange (expression: ExpressionSyntax) =
         match expression with
         | IntegerExpression token
+        | FloatExpression token
         | CharacterExpression token
         | StringExpression token
         | BooleanExpression(token, _)
         | NameExpression token -> token.Range
         | CaseExpression(_, range)
+        | InterpolationExpression(_, range)
         | PassingExpression(_, _, range)
         | WithUpdateExpression(_, _, _, range)
         | FailExpression(_, range)
@@ -442,6 +468,7 @@ module internal BindingModel =
         | FixedArrayExpression(_, range)
         | FixedArrayRepeatExpression(_, _, range)
         | MatchExpression(_, _, range)
+        | ArmBlockExpression(_, _, range)
         | IsExpression(_, _, _, range)
         | ClosureExpression(_, _, _, range)
         | InvalidExpression range -> range
@@ -467,15 +494,19 @@ module internal BindingModel =
         | TupleBindingStatement(_, _, value, _)
         | AssignmentStatement(_, _, value, _)
         | ExpressionStatement(value, _)
-        | UseStatement(_, value, _) -> expressionMayDiverge value
+        | DiscardStatement(value, _)
+        | UseStatement(_, _, value, _) -> expressionMayDiverge value
         | FieldAssignmentStatement(target, _, value, _) -> expressionMayDiverge target || expressionMayDiverge value
         | IfStatement(condition, whenTrue, whenFalse, _, _) ->
             expressionMayDiverge condition
             || List.exists statementMayDiverge whenTrue
             || List.exists statementMayDiverge whenFalse
+        // A `try for` loop's own Next failure edge may leave the function.
+        | ForStatement(_, _, _, true, _)
+        | AwaitForStatement(_, _, _, true, _) -> true
         | WhileStatement(condition, body, _)
-        | ForStatement(_, condition, body, _)
-        | AwaitForStatement(_, condition, body, _)
+        | ForStatement(_, condition, body, false, _)
+        | AwaitForStatement(_, condition, body, false, _)
         | ScratchStatement(condition, _, body, _) ->
             expressionMayDiverge condition || List.exists statementMayDiverge body
         | UnsafeStatement(_, body, _)
@@ -483,12 +514,21 @@ module internal BindingModel =
 
     and expressionMayDiverge expression =
         match expression with
+        | ArmBlockExpression(statements, tail, _) ->
+            List.exists statementMayDiverge statements
+            || Option.exists expressionMayDiverge tail
         | FailExpression _
         | PanicExpression _
         | TrapExpression _
         | CallExpression _
         | AwaitExpression _ -> true
+        | InterpolationExpression(parts, _) ->
+            parts
+            |> List.exists (function
+                | FormatText _ -> false
+                | FormatHole(value, _, _) -> expressionMayDiverge value)
         | IntegerExpression _
+        | FloatExpression _
         | CharacterExpression _
         | StringExpression _
         | BooleanExpression _

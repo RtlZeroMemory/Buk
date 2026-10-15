@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM150 nested storage in a Box payload stays SEM150 (BF-G10R2) until its discharge lands; IntoInner itself is in place
 // BOX-TAKE-PAYLOAD-001: A List payload moves out of its Box; the list is reclaimed once by its new owner (storage balance).
 module Main;
 export func Main(in storage: Allocator): i32

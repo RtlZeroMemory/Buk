@@ -1,0 +1,40 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS1, RS4, section 6): a generic recursive tree at i32 and at a struct that owns a List[u8];
+// every instantiation gets its own routine and the inner bytes are reclaimed once.
+module Main;
+
+struct Tree[T] { Value: T; Kids: List[Tree[T]]; }
+struct Named { Id: i32; Bytes: List[u8]; }
+
+func Count[T](tree: Tree[T]): i32
+{
+    var n = 1;
+    let kids = tree.Kids.AsSpan();
+    var i: usize = 0;
+    while i < kids.Count() { n = n + Count(kids[i]); i = i + 1; }
+    return n;
+}
+
+func Leaf(id: i32, in storage: Allocator): Tree[Named]
+{
+    let kids = List[Tree[Named]].Create(0) catch { _ => panic, };
+    var bytes = List[u8].Create(4) catch { _ => panic, };
+    bytes.AddReserved(7);
+    return Tree[Named] { Value: Named { Id: id, Bytes: take bytes }, Kids: take kids };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var numbers = Tree[i32] { Value: 1, Kids: List[Tree[i32]].Create(2) catch { _ => panic, } };
+    numbers.Kids.AddReserved(Tree[i32] { Value: 2, Kids: List[Tree[i32]].Create(0) catch { _ => panic, } });
+    numbers.Kids.AddReserved(Tree[i32] { Value: 3, Kids: List[Tree[i32]].Create(1) catch { _ => panic, } });
+    let rootBytes = List[u8].Create(0) catch { _ => panic, };
+    let rootKids = List[Tree[Named]].Create(2) catch { _ => panic, };
+    var named = Tree[Named] { Value: Named { Id: 0, Bytes: take rootBytes }, Kids: take rootKids };
+    named.Kids.AddReserved(Leaf(1));
+    named.Kids.AddReserved(Leaf(2));
+    if Count(numbers) != 3 or Count(named) != 3 { return 1; }
+    return 42;
+}

@@ -2,7 +2,7 @@
 // expect-verdict: reject SEM118|SEM207
 // Audit expectation: reject (a consuming match on a field of a Look parameter)
 module Main;
-import Std.Kernel.{Option};
+
 @move_only struct Token { Value: i32; }
 struct Holder { Slot: Option[Token]; }
 func Own(take t: Token): i32 { return t.Value; }

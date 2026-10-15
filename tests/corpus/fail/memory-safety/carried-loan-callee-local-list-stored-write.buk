@@ -4,7 +4,7 @@
 // The callee fills a local list with its Take view and stores the list into its
 // Change parameter: that is retention, so the caller's list keeps `a` borrowed.
 module Main;
-import Std.Kernel.{Rejected, Option};
+import Std.Kernel.{Rejected};
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
 func Put(change l: List[Span[u8]], take s: Span[u8], in storage: Allocator)

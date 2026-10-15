@@ -17,7 +17,7 @@ conform ResourceDischarge to Discharge[Resource]
 }
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use items = List[Resource].Create(3);
+    use items = try List[Resource].Create(3);
     items.AddReserved(Resource { Marker: 65 });
     items.AddReserved(Resource { Marker: 66 });
     items.AddReserved(Resource { Marker: 67 });

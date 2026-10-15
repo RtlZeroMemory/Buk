@@ -1,0 +1,27 @@
+// corpus: run
+// expect-exit: 42
+// PERF-IDENTITY-001 ID1 (review r1 F2): a private bare-`fails` body with a capturing closure; its
+// inference rounds publish no closure environment, so the final bind's environment is the only one.
+module Main;
+
+enum ReadError { Missing }
+
+func ReadA(code: i32): i32 fails ReadError
+{
+    if code < 0 { fail ReadError.Missing; }
+    return code;
+}
+
+func Apply(func action(): i32): i32 { return action(); }
+
+func First(code: i32): i32 fails
+{
+    let seed = code;
+    let value = Apply(|| seed + 1);
+    return try ReadA(value);
+}
+
+export func Main(): i32
+{
+    return First(41) catch { error: ReadError => 0, };
+}

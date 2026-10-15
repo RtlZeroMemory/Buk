@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM207 @ 9:96
+// K35 A16 negative twin: a payload bound out of a borrowed scrutinee is a view, so moving
+// it out of the arm is still rejected.
+module Main;
+union Chain { Nil, Cons(i32, Box[i32]) }
+func Consume(take b: Box[i32]): i32 { return 1; }
+// The binding views the caller's Box; taking it would move storage the caller still owns.
+func Steal(chain: Chain): i32 { return match chain { .Nil => 0, .Cons(_, rest) => Consume(take rest), }; }
+export func Main(in storage: Allocator): i32 { let c = Chain.Cons(1, Box[i32].Create(5) catch { _ => trap, }); return Steal(c) + 41; }

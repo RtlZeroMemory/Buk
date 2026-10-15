@@ -352,11 +352,27 @@ type StructuralFingerprintTests() =
         let expected =
             // PR56 added InstantiationOrigin to the generic application record.
             // Its None participates in the complete root; later phases erase it.
-            [ "9fdd69c9e5961d1f98ced787a072db497da82e2e2eee442df663dde8d55c8b6b"
-              "987604175d9a4662447c20cc8c0ea510d31cc8e2812d2b9cef3a2145faa240c9"
-              "ba018d371da18edf5d9e8ceb4dfe556c6934603fba91cd3869434f7ed88bdc33"
-              "1636410f15b66a853935d378f82cbe8bc3369a7d84c46c2a9c132fff354da4b9"
-              "f9cdb76225cf437bff4d34f57ad78ed2509c6b438e9bacfd89d42e95793767b0" ]
+            // FLOAT-001 adds the f32/f64 builtin identities and float MIR cases, which
+            // every sealed root contains from the generic phase on. The ERA1 integration
+            // recaptured them from the combined roots: PR67's startup identities and value
+            // forms, PR68's float and formatting identities and PR69's MIR facts, then
+            // again after PR70's failure-set and marker identities, RECURSIVE-STORAGE-001
+            // and CALLABLE-ENV-DROP-001 joined the combined roots. #decided-delta
+            // PERF-VERIFY-001 (FP1, R9, R64): T3.4's `AwaitPlan` and APPFACTS1's
+            // `ApplicationLocals` join every sealed root; SealedShapeParityTests proves that the
+            // normalized fingerprints of this program equal the sprint base's at every phase.
+            // PERF-IDENTITY-001 FP1 (R8, R90, #decided-delta): locals are numbered per function
+            // (T4.5) and MIR carries its stable keys (T4.6: StableKey, IdentityPackage,
+            // StableInterfaceKeys); the `sealed-phase/*` rows of MirRenumberingParityTests show
+            // the decided forms equal the parent's at every phase.
+            // PERF-PARALLEL-001 (S5-R23/R46/R118, #decided-delta): every sealed root gains exactly
+            // one UncheckedMir.StableFunctionKeys and one (empty) UncheckedMir.SourceCoordinates
+            // field; the golden transition's rank-text classification attributes these five rows.
+            [ "cc53dc1dca14fd9789cf3e60787b1cac835d6f5075225792592f13adf36f0abb"
+              "22cc2ee7e61f8c3f5b035c52b4a6478e7e78f17d82996467d1a2630d8329a448"
+              "285598f41d6285eb41f47c9f0ca4d204c350d9a0ed29866fd995f28a555b78db"
+              "9da0760fd9c1b7fdecfa56307d075830e816b7809d5b9b823e98049700a0eacc"
+              "304135579299855953ebf26351edf4136f3a582f6906ed021cd4279a09fe5a48" ]
 
         if actual <> expected then
             let captured = String.concat "|" actual
@@ -379,7 +395,8 @@ type StructuralFingerprintTests() =
             |> List.exists (fun block ->
                 block.Instructions
                 |> List.exists (function
-                    | MirStoreLocal(_, { Kind = MirInt32Constant _ })
+                    | (MirInitializeLocal(_, { Kind = MirInt32Constant _ }) | MirStoreLocal(_,
+                                                                                            { Kind = MirInt32Constant _ }))
                     | MirSnapshotLocal(_, { Kind = MirInt32Constant _ }) -> true
                     | _ -> false))
 
@@ -416,7 +433,8 @@ type StructuralFingerprintTests() =
                                                         | _ -> value
 
                                                     match instruction with
-                                                    | MirStoreLocal(local, value) -> MirStoreLocal(local, bump value)
+                                                    | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                                                        MirStoreLocal(local, bump value)
                                                     | MirSnapshotLocal(local, value) ->
                                                         MirSnapshotLocal(local, bump value)
                                                     | instruction -> instruction) }) }) }

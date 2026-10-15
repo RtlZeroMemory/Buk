@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM201 @ 12:70
+// expect-error: SEM201 @ 12:58
 // BR-73: an element pass is a Change of the whole array field; a ceiling naming
 // only another field does not cover it. MIR reports SEM201 at the element (P6).
 module Main;

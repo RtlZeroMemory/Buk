@@ -1,0 +1,25 @@
+// corpus: fail
+// expect-error: SEM022 @ 23:5
+// CALLABLE-IDENTITY-EL1-001: `.SharedFrom(buffer)` omits the environment that the
+// implied reading `.SharedFrom(self, buffer)` names, so it is a distinct, narrower
+// callable type. An argument coerces from the narrower spelling (RE3), but an invariant
+// position such as an array element keeps them apart.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+type Implied = func(buffer: Buffer): Span[u8];
+type Narrow = func(buffer: Buffer): Span[u8] [relation result = .SharedFrom(buffer)];
+
+func Tail(buffer: Buffer): Span[u8] { return buffer.Bytes.AsSpan(); }
+
+func Accept(read: Implied): i32 { return 42; }
+
+export func Main(): i32
+{
+    let narrow: Narrow = Tail;
+    let value = Accept(narrow);
+    let many: [Narrow; 1] = [narrow];
+    let wider: [Implied; 1] = many;
+    return value;
+}

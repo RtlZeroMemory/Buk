@@ -76,7 +76,52 @@ module internal TypeDisplay =
                         |> Option.map (fun failure -> $" fails {spell visiting failure}")
                         |> Option.defaultValue ""
 
-                    $"{unsafePrefix}{scope}func{invocation}({parameters}){result}{failure}"
+                    let place (value: BoundaryPlace) =
+                        let root =
+                            match value.Root with
+                            | ReceiverRoot
+                            | EnvironmentRoot -> "self"
+                            | ResultRoot -> "result"
+                            | ParameterRoot index -> $"parameter{index}"
+
+                        root + (value.Path |> List.map (fun field -> "." + field) |> String.concat "")
+
+                    let relations =
+                        if (RelationDescriptor.relations contract.Relations).IsEmpty then
+                            ""
+                        else
+                            let description =
+                                RelationDescriptor.presentation place contract.Relations
+                                |> Option.defaultWith (fun () ->
+                                    // No finite presentation: the explicit relation atoms, as
+                                    // explain renders them (NR1, never reflective union text).
+                                    RelationDescriptor.relations contract.Relations
+                                    |> List.map RelationAtom.render
+                                    |> String.concat "; ")
+
+                            $" [relation {description}]"
+
+                    let restrictions =
+                        [ if contract.NoAlloc then
+                              "noalloc"
+                          if contract.NonBlocking then
+                              "nonblocking"
+                          if contract.NoPanic then
+                              "nopanic"
+                          if contract.NoTrap then
+                              "notrap"
+                          if contract.Effects <> EffectDomain.universe then
+                              let domains = contract.Effects |> Seq.map EffectDomain.name |> String.concat ", "
+                              $"effects({domains})" ]
+                        |> String.concat " "
+
+                    let restrictions = if restrictions = "" then "" else " [" + restrictions + "]"
+
+                    // The obligation permission is a prefix in its canonical place, after
+                    // the scope (grammar: callable_signature).
+                    let permission = if contract.MustDrop then "must_drop " else ""
+
+                    $"{unsafePrefix}{scope}{permission}func{invocation}({parameters}){result}{failure}{relations}{restrictions}"
 
                 let extent =
                     function
@@ -109,6 +154,7 @@ module internal TypeDisplay =
                             | _ -> text)
 
                     match term.Expression with
+                    | ScalarValue(ScalarFloatBits bits) -> Some($"float bits {bits}")
                     | ScalarValue(ScalarInt32 value) -> Some(string value)
                     | ScalarValue(ScalarInt64 value) -> Some(string value)
                     | ScalarValue(ScalarUnsigned value) -> Some(string value)
@@ -136,6 +182,9 @@ module internal TypeDisplay =
                     SemanticTypeCatalog.tryApplicationById facts.Catalog typeId
                     |> Option.map (fun application -> applied application.TemplateTypeId application.Arguments))
                 |> Option.orElseWith (fun () ->
+                    SemanticTypeCatalog.tryFailureSet facts.Catalog typeId
+                    |> Option.map (fun members -> members |> List.map (spell visiting) |> String.concat " | "))
+                |> Option.orElseWith (fun () ->
                     SemanticTypeCatalog.tryTuple facts.Catalog typeId
                     |> Option.map (fun elements -> $"({spellList elements})"))
                 |> Option.orElseWith (fun () ->
@@ -154,3 +203,23 @@ module internal TypeDisplay =
     // The single wording for a value whose type differs from the one its context requires.
     let mismatch (describe: TypeId -> string) (expected: TypeId) (actual: TypeId) =
         $"expected '{describe expected}', found '{describe actual}'"
+
+    // The same wording when two distinct identities share a spelling (a user `Result`
+    // and the canonical one): each side then names where its identity is declared.
+    let mismatchWithOrigins
+        (describe: TypeId -> string)
+        (origin: TypeId -> string option)
+        (expected: TypeId)
+        (actual: TypeId)
+        =
+        let expectedText, actualText = describe expected, describe actual
+        let head (text: string) = text.Split('[').[0]
+
+        match origin expected, origin actual with
+        | Some expectedOrigin, Some actualOrigin when
+            expected <> actual
+            && head expectedText = head actualText
+            && expectedOrigin <> actualOrigin
+            ->
+            $"expected '{expectedText}' ({expectedOrigin}), found '{actualText}' ({actualOrigin})"
+        | _ -> mismatch describe expected actual

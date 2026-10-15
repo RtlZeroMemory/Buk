@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// A closure created in each iteration and called after an await in the same iteration
+// keeps its environment in one frame slot, reused by the next iteration (0 + 10 + 20 + 12).
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+type Look = func(): i32;
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Serve[C](runtime: Runtime[C]): i32
+{
+    var i = 0;
+    var total = 0;
+    while i < 3
+    {
+        let k = i * 10;
+        let c: Look = [copy k] || k;
+        await runtime.Yield();
+        total = total + c();
+        i = i + 1;
+    }
+    return total + 12;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

@@ -4,11 +4,13 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (binder recovery, projection attribution) |
-| Depends on | DIAG-002 (MIR rejection classification, labelled related spans, no internal identities) |
+| Depends on | DIAG-002 (MIR rejection classification, labelled related spans, no internal identities); the Sprint-3 integration of BORROW-WITNESS-001 |
 | Unblocks | LSP, faster agent iteration |
 | Decisions | P2, D11, DG1, DG2; RE1 and EL1 (item 26) |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | queued (member of BORROW-WITNESS-001) |
+
+> **Final Borrow Checker plan (accepted 13 October 2026):** member DIAG of [BORROW-WITNESS-001](BORROW-WITNESS-001.md) (Sprint 3). Items 7 and 8 moved to that sprint's tasks T3.5 and T3.1. Item 12's verdict change is owned solely by [BORROW-PRECISION-001](BORROW-PRECISION-001.md) T4.5; its description below is retained as context, not Sprint-3 acceptance. Items already discharged in this spec's own text (17, 19-22, 24, 26) are not scope.
 
 ## Goal
 
@@ -52,7 +54,7 @@ residuals deferred by the 2026-09-24 reviews are closed at their owners.
    unlocated note. Emit PRJ032 only when the replaced set is non-empty, and keep
    located binder diagnostics beside PRJ032 for canonical-ownership-only requests.
    Regressions: both shapes.
-7. **Service related-span labels.** DIAG-002 added a label to every related span
+7. **Service related-span labels — MOVED to [BORROW-WITNESS-001](BORROW-WITNESS-001.md) T3.5; not DIAG-003 scope.** DIAG-002 added a label to every related span
    (`RelatedSpan`) and to the CLI JSON; the semantic service DTO
    (`SemanticDiagnosticV1.Related`) still carries bare ranges. Carry the label
    through the service schema.
@@ -62,7 +64,7 @@ anchor (decision DG1). Each producer supplies the specific spans (the borrow, th
 conflicting operation, the escape or the failing call), and the pinned tests flip
 from the coarse anchor to those spans.
 
-8. **Unwitnessed borrow conflicts (`SEM202`).** The relation solver reports
+8. **Unwitnessed borrow conflicts (`SEM202`) — MOVED to [BORROW-WITNESS-001](BORROW-WITNESS-001.md) T3.1; not DIAG-003 scope.** The relation solver reports
    `ConflictingLoans`/`ConflictingAccess`/`InvalidatedLiveBacking` without a
    witness pair for Thread Scope captures, so the diagnostic names only the
    function and the conflict's statement. Pair the witness at the solver.

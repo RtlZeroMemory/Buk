@@ -3,7 +3,7 @@
 // expect-exit: 42
 // The ordinary lazy adapter/Collect fixture consumes shared input and writes an explicit destination.
 module Main;
-import Std.Kernel.{Iterator,Option};
+import Std.Kernel.{Iterator};
 struct Borrowed
 {
     Values: Span[i32];
@@ -22,7 +22,7 @@ func Run(input: Span[i32], in storage: Allocator): i32 fails AllocError
     var source = Borrowed { Values: input, Index: 0 };
     var filtered = source.Filter(|value| value > 2);
     var mapped = filtered.Map(|value| value + 6);
-    let values = await mapped.Collect(in: storage);
+    let values = try await mapped.Collect(in: storage);
     if values.Count() != 2 { return 1; }
     let first: i32 = match values.GetChecked(0) { .None => 0, .Some(value) => value, };
     let second: i32 = match values.GetChecked(1) { .None => 0, .Some(value) => value, };

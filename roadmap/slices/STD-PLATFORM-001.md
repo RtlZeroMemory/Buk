@@ -47,13 +47,16 @@ protocol.
   reads as `InputError.Unavailable`, so the reopened descriptor for 0 must keep
   that answer (for example by recording the closed state at startup).
 - One-shot callbacks (decision AT4). These callbacks become `func take`
-  parameters, which accept `func`, `func change` and `func take` closures:
+  parameters, which accept `func`, `func change` and `func take` closures.
+  Their types are `must_drop func take ...` (decision CE7,
+  [CALLABLE-ENV-DROP-001](CALLABLE-ENV-DROP-001.md)), so a resource-owning
+  closure is admitted and an unmarked closure widens:
   - `Std.Sync.Mutex.WithLock` and `Repair`;
   - `RwLock.WithRead`, `WithWrite` and `Repair`;
   - the current `Std.Runtime.Mutex.WithLock`, `WithLockUntil` and `Repair`,
     with a Look `self` receiver as the Foundation declares.
 
-  `Once.GetOrInit` takes a `func take init`. The callee registers the callable
+  `Once.GetOrInit` takes a `must_drop func take init` (decision CE7). The callee registers the callable
   for ordinary cleanup at entry (`use pending = take action;`) and invocation
   consumes it. That registration on a generic `func take` parameter inside Std
   is a prerequisite capability: the first AT4 corpus cases exercise it, and if

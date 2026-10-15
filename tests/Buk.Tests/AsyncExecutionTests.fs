@@ -300,7 +300,7 @@ type AsyncExecutionTests() =
             Text.admit
                 (SourceFileId.create 818)
                 (System.Text.Encoding.UTF8.GetBytes
-                    "module Std.Kernel; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { FrameBytes: usize; Workers: usize; FrameCapacity: usize; QueueCapacity: usize; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameTooLarge, FrameSlotsExhausted } export opaque PanicReport: i32 { } export union RuntimeRunError[E] { Panicked(PanicReport), Capacity(RuntimeCapacityError), Body(E), Start(AllocError) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](config: RuntimeConfig, func take body(Runtime[C]): R fails E suspends, using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]], in storage: Allocator): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), }; } } export func Exercise(in storage: Allocator): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; } export func Main(): i32 { return 42; }")
+                    "module Std.Kernel; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { FrameBytes: usize; Workers: usize; FrameCapacity: usize; QueueCapacity: usize; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameTooLarge, FrameSlotsExhausted } export opaque PanicReport: i32 { } export union RuntimeRunError[E] { Panicked(PanicReport), Capacity(RuntimeCapacityError), Body(E), Start(AllocError) } export type RuntimeHostBody[C,R,E] = scoped must_drop func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](config: RuntimeConfig, must_drop func take body(Runtime[C]): R fails E suspends, using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]], in storage: Allocator): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), }; } } export func Exercise(in storage: Allocator): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; } export func Main(): i32 { return 42; }")
             |> Helpers.get
             |> Parser.parse
             |> Binding.bindPackageModule package None (Some authority) (Helpers.canonicalStdAuthority package) context
@@ -400,7 +400,8 @@ type AsyncExecutionTests() =
                 let instruction =
                     function
                     | MirSnapshotLocal(local, value) -> MirSnapshotLocal(local, address value)
-                    | MirStoreLocal(local, value) -> MirStoreLocal(local, address value)
+                    | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                        MirStoreLocal(local, address value)
                     | instruction -> instruction
 
                 let functions =
@@ -542,7 +543,7 @@ type AsyncExecutionTests() =
             Text.admit
                 (SourceFileId.create 819)
                 (System.Text.Encoding.UTF8.GetBytes
-                    "module Std.Kernel; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { Workers: usize; QueueCapacity: usize; FrameCapacity: usize; FrameBytes: usize; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameSlotsExhausted, FrameTooLarge } export union RuntimeRunError[E] { Start(AllocError), Body(E), Capacity(RuntimeCapacityError), Panicked(i32) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](config: RuntimeConfig, func take body(Runtime[C]): R fails E suspends, using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]], in storage: Allocator): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Panicked(1), }; } } export func Main(in storage: Allocator): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; }")
+                    "module Std.Kernel; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { Workers: usize; QueueCapacity: usize; FrameCapacity: usize; FrameBytes: usize; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameSlotsExhausted, FrameTooLarge } export union RuntimeRunError[E] { Start(AllocError), Body(E), Capacity(RuntimeCapacityError), Panicked(i32) } export type RuntimeHostBody[C,R,E] = scoped must_drop func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](config: RuntimeConfig, must_drop func take body(Runtime[C]): R fails E suspends, using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]], in storage: Allocator): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Panicked(1), }; } } export func Main(in storage: Allocator): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; }")
             |> Helpers.get
             |> Parser.parse
             |> Binding.bindPackageModule package None (Some authority) (Helpers.canonicalStdAuthority package) context
@@ -787,7 +788,7 @@ type AsyncExecutionTests() =
         let root = Helpers.tempSourcePackage source
 
         let artifact =
-            Buk.Compiler.Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Buk.Compiler.Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.DoesNotContain("SwitchToThread", (artifact.LlvmText.Value |> Helpers.get))
@@ -822,19 +823,27 @@ type AsyncExecutionTests() =
             )
         | Ok _ -> failwith "suspending Main bypassed RuntimeHost"
 
-        match
+        let selected =
             Helpers.bind
                 "module Main; func Value(): i32 suspends { return 42; } export func Main(): i32 { return Value(); }"
-        with
-        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM230")
-        | Ok _ -> failwith "selectable call without await was admitted"
+            |> Helpers.get
 
-        match
+        Assert.Equal(
+            Direct,
+            (selected.Module.Functions |> List.find (fun value -> value.Name = "Main")).ActualExecution
+        )
+
+        Assert.Equal(
+            Selectable,
+            (selected.Module.Functions |> List.find (fun value -> value.Name = "Value")).PublishedExecution
+        )
+
+        let redundant =
             Helpers.bind
                 "module Main; func Value(): i32 { return 42; } export func Main(): i32 { return await Value(); }"
-        with
-        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM231")
-        | Ok _ -> failwith "known Direct call accepted await"
+            |> Helpers.get
+
+        Assert.Contains(redundant.Module.CanonicalFixCandidates, fun candidate -> candidate.Id = "CAN021")
 
     [<Fact>]
     member _.``interface suspension participates in fixed point and ceilings``() =
@@ -931,7 +940,7 @@ type AsyncExecutionTests() =
 
         let ready = Helpers.codegenReadySource source |> Pipeline.value
         Assert.All(ready.Functions, fun function' -> Assert.Equal(Direct, function'.Execution))
-        Assert.All(ready.Functions, fun function' -> Assert.Null(function'.Frame |> Option.toObj))
+        Assert.All(ready.Functions, fun function' -> Assert.Empty(function'.AwaitPlan))
 
         let root = Helpers.tempSourcePackage source
 
@@ -1024,16 +1033,13 @@ type AsyncExecutionTests() =
                 Functions =
                     body.Functions
                     |> List.map (fun function' ->
-                        match function'.Frame with
-                        | Some frame when not frame.AwaitPoints.IsEmpty ->
+                        if function'.AwaitPlan.IsEmpty then
+                            function'
+                        else
                             { function' with
-                                Frame =
-                                    Some
-                                        { frame with
-                                            AwaitPoints =
-                                                frame.AwaitPoints
-                                                |> List.map (fun point -> { point with InvokeBlockId = None }) } }
-                        | _ -> function') }
+                                AwaitPlan =
+                                    function'.AwaitPlan
+                                    |> List.map (fun point -> { point with InvokeBlockId = None }) }) }
 
         match Pipeline.tryAdmitUnchecked (Pipeline.builtins ready) forged with
         | Error problem -> Assert.Equal("MIR051 invalid async phase metadata", problem)
@@ -1048,9 +1054,7 @@ type AsyncExecutionTests() =
         let body = Pipeline.value ready
 
         let target =
-            body.Functions
-            |> List.find (fun function' ->
-                function'.Frame |> Option.exists (fun frame -> not frame.AwaitPoints.IsEmpty))
+            body.Functions |> List.find (fun function' -> not function'.AwaitPlan.IsEmpty)
 
         let rewriteTarget rewrite =
             { body with
@@ -1118,11 +1122,9 @@ type AsyncExecutionTests() =
         let body = Pipeline.value ready
 
         let target =
-            body.Functions
-            |> List.find (fun function' ->
-                function'.Frame |> Option.exists (fun frame -> not frame.AwaitPoints.IsEmpty))
+            body.Functions |> List.find (fun function' -> not function'.AwaitPlan.IsEmpty)
 
-        let point = target.Frame.Value.AwaitPoints.Head
+        let point = target.AwaitPlan.Head
         let local = point.LiveLocals.Head
 
         let forged =
@@ -1134,17 +1136,14 @@ type AsyncExecutionTests() =
                             function'
                         else
                             { function' with
-                                Frame =
-                                    function'.Frame
-                                    |> Option.map (fun frame ->
-                                        { AwaitPoints =
-                                            frame.AwaitPoints
-                                            |> List.map (fun current ->
-                                                if current.Point = point.Point then
-                                                    { current with
-                                                        LiveLocals = local :: current.LiveLocals }
-                                                else
-                                                    current) })
+                                AwaitPlan =
+                                    function'.AwaitPlan
+                                    |> List.map (fun current ->
+                                        if current.Point = point.Point then
+                                            { current with
+                                                LiveLocals = local :: current.LiveLocals }
+                                        else
+                                            current)
                                 Blocks =
                                     function'.Blocks
                                     |> List.map (fun block ->
@@ -1195,7 +1194,7 @@ type AsyncExecutionTests() =
             |> Pipeline.value
 
         Assert.All(ready.Functions, fun function' -> Assert.Equal(Direct, function'.Execution))
-        Assert.All(ready.Functions, fun function' -> Assert.Null(function'.Frame |> Option.toObj))
+        Assert.All(ready.Functions, fun function' -> Assert.Empty(function'.AwaitPlan))
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -1206,15 +1205,21 @@ type AsyncExecutionTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact>]
-    member _.``await for does not authorize an unrelated Direct call named Next``() =
+    member _.``await for and unrelated Direct Next calls each carry their own removal fix``() =
         let source =
             "module Main; union Option[T] { None, Some(T) } func Next(): i32 { return 7; } export func Main(): i32 { let values: [i32; 1] = [42]; var answer = 0; await for value in values { answer = await Next(); } return answer; }"
 
         // The Option a span iteration produces is the canonical one (MN8), so the fixture binds
         // as the kernel whose Option is authenticated.
-        match Helpers.bindKernelFixture (Helpers.semanticContext ()) source with
-        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM231")
-        | Ok _ -> failwith "await-for authorized an unrelated Direct function by name"
+        let program =
+            Helpers.bindKernelFixture (Helpers.semanticContext ()) source |> Helpers.get
+
+        let fixes =
+            program.Module.CanonicalFixCandidates
+            |> List.filter (fun candidate -> candidate.Id = "CAN021")
+
+        Assert.Equal(2, fixes.Length)
+        Assert.All(fixes, fun candidate -> Assert.Equal("await".Length, candidate.Range.Length))
 
     [<Fact>]
     member _.``NoSuspend fixed-array payload live across await is rejected``() =
@@ -1288,7 +1293,7 @@ type AsyncExecutionTests() =
 
         File.WriteAllText(
             Path.Combine(first, "src", "main.buk"),
-            "module Generative.First; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { return 42; } export func Hosted(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run[_,i32,i32](config, |runtime| Body(runtime), in: storage) catch { _ => 0, }; }"
+            "module Generative.First; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { return 42; } export func Hosted(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run[_,i32,i32](config, |runtime| try Body(runtime), in: storage) catch { _ => 0, }; }"
         )
 
         File.WriteAllText(
@@ -1331,7 +1336,7 @@ type AsyncExecutionTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; } func Step[C](runtime: Runtime[C], value: i32): i32 { await runtime.Yield(); return value; } func Serve[C](runtime: Runtime[C]): i32 fails i32 { let first = await Step(runtime, 1); let second = await Step(runtime, 2); let third = await Step(runtime, 3); let fourth = await Step(runtime, 4); let fifth = await Step(runtime, 5); let sixth = await Step(runtime, 6); let seventh = await Step(runtime, 7); let eighth = await Step(runtime, 14); return first + second + third + fourth + fifth + sixth + seventh + eighth; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }"
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; } func Step[C](runtime: Runtime[C], value: i32): i32 { await runtime.Yield(); return value; } func Serve[C](runtime: Runtime[C]): i32 fails i32 { let first = await Step(runtime, 1); let second = await Step(runtime, 2); let third = await Step(runtime, 3); let fourth = await Step(runtime, 4); let fifth = await Step(runtime, 5); let sixth = await Step(runtime, 6); let seventh = await Step(runtime, 7); let eighth = await Step(runtime, 14); return first + second + third + fourth + fifth + sixth + seventh + eighth; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| try await Serve(runtime), in: storage) catch { _ => 0, }; }"
         )
 
         let artifact =
@@ -1341,14 +1346,16 @@ type AsyncExecutionTests() =
             |> Helpers.get
             |> ignore
 
-            Buk.Compiler.Service.build (Path.Combine(root, "buk.toml")) output
+            Buk.Compiler.Service.buildInspected (Path.Combine(root, "buk.toml")) output
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
         let functionBody name =
             let start =
-                (artifact.LlvmText.Value |> Helpers.get).IndexOf($"@{name}", StringComparison.Ordinal)
+                (artifact.LlvmText.Value |> Helpers.get).IndexOf($"@{name}(", StringComparison.Ordinal)
+
+            Assert.True(start >= 0, $"the optimized module defines no @{name}")
 
             let bodyStart = (artifact.LlvmText.Value |> Helpers.get).IndexOf('{', start)
 
@@ -1360,8 +1367,23 @@ type AsyncExecutionTests() =
         let metadataOperations body =
             Regex.Matches(body, "(?m)^\\s*(?:%[^=]+ = )?load\\b|^\\s*store\\b").Count
 
-        let allocate = functionBody "buk_runtime_program_allocate_frame"
-        let release = functionBody "buk_runtime_program_release_frame"
+        // The runtime program helpers are keyed helpers (CS-NATIVE2): their symbols come from
+        // the production namer with this program's identity package and codegen policy.
+        let unit =
+            let session, _ =
+                PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+            session.CodegenUnit() |> Helpers.get
+
+        let helper role =
+            NativeSymbols.keyedHelper
+                (Pipeline.value unit.Mir).IdentityPackage
+                (CodegenPolicy.identity unit.Policy)
+                role
+                []
+
+        let allocate = functionBody (helper "buk_runtime_program_allocate_frame")
+        let release = functionBody (helper "buk_runtime_program_release_frame")
         let operationsPerRound = metadataOperations allocate + metadataOperations release
         Assert.InRange(operationsPerRound, 1, 20)
         Assert.True(1000 * operationsPerRound <= 20 * 1000)
@@ -1386,7 +1408,7 @@ type AsyncExecutionTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Step[C](runtime: Runtime[C]): i32 { await runtime.Yield(); return 0; } func Serve[C](runtime: Runtime[C]): i32 fails i32 { return await Step(runtime); } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, }, _ => 0, }; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { error => Recover(take error), }; }"
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Step[C](runtime: Runtime[C]): i32 { await runtime.Yield(); return 0; } func Serve[C](runtime: Runtime[C]): i32 fails i32 { return await Step(runtime); } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, }, _ => 0, }; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| try await Serve(runtime), in: storage) catch { error => Recover(take error), }; }"
         )
 
         Buk.Compiler.Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.runtimeAuthorityPackages

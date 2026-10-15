@@ -3,7 +3,7 @@
 // expect-error: SEM202 @ 28:37
 // G11C: a Holder struct result holding the exclusive subslice of a, looked at by the call, meets a later argument that changes a (matrix twin tests/borrow-matrix/g11c/carrier-lh-change.buk).
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 struct Holder { S: MutableSpan[u8]; }
 view struct VH { S: MutableSpan[u8]; }
 func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }

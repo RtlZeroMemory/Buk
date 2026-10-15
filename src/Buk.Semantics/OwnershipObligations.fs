@@ -1,7 +1,8 @@
 // What this file is:
 // Ownership shapes and the OwnershipObligations analysis module.
 // What it does:
-// Classifies cleanup/copy obligations and resolves Take-failure disposition dependencies.
+// Classifies cleanup/copy obligations and resolves Take-failure disposition dependencies,
+// and finds the obligation roots that recursive storage may not reach (RS2).
 // Why and how:
 // Each graph walk owns its temporary tables. Capacity exhaustion gives conservative
 // answers rather than granting Copy, no-op disposal or a proven failure disposition.
@@ -15,7 +16,6 @@ type OwnershipObligation =
     | NoDispositionObligation
     | CleanupObligation
     | StorageReclaimObligation
-    | CallableEnvironmentObligation
     | NestedObligation of OwnershipObligation list
     | UnknownObligation
 
@@ -69,6 +69,21 @@ type OwnershipRepresentation<'typeId> =
     /// A declared or structural type: its stored fields and case fields are its members.
     | DeclaredRepresentation
 
+/// An obligation root that recursive storage may not reach (RS2, fail closed).
+[<RequireQualifiedAccess>]
+type RecursiveObligationRoot =
+    /// A `@must_drop` type, or one that owns an exact `@cleanup` target.
+    | MustDrop
+    /// A `Shared` or `Weak` claim: its release is a reference-count transition.
+    | Claim
+    /// An erased interface owner, whose reclaim runs a stored discharge thunk.
+    | ErasedInterface
+    /// A missing definition or an exhausted walk.
+    | Unproven
+
+/// One member step of a path to an obligation root: the member's label and its type.
+type RecursiveObligationStep = { Member: string; Type: TypeId }
+
 [<RequireQualifiedAccess>]
 module OwnershipObligations =
     let private maxNodes = 16384
@@ -87,6 +102,8 @@ module OwnershipObligations =
         | BuiltinTypeIdentity.U32
         | BuiltinTypeIdentity.U64
         | BuiltinTypeIdentity.USize
+        | BuiltinTypeIdentity.F32
+        | BuiltinTypeIdentity.F64
         | BuiltinTypeIdentity.Bool
         | BuiltinTypeIdentity.Rune
         | BuiltinTypeIdentity.Unit
@@ -131,8 +148,9 @@ module OwnershipObligations =
         | BuiltinTypeIdentity.SmallList -> BuiltinOwnership.InlineCollection
         | BuiltinTypeIdentity.SmallListIterator -> BuiltinOwnership.InlineIterator
 
-    /// Storage reclaim belongs to a builtin root, not to every allocation-backed claim.
-    let storageOwnerRoot representation =
+    /// A builtin storage owner (Box, List, OwnedArray), not every allocation-backed claim.
+    /// The storage-owner roots (storageOwnerRoot) add the unmarked `func take` callable.
+    let builtinStorageOwner representation =
         match representation with
         | BuiltinRepresentation(identity, _) -> builtinOwnership identity = BuiltinOwnership.StorageOwner
         | DeclaredRepresentation
@@ -196,6 +214,18 @@ module OwnershipObligations =
         | OpaqueRepresentation representation -> DispositionAggregate(moveOnlyRoot, mustDropRoot, [ representation ])
         | DeclaredRepresentation -> DispositionAggregate(moveOnlyRoot, mustDropRoot, storedMembers)
 
+    /// A root whose declared/builtin flags already rule out Copy, independently
+    /// of substitution in its members. Unknown/member-dependent roots may still
+    /// need a deferred Copy observation; known MoveOnly/storage roots never do.
+    let hasNonCopyRoot tryShape typeId =
+        match tryShape typeId with
+        | Some(DispositionAggregate(true, _, _))
+        | Some(DispositionAggregate(_, true, _))
+        | Some DispositionStorageOwner -> true
+        | Some(DispositionAggregate(false, false, _))
+        | Some(DispositionFixedArray _)
+        | None -> false
+
     /// The cleanup (MustDrop) shape of a representation: every owning container
     /// (collections, the inline iterator and the storage owners Box, List and
     /// OwnedArray) carries its payload's obligation, so a Box of a MustDrop payload is
@@ -223,6 +253,11 @@ module OwnershipObligations =
     /// unknown, so the template disposes of it explicitly or passes it on.
     let mustDropParameterShape<'typeId> : CleanupShape<'typeId> =
         CleanupAggregate(true, [])
+
+    /// The shape of a type parameter outside every MustDrop scope (decision BF-G3): its
+    /// arguments carry no cleanup obligation, so it carries none, whatever an instance owns.
+    let unboundedParameterShape<'typeId> : CleanupShape<'typeId> =
+        CleanupAggregate(false, [])
 
     /// The MustDrop shape of a container whose discharge policy disposes of each remaining
     /// item at instantiation (a `List` of a MustDrop-scope payload, decision BF-G3 ruling A):
@@ -263,6 +298,7 @@ module OwnershipObligations =
         | EnumType
         | FlagsEnumType
         | UnionType
+        | FailureSetType _
         | TupleType _
         | CallableType _
         | CFunctionPointerType _ -> DeclaredRepresentation
@@ -302,6 +338,61 @@ module OwnershipObligations =
     let semanticOwnedDispositionShape (definition: SemanticTypeDefinition) =
         semanticRepresentation definition.Kind definition.InlineOpaque
         |> ownedDispositionShape definition.MustDropRoot (semanticStoredMembers definition)
+
+    /// The empty-case update exception (C10, R2-5): a field whose type is a union that is
+    /// neither a DECLARED MoveOnly nor a DECLARED MustDrop root, with a fieldless case, may be
+    /// overwritten where current flow evidence proves it holds a fieldless case. The roots are
+    /// the declared attributes, never a closure over members: an empty case owns nothing,
+    /// whatever its siblings hold. This is the one derivation. The binder asks it through
+    /// semanticEmptyCaseUpdateEligible, HIR lowering records its answer as the
+    /// HirTypeDefinition.EmptyCaseUpdateEligible fact (MIR copies it), and the HIR and MIR
+    /// verifiers read that fact and check it with emptyCaseUpdateFactAdmissible (HIR012,
+    /// MIR019). Each still requires its own empty-case evidence at the update (SEM203,
+    /// HIR044, MIR057).
+    let emptyCaseUpdateEligible isUnion declaredMoveOnlyRoot declaredMustDropRoot hasFieldlessCase =
+        isUnion
+        && not declaredMoveOnlyRoot
+        && not declaredMustDropRoot
+        && hasFieldlessCase
+
+    /// Whether a recorded EmptyCaseUpdateEligible fact can be emptyCaseUpdateEligible's answer
+    /// for a definition whose MoveOnlyRoot may already be closed over members (verified HIR
+    /// and MIR carry the closure). The closure only adds MoveOnly roots, so a definition that
+    /// is not MoveOnly here has the declared answer exactly, and an eligible one must be a
+    /// union with a fieldless case and no MustDrop root. Over declared roots (freshly lowered
+    /// HIR) this is equality with the rule.
+    let emptyCaseUpdateFactAdmissible fact isUnion moveOnlyRoot mustDropRoot hasFieldlessCase =
+        if fact then
+            emptyCaseUpdateEligible isUnion false mustDropRoot hasFieldlessCase
+        else
+            not (emptyCaseUpdateEligible isUnion moveOnlyRoot mustDropRoot hasFieldlessCase)
+
+    /// The binder catalog's adapter onto emptyCaseUpdateEligible.
+    let semanticEmptyCaseUpdateEligible (definition: SemanticTypeDefinition) =
+        emptyCaseUpdateEligible
+            (definition.Kind = UnionType)
+            definition.MoveOnlyRoot
+            definition.MustDropRoot
+            (definition.Cases |> List.exists (fun case -> case.Fields.IsEmpty))
+
+    /// The storage-owner root rule (CE1): a builtin storage owner (Box, List, OwnedArray) or
+    /// an unmarked `func take` callable, whose obligation-free environment its death reclaims.
+    /// MirStorageOwners.isRoot is its MIR twin and the binder's statement-discard rule (K58)
+    /// asks it through semanticStorageOwnerRoot; OwnershipAgreementTests checks they agree.
+    let storageOwnerRoot (callable: CallableContract option) representation =
+        match callable with
+        | Some contract -> CallableContract.storageRoot contract
+        | None -> builtinStorageOwner representation
+
+    /// The binder catalog's adapter onto storageOwnerRoot.
+    let semanticStorageOwnerRoot (definition: SemanticTypeDefinition) =
+        let callable =
+            match definition.Kind with
+            | CallableType contract -> Some contract
+            | _ -> None
+
+        semanticRepresentation definition.Kind definition.InlineOpaque
+        |> storageOwnerRoot callable
 
     // Test exits against ownership accumulated from earlier values. A value that first
     // transfers ownership and may exit does not count as an exit after that transfer.
@@ -356,6 +447,17 @@ module OwnershipObligations =
                             pending.Push elementType
 
         required || not bounded
+
+    /// CE4: whether a closure environment's Take capture of this type is obligation-class,
+    /// read from the captured type, never the captured value. A MustDrop root, an exact
+    /// `@cleanup` type, an obligation carrier, a Shared or Weak claim, a `must_drop`
+    /// callable, an aggregate containing one, and a type parameter in the MustDrop scope
+    /// are; a missing definition or an exhausted walk fails closed. Each layer's shape
+    /// adapter applies BF-G3's bounds: a permitted parameter is `mustDropParameterShape`,
+    /// any other one `unboundedParameterShape`. Storage owners and MoveOnly values that
+    /// reach no obligation (a `@move_only` token) are not.
+    let environmentCaptureObligation isCopyScalar tryShape capturedType =
+        requiresCleanup UnknownRequiresCleanup isCopyScalar tryShape capturedType
 
     // Explicit postorder frames avoid recursive type traversal. An active back-edge
     // provisionally satisfies Copy; a completed member result takes precedence.
@@ -480,7 +582,11 @@ module OwnershipObligations =
                     | Some definition ->
                         let representation, representationMembers =
                             match definition.Kind, semanticRepresentation definition.Kind definition.InlineOpaque with
-                            | CallableType _, _ -> CallableEnvironmentObligation, []
+                            // An unmarked `func take` owns an obligation-free environment that
+                            // its death reclaims (CE1); a repeatable callable is borrow-only. A
+                            // `must_drop` one is a MustDrop root, classified above.
+                            | CallableType contract, _ when contract.Invocation = Take -> StorageReclaimObligation, []
+                            | CallableType _, _ -> NoDispositionObligation, []
                             | _, BuiltinRepresentation(identity, payload) ->
                                 match builtinOwnership identity with
                                 | BuiltinOwnership.StorageOwner -> StorageReclaimObligation, []
@@ -518,6 +624,139 @@ module OwnershipObligations =
             match classified.TryGetValue typeId with
             | true, obligation -> obligation
             | _ -> UnknownObligation
+
+    /// The members the recursive-storage obligation walk descends into: every inline member
+    /// and every storage owner's payload (Box, List, OwnedArray). Views, spans, pointers and
+    /// atomics own nothing; claims and erased owners are roots themselves, and a callable
+    /// is a leaf (K46).
+    let recursiveStorageMembers (definition: SemanticTypeDefinition) =
+        let fields =
+            definition.Fields
+            |> List.map (fun field ->
+                { Member = $"field '{field.Name}'"
+                  Type = field.Type })
+
+        let caseFields =
+            definition.Cases
+            |> List.collect (fun case ->
+                case.Fields
+                |> List.map (fun field ->
+                    { Member = $"case '{case.Name}'"
+                      Type = field.Type }))
+
+        match definition.Kind with
+        | BoxType payload
+        | ListType payload
+        | OwnedArrayType payload -> [ { Member = "payload"; Type = payload } ]
+        | SmallListType(payload, _, _) -> [ { Member = "element"; Type = payload } ]
+        | SmallListIteratorType representation ->
+            [ { Member = "representation"
+                Type = representation } ]
+        | OpaqueType representation when not definition.InlineOpaque ->
+            { Member = "representation"
+              Type = representation }
+            :: fields
+        | TupleType elements ->
+            elements
+            |> List.mapi (fun index element ->
+                { Member = $"element {index}"
+                  Type = element })
+        | ViewType _
+        | MutViewType _
+        | SpanType _
+        | MutableSpanType _
+        | RawPointerType _
+        | AtomicType _
+        | CFunctionPointerType _
+        | SharedType _
+        | WeakType _
+        | CallableType _
+        | ErasedInterfaceType _ -> []
+        | StructType
+        | ViewStructType
+        | EnumType
+        | FlagsEnumType
+        | UnionType
+        | FailureSetType _
+        | OpaqueType _ -> fields @ caseFields
+
+    /// RS2: whether recursive storage reaches an obligation root, and the first member path
+    /// to one. Unlike `classifyType`, the walk descends into storage payloads, a back edge
+    /// (a type already walked) contributes nothing, `isCleanupRoot` types (exact `@cleanup`
+    /// owners, and a template's MustDrop-permitted parameters where the template rule asks)
+    /// are roots, other `isUnbounded` types (type parameters, which callers check at their
+    /// applications) are not, an erased interface owner
+    /// other than the builtin `Allocator` is a root, and only a missing definition or an
+    /// exhausted walk is unproven. `stop` types are reported on their own and not entered.
+    /// Breadth first from each start in order, so the path names the first member that
+    /// reaches a root and is the shortest from it.
+    let recursiveStorageObligation
+        (isUnbounded: TypeId -> bool)
+        (isBuiltinValue: TypeId -> bool)
+        (isCleanupRoot: TypeId -> bool)
+        (stop: TypeId -> bool)
+        (tryDefinition: TypeId -> SemanticTypeDefinition option)
+        (tryFixedArrayElement: TypeId -> TypeId option)
+        (allocator: TypeId)
+        (starts: RecursiveObligationStep list)
+        =
+        let visited = HashSet<TypeId>()
+        let mutable nodes = 0
+        let mutable edges = 0
+        let mutable found = None
+        let mutable remaining = starts
+
+        while found.IsNone && not remaining.IsEmpty do
+            let start = remaining.Head
+            remaining <- remaining.Tail
+            let pending = Queue<RecursiveObligationStep list>()
+            pending.Enqueue [ start ]
+
+            while found.IsNone && pending.Count > 0 do
+                let path = pending.Dequeue()
+                let current = (List.head path).Type
+
+                if not (stop current) && visited.Add current then
+                    nodes <- nodes + 1
+
+                    let root, members =
+                        if nodes > maxNodes || edges > maxEdges then
+                            Some RecursiveObligationRoot.Unproven, []
+                        elif isCleanupRoot current then
+                            Some RecursiveObligationRoot.MustDrop, []
+                        elif isUnbounded current || current = allocator then
+                            None, []
+                        else
+                            match tryDefinition current with
+                            | Some definition ->
+                                match definition.Kind with
+                                | SharedType _
+                                | WeakType _ -> Some RecursiveObligationRoot.Claim, []
+                                // A callable other than a `must_drop` one is no root (K46 as
+                                // CALLABLE-ENV-DROP-001 completes it): a repeatable callable is
+                                // obligation-free (SEM227) and an unmarked `func take` owns an
+                                // obligation-free environment (SEM418), which the reclaim routine
+                                // disposes of through the descriptor's cleanup word (CE1). A
+                                // `must_drop` callable is a MustDrop root (CE2), the next arm.
+                                | CallableType contract when not (CallableContract.mustDropRoot contract) -> None, []
+                                | ErasedInterfaceType _ -> Some RecursiveObligationRoot.ErasedInterface, []
+                                | _ when definition.MustDropRoot -> Some RecursiveObligationRoot.MustDrop, []
+                                | _ -> None, recursiveStorageMembers definition
+                            | None ->
+                                match tryFixedArrayElement current with
+                                | Some element -> None, [ { Member = "element"; Type = element } ]
+                                | None when isBuiltinValue current -> None, []
+                                | None -> Some RecursiveObligationRoot.Unproven, []
+
+                    match root with
+                    | Some root -> found <- Some(root, List.rev path)
+                    | None ->
+                        edges <- edges + members.Length
+
+                        for step in members do
+                            pending.Enqueue(step :: path)
+
+        found
 
     // The one rule for which parameters of a fallible signature carry a Take-failure
     // disposition row (IE-04, decision GC4): a Take whose type is not Copy under the
@@ -677,23 +916,24 @@ module OwnershipObligations =
 
     let isNoopSafe = ((=) NoDispositionObligation)
 
-    // Borrowed passes and function addresses are harmless; owned thunks inspect their
-    // captures and reject repeated thunk types on that path. This expression recursion
-    // has no separate work/depth counter; fallback type classification has graph limits.
-    let expressionIsNoopSafe
-        (genericParameters: Set<TypeId>)
-        (tryDefinition: TypeId -> SemanticTypeDefinition option)
-        expression
-        =
-        let rec safe visiting (expression: BoundExpression) =
+    // CE5's value proof for a `must_drop` callable payload: whether a callable value's
+    // environment is obligation-free. Borrowed passes and function addresses are; an owned
+    // thunk is when each Take capture is, and repeated thunk types on one path are not. Any
+    // other value is classified by its type with the environment classifier (CE4,
+    // `environmentCaptureObligation` over the caller's shapes), so a storage capture is
+    // obligation-free (its owner reclaims it) and an obligation-class one is not. This
+    // expression recursion has no separate work/depth counter; the classifier has graph
+    // limits.
+    let expressionObligationFree (captureObligation: TypeId -> bool) expression =
+        let rec free visiting (expression: BoundExpression) =
             match expression.Kind with
             | BoundPass(_, (Look | Change), _, _, _) -> true
             | BoundPass(_, Take, _, _, value)
-            | BoundTransfer(_, _, value) -> safe visiting value
+            | BoundTransfer(_, _, value) -> free visiting value
             | BoundClosedThunk(_, captures, _, _) ->
                 not (Set.contains expression.Type visiting)
-                && (captures |> List.forall (snd >> safe (Set.add expression.Type visiting)))
+                && (captures |> List.forall (snd >> free (Set.add expression.Type visiting)))
             | BoundFunctionAddress _ -> true
-            | _ -> classifyType genericParameters tryDefinition expression.Type |> isNoopSafe
+            | _ -> not (captureObligation expression.Type)
 
-        safe Set.empty expression
+        free Set.empty expression

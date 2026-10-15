@@ -12,8 +12,12 @@ require Send; mutable captures require authenticated disjointness. Arena reset,
 rewind/drop, owner movement, and conflicting mutation remain blocked until
 join.
 
-Scope selects `Discharge[scoped func take(change ThreadScope[E]) fails E]`
-before reserving outcome storage. Its authenticated primitive invokes the exact
+Scope selects `Discharge[scoped must_drop func take(change ThreadScope[E]) fails E]`
+before reserving outcome storage. Every Thread work and body parameter
+(`Spawn`, `Scope`, `ThreadScope.Spawn`) is a `must_drop func take`, so a
+resource-owning closure passes in and an unmarked one widens; code that
+receives returned work (`failure.Work`) spells `must_drop`
+([callables](../language/callables.md#the-obligation-permission-must_drop)). Its authenticated primitive invokes the exact
 selected method directly, without a discharge callback or relay environment. Pre-callback allocation failure uses it; invocation commits the
 callable owner. Obligation-free environments receive the synthesized no-op.
 

@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A nested payload binding is checked the same way.
+module Main;
+
+union Holder { Full(List[u32]), Empty }
+union Outer { Wrap(Holder), Other }
+
+func Make(in storage: Allocator): Holder fails AllocError { return Holder.Full(try List[u32].Create(4)); }
+func Count(take values: List[u32]): i32 { return 42; }
+func Size(values: List[u32]): i32 { return 42; }
+
+export func Main(in storage: Allocator): i32
+{
+    let held = Make() catch { _ => panic, };
+    let outer = Outer.Wrap(take held);
+    return match outer { .Wrap(.Full(values)) => 42, .Wrap(.Empty) => 1, .Other => 2, };
+}

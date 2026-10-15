@@ -1,0 +1,41 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS1, RS4): mutually recursive Forest and Tree form one component reclaimed by one routine.
+module Main;
+
+struct Forest { Trees: List[Tree]; }
+struct Tree { Value: i32; Sub: Option[Box[Forest]]; }
+
+func Grow(depth: i32, in storage: Allocator): Forest
+{
+    var forest = Forest { Trees: List[Tree].Create(2) catch { _ => panic, } };
+    if depth > 0
+    {
+        forest.Trees.AddReserved(Tree { Value: depth, Sub: .Some(Box[Forest].Create(Grow(depth - 1)) catch { _ => panic, }) });
+        forest.Trees.AddReserved(Tree { Value: depth, Sub: .None });
+    }
+    return forest;
+}
+
+func SumForest(forest: Forest): i32
+{
+    var total = 0;
+    let trees = forest.Trees.AsSpan();
+    var i: usize = 0;
+    while i < trees.Count() { total = total + SumTree(trees[i]); i = i + 1; }
+    return total;
+}
+
+func SumTree(tree: Tree): i32
+{
+    if tree.Sub is .Some(sub) { return tree.Value + SumForest(sub.Get()); }
+    return tree.Value;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let forest = Grow(3);
+    if SumForest(forest) != 12 { return 1; }
+    return 42;
+}

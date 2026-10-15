@@ -1,0 +1,40 @@
+[
+  {
+    "path": "status/language-capabilities.json",
+    "id": "lang.borrow-core",
+    "claim": "evidence:BORROWPRECISIONCLOSEOUT001.view-alias-retention",
+    "tests": [
+      "Buk.Tests.BorrowRelationNativeTests.source-free write token lends exclusive subviews and keeps shared downgrade"
+    ]
+  },
+  {
+    "path": "status/language-capabilities.json",
+    "id": "lang.borrow-core",
+    "claim": "evidence:BORROWPRECISIONCLOSEOUT001.field-stored-call-result",
+    "tests": [
+      "Buk.Tests.BorrowRelationNativeTests.boundary return loans import into MIR NLL"
+    ]
+  },
+  {
+    "path": "status/language-capabilities.json",
+    "id": "lang.callable-result-relations",
+    "claim": "evidence:CALLABLEIDENTITYEL1001.completed-reading-identity",
+    "tests": [
+      "Buk.Tests.CallableIdentityTests.a callable over a by-value cycle has one identity in every declaration order",
+      "Buk.Tests.CallableIdentityTests.an implied and explicit alias pair over a cycle has one identity in every order",
+      "Buk.Tests.CallableIdentityTests.a callable over a cycle through Box has one identity in every declaration order",
+      "Buk.Tests.CallableIdentityTests.a substituted generic callable is the concrete spelling from source and source-free",
+      "Buk.Tests.BorrowRelationTests.callable identity completion merges recursive readings and every structural parent(reverse: False)",
+      "Buk.Tests.BorrowRelationTests.callable identity completion merges recursive readings and every structural parent(reverse: True)"
+    ]
+  },
+  {
+    "path": "status/language-capabilities.json",
+    "id": "lang.callable-result-relations",
+    "claim": "evidence:BORROWPRECISIONCLOSEOUT001.capture-reborrow-through-result",
+    "tests": [
+      "Buk.Tests.CapsuleDispatchTests.imported borrowing identities keep closure capture loans source-free",
+      "Buk.Tests.NativeCallableTests.source-free callable consumer preserves borrowed environment result relation"
+    ]
+  }
+]

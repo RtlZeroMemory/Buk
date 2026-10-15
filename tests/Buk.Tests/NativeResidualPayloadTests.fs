@@ -1,5 +1,5 @@
 // What this file is:
-// Native residual-payload discharge tests for owned collections, split into five xUnit collections.
+// Native residual-payload discharge tests for owned collections, split into seven xUnit collections.
 // What it does:
 // Builds, links and runs SmallList/OwnedArray/List/fixed-array programs whose Resource payloads write
 // cleanup markers, then asserts exact exit codes and marker traces, plus a source-free relink.
@@ -43,7 +43,7 @@ module internal ResidualPayloadCases =
             if OperatingSystem.IsWindows() then
                 ("""@link(system)
 module Main;
-import Std.Kernel.{CapacityError, Option, Rejected};
+import Std.Kernel.{CapacityError, Rejected};
 import Std.Kernel.{Discharge};
 @callconv(.C) export extern unsafe func putchar(character: i32): i32 [noalloc, no_panic, no_trap];
 func WriteMarker(marker: i32) [noalloc, no_panic, no_trap]
@@ -61,7 +61,7 @@ name = "ucrt.lib"
             else
                 ("""@link(system)
 module Main;
-import Std.Kernel.{CapacityError, Option, Rejected};
+import Std.Kernel.{CapacityError, Rejected};
 import Std.Kernel.{Discharge};
 @callconv(.C) export extern unsafe func putchar(character: i32): i32 [noalloc, no_panic, no_trap];
 func WriteMarker(marker: i32) [noalloc, no_panic, no_trap]
@@ -143,7 +143,9 @@ func Add(change items: SmallList[Resource, 3], marker: i32)
         let start =
             ProcessStartInfo(path, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true)
 
-        use childProcess = Process.Start start
+        use childProcess =
+            Buk.Compiler.ChildProcess.start System.Threading.CancellationToken.None start
+
         let output = childProcess.StandardOutput.ReadToEnd()
         childProcess.StandardError.ReadToEnd() |> ignore
         childProcess.WaitForExit()
@@ -176,7 +178,7 @@ func Add(change items: SmallList[Resource, 3], marker: i32)
 
                             let acquire =
                                 if owned then
-                                    "use items = OwnedArray[Resource].Create(1, Initialize);"
+                                    "use items = try OwnedArray[Resource].Create(1, Initialize);"
                                 else
                                     "use items = SmallList[Resource, 1].Create(); use initial = Resource { Marker: 65 }; items.Add(take initial) catch { failure => Recover(take failure), };"
 
@@ -197,10 +199,7 @@ func Add(change items: SmallList[Resource, 3], marker: i32)
 
                             let source =
                                 common
-                                    .Replace(
-                                        "{CapacityError, Option, Rejected}",
-                                        "{CapacityError, From, Option, Rejected}"
-                                    )
+                                    .Replace("{CapacityError, Rejected}", "{CapacityError, From, Rejected}")
                                     .Replace(
                                         "import Std.Kernel.{Discharge};",
                                         "import Std.Kernel.{Discharge}; import Std.Memory.{BoundsError};"
@@ -289,7 +288,7 @@ export func Main(): i32 { let policy = ResourceDischarge[i32].Policy; return Run
                     for count, index in [ 0, 0; 1, 0; 1, 1 ] do
                         let acquire =
                             if owned then
-                                $"use items = OwnedArray[Resource].Create({count}, Initialize);"
+                                $"use items = try OwnedArray[Resource].Create({count}, Initialize);"
                             else
                                 "use items = SmallList[Resource, 1].Create();"
                                 + (if count = 1 then
@@ -350,7 +349,7 @@ func Initialize(index: usize): Resource
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {{
     use outer = Resource {{ Marker: 90 }};
-    use items = OwnedArray[Resource].Create({count}, Initialize);
+    use items = try OwnedArray[Resource].Create({count}, Initialize);
     return 42;
 }}
 export func Main(in storage: Allocator): i32
@@ -372,7 +371,7 @@ func Initialize(index: usize): Resource
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
     use outer = Resource { Marker: 90 };
-    use items = OwnedArray[Resource].Create(18446744073709551615, Initialize);
+    use items = try OwnedArray[Resource].Create(18446744073709551615, Initialize);
     return 0;
 }
 export func Main(in storage: Allocator): i32
@@ -425,7 +424,7 @@ export func Main(): i32
 func AbortPayload(): {payload} {{ panic; }}
 func Make(in storage: Allocator): {payload} fails AllocError
 {{
-    let inner = List[i32].Create(1);
+    let inner = try List[i32].Create(1);
     return {value};
 }}
 func Initialize(index: usize, in storage: Allocator): {payload}
@@ -436,7 +435,7 @@ func Initialize(index: usize, in storage: Allocator): {payload}
 func Run(in storage: Allocator): i32 fails AllocError
 {{
     use outer = Resource {{ Marker: 90 }};
-    let items = OwnedArray[{payload}].Create(2, [storage] |index| Initialize(index, in: storage));
+    let items = try OwnedArray[{payload}].Create(2, [storage] |index| Initialize(index, in: storage));
     return 42;
 }}
 export func Main(in storage: Allocator): i32
@@ -571,7 +570,7 @@ export func Main(): i32
                  + """
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use items = List[Resource].Create(2);
+    use items = try List[Resource].Create(2);
     items.AddReserved(Resource { Marker: 65 });
     items.AddReserved(Resource { Marker: 66 });
     return 42;
@@ -594,7 +593,7 @@ func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails Allo
 {
     use guard = Resource { Marker: 85 };
     defer { WriteMarker(68); }
-    use items = List[Resource].Create(1);
+    use items = try List[Resource].Create(1);
     items.AddReserved(Resource { Marker: 65 });
     use incoming = Resource { Marker: 66 };
     items.AddReserved(take incoming);
@@ -635,7 +634,7 @@ func RecoverAdd(take failure: Rejected[Resource,AllocError])
 
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use items = List[Resource].Create(0);
+    use items = try List[Resource].Create(0);
     items.Add(Resource { Marker: 65 }) catch { failure => RecoverAdd(take failure), };
     return 42;
 }
@@ -663,7 +662,7 @@ func Fail(take incoming: List[Resource]): i32 fails E
 
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use items = List[Resource].Create(2);
+    use items = try List[Resource].Create(2);
     items.AddReserved(Resource { Marker: 65 });
     items.AddReserved(Resource { Marker: 66 });
     return Fail(take items) catch { .Bad => 42, };
@@ -684,7 +683,7 @@ export func Main(in storage: Allocator): i32
                  + """
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use items = List[Resource].Create(3);
+    use items = try List[Resource].Create(3);
     items.AddReserved(Resource { Marker: 65 });
     items.AddReserved(Resource { Marker: 66 });
     items.AddReserved(Resource { Marker: 67 });
@@ -711,7 +710,7 @@ export func Main(in storage: Allocator): i32
                  + """
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use items = List[Resource].Create(2);
+    use items = try List[Resource].Create(2);
     items.AddReserved(Resource { Marker: 65 });
     items.AddReserved(Resource { Marker: 66 });
     panic;
@@ -739,7 +738,7 @@ func Initialize(index: usize): Resource
 
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use items = OwnedArray[Resource].Create(3, Initialize);
+    use items = try OwnedArray[Resource].Create(3, Initialize);
     for value in take items
     {
         value.Close();
@@ -892,8 +891,8 @@ export func Main(): i32
                           fixture
                           ("comparison-panic-" + name)
                           (fixture.Common.Replace(
-                              "import Std.Kernel.{CapacityError, Option, Rejected};",
-                              "import Std.Kernel.{CapacityError, Eq, Ord, Ordering, Option, Rejected};"
+                              "import Std.Kernel.{CapacityError, Rejected};",
+                              "import Std.Kernel.{CapacityError, Eq, Ord, Ordering, Rejected};"
                            )
                            + $"struct Key {{ Value: i32; func Equals(self, other: Key): bool {{ panic; }} func Compare(self, other: Key): Ordering {{ panic; }} }} conform Key to Eq; conform Key to Ord; export func Main(): i32 {{ use guard = Resource {{ Marker: 85 }}; defer {{ WriteMarker(68); }} let first = Key {{ Value: 1 }}; let second = Key {{ Value: 2 }}; let ignored = first {operation} second; return 0; }}") ]
 
@@ -933,7 +932,7 @@ export func Main(): i32
                                       else
                                           expression
 
-                                  $"let actionValue: scoped func take(): i32 = {captures} || {body}; use action = take actionValue; return action();"
+                                  $"use action: scoped must_drop func take(): i32 = {captures} || {body}; return action();"
 
                           let source =
                               fixture.Common
@@ -942,7 +941,7 @@ enum E {{ Bad }}
 func Maybe(): i32 fails E {{ WriteMarker(70); {exit} }}
 func Consume(code: i32, take value: Resource): i32 {{ WriteMarker(67); value.Close(); return code; }}
 func RecoverCaptured(take value: Resource): i32 {{ WriteMarker(72); value.Close(); return 42; }}
-func Invoke(func take action(): i32): i32 {{ return action(); }}
+func Invoke(must_drop func take action(): i32): i32 {{ return action(); }}
 func Run(take incoming: Resource): i32
 {{
     {binding}
@@ -967,8 +966,7 @@ func Consume(take value: Resource): i32 {{ value.Close(); return 42; }}
 func Run(): i32 fails E
 {{
     use resource = Resource {{ Marker: 82 }};
-    let actionValue: scoped func take(): i32 = {captures} || Consume(take resource);
-    use action = take actionValue;
+    use action: scoped must_drop func take(): i32 = {captures} || Consume(take resource);
     {exit}
 }}
 export func Main(): i32 {{ return Run() catch {{ _ => 42, }}; }}
@@ -990,10 +988,9 @@ func Consume(take values: List[Resource]): i32
 
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use items = List[Resource].Create(1);
+    use items = try List[Resource].Create(1);
     items.AddReserved(Resource { Marker: 82 });
-    let actionValue: scoped func take(): i32 = [take items] || Consume(take items);
-    use action = take actionValue;
+    use action: scoped must_drop func take(): i32 = [take items] || Consume(take items);
     return 42;
 }
 
@@ -1117,19 +1114,19 @@ export func Main(): i32
                         "move" ] do
                       let body =
                           match shape with
-                          | "array" -> "let values = [First(), Later()];"
-                          | "tuple" -> "let values = (First(), Later());"
-                          | "call" -> "let value = Pair(First(), Later());"
-                          | "take" -> "let value = Consume(take guard, Later());"
-                          | "fresh" -> "let value = Consume(MakeResource(), Later());"
+                          | "array" -> "let values = [First(), try Later()];"
+                          | "tuple" -> "let values = (First(), try Later());"
+                          | "call" -> "let value = Pair(First(), try Later());"
+                          | "take" -> "let value = Consume(take guard, try Later());"
+                          | "fresh" -> "let value = Consume(MakeResource(), try Later());"
                           | "callable-exit" ->
-                              "let later: func(): i32 fails E = Later; let value = Consume(MakeResource(), later());"
+                              "let later: func(): i32 fails E = Later; let value = Consume(MakeResource(), try later());"
                           | "callable-producer" ->
-                              "let maker: func(): Resource [noalloc, no_panic, no_trap] = MakeResource; use value = (maker(), Later()).0;"
-                          | "literal-producer" -> "use value = (Resource { Marker: 66 }, Later()).0;"
+                              "let maker: func(): Resource [noalloc, no_panic, no_trap] = MakeResource; use value = (maker(), try Later()).0;"
+                          | "literal-producer" -> "use value = (Resource { Marker: 66 }, try Later()).0;"
                           | "bounds-exit" ->
                               "let values = [42]; let index: usize = 1; use value = (MakeResource(), values[index]).0;"
-                          | _ -> "let value = ConsumeMove(Make(), Later());"
+                          | _ -> "let value = ConsumeMove(Make(), try Later());"
 
                       let exit = if panics then "panic;" else "fail E.Bad;"
 
@@ -1192,9 +1189,9 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
 
                     let arguments =
                         if reversed then
-                            $"action: {callback}, value: FailCell(), later: Later()"
+                            $"action: {callback}, value: try FailCell(), later: Later()"
                         else
-                            $"value: FailCell(), action: {callback}, later: Later()"
+                            $"value: try FailCell(), action: {callback}, later: Later()"
 
                     let source =
                         fixture.Common
@@ -1272,14 +1269,14 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
             |> Seq.filter (fun (name, _, _) -> name.EndsWith("-armed", StringComparison.Ordinal))
             |> Seq.map (fun (name, source, expected) ->
                 name,
-                "module Main; import Std.Kernel.{CapacityError, Discharge, From, Option, Rejected}; import Std.Memory.{BoundsError}; import Resource.Model.{Resource, ResourceDischarge, WriteMarker, Recover};\n"
+                "module Main; import Std.Kernel.{CapacityError, Discharge, From, Rejected}; import Std.Memory.{BoundsError}; import Resource.Model.{Resource, ResourceDischarge, WriteMarker, Recover};\n"
                 + source.Substring(source.IndexOf("union Exit", StringComparison.Ordinal)),
                 expected)
             |> Seq.append (
                 constructionSources
                 |> Seq.map (fun (name, source, expected) ->
                     name,
-                    "module Main; import Std.Kernel.{CapacityError, Discharge, From, Option, Rejected}; import Std.Memory.{BoundsError}; import Resource.Model.{Resource, ResourceDischarge, WriteMarker, Recover};\n"
+                    "module Main; import Std.Kernel.{CapacityError, Discharge, From, Rejected}; import Std.Memory.{BoundsError}; import Resource.Model.{Resource, ResourceDischarge, WriteMarker, Recover};\n"
                     + source,
                     expected)
             )
@@ -1353,7 +1350,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
                 |> Helpers.get
 
             let objectPath = Path.Combine(output, name + ".obj")
-            File.WriteAllBytes(objectPath, compiled.Artifact.ObjectBytes)
+            let objectPaths = NativeObjects.write objectPath compiled.Artifact.Objects
             let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
             let executable = Path.Combine(output, name + ".exe")
 
@@ -1361,9 +1358,9 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
                 Buk.Compiler.Service.createLinkPlanManyWithNative
                     host
                     (Helpers.nativeLinker ())
-                    (objectPath
-                     :: ([ "Buk.Std.Kernel"; "Buk.Std.Memory"; "resourcemodel" ]
-                         |> List.map (fun package -> Path.Combine(output, package + extension))))
+                    (objectPaths
+                     @ ([ "Buk.Std.Kernel"; "Buk.Std.Memory"; "resourcemodel" ]
+                        |> List.collect (fun package -> NativeSupport.packageObjects output package extension)))
                     executable
                     [ native ]
                     [ NativeInput native.Id ]
@@ -1373,18 +1370,10 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
                 |> Helpers.get
                 |> LinkPlan.value
 
-            let start =
-                ProcessStartInfo(
-                    plan.LinkerPath,
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                )
-
+            let start = ProcessStartInfo(plan.LinkerPath)
             plan.Arguments |> List.iter start.ArgumentList.Add
-            use link = Process.Start start
-            link.WaitForExit()
-            Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
+            let link = ChildProcess.run (BuildRequest.ofProcess ()) start
+            Assert.True(link.ExitCode = 0, link.StandardOutput + link.StandardError)
             Assert.Equal(expected, run executable)
 
     let groups =
@@ -1426,8 +1415,9 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
             | "source-free" -> sourceFree fixture
             | _ -> failwithf "unknown residual payload group %s" group)
 
-// ResidualReplacementNativeTests runs the SmallList and OwnedArray Set replacement programs for
-// every argument kind, outcome and exit.
+// ResidualReplacementNativeTests runs the SmallList Set replacement programs for every argument
+// kind, outcome and exit (OwnedArray's are ResidualOwnedReplacementNativeTests'), and checks that
+// the shard classes name every group exactly once.
 [<Trait("Slice", "native")>]
 type ResidualReplacementNativeTests() =
     [<Fact; Trait("Category", "StdCore")>]
@@ -1450,6 +1440,14 @@ type ResidualReplacementNativeTests() =
 
     [<Theory; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     [<InlineData("set-small")>]
+    member _.``owned collections discharge residual resource payloads``(group: string) =
+        ResidualPayloadCases.runGroup group
+
+// ResidualOwnedReplacementNativeTests runs the OwnedArray Set replacement programs; each of the two
+// longest replacement groups has its own collection.
+[<Trait("Slice", "native")>]
+type ResidualOwnedReplacementNativeTests() =
+    [<Theory; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     [<InlineData("set-owned")>]
     member _.``owned collections discharge residual resource payloads``(group: string) =
         ResidualPayloadCases.runGroup group
@@ -1484,12 +1482,19 @@ type ResidualOperandNativeTests() =
     member _.``owned collections discharge residual resource payloads``(group: string) =
         ResidualPayloadCases.runGroup group
 
-// ResidualConstructionNativeTests runs OwnedArray/SmallList construction and the source-free
-// published consumer relink.
+// ResidualConstructionNativeTests runs OwnedArray/SmallList construction.
 [<Trait("Slice", "native")>]
 type ResidualConstructionNativeTests() =
     [<Theory; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     [<InlineData("construction")>]
+    member _.``owned collections discharge residual resource payloads``(group: string) =
+        ResidualPayloadCases.runGroup group
+
+// ResidualSourceFreeNativeTests runs the source-free published consumer relink, the longest group,
+// in its own collection.
+[<Trait("Slice", "native")>]
+type ResidualSourceFreeNativeTests() =
+    [<Theory; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     [<InlineData("source-free")>]
     member _.``owned collections discharge residual resource payloads``(group: string) =
         ResidualPayloadCases.runGroup group

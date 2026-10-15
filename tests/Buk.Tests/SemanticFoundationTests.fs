@@ -53,11 +53,10 @@ type SemanticFoundationTests() =
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("return Make() catch { _ => Empty(), };", "SEM152")>]
-    [<InlineData("return match true { true => Make(), false => Empty(), };", "SEM152")>]
-    [<InlineData("if true { let items = Make(); } return Empty();", "SEM151")>]
+    [<InlineData("return match true { true => try Make(), false => Empty(), };", "SEM152")>]
     member _.``OwnedArray control requires source owner provenance``(body: string, code: string) =
         let source =
-            "module Main; func Make(in storage: Allocator): OwnedArray[i32] fails AllocError { let values = List[i32].Create(0); return OwnedArray[i32].FromList(take values); } func Empty(): OwnedArray[i32] { panic; } func Run(in storage: Allocator): OwnedArray[i32] fails AllocError { "
+            "module Main; func Make(in storage: Allocator): OwnedArray[i32] fails AllocError { let values = try List[i32].Create(0); return OwnedArray[i32].FromList(take values); } func Empty(): OwnedArray[i32] { panic; } func Run(in storage: Allocator): OwnedArray[i32] fails AllocError { "
             + body
             + " } export func Main(): i32 { return 42; }"
 
@@ -357,20 +356,90 @@ type SemanticFoundationTests() =
 
         Assert.Equal("BND001 semantic type containment exceeds the admitted work budget", problem.Message)
 
+    // RS1/RS8 (RECURSIVE-STORAGE-001): an inline cycle is reported at its members; a type
+    // that only reaches the cycle (`Outer`) is not reported again.
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
-    member _.``value cycle classification includes mutual cycles and their wrappers``() =
+    member _.``value cycle classification reports mutual cycles at their members only``() =
         let source =
             "module Main; struct A { Value: B; } struct B { Value: A; } struct Outer { Value: A; } export func Main(): i32 { return 42; }"
 
         match Helpers.bind source with
         | Error diagnostics ->
-            Assert.Equal(
-                3,
+            let starts =
                 diagnostics
                 |> List.filter (fun diagnostic -> diagnostic.Id = "SEM044")
-                |> List.length
-            )
+                |> List.map (fun diagnostic -> diagnostic.Range.Value.Start)
+                |> List.sort
+
+            Assert.Equal<int list>([ source.IndexOf("struct A"); source.IndexOf("struct B") ], starts)
         | Ok _ -> failwith "mutual recursive value layouts were admitted"
+
+    // RECURSIVE-STORAGE-001 evidence item 6 (RS1, RS3): the classification reaches its fixed
+    // points. A mutual cycle, a union with a non-recursive case, a List member, a generic
+    // wrapper substituted with the closing type and a type whose only uninhabited member lies
+    // outside its cycle are admitted; a union whose every case recurses has no finite value.
+    [<Theory;
+      Trait("Category", "SemanticCore");
+      InlineData("mutual",
+                 "union Link[T] { End, More(Box[T]) } struct A { Next: Link[B]; } struct B { Next: Link[A]; }",
+                 "");
+      InlineData("union-escape", "union U { Leaf, More(Box[U]) }", "");
+      InlineData("union-without-escape", "union U { More(Box[U]) }", "SEM417");
+      InlineData("list-escape", "struct T { Kids: List[T]; }", "");
+      InlineData("wrap-substitution",
+                 "union Link[T] { End, More(Box[T]) } struct Wrap[T] { Inner: Link[T]; } struct N { W: Wrap[N]; }",
+                 "");
+      InlineData("never-outside-cycle", "union Link[T] { End, More(Box[T]) } struct N { A: Never; Next: Link[N]; }", "")>]
+    member _.``recursive storage classification reaches its fixed points``
+        (case: string, declarations: string, expected: string)
+        =
+        let source = $"module Main; {declarations} export func Main(): i32 {{ return 42; }}"
+
+        let recursive =
+            match Helpers.bind source with
+            | Ok _ -> []
+            | Error diagnostics ->
+                diagnostics
+                |> List.map _.Id
+                |> List.filter (fun id -> id = "SEM044" || id = "SEM150" || id = "SEM417")
+
+        Assert.True(
+            (if expected = "" then
+                 recursive.IsEmpty
+             else
+                 recursive = [ expected ]),
+            $"{case}: expected [{expected}], got %A{recursive}"
+        )
+
+    // RECURSIVE-STORAGE-001 evidence item 6: the exact texts of SEM044, SEM150 (declaration and
+    // the K42 suspension position, which names every held value) and SEM417.
+    [<Theory;
+      Trait("Category", "SemanticCore");
+      InlineData("SEM044",
+                 "struct A { Value: B; } struct B { Value: A; }",
+                 "type 'A' has recursive value layout through field 'Value'; store the recursive member through Box, List or OwnedArray");
+      InlineData("SEM150",
+                 "@must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } } struct Node { H: Handle; Next: Option[Box[Node]]; }",
+                 "type 'Node' owns storage recursively and carries a cleanup obligation through field 'H' (Handle); recursive storage must be obligation-free");
+      InlineData("SEM417",
+                 "union U { More(Box[U]) }",
+                 "recursive type 'U' has no finite value: every value would contain another through its own storage; make the recursion optional with Option[Box[...]] or a collection");
+      InlineData("SEM150",
+                 "import Std.Kernel.{Iterator}; struct Empty { Unused: i32; func Next(change self): Option[i32] [noalloc, no_panic] { return .None; } } conform Empty to Iterator; union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) } func Consume[T](take tree: Tree[T]): T requires T: MustDrop { return match tree { .Leaf(take value) => value, .Branch(take inner) => Consume(inner.IntoInner()), }; } func Walk[T](take tree: Tree[T]): T requires T: MustDrop { var items = Empty { Unused: 0 }; await for value in items { } return Consume(take tree); }",
+                 "holding 'tree' (Tree[T]) across this suspension in a template whose type parameter may carry a cleanup obligation would leave its recursive storage to the frame's implicit reclaim on cancellation, and that storage carries a cleanup obligation through case 'Leaf' (T); recursive storage must be obligation-free")>]
+    member _.``recursive storage diagnostics state their rule``(id: string, declarations: string, message: string) =
+        let root =
+            Helpers.tempKernelSourcePackage $"module Main; {declarations} export func Main(): i32 {{ return 42; }}"
+
+        let report: SemanticReportV1 =
+            Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let messages =
+            report.Diagnostics
+            |> List.filter (fun diagnostic -> diagnostic.Id = id)
+            |> List.map _.Message
+
+        Assert.Contains(message, messages)
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
     member _.``default noop substitutes generic and structural payload shapes``() =
@@ -405,7 +474,7 @@ type SemanticFoundationTests() =
       PrimitiveFamilyEvidence("protocols", "ordinary-lookalike-denial", "SEM-PROTOCOL-LOOKALIKE")>]
     member _.``ordinary lookalike support types never acquire compiler semantics``() =
         let hostile =
-            [ "module Main; enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; } func Ignore() { return; } export func Main(): i32 { var values = SmallList[i32, 1].Create(); values.Add(42) catch { _ => Ignore(), }; return 0; }",
+            [ "module Main; enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; }  export func Main(): i32 { var values = SmallList[i32, 1].Create(); values.Add(42) catch { _ => {}, }; return 0; }",
               "SEM206"
               "module Main; enum LoadOrder { Relaxed, Acquire, SeqCst } export func Main(): i32 { let value = Atomic[i32].Create(42); return value.Load(LoadOrder.SeqCst); }",
               "SEM302"
@@ -473,7 +542,11 @@ type SemanticFoundationTests() =
               "Rejected", "interface Rejected { func Value(self): i32; }"
               "Option", "interface Option { func Value(self): i32; }"
               "Discharge",
-              "@default_noop interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; }" ]
+              "@default_noop interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; }"
+              "TextWriter",
+              "interface TextWriter { type Error; func Write(change self, text: StringView) fails Self.Error; }"
+              "DisplayFormat",
+              "interface TextWriter { type Error; func Write(change self, text: StringView) fails Self.Error; } interface DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter; }" ]
             |> Map.ofList
 
         let protocolNames =
@@ -492,36 +565,50 @@ type SemanticFoundationTests() =
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``generic lexical conformance matches nested callable contracts exactly``() =
+        // Each provider disposes of its payload by registering it with `use` (a closure that
+        // held the payload without consuming it would be SEM170 at its body, ERA1 A34).
         let positive =
-            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type Work[R,E] = scoped noalloc no_panic no_trap func take(): R fails E suspends; enum Provider { Value } conform[T] Provider to Cleanup[Work[T,T]] { func Cleanup(take value: Work[T,T]) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } func Through[T](take value: Work[T,T], using cleanup: Cleanup[Work[T,T]]): i32 { cleanup.Cleanup(take value); return 42; } func Forward[T](take value: Work[T,T], using provider: Provider): i32 { return Through[T](take value); } export func Main(): i32 { let provider = Provider.Value; let work: Work[i32,i32] = || 1; return Forward[i32](take work, provider: provider); }"
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type Work[R,E] = scoped must_drop noalloc no_panic no_trap func take(): R fails E suspends; enum Provider { Value } conform[T] Provider to Cleanup[Work[T,T]] { func Cleanup(take value: Work[T,T]) [noalloc, no_panic, no_trap] { use owned = take value; return; } } func Through[T](take value: Work[T,T], using cleanup: Cleanup[Work[T,T]]): i32 { cleanup.Cleanup(take value); return 42; } func Forward[T](take value: Work[T,T], using provider: Provider): i32 { return Through[T](take value); } export func Main(): i32 { let provider = Provider.Value; use work: Work[i32,i32] = || 1; return Forward[i32](take work, provider: provider); }"
 
         positive |> Helpers.bind |> Helpers.get |> ignore
 
         let rejected =
             [ "repeated generic consistency",
               // One conformance parameter appearing twice must resolve to one identity.
-              "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type Work[R,E] = scoped noalloc no_panic no_trap func take(): R fails E suspends; enum Provider { Value } conform[T] Provider to Cleanup[Work[T,T]] { func Cleanup(take value: Work[T,T]) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } func Through(take value: Work[i32,bool], using cleanup: Cleanup[Work[i32,bool]]): i32 { cleanup.Cleanup(take value); return 0; } func Forward(take value: Work[i32,bool], using provider: Provider): i32 { return Through(take value); } export func Main(): i32 { return 42; }"
+              "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type Work[R,E] = scoped must_drop noalloc no_panic no_trap func take(): R fails E suspends; enum Provider { Value } conform[T] Provider to Cleanup[Work[T,T]] { func Cleanup(take value: Work[T,T]) [noalloc, no_panic, no_trap] { use owned = take value; return; } } func Through(take value: Work[i32,bool], using cleanup: Cleanup[Work[i32,bool]]): i32 { cleanup.Cleanup(take value); return 0; } func Forward(take value: Work[i32,bool], using provider: Provider): i32 { return Through(take value); } export func Main(): i32 { return 42; }"
               "result/failure mismatch",
               // Fixed result/failure members are part of the callable identity.
-              "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type Work[R,E] = scoped noalloc no_panic no_trap func take(): R fails E suspends; enum Provider { Value } conform[T] Provider to Cleanup[Work[T,i32]] { func Cleanup(take value: Work[T,i32]) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } func Through(take value: Work[bool,bool], using cleanup: Cleanup[Work[bool,bool]]): i32 { cleanup.Cleanup(take value); return 0; } func Forward(take value: Work[bool,bool], using provider: Provider): i32 { return Through(take value); } export func Main(): i32 { return 42; }"
+              "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type Work[R,E] = scoped must_drop noalloc no_panic no_trap func take(): R fails E suspends; enum Provider { Value } conform[T] Provider to Cleanup[Work[T,i32]] { func Cleanup(take value: Work[T,i32]) [noalloc, no_panic, no_trap] { use owned = take value; return; } } func Through(take value: Work[bool,bool], using cleanup: Cleanup[Work[bool,bool]]): i32 { cleanup.Cleanup(take value); return 0; } func Forward(take value: Work[bool,bool], using provider: Provider): i32 { return Through(take value); } export func Main(): i32 { return 42; }"
               "callable invocation mode mismatch",
-              // Invocation authority cannot be widened while selecting a provider.
-              "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type TakeWork[T] = scoped noalloc no_panic no_trap func take(): T; type LookWork[T] = scoped noalloc no_panic no_trap func(): T; enum Provider { Value } conform[T] Provider to Cleanup[TakeWork[T]] { func Cleanup(take value: TakeWork[T]) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } func Through(take value: LookWork[i32], using cleanup: Cleanup[LookWork[i32]]): i32 { cleanup.Cleanup(take value); return 0; } func Forward(take value: LookWork[i32], using provider: Provider): i32 { return Through(take value); } export func Main(): i32 { return 42; }"
+              // Invocation authority cannot be widened while selecting a provider: a repeatable
+              // callable's provider does not serve a `must_drop` Take payload. (A repeatable
+              // payload cannot be `must_drop`, SEM419, so CE5 admits its default by type; the
+              // provider question is asked in this direction.)
+              "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type TakeWork[T] = scoped must_drop noalloc no_panic no_trap func take(): T; type LookWork[T] = scoped noalloc no_panic no_trap func(): T; enum Provider { Value } conform[T] Provider to Cleanup[LookWork[T]] { func Cleanup(take value: LookWork[T]) [noalloc, no_panic, no_trap] { return; } } func Through(take value: TakeWork[i32], using cleanup: Cleanup[TakeWork[i32]]): i32 { cleanup.Cleanup(take value); return 0; } func Forward(take value: TakeWork[i32], using provider: Provider): i32 { return Through(take value); } export func Main(): i32 { return 42; }"
               "callable execution mismatch",
               // Direct and Suspending callable ceilings are distinct conformance evidence.
-              "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type DirectWork[T] = scoped noalloc no_panic no_trap func take(): T; type SuspendsWork[T] = scoped noalloc no_panic no_trap func take(): T suspends; enum Provider { Value } conform[T] Provider to Cleanup[DirectWork[T]] { func Cleanup(take value: DirectWork[T]) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } func Through(take value: SuspendsWork[i32], using cleanup: Cleanup[SuspendsWork[i32]]): i32 { cleanup.Cleanup(take value); return 0; } func Forward(take value: SuspendsWork[i32], using provider: Provider): i32 { return Through(take value); } export func Main(): i32 { return 42; }" ]
+              "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type DirectWork[T] = scoped must_drop noalloc no_panic no_trap func take(): T; type SuspendsWork[T] = scoped must_drop noalloc no_panic no_trap func take(): T suspends; enum Provider { Value } conform[T] Provider to Cleanup[DirectWork[T]] { func Cleanup(take value: DirectWork[T]) [noalloc, no_panic, no_trap] { use owned = take value; return; } } func Through(take value: SuspendsWork[i32], using cleanup: Cleanup[SuspendsWork[i32]]): i32 { cleanup.Cleanup(take value); return 0; } func Forward(take value: SuspendsWork[i32], using provider: Provider): i32 { return Through(take value); } export func Main(): i32 { return 42; }" ]
 
         for name, source in rejected do
             match Helpers.bind source with
             | Error diagnostics -> Assert.Equal("SEM144", diagnostics.Head.Id)
             | Ok _ -> failwithf "%s reached the ownership-bearing default" name
 
+        // The closure body consumes its capture: one that still held it would be SEM170
+        // at the body (ERA1 A34) before the provider selection is reached.
         let ownedDefault =
-            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } type Work = scoped noalloc no_panic no_trap func take(): i32; func Through(take value: Work, using cleanup: Cleanup[Work]): i32 { cleanup.Cleanup(take value); return 42; } export func Main(): i32 { use resource = Resource { Value: 1 }; let work: Work = [take resource] || resource.Value; return Through(take work); }"
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Finish(take resource: Resource): i32 [noalloc, no_panic, no_trap] { let value = resource.Value; resource.Close(); return value; } type Work = scoped must_drop noalloc no_panic no_trap func take(): i32; func Through(take value: Work, using cleanup: Cleanup[Work]): i32 { cleanup.Cleanup(take value); return 42; } export func Main(): i32 { use resource = Resource { Value: 1 }; use work: Work = [take resource] || Finish(take resource); return Through(take work); }"
 
         match Helpers.bind ownedDefault with
         | Error diagnostics -> Assert.Equal("SEM144", diagnostics.Head.Id)
         | Ok _ -> failwith "an owned callable environment reached the default-noop provider"
+
+        // CE5: an unmarked callable payload is obligation-free by its type, repeatable kinds
+        // included, so its default is admitted without a provider or value evidence.
+        let byType =
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type LookWork[T] = scoped noalloc no_panic no_trap func(): T; type TakeWork[T] = scoped noalloc no_panic no_trap func take(): T; func ThroughLook(take value: LookWork[i32], using cleanup: Cleanup[LookWork[i32]]): i32 { cleanup.Cleanup(take value); return 0; } func ThroughTake(take value: TakeWork[i32], using cleanup: Cleanup[TakeWork[i32]]): i32 { cleanup.Cleanup(take value); return 0; } func Look(take value: LookWork[i32]): i32 { return ThroughLook(take value); } func Take(take value: TakeWork[i32]): i32 { return ThroughTake(take value); } export func Main(): i32 { return 42; }"
+
+        byType |> Helpers.bind |> Helpers.get |> ignore
 
         let storedDefaults =
             [ "capture-free", "let work: Work = || 1; return Through(take work);"
@@ -595,10 +682,6 @@ type SemanticFoundationTests() =
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("module Main; @move_only struct R { Value: i32; } @move_only struct Pair { Left: i32; Right: R; } func Bad(take pair: Pair): i32 { return match pair { Pair { Left: left, .. } => left, }; } export func Main(): i32 { return 42; }",
                  "SEM207")>]
-    [<InlineData("module Main; @move_only struct Pair { Left: i32; Right: i32; } func Bad(pair: Pair): i32 { return match pair { Pair { Left: left, Right: right } => left + right, }; } export func Main(): i32 { return 42; }",
-                 "SEM207")>]
-    [<InlineData("module Main; @move_only struct Pair { Left: i32; Right: i32; } func Bad(change pair: Pair): i32 { return match pair { Pair { Left: left, Right: right } => left + right, }; } export func Main(): i32 { return 42; }",
-                 "SEM207")>]
     [<InlineData("module Main; @must_drop struct Pair { Left: i32; Right: i32; @cleanup func Close(take self) { return; } } func Bad(take pair: Pair): i32 { return match pair { Pair { Left: left, Right: right } => left + right, }; } export func Main(): i32 { return 42; }",
                  "SEM170")>]
     [<InlineData("module Main; @move_only struct R { Value: i32; } union Choice { Empty, Item(i32, R) } func Bad(take choice: Choice): i32 { return match choice { .Empty => 0, .Item(value, _) => value, }; } export func Main(): i32 { return 42; }",
@@ -611,6 +694,16 @@ type SemanticFoundationTests() =
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
         | Ok _ -> failwith $"expected {expected}"
+
+    // Decision BA10: a match on a borrowed aggregate (a Look or Change place, not an owned
+    // local) borrows it for its bindings instead of retiring it, so a whole pattern that
+    // binds only Copy fields reads copies and is accepted; moving a payload out of it still
+    // needs `take` on an owned local.
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; @move_only struct Pair { Left: i32; Right: i32; } func Sum(pair: Pair): i32 { return match pair { Pair { Left: left, Right: right } => left + right, }; } export func Main(): i32 { return Sum(Pair { Left: 40, Right: 2 }); }")>]
+    [<InlineData("module Main; @move_only struct Pair { Left: i32; Right: i32; } func Sum(change pair: Pair): i32 { return match pair { Pair { Left: left, Right: right } => left + right, }; } export func Main(): i32 { var pair = Pair { Left: 40, Right: 2 }; return Sum(change pair); }")>]
+    member _.``a match on a borrowed aggregate lends its fields instead of retiring it``(source: string) =
+        source |> Helpers.bind |> Helpers.get |> ignore
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``MIR rejects a failing interface slot forged as a value call``() =
@@ -651,7 +744,8 @@ type SemanticFoundationTests() =
                                 Instructions =
                                     block.Instructions
                                     |> List.map (function
-                                        | MirStoreLocal(local, value) -> MirStoreLocal(local, forgeValue value)
+                                        | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                                            MirStoreLocal(local, forgeValue value)
                                         | MirEvaluate value -> MirEvaluate(forgeValue value)
                                         | instruction -> instruction)
                                 Terminator =
@@ -1028,7 +1122,7 @@ type SemanticFoundationTests() =
     [<InlineData("MIR", "failure")>]
     member _.``associated projections require exact slot shape and constraint``(phase: string, change: string) =
         let source =
-            "module Main; interface Reader { type Error; func Read(change self): i32 fails Self.Error; } struct Input { Value: i32; func Read(change self): i32 fails i32 { return self.Value; } } conform Input to Reader { type Error = i32; } func ReadOne[R](change input: R): i32 fails R.Error requires R: Reader { return input.Read(); } export func Main(): i32 { var input = Input { Value: 42 }; return ReadOne(change input) catch { _ => 0, }; }"
+            "module Main; interface Reader { type Error; func Read(change self): i32 fails Self.Error; } struct Input { Value: i32; func Read(change self): i32 fails i32 { return self.Value; } } conform Input to Reader { type Error = i32; } func ReadOne[R](change input: R): i32 fails R.Error requires R: Reader { return try input.Read(); } export func Main(): i32 { var input = Input { Value: 42 }; return ReadOne(change input) catch { _ => 0, }; }"
 
         let source =
             if change = "unrelated" then

@@ -12,7 +12,7 @@ func Give[T](take x: T, ok: bool): T fails Back[T]
 }
 func Outer[U](take u: U, ok: bool): U fails Back[U] requires U: Copy
 {
-    return Give(u, ok);
+    return try Give(u, ok);
 }
 export func Main(): i32
 {

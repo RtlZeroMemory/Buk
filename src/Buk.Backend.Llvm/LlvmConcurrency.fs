@@ -659,8 +659,15 @@ module internal LlvmConcurrency =
             builder.PositionAtEnd joinedAll
             (allocatorReclaim builder) provider contextWord scopeBacking "structured_scope_complete"
 
+            // The events List's captured policy: the event type's structural discharge. A
+            // MustDrop event type always gets one, even when it has nothing to discharge,
+            // because a collection's policy word is never zero for a MustDrop payload (K46 (B):
+            // LlvmCleanup.requirePolicyWord traps on a zero word).
             let eventDischargeWord =
-                if dischargeTypes.Contains shape.EventType then
+                if
+                    dischargeTypes.Contains shape.EventType
+                    || unit.Layout.Cleanup.MustDropTypes.Contains shape.EventType
+                then
                     let discharge =
                         match structuredEventDischarges.TryGetValue shape.EventType with
                         | true, discharge -> discharge
@@ -669,12 +676,15 @@ module internal LlvmConcurrency =
                                 LLVMTypeRef.CreateFunction(unitType, [| llvmType shape.EventType |], false)
 
                             let mutable function' =
-                                llvmModule.AddFunction(
-                                    $"buk_structured_event_discharge_{TypeId.value shape.EventType}",
+                                addUniqueFunction
+                                    llvmModule
+                                    (keyedHelperName
+                                        caches.Naming
+                                        "structured-event-discharge"
+                                        [ Buk.Semantics.StableKey.value (caches.Naming.TypeKey shape.EventType) ])
                                     functionType
-                                )
 
-                            function'.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                            shareHelper caches.Naming llvmModule function'
                             use builder = context.CreateBuilder()
 
                             builder.PositionAtEnd(context.AppendBasicBlock(function', "entry"))
@@ -876,8 +886,6 @@ module internal LlvmConcurrency =
                 )
                 |> ignore)
 
-            caches.NativeThreadThunkIndex <- caches.NativeThreadThunkIndex + 1
-
             let callbackType =
                 LLVMTypeRef.CreateFunction(
                     (if (nativeThreadPlan ()).CallbackReturnsI32 then
@@ -889,7 +897,7 @@ module internal LlvmConcurrency =
                 )
 
             let mutable callback =
-                llvmModule.AddFunction("buk_thread_" + string caches.NativeThreadThunkIndex, callbackType)
+                addUniqueFunction llvmModule (siteHelperName caches.Naming builder "thread") callbackType
 
             callback.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 
@@ -1161,17 +1169,32 @@ module internal LlvmConcurrency =
             let continuation =
                 context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_child_continue")
 
+            // A structured child's environment lives in its scope slot when one is given;
+            // otherwise the work closure uses its planned slot.
             let returnedWork environment =
-                emitValue
-                    { functionState with
-                        ClosureEnvironment = environment }
-                    work
+                match environment with
+                | Some slot ->
+                    let slots =
+                        Dictionary<MirValue, LLVMValueRef>(
+                            functionState.ClosureEnvironments.Slots,
+                            HashIdentity.Reference
+                        )
+
+                    slots[work] <- slot
+
+                    emitValue
+                        { functionState with
+                            ClosureEnvironments =
+                                { functionState.ClosureEnvironments with
+                                    Slots = slots } }
+                        work
+                | None -> emitValue functionState work
 
             let capacityResult () =
                 let payload =
                     builder.BuildInsertValue(
                         (llvmType child.CapacityType).Undef,
-                        returnedWork functionState.ClosureEnvironment,
+                        returnedWork None,
                         fieldIndexes[child.CapacityWorkField],
                         "structured_capacity_work"
                     )
@@ -1254,8 +1277,6 @@ module internal LlvmConcurrency =
             )
             |> ignore
 
-            caches.NativeThreadThunkIndex <- caches.NativeThreadThunkIndex + 1
-
             let callbackType =
                 LLVMTypeRef.CreateFunction(
                     (if (nativeThreadPlan ()).CallbackReturnsI32 then
@@ -1267,7 +1288,7 @@ module internal LlvmConcurrency =
                 )
 
             let mutable callback =
-                llvmModule.AddFunction($"buk_structured_child_{caches.NativeThreadThunkIndex}", callbackType)
+                addUniqueFunction llvmModule (siteHelperName caches.Naming builder "structured-child") callbackType
 
             callback.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 

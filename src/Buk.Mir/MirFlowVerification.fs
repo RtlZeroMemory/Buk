@@ -2,17 +2,23 @@
 // MirFlowVerification owns per-function MIR admission checks, flow state and same-phase function receipts.
 // What it does:
 // Checks values, instructions, successors and controlled exits; joins assignment, ownership and case facts.
-// A function that passes without work charges, substitution, normalization or crossing queries is staged as a FlowCertificate.
+// Serves a SemanticGeneric function's verification as the `Verified(function)` query family
+// (PERF-IDENTITY-001 T4.8): keyed by the function's stable key and the hash of every input it reads.
 // Why and how:
 // MirFacts owns independently demanded immutable CFG/dominance products; each function receives fresh mutable
-// flow state. A certificate is reused only in the same phase, under an equal FlowEnvironment of body-free
-// catalogs, the same function and constants and a borrow-certificate hit; admission publishes candidates only
-// after the whole phase succeeds. Existing iteration/edge order is preserved so admission diagnostics
+// flow state. A Verified(function) key binds the FlowEnvironment of body-free catalogs, the borrow environment,
+// the function with its sharing, its constants, protected owners, mutable locals and aggregate stores, and the
+// closure rows its body reads; a compute whose reads leave that slice, that touched shared verification state
+// (substitution, normalization, constant failures, crossing queries) or that rejected is transient, recomputed
+// on every demand (ruling R95). A reused product replays the work its compute charged, deriveBoundaryLoans
+// included (R11, R84). Existing iteration/edge order is preserved so admission diagnostics
 // and queue scheduling retain the same precedence. The boundary borrow solver runs first;
 // its problem, with its witnesses, is the function's rejection whenever it reports one.
 namespace Buk.Mir
 
+open System
 open System.Collections.Generic
+open System.Runtime.ExceptionServices
 open Buk.Base
 open Buk.Semantics
 
@@ -33,6 +39,54 @@ type internal MirOwnershipFacts =
       LocalTypes: Map<LocalId, TypeId>
       BorrowedLocals: Set<LocalId>
       Copy: TypeId -> bool }
+
+// The callee rows one function's verification read, by kind (PERF-IDENTITY-001 T4.8): contract reads
+// (`FunctionAt`) and body reads (`BodyAt`). Verification is serial; the Verified(function) family
+// clears the log before a compute and checks every entry against its key afterwards.
+[<Sealed>]
+type internal MirReadLog() =
+    let contracts = ResizeArray<FunctionId * MirFunction option>()
+    let bodies = ResizeArray<FunctionId * MirFunction option>()
+    member _.Contract (target: FunctionId) (row: MirFunction option) = contracts.Add(target, row)
+    member _.Body (target: FunctionId) (row: MirFunction option) = bodies.Add(target, row)
+    member _.Contracts = List.ofSeq contracts
+    member _.Bodies = List.ofSeq bodies
+
+    member _.Clear() =
+        contracts.Clear()
+        bodies.Clear()
+
+/// How SemanticGeneric verification uses the Verified(function) family: the request's families and,
+/// under Shadow (ruling R94), the verify-work check a reused product's recomputation charges when
+/// it is compared with the product.
+type internal MirVerifiedFamily =
+    {
+        Families: IMirFamilies
+        /// The compile unit's target triple (MirWork.Unit, ruling R101).
+        Unit: string
+        Recheck: (unit -> unit) option
+    }
+
+/// One function's speculative verification against private catalog forks
+/// (PERF-PARALLEL-001 T5.3): its result, the work charges its task recorded, the R78
+/// constant-work receipt captured on the task's private budget, its constant failures
+/// and shared-counter deltas, the crossing roots it queried with their answers, the
+/// callee rows it read, and whether it wrote either fork (a stable-key Offer included).
+/// The caller validates and replays all of it in canonical order
+/// (`MirFlowVerification.applySpeculation`) or discards the outcome whole and verifies
+/// the function serially; a written fork is never accepted.
+type internal MirVerificationSpeculation =
+    { Result: Result<unit, MirRejection>
+      Charges: WorkCharge list
+      Receipt: ConstantWorkReceipt
+      ConstantFailures: Diagnostic list
+      SubstitutionRequests: int64
+      ConstantNormalizationRequests: int64
+      CrossingQueries: int64
+      CrossingRoots: (TypeId * Set<CrossingFact>) list
+      ContractReads: (FunctionId * MirFunction option) list
+      BodyReads: (FunctionId * MirFunction option) list
+      WroteCatalogs: bool }
 
 // The coordinator freezes these catalogs after ordered program checks. Shared crossing
 // and substitution state keep their invocation lifetime; function flow state stays local.
@@ -72,7 +126,7 @@ type internal MirFunctionVerificationFacts =
       ExactConversionFunctions: Set<FunctionId>
       // Derived on the first function that reaches the boundary solver, then shared.
       BoundaryLoans: Lazy<BoundaryLoanProgram>
-      BorrowReuse: BorrowReuse option }
+      BorrowReads: MirReadLog }
 // One simulation owns this mutable block state. Instructions publish their complete
 // next triple in source order; the terminator reads that triple and emits edge facts.
 type private MirBlockState =
@@ -145,46 +199,6 @@ module internal MirFlowVerification =
           ConversionFunctions: Set<FunctionId>
           Specializations: MirSpecializationSelection list }
 
-    type private FlowCertificate =
-        { Function: MirFunction
-          Constants: Map<TypeId, TypeId>
-          ProtectedOwners: (Map<BlockId, Set<LocalId>> * Map<BlockId * int, Set<LocalId>>) option }
-
-    type FlowCertificates = private FlowCertificates of FlowEnvironment * Map<FunctionId, FlowCertificate>
-
-    // Candidates are published only after the entire phase/authority admission succeeds.
-    // No query, solver callback, normalization or old verification context escapes.
-    type FlowReuse =
-        private
-            { Previous: FlowCertificates option
-              mutable Current:
-                  (MirFunctionVerificationFacts * FlowEnvironment * Map<FunctionId, FlowCertificate>) option
-              Candidates: Dictionary<FunctionId, FlowCertificate>
-              mutable Attempts: int64
-              mutable Hits: int64
-              mutable Captured: int64 }
-
-    let flowReuse previous =
-        { Previous = previous
-          Current = None
-          Candidates = Dictionary()
-          Attempts = 0L
-          Hits = 0L
-          Captured = 0L }
-
-    let flowReuseCounts reuse =
-        [ "flow-attempts", reuse.Attempts
-          "flow-hits", reuse.Hits
-          "flow-captured", reuse.Captured ]
-
-    let flowCertificates reuse =
-        match reuse.Current with
-        | Some(_, environment, _) when reuse.Candidates.Count > 0 ->
-            Some(
-                FlowCertificates(environment, reuse.Candidates |> Seq.map (fun row -> row.Key, row.Value) |> Map.ofSeq)
-            )
-        | _ -> None
-
     let private flowEnvironment (context: MirFunctionVerificationFacts) =
         let types = context.Types
         let body = types.Body
@@ -247,21 +261,6 @@ module internal MirFlowVerification =
           ProvenanceApplications = context.ProvenanceTypeApplications
           ConversionFunctions = context.ExactConversionFunctions
           Specializations = body.SpecializationSelections }
-
-    let private compatibleFlow reuse context =
-        match reuse.Current with
-        | Some(previous, _, certificates) when obj.ReferenceEquals(previous, context) -> certificates
-        | _ ->
-            let environment = flowEnvironment context
-
-            let certificates =
-                match reuse.Previous with
-                | Some(FlowCertificates(previous, certificates)) when previous = environment -> certificates
-                | _ -> Map.empty
-
-            reuse.Candidates.Clear()
-            reuse.Current <- Some(context, environment, certificates)
-            certificates
 
     let private canonicalDisjointPredicates
         (builtins: BuiltinTypes)
@@ -352,29 +351,25 @@ module internal MirFlowVerification =
         state.Problem <- Some problem
         state.Rule <- Some rule
 
-    // From the Primitive phase on, the availability of every storage owner (a Box,
-    // List or owned array, or an aggregate holding one) must agree exactly at a join:
-    // the primitive transform's reclaim insertion, the one StorageReclaim owner,
+    // From the Primitive phase on, the availability of every local that owns storage (a
+    // Box, List or owned array, or an aggregate holding one) must agree exactly at a
+    // join: the primitive transform's reclaim insertion, the one StorageReclaim owner,
     // reclaims an owner on the goto or branch edge where a join drops it, and this
-    // check is its tripwire (`storageOwner` is None before that phase). Other
-    // ownership, assignment and case facts intersect; enqueue only a new or changed
-    // incoming state.
+    // check is its tripwire (`storageOwner` is None before that phase). A borrowed
+    // pattern local (a binding out of a borrowed scrutinee,
+    // MirCleanupVerification.borrowedOwnershipLocals) owns nothing the transform could
+    // reclaim, so `storageOwner` excludes it, as the exit check does. Other ownership,
+    // assignment and case facts intersect; enqueue only a new or changed incoming state.
     let mergeIncoming
-        (locals: Map<LocalId, TypeId>)
         (state: MirFlowState)
-        (storageOwner: (TypeId -> bool) option)
+        (storageOwner: (LocalId -> bool) option)
         target
         (assigned, available, facts)
         =
         let disagrees known available =
             match storageOwner with
             | None -> false
-            | Some owns ->
-                let storageAvailable available =
-                    available
-                    |> Set.filter (fun local -> Map.tryFind local locals |> Option.exists owns)
-
-                storageAvailable known <> storageAvailable available
+            | Some owns -> Set.filter owns known <> Set.filter owns available
 
         match state.Incoming.TryGetValue target with
         | true, (knownAssigned, knownAvailable, knownFacts) ->
@@ -603,7 +598,6 @@ module internal MirFlowVerification =
         let genericParameterTypes = context.GenericParameterTypes
         let unresolvedSnapshotTypes = context.UnresolvedSnapshotTypes
         let storageReachableTypes = context.StorageReachableTypes
-        let executionByFunction = context.ExecutionByFunction
         let protectedOwnersByFunction = context.ProtectedOwnersByFunction
         let exactCleanupOwners = context.ExactCleanupOwners
         let retirementCopy = typeFacts.Copy.Bound
@@ -620,9 +614,11 @@ module internal MirFlowVerification =
             MirCleanupVerification.aggregateRetirementShape context.Retirement
 
         let validTransferValue =
-            MirCleanupVerification.validTransferValue (
-                MirCleanupVerification.rawOwnerConstituent typeDefinitions retirementCopy
-            )
+            MirCleanupVerification.validTransferValue
+                (fun typeId ->
+                    Map.tryFind typeId fixedArrays
+                    |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                (MirCleanupVerification.rawOwnerConstituent typeDefinitions retirementCopy)
 
         let cleanupFunctionSafe = MirFacts.cleanupFunctionSafe typeFacts callFacts
         let exactConformance = MirFacts.exactConformance typeFacts
@@ -680,24 +676,25 @@ module internal MirFlowVerification =
         // owner must be consumed explicitly, and no discharge can do it (WC-09). Exactness is
         // the set of cleanup functions present in MIR, which the backend's cleanup targets
         // share; a generic owner's cleanup that nothing else specializes is absent, so it
-        // fails closed here too. The backend skips a cleanup on a storage-owning type, which
-        // SEM150 keeps out of Box payloads and MustDrop declarations.
+        // fails closed here too. Storage owners discharge their payload recursively;
+        // reclaiming their backing does not satisfy an unhandled MustDrop root.
+        // One walk judges each reachable type once, so a recursive back edge or a shared
+        // descendant adds nothing (RS1, Step 5) and the walk is linear.
         let dischargeLosesObligation root =
-            let rec loses visiting typeId =
-                if Set.contains typeId visiting || exactCleanupOwners.Contains typeId then
-                    false
+            let discharged typeId =
+                if exactCleanupOwners.Contains typeId then
+                    Some []
                 else
-                    let visiting = Set.add typeId visiting
-
                     match Map.tryFind typeId fixedArrays with
-                    | Some array -> loses visiting array.ElementTypeId
+                    | Some array -> Some [ array.ElementTypeId ]
                     | None ->
                         match Map.tryFind typeId typeDefinitions with
-                        | None -> false
+                        | None -> Some []
                         | Some definition ->
                             match definition.Kind with
-                            | MirBox payload -> loses visiting payload
-                            | MirOpaque representation -> definition.MustDropRoot || loses visiting representation
+                            | MirBox payload -> Some [ payload ]
+                            | MirOpaque _ when definition.MustDropRoot -> None
+                            | MirOpaque representation -> Some [ representation ]
                             | MirList _
                             | MirOwnedArray _
                             | MirShared _
@@ -705,54 +702,63 @@ module internal MirFlowVerification =
                             | MirErasedInterface _
                             | MirCallable _
                             | MirSmallList _
-                            | MirSmallListIterator _ -> false
+                            | MirSmallListIterator _ -> Some []
+                            | _ when definition.MustDropRoot -> None
                             | _ ->
-                                definition.MustDropRoot
-                                || (definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                                    |> List.exists (fun field -> loses visiting field.Type))
+                                Some(
+                                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                                    |> List.map _.Type
+                                )
 
-            isMustDrop root && loses Set.empty root
+            isMustDrop root && not (GraphComponents.allReachable discharged root)
 
         let ownsStorage typeId = storageReachableTypes.Contains typeId
 
         // The MIR reading of the binder's retire rule (canImplicitlyRetire): an old
         // value may be overwritten in place when it is Copy, or carries no MustDrop
-        // obligation and reaches no reference count, erased owner or non-Copy callable,
-        // whose release is not a storage reclaim. Storage owners are reclaimed at the
-        // store (the adjacent MirStorageReclaim checked below).
+        // obligation and reaches no reference count or erased owner, whose release is
+        // not a storage reclaim. Storage owners, unmarked callables included (CE1), are
+        // reclaimed at the store (the adjacent MirStorageReclaim checked below).
         // An overwrite's Copy proof is the checked context's own (a template's `T: Copy`
         // bound holds in every instantiation); so is a Take owner's on a failure edge, the
         // bound its published disposition rows are derived under (IE-04).
         let contextualCopy = typeFacts.Copy.Bound
 
-        let rec retirable visiting typeId =
-            if contextualCopy typeId then
-                true
-            elif Set.contains typeId visiting || isMustDrop typeId then
-                false
-            else
-                let visiting = Set.add typeId visiting
-
-                match Map.tryFind typeId fixedArrays with
-                | Some array -> retirable visiting array.ElementTypeId
-                | None ->
-                    match Map.tryFind typeId typeDefinitions with
-                    | None -> false
-                    | Some definition ->
-                        match definition.Kind with
-                        | MirShared _
-                        | MirWeak _
-                        | MirErasedInterface _
-                        | MirCallable _ -> false
-                        | MirBox payload
-                        | MirList payload
-                        | MirOwnedArray payload
-                        | MirOpaque payload
-                        | MirSmallList(payload, _, _)
-                        | MirSmallListIterator payload -> retirable visiting payload
-                        | _ ->
-                            definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                            |> List.forall (fun field -> retirable visiting field.Type)
+        // Each reachable type is judged once (GraphComponents.allReachable): a recursive back
+        // edge adds nothing, so a storage-recursive type is retirable exactly when its
+        // finite member set is (RS1, Step 5).
+        let retirable typeId =
+            typeId
+            |> GraphComponents.allReachable (fun typeId ->
+                if contextualCopy typeId then
+                    Some []
+                elif isMustDrop typeId then
+                    None
+                else
+                    match Map.tryFind typeId fixedArrays with
+                    | Some array -> Some [ array.ElementTypeId ]
+                    | None ->
+                        match Map.tryFind typeId typeDefinitions with
+                        | None -> None
+                        | Some definition ->
+                            match definition.Kind with
+                            // An unmarked callable is retired by its storage reclaim (CE1); a
+                            // `must_drop` one is MustDrop above.
+                            | MirCallable _ -> Some []
+                            | MirShared _
+                            | MirWeak _
+                            | MirErasedInterface _ -> None
+                            | MirBox payload
+                            | MirList payload
+                            | MirOwnedArray payload
+                            | MirOpaque payload
+                            | MirSmallList(payload, _, _)
+                            | MirSmallListIterator payload -> Some [ payload ]
+                            | _ ->
+                                Some(
+                                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                                    |> List.map _.Type
+                                ))
 
         let validIntrinsicCleanup = MirFacts.validIntrinsicCleanup typeDefinitions
 
@@ -778,27 +784,13 @@ module internal MirFlowVerification =
             |> Option.bind (Map.tryFind (blockId, instructionIndex))
             |> Option.defaultValue Set.empty
 
-        let containsAwait (value: MirValue) =
-            let pending = Stack<MirValue>()
-            let mutable found = false
-            pending.Push value
-
-            while pending.Count > 0 && not found do
-                let current = pending.Pop()
-
-                match current.Kind with
-                | MirAwait _ -> found <- true
-                | _ -> MirValue.children current |> List.iter pending.Push
-
-            found
-
         let values =
             function'.Blocks
             |> List.collect (fun block ->
                 (block.Instructions |> List.collect MirInstruction.values)
                 @ MirTerminator.blockValues block.Terminator)
 
-        let hasAwait = values |> List.exists containsAwait
+        let hasAwait = values |> List.exists MirAsync.containsAwait
 
         let suspendPoints =
             function'.Blocks
@@ -826,7 +818,7 @@ module internal MirFlowVerification =
                     not hasAwait && suspendPoints.IsEmpty
                 else
                     true)
-            && MirAsync.frameValid expectedPhase executionByFunction function'
+            && MirAsync.frameValid typeFacts.ClosureEnvironments typeFacts.PlannedUses expectedPhase function'
 
         let borrowedStorageParameters =
             function'.Parameters
@@ -875,7 +867,8 @@ module internal MirFlowVerification =
                     |> List.choose (fun instruction ->
                         match instruction with
                         | MirSnapshotLocal(stored, value)
-                        | MirStoreLocal(stored, value) when stored = local -> Some value
+                        | (MirInitializeLocal(stored, value) | MirStoreLocal(stored, value)) when stored = local ->
+                            Some value
                         | _ -> None))
 
             not stores.IsEmpty && stores |> List.forall (fun value -> value.Type = typeId)
@@ -890,10 +883,12 @@ module internal MirFlowVerification =
                 match
                     block.Instructions |> List.tryItem (index + 1), block.Instructions |> List.tryItem (index + 2)
                 with
-                | Some(MirStoreLocal(stored, value)), Some(MirRegisterCleanup(_, MirStaticCleanup(owner, ownerType, _)))
-                | Some(MirStoreLocal(stored, value)),
+                | Some((MirInitializeLocal(stored, value) | MirStoreLocal(stored, value))),
+                  Some(MirRegisterCleanup(_, MirStaticCleanup(owner, ownerType, _)))
+                | Some((MirInitializeLocal(stored, value) | MirStoreLocal(stored, value))),
                   Some(MirRegisterCleanup(_, MirIntrinsicCleanup(owner, ownerType, _)))
-                | Some(MirStoreLocal(stored, value)), Some(MirRegisterCleanup(_, MirCallableCleanup(owner, ownerType))) ->
+                | Some((MirInitializeLocal(stored, value) | MirStoreLocal(stored, value))),
+                  Some(MirRegisterCleanup(_, MirCallableCleanup(owner, ownerType))) ->
                     stored = local
                     && owner = local
                     && ownerType = typeId
@@ -905,13 +900,14 @@ module internal MirFlowVerification =
                            | MirUnary(MirListIntoIter, { Kind = MirTransfer(true, _, _) })
                            | MirUnary(MirSmallListIntoIter, { Kind = MirTransfer(true, _, _) })
                            | MirUnary(MirBoxIntoInner, { Kind = MirTransfer(true, _, _) })
+                           | MirUnary(MirFailureSetCast, { Kind = MirTransfer(true, _, _) })
                            | MirUnary(MirSharedRetain, _)
                            | MirUnary(MirSharedDowngrade, _)
                            | MirUnary(MirWeakUpgrade, _)
                            | MirUnary(MirOwnedArrayFromList,
                                       { Kind = MirPass(_, Take, true, _, { Kind = MirLoadLocal _ }) }) -> true
                            | _ -> false)
-                | Some(MirStoreLocal(stored, value)), _ ->
+                | Some((MirInitializeLocal(stored, value) | MirStoreLocal(stored, value))), _ ->
                     not mutable'
                     && stored = local
                     && value.Type = typeId
@@ -938,12 +934,13 @@ module internal MirFlowVerification =
                     |> List.forall (fun (index, instruction) -> validProvenanceInstruction block index instruction)))
 
         let rawProvenance =
-            Provenance.verifyFunction
+            Provenance.verify
                 builtins
                 typeDefinitions
                 context.ProvenanceTypeApplications
                 importedFunctionsById
                 context.ExactConversionFunctions
+                (fst (context.StructureFor function').SourceObservations.Value)
                 function'
 
         if not validAsyncPhase then
@@ -958,12 +955,7 @@ module internal MirFlowVerification =
                     not (validTypes.Contains parameter.Type)
                     || (parameter.Role <> Ordinary && parameter.Mode <> Look)
                     || (parameter.Type = builtins.Allocator
-                        && (parameter.Role = UsingCapability || parameter.Mode <> Look))
-                    || (Map.tryFind parameter.Type typeDefinitions
-                        |> Option.exists (fun definition ->
-                            match definition.Kind with
-                            | MirBox _ -> parameter.Mode <> Take
-                            | _ -> false))))
+                        && (parameter.Role = UsingCapability || parameter.Mode <> Look))))
         then
             Error(InvariantViolation "MIR025 invalid parameters")
         elif
@@ -1038,8 +1030,9 @@ module internal MirFlowVerification =
                         None
 
                 let boundaryProblem, boundaryWitnesses =
-                    verifyBoundaryLoansWithReuse
-                        context.BorrowReuse
+                    verifyBoundaryLoansObserved
+                        context.BorrowReads.Contract
+                        context.BorrowReads.Body
                         context.BoundaryLoans.Value
                         canonicalDisjointFunctionId
                         mutableLocals
@@ -1048,11 +1041,14 @@ module internal MirFlowVerification =
                 let flowState = createState boundaryProblem
 
                 let blocks = structure.BlocksById
+                let storageActivations = structure.StorageActivations.Value
 
                 let rec validCleanupValue (value: MirValue) =
                     (IntegerConversion.isPrimitiveScalar builtins value.Type
+                     || FloatOperation.isFloat builtins value.Type
                      || value.Type = builtins.Bool)
                     && (match value.Kind with
+                        | MirFloatConstant _
                         | MirInt32Constant _
                         | MirInt64Constant _
                         | MirUnsignedConstant _
@@ -1063,10 +1059,15 @@ module internal MirFlowVerification =
                 // An expanded intrinsic cleanup retires a plain owner by its transfer; a storage
                 // owner stays live and the MirStorageReclaim that follows retires it
                 // (MirTransforms.expandDefers).
+                // A callable `use` cleanup (MirTransforms) discharges a Take callable's
+                // environment; on a Panic edge too (A33).
                 let validExpandedIntrinsicCleanup operation owner ownerType storageForm =
                     Map.tryFind owner locals = Some ownerType
-                    && ownsStorage ownerType = storageForm
-                    && validIntrinsicCleanup ownerType operation
+                    && ((ownsStorage ownerType = storageForm && validIntrinsicCleanup ownerType operation)
+                        || (operation = MirCallableDischarge
+                            && not storageForm
+                            && (Map.tryFind ownerType typeDefinitions
+                                |> Option.exists (fun definition -> MirTypeKind.takeCallable definition.Kind))))
 
                 let validExpandedCleanupInstruction =
                     function
@@ -1134,7 +1135,7 @@ module internal MirFlowVerification =
                                 |> List.forall (function
                                     | MirStorageReclaim _ -> true
                                     | MirSnapshotLocal(local, value)
-                                    | MirStoreLocal(local, value) ->
+                                    | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                         mutableLocals.Contains local
                                         && Map.tryFind local locals = Some value.Type
                                         && validCleanupValue value
@@ -1291,7 +1292,10 @@ module internal MirFlowVerification =
                             Some(block.Id, (resultType, failureType, success, failure))
                         | Some(MirCheckedRefCount(_, _, resultType, success, panic)) ->
                             Some(block.Id, (resultType, builtins.I32, success, panic))
-                        | _ -> None)
+                        // Every other terminator carries no edge result: an edge value from
+                        // such a predecessor is rejected (MIR034/MIR035).
+                        | Some(MirReturn _ | MirFail _ | MirSmallListAdd _ | MirTryResult _ | MirPanic | MirTrap | MirGoto _ | MirBranch _ | MirUnreachable)
+                        | None -> None)
                     |> Map.ofList
 
                 let incoming = flowState.Incoming
@@ -1322,12 +1326,39 @@ module internal MirFlowVerification =
                     && not (resolvedByCopyOnlyCase facts local)
                     && (Map.tryFind local locals |> Option.exists (isMustDrop))
 
+                // The locals that pass unresolvedLocalOwner's fact-independent conjuncts,
+                // computed once per function. Exit and edge checks visit only these, in
+                // LocalId order, instead of every available local: a function with many
+                // Copy locals and many exits stays linear, and the first owner found is
+                // the one a scan of the available set in LocalId order would find.
+                let ownerCandidates =
+                    if expectedPhase = Primitive || expectedPhase = CodegenReady then
+                        locals
+                        |> Map.toSeq
+                        |> Seq.choose (fun (local, typeId) ->
+                            if not (borrowedStorageParameters.Contains local) && isMustDrop typeId then
+                                Some local
+                            else
+                                None)
+                        |> Set.ofSeq
+                    else
+                        Set.empty
+
+                // The first available local outside `excluded` for which unresolvedLocalOwner holds.
+                let firstUnresolvedOwner facts (available: Set<LocalId>) (excluded: Set<LocalId>) =
+                    ownerCandidates
+                    |> Seq.tryFind (fun local ->
+                        available.Contains local
+                        && not (excluded.Contains local)
+                        && not (resolvedByCopyOnlyCase facts local))
+
                 let mergeIncoming =
                     mergeIncoming
-                        locals
                         flowState
                         (if expectedPhase = Primitive || expectedPhase = CodegenReady then
-                             Some ownsStorage
+                             Some(fun local ->
+                                 not (borrowedPatternLocals.Contains local)
+                                 && (Map.tryFind local locals |> Option.exists ownsStorage))
                          else
                              None)
 
@@ -1371,11 +1402,13 @@ module internal MirFlowVerification =
                 let rec hasUncheckedOperation (value: MirValue) =
                     (match value.Kind with
                      | MirUnary(MirNegate, _) -> true
-                     | MirBinary(left, MirFixedArrayIndex, { Kind = MirUnsignedConstant index }) ->
-                         match Map.tryFind left.Type fixedArrays with
-                         | Some { Length = KnownExtent length } when index < length -> false
-                         | _ -> true
-                     | MirBinary(_, operation, _) -> requiresCheckedTerminator operation
+                     | MirBinary _ ->
+                         MirOperation.valueEffect
+                             (fun typeId ->
+                                 Map.tryFind typeId fixedArrays
+                                 |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                             value.Kind
+                         |> Option.exists PrimitiveEffect.mayPanic
                      | _ -> false)
                     || (MirValue.children value |> List.exists hasUncheckedOperation)
 
@@ -1445,6 +1478,10 @@ module internal MirFlowVerification =
 
                 let verifyForm checkedRoot = verifyFormWithMode checkedRoot None
                 let verify = verifyForm false
+                // A storage mutation's receiver is a Change use of its place: one behind the
+                // MutView of a BA10 exclusive field alias is mutated through the view's address.
+                let verifyChangedReceiver currentBlock assigned facts receiver =
+                    verifyFormWithMode false (Some Change) currentBlock assigned facts receiver
 
                 let mutablePlaceOrScopedCallable =
                     MirFacts.mutablePlaceOrScopedCallable typeDefinitions mutableLocals
@@ -1535,6 +1572,24 @@ module internal MirFlowVerification =
                       LocalTypes = provenanceTypes
                       BorrowedLocals = borrowedPatternLocals
                       Copy = typeFacts.Copy.Bound }
+
+                // The locals MIR042 requires reclaimed when available at a controlled exit,
+                // computed once per function (on the first exit check that needs them), so
+                // each exit tests these candidates instead of scanning its available set.
+                let storageCandidates =
+                    lazy
+                        (locals
+                         |> Map.toSeq
+                         |> Seq.choose (fun (local, typeId) ->
+                             if
+                                 not (borrowedStorageParameters.Contains local)
+                                 && not (ownershipFacts.BorrowedLocals.Contains local)
+                                 && typeFacts.StorageOwnerTypes.Value.Contains typeId
+                             then
+                                 Some local
+                             else
+                                 None)
+                         |> Set.ofSeq)
 
                 let mutablePlace = MirFacts.mutablePlace typeDefinitions mutableLocals
 
@@ -1728,7 +1783,8 @@ module internal MirFlowVerification =
                         | MirErasedPack _
                         | MirClosedThunk _ when requiresDisposition value.Type && not consumes -> false
                         | MirPass(_, mode, _, _, nested) -> claimInvokeOwners (mode = Take) nested
-                        | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirBoxIntoInner), nested) ->
+                        | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirBoxIntoInner | MirFailureSetCast),
+                                   nested) ->
                             (consumes || not (requiresDisposition value.Type))
                             && claimInvokeOwners true nested
                         | MirUnary((MirListDischargeRemaining | MirSmallListDischargeRemaining | MirSharedRelease | MirWeakRelease | MirCallableDischarge | MirRetainedCallbackFinish _),
@@ -1741,6 +1797,7 @@ module internal MirFlowVerification =
                             let consumesLeft, consumesRight =
                                 match operation with
                                 | MirFixedArrayIntoIter -> true, false
+                                | MirViewReplace
                                 | MirListAddReserved
                                 | MirRetainedCallbackStart _
                                 | MirScopeSpawn _
@@ -1932,10 +1989,21 @@ module internal MirFlowVerification =
                     let retiringSnapshot (value: MirValue) =
                         retirementCopy value.Type && claimInvokeOwners true value
 
-                    let checkInstruction (state: MirBlockState) instructionIndex instruction =
+                    let checkInstruction (state: MirBlockState) instructionIndex (instruction: MirInstruction) =
                         let mutable assigned = state.Assigned
                         let mutable available = state.Available
                         let mutable facts = state.Facts
+
+                        let initialized =
+                            Map.tryFind (block.Id, instructionIndex) storageActivations
+                            |> Option.defaultValue Set.empty
+
+                        if instruction.IsMirInitializeLocal then
+                            MirInstruction.wholeDefinition instruction
+                            |> Option.iter (fun (local, _) ->
+                                if initialized.Contains local then
+                                    setProblem flowState
+                                    <| Some "MIR015 initialization requires fresh local storage")
 
                         if flowState.Problem.IsNone then
                             match instruction with
@@ -1951,7 +2019,7 @@ module internal MirFlowVerification =
                             | MirSnapshotLocal(local, ({ Kind = MirLoadLocal source } as value)) when
                                 expectedPhase = SemanticGeneric
                                 && not (mutableLocals.Contains local)
-                                && not (assigned.Contains local)
+                                && not (initialized.Contains local)
                                 && Map.tryFind local locals = Some value.Type
                                 && assigned.Contains source
                                 && available.Contains source
@@ -1965,7 +2033,7 @@ module internal MirFlowVerification =
                             | MirSnapshotLocal(local, value) when retiringSnapshot value ->
                                 if
                                     mutableLocals.Contains local
-                                    || assigned.Contains local
+                                    || initialized.Contains local
                                     || Map.tryFind local locals <> Some value.Type
                                 then
                                     setProblem flowState <| Some "MIR015 invalid Copy snapshot"
@@ -1979,7 +2047,9 @@ module internal MirFlowVerification =
                                     | _, Error error -> setProblem flowState <| Some error
                             | MirSnapshotLocal _ ->
                                 setProblem flowState <| Some "MIR015 unresolved or invalid Copy snapshot"
-                            | MirStoreLocal(local, ({ Kind = MirScratchAllocator(owner, _) } as value)) when
+                            | (MirInitializeLocal(local, ({ Kind = MirScratchAllocator(owner, _) } as value)) | MirStoreLocal(local,
+                                                                                                                              ({ Kind = MirScratchAllocator(owner,
+                                                                                                                                                            _) } as value))) when
                                 local = owner
                                 && Map.tryFind local locals = Some builtins.Allocator
                                 && not (assigned.Contains local)
@@ -1989,7 +2059,7 @@ module internal MirFlowVerification =
                                 | Ok() ->
                                     assigned <- Set.add local assigned
                                     available <- Set.add local available
-                            | MirStoreLocal(local, value) when
+                            | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) when
                                 value.Type <> builtins.Allocator && Map.tryFind local locals = Some value.Type
                                 ->
                                 if not (claimInvokeOwners true value) then
@@ -2157,9 +2227,7 @@ module internal MirFlowVerification =
                                     |> Option.exists (fun destination ->
                                         Map.tryFind value.Type typeDefinitions
                                         |> Option.exists (fun definition ->
-                                            definition.Kind = MirUnion
-                                            && not definition.MoveOnlyRoot
-                                            && not definition.MustDropRoot
+                                            definition.EmptyCaseUpdateEligible
                                             && not (exactCleanupOwners.Contains value.Type)
                                             && (definition.Cases
                                                 |> List.exists (fun case ->
@@ -2214,9 +2282,12 @@ module internal MirFlowVerification =
                                         |> Option.exists (fun root -> validPath root path)
                                         |> not)
                                     || value.Type = builtins.Allocator
-                                    || (not emptyUpdate && not (retirable Set.empty value.Type))
+                                    || (not emptyUpdate && not (retirable value.Type))
+                                    // The old value is reclaimed first, unless the update's
+                                    // evidence proves it a fieldless case that owns nothing.
                                     || ((expectedPhase = Primitive || expectedPhase = CodegenReady)
                                         && ownsStorage value.Type
+                                        && not emptyUpdate
                                         && (block.Instructions |> List.tryItem (instructionIndex - 1)
                                             <> Some(
                                                 MirStorageReclaim
@@ -2387,7 +2458,9 @@ module internal MirFlowVerification =
                                     |> Option.bind MirInstruction.store
                                     |> Option.exists (function
                                         | MirInstructionStore.Field(stored, [], value) ->
-                                            stored = local && value.Type = typeId
+                                            stored = local
+                                            && value.Type = typeId
+                                            && not (MirValue.readsLocal local value)
                                         | MirInstructionStore.WholeLocal _
                                         | MirInstructionStore.SnapshotLocal _
                                         | MirInstructionStore.Field _ -> false))
@@ -2403,8 +2476,13 @@ module internal MirFlowVerification =
                                 && (block.Instructions
                                     |> List.tryItem (instructionIndex + 1)
                                     |> Option.exists (function
+                                        // The stored value is complete before the reclaim:
+                                        // it reads nothing of the reclaimed owner.
                                         | MirStoreField(local, path, value) ->
-                                            local = place.Root && path = place.FieldPath && value.Type = place.Type
+                                            local = place.Root
+                                            && path = place.FieldPath
+                                            && value.Type = place.Type
+                                            && not (MirValue.readsLocal place.Root value)
                                         | _ -> false))
                                 ->
                                 ()
@@ -2433,11 +2511,14 @@ module internal MirFlowVerification =
                             // A scope end names a declared local. Before the ownership
                             // phases attach storage reclaims, no use may follow it until
                             // the local is declared again.
+                            // End every possibly active incarnation at its lexical
+                            // boundary. Inactive paths need no load/reclaim; reads still
+                            // require definite assignment after this event.
                             | MirStorageDead local when
                                 Map.containsKey local locals
                                 && (expectedPhase = Primitive
                                     || expectedPhase = CodegenReady
-                                    || assigned.Contains local)
+                                    || initialized.Contains local)
                                 ->
                                 if expectedPhase <> Primitive && expectedPhase <> CodegenReady then
                                     assigned <- Set.remove local assigned
@@ -2482,24 +2563,16 @@ module internal MirFlowVerification =
                                     )
                                     && not (available.Contains parameter.LocalId)))
 
-                        let hasUnreclaimedStorage available =
+                        // MIR042 over the shared storage-owner reaching set: a root or an
+                        // aggregate that reaches one is reclaimed on every controlled exit.
+                        let hasUnreclaimedStorage (available: Set<LocalId>) =
                             validatingExits
                             && (expectedPhase = Primitive || expectedPhase = CodegenReady)
-                            && (available
-                                |> Set.exists (fun local ->
-                                    not (borrowedStorageParameters.Contains local)
-                                    && not (ownershipFacts.BorrowedLocals.Contains local)
-                                    && (Map.tryFind local locals
-                                        |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
-                                        |> Option.exists (fun definition ->
-                                            match definition.Kind with
-                                            | MirBox _
-                                            | MirList _ -> true
-                                            | _ -> false))))
+                            && (storageCandidates.Value |> Set.exists available.Contains)
 
-                        let hasUnresolvedOwner facts failureEdge (available: Set<LocalId>) =
-                            let hasLocalOwner = available |> Set.exists (unresolvedLocalOwner facts)
-
+                        // An owner in `available` but outside `excluded` (the block's
+                        // protected owners) escapes the exit.
+                        let hasUnresolvedOwner facts failureEdge (available: Set<LocalId>) (excluded: Set<LocalId>) =
                             validatingExits
                             && not function'.IsCleanup
                             && ((function'.Parameters
@@ -2510,8 +2583,9 @@ module internal MirFlowVerification =
                                              && function'.FailureType.IsSome
                                              && not (contextualCopy parameter.Type)))
                                      && not (resolvedByCopyOnlyCase facts parameter.LocalId)
-                                     && available.Contains parameter.LocalId))
-                                || hasLocalOwner)
+                                     && available.Contains parameter.LocalId
+                                     && not (excluded.Contains parameter.LocalId)))
+                                || (firstUnresolvedOwner facts available excluded).IsSome)
 
                         match block.Terminator with
                         | Some(MirReturn value) when value.Type = function'.ResultType ->
@@ -2524,7 +2598,7 @@ module internal MirFlowVerification =
                                     setProblem flowState
                                     <| Some
                                         $"MIR042 final storage owner was not reclaimed in function {FunctionId.value function'.FunctionId} block {BlockId.value block.Id}"
-                                elif hasUnresolvedOwner facts false nextAvailable then
+                                elif hasUnresolvedOwner facts false nextAvailable Set.empty then
                                     setProblem flowState <| Some "MIR055 MustDrop owner escapes return"
                             | Error value, _
                             | _, Error value -> setProblem flowState <| Some value
@@ -2538,7 +2612,7 @@ module internal MirFlowVerification =
                                 <| Some
                                     $"MIR042 final storage owner was not reclaimed in function {FunctionId.value function'.FunctionId} block {BlockId.value block.Id}"
                             | Ok(), Ok nextAvailable when
-                                hasUnresolvedOwner facts true (Set.difference nextAvailable (protectedOwners block.Id))
+                                hasUnresolvedOwner facts true nextAvailable (protectedOwners block.Id)
                                 ->
                                 setRuleProblem
                                     flowState
@@ -2563,9 +2637,7 @@ module internal MirFlowVerification =
                             setProblem flowState
                             <| Some
                                 $"MIR042 final storage owner was not reclaimed in function {FunctionId.value function'.FunctionId} block {BlockId.value block.Id}"
-                        | Some MirPanic when
-                            hasUnresolvedOwner facts false (Set.difference available (protectedOwners block.Id))
-                            ->
+                        | Some MirPanic when hasUnresolvedOwner facts false available (protectedOwners block.Id) ->
                             let unprotected = Set.difference available (protectedOwners block.Id)
 
                             let owners =
@@ -2794,7 +2866,7 @@ module internal MirFlowVerification =
                                         | _ -> false))
                                 ->
                                 match
-                                    verify block.Id assigned facts receiver,
+                                    verifyChangedReceiver block.Id assigned facts receiver,
                                     verify block.Id assigned facts additional,
                                     ownership available receiver
                                 with
@@ -2822,7 +2894,7 @@ module internal MirFlowVerification =
                                         | _ -> false))
                                 ->
                                 match
-                                    verify block.Id assigned facts receiver,
+                                    verifyChangedReceiver block.Id assigned facts receiver,
                                     verify block.Id assigned facts additional,
                                     ownership available receiver
                                 with
@@ -2852,7 +2924,7 @@ module internal MirFlowVerification =
                                     | _ -> added
 
                                 match
-                                    verify block.Id assigned facts receiver,
+                                    verifyChangedReceiver block.Id assigned facts receiver,
                                     verify block.Id assigned facts passed,
                                     ownership available receiver
                                 with
@@ -2884,7 +2956,7 @@ module internal MirFlowVerification =
                                     | _ -> value
 
                                 match
-                                    verify block.Id assigned facts receiver,
+                                    verifyChangedReceiver block.Id assigned facts receiver,
                                     verify block.Id assigned facts index,
                                     verify block.Id assigned facts passed,
                                     ownership available receiver
@@ -3223,20 +3295,14 @@ module internal MirFlowVerification =
                                             | Ok(), Ok _ -> ()
                                             | Error value, _
                                             | _, Error value -> setProblem flowState <| Some value
-                                        | Some failureType ->
+                                        | Some _ ->
                                             setProblem flowState
-                                            <| Some
-                                                $"MIR039 panic invoke requires a panic-capable interface method (specialized failure #{TypeId.value failureType} slot=#{FunctionId.value slot} subject=#{TypeId.value subject})"
+                                            <| Some "MIR039 panic invoke requires a panic-capable interface method"
                                     | None ->
                                         setProblem flowState <| Some "MIR039 invalid panic interface invoke signature"
-                                | Some((owner, _, method'), _) when owner = interfaceId ->
-                                    setProblem flowState
-                                    <| Some
-                                        $"MIR039 panic invoke requires a panic-capable interface method (invalid concrete target slot=#{FunctionId.value slot} subject=#{TypeId.value subject} failure={method'.FailureType |> Option.map TypeId.value})"
                                 | _ ->
                                     setProblem flowState
-                                    <| Some
-                                        $"MIR039 panic invoke requires a panic-capable interface method (unselected slot=#{FunctionId.value slot} interface=#{InterfaceId.value interfaceId})"
+                                    <| Some "MIR039 panic invoke requires a panic-capable interface method"
                             | Some(MirInterfaceInvokeFailurePanic(subject,
                                                                   interfaceId,
                                                                   slot,
@@ -3509,7 +3575,7 @@ module internal MirFlowVerification =
                     for KeyValue((source, target), (available, facts)) in outgoing do
                         let _, joined, _ = incoming[target]
 
-                        match Set.difference available joined |> Seq.tryFind (unresolvedLocalOwner facts) with
+                        match firstUnresolvedOwner facts available joined with
                         | Some local ->
                             setProblem flowState
                             <| Some
@@ -3517,16 +3583,37 @@ module internal MirFlowVerification =
                         | None -> ()
 
                 if flowState.Problem.IsNone then
-                    for block in function'.Blocks do
-                        if flowState.Problem.IsNone && reached.Contains block.Id then
-                            let assigned, available, facts = incoming[block.Id]
-                            simulate false true block assigned available facts
-
                     let allAssigned = locals |> Map.toSeq |> Seq.map fst |> Set.ofSeq
 
-                    for block in function'.Blocks do
-                        if flowState.Problem.IsNone && not (reached.Contains block.Id) then
-                            simulate false false block allAssigned allAssigned Set.empty
+                    // Each block is checked once against its final state and reads no other
+                    // block's check. The passes run in list order and, only when one fails, run
+                    // again from an empty problem cell over the blocks in point order (decision
+                    // DS1; reached blocks first, then unreached ones). Each pass stops at the
+                    // first block that records a problem, so the reported block is the first
+                    // failing block in point order; within that block the simulation's own
+                    // recording rules decide which problem is kept, and an invariant problem in
+                    // an earlier block is reported before a rule in a later one.
+                    let postPasses (blocks: MirBlock list) =
+                        for block in blocks do
+                            if flowState.Problem.IsNone && reached.Contains block.Id then
+                                let assigned, available, facts = incoming[block.Id]
+                                simulate false true block assigned available facts
+
+                        for block in blocks do
+                            if flowState.Problem.IsNone && not (reached.Contains block.Id) then
+                                simulate false false block allAssigned allAssigned Set.empty
+
+                    postPasses function'.Blocks
+
+                    if flowState.Problem.IsSome then
+                        flowState.Problem <- None
+                        flowState.Rule <- None
+
+                        postPasses (
+                            MirDiagnosticOrder.sortBlocks
+                                (MirDiagnosticOrder.pointOrder context.Types.Body function')
+                                function'.Blocks
+                        )
 
                 // The boundary solver ran first and seeded the flow state, so its problem is
                 // the reported one; only the solver can classify it as a source violation.
@@ -3542,83 +3629,218 @@ module internal MirFlowVerification =
                     )
                 | None, None -> Ok()
 
-    // This first reusable subset has no work or shared semantic side effects. The
-    // supplied callback still owns every miss charge; a nonempty observed schedule
-    // is deliberately ineligible rather than introducing another work-replay owner.
-    // The first solver-reaching root always runs: forcing BoundaryLoans uses the
-    // coordinator's original callback and prepares shared state at its original point.
-    let verifyFunctionWithReuse reuse checkWork (context: MirFunctionVerificationFacts) (function': MirFunction) =
-        match reuse with
-        | None -> verifyFunction checkWork context function'
-        | Some reuse ->
-            reuse.Attempts <- reuse.Attempts + 1L
-            let certificates = compatibleFlow reuse context
-            let prepared = context.BoundaryLoans.IsValueCreated
+    /// The fingerprint of the catalogs every SemanticGeneric function's verification reads besides its
+    /// own slice: the body-free FlowEnvironment and the borrow environment. It forces the shared
+    /// boundary-loan program at this fixed point, before any function is verified, so whether a
+    /// function's product is reused never moves that program's work into another function; the
+    /// fingerprint itself is spelled only by a retained product's key.
+    let environmentDigest (context: MirFunctionVerificationFacts) =
+        let loans = context.BoundaryLoans.Value
 
-            let constants =
-                Map.tryFind (function'.FunctionId, function'.BodyId) context.ConstantParametersByBody
-                |> Option.defaultValue Map.empty
+        lazy
+            (StructuralFingerprint.ofValue (flowEnvironment context, MirBorrow.environmentFingerprint loans)
+             |> ContentHash.value)
 
-            let protectedOwners =
-                Map.tryFind function'.FunctionId context.ProtectedOwnersByFunction
+    // Every other shared verification state a function's compute may touch (ruling R95).
+    let private sharedRequests (context: MirFunctionVerificationFacts) =
+        let substitution = context.Dispatch.Substitution
 
-            let reusable =
-                prepared
-                && (Map.tryFind function'.FunctionId certificates
-                    |> Option.exists (fun certificate ->
-                        certificate.Constants = constants
-                        && certificate.ProtectedOwners = protectedOwners
-                        && MirBorrow.sameFunctions [ certificate.Function, function' ]))
-                && (context.BorrowReuse
-                    |> Option.exists (fun borrow ->
-                        let canonical =
-                            if context.Types.Body.CanonicalDisjointFunctionIds.Contains function'.FunctionId then
-                                Some function'.FunctionId
-                            else
-                                None
+        substitution.SubstitutionRequests,
+        substitution.ConstantNormalizationRequests,
+        substitution.ConstantFailures.Count,
+        context.Crossing.Queries
 
-                        MirBorrow.reuseBoundaryLoans
-                            borrow
-                            context.BoundaryLoans.Value
-                            canonical
-                            (context.StructureFor function').MutableLocals
-                            function'))
+    let private header (function': MirFunction) = { function' with Blocks = [] }
 
-            let certificate () =
-                { Function = function'
-                  Constants = constants
-                  ProtectedOwners = protectedOwners }
+    // A read is covered when the key hashed what it returned: a contract read by the FlowEnvironment's
+    // header of the same function, a body read by the created-closure rows of the key.
+    let private coveredReads
+        (context: MirFunctionVerificationFacts)
+        closures
+        (contracts: (FunctionId * MirFunction option) list)
+        (bodies: (FunctionId * MirFunction option) list)
+        =
+        (contracts
+         |> List.forall (fun (target, row) ->
+             Option.map header (Map.tryFind target context.Types.Functions) = Option.map header row))
+        && (bodies
+            |> List.forall (fun (target, row) ->
+                List.contains target closures
+                && Map.tryFind target context.Types.Functions = row))
 
-            if reusable then
-                reuse.Hits <- reuse.Hits + 1L
-                reuse.Candidates[function'.FunctionId] <- certificate ()
-                Ok()
-            else
-                let substitution = context.Dispatch.Substitution
-                let substitutions = substitution.SubstitutionRequests
-                let normalizations = substitution.ConstantNormalizationRequests
-                let failures = substitution.ConstantFailures.Count
-                let crossings = context.Crossing.Queries
-                let mutable charged = false
+    let private covered (context: MirFunctionVerificationFacts) closures (reads: MirReadLog) =
+        coveredReads context closures reads.Contracts reads.Bodies
 
-                let observedWork () =
-                    charged <- true
-                    checkWork ()
+    /// Validates one speculative outcome against the shared verification state at this
+    /// function's canonical point and, when valid, replays its whole effect there
+    /// (PERF-PARALLEL-001 T5.3): the R78 receipt must be current for the shared constant
+    /// budget, every recorded crossing root replayed against the shared crossing facts
+    /// in recorded order must answer as the task observed (that replay spends exactly
+    /// the serial queries), and a written catalog fork is never accepted. A valid
+    /// outcome's receipt then spends through the same budget owner, its charges
+    /// replay through `work`, its constant failures append at this position and the
+    /// shared request counters advance by its deltas. An invalid outcome is discarded:
+    /// its charges are never replayed and its receipt never spent, so the caller's
+    /// serial verification of the function is exact by construction (its crossing
+    /// prefix is already the serial one, answered from the replayed memo).
+    ///
+    /// A crossing ceiling the replay crosses is this function's serial crossing, but
+    /// it must not fire here, before any of the function's charges have replayed, or
+    /// the failed request's terminal work would be smaller than the serial one
+    /// (REVMIR-r1 RM-1). The node and edge ceilings raise before the staged batch
+    /// commits, leaving the shared state untouched, so such a raise is a discard: the
+    /// serial verification re-queries from the replayed memo and raises at its own
+    /// query with its own prefix charges. The fixed-point work ceiling would raise
+    /// after its batch committed, leaving a partial memo the serial verification could
+    /// consume without raising; a probe query tells the two apart (a clean state
+    /// raises again, a committed batch answers) and only the latter re-raises here.
+    let applySpeculation
+        (work: MirWork)
+        (context: MirFunctionVerificationFacts)
+        (speculation: MirVerificationSpeculation)
+        =
+        let substitution = context.Dispatch.Substitution
 
-                let result = verifyFunction observedWork context function'
+        if
+            speculation.WroteCatalogs
+            || speculation.CrossingQueries <> int64 speculation.CrossingRoots.Length
+            || not (Meta.constantWorkCurrent substitution.ConstantBudget speculation.Receipt)
+        then
+            false
+        else
+            let mutable answered = true
+            let mutable ceiling: ExceptionDispatchInfo option = None
+            let roots = Array.ofList speculation.CrossingRoots
+            let mutable index = 0
 
-                if
-                    prepared
-                    && Result.isOk result
-                    && not charged
-                    && substitutions = substitution.SubstitutionRequests
-                    && normalizations = substitution.ConstantNormalizationRequests
-                    && failures = substitution.ConstantFailures.Count
-                    && crossings = context.Crossing.Queries
-                    && (context.BorrowReuse
-                        |> Option.exists (fun borrow -> MirBorrow.hasBorrowCertificate borrow function'.FunctionId))
-                then
-                    reuse.Captured <- reuse.Captured + 1L
-                    reuse.Candidates[function'.FunctionId] <- certificate ()
+            while answered && ceiling.IsNone && index < roots.Length do
+                let root, expected = roots[index]
 
-                result
+                try
+                    answered <- MirFacts.queryCrossingFacts context.Crossing root = expected
+                with :? InvalidOperationException as error when
+                    error.Message.StartsWith("BND001 crossing-fact", StringComparison.Ordinal) ->
+                    // The serial crossing of this function, reached by replay (RM-1 in
+                    // the doc comment above): discard when the shared state is clean,
+                    // re-raise when the raised batch already committed.
+                    try
+                        MirFacts.queryCrossingFacts context.Crossing root |> ignore
+                        ceiling <- Some(ExceptionDispatchInfo.Capture error)
+                    with :? InvalidOperationException as probe when
+                        probe.Message.StartsWith("BND001 crossing-fact", StringComparison.Ordinal) ->
+                        answered <- false
+
+                index <- index + 1
+
+            match ceiling with
+            | Some failure ->
+                failure.Throw()
+                false
+            | None when not answered -> false
+            | None when not (Meta.tryReplayConstantWork substitution.ConstantBudget speculation.Receipt) -> false
+            | None ->
+                work.Traces.Replay speculation.Charges
+
+                substitution.SubstitutionRequests <-
+                    substitution.SubstitutionRequests + speculation.SubstitutionRequests
+
+                substitution.ConstantNormalizationRequests <-
+                    substitution.ConstantNormalizationRequests
+                    + speculation.ConstantNormalizationRequests
+
+                substitution.ConstantFailures.AddRange speculation.ConstantFailures
+                true
+
+    /// One SemanticGeneric function's verification as its `Verified(function)` product
+    /// (PERF-IDENTITY-001 T4.8): reused when the executor retains a product under the same key,
+    /// else computed; `functions-verified` counts computes, transient ones included. The key is
+    /// `Verified:<package>@<target>/<function key digest>@<input hash>` (rulings R93, R101),
+    /// `package` the identity package of the program being verified.
+    let verifiedFunction
+        (family: MirVerifiedFamily)
+        (package: string)
+        (environment: Lazy<string>)
+        checkWork
+        context
+        // A validated speculative outcome of this function's verification
+        // (PERF-PARALLEL-001 T5.3), consumed by the product's compute the way
+        // `contractsProduct` consumes a precompute: on a product hit it is ignored.
+        (precompute: (MirWork * MirVerificationSpeculation) option)
+        (function': MirFunction)
+        =
+        let families = family.Families
+        let mutable computed = false
+
+        let closures = MirFacts.createdClosures function'
+
+        let closureRows =
+            closures |> List.map (fun target -> Map.tryFind target context.Types.Functions)
+
+        let key () =
+            let slice =
+                Map.tryFind (function'.FunctionId, function'.BodyId) context.ConstantParametersByBody,
+                Map.tryFind function'.FunctionId context.ProtectedOwnersByFunction,
+                (context.StructureFor function').MutableLocals,
+                context.Types.Body.CanonicalDisjointFunctionIds.Contains function'.FunctionId,
+                Map.tryFind function'.FunctionId context.BoundaryLoans.Value.AggregateProjectionStores
+
+            let input =
+                StructuralFingerprint.ofValue (
+                    environment.Value,
+                    function',
+                    closureRows,
+                    MirFacts.sharingDigest (function' :: List.choose id closureRows),
+                    slice
+                )
+                |> ContentHash.value
+
+            "Verified:"
+            + package
+            + "@"
+            + family.Unit
+            + "/"
+            + FunctionKeys.digest function'.StableKey
+            + "@"
+            + input
+
+        families.Product(
+            key,
+            (fun () ->
+                computed <- true
+                families.Count "functions-verified"
+                context.BorrowReads.Clear()
+                let before = sharedRequests context
+
+                let result, readsCovered =
+                    match precompute with
+                    | Some(work, speculation) when applySpeculation work context speculation ->
+                        families.Count "functions-verified-speculative"
+
+                        speculation.Result,
+                        coveredReads context closures speculation.ContractReads speculation.BodyReads
+                    | Some _ ->
+                        families.Count "functions-verified-speculative-discarded"
+
+                        verifyFunction checkWork context function', covered context closures context.BorrowReads
+                    | None -> verifyFunction checkWork context function', covered context closures context.BorrowReads
+
+                if Result.isError result || sharedRequests context <> before || not readsCovered then
+                    families.Count "functions-verified-transient"
+                    families.MarkTransient()
+
+                result),
+            StructuralFingerprint.ofValue
+        )
+        |> fun reused ->
+            match family.Recheck with
+            | Some recheck when not computed ->
+                let fresh = verifyFunction recheck context function'
+
+                if fresh = reused then
+                    reused
+                else
+                    Error(
+                        InvariantViolation
+                            $"MIR088 the reused Verified product of {FunctionKeys.text function'.StableKey} differs from its recomputation"
+                    )
+            | _ -> reused

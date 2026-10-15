@@ -1,0 +1,19 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+
+func Identity[T](take value: T): T { return value; }
+func Narrow(value: f32): f32 { return value; }
+
+export func Main(): i32
+{
+    let explicit: f32 = Identity(16_777_217.0);
+    let inferred = Identity(16_777_217.0);
+    let narrow = Narrow(2e-3);
+    let arithmetic: f32 = (1.0 + 2.0) * 3.0;
+    if explicit != 16_777_216.0 { return 1; }
+    if inferred != 16_777_217.0 { return 2; }
+    if narrow != 0.002 { return 3; }
+    if arithmetic != 9.0 { return 4; }
+    return 42;
+}

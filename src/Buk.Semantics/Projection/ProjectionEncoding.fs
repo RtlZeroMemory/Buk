@@ -162,12 +162,7 @@ module internal ProjectionCodec =
             |> Result.map Array.toList
 
     let encodeEffectContract (value: EffectContract) =
-        (value.Domains |> List.map EffectDomain.name |> String.concat ",")
-        + ":"
-        + (match value.Blocking with
-           | BlockingPolicy.NonBlocking -> "n"
-           | BlockingPolicy.Blocking -> "b"
-           | BlockingPolicy.BlockingUnknown -> "u")
+        StableIdentity.effectIdentity value.Domains value.Blocking
 
     let decodeEffectContract value =
         splitDelimited ':' 2 "BKI156 invalid effect contract" value
@@ -206,58 +201,9 @@ module internal ProjectionCodec =
                                   Blocking = blocking }))
             | _ -> Error(Malformed "BKI156 invalid effect contract"))
 
-    let relationPlace (place: BoundaryPlace) =
-        let root =
-            match place.Root with
-            | ReceiverRoot -> "r"
-            | EnvironmentRoot -> "e"
-            | ResultRoot -> "o"
-            | ParameterRoot index -> $"p{index}"
-
-        String.concat "/" (root :: (place.Path |> List.map encodeText))
-
-    let relationEvent (event: BoundaryEvent) =
-        match event with
-        | NextChange place -> "n:" + relationPlace place
-        | Reset place -> "s:" + relationPlace place
-        | Rewind place -> "w:" + relationPlace place
-        | Release place -> "l:" + relationPlace place
-
-    let relationAtom (relation: BoundaryRelation) =
-        match relation with
-        | Owned place -> "owned|" + relationPlace place
-        | SharedBorrow(place, sources) ->
-            "shared|"
-            + relationPlace place
-            + "|"
-            + (sources |> List.map relationPlace |> String.concat ",")
-        | ExclusiveBorrow(place, sources) ->
-            "exclusive|"
-            + relationPlace place
-            + "|"
-            + (sources |> List.map relationPlace |> String.concat ",")
-        | BackedBy(place, sources) ->
-            "backed|"
-            + relationPlace place
-            + "|"
-            + (sources |> List.map relationPlace |> String.concat ",")
-        | InvalidatedBy(place, event) -> "invalidated|" + relationPlace place + "|" + relationEvent event
-        | RetainedUntil(place, event) -> "retained|" + relationPlace place + "|" + relationEvent event
-        | GenerationBound(place, source) -> "generation|" + relationPlace place + "|" + relationPlace source
-        | Disjoint(left, right) -> "disjoint|" + relationPlace left + "|" + relationPlace right
-        | NoSuspendWhileLive place -> "nosuspend|" + relationPlace place
-        | CrossingRequirement(place, fact) ->
-            let value =
-                match fact with
-                | ShareRequired -> "share"
-                | SendRequired -> "send"
-                | SyncRequired -> "sync"
-                | ThreadLocalRequired -> "thread-local"
-                | NoSendRequired -> "no-send"
-                | NoSuspendRequired -> "no-suspend"
-                | StableAddressRequired -> "stable"
-
-            "crossing|" + relationPlace place + "|" + value
+    let relationPlace = RelationAtom.ofPlace
+    let relationEvent = RelationAtom.ofEvent
+    let relationAtom = RelationAtom.render
 
     let parsePlace (value: string) =
         splitDelimited '/' 256 "BKI141 boundary place depth exceeds limit" value
@@ -457,6 +403,37 @@ module internal ProjectionCodec =
         | "foreign-thread-join" -> Ok(Some ForeignThreadJoinSupport)
         | _ -> Error(Malformed "BKI157 invalid runtime link role")
 
+    let encodeTakeFailureDisposition =
+        function
+        | ReturnedContract -> "r"
+        | TransferredContract key -> "t:" + StableKey.value key
+        | DischargedContract key -> "d:" + StableKey.value key
+        | EnvironmentDischargedContract key -> "e:" + StableKey.value key
+        | CommittedContract key -> "c:" + StableKey.value key
+        | InvokedContract key -> "i:" + StableKey.value key
+
+    /// The canonical order of take-failure dispositions (decision ID1b): parameters by index and
+    /// each parameter's dispositions by their stable-key spelling, never by a dense semantic ID.
+    /// Producers and the encoder use it, so in-memory and decoded contracts agree.
+    let canonicalTakeFailures (values: (int * TakeFailureDispositionContract list) list) =
+        values
+        |> List.sortBy fst
+        |> List.map (fun (index, dispositions) ->
+            index,
+            dispositions
+            |> List.sortWith (fun left right ->
+                String.CompareOrdinal(encodeTakeFailureDisposition left, encodeTakeFailureDisposition right)))
+
+    /// Decoded take-failure rows in canonical parameter order: indexes increasing, each at most
+    /// once (canonicalTakeFailures, decision ID1b); any other order is refused (BKI154).
+    let canonicalTakeFailureRows (rows: (int * TakeFailureDispositionContract list) list) =
+        let indexes = rows |> List.map fst
+
+        if indexes <> (indexes |> List.distinct |> List.sort) then
+            Error(Malformed "BKI154 noncanonical take-failure parameters")
+        else
+            Ok rows
+
     let encodeConstraint (value: ConstraintContract) =
         String.concat
             ":"
@@ -529,6 +506,11 @@ module internal ProjectionCodec =
                             with
                             | true, value when value.ToString(CultureInfo.InvariantCulture) = text ->
                                 Ok(ScalarValueContract(Int64ConstantContract value))
+                            | _ -> invalid ())
+                    | "f" ->
+                        atom (fun text ->
+                            match tryParseFixedArrayLength text with
+                            | Some bits -> Ok(ScalarValueContract(FloatBitsConstantContract bits))
                             | _ -> invalid ())
                     | "u" ->
                         atom (fun text ->
@@ -642,10 +624,12 @@ module internal ProjectionCodec =
 
         let constant =
             function
+            | FloatBitsConstantContract bits -> "f:" + bits.ToString(CultureInfo.InvariantCulture)
             | Int32ConstantContract value -> "i:" + string value
             | Int64ConstantContract value -> "l:" + string value
             | UnsignedConstantContract value -> "u:" + string value
             | BooleanConstantContract value -> "b:" + boolean value
+            | TextConstantContract value -> "t:" + Convert.ToBase64String(value.ToArray())
             | UnitConstantContract -> "z"
             | ScalarRecipeConstantContract key -> "r:" + StableKey.value key
 
@@ -747,6 +731,7 @@ module internal ProjectionCodec =
             | EnumContract -> "e"
             | FlagsEnumContract -> "f"
             | UnionContract -> "u"
+            | FailureSetContract members -> "failure-set:" + items StableKey.value members
             | TupleContract elements -> "j:" + items StableKey.value elements
             | OpaqueContract payload -> "o:" + StableKey.value payload
             | OpaqueInlineContract -> "oi"
@@ -759,22 +744,7 @@ module internal ProjectionCodec =
                 + StableKey.value result
                 + ":"
                 + items StableKey.value parameters
-            | CallableTypeContract(unsafe',
-                                   scoped,
-                                   escaping,
-                                   noAlloc,
-                                   nonblocking,
-                                   noPanic,
-                                   noTrap,
-                                   invocation,
-                                   modes,
-                                   parameters,
-                                   result,
-                                   failure,
-                                   execution',
-                                   effects,
-                                   relations,
-                                   accesses) ->
+            | CallableTypeContract shape ->
                 let mode =
                     function
                     | Look -> "l"
@@ -782,30 +752,37 @@ module internal ProjectionCodec =
                     | Take -> "t"
 
                 let flags =
-                    [ unsafe'; scoped; escaping; noAlloc; nonblocking; noPanic; noTrap ]
+                    [ shape.UnsafeCallerObligation
+                      shape.Scoped
+                      shape.Escaping
+                      shape.MustDrop
+                      shape.NoAlloc
+                      shape.NonBlocking
+                      shape.NoPanic
+                      shape.NoTrap ]
                     |> List.map boolean
                     |> String.concat ""
 
                 "q:"
                 + flags
                 + ":"
-                + mode invocation
+                + mode shape.Invocation
                 + ":"
-                + execution execution'
+                + execution shape.Execution
                 + ":"
-                + StableKey.value result
+                + StableKey.value shape.ResultKey
                 + ":"
-                + (failure |> Option.map StableKey.value |> Option.defaultValue "-")
+                + (shape.FailureKey |> Option.map StableKey.value |> Option.defaultValue "-")
                 + ":"
-                + items mode modes
+                + items mode shape.ParameterModes
                 + ":"
-                + items StableKey.value parameters
+                + items StableKey.value shape.ParameterKeys
                 + ":"
-                + encodeText (encodeEffectContract effects)
+                + encodeText (encodeEffectContract shape.Effects)
                 + ":"
-                + (relations |> List.map ContentHash.value |> String.concat ",")
+                + (shape.Relations |> List.map ContentHash.value |> String.concat ",")
                 + ":"
-                + (accesses |> List.map access |> String.concat ",")
+                + (shape.Accesses |> List.map access |> String.concat ",")
 
         let representation =
             function
@@ -844,19 +821,11 @@ module internal ProjectionCodec =
                   relationPlace value.Source ]
 
         let takeFailures values =
-            values
+            canonicalTakeFailures values
             |> List.map (fun (index, dispositions) ->
                 string index
                 + "="
-                + (dispositions
-                   |> List.map (function
-                       | ReturnedContract -> "r"
-                       | TransferredContract key -> "t:" + StableKey.value key
-                       | DischargedContract key -> "d:" + StableKey.value key
-                       | EnvironmentDischargedContract key -> "e:" + StableKey.value key
-                       | CommittedContract key -> "c:" + StableKey.value key
-                       | InvokedContract key -> "i:" + StableKey.value key)
-                   |> String.concat ";"))
+                + (dispositions |> List.map encodeTakeFailureDisposition |> String.concat ";"))
             |> String.concat ","
 
         let method' (value: InterfaceMethodContract) =
@@ -1017,6 +986,10 @@ module internal ProjectionCodec =
                 match Int64.TryParse value with
                 | true, value -> Ok(Int64ConstantContract value)
                 | _ -> invalid ()
+            | [| "f"; value |] ->
+                match UInt64.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture) with
+                | true, bits -> Ok(FloatBitsConstantContract bits)
+                | _ -> invalid ()
             | [| "i"; value |] ->
                 match Int32.TryParse value with
                 | true, value -> Ok(Int32ConstantContract value)
@@ -1027,6 +1000,9 @@ module internal ProjectionCodec =
                 | _ -> invalid ()
             | [| "b"; value |] -> parseBool value |> Result.map BooleanConstantContract
             | [| "z" |] -> Ok UnitConstantContract
+            | [| "t"; text |] ->
+                decodeText text
+                |> Result.map (utf8.GetBytes >> ImmutableBytes.ofArray >> TextConstantContract)
             | [| "r"; recipe |] -> key recipe |> Result.map ScalarRecipeConstantContract
             | _ -> invalid ()
 
@@ -1148,6 +1124,7 @@ module internal ProjectionCodec =
             | [| "e" |] -> Ok EnumContract
             | [| "f" |] -> Ok FlagsEnumContract
             | [| "u" |] -> Ok UnionContract
+            | [| "failure-set"; members |] -> parseItems key members |> Result.map FailureSetContract
             | [| "j"; elements |] -> parseItems key elements |> Result.map TupleContract
             | [| "o"; payload |] -> key payload |> Result.map OpaqueContract
             | [| "oi" |] -> Ok OpaqueInlineContract
@@ -1162,7 +1139,7 @@ module internal ProjectionCodec =
                         parseItems key parameters
                         |> Result.map (fun parameters -> CFunctionPointerContract(convention, parameters, result))))
             | [| "q"; flags; invocation; execution; result; failure; modes; parameters; effects; relations; accesses |] when
-                flags.Length = 7
+                flags.Length = 8
                 ->
                 let mode =
                     function
@@ -1193,24 +1170,24 @@ module internal ProjectionCodec =
                                                 |> Result.bind (fun relations ->
                                                     parseItems parseAccess accesses
                                                     |> Result.map (fun accesses ->
-                                                        CallableTypeContract(
-                                                            flags[0],
-                                                            flags[1],
-                                                            flags[2],
-                                                            flags[3],
-                                                            flags[4],
-                                                            flags[5],
-                                                            flags[6],
-                                                            invocation,
-                                                            modes,
-                                                            parameters,
-                                                            result,
-                                                            failure,
-                                                            execution,
-                                                            effects,
-                                                            relations,
-                                                            accesses
-                                                        )))))))))))
+                                                        CallableTypeContract
+                                                            { UnsafeCallerObligation = flags[0]
+                                                              Scoped = flags[1]
+                                                              Escaping = flags[2]
+                                                              MustDrop = flags[3]
+                                                              NoAlloc = flags[4]
+                                                              NonBlocking = flags[5]
+                                                              NoPanic = flags[6]
+                                                              NoTrap = flags[7]
+                                                              Invocation = invocation
+                                                              ParameterModes = modes
+                                                              ParameterKeys = parameters
+                                                              ResultKey = result
+                                                              FailureKey = failure
+                                                              Execution = execution
+                                                              Effects = effects
+                                                              Relations = relations
+                                                              Accesses = accesses }))))))))))
             | _ -> invalid ()
 
         let parseFfi value =
@@ -1301,6 +1278,16 @@ module internal ProjectionCodec =
                     | false, _ -> invalid ()
                     | true, index ->
                         splitDelimited ';' maxRows "BKI154 take-failure disposition count exceeds limit" dispositions
+                        |> Result.bind (fun dispositions ->
+                            // Each parameter's dispositions are in their canonical spelling order
+                            // (canonicalTakeFailures, decision ID1b).
+                            if
+                                dispositions
+                                <> Array.sortWith (fun left right -> String.CompareOrdinal(left, right)) dispositions
+                            then
+                                Error(Malformed "BKI154 noncanonical take-failure dispositions")
+                            else
+                                Ok dispositions)
                         |> Result.bind (
                             Array.toList
                             >> List.map (fun disposition ->
@@ -1321,6 +1308,11 @@ module internal ProjectionCodec =
                         )
                         |> Result.map (fun dispositions -> index, dispositions)
                 | _ -> invalid ())
+
+        let parseTakeFailures value =
+            splitComma value
+            |> Result.bind (List.map parseTakeFailure >> collect)
+            |> Result.bind canonicalTakeFailureRows
 
         let parseOpaqueAccess value =
             if value = "-" then
@@ -1461,13 +1453,8 @@ module internal ProjectionCodec =
                                                                                 applications
                                                                             |> Result.bind
                                                                                 (fun applications ->
-                                                                                    splitComma
+                                                                                    parseTakeFailures
                                                                                         takeFailures
-                                                                                    |> Result.bind (
-                                                                                        List.map
-                                                                                            parseTakeFailure
-                                                                                        >> collect
-                                                                                    )
                                                                                     |> Result.map
                                                                                         (fun takeFailures ->
                                                                                             { MemberKey =
@@ -1731,14 +1718,8 @@ module internal ProjectionCodec =
                                                                                                                             |> Result.bind
                                                                                                                                 (fun
                                                                                                                                     lockOrder ->
-                                                                                                                                    splitComma
+                                                                                                                                    parseTakeFailures
                                                                                                                                         takeFailures
-                                                                                                                                    |> Result
-                                                                                                                                        .bind (
-                                                                                                                                            List.map
-                                                                                                                                                parseTakeFailure
-                                                                                                                                            >> collect
-                                                                                                                                        )
                                                                                                                                     |> Result.map
                                                                                                                                         (fun
                                                                                                                                             takeFailures ->
@@ -1914,9 +1895,11 @@ module internal ProjectionCodec =
         let constant =
             function
             | Int64ConstantContract value -> "l:" + string value
+            | FloatBitsConstantContract bits -> "f:" + bits.ToString(CultureInfo.InvariantCulture)
             | Int32ConstantContract value -> "i:" + string value
             | UnsignedConstantContract value -> "u:" + string value
             | BooleanConstantContract value -> "b:" + if value then "1" else "0"
+            | TextConstantContract value -> "t:" + Convert.ToBase64String(value.ToArray())
             | UnitConstantContract -> "z"
             | ScalarRecipeConstantContract key -> "r:" + StableKey.value key
 
@@ -1969,8 +1952,11 @@ module internal ProjectionCodec =
                   value.InterfaceArguments |> List.map StableKey.value |> String.concat ","
                   associated
                   members
+                  // Derived constraints arrive in TypeId order; the row orders them by their
+                  // stable spelling (decision ID1b).
                   value.Constraints
                   |> List.map (encodeConstraint >> encodeText)
+                  |> List.sort
                   |> String.concat "," ])
         |> canonicalRows
         |> utf8.GetBytes
@@ -2035,6 +2021,10 @@ module internal ProjectionCodec =
                 match Int64.TryParse value with
                 | true, value -> Ok(Int64ConstantContract value)
                 | _ -> Error(Malformed "BKI137 invalid associated const")
+            | [| "f"; value |] ->
+                match UInt64.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture) with
+                | true, bits -> Ok(FloatBitsConstantContract bits)
+                | _ -> Error(Malformed "BKI137 invalid associated float constant")
             | [| "i"; value |] ->
                 match Int32.TryParse value with
                 | true, value -> Ok(Int32ConstantContract value)
@@ -2046,6 +2036,9 @@ module internal ProjectionCodec =
             | [| "b"; "1" |] -> Ok(BooleanConstantContract true)
             | [| "b"; "0" |] -> Ok(BooleanConstantContract false)
             | [| "z" |] -> Ok UnitConstantContract
+            | [| "t"; text |] ->
+                decodeText text
+                |> Result.map (utf8.GetBytes >> ImmutableBytes.ofArray >> TextConstantContract)
             | [| "r"; recipe |] -> key recipe |> Result.map ScalarRecipeConstantContract
             | _ -> Error(Malformed "BKI137 invalid associated const")
 
@@ -2126,6 +2119,16 @@ module internal ProjectionCodec =
                                                         memberBindings members
                                                         |> Result.bind (fun members ->
                                                             splitComma constraints
+                                                            |> Result.bind (fun constraints ->
+                                                                // The row orders derived constraints by
+                                                                // their spelling (decision ID1b).
+                                                                if constraints <> List.sort constraints then
+                                                                    Error(
+                                                                        Malformed
+                                                                            "BKI115 conformance constraints are noncanonical"
+                                                                    )
+                                                                else
+                                                                    Ok constraints)
                                                             |> Result.bind (List.map decodeText >> collect)
                                                             |> Result.bind (
                                                                 List.map parseConstraint >> collect
@@ -2267,11 +2270,7 @@ module internal ProjectionCodec =
         |> canonicalRows
         |> utf8.GetBytes
 
-    let relationHash descriptor =
-        { Hash = ContentHash.ofString ""
-          Descriptor = descriptor }
-        |> encodeRelation
-        |> ContentHash.ofBytes
+    let relationHash = StableIdentity.relationHash
 
     let decodeRelation (bytes: byte array) =
         decodeRows bytes
@@ -2501,19 +2500,12 @@ module internal ProjectionCodec =
               value.Accesses |> List.map access |> String.concat ","
               opaqueAccess value.OpaqueAccess
               encodeLockOrder value.LockOrder
-              value.TakeFailureDispositions
+              // The declaration row's canonical order and spelling (decision ID1b).
+              canonicalTakeFailures value.TakeFailureDispositions
               |> List.map (fun (index, dispositions) ->
                   string index
                   + "="
-                  + (dispositions
-                     |> List.map (function
-                         | ReturnedContract -> "r"
-                         | TransferredContract key -> "t:" + StableKey.value key
-                         | DischargedContract key -> "d:" + StableKey.value key
-                         | EnvironmentDischargedContract key -> "e:" + StableKey.value key
-                         | CommittedContract key -> "c:" + StableKey.value key
-                         | InvokedContract key -> "i:" + StableKey.value key)
-                     |> String.concat ";"))
+                  + (dispositions |> List.map encodeTakeFailureDisposition |> String.concat ";"))
               |> String.concat ","
               value.Body |> encodeGenericHir |> encodeText ]
 
@@ -2593,6 +2585,16 @@ module internal ProjectionCodec =
                     | false, _ -> Error(Malformed "BKI154 invalid take-failure parameter index")
                     | true, index ->
                         splitDelimited ';' maxRows "BKI154 take-failure disposition count exceeds limit" dispositions
+                        |> Result.bind (fun dispositions ->
+                            // Each parameter's dispositions are in their canonical spelling order
+                            // (canonicalTakeFailures, decision ID1b).
+                            if
+                                dispositions
+                                <> Array.sortWith (fun left right -> String.CompareOrdinal(left, right)) dispositions
+                            then
+                                Error(Malformed "BKI154 noncanonical take-failure dispositions")
+                            else
+                                Ok dispositions)
                         |> Result.bind (
                             Array.toList
                             >> List.map (fun disposition ->
@@ -2801,6 +2803,8 @@ module internal ProjectionCodec =
                                                                                                         takeFailure
                                                                                                     >> collect
                                                                                                 )
+                                                                                            |> Result.bind
+                                                                                                canonicalTakeFailureRows
                                                                                             |> Result.map
                                                                                                 (fun
                                                                                                     takeFailures ->

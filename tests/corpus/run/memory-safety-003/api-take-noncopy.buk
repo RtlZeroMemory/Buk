@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+@move_only struct Cell { Value: i32; }
+export func Main(): i32 {
+    var cells: [Cell; 1] = [Cell { Value: 1 }];
+    let slot = match cells.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    let first = Cell { Value: 20 };
+    slot.Set(take first);
+    let next = Cell { Value: 22 };
+    let old = slot.Replace(take next);
+    return old.Value + slot.Value;
+}

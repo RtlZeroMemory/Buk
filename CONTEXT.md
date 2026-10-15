@@ -14,9 +14,44 @@
 > including the [inline-array contract](roadmap/slices/INFER-ARRAY-DISCOVERY-001.md)
 > absorbed by direct owner authorization on 7 October. PR64 landed thunk linkage
 > at `a1a919b3` under delegated D07; the original landed-main case
-> compiled and executed 42, closing OOS-01. Current work is review tiers, then the
-> reconciled memory-safety
-> remainder; the [roadmap](roadmap/roadmap.md) owns the full order.
+> compiled and executed 42, closing OOS-01. PR65 landed review tiers at
+> `4972dbcc` through the strict harness. The
+> [ERA1 integration](roadmap/slices/ERA1-INTEGRATION-001.md) lands PR69, PR67,
+> PR68, PR70, RECURSIVE-STORAGE-001 and CALLABLE-ENV-DROP-001 as one candidate
+> (owner instruction of 8 October). ERA1 landed at `8c1767cb`.
+> **The compiler performance pass** ([plan](roadmap/compiler-performance-plan.md), Sprints 1–5:
+> PERF-REDUNDANT-001 → PERF-PRODUCTS-001 → PERF-VERIFY-001 → PERF-IDENTITY-001 →
+> PERF-PARALLEL-001) lands through PR #78. Sprint 1, PERF-REDUNDANT-001, landed
+> at `423a623d` ([sprint record](roadmap/assessments/perf-redundant-001/README.md); timing gates
+> measured under decision GT1). Sprint 2, PERF-PRODUCTS-001, landed
+> ([sprint record](roadmap/assessments/perf-products-001/README.md): early cutoff, prepared Std,
+> completed-link receipts, the compile host `bukc-host` and its client `bukc`; timing gates
+> measured after landing). Sprint 3, PERF-VERIFY-001, landed at `2f25b663`
+> ([sprint record](roadmap/assessments/perf-verify-001/README.md): Production verifies MIR once at
+> SemanticGeneric with Paranoid and Shadow modes for tests and S3, defer, reclaim and await facts at
+> SemanticGeneric, dense analysis state, APPFACTS1 and CONFREF1; gate measured after landing
+> under decision GT3, every row met except mirWork, carried to PERF-IDENTITY-001);
+> Sprint 4, PERF-IDENTITY-001, lands through owner merge of [PR77](https://github.com/RtlZeroMemory/Buk/pull/77)
+> ([sprint record](roadmap/assessments/perf-identity-001/README.md): exact stage-1 body replay,
+> MIR query families and priced carries). Final pre-check, three Tier C reviews and S3
+> (11,067/11,067) passed on code candidate `a0be1b5c`; GT4 was measured there, and its misses
+> (host 50k and bsum edit, M5 pathology, the 50-cycle heap) are carried to PERF-PARALLEL-001
+> T5.4/T5.5/T5.7/T5.8. A post-review fix round removed the one-shot MIR family overhead. These
+> landed-through texts describe the state after owner merge. Sprint 5, PERF-PARALLEL-001, lands through owner merge of
+> [PR #78](https://github.com/RtlZeroMemory/Buk/pull/78) ([sprint record](roadmap/assessments/perf-parallel-001/README.md):
+> one worker budget, parallel body binding, MIR by component and function, native emission per stable partition with a
+> partition object cache). S3 passed (11,474/11,474) on code candidate `62af509a0`. GT5 was measured there
+> ([gate](roadmap/assessments/perf-parallel-001/gate.md)): mirWork stayed exact and a one-body edit re-emits one partition;
+> the end-state timing targets, S3 ≤ 16 min and the heap criterion are missed and carried. It is the plan's last sprint;
+> its priced remainders are follow-up slices in lane C.
+> **Current work: first [BUILD-RUNTIME-PATCH-001](roadmap/slices/BUILD-RUNTIME-PATCH-001.md)** (lane H: the pinned
+> .NET runtime pack 10.0.11 fails every fresh restore on NU1902/NU1903 advisories, S5-R135), **then the
+> [Final Borrow Checker plan](roadmap/borrow-final-plan.md)** (accepted 13 October 2026,
+> decisions FN1–FN7): five sprints, [BORROW-BASELINE-001](roadmap/slices/BORROW-BASELINE-001.md) →
+> [BORROW-CORE-001](roadmap/slices/BORROW-CORE-001.md) → [BORROW-WITNESS-001](roadmap/slices/BORROW-WITNESS-001.md) →
+> [BORROW-PRECISION-001](roadmap/slices/BORROW-PRECISION-001.md) → [BORROW-QUALIFY-001](roadmap/slices/BORROW-QUALIFY-001.md),
+> each one bundle with the existing borrow and ownership slices as members; then the Std rewrite on the
+> qualified checker. The [roadmap](roadmap/roadmap.md) owns the full order.
 
 Read this first in every session. It is short on purpose. It points to the
 owners; it does not replace them.
@@ -40,15 +75,30 @@ Its core semantics:
 The semantic core is mature. The ordinary-program surface is not. Packages are
 multi-module (every `.buk` file under `package.root` is a module). Literal
 patterns of every integer width and Rune, and standard input, landed in wave 2.
-Missing today:
-- pattern alternatives `a | b` (PATTERN-ALTERNATIVE-001);
-- text constants (TEXT-CONST-001) and `Result` in the prelude
-  (PRELUDE-RESULT-001), both ratified on 25 September 2026;
-- floats;
-- number parsing, float formatting and `$"…"` interpolation;
+PR67 landed pattern alternatives, literal text constants, the canonical
+prelude `Result`, value `if`, block arms, empty products, discard and fallible
+Main. Missing today:
+- number parsing (PARSE-001);
 - HashMap and Arena;
 - a Buk test framework;
 - a formatter and an LSP.
+
+FLOAT-001 / INTERP-001 landed IEEE `f32`/`f64`, static float formatting and
+typed `$"…"` interpolation (`WriteFormat`, `AppendFormat`, `String.Format` with
+named storage); the [acceptance manifest](roadmap/assessments/float-interpolation-001/README.md)
+and [completion matrix](roadmap/assessments/float-interpolation-001/completion-matrix.md)
+record the finite scope and evidence. Linux native execution is not claimed.
+Generic noalloc inference and Rift report adoption stay with
+GENERIC-EFFECT-001.
+
+ERROR-COMPOSE-001 (PR70, with DERIVE-001, TRY-MARKER-001 and EXEC-ERGO-001)
+landed failure sets (`fails A | B`, bare private `fails`), derived `From`,
+`Eq`, `Hash` and `Ord`, the visible `try` marker on every propagating call
+(`try for` over a failing iterator) and `await` elision for Direct calls.
+RECURSIVE-STORAGE-001 landed cleanup for self-owning types, and
+CALLABLE-ENV-DROP-001 landed callable environment reclaim and `must_drop`
+callables. The [integration record](roadmap/assessments/era1-integration-001/integration-record.md)
+holds the conflict decisions and the bugs the wave fixed.
 
 ## Where truth lives
 
@@ -62,25 +112,26 @@ Missing today:
 | How to write Buk | [development/buk-code-standards.md](development/buk-code-standards.md), [AI.md](AI.md); Std also [buk-stdlib-code-standards.md](development/buk-stdlib-code-standards.md) |
 | How to write compiler F# | [development/fsharp-code-standards.md](development/fsharp-code-standards.md) |
 | How slices are reviewed and landed | [slice review policy](development/slice-review-policy.md), [validation policy](development/validation-policy.md), [agent workflow](development/agent-workflow.md) |
+| How to orchestrate parallel writers and integrate a wave | [orchestration](development/orchestration.md) (integration branch by default) |
 | Why the order changed on 2026-09-24 | [assessment](roadmap/assessments/buk-critical-analysis-2026-09-24.md) |
 
 ## Lanes (catalogue; priority by the Delivery order, SQ1; parallel waves, SQ2)
 
 | Lane | Next slice |
 | --- | --- |
-| L1: language surface and packages | [TEXT-CONST-001](roadmap/slices/TEXT-CONST-001.md) |
-| L2: types and data | [PATTERN-ALTERNATIVE-001](roadmap/slices/PATTERN-ALTERNATIVE-001.md) |
+| L1: language surface and packages | [MODULES-003](roadmap/slices/MODULES-003.md) (PR67 landed TEXT-CONST-001, PRELUDE-RESULT-001 and SYNTAX-ERGO-001) |
+| L2: types and data | [NEVER-VALUE-001](roadmap/slices/NEVER-VALUE-001.md) (PR67 landed PATTERN-ALTERNATIVE-001) |
 | S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
-| C: compiler core | [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) after REVIEW-TIERS-001 |
+| C: compiler core | [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) (landed via PR66; lane C continues with the [Final Borrow Checker plan](roadmap/borrow-final-plan.md) after PERF-PARALLEL-001; the plan's Sprint 1, BORROW-BASELINE-001, moves this head) (PR65 review tiers landed; [RECURSIVE-STORAGE-001](roadmap/slices/RECURSIVE-STORAGE-001.md) and [CALLABLE-ENV-DROP-001](roadmap/slices/CALLABLE-ENV-DROP-001.md) landed with the ERA1 wave) |
 | G: generics and iterator foundation | [CONST-HEAD-DISPATCH-001](roadmap/slices/CONST-HEAD-DISPATCH-001.md) (PR63 delivered call anchors and inline arrays) |
-| H: harness, tests and tooling | [REVIEW-TIERS-001](roadmap/slices/REVIEW-TIERS-001.md), then [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) |
+| H: harness, tests and tooling | [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) ([BUILD-RUNTIME-PATCH-001](roadmap/slices/BUILD-RUNTIME-PATCH-001.md) first, see the delivery order) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
 
 Delivery mode: the Delivery order in the [roadmap](roadmap/roadmap.md) is the
 priority order, with the [finishing map](roadmap/finishing-map.md) as the big
 picture (decision SQ1). The owner re-enabled parallel work (decision SQ2);
-wave 3 and the borrow stories/fix round through PR60 have landed. PR61 landed the RR45 and loaded timeout closeout at `3ea58608`; PR62 landed the nested tuple/match prerequisite at `50b43756`. PR63 landed INFER-CALL-ANCHOR-001 including the owner-authorized inline arrays at `0cbfa430`. PR64 landed CALLABLE-THUNK-LINK-001 at `a1a919b3` under delegated D07 (no passing S3 receipt); its original landed-main case is `ok`, compile0/native42, closing OOS-01. REVIEW-TIERS-001 is current. Subsequent slices use the restored strict gates. The table above names each lane's first
+wave 3 and the borrow stories/fix round through PR60 have landed. PR61 landed the RR45 and loaded timeout closeout at `3ea58608`; PR62 landed the nested tuple/match prerequisite at `50b43756`. PR63 landed INFER-CALL-ANCHOR-001 including the owner-authorized inline arrays at `0cbfa430`. PR64 landed CALLABLE-THUNK-LINK-001 at `a1a919b3` under delegated D07 (no passing S3 receipt); its original landed-main case is `ok`, compile0/native42, closing OOS-01. PR65 landed REVIEW-TIERS-001 at `4972dbcc`. The ERA1 integration (ERA1-INTEGRATION-001) lands PR69, PR67, PR68, PR70, RECURSIVE-STORAGE-001 and CALLABLE-ENV-DROP-001 together; MEMORY-SAFETY-003 is current. Subsequent slices use the restored strict gates. The table above names each lane's first
 queued slice; the roadmap's Delivery order sets cross-lane priority.
 The owner's rulings of 25 September 2026 (OG1,
 OD1–OD10, OC1–OC14, OD2b, SQ1, SQ2) and of 26 September 2026 (SX1, LA1,
@@ -186,8 +237,9 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-ov
 - **Tests.**
   - Every language or Std change adds corpus cases (`tests/corpus/`, see its
     README).
-  - The full suite takes about 25–30 min (the corpus runs in eight parallel
-    shards). Run it at S3, not in the inner loop.
+  - The full suite takes about 13–16 min (the corpus runs in sixteen parallel
+    shards). Run it at S3 or as one coordinator-authorized pre-check, not in the
+    inner loop.
   - Every new F# test file needs a narrowing `development/test-affinity.json`
     rule. `truth`, and so `check` and every profile, refuses a test file
     without one.

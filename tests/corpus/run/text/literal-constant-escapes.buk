@@ -1,0 +1,15 @@
+// corpus: run
+// expect-exit: 42
+// deps: Std.Kernel
+module Main;
+
+const Escaped: StringView = "\0\t\n\r\\\"\'\u{3bb}";
+export func Main(): i32
+{
+    if Escaped.ByteLength() != 9 { return 1; }
+    if Escaped.GetByteChecked(0) is not .Some(0) { return 2; }
+    if Escaped.GetByteChecked(4) is not .Some(b'\\') { return 3; }
+    if Escaped.GetByteChecked(5) is not .Some(b'"') { return 4; }
+    if Escaped.GetByteChecked(6) is not .Some(b'\'') { return 5; }
+    return 42;
+}

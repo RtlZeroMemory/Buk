@@ -35,10 +35,12 @@ module internal ProjectionDeclarations =
             |> List.exists (fun definition -> definition.TypeId = typeId && definition.Kind = FlagsEnumType)
 
         match expression.Kind with
+        | BoundFloatConstant bits -> Ok(FloatBitsConstantContract bits)
         | BoundInt32Constant value -> Ok(Int32ConstantContract value)
         | BoundInt64Constant value -> Ok(Int64ConstantContract value)
         | BoundUnsignedConstant value -> Ok(UnsignedConstantContract value)
         | BoundBooleanConstant value -> Ok(BooleanConstantContract value)
+        | BoundStringConstant value -> Ok(TextConstantContract value)
         | BoundUnitConstant -> Ok UnitConstantContract
         | BoundUnary(BoundIntegerConvert _, { Kind = BoundUnsignedConstant value }) when flagsType expression.Type ->
             Ok(UnsignedConstantContract value)
@@ -54,6 +56,7 @@ module internal ProjectionDeclarations =
             |> Result.bind (fun term ->
                 match term.Expression with
                 | ScalarValue(ScalarInt32 value) -> Ok(Int32ConstantContract value)
+                | ScalarValue(ScalarFloatBits value) -> Ok(FloatBitsConstantContract value)
                 | ScalarValue(ScalarInt64 value) -> Ok(Int64ConstantContract value)
                 | ScalarValue(ScalarUnsigned value) -> Ok(UnsignedConstantContract value)
                 | ScalarValue(ScalarBoolean value) -> Ok(BooleanConstantContract value)
@@ -141,17 +144,20 @@ module internal ProjectionDeclarations =
             | BoundBinding _ -> true
             | BoundCasePattern(_, _, payload) -> List.exists patternHasBinding payload
             | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> patternHasBinding)
+            | BoundAlternativePattern members -> List.exists patternHasBinding members
             | _ -> false
 
         let rec patternTakes pattern =
             match pattern with
-            | BoundBinding(_, true) -> true
+            | BoundBinding(_, true, _) -> true
             | BoundCasePattern(_, _, payload) -> List.exists patternTakes payload
             | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> patternTakes)
+            | BoundAlternativePattern members -> List.exists patternTakes members
             | _ -> false
 
         let rec addCaseTake (access: Buk.Semantics.OpaqueAccess) pattern =
             match pattern with
+            | BoundAlternativePattern members -> List.fold addCaseTake access members
             | BoundCasePattern(typeId, caseId, payload) ->
                 let application = Map.tryFind typeId source.Applications
 
@@ -267,6 +273,7 @@ module internal ProjectionDeclarations =
                 | None -> access
 
             match value.Kind with
+            | BoundBlockValue(statements, tail) -> expression (List.fold statement access statements) tail
             | BoundProduct(typeId, fields) ->
                 let access =
                     fields |> List.fold (fun access (_, value) -> nested access value) access
@@ -314,6 +321,7 @@ module internal ProjectionDeclarations =
             | BoundAttempt(value, _, _, _, _) -> nested access value
             | BoundAssociatedConstant _ -> access
             | BoundConstantParameter _
+            | BoundFloatConstant _
             | BoundInt32Constant _
             | BoundInt64Constant _
             | BoundUnsignedConstant _
@@ -330,6 +338,7 @@ module internal ProjectionDeclarations =
                 captures |> List.fold (fun access (_, value) -> nested access value) access
             | BoundCall(_, _, _, arguments)
             | BoundAtomicOperation(_, _, arguments)
+            | BoundFloatOperation(_, arguments)
             | BoundIntegerNamed(_, arguments)
             | BoundStructuredCallbackScope(_, arguments) ->
                 arguments |> List.fold (fun access value -> nested access value) access
@@ -377,7 +386,7 @@ module internal ProjectionDeclarations =
                             addCaseTake access arm.Pattern)
                     access
 
-        let rec statement (access: Buk.Semantics.OpaqueAccess) item =
+        and statement (access: Buk.Semantics.OpaqueAccess) item =
             match item with
             | BoundLocalDeclaration(_, _, value, _)
             | BoundAssignment(_, value, _)
@@ -606,6 +615,8 @@ module internal ProjectionDeclarations =
                      | EnumType -> Ok EnumContract
                      | FlagsEnumType -> Ok FlagsEnumContract
                      | UnionType -> Ok UnionContract
+                     | FailureSetType members ->
+                         members |> List.map resolveType |> collect |> Result.map FailureSetContract
                      | TupleType elements -> elements |> List.map resolveType |> collect |> Result.map TupleContract
                      | CFunctionPointerType(convention, parameters, result) ->
                          parameters
@@ -625,27 +636,28 @@ module internal ProjectionDeclarations =
                                   | Some failure -> resolveType failure |> Result.map Some
                                   | None -> Ok None)
                                  |> Result.map (fun failure ->
-                                     CallableTypeContract(
-                                         contract.UnsafeCallerObligation,
-                                         contract.Scoped,
-                                         contract.Escaping,
-                                         contract.NoAlloc,
-                                         contract.NonBlocking,
-                                         contract.NoPanic,
-                                         contract.NoTrap,
-                                         contract.Invocation,
-                                         contract.ParameterModes,
-                                         parameters,
-                                         result,
-                                         failure,
-                                         executionContract contract.Execution,
-                                         effectContract contract.Effects contract.Blocking,
-                                         (if RelationDescriptor.isUnspecified contract.Relations then
-                                              []
-                                          else
-                                              [ relationHash relationSummaries contract.Relations ]),
-                                         AccessSummary.accesses contract.AccessSummary
-                                     ))))
+                                     CallableTypeContract
+                                         { UnsafeCallerObligation = contract.UnsafeCallerObligation
+                                           Scoped = contract.Scoped
+                                           Escaping = contract.Escaping
+                                           MustDrop = contract.MustDrop
+                                           NoAlloc = contract.NoAlloc
+                                           NonBlocking = contract.NonBlocking
+                                           NoPanic = contract.NoPanic
+                                           NoTrap = contract.NoTrap
+                                           Invocation = contract.Invocation
+                                           ParameterModes = contract.ParameterModes
+                                           ParameterKeys = parameters
+                                           ResultKey = result
+                                           FailureKey = failure
+                                           Execution = executionContract contract.Execution
+                                           Effects = effectContract contract.Effects contract.Blocking
+                                           Relations =
+                                             if RelationDescriptor.isUnspecified contract.Relations then
+                                                 []
+                                             else
+                                                 [ relationHash relationSummaries contract.Relations ]
+                                           Accesses = AccessSummary.accesses contract.AccessSummary })))
                      | _ -> Error(VerificationFailed "BKI211 unsupported projected type kind"))
                     |> Result.map (fun kind ->
                         let typeTemplate =
@@ -669,23 +681,8 @@ module internal ProjectionDeclarations =
                             inheritedCapsule
                             |> Option.orElseWith (fun () ->
                                 match kind with
-                                | CallableTypeContract(_,
-                                                       _,
-                                                       _,
-                                                       _,
-                                                       _,
-                                                       _,
-                                                       _,
-                                                       _,
-                                                       _,
-                                                       parameters,
-                                                       result,
-                                                       failure,
-                                                       _,
-                                                       _,
-                                                       _,
-                                                       _) ->
-                                    result :: (failure |> Option.toList) @ parameters
+                                | CallableTypeContract shape ->
+                                    shape.ResultKey :: (shape.FailureKey |> Option.toList) @ shape.ParameterKeys
                                     |> List.choose (fun key -> Map.tryFind key externalGenericParameterHashes)
                                     |> List.distinct
                                     |> function
@@ -705,6 +702,7 @@ module internal ProjectionDeclarations =
                                 // of them sees one declaration (BKI217 otherwise).
                                 | CFunctionPointerType _
                                 | CallableType _
+                                | FailureSetType _
                                 | TupleType _ ->
                                     stable "buk.structural"
                                     |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
@@ -718,6 +716,8 @@ module internal ProjectionDeclarations =
                                 + ((StableKey.value declarationKey).Split('/') |> Array.last)
                             | CallableType _ ->
                                 "Callable_" + ((StableKey.value declarationKey).Split('/') |> Array.last)
+                            | FailureSetType _ ->
+                                "FailureSet_" + ((StableKey.value declarationKey).Split('/') |> Array.last)
                             | _ -> definition.Name
                           ConstantParameters =
                             boundModule.TypeTemplates
@@ -837,6 +837,7 @@ module internal ProjectionDeclarations =
             |> collect
             |> Result.map (fun values -> index, values))
         |> collect
+        |> Result.map ProjectionCodec.canonicalTakeFailures
 
     let projectAliases (source: ProjectionSourceIndex.PreparedSourceIndex) (boundModule: BoundModule) =
         let prefix = ProjectionSourceIndex.aliasPrefix source.Prefixes

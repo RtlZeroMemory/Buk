@@ -189,7 +189,7 @@ module internal ConformanceBinding =
         (supplied: SuppliedMembers)
         (iterator: IteratorInference)
         (associatedRelations: ResizeArray<string * AssociatedRelationValue>)
-        (canonicalFixCandidates: ResizeArray<CanonicalFixCandidate>)
+        (canonicalFixCandidates: LayerList<CanonicalFixCandidate>)
         (errors: ResizeArray<Diagnostic>)
         =
         for name, defaultDescriptor in interface'.AssociatedRelations do
@@ -720,28 +720,13 @@ module internal ConformanceBinding =
 
                 ownerPrefix @ methodArguments)
 
-    let prerequisiteSatisfied
-        (conformances: seq<SemanticConformance>)
-        (declared: SemanticConstraint list)
-        subject
-        interfaceId
-        arguments
-        =
-        conformances
-        |> Seq.exists (fun candidate ->
-            candidate.TargetTypeId = subject
-            && candidate.InterfaceId = interfaceId
-            && candidate.InterfaceArguments = arguments)
-        || (declared
-            |> List.exists (fun constraint' ->
-                constraint'.Subject = subject
-                && constraint'.InterfaceId = interfaceId
-                && constraint'.Arguments = arguments))
-
-    // Construct the already-admitted private default-Noop witness from IDs the
-    // module allocated after merging ordinary bodies. The Take payload is safely
-    // disposable by the prior conformance admission; this body returns Unit and
-    // introduces no allocator, cleanup, execution or hidden ownership machinery.
+    // The compiler-owned zero-state witness of an already-admitted default-Noop conformance,
+    // built from IDs the module allocated after merging ordinary bodies. It returns Unit and
+    // introduces no allocator, execution or hidden ownership machinery. Its Take parameter is
+    // disposed of on return (CE5): a `must_drop` callable payload through its environment
+    // cleanup (`callableDisposal`, a `use` of the parameter, which lowers to a retiring
+    // MirCallableDischarge); an unmarked callable payload is a storage owner that the exit's
+    // storage reclaim releases (CE1); any other admitted payload carries nothing to dispose of.
     let defaultNoopImplementation
         unitType
         conformanceId
@@ -751,6 +736,7 @@ module internal ConformanceBinding =
         bodyId
         parameterLocal
         resultLocal
+        (callableDisposal: (CleanupId * LocalId) option)
         : BoundFunction =
         let origin = SyntheticOrigin.range
 
@@ -766,6 +752,27 @@ module internal ConformanceBinding =
             { Kind = BoundUnitConstant
               Type = unitType
               Origin = origin }
+
+        let disposal =
+            callableDisposal
+            |> Option.map (fun (cleanupId, heldLocal) ->
+                BoundUse(
+                    cleanupId,
+                    heldLocal,
+                    CallableEnvironmentCleanupTarget payload,
+                    { Kind =
+                        BoundTransfer(
+                            true,
+                            None,
+                            { Kind = BoundLocal parameterLocal
+                              Type = payload
+                              Origin = origin }
+                        )
+                      Type = payload
+                      Origin = origin },
+                    origin
+                ))
+            |> Option.toList
 
         { FunctionId = functionId
           BodyId = bodyId
@@ -783,6 +790,9 @@ module internal ConformanceBinding =
           Pure = false
           NoAlloc = true
           NonBlocking = false
+          Infallible = false
+          NoPanic = false
+          NoTrap = false
           Effects = Set.empty
           Blocking = BlockingUnknown
           ActualExecution = Direct
@@ -798,5 +808,5 @@ module internal ConformanceBinding =
             { ResultType = unitType
               FailureType = None
               Parameters = [ parameter ]
-              Statements = [ BoundReturn(resultLocal, result, origin) ] }
+              Statements = disposal @ [ BoundReturn(resultLocal, result, origin) ] }
           Origin = origin }

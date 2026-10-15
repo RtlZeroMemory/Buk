@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <AssemblyName>bukc</AssemblyName>
+    <!-- The compiler image; the user command `bukc` is the NativeAOT client src/Buk.Client
+         beside it (decision HOST1). -->
+    <AssemblyName>bukc-host</AssemblyName>
     <!-- A compiler run is short and cold: tiered PGO's instrumented tier costs more than its
          profile repays (decision WB2, measured in WARM-BUILD-001). -->
     <TieredPGO>false</TieredPGO>
@@ -33,22 +35,26 @@
     <PackageReference Include="Microsoft.NETCore.App.Runtime.linux-x64" Version="$(BukR2RPackVersion)" IsImplicitlyDefined="true" PrivateAssets="all" ExcludeAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="BuildRequest.fs" />
     <Compile Include="ChildProcess.fs" />
+    <Compile Include="ToolchainFileLease.fs" />
     <Compile Include="ServiceModel.fs" />
     <Compile Include="CompilerBuildIdentity.fs" />
     <Compile Include="MirSourceDiagnostics.fs" />
+    <Compile Include="VerificationShadow.fs" />
     <Compile Include="UserDataProtection.fs" />
     <Compile Include="FfiBindgen.fs" />
     <Compile Include="SemanticServices.fs" />
     <Compile Include="SemanticExplanations.fs" />
+    <Compile Include="ImportAdmission.fs" />
+    <Compile Include="SingleFlightLru.fs" />
+    <Compile Include="CompilationHost.fs" />
+    <Compile Include="SourceFreeDependencies.fs" />
+    <Compile Include="DependencyImports.fs" />
     <Compile Include="CompilationDriver.fs" />
     <Compile Include="CompilerSession.fs" />
     <Compile Include="CanonicalFixes.fs" />
     <Compile Include="NumericPolicy.fs" />
-    <Compile Include="ImportAdmission.fs" />
-    <Compile Include="CompilationHost.fs" />
-    <Compile Include="SourceFreeDependencies.fs" />
-    <Compile Include="DependencyImports.fs" />
     <Compile Include="SourceFreeCompilation.fs" />
     <Compile Include="LibraryCacheKey.fs" />
     <Compile Include="LibraryArtifactStore.fs" />
@@ -59,6 +65,8 @@
     <Compile Include="SemanticOperations.fs" />
     <Compile Include="Service.fs" />
     <Compile Include="CommandLine.fs" />
+    <Compile Include="CompileHostProtocol.fs" />
+    <Compile Include="CompileHost.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
 </Project>

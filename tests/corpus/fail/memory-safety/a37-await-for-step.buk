@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM170 @ 24:5
+// ERA1 A37 (decision EI-CANCEL-MUSTDROP): every `await for` step suspends at the loop head, so
+// a MustDrop parameter still live across the loop is rejected at the loop.
+module Main;
+import Std.Kernel.{Iterator};
+@must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } }
+struct Once
+{
+    Done: bool;
+    func Next(change self): Option[i32]
+    {
+        if self.Done { return .None; }
+        self.Done = true;
+        return .Some(42);
+    }
+}
+conform Once to Iterator;
+func Last(take resource: Resource): i32
+{
+    var last = 0;
+    var items = Once { Done: false };
+    await for value in items { last = value; }
+    resource.Close();
+    return last;
+}
+export func Main(): i32 { return Last(Resource { Value: 7 }); }

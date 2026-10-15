@@ -1,0 +1,37 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime, Std.Sync
+// expect-error: SEM349 @ 18:5
+// A function with a Selectable callable parameter holds a lock guard (NoSuspend) across
+// the callable's await, and its caller passes a suspending closure: specialization
+// resolves it Suspending and the guard stays rejected, as before PERF-VERIFY-001 (R21
+// fallback, R63). Twin: run/memory-safety/await-selectable-direct-guard.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+import Std.Sync.{Mutex, MutexGuard};
+type Work = func take(): i32 suspends;
+struct Cell { Value: i32; }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Peek(guard: MutexGuard[Cell]): i32 { return 2; }
+func Sum(take work: Work, change lock: Mutex[Cell]): i32
+{
+    use guard = lock.Lock();
+    let r = await work();
+    return r + Peek(guard);
+}
+func Go[C](runtime: Runtime[C], take incoming: Mutex[Cell]): i32
+{
+    use lock = take incoming;
+    let work: Work = [runtime] || { await runtime.Yield(); return 40; };
+    return await Sum(take work, change lock);
+}
+func Serve[C](runtime: Runtime[C]): i32
+{
+    return match Mutex[Cell].Create(Cell { Value: 0 }) {
+        .Created(lock) => await Go(runtime, take lock),
+        .NotCreated(failure) => 1,
+    };
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

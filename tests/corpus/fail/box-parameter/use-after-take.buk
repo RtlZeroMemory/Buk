@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM117 @ 12:17
+// D19: only an explicit take transfers the caller's Box.
+module Main;
+struct Cell { Value: i32; }
+func Take(take value: Box[Cell]): i32 { return value.Get().Value; }
+func Read(value: Box[Cell]): i32 { return value.Get().Value; }
+export func Main(in storage: Allocator): i32 {
+    let box = Box[Cell].Create(Cell { Value: 1 }) catch { _ => trap, };
+    let first = Take(take box);
+    return Read(box);
+}

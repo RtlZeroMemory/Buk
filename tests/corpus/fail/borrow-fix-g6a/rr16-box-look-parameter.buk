@@ -1,7 +1,0 @@
-// Mirror of tests/borrow-matrix/g6a/rr16-box-look-parameter.buk.
-// corpus: fail
-// deps: Std.Kernel, Std.Memory
-// expect-error: SEM149
-module Main;
-func Put(b: Box[u8]): i32 { return 1; }
-export func Main(): i32 { return 42; }

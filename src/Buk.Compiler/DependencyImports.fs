@@ -46,13 +46,60 @@ module internal DependencyImports =
           Names: ImportedNameSelection }
 
     /// The compiler-known declarations a dependency supplies whatever the imports name: the prelude
-    /// every module names without an import, the authenticated Option and Never (decision M10).
+    /// every module names without an import, the authenticated Option, Result and Never.
     let compilerKnown =
-        [ BuiltinProtocolIdentity.Option; BuiltinProtocolIdentity.Never ]
+        [ BuiltinProtocolIdentity.Option
+          BuiltinProtocolIdentity.Result
+          BuiltinProtocolIdentity.Never ]
 
-    /// A dependency's compiler-known declarations, each authenticated by the caller's route.
-    let compilerKnownKeys (authenticate: BuiltinProtocolIdentity -> StableKey option) =
-        compilerKnown |> List.choose authenticate
+    /// The authenticated types whose values the compiler produces from syntax that names no
+    /// type: a range expression's Range or RangeInclusive and a range iteration's RangeIter
+    /// (decision MN8). The dependency that owns one supplies it whatever the imports name; it
+    /// stays nameless (decision M10).
+    let producedTypes = [ RangeType; RangeInclusiveType; RangeIterType ]
+
+    /// Interpolation constructs source-owned products without adding names to
+    /// the module's import scope. Both source and published consumers request
+    /// these same exact keys, authenticated through their existing route.
+    let interpolationTypes (tree: SyntaxTree) =
+        let has kind =
+            tree.Lexemes
+            |> Array.exists (function
+                | Token token -> token.Kind = kind
+                | Trivia _ -> false)
+
+        if has InterpolationStart then
+            [ FormatValueType
+              FormatPairType
+              if has InterpolationSpec then
+                  FormatSpecValueType ]
+        else
+            []
+
+    /// A dependency's compiler-known declarations: the prelude, each authenticated by the caller's
+    /// route, and each produced type it declares under an authenticated key: the range types
+    /// always, and the formatting products when the package's own source interpolates.
+    let compilerKnownKeys
+        (authenticate: BuiltinProtocolIdentity -> StableKey option)
+        (authenticatedTypeKeys: Set<StableKey>)
+        (contracts: DeclarationContract list)
+        (tree: SyntaxTree)
+        =
+        let produced identity =
+            let key = AuthenticatedTypeIdentity.stableKey identity
+
+            contracts
+            |> List.tryPick (fun contract ->
+                if
+                    StableKey.value contract.DeclarationKey = key
+                    && authenticatedTypeKeys.Contains contract.DeclarationKey
+                then
+                    Some contract.DeclarationKey
+                else
+                    None)
+
+        (compilerKnown |> List.choose authenticate)
+        @ (producedTypes @ interpolationTypes tree |> List.choose produced)
 
     /// The module paths of a dependency's projected module list (`<package>/<module>` keys).
     let projectedModules (package: string) (modules: StableKey list) =
@@ -90,6 +137,25 @@ module internal DependencyImports =
     /// (`i32.M`, the builtin name not itself after a dot) names its head too. It is read from
     /// the syntax tree's tokens, so comments and string contents never widen it; field names
     /// and path segments only widen it harmlessly.
+    let private hasFallibleMain (tree: SyntaxTree) =
+        tree.Functions
+        |> List.exists (fun function' ->
+            (function'.Name |> Option.exists (fun name -> name.Text = "Main"))
+            && function'.FailureType.IsSome)
+
+    let startupKeys (tree: SyntaxTree) (authenticatedKeys: Set<StableKey>) (declarations: DeclarationContract list) =
+        if hasFallibleMain tree then
+            [ AuthenticatedProtocolIdentity.stableKey DisplayFormatProtocol
+              AuthenticatedProtocolIdentity.stableKey TextWriterProtocol
+              AuthenticatedTypeIdentity.stableKey ErrorOutputType ]
+            |> List.choose (StableKey.create >> Result.toOption)
+            |> List.filter (fun key ->
+                authenticatedKeys.Contains key
+                && declarations
+                   |> List.exists (fun declaration -> declaration.DeclarationKey = key))
+        else
+            []
+
     let memberDemand (tree: SyntaxTree) =
         let tokens =
             tree.Lexemes
@@ -116,10 +182,18 @@ module internal DependencyImports =
                 | Some head -> builtinStatic.Add((head, tokens[index].Text)) |> ignore
                 | None -> names.Add tokens[index].Text |> ignore
 
+        // Startup calls ordinary canonical formatting members without source imports.
+        if hasFallibleMain tree then
+            names.Add "Display" |> ignore
+            names.Add "Write" |> ignore
+
         // A `for` loop's expansion calls members the source never writes.
         if tokens |> Array.exists (fun token -> token.Kind = ForKeyword) then
             for name in ForLoopMembers.all do
                 names.Add name |> ignore
+
+        if tokens |> Array.exists (fun token -> token.Kind = InterpolationStart) then
+            names.Add "Display" |> ignore
 
         { Names = Set.ofSeq names
           BuiltinStatic = Set.ofSeq builtinStatic }

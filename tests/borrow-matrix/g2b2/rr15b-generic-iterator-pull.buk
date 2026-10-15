@@ -24,7 +24,7 @@ conform Cursor to Iterator
 }
 func Pull[I](change it: I): Option[I.Item] fails I.Error requires I: Iterator
 {
-    return await I.Next(change it);
+    return try await I.Next(change it);
 }
 func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 export func Main(): i32

@@ -1,0 +1,14 @@
+// corpus: run
+// expect-exit: 42
+// A brace block or arm list nested in a control header admits empty products again.
+module Main;
+
+struct Empty {}
+func Read(item: Empty): i32 { return 21; }
+export func Main(): i32
+{
+    var total = 0;
+    if match 1 { _ => { let e = Empty {}; Read(e) == 21 }, } { total = total + 21; }
+    while match total { 21 => Read(Empty {}) == 21, _ => false, } { total = total + Read(Empty {}); }
+    return total;
+}

@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM418 @ 22:26
+// CALLABLE-ENV-DROP-001: K37 A20, moved by CALLABLE-ENV-DROP-001: a closure that took a List[Resource] with its
+// Discharge policy cannot become the unmarked `Work` of a struct field; SEM418 at the
+// `take items` capture entry (the struct field no longer needs its own rule).
+module Main;
+import Std.Kernel.{Discharge};
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+enum ResourceDischarge { Policy }
+conform ResourceDischarge to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Consume(take items: List[Resource]): i32 { for value in take items { value.Close(); } return 42; }
+type Work = func take(): i32;
+struct Holder { W: Work; Id: i32; }
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
+{
+    use items = try List[Resource].Create(3);
+    items.AddReserved(Resource { Marker: 65 });
+    let h = Holder { W: [take items] || Consume(take items), Id: 1 };
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Run(policy: ResourceDischarge.Policy) catch { _ => 0, }; }

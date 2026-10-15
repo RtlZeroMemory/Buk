@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM062 @ 8:31
+// expect-error: SEM062 @ 9:21
+module Main;
+export func Main(): i32
+{
+    let first = 1;
+    if (first, 2) is (v, _) | (_, v) { return 41 + v; }
+    if first is 1 | 1 { return 3; }
+    return 7;
+}

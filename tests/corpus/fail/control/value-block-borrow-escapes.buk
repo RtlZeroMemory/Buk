@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM351 @ 7:5
+// A block-local array escapes through the value-if result.
+module Main;
+func Head(flag: bool): Span[i32]
+{
+    return if flag { var local: [i32; 1] = [42]; local.AsSpan() } else { var local: [i32; 1] = [0]; local.AsSpan() };
+}
+export func Main(): i32 { return 42; }

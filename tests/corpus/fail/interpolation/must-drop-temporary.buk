@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Platform
+// expect-error: SEM166
+module Main;
+import Std.Kernel.Format.{DisplayFormat, TextWriter};
+import Std.Platform.{Output};
+@must_drop struct Token
+{
+    Value: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; }
+}
+conform Token to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    { try self.Value.Display(change writer); }
+}
+func Make(): Token { return Token { Value: 42 }; }
+export func Main(): i32
+{
+    var output = Output.Standard;
+    output.WriteFormat($"{Make()}") catch { _ => panic, };
+    return 42;
+}

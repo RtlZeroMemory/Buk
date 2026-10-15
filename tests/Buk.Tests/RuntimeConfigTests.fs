@@ -34,49 +34,49 @@ type RuntimeConfigTests() =
     member _.``RuntimeConfig rejects unsupported worker topology``() =
         RuntimeSupport.buildAndRunRuntime
             "runtime-worker-bound"
-            "module Main; import Std.Runtime.{RuntimeConfig, RuntimeConfigError}; func Check(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(2, 4, 4, 4096); return 0; } export func Main(): i32 { return Check() catch { .UnsupportedWorkerCount => 42, _ => 0, }; }"
+            "module Main; import Std.Runtime.{RuntimeConfig, RuntimeConfigError}; func Check(): i32 fails RuntimeConfigError { let config = try RuntimeConfig.Create(2, 4, 4, 4096); return 0; } export func Main(): i32 { return Check() catch { .UnsupportedWorkerCount => 42, _ => 0, }; }"
             (RuntimeSupport.expectExit 42)
 
     [<Fact>]
     member _.``RuntimeConfig rejects a ready queue smaller than its frame pool``() =
         RuntimeSupport.buildAndRunRuntime
             "runtime-queue-frame-bound"
-            "module Main; import Std.Runtime.{RuntimeConfig, RuntimeConfigError}; func Check(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 3, 4, 4096); return 0; } export func Main(): i32 { return Check() catch { .QueueBelowFrameCapacity => 42, _ => 0, }; }"
+            "module Main; import Std.Runtime.{RuntimeConfig, RuntimeConfigError}; func Check(): i32 fails RuntimeConfigError { let config = try RuntimeConfig.Create(1, 3, 4, 4096); return 0; } export func Main(): i32 { return Check() catch { .QueueBelowFrameCapacity => 42, _ => 0, }; }"
             (RuntimeSupport.expectExit 42)
 
     [<Fact>]
     member _.``RuntimeConfig rejects a frame stride that breaks pool alignment``() =
         RuntimeSupport.buildAndRunRuntime
             "runtime-frame-alignment"
-            "module Main; import Std.Runtime.{RuntimeConfig, RuntimeConfigError}; func Check(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 4, 4, 4097); return 0; } export func Main(): i32 { return Check() catch { .UnsupportedFrameBytes => 42, _ => 0, }; }"
+            "module Main; import Std.Runtime.{RuntimeConfig, RuntimeConfigError}; func Check(): i32 fails RuntimeConfigError { let config = try RuntimeConfig.Create(1, 4, 4, 4097); return 0; } export func Main(): i32 { return Check() catch { .UnsupportedFrameBytes => 42, _ => 0, }; }"
             (RuntimeSupport.expectExit 42)
 
     [<Fact>]
     member _.``RuntimeConfig rejects capacities outside the admitted bounded domain``() =
         RuntimeSupport.buildAndRunRuntime
             "runtime-capacity-upper-bound"
-            "module Main; import Std.Runtime.{RuntimeConfig, RuntimeConfigError}; func Check(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 1048577, 1, 16); return 0; } export func Main(): i32 { return Check() catch { .UnsupportedQueueCapacity => 42, _ => 0, }; }"
+            "module Main; import Std.Runtime.{RuntimeConfig, RuntimeConfigError}; func Check(): i32 fails RuntimeConfigError { let config = try RuntimeConfig.Create(1, 1048577, 1, 16); return 0; } export func Main(): i32 { return Check() catch { .UnsupportedQueueCapacity => 42, _ => 0, }; }"
             (RuntimeSupport.expectExit 42)
 
     [<Fact>]
     member _.``RuntimeConfig rejects every zero and remaining upper bound``() =
         RuntimeSupport.buildAndRunRuntime
             "runtime-config-complete-bounds"
-            "module Main; import Std.Runtime.{RuntimeConfig, RuntimeConfigError}; func ZeroWorkers(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(0, 1, 1, 16); return 0; } func ZeroQueue(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 0, 1, 16); return 0; } func ZeroFrames(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 1, 0, 16); return 0; } func ZeroBytes(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 1, 1, 0); return 0; } func TooManyFrames(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 1048576, 1048577, 16); return 0; } func TooManyBytes(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 1, 1, 1048592); return 0; } export func Main(): i32 { let a = ZeroWorkers() catch { .ZeroWorkers => 1, _ => 0, }; let b = ZeroQueue() catch { .ZeroQueueCapacity => 2, _ => 0, }; let c = ZeroFrames() catch { .ZeroFrameCapacity => 4, _ => 0, }; let d = ZeroBytes() catch { .ZeroFrameBytes => 8, _ => 0, }; let e = TooManyFrames() catch { .UnsupportedFrameCapacity => 16, _ => 0, }; let f = TooManyBytes() catch { .UnsupportedFrameBytes => 32, _ => 0, }; return a + b + c + d + e + f; }"
+            "module Main; import Std.Runtime.{RuntimeConfig, RuntimeConfigError}; func ZeroWorkers(): i32 fails RuntimeConfigError { let config = try RuntimeConfig.Create(0, 1, 1, 16); return 0; } func ZeroQueue(): i32 fails RuntimeConfigError { let config = try RuntimeConfig.Create(1, 0, 1, 16); return 0; } func ZeroFrames(): i32 fails RuntimeConfigError { let config = try RuntimeConfig.Create(1, 1, 0, 16); return 0; } func ZeroBytes(): i32 fails RuntimeConfigError { let config = try RuntimeConfig.Create(1, 1, 1, 0); return 0; } func TooManyFrames(): i32 fails RuntimeConfigError { let config = try RuntimeConfig.Create(1, 1048576, 1048577, 16); return 0; } func TooManyBytes(): i32 fails RuntimeConfigError { let config = try RuntimeConfig.Create(1, 1, 1, 1048592); return 0; } export func Main(): i32 { let a = ZeroWorkers() catch { .ZeroWorkers => 1, _ => 0, }; let b = ZeroQueue() catch { .ZeroQueueCapacity => 2, _ => 0, }; let c = ZeroFrames() catch { .ZeroFrameCapacity => 4, _ => 0, }; let d = ZeroBytes() catch { .ZeroFrameBytes => 8, _ => 0, }; let e = TooManyFrames() catch { .UnsupportedFrameCapacity => 16, _ => 0, }; let f = TooManyBytes() catch { .UnsupportedFrameBytes => 32, _ => 0, }; return a + b + c + d + e + f; }"
             (RuntimeSupport.expectExit 63)
 
     [<Fact>]
     member _.``RuntimeHost rejects an oversized root frame before allocation``() =
         RuntimeSupport.buildAndRunRuntime
             "runtime-root-frame-bound"
-            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 1, 1, 16) catch { _ => trap, }; } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Capacity(capacity) => match capacity { .FrameTooLarge => 42, _ => 0, }, _ => 0, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { await runtime.Yield(); return 0; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Body(runtime), in: storage) catch { error => Recover(take error), }; }"
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 1, 1, 16) catch { _ => trap, }; } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Capacity(capacity) => match capacity { .FrameTooLarge => 42, _ => 0, }, _ => 0, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { await runtime.Yield(); return 0; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| try await Body(runtime), in: storage) catch { error => Recover(take error), }; }"
             (RuntimeSupport.expectExit 42)
 
     [<Fact>]
     member _.``RuntimeHost maps allocator rejection to Start before body commit``() =
         RuntimeSupport.buildAndRunRuntimeWithNative
             "runtime-start-allocation-rejected"
-            "@link(test) module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; export extern unsafe func mark_body(): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap]; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { unsafe \"the counter proves the body was committed\" { mark_body(); } await runtime.Yield(); return 0; } func Rejected(): i32 { let count = unsafe \"the counter proves allocation rejection precedes body commit\" { body_count() }; if count == 0 { return 42; } return 0; } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Start(_) => Rejected(), _ => 0, }; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Body(runtime), in: storage) catch { error => Recover(take error), }; }"
+            "@link(test) module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; export extern unsafe func mark_body(): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap]; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { unsafe \"the counter proves the body was committed\" { mark_body(); } await runtime.Yield(); return 0; } func Rejected(): i32 { let count = unsafe \"the counter proves allocation rejection precedes body commit\" { body_count() }; if count == 0 { return 42; } return 0; } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Start(_) => Rejected(), _ => 0, }; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| try await Body(runtime), in: storage) catch { error => Recover(take error), }; }"
             "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static int bodies; void mark_body(void) { bodies += 1; } int body_count(void) { return bodies; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; (void)bytes; return (void*)0; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; }"
             (RuntimeSupport.expectExit 42)
 
@@ -136,7 +136,7 @@ func RunOne(
 ): i32 {
     return RuntimeHost.Run(
         config,
-        [take resource] |runtime| await Body(take resource, runtime),
+        [take resource] |runtime| try await Body(take resource, runtime),
         bodyDischarge: RejectedBodyDischarge.Value,
         in: storage,
     ) catch { error => Recover(take error), };

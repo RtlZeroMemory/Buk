@@ -59,47 +59,50 @@ module internal BoundFlow =
         | BoundBinary(_, BoundFixedArrayIndex, _) -> true
         | _ -> false
 
-    // The structural child view of a bound expression: immediate operands in
-    // source/operation order, without interpreting calls, ownership or effects.
-    // Collectors that must see every nested expression recurse through it, so a
-    // new expression form cannot silently hide its operands from them.
-    let expressionChildren (expression: BoundExpression) =
+    // A projected token of a newly produced product has no stored holder to
+    // retire. Lowering decomposes that owner through its exact-cover pattern;
+    // semantic cleanup obligations still require their explicit disposition.
+    let freshProjection isWriteToken isMustDrop (expression: BoundExpression) =
+        let rec root (value: BoundExpression) selected =
+            match value.Kind with
+            | BoundPass(_, _, _, _, nested)
+            | BoundTransfer(false, None, nested) -> root nested selected
+            | BoundField(receiver, _) -> root receiver true
+            | BoundCall _
+            | BoundCallableCall _
+            | BoundInterfaceCall _
+            | BoundProduct _
+            | BoundSumCase _
+            | BoundFixedArray _
+            | BoundUnary(BoundBoxIntoInner, _)
+            | BoundUnary(BoundOwnedArrayFromList, _) -> selected && not (isMustDrop value.Type)
+            | _ -> false
+
+        isWriteToken expression.Type && root expression false
+
+    let statementExpressions = BoundParts.statementExpressions
+    let expressionChildren = BoundParts.expressionChildren
+    let statementParts = BoundParts.statementParts
+    let expressionParts = BoundParts.expressionParts
+
+    let failureDisposition (expression: BoundExpression) =
         match expression.Kind with
-        | BoundTransfer(_, _, value)
-        | BoundPass(_, _, _, _, value)
-        | BoundOpaquePack(_, value)
-        | BoundErasedPack(_, _, value)
-        | BoundUnary(_, value)
-        | BoundFixedArrayRepeat(value, _)
-        | BoundField(value, _)
-        | BoundIs(value, _, _, _, _)
-        | BoundFail(_, value, _, _)
-        | BoundAttempt(value, _, _, _, _)
-        | BoundTryResult(value, _, _, _, _, _, _, _)
-        | BoundAwait(_, value) -> [ value ]
-        | BoundCall(_, _, _, values)
-        | BoundStructuredCallbackScope(_, values)
-        | BoundBoxCreate(_, _, values)
-        | BoundInterfaceCall(_, _, _, _, _, values, _)
-        | BoundAtomicOperation(_, _, values)
-        | BoundIntegerNamed(_, values)
-        | BoundFixedArray values
-        | BoundSumCase(_, _, values) -> values
-        | BoundCallableCall(callable, _, _, values) -> callable :: values
-        | BoundMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) -> [ left; right ]
-        | BoundClosedThunk(_, fields, _, _)
-        | BoundProduct(_, fields) -> fields |> List.map snd
-        | BoundListReserve(left, right, _)
-        | BoundBinary(left, _, right) -> [ left; right ]
-        | BoundListAdd(_, first, second, _, _, _, _) -> [ first; second ]
-        | BoundSmallListSet(first, second, third, _, _, _, _) -> [ first; second; third ]
-        | BoundMatch(subject, _, arms, _) ->
-            subject
-            :: (arms |> List.collect (fun arm -> Option.toList arm.Condition @ [ arm.Value ]))
-        | BoundCatch(value, _, handler, _) -> [ value; handler ]
+        | BoundCall(_, _, failure, _)
+        | BoundCallableCall(_, _, failure, _)
+        | BoundInterfaceCall(_, _, _, _, failure, _, _) -> failure
+        | BoundBoxCreate(_, failure, _)
+        | BoundListReserve(_, _, failure)
+        | BoundListAdd(_, _, _, _, _, _, failure)
+        | BoundSmallListSet(_, _, _, _, _, _, failure)
+        | BoundMutableSpanGetDisjointMutChecked(_, _, _, _, _, failure)
+        | BoundFail(_, _, _, failure)
+        | BoundTryResult(_, _, _, _, _, _, _, failure) -> Some failure
+        // Every other form carries no failure disposition of its own; handlers (catch,
+        // attempt) and wrappers hold their operands' dispositions on those operands (BA3).
         | BoundConstantParameter _
         | BoundAssociatedConstant _
         | BoundInt32Constant _
+        | BoundFloatConstant _
         | BoundInt64Constant _
         | BoundUnsignedConstant _
         | BoundStringConstant _
@@ -108,30 +111,36 @@ module internal BoundFlow =
         | BoundLocal _
         | BoundFunctionAddress _
         | BoundInterfaceMethodAddress _
+        | BoundTransfer _
+        | BoundPass _
+        | BoundClosedThunk _
+        | BoundOpaquePack _
+        | BoundErasedPack _
+        | BoundUnary _
+        | BoundBinary _
+        | BoundAtomicOperation _
+        | BoundStructuredCallbackScope _
+        | BoundProduct _
+        | BoundFixedArray _
+        | BoundFixedArrayRepeat _
+        | BoundIntegerNamed _
+        | BoundFloatOperation _
+        | BoundField _
+        | BoundSumCase _
+        | BoundMatch _
+        | BoundBlockValue _
+        | BoundIs _
+        | BoundCatch _
+        | BoundAttempt _
+        | BoundAwait _
         | BoundScratchAllocator _
         | BoundPanic
-        | BoundTrap -> []
+        | BoundTrap -> None
 
-    // Structural statement roots for type demands. Expression children remain
-    // owned by expressionChildren, including closure and nested control operands.
-    let rec statementExpressions statement =
-        match statement with
-        | BoundLocalDeclaration(_, _, value, _)
-        | BoundAssignment(_, value, _)
-        | BoundExpressionStatement(value, _)
-        | BoundReturn(_, value, _)
-        | BoundUse(_, _, _, value, _) -> [ value ]
-        | BoundFieldAssignment(target, value, _) -> [ target; value ]
-        | BoundIf(condition, yes, no, _) ->
-            condition
-            :: (List.collect statementExpressions yes @ List.collect statementExpressions no)
-        | BoundWhile(condition, body, _) -> condition :: List.collect statementExpressions body
-        | BoundLoop(body, _)
-        | BoundAwaitFor(body, _)
-        | BoundBlock(body, _) -> List.collect statementExpressions body
-        | BoundBreak _
-        | BoundContinue _
-        | BoundDefer _ -> []
+    let conversionTargets expression =
+        match failureDisposition expression with
+        | Some(BoundPropagate conversion) -> BoundFailureConversion.targets conversion
+        | _ -> []
 
     // Demand collectors: each form contributes its own targets and every
     // operand is reached through expressionChildren, so a call nested under a
@@ -141,31 +150,27 @@ module internal BoundFlow =
             match expression.Kind with
             | BoundCall(target, _, _, _)
             | BoundClosedThunk(target, _, _, _) -> [ target ]
-            | BoundFail(_, _, _, BoundPropagate(BoundFailureFrom conversion))
-            | BoundTryResult(_, _, _, _, _, _, _, BoundPropagate(BoundFailureFrom conversion)) -> [ conversion ]
             | _ -> []
 
-        own @ (expressionChildren expression |> List.collect expressionCalls)
+        own
+        @ conversionTargets expression
+        @ (expressionParts expression |> List.collect partCalls)
 
-    let rec statementCalls statement =
-        match statement with
-        | BoundLocalDeclaration(_, _, value, _)
-        | BoundAssignment(_, value, _)
-        | BoundExpressionStatement(value, _)
-        | BoundReturn(_, value, _) -> expressionCalls value
-        | BoundFieldAssignment(target, value, _) -> expressionCalls target @ expressionCalls value
-        | BoundIf(condition, yes, no, _) ->
-            expressionCalls condition
-            @ (yes |> List.collect statementCalls)
-            @ (no |> List.collect statementCalls)
-        | BoundWhile(condition, body, _) -> expressionCalls condition @ (body |> List.collect statementCalls)
-        | BoundLoop(body, _)
-        | BoundAwaitFor(body, _)
-        | BoundBlock(body, _) -> body |> List.collect statementCalls
-        | BoundDefer(_, target, _, _) -> [ target ]
-        | BoundUse(_, _, target, value, _) ->
-            (target |> CleanupTarget.functionId |> Option.toList) @ expressionCalls value
-        | _ -> []
+    // Each statement contributes its own cleanup targets; its operands and nested
+    // statements are reached once through statementParts.
+    and statementCalls statement =
+        let own =
+            match statement with
+            | BoundDefer(_, target, _, _) -> [ target ]
+            | BoundUse(_, _, target, _, _) -> target |> CleanupTarget.functionId |> Option.toList
+            | _ -> []
+
+        own @ (statementParts statement |> List.collect partCalls)
+
+    and private partCalls part =
+        match part with
+        | BoundPart.Expression expression -> expressionCalls expression
+        | BoundPart.Statement statement -> statementCalls statement
 
     // Calls and selected method addresses demand the same concrete conformance
     // applications; an address changes invocation, not its generic dependency.
@@ -199,17 +204,110 @@ module internal BoundFlow =
         | BoundUse(_, _, _, value, _) -> expressionInterfaceCalls value
         | _ -> []
 
+    // Defers anywhere in a statement, including inside value blocks of its operands.
     let rec statementDeferredTargets statement =
-        match statement with
-        | BoundDefer(_, target, _, _) -> [ target ]
-        | BoundIf(_, yes, no, _) ->
-            (yes |> List.collect statementDeferredTargets)
-            @ (no |> List.collect statementDeferredTargets)
-        | BoundWhile(_, body, _)
-        | BoundLoop(body, _)
-        | BoundAwaitFor(body, _)
-        | BoundBlock(body, _) -> body |> List.collect statementDeferredTargets
-        | _ -> []
+        let own =
+            match statement with
+            | BoundDefer(_, target, _, _) -> [ target ]
+            | _ -> []
+
+        own @ (statementParts statement |> List.collect partDeferredTargets)
+
+    and private partDeferredTargets part =
+        match part with
+        | BoundPart.Expression expression -> expressionParts expression |> List.collect partDeferredTargets
+        | BoundPart.Statement statement -> statementDeferredTargets statement
+
+    let executionDependencies (function': BoundFunction) =
+        let rec expressions value =
+            value :: (expressionChildren value |> List.collect expressions)
+
+        let values =
+            function'.Body.Statements
+            |> List.collect statementExpressions
+            |> List.collect expressions
+
+        // The execution sites among the visited values: a direct or interface call, or a
+        // callable call (its type). Every other form is no site of its own; `expressions`
+        // already visits its operands (BA3).
+        let site (value: BoundExpression) =
+            match value.Kind with
+            | BoundCall(target, _, _, _) -> Some(ExecutionCall.Ordinary target), None
+            | BoundInterfaceCall(subject, interfaceId, slot, _, _, _, arguments) ->
+                Some(ExecutionCall.Interface(subject, interfaceId, arguments, slot)), None
+            | BoundCallableCall(callable, _, _, _) -> None, Some callable.Type
+            | BoundConstantParameter _
+            | BoundAssociatedConstant _
+            | BoundInt32Constant _
+            | BoundFloatConstant _
+            | BoundInt64Constant _
+            | BoundUnsignedConstant _
+            | BoundStringConstant _
+            | BoundBooleanConstant _
+            | BoundUnitConstant
+            | BoundLocal _
+            | BoundFunctionAddress _
+            | BoundInterfaceMethodAddress _
+            | BoundTransfer _
+            | BoundPass _
+            | BoundClosedThunk _
+            | BoundBoxCreate _
+            | BoundListReserve _
+            | BoundListAdd _
+            | BoundSmallListSet _
+            | BoundOpaquePack _
+            | BoundErasedPack _
+            | BoundUnary _
+            | BoundBinary _
+            | BoundAtomicOperation _
+            | BoundStructuredCallbackScope _
+            | BoundMutableSpanGetDisjointMutChecked _
+            | BoundProduct _
+            | BoundFixedArray _
+            | BoundFixedArrayRepeat _
+            | BoundIntegerNamed _
+            | BoundFloatOperation _
+            | BoundField _
+            | BoundSumCase _
+            | BoundMatch _
+            | BoundBlockValue _
+            | BoundIs _
+            | BoundFail _
+            | BoundCatch _
+            | BoundAttempt _
+            | BoundTryResult _
+            | BoundAwait _
+            | BoundScratchAllocator _
+            | BoundPanic
+            | BoundTrap -> None, None
+
+        let calls = values |> List.choose (site >> fst)
+
+        let hostEntry = function'.ConcurrencyPrimitive = Some RuntimeHostEntry
+
+        { Calls = if hostEntry then [] else calls |> List.distinct
+          Demands =
+            (function'.Body.Statements
+             |> List.collect statementCalls
+             |> List.map ExecutionCall.Ordinary)
+            @ (function'.Body.Statements
+               |> List.collect statementInterfaceCalls
+               |> List.map ExecutionCall.Interface)
+            |> List.distinct
+          CallableTypes =
+            if hostEntry then
+                []
+            else
+                values |> List.choose (site >> snd) |> List.distinct
+          Types = values |> List.map _.Type |> List.distinct
+          Intrinsic =
+            if hostEntry then
+                Direct
+            else
+                function'.CompilerPrimitive
+                |> Option.map CompilerPrimitive.execution
+                |> Option.defaultValue Direct
+          EntersRuntimeHost = hostEntry }
 
     let rec expressionDrainTargets (expression: BoundExpression) =
         match expression.Kind with
@@ -272,6 +370,9 @@ module internal BoundFlow =
         | BoundTryResult(value, _, _, _, _, _, _, _)
         | BoundAttempt(value, _, _, _, _) -> expressionLocals value
         | BoundCatch(value, _, handler, _) -> expressionLocals value @ expressionLocals handler
+        | BoundBlockValue(statements, tail) ->
+            (statements |> List.collect statementExpressions |> many)
+            @ expressionLocals tail
         | _ -> []
 
 
@@ -282,6 +383,7 @@ module internal BoundFlow =
             values |> List.collect (capturedFailures allocErrorType)
 
         match expression.Kind with
+        | BoundBlockValue(statements, tail) -> many (List.collect statementExpressions statements @ [ tail ])
         | BoundCall(_, Some failureType, Some BoundCapture, arguments) -> failureType :: many arguments
         | BoundInterfaceCall(_, _, _, Some failureType, Some BoundCapture, arguments, _) ->
             failureType :: many arguments
@@ -332,19 +434,15 @@ module internal BoundFlow =
         | BoundAttempt _ -> []
         | _ -> []
 
-    let capturedFailure allocErrorType expression =
-        match (capturedFailures allocErrorType) expression |> List.distinct with
-        | [ failureType ] -> Some failureType
-        | _ -> None
-
 
     // This conservative storage-exit fact is deliberately different from certain
     // divergence. Keep its admitted operation cases and short-circuit order.
-    let rec mayExitBeforeStorage (expression: BoundExpression) =
+    let rec mayExitBeforeStorage arrayLength (expression: BoundExpression) =
         let any values =
-            values |> List.exists mayExitBeforeStorage
+            values |> List.exists (mayExitBeforeStorage arrayLength)
 
         match expression.Kind with
+        | BoundBlockValue _ -> true
         | BoundPanic
         | BoundTrap
         | BoundFail _
@@ -354,7 +452,7 @@ module internal BoundFlow =
         | BoundInterfaceCall _ -> true
         // A primitive operation that may panic or trap is an exit (the canonical table, BA4).
         | kind when
-            BoundOperation.expressionEffect kind
+            BoundOperation.expressionEffect arrayLength kind
             |> Option.exists (fun effect -> PrimitiveEffect.mayPanic effect || PrimitiveEffect.mayTrap effect)
             ->
             true
@@ -365,11 +463,11 @@ module internal BoundFlow =
         | BoundUnary(_, value)
         | BoundField(value, _)
         | BoundIs(value, _, _, _, _)
-        | BoundAwait(_, value) -> mayExitBeforeStorage value
-        | BoundBinary(left, _, right) -> mayExitBeforeStorage left || mayExitBeforeStorage right
-        | BoundProduct(_, fields) -> fields |> List.exists (snd >> mayExitBeforeStorage)
+        | BoundAwait(_, value) -> mayExitBeforeStorage arrayLength value
+        | BoundBinary(left, _, right) -> mayExitBeforeStorage arrayLength left || mayExitBeforeStorage arrayLength right
+        | BoundProduct(_, fields) -> fields |> List.exists (snd >> mayExitBeforeStorage arrayLength)
         | BoundFixedArray values -> any values
-        | BoundFixedArrayRepeat(value, _) -> mayExitBeforeStorage value
+        | BoundFixedArrayRepeat(value, _) -> mayExitBeforeStorage arrayLength value
         | BoundSumCase(_, _, values) -> any values
         | BoundMatch _
         | BoundCatch _
@@ -378,6 +476,63 @@ module internal BoundFlow =
         | _ -> false
 
 
+    // Exits of the current loop. A nested loop owns the exits of its body, but a while
+    // condition runs as part of the enclosing iteration, so exits there belong to the
+    // current loop (SE-W1 rejects them in source; forged or relaxed input stays sound).
+    let rec private containsBreakForCurrentLoop statement =
+        match statement with
+        | BoundBreak _ -> true
+        | BoundContinue _
+        | BoundDefer _ -> false
+        | BoundWhile(condition, _, _) -> expressionContainsBreak condition
+        | BoundLoop _
+        | BoundAwaitFor _ -> false
+        | BoundIf _
+        | BoundBlock _
+        | BoundLocalDeclaration _
+        | BoundAssignment _
+        | BoundExpressionStatement _
+        | BoundReturn _
+        | BoundUse _
+        | BoundFieldAssignment _ -> BoundParts.statementParts statement |> List.exists partContainsBreak
+
+    and private expressionContainsBreak expression =
+        BoundParts.expressionParts expression |> List.exists partContainsBreak
+
+    and private partContainsBreak part =
+        match part with
+        | BoundPart.Statement statement -> containsBreakForCurrentLoop statement
+        | BoundPart.Expression operand -> expressionContainsBreak operand
+
+    // A branch that leaves through `continue` reaches the current loop's backedge, and one
+    // that leaves through `break` continues the function after the loop; only a branch
+    // without either leaves the function (return, failure, panic). Continues and breaks of
+    // nested loop bodies stay inside those loops; a while condition belongs to this loop.
+    let rec staysInCurrentLoop statement =
+        match statement with
+        | BoundContinue _
+        | BoundBreak _ -> true
+        | BoundDefer _ -> false
+        | BoundWhile(condition, _, _) -> expressionStaysInCurrentLoop condition
+        | BoundLoop _
+        | BoundAwaitFor _ -> false
+        | BoundIf _
+        | BoundBlock _
+        | BoundLocalDeclaration _
+        | BoundAssignment _
+        | BoundExpressionStatement _
+        | BoundReturn _
+        | BoundUse _
+        | BoundFieldAssignment _ -> BoundParts.statementParts statement |> List.exists partStaysInCurrentLoop
+
+    and private expressionStaysInCurrentLoop expression =
+        BoundParts.expressionParts expression |> List.exists partStaysInCurrentLoop
+
+    and private partStaysInCurrentLoop part =
+        match part with
+        | BoundPart.Statement statement -> staysInCurrentLoop statement
+        | BoundPart.Expression operand -> expressionStaysInCurrentLoop operand
+
     // Certain divergence preserves short-circuit booleans and selective handling
     // of match/catch/attempt. Conditions ask whether the requested Boolean can return.
     let rec expressionDivergesWithFacts isNever (expression: BoundExpression) =
@@ -385,6 +540,9 @@ module internal BoundFlow =
             true
         else
             match expression.Kind with
+            | BoundBlockValue(statements, tail) ->
+                sequenceDivergesWithFacts isNever statements
+                || expressionDivergesWithFacts isNever tail
             | BoundFail _
             | BoundPanic
             | BoundTrap -> true
@@ -418,6 +576,29 @@ module internal BoundFlow =
             | BoundAttempt _
             | BoundTryResult _ -> false
             | _ -> false
+
+    and statementDivergesWithFacts isNever statement =
+        match statement with
+        | BoundReturn _ -> true
+        | BoundBreak _
+        | BoundContinue _ -> true
+        | BoundLocalDeclaration(_, _, value, _)
+        | BoundAssignment(_, value, _)
+        | BoundExpressionStatement(value, _) -> expressionDivergesWithFacts isNever value
+        | BoundFieldAssignment(target, value, _) ->
+            expressionDivergesWithFacts isNever target
+            || expressionDivergesWithFacts isNever value
+        | BoundIf(_, whenTrue, whenFalse, _) ->
+            sequenceDivergesWithFacts isNever whenTrue
+            && sequenceDivergesWithFacts isNever whenFalse
+        | BoundWhile({ Kind = BoundBooleanConstant true }, body, _)
+        | BoundLoop(body, _) when not (List.exists containsBreakForCurrentLoop body) -> true
+        | BoundDefer _ -> false
+        | BoundBlock(statements, _) -> sequenceDivergesWithFacts isNever statements
+        | _ -> false
+
+    and sequenceDivergesWithFacts isNever statements =
+        statements |> List.exists (statementDivergesWithFacts isNever)
 
     let expressionDiverges expression =
         expressionDivergesWithFacts (fun _ -> false) expression
@@ -454,9 +635,11 @@ module internal BoundFlow =
     // occurrence order. The facade distincts the result and allocates new IDs.
     let rec patternLocals (pattern: BoundPattern) =
         match pattern with
-        | BoundBinding(local, _) -> [ local ]
+        | BoundBinding(local, _, _) -> [ local ]
         | BoundCasePattern(_, _, payload) -> payload |> List.collect patternLocals
         | BoundProductPattern(_, fields) -> fields |> List.collect (snd >> patternLocals)
+        | BoundAlternativePattern members ->
+            members |> List.tryHead |> Option.map patternLocals |> Option.defaultValue []
         | _ -> []
 
     // Every local an application body must rename: the locals each form defines
@@ -486,9 +669,12 @@ module internal BoundFlow =
         | BoundCatch(_, errorLocal, _, resultLocal) -> errorLocal :: resultLocal :: nested ()
         | BoundAttempt(_, _, _, resultLocal, errorLocal) -> resultLocal :: errorLocal :: nested ()
         | BoundTryResult(_, _, _, _, _, resultLocal, _, _) -> resultLocal :: nested ()
+        | BoundBlockValue(statements, tail) ->
+            (statements |> List.collect applicationStatementLocals)
+            @ applicationExpressionLocals tail
         | _ -> nested ()
 
-    let rec applicationStatementLocals (statement: BoundStatement) =
+    and applicationStatementLocals (statement: BoundStatement) =
         match statement with
         | BoundLocalDeclaration(local, _, value, _)
         | BoundAssignment(local, value, _) -> local :: applicationExpressionLocals value
@@ -530,64 +716,169 @@ module internal BoundFlow =
 
         values |> List.map (expand Set.empty)
 
-    // Breaks in nested loops do not make the current loop escapable. Sequence
-    // divergence retains syntactic traversal, including unreachable suffixes.
-    let rec private containsBreakForCurrentLoop statement =
-        match statement with
-        | BoundBreak _ -> true
-        | BoundIf(_, whenTrue, whenFalse, _) ->
-            List.exists containsBreakForCurrentLoop whenTrue
-            || List.exists containsBreakForCurrentLoop whenFalse
-        | BoundBlock(statements, _) -> List.exists containsBreakForCurrentLoop statements
-        | BoundWhile _
-        | BoundLoop _ -> false
-        | _ -> false
-
-    // A branch that leaves through `continue` reaches the current loop's backedge, and one
-    // that leaves through `break` continues the function after the loop; only a branch
-    // without either leaves the function (return, failure, panic). Continues and breaks of
-    // nested loops stay inside those loops.
-    let rec staysInCurrentLoop statement =
-        match statement with
-        | BoundContinue _
-        | BoundBreak _ -> true
-        | BoundIf(_, whenTrue, whenFalse, _) ->
-            List.exists staysInCurrentLoop whenTrue
-            || List.exists staysInCurrentLoop whenFalse
-        | BoundBlock(statements, _) -> List.exists staysInCurrentLoop statements
-        | BoundWhile _
-        | BoundLoop _
-        | BoundAwaitFor _ -> false
-        | _ -> false
-
-    let rec statementDivergesWithFacts isNever statement =
-        match statement with
-        | BoundReturn _ -> true
-        | BoundBreak _
-        | BoundContinue _ -> true
-        | BoundLocalDeclaration(_, _, value, _)
-        | BoundAssignment(_, value, _)
-        | BoundExpressionStatement(value, _) -> expressionDivergesWithFacts isNever value
-        | BoundFieldAssignment(target, value, _) ->
-            expressionDivergesWithFacts isNever target
-            || expressionDivergesWithFacts isNever value
-        | BoundIf(_, whenTrue, whenFalse, _) ->
-            sequenceDivergesWithFacts isNever whenTrue
-            && sequenceDivergesWithFacts isNever whenFalse
-        | BoundWhile({ Kind = BoundBooleanConstant true }, body, _)
-        | BoundLoop(body, _) when not (List.exists containsBreakForCurrentLoop body) -> true
-        | BoundDefer _ -> false
-        | BoundBlock(statements, _) -> sequenceDivergesWithFacts isNever statements
-        | _ -> false
-
-    and sequenceDivergesWithFacts isNever statements =
-        statements |> List.exists (statementDivergesWithFacts isNever)
-
     let statementDiverges statement =
         statementDivergesWithFacts (fun _ -> false) statement
 
     let sequenceDiverges statements =
         sequenceDivergesWithFacts (fun _ -> false) statements
+
+    // The local and field path an empty-case fact names, when the value is such a place.
+    let rec private emptyCasePlace (value: BoundExpression) =
+        match value.Kind with
+        | BoundLocal local -> Some(local, [])
+        | BoundField(receiver, field) ->
+            emptyCasePlace receiver
+            |> Option.map (fun (local, path) -> local, path @ [ field ])
+        | _ -> None
+
+    // The case a field update stores, when its value is a constructed (and transferred) case.
+    let rec private constructedCase (value: BoundExpression) =
+        match value.Kind with
+        | BoundSumCase(_, caseId, _) -> Some caseId
+        | BoundTransfer(_, _, nested) -> constructedCase nested
+        | _ -> None
+
+    /// The field updates whose old value needs current empty-case evidence that the body
+    /// does not give (a non-Copy union field replacement, language/ownership.md and
+    /// compiler/hir.md), with their ranges. A fact names a place's known case: an `is`
+    /// test adds one on its true edge and an update to a constructed case adds one; a
+    /// store or move of the place's root and every authority-changing effect (a Change
+    /// pass, an environment-changing callable call, an await) removes them; branches and
+    /// match arms each start from the facts before them and a join keeps what every path
+    /// that continues knows; a loop body starts with none. The HIR verifier re-derives the
+    /// same facts (HirOwnershipVerification.verifyEmptyCaseUpdatesWithFacts, HIR044).
+    let unprovenEmptyCaseUpdates
+        (needsEvidence: TypeId -> bool)
+        (emptyCase: TypeId -> CaseId -> bool)
+        (changesEnvironment: TypeId -> bool)
+        statements
+        =
+        let problems = ResizeArray<TextRange * TypeId>()
+        let place = emptyCasePlace
+
+        let invalidate local facts =
+            facts |> Set.filter (fun ((root, _), _) -> root <> local)
+
+        let join (paths: Set<(LocalId * FieldId list) * CaseId> option list) =
+            match List.choose id paths with
+            | [] -> None
+            | first :: rest -> Some(List.fold Set.intersect first rest)
+
+        let rec effects facts (value: BoundExpression) =
+            match value.Kind with
+            | BoundBlockValue(statements, tail) ->
+                match sequence facts statements with
+                | Some after -> effects after tail
+                | None -> Set.empty
+            | BoundCallableCall(callable, _, _, _) when changesEnvironment callable.Type -> Set.empty
+            | BoundPass(_, Take, _, _, nested) when changesEnvironment nested.Type -> Set.empty
+            | BoundCatch(value, _, handler, _) ->
+                let after = effects facts value
+                let handled = effects after handler
+
+                if expressionDiverges handler then
+                    after
+                else
+                    Set.intersect after handled
+            | BoundMatch(subject, _, arms, _) ->
+                let after = effects facts subject
+
+                arms
+                |> List.map (fun arm ->
+                    let guarded = arm.Condition |> Option.fold effects after
+                    let reached = effects guarded arm.Value
+
+                    if expressionDiverges arm.Value then None else Some reached)
+                |> join
+                |> Option.defaultValue Set.empty
+            | BoundPass(_, Change, _, _, _) -> Set.empty
+            | BoundPass(_, Take, true, _, changed)
+            | BoundTransfer(true, _, changed) ->
+                let after = effects facts changed
+
+                place changed
+                |> Option.map (fun (local, _) -> invalidate local after)
+                |> Option.defaultValue Set.empty
+            | BoundAwait _ -> Set.empty
+            | _ -> expressionChildren value |> List.fold effects facts
+
+        and refine truth facts (condition: BoundExpression) =
+            match truth, condition.Kind with
+            | _, BoundUnary(BoundNot, nested) -> refine (not truth) facts nested
+            | true, BoundBinary(left, BoundAnd, right) -> refine true (refine true facts left) right
+            | false, BoundBinary(left, BoundAnd, right) ->
+                Set.intersect (refine false facts left) (refine false (refine true facts left) right)
+            | false, BoundBinary(left, BoundOr, right) -> refine false (refine false facts left) right
+            | true, BoundBinary(left, BoundOr, right) ->
+                Set.intersect (refine true facts left) (refine true (refine false facts left) right)
+            | truth, BoundIs(subject, _, BoundCasePattern(_, caseId, _), _, negated) when truth <> negated ->
+                let facts = effects facts condition
+
+                place subject
+                |> Option.map (fun path -> Set.add (path, caseId) facts)
+                |> Option.defaultValue facts
+            | _ -> effects facts condition
+
+        and sequence facts statements =
+            match statements with
+            | [] -> Some facts
+            | statement :: rest ->
+                let next =
+                    match statement with
+                    | BoundFieldAssignment(target, value, range) ->
+                        let after = effects (effects facts target) value
+                        let destination = place target
+
+                        let oldEmpty =
+                            destination
+                            |> Option.exists (fun destination ->
+                                after
+                                |> Set.exists (fun (known, caseId) ->
+                                    known = destination && emptyCase target.Type caseId))
+
+                        if needsEvidence target.Type && not oldEmpty then
+                            problems.Add(range, target.Type)
+
+                        let updated =
+                            destination
+                            |> Option.map (fun (local, _) -> invalidate local after)
+                            |> Option.defaultValue Set.empty
+
+                        match destination, constructedCase value with
+                        | Some destination, Some caseId -> Some(Set.add (destination, caseId) updated)
+                        | _ -> Some updated
+                    | BoundIf(condition, yes, no, _) ->
+                        join
+                            [ sequence (refine true facts condition) yes
+                              sequence (refine false facts condition) no ]
+                    | BoundBlock(body, _) -> sequence facts body |> Option.map (fun _ -> Set.empty)
+                    | BoundWhile(condition, body, _) ->
+                        effects Set.empty condition |> ignore
+                        sequence Set.empty body |> ignore
+                        Some Set.empty
+                    | BoundAwaitFor(body, _)
+                    | BoundLoop(body, _) ->
+                        sequence Set.empty body |> ignore
+                        Some Set.empty
+                    | BoundLocalDeclaration(local, _, value, _)
+                    | BoundAssignment(local, value, _)
+                    | BoundUse(_, local, _, value, _) ->
+                        let after = effects facts value |> invalidate local
+                        if expressionDiverges value then None else Some after
+                    | BoundExpressionStatement(value, _) ->
+                        let after = effects facts value
+                        if expressionDiverges value then None else Some after
+                    | BoundReturn(_, value, _) ->
+                        effects facts value |> ignore
+                        None
+                    | BoundBreak _
+                    | BoundContinue _ -> None
+                    | BoundDefer _ -> Some facts
+
+                next |> Option.bind (fun facts -> sequence facts rest)
+
+        sequence Set.empty statements |> ignore
+        List.ofSeq problems
 
     // Enumerate result owners lazily so the driver stops at the first retained
     // MustDrop local. Match subjects/guards are observations, not returned owners;
@@ -601,6 +892,7 @@ module internal BoundFlow =
 
         seq {
             match expression.Kind with
+            | BoundBlockValue(_, tail) -> yield! retained tail
             | BoundLocal localId -> yield localId
             | BoundTransfer(true, _, _)
             | BoundPass(_, Take, true, _, _)
@@ -656,6 +948,9 @@ module internal BoundFlow =
     let rec transferRequirements (expression: BoundExpression) : seq<TransferRequirement> =
         seq {
             match expression.Kind with
+            // Borrowing an owned temporary keeps its owner in the current statement; the
+            // view passed onward transfers nothing (the rule HirTypes.containsTransfer shares).
+            | BoundUnary(BoundBorrowPlace, _) -> ()
             | BoundTransfer _
             | BoundPass(_, Take, true, _, _) -> yield AlwaysTransfers
             | _ ->
@@ -672,6 +967,9 @@ module internal BoundFlow =
                 | _ -> ()
 
                 match expression.Kind with
+                | BoundBlockValue(statements, tail) ->
+                    yield! List.collect statementExpressions statements |> Seq.collect transferRequirements
+                    yield! transferRequirements tail
                 | BoundOpaquePack(_, value)
                 | BoundErasedPack(_, _, value)
                 | BoundPass(_, _, _, _, value)
@@ -706,30 +1004,4 @@ module internal BoundFlow =
 
                         yield! transferRequirements arm.Value
                 | _ -> ()
-        }
-
-    // Only value-producing closure paths participate here. Match subjects and
-    // conditions deliberately do not, and a closed thunk ends traversal rather
-    // than visiting its captures. Laziness keeps later Noop demands unobserved
-    // once the body driver finds the first ownership-bearing environment.
-    let rec owningClosureCandidates (expression: BoundExpression) : seq<BoundExpression> =
-        seq {
-            match expression.Kind with
-            | BoundClosedThunk(_, captures, _, _) ->
-                if not captures.IsEmpty then
-                    yield expression
-            | BoundTransfer(_, _, value)
-            | BoundPass(_, _, _, _, value)
-            | BoundOpaquePack(_, value)
-            | BoundErasedPack(_, _, value)
-            | BoundUnary(_, value)
-            | BoundField(value, _)
-            | BoundAttempt(value, _, _, _, _)
-            | BoundTryResult(value, _, _, _, _, _, _, _)
-            | BoundAwait(_, value) -> yield! owningClosureCandidates value
-            | BoundCatch(body, _, handler, _) ->
-                yield! owningClosureCandidates body
-                yield! owningClosureCandidates handler
-            | BoundMatch(_, _, arms, _) -> yield! arms |> Seq.collect (_.Value >> owningClosureCandidates)
-            | _ -> ()
         }

@@ -1,0 +1,17 @@
+// corpus: check
+// deps: Std.Kernel
+// PERF-IDENTITY-001 T4.7 fact script (panic exits), before: the private callee cannot
+// panic, so its noalloc, no_panic caller is admitted. The pair edits only the callee's body.
+module Main;
+
+func Helper(value: i32): i32
+{
+    return value;
+}
+
+func Checked(value: i32): i32 [noalloc, no_panic]
+{
+    return Helper(value);
+}
+
+export func Main(): i32 { return Checked(42); }

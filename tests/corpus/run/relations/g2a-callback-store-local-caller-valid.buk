@@ -19,7 +19,7 @@ export func Main(): i32
     let a: [u8; 3] = [1, 2, 3];
     var b: [u8; 2] = [4, 5];
     var holder = Holder { Saved: a.AsSpan(), Count: 0 };
-    let ignored = Save(change holder, b.AsSpan());
+    _ = Save(change holder, b.AsSpan());
     let count = holder.Saved.Count();
     b = [9, 9];
     if count == 2 and b.AsSpan().Count() == 2 { return 42; }

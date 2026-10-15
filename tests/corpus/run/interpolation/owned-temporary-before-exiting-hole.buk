@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Platform
+// expect-exit: 42
+// expect-stdout: [abc|7|3]
+// expect-stdout:
+// A borrowed owned temporary hole keeps its owner in the statement and may precede a
+// hole that can exit; a Copy hole computed from an owned temporary may follow every
+// exiting hole (the ordinary call-argument ordering contract, SEM173).
+module Main;
+import Std.Memory.Text.{String};
+import Std.Platform.{Output};
+func Make(in storage: Allocator): String { return String.ToOwned("abc") catch { _ => panic, }; }
+func Count(): i32 { return 7; }
+export func Main(in storage: Allocator): i32
+{
+    var output = Output.Standard;
+    output.WriteFormat($"[{Make()}|{Count()}|{Make().ByteLength()}]\n") catch { _ => panic, };
+    return 42;
+}

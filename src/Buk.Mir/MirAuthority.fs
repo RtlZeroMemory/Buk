@@ -97,7 +97,7 @@ module internal MirAuthority =
         |> Map.ofList
 
     /// The authority of a SemanticGeneric body whose contracts the summary scheduler
-    /// produced with `contractStates` (MirSummaryScheduler.produce).
+    /// produced with `contractStates` (MirSummaryScheduler.produceWithWork).
     let captureEventEffectAuthority
         (builtins: BuiltinTypes)
         (contractStates: Map<FunctionId, MirContractStates>)
@@ -219,6 +219,7 @@ module internal MirAuthority =
             | MirCall(_, values)
             | MirInterfaceCall(_, _, _, values, _)
             | MirAtomicOperation(_, _, values)
+            | MirFloatOperation(_, values)
             | MirIntegerNamed(_, values)
             | MirFixedArrayValue values
             | MirSumCase(_, _, values) -> nested values
@@ -241,7 +242,7 @@ module internal MirAuthority =
         let instructionSignatures =
             function
             | MirSnapshotLocal(_, value)
-            | MirStoreLocal(_, value)
+            | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
             | MirStoreField(_, _, value)
             | MirEvaluate value -> concurrencySignatures value
             | _ -> []
@@ -301,6 +302,41 @@ module internal MirAuthority =
                 |> List.map (fun (typeId, contract) -> contract, typeId)
                 |> Map.ofList
 
+            // Callable identities are keyed by the completed EL1 reading (CALLABLE-IDENTITY-
+            // EL1-001), so a substituted contract is completed before its lookup.
+            let callableClassifier =
+                let typeParameters = MirFacts.typeParameters body
+
+                let views =
+                    body.Types @ (body.TypeTemplates |> List.map _.Definition)
+                    |> List.map (fun definition -> definition.TypeId, MirParameterPassing.borrowView definition)
+                    |> Map.ofList
+
+                let fixedArrays =
+                    body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+                let templates =
+                    body.TypeTemplates
+                    |> List.map (fun template -> template.Definition.TypeId, template)
+                    |> Map.ofList
+
+                SemanticBorrowTypes.virtualCatalog
+                    builtins
+                    typeParameters.Contains
+                    (fun typeId -> Map.tryFind typeId views)
+                    (fun typeId ->
+                        Map.tryFind typeId fixedArrays
+                        |> Option.map (fun array -> array.ElementTypeId, ConstantExtent.isZero array.Length))
+                    (fun typeId ->
+                        Map.tryFind typeId typeApplications
+                        |> Option.map (fun application -> application.TemplateTypeId, application.Arguments))
+                    (fun typeId ->
+                        Map.tryFind typeId templates
+                        |> Option.map (fun template ->
+                            template.Parameters |> List.map _.TypeId,
+                            MirParameterPassing.borrowView template.Definition))
+                |> BorrowClassifier.createVirtual
+
             let rec substituteType substitution visiting typeId =
                 match Map.tryFind typeId substitution with
                 | Some replacement -> replacement
@@ -323,7 +359,8 @@ module internal MirAuthority =
                                     | Some source, Some neverId when source = neverId -> None
                                     | _ -> failureType }
 
-                        Map.tryFind substituted callableTypesByShape |> Option.defaultValue typeId
+                        Map.tryFind (CallableContract.identity callableClassifier substituted) callableTypesByShape
+                        |> Option.defaultValue typeId
                     | None, Some application ->
                         let visiting = Set.add typeId visiting
                         let template = substituteType substitution visiting application.TemplateTypeId
@@ -632,10 +669,12 @@ module internal MirAuthority =
           ImportedOpaqueBodyIds = importedOpaqueBodyIds body
           OpaqueAccessRows = body.OpaqueAccessRows
           ApplicationIds = executableApplications |> List.map _.FunctionId |> Set.ofList
+          ApplicationLocals = body.FunctionApplications |> List.map MirApplicationLocals.ofApplication
           CanonicalDisjointFunctionIds = body.CanonicalDisjointFunctionIds
           PrimitiveGenericArities = primitiveGenericArities
           InterfaceIds = body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId |> Set.ofList
           CExports = body.CExports |> Map.ofList
+          EntryFailureReports = body.EntryFailureReports
           NativeThreadTemplates = nativeThreadTemplateAuthority body
           AssociatedAuthority =
             body.Interfaces
@@ -960,7 +999,7 @@ module internal MirAuthority =
         let unsafeTargetsInInstruction =
             function
             | MirSnapshotLocal(_, value)
-            | MirStoreLocal(_, value)
+            | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
             | MirStoreField(_, _, value)
             | MirEvaluate value -> unsafeTargetsInValue value
             | _ -> []
@@ -1141,11 +1180,13 @@ module internal MirAuthority =
                 |> Map.forall (fun functionId recipe ->
                     Map.tryFind functionId authority.ConformanceApplications = Some recipe))
             && body.OptionRoles = authority.OptionRoles
+            && body.EntryFailureReports = authority.EntryFailureReports
             && (body.Phase <> SemanticGeneric
                 || nativeThreadTemplateAuthority body = authority.NativeThreadTemplates)
             && body.SourceBlocks = authority.SourceBlocks
             && body.SourceLocals = authority.SourceLocals
             && body.SourcePatternLocals = authority.SourcePatternLocals
+            && body.ApplicationLocals = authority.ApplicationLocals
             && body.SourcePoints = authority.SourcePoints
             && body.FunctionOrigins = authority.FunctionOrigins
             && body.LocalOrigins = authority.LocalOrigins
@@ -1264,7 +1305,18 @@ module internal MirAuthority =
         let fieldProjectionFunctionIds =
             opaqueAccessRows |> Map.map (fun _ access -> access.Fields)
 
+        // Rows the transform added (interned conformance methods) bring their own mapping;
+        // the sealed rows never change.
+        let applicationLocals =
+            let sealedIds = authority.ApplicationLocals |> List.map _.FunctionId |> Set.ofList
+
+            authority.ApplicationLocals
+            @ (instantiated.FunctionApplications
+               |> List.filter (_.FunctionId >> sealedIds.Contains >> not)
+               |> List.map MirApplicationLocals.ofApplication)
+
         { authority with
+            ApplicationLocals = applicationLocals
             ApplicationIds =
                 novel
                 |> List.fold (fun ids function' -> Set.add function'.FunctionId ids) authority.ApplicationIds

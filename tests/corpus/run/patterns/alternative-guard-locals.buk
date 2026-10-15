@@ -1,0 +1,34 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// A guard on binding alternatives runs on each variant's path; locals it declares
+// (an `is` binding used by the arm, a nested match, value-block lets and a `use`)
+// keep one identity, and the guard's resource closes once per evaluation (a
+// missed close keeps the shared value alive; a second close panics).
+module Main;
+@must_drop struct Handle { S: Shared[i32]; @cleanup func Close(take self) { self.S.Release(); } }
+union U { A(i32), B(i32), C }
+union V { P(i32), Q }
+func Inner(x: i32): V { if x > 2 { return .P(x); } return .Q; }
+func ByIs(u: U): i32 { return match u { .A(x) | .B(x) if Inner(x) is .P(y) and y > 3 => x + y, _ => 100, }; }
+func ByMatch(u: U): i32 { return match u { .A(x) | .B(x) if match x { 1 => false, _ => true, } => x, _ => 100, }; }
+func ByLet(u: U): i32 { return match u { .A(x) | .B(x) if (if x > 0 { let z = x * 2; z > 4 } else { false }) => x, _ => 100, }; }
+func ByUse(s: Shared[i32], u: U): i32
+{
+    return match u { .A(x) | .B(x) if (if x > 0 { use held = Handle { S: s.Retain() }; x > 2 } else { false }) => x, _ => 100, };
+}
+func Alive(w: Weak[i32]): i32 { return match w.Upgrade() { .None => 0, .Some(c) => DropC(take c), }; }
+func DropC(take c: Shared[i32]): i32 { c.Release(); return 1; }
+func Finish(take s: Shared[i32]) { s.Release(); }
+export func Main(in storage: Allocator): i32
+{
+    if ByIs(U.B(5)) != 10 or ByIs(U.A(2)) != 100 or ByIs(U.C) != 100 { return 1; }
+    if ByMatch(U.B(7)) != 7 or ByMatch(U.A(1)) != 100 { return 2; }
+    if ByLet(U.B(3)) != 3 or ByLet(U.A(1)) != 100 { return 3; }
+    use s = Shared[i32].Create(0) catch { _ => panic, };
+    use w = s.Downgrade();
+    if ByUse(s, U.B(4)) != 4 or ByUse(s, U.A(1)) != 100 or ByUse(s, U.C) != 100 { return 4; }
+    Finish(take s);
+    if Alive(w) != 0 { return 5; }
+    return 42;
+}

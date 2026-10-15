@@ -58,32 +58,32 @@ func AppendName(change output: ByteBuilder, name: StringView) fails AllocError
     {
         if byte == QuoteByte
         {
-            output.AppendText("\\\"");
+            try output.AppendText("\\\"");
         }
         else if byte == BackslashByte
         {
-            output.AppendText("\\\\");
+            try output.AppendText("\\\\");
         }
         else if byte < FirstControlByteLimit
         {
-            output.AppendText("\\u00");
-            output.AppendByte(HexDigit(byte / HexDigitRadix));
-            output.AppendByte(HexDigit(byte % HexDigitRadix));
+            try output.AppendText("\\u00");
+            try output.AppendByte(HexDigit(byte / HexDigitRadix));
+            try output.AppendByte(HexDigit(byte % HexDigitRadix));
         }
         else
         {
-            output.AppendByte(byte);
+            try output.AppendByte(byte);
         }
     }
 }
 
 export func BooleanObject(name: StringView, value: bool, in storage: Allocator): Document fails AllocError
 {
-    var output = ByteBuilder.Create(name.ByteLength() + BooleanObjectOverheadBytes);
-    output.AppendText("{\"");
-    AppendName(change output, name);
-    output.AppendText("\":");
-    output.AppendText(BooleanText(value));
-    output.AppendText("}");
+    var output = try ByteBuilder.Create(name.ByteLength() + BooleanObjectOverheadBytes);
+    try output.AppendText("{\"");
+    try AppendName(change output, name);
+    try output.AppendText("\":");
+    try output.AppendText(BooleanText(value));
+    try output.AppendText("}");
     return Document { Value: output.Build() };
 }

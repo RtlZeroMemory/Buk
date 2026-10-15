@@ -1,0 +1,57 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 40
+// A Take owner consumed in value-if and match-arm blocks keeps its disposition on the
+// early failure exit, and a use resource in a value block is discharged once by continue.
+module Main;
+union E { Bad }
+@must_drop struct Resource
+{
+    Counter: MutableSpan[i32];
+    @cleanup func Close(take self)
+    {
+        unsafe "Counter holds one live i32 throughout this scope"
+        {
+            let pointer = self.Counter.AsPointer();
+            pointer.Write(pointer.Read().WrappingAdd(1));
+        }
+    }
+}
+func Consume(take resource: Resource): i32 { resource.Close(); return 10; }
+func Use(take resource: Resource, flag: bool, early: bool): i32 fails E
+{
+    let value = if flag { Consume(take resource) } else { if early { resource.Close(); fail .Bad; } Consume(take resource) };
+    return value;
+}
+func UseMatch(take resource: Resource, flag: bool, early: bool): i32 fails E
+{
+    let value = match flag { true => Consume(take resource), false => { if early { resource.Close(); fail .Bad; } Consume(take resource) }, };
+    return value;
+}
+func Loop(change counts: [i32; 1]): i32
+{
+    var total = 0;
+    var round = 0;
+    while round < 3
+    {
+        round = round + 1;
+        let step = if round == 2 { use resource = Resource { Counter: counts.AsMutableSpan() }; continue; } else { 1 };
+        total = total + step;
+    }
+    return total;
+}
+export func Main(): i32
+{
+    var counts = [0];
+    let first = Use(take Resource { Counter: counts.AsMutableSpan() }, true, false) catch { _ => 0, };
+    let second = Use(take Resource { Counter: counts.AsMutableSpan() }, false, false) catch { _ => 0, };
+    let third = Use(take Resource { Counter: counts.AsMutableSpan() }, false, true) catch { _ => 20, };
+    if counts[0] != 3 { return 1; }
+    let fourth = UseMatch(take Resource { Counter: counts.AsMutableSpan() }, false, true) catch { _ => 0, };
+    let fifth = UseMatch(take Resource { Counter: counts.AsMutableSpan() }, true, false) catch { _ => 0, };
+    if counts[0] != 5 or fourth + fifth != 10 { return 3; }
+    counts[0] = 3;
+    let looped = Loop(change counts);
+    if counts[0] != 4 or looped != 2 { return 2; }
+    return first + second + third;
+}

@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM170 @ 7:56
+// CALLABLE-ENV-DROP-001: A `must_drop` parameter that is neither invoked, bound by `use` nor transferred: the existing
+// MustDrop parameter law (SEM170; the spec row said SEM166, recorded in the completion matrix).
+module Main;
+func Drop(take job: must_drop func take(): i32): i32 { return 1; }
+export func Main(): i32 { return Drop(|| 42); }

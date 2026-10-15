@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM384 @ 12:2
+// RECURSIVE-STORAGE-001 (RS9, Step 8): Option derives Eq and Ord but not Hash until HASH-001, so @derive(Hash) on
+// a struct with an Option field is rejected where the derive needs the field's Hash. The payload Tag has the
+// intrinsic Hash, so Option is the only cause. HASH-001 flips this to a run cell.
+module Main;
+import Std.Kernel.{Eq, Hash, Ord};
+
+@derive(Ord) enum Tag { A, B }
+
+@derive(Eq, Hash) struct Entry { Slot: Option[Tag]; }
+
+export func Main(): i32 { return 42; }

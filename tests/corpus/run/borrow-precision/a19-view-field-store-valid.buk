@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A19 (K36) valid twin: the stored span's array outlives every read of `arr`.
+module Main;
+struct Holder { S: Span[u8]; }
+func First(change arr: [Holder; 1]): MutView[Holder] { var m = arr.AsMutableSpan(); return match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; }
+func Read(arr: [Holder; 1]): u8 { return match arr[0].S.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var arr: [Holder; 1] = [Holder { S: z.AsSpan() }];
+    let a: [u8; 4] = [40; 4];
+    {
+        var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        v.S = a.AsSpan();
+    }
+    return i32.From(Read(arr)) + 2;
+}

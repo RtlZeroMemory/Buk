@@ -1,4 +1,4 @@
-// expect-verdict: reject SEM019
+// expect-verdict: reject SEM207
 // BA10: a pattern binding out of a Look holder borrows; it cannot be moved out.
 module Main;
 @move_only struct Token { Value: i32; }

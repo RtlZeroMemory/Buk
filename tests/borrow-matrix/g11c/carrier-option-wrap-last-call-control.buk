@@ -2,7 +2,7 @@
 // expect-verdict: accept 42
 // G11C: a wrapped Option[MutableSpan] result taken before a last call argument (review b, was MIR056)
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 func Wrap(take s: MutableSpan[u8]): Option[MutableSpan[u8]] { return .Some(s); }
 func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
 func Use(take w: Option[MutableSpan[u8]], n: u8): i32 { return match w { .Some(s) => i32.From(At(s)) + i32.From(n), .None => 0, }; }

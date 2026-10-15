@@ -35,6 +35,9 @@ updates this page in the same change; a deviation needs only that record.
   then CALLABLE-THUNK-LINK-001, REVIEW-TIERS-001 and the
   existing MEMORY-SAFETY-003 umbrella after reconciling its old findings.
   The roadmap queues later precision groups after removing umbrella overlap.
+- After PERF-PARALLEL-001: the accepted [Final Borrow Checker plan](borrow-final-plan.md)
+  (five sprints, 13 October 2026) absorbs that remainder and queue; the Std
+  rewrite follows on the qualified checker.
 - Then the roadmap's Delivery order, by priority, towards the Era 1 finish
   line; independent slices may run in parallel waves (SQ2).
 
@@ -159,8 +162,8 @@ The Era 1 proof.
 | Multi-file program | done | [MODULES-001](slices/MODULES-001.md) |
 | Reads files and standard input | done | Std.IO, [STDIN-001](slices/STDIN-001.md) |
 | No `const One = 1` | done | decision D5 |
-| Formatted output | partly | [TEXT-001](slices/TEXT-001.md) done; width and alignment: [INTERP-001](slices/INTERP-001.md) |
-| Parses numbers, including floats | open | [PARSE-001](slices/PARSE-001.md), [FLOAT-001](slices/FLOAT-001.md) |
+| Formatted output | done | [TEXT-001](slices/TEXT-001.md), [INTERP-001](slices/INTERP-001.md) (typed interpolation, width, alignment, float presentations) |
+| Parses numbers, including floats | open | [PARSE-001](slices/PARSE-001.md) (f32/f64 landed with [FLOAT-001](slices/FLOAT-001.md)) |
 | Groups with a HashMap | open | [HASH-001](slices/HASH-001.md), [HASHMAP-001](slices/HASHMAP-001.md) (after [DERIVE-001](slices/DERIVE-001.md), [RAWSTORAGE-001](slices/RAWSTORAGE-001.md)) |
 | Has Buk unit tests | open | [TEST-001](slices/TEST-001.md) |
 | Builds in under 5 s warm | open | [R2R-BUILD-001](slices/R2R-BUILD-001.md) landed for Windows with [COMPILE-SCALE-002](slices/COMPILE-SCALE-002.md): unchanged/private edit 0.729/2.508 s, forced dependency-warm 2.497 s ([evidence](assessments/compiler-performance-r2r-2026-10-05.md)); Linux execution is unqualified ([COMPILE-SCALE-003](slices/COMPILE-SCALE-003.md)). [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) and [WARM-BUILD-001](slices/WARM-BUILD-001.md) landed; [WARM-BUILD-002](slices/WARM-BUILD-002.md) queued in lane C. |

@@ -13,6 +13,12 @@
 // the wire adapter uses semantic shape demands to preserve reserved-key IDs.
 // Pure shape matching groups callable members so callers retain their established
 // traversal and work-accounting order while sharing exact authority/effect checks.
+// Two fork owners serve two different consumers. `fork` gives a body-binding worker (FRONT,
+// T5.2) a private state on its own LayerScope whose journal the canonical owner merges and
+// replays. `forkSpeculative` gives MIR speculation (T5.3) a copy-on-write state whose only
+// output is "changed or not": a changed fork is discarded and the work redone serially.
+// Layered stores are journaled; the plain registration tables count every write
+// (RegistrationWrites), so an overwrite at equal size is still a change.
 namespace Buk.Semantics
 
 open Buk.Base
@@ -47,6 +53,7 @@ module TypeNormalization =
           Prerequisites: SemanticConstraint list }
 
     type RepresentedProduct =
+        | FailureSetInstance of SemanticTypeDefinition
         | CallableInstance of source: TypeId * instance: TypeId * contract: CallableContract
         | FixedArrayInstance of SemanticFixedArray
         | ConstantArgumentInstance of SemanticConstantArgument
@@ -68,39 +75,180 @@ module TypeNormalization =
             { Catalog: SemanticTypeCatalog.Catalog
               Interfaces: Dictionary<InterfaceId, InterfaceFacts>
               Slots: Dictionary<TypeId, AssociatedTypeSlot>
-              Rules: Dictionary<ConformanceId, ConformanceRule>
+              Rules: LayerMap<ConformanceId, ConformanceRule>
               AssociatedConstants: Dictionary<ConformanceId, (string * ScalarConstantTerm) list>
               AssociatedConstantDefaults: Dictionary<InterfaceId, (string * ScalarConstantTerm) list>
-              ImportedRules: ResizeArray<ConformanceId>
-              DeclaredRules: ResizeArray<ConformanceId>
+              ImportedRules: LayerList<ConformanceId>
+              DeclaredRules: LayerList<ConformanceId>
+              // Per origin and interface, that origin's rules of the interface in
+              // registration order (PERF-IDENTITY-001 T4.11(c)), journaled with the rules
+              // (R48): a discarded frame leaves no bucket entry.
+              RulesByInterface: LayerMap<RuleOrigin * InterfaceId, LayerList<ConformanceId>>
+              RuleScope: LayerScope
               ActiveAssociated: HashSet<TypeId * TypeId list>
               mutable Reconstruction: Reconstruction option
               mutable AssociatedReady: bool
               mutable FromInterfaceId: InterfaceId option
               mutable NeverType: TypeId option
+              // Every write to the plain registration tables (Interfaces, Slots,
+              // AssociatedConstants, AssociatedConstantDefaults), counted so that the
+              // speculative fork and the write watch also see an overwrite at equal size.
+              mutable RegistrationWrites: int64
               // The structural Copy predicate (decision GC4), supplied by the binder that owns
               // type definitions; without it a Copy row holds only where a bound proves it.
               mutable CopyProof: (SemanticConstraint list -> TypeId -> bool) option }
 
-    let create catalog =
+    /// A normalization state whose rule registrations the binder's frames journal.
+    let createIn scope catalog =
         { Catalog = catalog
           Interfaces = Dictionary()
           Slots = Dictionary()
-          Rules = Dictionary()
+          Rules = LayerMap(scope, Dictionary())
           AssociatedConstants = Dictionary()
           AssociatedConstantDefaults = Dictionary()
-          ImportedRules = ResizeArray()
-          DeclaredRules = ResizeArray()
+          ImportedRules = LayerList(scope, ResizeArray())
+          DeclaredRules = LayerList(scope, ResizeArray())
+          RulesByInterface = LayerMap(scope, Dictionary())
+          RuleScope = scope
           ActiveAssociated = HashSet()
           Reconstruction = None
           AssociatedReady = false
           FromInterfaceId = None
           NeverType = None
+          RegistrationWrites = 0L
           CopyProof = None }
+
+    let create catalog = createIn (LayerScope()) catalog
+
+    /// The worker-private normalization state (T5.2): layered stores are their fork
+    /// counterparts, plain caches are copies seeded with the canonical contents, and the
+    /// Copy predicate is dropped — it closes over the canonical declaration state, so the
+    /// dispatcher registers the same producer rebound to the private state. A live
+    /// reconstruction's caches and cumulative work are copied with it.
+    let fork (scope: LayerScope) (catalog: SemanticTypeCatalog.Catalog) (state: State) : State =
+        { Catalog = catalog
+          Interfaces = Dictionary(state.Interfaces)
+          Slots = Dictionary(state.Slots)
+          Rules = scope.Forked state.Rules
+          AssociatedConstants = Dictionary(state.AssociatedConstants)
+          AssociatedConstantDefaults = Dictionary(state.AssociatedConstantDefaults)
+          ImportedRules = scope.Forked state.ImportedRules
+          DeclaredRules = scope.Forked state.DeclaredRules
+          RulesByInterface = scope.Forked state.RulesByInterface
+          RuleScope = scope
+          ActiveAssociated = HashSet(state.ActiveAssociated)
+          Reconstruction =
+            state.Reconstruction
+            |> Option.map (fun reconstruction ->
+                { Catalog = catalog
+                  Templates = reconstruction.Templates
+                  SymbolicTypes = reconstruction.SymbolicTypes
+                  ClosedFields = HashSet(reconstruction.ClosedFields)
+                  ConcreteTypes = Dictionary(reconstruction.ConcreteTypes)
+                  Products = ResizeArray(reconstruction.Products)
+                  ConcreteWork = reconstruction.ConcreteWork
+                  MatchWork = reconstruction.MatchWork })
+          AssociatedReady = state.AssociatedReady
+          FromInterfaceId = state.FromInterfaceId
+          NeverType = state.NeverType
+          RegistrationWrites = state.RegistrationWrites
+          CopyProof = None }
+
+    /// A private fork of `state` over the forked `catalog` for speculative read-mostly
+    /// work (PERF-PARALLEL-001 T5.3): layered stores share frozen backing until a first
+    /// write, plain registration dictionaries are copied, and the active-associated guard
+    /// starts from the original's (empty between selections). The returned predicate
+    /// reports whether the fork changed any of that state. A state with a live
+    /// reconstruction has no fork: its products and budgets are the owner's own.
+    let forkSpeculative (catalog: SemanticTypeCatalog.Catalog) (state: State) : (State * (unit -> bool)) option =
+        match state.Reconstruction with
+        | Some _ -> None
+        | None ->
+            let scope = LayerScope()
+            scope.Push()
+
+            let counts (state: State) =
+                state.RegistrationWrites,
+                state.Interfaces.Count,
+                state.Slots.Count,
+                state.AssociatedConstants.Count,
+                state.AssociatedConstantDefaults.Count,
+                state.ActiveAssociated.Count
+
+            let rulesByInterface =
+                let table = Dictionary<RuleOrigin * InterfaceId, LayerList<ConformanceId>>()
+
+                for KeyValue(key, rules) in state.RulesByInterface do
+                    table.Add(key, LayerList(scope, rules.Share()))
+
+                LayerMap(scope, table)
+
+            let forked: State =
+                { Catalog = catalog
+                  Interfaces = Dictionary(state.Interfaces)
+                  Slots = Dictionary(state.Slots)
+                  Rules = LayerMap(scope, state.Rules.Share())
+                  AssociatedConstants = Dictionary(state.AssociatedConstants)
+                  AssociatedConstantDefaults = Dictionary(state.AssociatedConstantDefaults)
+                  ImportedRules = LayerList(scope, state.ImportedRules.Share())
+                  DeclaredRules = LayerList(scope, state.DeclaredRules.Share())
+                  RulesByInterface = rulesByInterface
+                  RuleScope = scope
+                  ActiveAssociated = HashSet(state.ActiveAssociated)
+                  Reconstruction = None
+                  AssociatedReady = state.AssociatedReady
+                  FromInterfaceId = state.FromInterfaceId
+                  NeverType = state.NeverType
+                  RegistrationWrites = state.RegistrationWrites
+                  CopyProof = state.CopyProof }
+
+            let initial = counts forked
+
+            Some(
+                forked,
+                fun () ->
+                    scope.JournalCount > 0
+                    || counts forked <> initial
+                    || forked.Reconstruction.IsSome
+                    || forked.AssociatedReady <> state.AssociatedReady
+                    || forked.FromInterfaceId <> state.FromInterfaceId
+                    || forked.NeverType <> state.NeverType
+            )
+
+    /// Opens a write watch on `state`: layered writes journal until `endWatch`, and the
+    /// returned predicate reports (and forgets) whether any journaled write, plain
+    /// registration or readiness change landed since the last call.
+    let watchWrites (state: State) : unit -> bool =
+        state.RuleScope.Push()
+
+        let snapshot () =
+            state.RuleScope.JournalCount,
+            state.RegistrationWrites,
+            state.Interfaces.Count,
+            state.Slots.Count,
+            state.AssociatedConstants.Count,
+            state.AssociatedConstantDefaults.Count,
+            state.ActiveAssociated.Count,
+            state.Reconstruction.IsSome,
+            state.AssociatedReady,
+            state.FromInterfaceId,
+            state.NeverType
+
+        let mutable seen = snapshot ()
+
+        fun () ->
+            let current = snapshot ()
+            let changed = current <> seen
+            seen <- current
+            changed
+
+    /// Closes the frame `watchWrites` opened, keeping every watched write.
+    let endWatch (state: State) = state.RuleScope.Commit()
 
     // Represented applications carry exact field/case recipes. Their reconstruction
     // queries and work budgets live for this compilation, while the catalogue owns
     // each resulting representation. Open declaration substitution has no recipes.
+
     let beginReconstruction state symbolicTypes (templates: SemanticTypeTemplate list) applications =
         applications
         |> List.iter (SemanticTypeCatalog.registerRepresentation state.Catalog)
@@ -120,6 +268,9 @@ module TypeNormalization =
 
         state.Reconstruction <- Some reconstruction
         reconstruction
+
+    /// The conformance-matching work charged so far (tests read the budget's input).
+    let internal matchWork (reconstruction: Reconstruction) = reconstruction.MatchWork
 
     let takeRepresentedProducts reconstruction =
         let products = reconstruction.Products |> Seq.toList
@@ -153,6 +304,8 @@ module TypeNormalization =
                 @ (contract.FailureType |> Option.toList)
             | None, Some application, _ -> application.Arguments
             | None, None, Some array -> array.ElementTypeId :: ConstantExtent.dependencies array.Length
+            | _ when (SemanticTypeCatalog.tryFailureSet catalog typeId).IsSome ->
+                (SemanticTypeCatalog.tryFailureSet catalog typeId).Value
             | _ ->
                 match SemanticTypeCatalog.tryConstantArgument catalog typeId with
                 | None -> []
@@ -207,6 +360,8 @@ module TypeNormalization =
     // Rehydration supplies only its real interface head facts. Member signatures
     // and associated type slots retain their separate registration owners.
     let registerInterfaceHead state interfaceId selfType parameters prerequisites =
+        state.RegistrationWrites <- state.RegistrationWrites + 1L
+
         state.Interfaces[interfaceId] <-
             { SelfTypeId = selfType
               Parameters = parameters
@@ -232,6 +387,8 @@ module TypeNormalization =
                 valueType
 
         for name, slot, _ in interface'.AssociatedTypes do
+            state.RegistrationWrites <- state.RegistrationWrites + 1L
+
             state.Slots[slot] <-
                 { InterfaceId = interface'.InterfaceId
                   Name = name
@@ -239,13 +396,41 @@ module TypeNormalization =
                   Parameters = interface'.Parameters
                   BindingCount = interface'.AssociatedTypes.Length }
 
+    let private addToInterface state origin interfaceId conformanceId =
+        match state.RulesByInterface.TryGetValue((origin, interfaceId)) with
+        | true, rules -> rules.Add conformanceId
+        | _ -> state.RulesByInterface[(origin, interfaceId)] <- LayerList(state.RuleScope, [ conformanceId ])
+
+    // A re-registration that moves a rule to another interface rebuilds the buckets from
+    // the ordered origin lists, so each bucket stays its origin list filtered by interface.
+    let private rebuildInterfaces state =
+        state.RulesByInterface.Clear()
+
+        for origin, rules in [ ImportedRule, state.ImportedRules; DeclaredRule, state.DeclaredRules ] do
+            for conformanceId in rules do
+                addToInterface state origin state.Rules[conformanceId].InterfaceId conformanceId
+
     let registerRule state origin rule =
-        if not (state.Rules.ContainsKey rule.ConformanceId) then
+        match state.Rules.TryGetValue rule.ConformanceId with
+        | true, previous ->
+            state.Rules[rule.ConformanceId] <- rule
+
+            if previous.InterfaceId <> rule.InterfaceId then
+                rebuildInterfaces state
+        | _ ->
             match origin with
             | ImportedRule -> state.ImportedRules.Add rule.ConformanceId
             | DeclaredRule -> state.DeclaredRules.Add rule.ConformanceId
 
-        state.Rules[rule.ConformanceId] <- rule
+            state.Rules[rule.ConformanceId] <- rule
+            addToInterface state origin rule.InterfaceId rule.ConformanceId
+
+    /// The rules of one origin and interface, in registration order: the origin's rule list
+    /// filtered by interface.
+    let internal interfaceRules state origin interfaceId : IReadOnlyList<ConformanceId> =
+        match state.RulesByInterface.TryGetValue((origin, interfaceId)) with
+        | true, rules -> rules :> IReadOnlyList<ConformanceId>
+        | _ -> [||]
 
     let setParent state conformanceId parent =
         state.Rules[conformanceId] <-
@@ -260,9 +445,11 @@ module TypeNormalization =
     // The binder/import owner registers validated, default-checked scalar recipes
     // in conformance parameter scope. Incomplete rules never supply a value.
     let registerAssociatedConstantDefaults state interfaceId values =
+        state.RegistrationWrites <- state.RegistrationWrites + 1L
         state.AssociatedConstantDefaults[interfaceId] <- values
 
     let completeAssociatedConstants state conformanceId values =
+        state.RegistrationWrites <- state.RegistrationWrites + 1L
         state.AssociatedConstants[conformanceId] <- values
 
     // Registration and completion are different phases. The initial declaration
@@ -322,6 +509,7 @@ module TypeNormalization =
         left.UnsafeCallerObligation = right.UnsafeCallerObligation
         && left.Scoped = right.Scoped
         && left.Escaping = right.Escaping
+        && left.MustDrop = right.MustDrop
         && left.NoAlloc = right.NoAlloc
         && left.NonBlocking = right.NonBlocking
         && left.Effects = right.Effects
@@ -336,6 +524,35 @@ module TypeNormalization =
         && left.Relations = right.Relations
         && left.AccessSummary = right.AccessSummary
 
+    // A failure set is unordered, so its members are never zipped. Members written
+    // identically on both sides match by identity; the one remaining type parameter
+    // of the expected set takes the remaining found members (their canonical set,
+    // which must already exist). Anything else, including a parameter that nothing
+    // remains for, is no unique shape and leaves inference to explicit arguments.
+    let private failureSetShape catalog (expectedMembers: TypeId list) found =
+        let foundMembers =
+            SemanticTypeCatalog.tryFailureSet catalog found |> Option.defaultValue [ found ]
+
+        let shared = Set.intersect (Set.ofList expectedMembers) (Set.ofList foundMembers)
+        let remainingExpected = expectedMembers |> List.filter (shared.Contains >> not)
+        let remainingFound = foundMembers |> List.filter (shared.Contains >> not)
+
+        match remainingExpected, remainingFound with
+        | [], [] -> Some(Members [])
+        | [ parameter ], _ :: _ when
+            (match SemanticTypeCatalog.tryParameter catalog parameter with
+             | Some { Kind = ConcreteTypeKind } -> true
+             | _ -> false)
+            ->
+            match remainingFound with
+            | [ single ] -> Some(Members [ parameter, single ])
+            | several ->
+                SemanticTypeCatalog.tryFailureSetByShape catalog several
+                |> Option.map (fun set -> Members [ parameter, set ])
+        | _ -> None
+
+    // Every arm needs a shape on the expected side; `plainShape` below lists them and must
+    // change with this function (PERF-IDENTITY-001 T4.11(c): the plain-target skip).
     let matchShape catalog expected found =
         // A const-argument recipe consisting solely of a parameter is that
         // parameter's matching edge. Keep its published catalog identity intact.
@@ -418,13 +635,30 @@ module TypeNormalization =
                             with
                             | Some left, Some right when left.Length = right.Length ->
                                 Some(Members [ left.ElementTypeId, right.ElementTypeId ])
-                            | _ -> None
+                            | _ ->
+                                match SemanticTypeCatalog.tryFailureSet catalog expected with
+                                | Some expectedMembers -> failureSetShape catalog expectedMembers found
+                                | None -> None
+
+    /// Whether `matchShape catalog typeId found` is None for every `found`: the type is no
+    /// constant parameter recipe or constant-kinded parameter, constructor, application,
+    /// callable, tuple, fixed array or failure set (each arm of matchShape needs one of these
+    /// on the expected side). Read at each use, so a later catalog registration is seen.
+    let internal plainShape catalog typeId =
+        (SemanticTypeCatalog.tryConstantArgument catalog typeId).IsNone
+        && (match SemanticTypeCatalog.tryParameter catalog typeId with
+            | Some { Kind = ConstKind _ } -> false
+            | _ -> true)
+        && (SemanticTypeCatalog.tryConstructor catalog typeId).IsNone
+        && (SemanticTypeCatalog.tryApplicationById catalog typeId).IsNone
+        && (SemanticTypeCatalog.tryCallable catalog typeId).IsNone
+        && (SemanticTypeCatalog.tryTuple catalog typeId).IsNone
+        && (SemanticTypeCatalog.tryFixedArray catalog typeId).IsNone
+        && (SemanticTypeCatalog.tryFailureSet catalog typeId).IsNone
 
     type Failure =
         | AllocatorTypeArgument
-        | BoxTypeArgument of template: TypeId
         | ConstructorApplicationFailure of ConstructorFailure
-        | ExpandingValueLayout of template: TypeId
         | RecursiveAssociatedType of slot: TypeId
         | ConstantNormalizationFailure of identity: TypeId * problem: Diagnostic
 
@@ -488,8 +722,25 @@ module TypeNormalization =
                 || rule.Parameters
                    |> List.forall (fun parameter -> bindings.ContainsKey parameter.TypeId))
 
+    // Source matching pops the target pair first: a target that is no rule parameter and has
+    // a plain shape matches only itself, so matchHead is None for any other subject. Skipped
+    // only without a reconstruction, whose MatchWork charges every visited pair.
+    let private targetExcludes state (rule: ConformanceRule) subject =
+        state.Reconstruction.IsNone
+        && rule.Target <> subject
+        && not (rule.Parameters |> List.exists (fun parameter -> parameter.TypeId = rule.Target))
+        && plainShape state.Catalog rule.Target
+
+    // The rules matchHead can match, in the scan's order (the first origin's rules, then the
+    // second's): the origin lists filtered by interface, less the targets that exclude the
+    // subject (PERF-IDENTITY-001 T4.11(c)). Candidates and order are the full scan's.
+    let private interfaceCandidates state first second interfaceId subject =
+        Seq.append (interfaceRules state first interfaceId) (interfaceRules state second interfaceId)
+        |> Seq.filter (fun id -> not (targetExcludes state state.Rules[id] subject))
+
     type SubstitutionShape =
         | TupleShape
+        | FailureSetShape
         | CallableShape of CallableContract
         | FixedArrayShape of SemanticFixedArray
         | ConstantShape of SemanticConstantArgument
@@ -538,8 +789,8 @@ module TypeNormalization =
         | SubstitutionFinished of TypeId
         | SubstitutionDemand of TypeId * SubstitutionShape * TypeId list
 
-    let beginSubstitution (visiting: Set<TypeId>) root =
-        { Active = HashSet(visiting)
+    let beginSubstitution root =
+        { Active = HashSet()
           Frames = Stack()
           Resolved = Dictionary()
           Next = Some root
@@ -607,6 +858,8 @@ module TypeNormalization =
                                 @ (contract.FailureType |> Option.toList)
                             )
                         | _, _, Some application -> Some(ApplicationShape application, application.Arguments)
+                        | _ when SemanticTypeCatalog.tryFailureSet catalog typeId |> Option.isSome ->
+                            Some(FailureSetShape, (SemanticTypeCatalog.tryFailureSet catalog typeId).Value)
                         | _ ->
                             match SemanticTypeCatalog.tryConstantArgument catalog typeId with
                             | Some argument -> Some(ConstantShape argument, constantParameters argument.Term)
@@ -644,14 +897,30 @@ module TypeNormalization =
 
         demand |> Option.defaultValue (SubstitutionFinished cursor.Result)
 
-    let rec private substituteIn run substitution (visiting: Set<TypeId>) root =
+    let rec private substituteIn run substitution root =
         let catalog = run.State.Catalog
         let builtins = SemanticContext.builtins run.Context
-        let cursor = beginSubstitution visiting root
+        let cursor = beginSubstitution root
 
         let finish typeId shape values =
 
             match shape with
+            | FailureSetShape ->
+                let before = SemanticTypeCatalog.failureSetDefinitions catalog |> Seq.length
+
+                let result, context =
+                    SemanticTypeCatalog.requestFailureSet catalog run.Context run.State.NeverType values
+
+                run.Context <- context
+
+                match run.State.Reconstruction with
+                | Some reconstruction ->
+                    SemanticTypeCatalog.failureSetDefinitions catalog
+                    |> Seq.skip before
+                    |> Seq.iter (FailureSetInstance >> reconstruction.Products.Add)
+                | None -> ()
+
+                result
             | TupleShape ->
                 let result, context = SemanticTypeCatalog.requestTuple catalog run.Context values
                 run.Context <- context
@@ -676,7 +945,11 @@ module TypeNormalization =
                             | Some source, Some neverId when source = neverId -> None
                             | _ -> substituted }
 
-                let existing = SemanticTypeCatalog.tryCallableByShape catalog contract
+                let contract =
+                    SemanticTypeCatalog.completedCallable catalog (SemanticContext.builtins run.Context) contract
+
+                let existing =
+                    SemanticTypeCatalog.tryCallableByShape catalog (SemanticContext.builtins run.Context) contract
 
                 let result, context =
                     SemanticTypeCatalog.requestCallable catalog run.Context contract
@@ -783,9 +1056,6 @@ module TypeNormalization =
                 | _ ->
                     match SemanticTypeCatalog.tryApplication catalog application.TemplateTypeId values with
                     | Some existing -> existing
-                    | None when cursor.Active.Contains application.TemplateTypeId ->
-                        run.Failures.Add(ExpandingValueLayout application.TemplateTypeId)
-                        typeId
                     | None -> requestApplicationIn run template values
 
         let mutable step = advanceSubstitution run.State cursor substitution None
@@ -822,9 +1092,7 @@ module TypeNormalization =
         let rebased =
             // Keep caller bindings needed by parameters introduced through recipe rows.
             dependencies
-            |> List.fold
-                (fun bindings id -> Map.add id (substituteIn run substitution Set.empty id) bindings)
-                substitution
+            |> List.fold (fun bindings id -> Map.add id (substituteIn run substitution id) bindings) substitution
 
         let constants =
             SemanticTypeCatalog.constantArguments catalog
@@ -838,7 +1106,7 @@ module TypeNormalization =
 
             while pending.Count > 0 && run.ConstantBudget.Remaining >= 0 do
                 let id = pending.Pop()
-                run.ConstantBudget.Remaining <- run.ConstantBudget.Remaining - 1
+                Meta.visitConstantWork run.ConstantBudget
 
                 if visited.Add id then
                     match SemanticTypeCatalog.tryParameter catalog id with
@@ -890,16 +1158,18 @@ module TypeNormalization =
                 else
                     try
                         let candidates =
-                            Seq.append run.State.ImportedRules run.State.DeclaredRules
+                            interfaceCandidates
+                                run.State
+                                ImportedRule
+                                DeclaredRule
+                                selection.Interface
+                                selection.Subject
                             |> Seq.choose (fun id ->
                                 let rule = run.State.Rules[id]
 
-                                if rule.InterfaceId <> selection.Interface then
-                                    None
-                                else
-                                    matchHead run.State rule selection.Subject selection.Arguments
-                                    |> Option.filter (fun bindings -> provesIn run [] bindings rule.Prerequisites)
-                                    |> Option.map (fun bindings -> id, (rule, bindings)))
+                                matchHead run.State rule selection.Subject selection.Arguments
+                                |> Option.filter (fun bindings -> provesIn run [] bindings rule.Prerequisites)
+                                |> Option.map (fun bindings -> id, (rule, bindings)))
                             |> Map.ofSeq
 
                         match
@@ -991,7 +1261,7 @@ module TypeNormalization =
 
             (template.Definition.Fields
              @ (template.Definition.Cases |> List.collect _.Fields))
-            |> List.iter (fun field -> substituteIn run substitution Set.empty field.Type |> ignore)
+            |> List.iter (fun field -> substituteIn run substitution field.Type |> ignore)
         | _ -> ()
 
     and private completeRepresentationIn run reconstruction (application: SemanticTypeCatalog.Application) arguments =
@@ -1003,6 +1273,8 @@ module TypeNormalization =
         | None ->
             match SemanticTypeCatalog.tryApplication catalog application.TemplateTypeId arguments with
             | Some replacement ->
+                (SemanticTypeCatalog.layers catalog).ReadDerived("representation", [ IdentityClaim.ofType replacement ])
+
                 closeRepresentationIn run reconstruction replacement application.TemplateTypeId arguments
                 replacement
             | None when arguments = application.Arguments -> application.TypeId
@@ -1030,6 +1302,14 @@ module TypeNormalization =
                         run.Context <- context
                         template, caseId)
 
+                // The represented members are one keyed entry of the demanding body's frame.
+                (SemanticTypeCatalog.layers catalog)
+                    .Created(
+                        DerivedKey("representation", [ IdentityClaim.ofType replacement ]),
+                        (fields |> List.map (snd >> IdentityClaim.ofField))
+                        @ (cases |> List.map (snd >> IdentityClaim.ofCase))
+                    )
+
                 let generated =
                     { TypeId = replacement
                       TemplateTypeId = application.TemplateTypeId
@@ -1050,16 +1330,6 @@ module TypeNormalization =
 
         if List.contains builtins.Allocator arguments then
             run.Failures.Add AllocatorTypeArgument
-
-        match template with
-        | DeclaredTemplate _ when
-            arguments
-            |> List.exists (fun argument ->
-                SemanticTypeCatalog.tryApplicationById catalog argument
-                |> Option.exists (fun application -> application.TemplateTypeId = builtins.Box))
-            ->
-            run.Failures.Add(BoxTypeArgument templateId)
-        | _ -> ()
 
         let normalized =
             match template with
@@ -1089,12 +1359,12 @@ module TypeNormalization =
             else
                 try
                     let candidates =
-                        Seq.append state.ImportedRules state.DeclaredRules
+                        interfaceCandidates state ImportedRule DeclaredRule owner.InterfaceId subject
                         |> Seq.choose (fun id ->
                             let rule = state.Rules[id]
 
                             match rule.AssociatedTypes with
-                            | Some types when rule.InterfaceId = owner.InterfaceId ->
+                            | Some types ->
                                 matchHead state rule subject interfaceArguments
                                 |> Option.filter (fun bindings -> provesIn run [] bindings rule.Prerequisites)
                                 |> Option.bind (fun bindings ->
@@ -1114,8 +1384,7 @@ module TypeNormalization =
                         (fun id -> candidates |> Map.tryFind id |> Option.bind (fun (_, _, parent) -> parent))
                         (candidates |> Map.keys |> Seq.toList)
                     |> Option.bind (fun id -> Map.tryFind id candidates)
-                    |> Option.bind (fun (bindings, typeId, _) ->
-                        typeId |> Option.map (substituteIn run bindings Set.empty))
+                    |> Option.bind (fun (bindings, typeId, _) -> typeId |> Option.map (substituteIn run bindings))
                 finally
                     state.ActiveAssociated.Remove(slot, arguments) |> ignore
         | _ -> None
@@ -1134,8 +1403,8 @@ module TypeNormalization =
                     interface'.Prerequisites
                     |> List.map (fun prerequisite ->
                         { prerequisite with
-                            Subject = substituteIn run substitution Set.empty prerequisite.Subject
-                            Arguments = prerequisite.Arguments |> List.map (substituteIn run substitution Set.empty) })
+                            Subject = substituteIn run substitution prerequisite.Subject
+                            Arguments = prerequisite.Arguments |> List.map (substituteIn run substitution) })
                 | _ -> [])
             constraints
 
@@ -1143,9 +1412,9 @@ module TypeNormalization =
         let requirements bindings (values: SemanticConstraint list) =
             values
             |> List.map (fun value ->
-                substituteIn run bindings Set.empty value.Subject,
+                substituteIn run bindings value.Subject,
                 value.InterfaceId,
-                value.Arguments |> List.map (substituteIn run bindings Set.empty))
+                value.Arguments |> List.map (substituteIn run bindings))
 
         let expanded = expandIn run availableConstraints
 
@@ -1175,15 +1444,12 @@ module TypeNormalization =
                 |> Seq.exists (fun value -> (value.Subject, value.InterfaceId, value.Arguments) = requirement))
 
         let candidates (subject, interfaceId, arguments) =
-            Seq.append run.State.DeclaredRules run.State.ImportedRules
+            interfaceCandidates run.State DeclaredRule ImportedRule interfaceId subject
             |> Seq.choose (fun id ->
                 let rule = run.State.Rules[id]
 
-                if rule.InterfaceId <> interfaceId then
-                    None
-                else
-                    matchHead run.State rule subject arguments
-                    |> Option.map (fun bindings -> id, rule.Parent, requirements bindings rule.Prerequisites))
+                matchHead run.State rule subject arguments
+                |> Option.map (fun bindings -> id, rule.Parent, requirements bindings rule.Prerequisites))
             |> Seq.toList
 
         Specialization.provesPrerequisites available candidates (requirements bindings constraints)
@@ -1205,8 +1471,8 @@ module TypeNormalization =
     let private run state context operation =
         runWithBudget state context (Meta.constantBudget ()) operation
 
-    let substitute state context substitution visiting typeId =
-        run state context (fun execution -> substituteIn execution substitution visiting typeId)
+    let substitute state context substitution typeId =
+        run state context (fun execution -> substituteIn execution substitution typeId)
 
     // Source-required const consumers use this result before catalog publication.
     // Errors remain explicit; the returned context includes only completed demands.
@@ -1228,12 +1494,15 @@ module TypeNormalization =
     let provesPrerequisites state context available bindings constraints =
         provesPrerequisitesWithBudget state context (Meta.constantBudget ()) available bindings constraints
 
-    let matchConformance state context conformanceId subject arguments =
+    let matchConformanceWithConstraints state context available conformanceId subject arguments =
         run state context (fun execution ->
             let rule = state.Rules[conformanceId]
 
             matchHead state rule subject arguments
-            |> Option.filter (fun bindings -> provesIn execution [] bindings rule.Prerequisites))
+            |> Option.filter (fun bindings -> provesIn execution available bindings rule.Prerequisites))
+
+    let matchConformance state context conformanceId subject arguments =
+        matchConformanceWithConstraints state context [] conformanceId subject arguments
 
     // Directional source matching permits partial bindings and visits the target
     // before interface arguments. The shared graph matcher pops its roots in

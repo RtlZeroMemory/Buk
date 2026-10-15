@@ -5,8 +5,11 @@
 // CompilationWork owns its session's ImportAdmission table.
 // Why and how:
 // Keeps fresh QueryExecutor work and process-scoped signer/trust lifetimes separate; maps domain failures at host boundaries.
+// The process's one projection signer is created lazily, on the first seal, reseal or admission that needs it.
 // Opt-in measurement reuses that work executor so native/package spans share one accounting owner.
-// Native discovery observes current paths; one bounded live-file lease amortizes linker hashing without weakening prelaunch checks.
+// Each CompilationWork carries its BuildRequest. Native discovery observes the request's directory and PATH
+// (Linux: an in-process PATH search once per (directory, PATH) value); every toolchain and link-input
+// identity comes from ToolchainFileLease (LK1), and a link holds its files' read-share handles until it ends.
 namespace Buk.Compiler
 
 open System
@@ -16,8 +19,6 @@ open System.IO
 open System.IO.Compression
 open System.Text
 open System.Text.Json
-open System.Runtime.InteropServices
-open Microsoft.Win32.SafeHandles
 open Buk.Backend.Llvm
 open Buk.Base
 open Buk.Codegen
@@ -26,26 +27,211 @@ open Buk.Project
 open Buk.Semantics
 open Buk.SourceSyntax
 
+/// How a native build measures its request's work: not at all, with per-query statistics, or with
+/// statistics in aggregate mode, where every MIR and verification check charges the request's
+/// `mir-work` and `verify-work` counters as the numeric-policy inventory does. Aggregate is the
+/// test seam of PERF-IDENTITY-001 ruling R92 Q4 (AUDIT B6a): it sets the existing
+/// `BoundAggregateWork` flag, so a comparator can prove reuse charges what a clean build charges.
+[<RequireQualifiedAccess>]
+type internal WorkMeasure =
+    | Unmeasured
+    | Measured
+    | Aggregate
 
 module internal CompilationHost =
 
+    /// The aggregate mir-work of one compiled (package, target) inside a retained compilation:
+    /// the amount charged for it and how many times it was charged.
+    type WorkAttributionShare =
+        { Package: string
+          Target: string
+          MirWork: int64
+          Charges: int64 }
+
+    /// One (package, target) row of a session's aggregate mir-work: the work of compiling it
+    /// (own) and the work replayed for it from retained compilations, with the charge count.
+    type WorkAttributionRow =
+        { Package: string
+          Target: string
+          OwnMirWork: int64
+          ReplayedMirWork: int64
+          Charges: int64 }
+
+    // An open compilation of one owner: the counter at entry, the work of nested
+    // compilations and replays, and their shares (merged into the owner's retained shares).
+    type private WorkAttributionFrame =
+        { Owner: struct (string * string)
+          Start: int64
+          mutable Nested: int64
+          Shares: Dictionary<struct (string * string), struct (int64 * int64)> }
+
+    /// Attributes the aggregate mir-work counter to the (package, target) whose compilation
+    /// charged it. The library memo opens a frame around each fresh compilation (own work is
+    /// its counter delta minus nested frames and replays) and re-enters the retained shares of
+    /// a replayed compilation, so own + replayed over all rows equals every charge made inside
+    /// the memo. Caller-serialized like the QueryExecutor it observes.
+    [<Sealed>]
+    type WorkAttribution() =
+        let rows = Dictionary<struct (string * string), struct (int64 * int64 * int64)>()
+
+        let frames = Stack<WorkAttributionFrame>()
+        let mutable exact = true
+
+        let add (shares: Dictionary<_, _>) owner amount charges =
+            let struct (previousAmount, previousCharges) =
+                match shares.TryGetValue owner with
+                | true, value -> value
+                | false, _ -> struct (0L, 0L)
+
+            shares[owner] <- struct (previousAmount + amount, previousCharges + charges)
+
+        let row owner own replayed charges =
+            let struct (previousOwn, previousReplayed, previousCharges) =
+                match rows.TryGetValue owner with
+                | true, value -> value
+                | false, _ -> struct (0L, 0L, 0L)
+
+            rows[owner] <- struct (previousOwn + own, previousReplayed + replayed, previousCharges + charges)
+
+        let nest inclusive (shares: WorkAttributionShare list) =
+            if frames.Count > 0 then
+                let parent = frames.Peek()
+                parent.Nested <- parent.Nested + inclusive
+
+                for share in shares do
+                    add parent.Shares (struct (share.Package, share.Target)) share.MirWork share.Charges
+
+        let leave (current: unit -> int64) frame =
+            frames.Pop() |> ignore
+            let inclusive = current () - frame.Start
+            let own = inclusive - frame.Nested
+            row frame.Owner own 0L 1L
+            add frame.Shares frame.Owner own 1L
+
+            let shares =
+                frame.Shares
+                |> Seq.map (fun pair ->
+                    let struct (package, target) = pair.Key
+                    let struct (amount, charges) = pair.Value
+
+                    ({ Package = package
+                       Target = target
+                       MirWork = amount
+                       Charges = charges }
+                    : WorkAttributionShare))
+                |> Seq.sortBy (fun share -> share.Package, share.Target)
+                |> Seq.toList
+
+            nest inclusive shares
+            shares
+
+        /// Runs one fresh compilation of (package, target) and returns its value with the
+        /// shares a later replay of its retained trace re-enters.
+        member _.Compile(package: string, target: string, current: unit -> int64, compute: unit -> 'T) =
+            let frame =
+                { Owner = struct (package, target)
+                  Start = current ()
+                  Nested = 0L
+                  Shares = Dictionary() }
+
+            frames.Push frame
+            let mutable left = false
+
+            try
+                let value = compute ()
+                left <- true
+                value, leave current frame
+            finally
+                if not left then
+                    leave current frame |> ignore
+
+        /// Runs the replay of a retained compilation and charges its shares as replayed work.
+        /// A replay that charged other than its shares (a capacity stop) makes the table inexact.
+        member _.Replay(shares: WorkAttributionShare list, current: unit -> int64, compute: unit -> 'T) =
+            let start = current ()
+            let value = compute ()
+            let inclusive = current () - start
+
+            if inclusive <> (shares |> List.sumBy _.MirWork) then
+                exact <- false
+
+            for share in shares do
+                row (struct (share.Package, share.Target)) 0L share.MirWork share.Charges
+
+            nest inclusive shares
+            value
+
+        /// False when some replay charged other than its retained shares.
+        member _.Exact = exact
+
+        member _.Rows() : WorkAttributionRow list =
+            rows
+            |> Seq.map (fun pair ->
+                let struct (package, target) = pair.Key
+                let struct (own, replayed, charges) = pair.Value
+
+                ({ Package = package
+                   Target = target
+                   OwnMirWork = own
+                   ReplayedMirWork = replayed
+                   Charges = charges }
+                : WorkAttributionRow))
+            |> Seq.sortBy (fun row -> row.Package, row.Target)
+            |> Seq.toList
+
     type CompilationWork =
         {
-            Cancellation: System.Threading.CancellationToken
+            /// The request this work compiles for; every environment, directory, temporary-path
+            /// and child-process input of the compilation is read from it.
+            Request: BuildRequest
+            /// One process-wide counting owner and this request's scheduling width.
+            Workers: WorkerBudget
+            Jobs: int
+            /// The request's verification policy (BUK_VERIFY, decision VC1), parsed once when the
+            /// work is created; every phase, key and backend switch of this work reads it here.
+            Verification: VerificationPolicy
+            /// The shadow records this work's drivers wrote (VerificationShadow).
+            ShadowFindings: ShadowFindingCount
             Queries: QueryExecutor
             BoundAggregateWork: bool
             /// Bundles admitted in this session; each is admitted once and shared by its consumers.
             Imports: ImportAdmission.Session
+            /// Per-(package, target) attribution of aggregate mir-work (aggregate sessions only).
+            Attribution: WorkAttribution
+            /// Borrowed native image authority only during the owning held file scope.
+            NativeImages: NativeImageScope option ref
+            /// The per-partition object cache of the owning physical route, when
+            /// this work compiles under a library store; semantic routes keep None.
+            Partitions: NativePartitionCache option ref
         }
 
-    let compilationWorkMeasured cancellation limits measure =
-        { Cancellation = cancellation
-          Queries = QueryExecutor(limits, measure = measure)
-          BoundAggregateWork = false
-          Imports = ImportAdmission.create () }
+        /// The request's cancellation token.
+        member work.Cancellation = work.Request.Cancellation
 
-    let compilationWork cancellation limits =
-        compilationWorkMeasured cancellation limits false
+    /// The work of one request; an invalid BUK_VERIFY is the request's error (the same text on
+    /// every route), never a default policy.
+    let compilationWorkOn (request: BuildRequest) (queries: QueryExecutor) =
+        BuildRequest.verification request
+        |> Result.bind (fun verification -> BuildRequest.jobs request |> Result.map (fun jobs -> verification, jobs))
+        |> Result.mapError InfrastructureFailure
+        |> Result.map (fun (verification, jobs) ->
+            { Request = request
+              Workers = request.Workers
+              Jobs = jobs
+              Verification = verification
+              ShadowFindings = ShadowFindingCount()
+              Queries = queries
+              BoundAggregateWork = false
+              Imports = ImportAdmission.create ()
+              Attribution = WorkAttribution()
+              NativeImages = ref None
+              Partitions = ref None })
+
+    let compilationWorkMeasured (request: BuildRequest) limits measure =
+        compilationWorkOn request (QueryExecutor(limits, measure = measure))
+
+    let compilationWork request limits =
+        compilationWorkMeasured request limits false
 
     let checkMirWork work () =
         // Aggregate entry points charge the shared request counter. Other callers
@@ -56,11 +242,61 @@ module internal CompilationHost =
         else
             work.Cancellation.ThrowIfCancellationRequested()
 
+    /// The work of the checks Production skips (decision VC1): charged to its own counter
+    /// `verify-work`, capped at MaxMirWork, so a verification policy never changes mir-work or a
+    /// capacity outcome (ruling R7). Mirrors checkMirWork's aggregate rule.
+    let checkVerifyWork work () =
+        if work.BoundAggregateWork then
+            work.Queries.CheckWork(work.Cancellation, "verify-work", work.Queries.Limits.MaxMirWork)
+        else
+            work.Cancellation.ThrowIfCancellationRequested()
+
     let checkInferenceWork work () =
         work.Queries.CheckWork(work.Cancellation, "inference-work", work.Queries.Limits.MaxInferenceWork)
 
-    let localProjectionSigner, localProjectionTrust =
-        ProjectionAuthority.createEphemeral ()
+    /// The body execution of a request on one executor (T5.2): the canonical check and
+    /// the canonical replay of worker charges stay on the calling thread's evaluation;
+    /// workers record against the same `inference-work` limit and never touch the executor.
+    let bodyExecutionOn
+        (queries: QueryExecutor)
+        cancellation
+        (workers: WorkerBudget)
+        (jobs: int)
+        (checkWork: unit -> unit)
+        : BodyExecutionInputs =
+        { Workers = workers
+          Jobs = jobs
+          Cancellation = cancellation
+          CheckWork = checkWork
+          WorkerWork = BodyExecutionInputs.workerWork "inference-work" queries.Limits.MaxInferenceWork cancellation
+          ReplayWork = fun charges -> queries.ReplayWorkOrRaise(cancellation, charges) }
+
+    /// The body execution of one compilation work.
+    let bodyExecution (work: CompilationWork) =
+        bodyExecutionOn work.Queries work.Cancellation work.Workers work.Jobs (checkInferenceWork work)
+
+    // Times this process ran the projection authority's factory (at most once).
+    let private projectionAuthorityCreations = ref 0
+
+    // The process's one projection signer and its trust (decision R6 of PERF-PRODUCTS-001):
+    // created under the lazy value's lock by the first seal, reseal or admission of a bundle
+    // this process signs, so a process whose requests seal nothing never generates the key.
+    let private projectionAuthority =
+        lazy
+            (Threading.Interlocked.Increment projectionAuthorityCreations |> ignore
+             ProjectionAuthority.createEphemeral ())
+
+    /// The process's projection signer, created on first demand.
+    let projectionSigner () = fst projectionAuthority.Value
+
+    /// The trust of the process's projection signer; demanding it creates the signer.
+    let projectionTrust () = snd projectionAuthority.Value
+
+    /// Whether this process has created its projection signer.
+    let projectionSignerCreated () = projectionAuthority.IsValueCreated
+
+    /// How many projection signers this process created (0 or 1).
+    let projectionSignerCreations () = projectionAuthorityCreations.Value
 
     let projectionCohort = ProjectionCohort.current
 
@@ -70,6 +306,7 @@ module internal CompilationHost =
         | ConsumerCancelled -> CompilationCancelled
         | ConsumerCapacity capacity -> CompilationCapacity capacity
         | ConsumerInvariant problem -> CompilerInvariantFailure problem
+        | ConsumerRequest problem -> InfrastructureFailure problem
         | problem -> InfrastructureFailure $"{problem}"
 
     let consumerFailure =
@@ -80,6 +317,13 @@ module internal CompilationHost =
         | CompilerInvariantFailure problem -> ConsumerInvariant problem
         | CompilationCancelled -> ConsumerCancelled
         | CompilationCapacity capacity -> ConsumerCapacity capacity
+
+    /// A failure creating a request's work on the source-free route: the request error keeps the
+    /// session route's text (ConsumerRequest).
+    let consumerRequestFailure =
+        function
+        | InfrastructureFailure problem -> ConsumerRequest problem
+        | failure -> consumerFailure failure
 
     let projectDiagnostic category (problem: ProjectError) : Diagnostic =
         { Id = problem.Id
@@ -149,163 +393,42 @@ module internal CompilationHost =
             | :? NotSupportedException
             | :? PathTooLongException -> None)
 
-    let private discoverLinker () =
+    // The PATH search runs once per (directory, PATH) value in a process once it finds clang; Windows
+    // resolves the fixed name directly. A failed lookup is not remembered, so clang installed
+    // later is found. The directory is part of the key because a relative PATH entry, and a
+    // relative answer, resolve against it.
+    let private linuxLinkers =
+        Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.Ordinal)
+
+    /// The linker found for `searchPath`: the cached one, else `locate ()`, cached only when found.
+    let internal memoizedLinker
+        (cache: Collections.Concurrent.ConcurrentDictionary<string, string>)
+        (searchPath: string)
+        (locate: unit -> string option)
+        =
+        match cache.TryGetValue searchPath with
+        | true, linker -> Some linker
+        | false, _ -> locate () |> Option.map (fun linker -> cache.GetOrAdd(searchPath, linker))
+
+    /// The native linker of `request`: lld-link from its directory and PATH on Windows, the
+    /// first executable clang on its PATH elsewhere (what `which` finds, searched in process: a
+    /// request PATH without `which` itself still finds its linker, PERF-VERIFY-001 T3.15).
+    let findLinker (request: BuildRequest) =
         if OperatingSystem.IsWindows() then
-            findWindowsLinker (Directory.GetCurrentDirectory()) (Environment.GetEnvironmentVariable "PATH")
+            findWindowsLinker request.WorkingDirectory (BuildRequest.variable "PATH" request)
         else
-            let located = ChildProcess.run (ProcessStartInfo("which", "clang"))
+            let searchPath =
+                BuildRequest.variable "PATH" request |> Option.ofObj |> Option.defaultValue ""
 
-            if located.ExitCode = 0 then
-                located.StandardOutput.Split([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
-                |> Array.tryHead
-            else
-                None
+            memoizedLinker linuxLinkers (request.WorkingDirectory + "\n" + searchPath) (fun () ->
+                ChildProcess.searchPathFor request "clang")
 
-    let findLinker () = discoverLinker ()
-
+    // The one toolchain identity route: the linker's leased SHA-256 (LK1).
     let toolchainIdentity linker =
-        // Native requests repeatedly fingerprint the linker. Stream its bytes so
-        // each request does not allocate a linker-sized object on the managed heap.
-        use linkerStream = File.OpenRead linker
-
-        let linkerHash = ContentHash.ofStream linkerStream |> ContentHash.value
-
-        Abi.toolchainIdentity linkerHash
+        ToolchainFileLease.identity linker |> ContentHash.value |> Abi.toolchainIdentity
 
     let toolchainObservation linker =
         ToolchainObservation.create (toolchainIdentity linker)
-
-    [<Struct; StructLayout(LayoutKind.Sequential)>]
-    type private FileIdentity =
-        { Volume: uint64
-          Low: uint64
-          High: uint64 }
-
-    [<DllImport("kernel32.dll", SetLastError = true)>]
-    extern bool private GetFileInformationByHandleEx(
-        SafeFileHandle handle,
-        int informationClass,
-        FileIdentity& information,
-        uint32 size
-    )
-
-    [<DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)>]
-    extern uint32 private GetFinalPathNameByHandleW(SafeFileHandle handle, StringBuilder path, uint32 size, uint32 flags)
-
-    let private localFileIdentity linker (stream: FileStream) =
-        if not (OperatingSystem.IsWindows()) then
-            None
-        else
-            let supplied = Path.GetFullPath linker
-
-            let supplied =
-                if supplied.StartsWith("\\\\?\\", StringComparison.Ordinal) then
-                    supplied.Substring 4
-                else
-                    supplied
-
-            let path = StringBuilder(512)
-
-            let length =
-                GetFinalPathNameByHandleW(stream.SafeFileHandle, path, uint32 path.Capacity, 0u)
-
-            let name = path.ToString()
-            // Qualify local fixed drives only; unknown/remote providers hash freshly.
-            // File ids identify the file, not its alternate data streams.
-            if
-                supplied.IndexOf(':', 2) >= 0
-                || length = 0u
-                || length >= uint32 path.Capacity
-                || not (name.StartsWith("\\\\?\\", StringComparison.Ordinal))
-                || name.Length < 7
-                || name[5] <> ':'
-                || name.IndexOf(':', 6) >= 0
-            then
-                None
-            elif DriveInfo(Path.GetPathRoot(name.Substring 4)).DriveType <> DriveType.Fixed then
-                None
-            else
-                let mutable identity = Unchecked.defaultof<FileIdentity>
-                // FILE_ID_INFO: volume serial followed by a 128-bit file id.
-                if
-                    GetFileInformationByHandleEx(stream.SafeFileHandle, 18, &identity, 24u)
-                    && (identity.Low <> 0UL || identity.High <> 0UL)
-                then
-                    Some identity
-                else
-                    None
-
-    // A one-second absolute lease amortizes concurrent host requests. FileShare.Read
-    // prevents byte mutation while the retained handle lives. A fresh handle/file-id
-    // comparison observes PATH and junction changes; timestamps are never evidence.
-    // Idle pins expire too, so a long-lived host does not prevent toolchain upgrades.
-    type PinnedToolchainFingerprints() =
-        let gate = obj ()
-        let mutable retained: (FileIdentity * FileStream * string * int64) option = None
-        let mutable disposed = false
-        let mutable computations = 0
-
-        let release () =
-            retained |> Option.iter (fun (_, stream, _, _) -> stream.Dispose())
-            retained <- None
-
-        let expire () =
-            match retained with
-            | Some(_, _, _, started) when Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds 1.0 -> release ()
-            | _ -> ()
-
-        let timer = new Threading.Timer((fun _ -> lock gate expire), null, 100, 100)
-
-        member _.Identity linker =
-            let stream = File.OpenRead linker
-            let mutable transferred = false
-
-            try
-                // Probe this private live handle outside the gate: a slow provider
-                // must not prevent the timer from releasing an unrelated idle pin.
-                let identity = localFileIdentity linker stream
-
-                lock gate (fun () ->
-                    if disposed then
-                        raise (ObjectDisposedException "PinnedToolchainFingerprints")
-
-                    expire ()
-
-                    match identity, retained with
-                    | Some current, Some(previous, _, value, _) when current = previous -> value
-                    | _ ->
-                        release ()
-
-                        let value =
-                            ContentHash.ofStream stream |> ContentHash.value |> Abi.toolchainIdentity
-
-                        computations <- computations + 1
-
-                        match identity with
-                        | Some current ->
-                            retained <- Some(current, stream, value, Stopwatch.GetTimestamp())
-                            transferred <- true
-                        | None -> ()
-
-                        value)
-            finally
-                if not transferred then
-                    stream.Dispose()
-
-        member _.DigestComputations = lock gate (fun () -> computations)
-        member _.Release() = lock gate release
-
-        interface IDisposable with
-            member _.Dispose() =
-                timer.Dispose()
-
-                lock gate (fun () ->
-                    disposed <- true
-                    release ())
-
-    let private hostFingerprints = new PinnedToolchainFingerprints()
-
-    let hostToolchainIdentity linker = hostFingerprints.Identity linker
 
     let dependencyTarget target hash dependency =
         if not (Target.isAdmitted target) then
@@ -318,50 +441,47 @@ module internal CompilationHost =
                 else
                     Ok overlay)
 
-    let private loadWorkspaceForLinker cancellation limits manifestPath loaderProfile target linker toolchain =
-        match Loader.loadWithPolicy cancellation limits manifestPath target loaderProfile toolchain with
-        | Ok snapshot -> Ok(snapshot, Path.GetFullPath linker)
+    let private loadWorkspaceForLinker
+        (request: BuildRequest)
+        limits
+        manifestPath
+        loaderProfile
+        target
+        linker
+        toolchain
+        =
+        // In-process callers (BuildRequest.ofProcess) may name a manifest relative to their directory.
+        let manifestPath = BuildRequest.resolvePath request manifestPath
+
+        match Loader.loadWithPolicy request.Cancellation limits manifestPath target loaderProfile toolchain with
+        | Ok snapshot -> Ok(snapshot, linker)
         | Error problems -> Error(projectFailure problems)
 
     // The normal route delegates to the shared private helper after discovery;
     // qualification can supply an isolated host observation without changing
     // admission or launching it.
-    let loadWorkspaceAtLinker cancellation limits manifestPath loaderProfile linker =
+    let loadWorkspaceAtLinker (request: BuildRequest) limits manifestPath loaderProfile linker =
         match Target.admittedHost () with
         | Error problem -> Error(UserDiagnostics [ projectDiagnostic Unsupported problem ])
         | Ok target ->
-            let linker = Path.GetFullPath linker
+            let linker = Path.GetFullPath(linker, request.WorkingDirectory)
 
-            loadWorkspaceForLinker
-                cancellation
-                limits
-                manifestPath
-                loaderProfile
-                target
-                linker
-                (toolchainIdentity linker)
+            loadWorkspaceForLinker request limits manifestPath loaderProfile target linker (toolchainIdentity linker)
 
-    let loadWorkspace cancellation limits manifestPath loaderProfile =
-        match Target.admittedHost (), findLinker () with
+    let loadWorkspace (request: BuildRequest) limits manifestPath loaderProfile =
+        match Target.admittedHost (), findLinker request with
         | Error problem, _ -> Error(UserDiagnostics [ projectDiagnostic Unsupported problem ])
         | _, None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
         | Ok target, Some linker ->
-            loadWorkspaceForLinker
-                cancellation
-                limits
-                manifestPath
-                loaderProfile
-                target
-                linker
-                (hostToolchainIdentity linker)
+            loadWorkspaceForLinker request limits manifestPath loaderProfile target linker (toolchainIdentity linker)
 
     // UserDiagnostics carry file ids, not text, and a request root's file ids name its member
     // files. Presentation re-resolves them through the same host loader route; an empty list
     // (no host target, linker or loadable graph) leaves callers with structural rendering.
-    let rootDiagnosticSource manifestPath : DiagnosticSource list =
-        match Target.admittedHost (), findLinker () with
+    let rootDiagnosticSource (request: BuildRequest) manifestPath : DiagnosticSource list =
+        match Target.admittedHost (), findLinker request with
         | Ok target, Some linker ->
-            Loader.load manifestPath target "release" (hostToolchainIdentity linker)
+            Loader.load (BuildRequest.resolvePath request manifestPath) target "release" (toolchainIdentity linker)
             |> Result.map (fun snapshot -> Diagnostics.packageSources snapshot.Sources)
             |> Result.defaultValue []
         | _ -> []
@@ -371,57 +491,63 @@ module internal CompilationHost =
     // VC/Tools/MSVC/<toolset>/lib/x64; onecore installations expose the same
     // runtime under lib/onecore/x64. Pick one highest toolset and keep its
     // runtime pair together; walking every VS file was hundreds of
-    // milliseconds per fresh process.
-    let stackProbeLibraryPaths =
-        lazy
-            ([ Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
-               Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) ]
-             |> Seq.filter Directory.Exists
-             |> Seq.collect (fun root ->
-                 let visualStudio = Path.Combine(root, "Microsoft Visual Studio")
+    // milliseconds per fresh process. The bounded walk is observed on every
+    // link (never kept for the process): a compile host must see a toolset
+    // installed, updated or removed while it runs, as a fresh process would.
+    /// The MSVC static CRT pair of the highest toolset under `roots` (Program Files directories).
+    let stackProbeLibraryPathsIn (roots: string list) =
+        (roots
+         |> Seq.filter Directory.Exists
+         |> Seq.collect (fun root ->
+             let visualStudio = Path.Combine(root, "Microsoft Visual Studio")
 
-                 if Directory.Exists visualStudio then
-                     Directory.EnumerateDirectories visualStudio
-                     |> Seq.collect (fun edition ->
-                         Directory.EnumerateDirectories edition
-                         |> Seq.collect (fun sku ->
-                             let msvc = Path.Combine(sku, "VC", "Tools", "MSVC")
+             if Directory.Exists visualStudio then
+                 Directory.EnumerateDirectories visualStudio
+                 |> Seq.collect (fun edition ->
+                     Directory.EnumerateDirectories edition
+                     |> Seq.collect (fun sku ->
+                         let msvc = Path.Combine(sku, "VC", "Tools", "MSVC")
 
-                             if Directory.Exists msvc then
-                                 Directory.EnumerateDirectories msvc
+                         if Directory.Exists msvc then
+                             Directory.EnumerateDirectories msvc
 
-                             else
-                                 Seq.empty))
-                 else
-                     Seq.empty)
-             |> Seq.sortWith (fun left right ->
-                 let parseVersion (path: string) =
-                     match Version.TryParse(Path.GetFileName path) with
-                     | true, value -> value
-                     | false, _ -> Version(0, 0)
+                         else
+                             Seq.empty))
+             else
+                 Seq.empty)
+         |> Seq.sortWith (fun left right ->
+             let parseVersion (path: string) =
+                 match Version.TryParse(Path.GetFileName path) with
+                 | true, value -> value
+                 | false, _ -> Version(0, 0)
 
-                 let byVersion = (parseVersion right).CompareTo(parseVersion left)
+             let byVersion = (parseVersion right).CompareTo(parseVersion left)
 
-                 if byVersion <> 0 then
-                     byVersion
-                 else
-                     StringComparer.Ordinal.Compare(right, left))
-             |> Seq.tryPick (fun version ->
-                 let normalCrt = Path.Combine(version, "lib", "x64")
-                 let oneCoreCrt = Path.Combine(version, "lib", "onecore", "x64")
+             if byVersion <> 0 then
+                 byVersion
+             else
+                 StringComparer.Ordinal.Compare(right, left))
+         |> Seq.tryPick (fun version ->
+             let normalCrt = Path.Combine(version, "lib", "x64")
+             let oneCoreCrt = Path.Combine(version, "lib", "onecore", "x64")
 
-                 [ [ Path.Combine(normalCrt, "libcmt.lib")
-                     Path.Combine(normalCrt, "libvcruntime.lib") ]
-                   [ Path.Combine(oneCoreCrt, "libcmt.lib")
-                     Path.Combine(oneCoreCrt, "libvcruntime.lib") ] ]
-                 |> List.tryFind (List.forall File.Exists))
-             |> function
-                 | Some paths -> paths
-                 | None -> [])
+             [ [ Path.Combine(normalCrt, "libcmt.lib")
+                 Path.Combine(normalCrt, "libvcruntime.lib") ]
+               [ Path.Combine(oneCoreCrt, "libcmt.lib")
+                 Path.Combine(oneCoreCrt, "libvcruntime.lib") ] ]
+             |> List.tryFind (List.forall File.Exists))
+         |> function
+             | Some paths -> paths
+             | None -> [])
+
+    let private stackProbeLibraryPaths () =
+        stackProbeLibraryPathsIn
+            [ Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
+              Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) ]
 
     let compilerRuntimePath linkerPath =
         let root =
-            Directory.GetParent(Path.GetDirectoryName(Path.GetFullPath linkerPath)).FullName
+            Directory.GetParent(Path.GetDirectoryName(AbsolutePath.normalize linkerPath)).FullName
 
         let clangRoot = Path.Combine(root, "lib", "clang")
 
@@ -455,6 +581,12 @@ module internal CompilationHost =
 
         [ "kernel32.lib"; "shell32.lib" ]
         |> List.map (fun library -> Path.Combine(versionRoot, "um", "x64", library))
+        // Float remainder, rounding and fused multiply-add may become C library calls.
+        // They come from the self-initialising ucrtbase.dll (import library): Buk's own
+        // entry point never runs the static CRT's initialisation, so a static libucrt
+        // routine that reports a domain error (for example fmod(x, 0)) would touch
+        // uninitialised per-thread CRT state.
+        |> fun libraries -> libraries @ [ Path.Combine(versionRoot, "ucrt", "x64", "ucrt.lib") ]
 
     let private sdkLibraryPath name =
         let root =
@@ -482,12 +614,13 @@ module internal CompilationHost =
     let private resolvedSystemLibraries (target: TargetIdentity) linker =
         if target.Triple = "x86_64-pc-windows-msvc" then
             (compilerRuntimePath linker |> Option.toList)
-            @ stackProbeLibraryPaths.Value
+            @ stackProbeLibraryPaths ()
             @ systemLibraryPaths ()
         else
             []
 
-    let private resolvedSdkLibraries captureHashes (target: TargetIdentity) inputs order =
+    // `identity` is the lease reader when hashes are captured (plan creation), None at verification.
+    let private resolvedSdkLibraries (identity: (string -> ContentHash) option) (target: TargetIdentity) inputs order =
         let byId =
             inputs
             |> List.map (fun (input: NativeLinkInput) -> input.Id, input)
@@ -511,15 +644,11 @@ module internal CompilationHost =
                         match input.Kind, input.Path, input.SdkName with
                         | (StaticArchive | ImportLibrary | ObjectFile), Some path, None ->
                             // Preserve malformed-path exceptions before later discovery.
-                            Path.GetFullPath path |> ignore
+                            AbsolutePath.normalize path |> ignore
                         | SystemLibrary, None, Some name when target.Triple <> "x86_64-unknown-linux-gnu" ->
                             let path = sdkLibraryPath name
 
-                            let identity =
-                                if captureHashes then
-                                    path |> Option.map (File.ReadAllBytes >> ContentHash.ofBytes)
-                                else
-                                    None
+                            let identity = identity |> Option.bind (fun identity -> path |> Option.map identity)
 
                             libraries.Add
                                 { InputId = id
@@ -532,7 +661,9 @@ module internal CompilationHost =
 
         List.ofSeq libraries
 
+    // `identity` is the ToolchainFileLease reader of this link: a held scope's in a build.
     let createLinkPlanManyWithNativeAccounted
+        (identity: string -> ContentHash)
         (queries: QueryExecutor option)
         (observation: ToolchainObservation option)
         target
@@ -554,19 +685,18 @@ module internal CompilationHost =
         let system =
             run "link-system-discover" (fun () -> resolvedSystemLibraries target linker)
 
-        let hashes =
-            run "link-system-hash" (fun () -> system |> List.map (File.ReadAllBytes >> ContentHash.ofBytes))
+        let hashes = run "link-system-hash" (fun () -> system |> List.map identity)
 
         LinkPlan.canonicalRuntimePlan runtime
         |> Result.bind (fun runtime ->
             let sdk =
-                run "link-sdk-discover" (fun () -> resolvedSdkLibraries true target inputs order)
+                run "link-sdk-discover" (fun () -> resolvedSdkLibraries (Some identity) target inputs order)
 
             run "link-plan-create" (fun () ->
                 let create =
                     match observation with
                     | Some observed -> LinkPlan.createManyWithNativeForToolchain observed
-                    | None -> LinkPlan.createManyWithNative
+                    | None -> LinkPlan.createManyWithNative identity
 
                 create
                     { SystemLibraryPaths = system
@@ -581,7 +711,17 @@ module internal CompilationHost =
                     runtime))
 
     let createLinkPlanManyWithNative target linker objects output inputs order runtime =
-        createLinkPlanManyWithNativeAccounted None None target linker objects output inputs order runtime
+        createLinkPlanManyWithNativeAccounted
+            ToolchainFileLease.identity
+            None
+            None
+            target
+            linker
+            objects
+            output
+            inputs
+            order
+            runtime
 
     let createLinkPlanMany target linker objects output =
         createLinkPlanManyWithNative target linker objects output [] [] { Payloads = [] }
@@ -590,20 +730,24 @@ module internal CompilationHost =
     let createLinkPlan target linker objectPath output =
         createLinkPlanMany target linker [ objectPath ] output
 
-    let verifyLinkPlan (plan: LinkPlan) =
+    let private verifyLinkPlanWith identity (plan: LinkPlan) =
         // Rediscover selected paths at verification, but do not hash eagerly: the
         // lower admission checks bytes at their original first-error position.
         let system = resolvedSystemLibraries plan.Target plan.LinkerPath
-        let sdk = resolvedSdkLibraries false plan.Target plan.NativeInputs plan.NativeOrder
+        let sdk = resolvedSdkLibraries None plan.Target plan.NativeInputs plan.NativeOrder
 
         LinkPlan.verify
+            identity
             { SystemLibraryPaths = system
               SystemLibraryHashes = plan.SystemLibraryHashes
               SdkLibraries = sdk }
             plan
 
-    let verifyLinkPlanForToolchain expectedToolchainIdentity plan =
-        verifyLinkPlan plan
+    let verifyLinkPlan plan =
+        verifyLinkPlanWith ToolchainFileLease.identity plan
+
+    let verifyLinkPlanForToolchain identity expectedToolchainIdentity plan =
+        verifyLinkPlanWith identity plan
         |> Result.bind (fun verified ->
             let actual = LinkPlan.value verified
 
@@ -640,6 +784,23 @@ module internal CompilationHost =
         values
         |> List.map (fun (name, value) -> { Name = name; Value = value })
         |> List.toArray
+
+    /// JIT and GC counters of this process since it started (absolute values, not deltas).
+    type ProcessRuntimeCounters =
+        { JitCompiledMethods: int64
+          JitMilliseconds: float
+          GcGen0Collections: int
+          GcGen1Collections: int
+          GcGen2Collections: int
+          GcPauseMilliseconds: float }
+
+    let processRuntimeCounters () : ProcessRuntimeCounters =
+        { JitCompiledMethods = System.Runtime.JitInfo.GetCompiledMethodCount false
+          JitMilliseconds = (System.Runtime.JitInfo.GetCompilationTime false).TotalMilliseconds
+          GcGen0Collections = GC.CollectionCount 0
+          GcGen1Collections = GC.CollectionCount 1
+          GcGen2Collections = GC.CollectionCount 2
+          GcPauseMilliseconds = GC.GetTotalPauseDuration().TotalMilliseconds }
 
     let writeMeasureSample (path: string) (sample: MeasureSampleV1) =
         let directory = Path.GetDirectoryName path

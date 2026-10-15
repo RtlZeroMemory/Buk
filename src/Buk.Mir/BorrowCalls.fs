@@ -30,11 +30,16 @@ module internal BorrowCalls =
 
     // Boundary-call lookup preserves local-before-import precedence and exact associated
     // relation fallback. These facts contain data only, not binder/verifier callbacks.
+    // With an exact conformance the call reads what its devirtualized call reads: the
+    // slot's relations instantiated with the conformance's associated relations, whose
+    // result paths name fields of the bound member's result type (`result.Some.State` of
+    // `Option[Resource]`, not of the slot's abstract `Option[Self.Item]`), PERF-VERIFY-001
+    // R69. A member this body does not hold keeps the slot's result type.
     let private effectiveInterfaceRelations (context: BorrowBoundaryFacts) subject interfaceId interfaceArguments slot =
         match Map.tryFind slot context.Calls.InterfaceMethods with
         | Some(owner, _, method') when owner = interfaceId ->
-            let relations =
-                (match
+            let exact =
+                match
                     selectExactConformance
                         context.Constructors
                         context.TypeApplications
@@ -44,25 +49,39 @@ module internal BorrowCalls =
                         subject
                         interfaceId
                         interfaceArguments
-                 with
-                 | ExactConformance(conformance, _) ->
-                     RelationDescriptor.instantiateAssociated
-                         conformance.AssociatedRelations
-                         method'.RelationApplications
-                         method'.Relations
-                     |> Result.toOption
-                 | NoExactConformance
-                 | AmbiguousExactConformance -> None)
+                with
+                | ExactConformance(conformance, _) -> Some conformance
+                | NoExactConformance
+                | AmbiguousExactConformance -> None
+
+            let relations =
+                exact
+                |> Option.bind (fun conformance ->
+                    RelationDescriptor.instantiateAssociated
+                        conformance.AssociatedRelations
+                        method'.RelationApplications
+                        method'.Relations
+                    |> Result.toOption)
                 |> Option.orElseWith (fun () ->
                     if method'.RelationApplications.IsEmpty then
                         Some method'.Relations
                     else
                         None)
 
+            let resultType =
+                exact
+                |> Option.bind (fun conformance -> conformance.MethodBindings |> List.tryFind (_.Slot >> (=) slot))
+                |> Option.bind (fun binding ->
+                    context.Calls.FunctionAt binding.Target
+                    |> Option.map _.ResultType
+                    |> Option.orElseWith (fun () ->
+                        Map.tryFind binding.Target context.Calls.Imports |> Option.map _.ResultType))
+                |> Option.defaultValue method'.ResultType
+
             relations
             |> Option.map (fun relations ->
                 interfaceMethodSignature method',
-                method'.ResultType,
+                resultType,
                 relations,
                 appliedAccessSummary false method'.AccessSummary)
         | _ -> None
@@ -145,6 +164,7 @@ module internal BorrowCalls =
             | MirEnum
             | MirFlagsEnum
             | MirUnion
+            | MirFailureSet _
             | MirTuple _
             | MirOpaque _
             | MirErasedInterface _
@@ -230,7 +250,8 @@ module internal BorrowCalls =
         | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> callableValue context.Calls callable arguments, None
         | Some(MirBoxCreate(_, ownerType, arguments, _, _, None))
         | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, None)) ->
-            ownerCreation context.Calls.Definitions ownerType arguments, None
+            ownerCreation context.Calls.Definitions ownerType arguments,
+            ownerBackingCall context.Calls.Definitions ownerType arguments
         | Some(MirBoxCreate(_, ownerType, arguments, _, _, Some _))
         | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, Some _)) ->
             None, ownerBackingCall context.Calls.Definitions ownerType arguments
@@ -403,9 +424,9 @@ module internal BorrowCalls =
         match loanValue.Kind with
         | MirBinary(_, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) ->
             { source with
-                Projections = source.Projections @ [ elementProjection (affineValue Set.empty) index ] }
+                Projections = source.Projections @ [ elementProjection affineValue index ] }
         | MirBinary(_, MirSpanPrefix, count) ->
-            match affineValue Set.empty count with
+            match affineValue count with
             | Some finish ->
                 { source with
                     Projections =
@@ -416,6 +437,22 @@ module internal BorrowCalls =
             | None -> source
         | _ -> source
 
+
+    /// The physical referent of an evaluated view operand. Nested views retain
+    /// their authenticated projections; unresolved operands remain unnameable.
+    let internal compilerKnownOperandPlace definitions directPlace affineValue value =
+        let rec source depth (value: MirValue) =
+            if depth >= QueryLimits.defaults.MaxDepth then
+                None
+            else
+                directPlace [] value
+                |> Option.orElseWith (fun () ->
+                    compilerKnownLoan definitions value
+                    |> Option.bind (fun (operand, _, _) ->
+                        source (depth + 1) operand
+                        |> Option.map (compilerKnownLoanSource affineValue value)))
+
+        source 0 value
 
     // Recovers the origins a borrow-capable value carries at one point. It walks
     // transfers, span narrowing, aggregate fields and, when `at` names a point,
@@ -497,6 +534,13 @@ module internal BorrowCalls =
                         && List.take result.Path.Length path = result.Path
                         ->
                         sources |> List.map (fun source -> source, path |> List.skip result.Path.Length)
+                    // The requested value contains the borrowing field (a whole `H` whose
+                    // `.S` lends): the value is backed by what that field's relation names
+                    // (RR45), so its sources are whole sources of the requested value.
+                    | result, Some(sources, AccessOrigin(Look | Change)) when
+                        path.Length < result.Path.Length && List.take path.Length result.Path = path
+                        ->
+                        sources |> List.map (fun source -> source, [])
                     | _ -> [])
 
             signature, arguments, sources)
@@ -519,7 +563,27 @@ module internal BorrowCalls =
             | ValuePassing.PassedArgument(value = nested) -> nested
             | ValuePassing.NoPassingForm -> value
 
-        let passed = snapshotSource ignore snapshots visiting passed
+        // A Copy handle lends its referent value, not its snapshot's slot. Keep
+        // that evaluated carrier visible so ordinary store recovery forwards its
+        // payload dependencies; aggregate address passing still names the original place.
+        // A snapshot of a lending call result (`IdS(mk())`, a callable invoke whose
+        // relation names its capture) is followed to that call, whose result origins
+        // name what the snapshot borrows.
+        let passed =
+            if MirParameterPassing.borrowCapable typeDefinitions context.Boundary.FixedArrays passed.Type then
+                snapshotSource ignore snapshots visiting passed
+            else
+                let source = snapshotSource ignore snapshots visiting passed
+
+                if
+                    source <> passed
+                    && computedResultOrigins context source path
+                       |> Option.exists (fun (_, _, sources) -> not sources.IsEmpty)
+                then
+                    source
+                else
+                    passed
+
         let passed = checkedPredecessorValue blocks passed |> Option.defaultValue passed
 
         // Recover every lending result origin. Borrowed environments name their

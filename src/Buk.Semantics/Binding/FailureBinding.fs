@@ -126,9 +126,39 @@ module internal FailureBinding =
           Type = operand.Type
           Origin = range }
 
+    // A partial catch uses ordinary case extraction and explicit failure for each
+    // remaining member. The driver supplies coverage and the normal fail owner
+    // checks propagation, authority and cleanup when these arms bind.
+    let forwardingMemberArms range (catchToken: Token) takes (cases: SemanticCase list) =
+        cases
+        |> List.map (fun case ->
+            let binding =
+                { catchToken with
+                    Text = catchToken.Text + "." + case.Name
+                    Range = range }
+
+            let caseName =
+                { catchToken with
+                    Text = case.Name
+                    Range = SyntheticOrigin.range }
+
+            { Pattern =
+                CasePattern(None, Some caseName, [ BindingPattern(binding, takes case.Fields.Head.Type) ], range)
+              Condition = None
+              Value = FailExpression(NameExpression binding, range)
+              Range = range })
+
+    // The forwarding catch is rewritten to the direct propagation it equals, which the try
+    // marker rule (SEM416) spells `try <operand>`: the fix replaces the whole catch with the
+    // operand's own source text behind the marker, so applying it alone yields a valid program.
+    // Under a `try` that already covers the catch (`marked`), only the catch suffix goes
+    // (FR1 S5): a second marker would be redundant (CAN020). Comments in the removed text
+    // are kept.
     let forwardingCatchFix
+        (tree: SyntaxTree)
         ambientFailureType
         functionName
+        marked
         operandSyntax
         range
         errorLocal
@@ -138,7 +168,7 @@ module internal FailureBinding =
         match handler.Kind with
         | BoundMatch({ Kind = BoundLocal subject }, _, [ arm ], _) ->
             match arm.Pattern, arm.Condition, arm.Value.Kind with
-            | BoundBinding(binding, _),
+            | BoundBinding(binding, _, _),
               None,
               BoundFail(_, { Kind = BoundLocal forwarded }, ambient, BoundPropagate BoundFailureIdentity) when
                 subject = errorLocal
@@ -146,12 +176,51 @@ module internal FailureBinding =
                 && ambient = failureType
                 && ambientFailureType = Some failureType
                 ->
-                let operandEnd = TextRange.finish (expressionRange operandSyntax)
+                let operandRange = expressionRange operandSyntax
+                let operandEnd = TextRange.finish operandRange
+
+                let within start finish (lexemeRange: TextRange) =
+                    lexemeRange.Start >= start && TextRange.finish lexemeRange <= finish
+
+                let operandText =
+                    tree.Lexemes
+                    |> Array.choose (fun lexeme ->
+                        let text, lexemeRange =
+                            match lexeme with
+                            | Trivia(_, text, lexemeRange) -> text, lexemeRange
+                            | Token token -> token.Text, token.Range
+
+                        if within operandRange.Start operandEnd lexemeRange then
+                            Some text
+                        else
+                            None)
+                    |> String.concat ""
+
+                // The removed catch suffix keeps its comments; a line comment ends its line.
+                let suffixComments =
+                    tree.Lexemes
+                    |> Array.choose (function
+                        | Trivia(LineComment, text, lexemeRange) when
+                            within operandEnd (TextRange.finish range) lexemeRange
+                            ->
+                            Some(" " + text.TrimEnd('\r', '\n') + "\n")
+                        | Trivia(BlockComment, text, lexemeRange) when
+                            within operandEnd (TextRange.finish range) lexemeRange
+                            ->
+                            Some(" " + text)
+                        | _ -> None)
+                    |> String.concat ""
+
+                let start, replacement =
+                    if marked then
+                        operandEnd, suffixComments
+                    else
+                        operandRange.Start, "try " + operandText + suffixComments
 
                 Some
                     { Id = "CAN001"
-                      Range = TextRange.create operandEnd (TextRange.finish range - operandEnd)
-                      Replacement = ""
+                      Range = TextRange.create start (TextRange.finish range - start)
+                      Replacement = replacement
                       Message = "same-domain forwarding catch is identical to direct propagation"
                       Facts = [ "proof", "identity-failure-propagation"; "function", functionName ] }
             | _ -> None
@@ -186,7 +255,7 @@ module internal FailureBinding =
 
     // Call failure admission precedes conversion demand. Capture and infallible
     // calls need no conversion or outgoing ownership validation. `fails Never`
-    // is uninhabited, so Iterator.Next after MergeFailure to Never is an
+    // is uninhabited, so Iterator.Next whose normalized set is Never is an
     // ordinary success edge: Main calling mapped.Next() needs no catch.
     type CallFailurePreparation =
         | CallFailureReady of BoundCallFailure option
@@ -197,9 +266,39 @@ module internal FailureBinding =
         | Some source, Some neverId when source = neverId -> None
         | _ -> failureType
 
-    let prepareCallFailure tree range description failureType captureFailure ambientFailure neverType =
+    // The marker check (SEM416, repaired by CAN019's `try`) comes only where a `try` can
+    // propagate (FR1 S1). A body without an ambient contract that neither captures nor
+    // infers its failures can only handle the call (SEM127). A cleanup or defer action may
+    // not fail at all: with a contract its call takes the marked path and the summary's
+    // cleanup/defer ceiling reports it; without one the ceiling is reported here (SEM168),
+    // so no diagnostic offers a `try` that cannot repair it.
+    let prepareCallFailure
+        tree
+        range
+        description
+        failureType
+        covered
+        cleanupCeiling
+        captureFailure
+        ambientFailure
+        neverType
+        =
         match inhabitedFailure neverType failureType with
         | None -> Ok(CallFailureReady None)
+        // A cleanup or defer action of a body without a contract: the ceiling wins over
+        // the handling advice (ERA1 FR2 R2-3), as it does where the call can be converted.
+        | Some _ when cleanupCeiling && not captureFailure && Option.isNone ambientFailure ->
+            Error(
+                diagnostic
+                    "SEM168"
+                    tree
+                    range
+                    $"cleanup/defer ceiling disallows the call to failing {description}: a cleanup or defer action may not fail"
+            )
+        | Some _ when not captureFailure && Option.isNone ambientFailure ->
+            Error(diagnostic "SEM127" tree range $"call to failing {description} requires catch or attempt")
+        | Some _ when not covered && not cleanupCeiling ->
+            Error(diagnostic "SEM416" tree range $"call to failing {description} requires try, catch or attempt")
         | Some _ when captureFailure -> Ok(CallFailureReady(Some BoundCapture))
         | Some source ->
             match ambientFailure with

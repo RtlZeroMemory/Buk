@@ -5,7 +5,7 @@
 // view binding copied out of an arm stays valid.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 struct Buffer { Bytes: [u8; 4]; }
 

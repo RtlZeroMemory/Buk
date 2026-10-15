@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 9:102
+// FR1 C9 callee form (s5's library PutO2): a callee that writes its local array's view through a token bound
+// by a nested `is` over its `take` parameter's field stores into the caller's referent (SEM351).
+module Main;
+struct Holder { S: Span[u8]; }
+struct O2 { V: Option[Option[MutView[Holder]]]; }
+func PutO2(take o: O2) { var w = o; let a: [u8; 4] = [1; 4]; if w.V is .Some(i) { if i is .Some(x) { x.Set(take Holder { S: a.AsSpan() }); } } }
+export func Main(): i32 { return 42; }

@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM418 @ 12:20
+// CALLABLE-ENV-DROP-001: A `let` of an unmarked `Work` initialized by a Resource-capturing closure.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+type Work = func take(): i32;
+export func Main(): i32
+{
+    use r = Resource { Marker: 42 };
+    let w: Work = [take r] || Release(take r);
+    return 42;
+}

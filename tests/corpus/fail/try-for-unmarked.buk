@@ -1,0 +1,32 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM416 @ 28:5
+// A `for` loop whose iterator's Next fails is a propagation point: without the
+// `try for` marker it is rejected at the loop (decision EI-TRY-FOR), and CAN019
+// inserts `try ` before `for`.
+module Main;
+import Std.Kernel.{Iterator};
+
+enum StepError { Broken }
+
+struct Countdown
+{
+    Remaining: i32;
+    func Next(change self): Option[i32] fails StepError
+    {
+        if self.Remaining <= 0 { fail StepError.Broken; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(self.Remaining);
+    }
+}
+conform Countdown to Iterator;
+
+func Sum(): i32 fails StepError
+{
+    var items = Countdown { Remaining: 3 };
+    var total = 0;
+    for value in items { total = total + value; }
+    return total;
+}
+
+export func Main(): i32 { return Sum() catch { _ => 42, }; }

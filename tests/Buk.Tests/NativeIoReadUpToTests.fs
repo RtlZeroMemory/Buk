@@ -76,7 +76,7 @@ module internal ShortReadCase =
         let source =
             $"""module Main;
 import Std.IO.{{Reader, ReadUpTo, ReadExact, ReadExactError}};
-import Std.Kernel.{{From, Result}};
+import Std.Kernel.{{From}};
 import Std.Platform.{{Args, File, FileError, PathView}};
 {observer}
 @must_drop struct Input {{
@@ -94,7 +94,7 @@ import Std.Platform.{{Args, File, FileError, PathView}};
         if count > self.Limit - self.Position {{ count = self.Limit - self.Position; }}
         var borrowed = buffer.Mut();
         let (destination, unused) = borrowed.SplitAtMut(count);
-        let read = self.File.Read(change destination);
+        let read = try self.File.Read(change destination);
         self.Position = self.Position + read;
         return read;
     }}
@@ -106,7 +106,7 @@ func Check(path: PathView): i32 fails FileError {{
         var whole = bytes.AsMutableSpan();
         let (before, rest) = whole.SplitAtMut(1);
         let (buffer, after) = rest.SplitAtMut({capacity});
-        use input = Input {{ File: File.OpenRead(path), Calls: 0, Position: 0, Limit: {limit} }};
+        use input = Input {{ File: try File.OpenRead(path), Calls: 0, Position: 0, Limit: {limit} }};
         {panicCleanup}
         {readOperation}
         if count != {expectedCount} or input.Calls != {expectedCalls} {{ return 0; }}
@@ -126,7 +126,7 @@ func Check(path: PathView): i32 fails FileError {{
 }}
 func Run(in storage: Allocator): i32 fails FileError {{
     let arguments = Args.Current();
-    return match arguments.GetPath(1) {{ .None => 0, .Some(path) => Check(path), }};
+    return match arguments.GetPath(1) {{ .None => 0, .Some(path) => try Check(path), }};
 }}
 export func Main(in storage: Allocator): i32 {{ return Run() catch {{ _ => 0, }}; }}"""
 
@@ -197,7 +197,7 @@ export func Main(in storage: Allocator): i32 {{ return Run() catch {{ _ => 0, }}
 
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
             |> run

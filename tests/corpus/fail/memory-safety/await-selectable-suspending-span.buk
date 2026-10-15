@@ -1,0 +1,30 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM349 @ 16:5
+// A function with a Selectable callable parameter keeps a Span across the callable's
+// await. Its only caller passes a suspending closure, so specialization resolves it
+// Suspending and the Span would stay borrowed while the function is suspended. The
+// function is Selectable at SemanticGeneric (no suspension demands there); the Specialized
+// verifier checks the functions specialization resolves Suspending (PERF-VERIFY-001 R21
+// fallback, R63). Twin: run/memory-safety/await-selectable-direct-span-parameter.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+type Work = func take(): i32 suspends;
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Sum(take work: Work, s: Span[u32]): i32
+{
+    let r = await work();
+    return r + i32.Truncate(s.Count());
+}
+func Serve[C](runtime: Runtime[C], in storage: Allocator): i32
+{
+    var list = List[u32].Create(4) catch { _ => panic, };
+    list.AddReserved(7);
+    list.AddReserved(8);
+    let work: Work = [runtime] || { await runtime.Yield(); return 40; };
+    return await Sum(take work, list.AsSpan());
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime, in: storage), in: storage) catch { _ => 0, };
+}

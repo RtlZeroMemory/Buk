@@ -1,7 +1,8 @@
 // What this file is:
 // The HirCallContracts independent contract analyses.
 // What it does:
-// Solves cleanup, exit, effect, disposition and execution summaries and checks call/application contracts.
+// Solves cleanup, disposition and execution summaries and checks call/application contracts;
+// the infallible, effect, non-blocking and exit summaries are HirCallSummaries' checked claims.
 // Why and how:
 // The existing call graph and worklists retain their iteration order; admitted call facts expose only read-only views of the completed summary maps.
 namespace Buk.Semantics
@@ -11,10 +12,7 @@ open Buk.Base
 
 type internal HirCallFacts =
     { ImportedFunctionsById: Map<FunctionId, HirImportedFunction>
-      InfallibleBodyCache: IReadOnlyDictionary<FunctionId, bool>
-      BodyExitSafeCache: IReadOnlyDictionary<bool * bool * FunctionId, bool>
-      BodyNonBlockingCache: IReadOnlyDictionary<FunctionId, bool>
-      EffectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>
+      CallSummaries: HirCallSummaryOracle
       InvalidTakeFailureDispositions: bool
       BodyRoles: Map<FunctionId, ParameterRole list>
       CallSignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
@@ -56,7 +54,7 @@ module internal HirCallContracts =
             bodiesById: Map<FunctionId, HirBody>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,
@@ -151,21 +149,6 @@ module internal HirCallContracts =
                                 FailureType = template.Body.FailureType |> Option.map (substitute substitution) }))
 
 
-    let tryImportedFunctionWithFacts
-        (
-            functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
-            importedFunctionsById: Map<FunctionId, HirImportedFunction>
-        )
-        functionId
-        =
-        let importedId =
-            Map.tryFind functionId functionApplicationsById
-            |> Option.map _.TemplateFunctionId
-            |> Option.defaultValue functionId
-
-        Map.tryFind importedId importedFunctionsById
-
-
     let importedCleanupWithFacts
         (builtins: BuiltinTypes, importedFunctionsById: Map<FunctionId, HirImportedFunction>)
         owner
@@ -186,1221 +169,6 @@ module internal HirCallContracts =
             && not cleanup.MayTrap)
 
 
-    let rec infallibleBodyCoreWithFacts
-        (
-            activeAssociatedSubstitutions: HirSubstitutionState,
-            applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
-            applications: Map<TypeId, HirTypeApplication>,
-            applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
-            associatedSlots: Map<TypeId, HirInterface * int>,
-            bodiesById: Map<FunctionId, HirBody>,
-            builtins: BuiltinTypes,
-            callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
-            infallibleBodyCache: IReadOnlyDictionary<FunctionId, bool>,
-            constructors: Map<TypeId, SemanticTypeConstructor>,
-            declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
-            fields: Map<FieldId, TypeId * TypeId>,
-            fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
-            functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
-            importedFunctionsById: Map<FunctionId, HirImportedFunction>,
-            program: HirProgram,
-            tupleTypesById: Map<TypeId, TypeId list>,
-            tupleTypesByShape: Map<TypeId list, TypeId>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
-        )
-        visiting
-        functionId
-        =
-        let infallibleBody =
-            infallibleBodyWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                infallibleBodyCache,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let effectiveBody =
-            effectiveBodyWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let tryImportedFunction =
-            tryImportedFunctionWithFacts (functionApplicationsById, importedFunctionsById)
-
-        if Set.contains functionId visiting then
-            true
-        else
-            match effectiveBody functionId with
-            | None ->
-                tryImportedFunction functionId
-                |> Option.exists (fun imported -> imported.FailureType.IsNone)
-            | Some body when body.FailureType.IsSome -> false
-            | Some body ->
-                let visiting = Set.add functionId visiting
-
-                let rec expressionSafe (expression: HirExpression) =
-                    let many values = values |> List.forall expressionSafe
-
-                    match expression.Kind with
-                    | HirFail _ -> false
-                    | HirInterfaceCall(_, _, _, failure, _, arguments, _) -> many arguments && failure.IsNone
-                    | HirCall(target, _, _, arguments) -> many arguments && infallibleBody visiting target
-                    | HirCallableCall(callable, failureType, _, arguments) ->
-                        failureType.IsNone && expressionSafe callable && many arguments
-                    | HirAtomicOperation(_, _, arguments)
-                    | HirIntegerNamed(_, arguments)
-                    | HirBoxCreate(_, _, arguments) -> many arguments
-                    | HirTransfer(_, _, nested)
-                    | HirOpaquePack(_, nested)
-                    | HirErasedPack(_, _, nested)
-                    | HirPass(_, _, _, _, nested)
-                    | HirField(nested, _)
-                    | HirIs(nested, _, _, _, _)
-                    | HirUnary(_, nested) -> expressionSafe nested
-                    | HirBinary(left, _, right) -> expressionSafe left && expressionSafe right
-                    | HirProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
-                    | HirFixedArray values -> many values
-                    | HirFixedArrayRepeat(value, _) -> expressionSafe value
-                    | HirSumCase(_, _, values) -> many values
-                    | HirMatch(subject, _, arms, _) ->
-                        expressionSafe subject
-                        && (arms
-                            |> List.forall (fun arm ->
-                                arm.Condition |> Option.forall expressionSafe && expressionSafe arm.Value))
-                    | HirCatch(value, _, handler, _) -> expressionSafe value && expressionSafe handler
-                    | HirAttempt(value, _, _, _, _)
-                    | HirTryResult(value, _, _, _, _, _, _, _)
-                    | HirAwait(_, value) -> expressionSafe value
-                    | _ -> true
-
-                let rec statementSafe (statement: HirStatement) =
-                    match statement with
-                    | HirLocalDeclaration(_, _, value, _)
-                    | HirAssignment(_, value, _)
-                    | HirExpressionStatement(value, _)
-                    | HirReturn(_, value, _) -> expressionSafe value
-                    | HirFieldAssignment(target, value, _) -> expressionSafe target && expressionSafe value
-                    | HirIf(condition, yes, no, _) ->
-                        expressionSafe condition
-                        && List.forall statementSafe yes
-                        && List.forall statementSafe no
-                    | HirWhile(condition, nested, _) -> expressionSafe condition && List.forall statementSafe nested
-                    | HirLoop(nested, _)
-                    | HirAwaitFor(nested, _)
-                    | HirBlock(nested, _) -> List.forall statementSafe nested
-                    | HirDefer(_, target, _, _) -> infallibleBody visiting target
-                    | HirUse(_, _, target, value, _) ->
-                        expressionSafe value
-                        && (target |> CleanupTarget.functionId |> Option.forall (infallibleBody visiting))
-                    | _ -> true
-
-                body.Statements |> List.forall statementSafe
-
-
-    and infallibleBodyWithFacts
-        (
-            activeAssociatedSubstitutions: HirSubstitutionState,
-            applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
-            applications: Map<TypeId, HirTypeApplication>,
-            applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
-            associatedSlots: Map<TypeId, HirInterface * int>,
-            bodiesById: Map<FunctionId, HirBody>,
-            builtins: BuiltinTypes,
-            callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
-            infallibleBodyCache: IReadOnlyDictionary<FunctionId, bool>,
-            constructors: Map<TypeId, SemanticTypeConstructor>,
-            declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
-            fields: Map<FieldId, TypeId * TypeId>,
-            fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
-            functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
-            importedFunctionsById: Map<FunctionId, HirImportedFunction>,
-            program: HirProgram,
-            tupleTypesById: Map<TypeId, TypeId list>,
-            tupleTypesByShape: Map<TypeId list, TypeId>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
-        )
-        visiting
-        functionId
-        =
-        let infallibleBodyCore =
-            infallibleBodyCoreWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                infallibleBodyCache,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        match infallibleBodyCache.TryGetValue functionId with
-        | true, result -> result
-        | _ -> infallibleBodyCore visiting functionId
-
-
-    let rec bodyExitSafeCoreWithFacts
-        (
-            activeAssociatedSubstitutions: HirSubstitutionState,
-            applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
-            applications: Map<TypeId, HirTypeApplication>,
-            applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
-            associatedSlots: Map<TypeId, HirInterface * int>,
-            bodiesById: Map<FunctionId, HirBody>,
-            bodyExitSafeCache: IReadOnlyDictionary<bool * bool * FunctionId, bool>,
-            builtins: BuiltinTypes,
-            callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
-            constructors: Map<TypeId, SemanticTypeConstructor>,
-            declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
-            fields: Map<FieldId, TypeId * TypeId>,
-            fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
-            functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
-            importedFunctionsById: Map<FunctionId, HirImportedFunction>,
-            interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
-            program: HirProgram,
-            tupleTypesById: Map<TypeId, TypeId list>,
-            tupleTypesByShape: Map<TypeId list, TypeId>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
-        )
-        requireNoPanic
-        requireNoTrap
-        visiting
-        functionId
-        =
-        let bodyExitSafe =
-            bodyExitSafeWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                bodyExitSafeCache,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let effectiveBody =
-            effectiveBodyWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let tryImportedFunction =
-            tryImportedFunctionWithFacts (functionApplicationsById, importedFunctionsById)
-
-        if Set.contains functionId visiting then
-            true
-        else
-            match effectiveBody functionId with
-            | None ->
-                tryImportedFunction functionId
-                |> Option.exists (fun imported ->
-                    (not requireNoPanic || not imported.MayPanic)
-                    && (not requireNoTrap || not imported.MayTrap))
-            | Some body ->
-                let visiting = Set.add functionId visiting
-
-                // A primitive operation's panic and trap come from the canonical table (BA4).
-                let primitiveSafe kind =
-                    match HirOperation.expressionEffect kind with
-                    | Some effect ->
-                        (not requireNoPanic || not (PrimitiveEffect.mayPanic effect))
-                        && (not requireNoTrap || not (PrimitiveEffect.mayTrap effect))
-                    | None -> true
-
-                let rec expressionSafe (expression: HirExpression) =
-                    let many values = values |> List.forall expressionSafe
-
-                    match expression.Kind with
-                    | HirPanic -> not requireNoPanic
-                    | HirTrap -> not requireNoTrap
-                    | HirCall(target, _, _, arguments) ->
-                        many arguments && bodyExitSafe requireNoPanic requireNoTrap visiting target
-                    | HirAtomicOperation(_, _, arguments)
-                    | HirIntegerNamed(_, arguments) -> many arguments
-                    | HirInterfaceCall(_, _, slot, _, _, arguments, _) ->
-                        many arguments
-                        && (HirFacts.interfaceSlotMethod functionApplicationsById interfaceMethods slot
-                            |> Option.exists (fun (_, _, method') ->
-                                (not requireNoPanic || method'.NoPanic) && (not requireNoTrap || method'.NoTrap)))
-                    | HirCallableCall(callable, _, _, arguments) ->
-                        many (callable :: arguments)
-                        && (Map.tryFind callable.Type typeDefinitions
-                            |> Option.exists (fun definition ->
-                                match definition.Kind with
-                                | HirCallable contract ->
-                                    (not requireNoPanic || contract.NoPanic)
-                                    && (not requireNoTrap || contract.NoTrap)
-                                | _ -> false))
-                    | HirClosedThunk(_, captures, _, _) -> captures |> List.forall (snd >> expressionSafe)
-                    | HirScratchAllocator _ -> primitiveSafe expression.Kind
-                    | HirBoxCreate(_, _, arguments)
-                    | HirSumCase(_, _, arguments)
-                    | HirFixedArray arguments -> many arguments
-                    | HirListReserve(receiver, capacity, _) -> expressionSafe receiver && expressionSafe capacity
-                    | HirListAdd(_, receiver, value, _, _, _, _) ->
-                        primitiveSafe expression.Kind && expressionSafe receiver && expressionSafe value
-                    | HirSmallListSet(receiver, index, value, _, _, _, _) ->
-                        expressionSafe receiver && expressionSafe index && expressionSafe value
-                    | HirTransfer(_, _, nested)
-                    | HirOpaquePack(_, nested)
-                    | HirErasedPack(_, _, nested)
-                    | HirPass(_, _, _, _, nested)
-                    | HirField(nested, _)
-                    | HirIs(nested, _, _, _, _)
-                    | HirFail(_, nested, _, _)
-                    | HirAttempt(nested, _, _, _, _)
-                    | HirTryResult(nested, _, _, _, _, _, _, _)
-                    | HirAwait(_, nested) -> expressionSafe nested
-                    | HirUnary(_, nested) -> primitiveSafe expression.Kind && expressionSafe nested
-                    | HirBinary(left, _, right) ->
-                        primitiveSafe expression.Kind && expressionSafe left && expressionSafe right
-                    | HirProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
-                    | HirFixedArrayRepeat(value, _) -> expressionSafe value
-                    | HirMatch(subject, _, arms, _) ->
-                        expressionSafe subject
-                        && (arms
-                            |> List.forall (fun arm ->
-                                arm.Condition |> Option.forall expressionSafe && expressionSafe arm.Value))
-                    | HirCatch(value, _, handler, _) -> expressionSafe value && expressionSafe handler
-                    | _ -> true
-
-                let rec statementSafe =
-                    function
-                    | HirLocalDeclaration(_, _, value, _)
-                    | HirAssignment(_, value, _)
-                    | HirExpressionStatement(value, _)
-                    | HirReturn(_, value, _) -> expressionSafe value
-                    | HirFieldAssignment(target, value, _) -> expressionSafe target && expressionSafe value
-                    | HirIf(condition, yes, no, _) ->
-                        expressionSafe condition
-                        && List.forall statementSafe yes
-                        && List.forall statementSafe no
-                    | HirWhile(condition, nested, _) -> expressionSafe condition && List.forall statementSafe nested
-                    | HirLoop(nested, _)
-                    | HirAwaitFor(nested, _)
-                    | HirBlock(nested, _) -> List.forall statementSafe nested
-                    | HirDefer(_, target, _, _) -> bodyExitSafe requireNoPanic requireNoTrap visiting target
-                    | HirUse(_, _, target, value, _) ->
-                        expressionSafe value
-                        && (target
-                            |> CleanupTarget.functionId
-                            |> Option.forall (bodyExitSafe requireNoPanic requireNoTrap visiting))
-                    | _ -> true
-
-                body.Statements |> List.forall statementSafe
-
-
-    and bodyExitSafeWithFacts
-        (
-            activeAssociatedSubstitutions: HirSubstitutionState,
-            applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
-            applications: Map<TypeId, HirTypeApplication>,
-            applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
-            associatedSlots: Map<TypeId, HirInterface * int>,
-            bodiesById: Map<FunctionId, HirBody>,
-            bodyExitSafeCache: IReadOnlyDictionary<bool * bool * FunctionId, bool>,
-            builtins: BuiltinTypes,
-            callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
-            constructors: Map<TypeId, SemanticTypeConstructor>,
-            declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
-            fields: Map<FieldId, TypeId * TypeId>,
-            fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
-            functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
-            importedFunctionsById: Map<FunctionId, HirImportedFunction>,
-            interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
-            program: HirProgram,
-            tupleTypesById: Map<TypeId, TypeId list>,
-            tupleTypesByShape: Map<TypeId list, TypeId>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
-        )
-        requireNoPanic
-        requireNoTrap
-        visiting
-        functionId
-        =
-        let bodyExitSafeCore =
-            bodyExitSafeCoreWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                bodyExitSafeCache,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let key = requireNoPanic, requireNoTrap, functionId
-
-        match bodyExitSafeCache.TryGetValue key with
-        | true, result -> result
-        | _ -> bodyExitSafeCore requireNoPanic requireNoTrap visiting functionId
-
-
-    let drainBodySafeWithFacts
-        (
-            activeAssociatedSubstitutions: HirSubstitutionState,
-            applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
-            applications: Map<TypeId, HirTypeApplication>,
-            applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
-            associatedSlots: Map<TypeId, HirInterface * int>,
-            bodiesById: Map<FunctionId, HirBody>,
-            bodyExitSafeCache: IReadOnlyDictionary<bool * bool * FunctionId, bool>,
-            builtins: BuiltinTypes,
-            callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
-            constructors: Map<TypeId, SemanticTypeConstructor>,
-            declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
-            fields: Map<FieldId, TypeId * TypeId>,
-            fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
-            functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
-            importedFunctionsById: Map<FunctionId, HirImportedFunction>,
-            interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
-            program: HirProgram,
-            tupleTypesById: Map<TypeId, TypeId list>,
-            tupleTypesByShape: Map<TypeId list, TypeId>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
-        )
-        visiting
-        functionId
-        =
-        let bodyExitSafe =
-            bodyExitSafeWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                bodyExitSafeCache,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        bodyExitSafe true true visiting functionId
-
-
-    let rec bodyNonBlockingCoreWithFacts
-        (
-            activeAssociatedSubstitutions: HirSubstitutionState,
-            applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
-            applications: Map<TypeId, HirTypeApplication>,
-            applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
-            associatedSlots: Map<TypeId, HirInterface * int>,
-            bodiesById: Map<FunctionId, HirBody>,
-            bodyNonBlockingCache: IReadOnlyDictionary<FunctionId, bool>,
-            builtins: BuiltinTypes,
-            callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
-            constructors: Map<TypeId, SemanticTypeConstructor>,
-            declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
-            fields: Map<FieldId, TypeId * TypeId>,
-            fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
-            functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
-            importedFunctionsById: Map<FunctionId, HirImportedFunction>,
-            interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
-            program: HirProgram,
-            tupleTypesById: Map<TypeId, TypeId list>,
-            tupleTypesByShape: Map<TypeId list, TypeId>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
-        )
-        visiting
-        functionId
-        =
-        let bodyNonBlocking =
-            bodyNonBlockingWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                bodyNonBlockingCache,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let effectiveBody =
-            effectiveBodyWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let tryImportedFunction =
-            tryImportedFunctionWithFacts (functionApplicationsById, importedFunctionsById)
-
-        if Set.contains functionId visiting then
-            true
-        else
-            match effectiveBody functionId with
-            | None -> tryImportedFunction functionId |> Option.exists _.NonBlocking
-            | Some body ->
-                let visiting = Set.add functionId visiting
-
-                let rec expressionSafe (expression: HirExpression) =
-                    let many values = values |> List.forall expressionSafe
-
-                    match expression.Kind with
-                    | HirCall(target, _, _, arguments) -> many arguments && bodyNonBlocking visiting target
-                    | HirAtomicOperation _ -> false
-                    | HirIntegerNamed(_, arguments) -> many arguments
-                    | HirInterfaceCall(_, _, slot, _, _, arguments, _) ->
-                        many arguments
-                        && (HirFacts.interfaceSlotMethod functionApplicationsById interfaceMethods slot
-                            |> Option.exists (fun (_, _, method') -> method'.NonBlocking))
-                    | HirCallableCall(callable, _, _, arguments) ->
-                        many (callable :: arguments)
-                        && (Map.tryFind callable.Type typeDefinitions
-                            |> Option.exists (fun definition ->
-                                match definition.Kind with
-                                | HirCallable contract -> contract.NonBlocking
-                                | _ -> false))
-                    | HirClosedThunk(_, captures, _, _) -> captures |> List.forall (snd >> expressionSafe)
-                    | HirUnary((HirListDischargeRemaining | HirSmallListDischargeRemaining | HirSharedRelease | HirWeakRelease),
-                               _) -> false
-                    | HirUnary(HirRetainedCallbackFinish _, _) -> false
-                    | HirBoxCreate(_, _, arguments)
-                    | HirSumCase(_, _, arguments)
-                    | HirFixedArray arguments -> many arguments
-                    | HirListReserve(receiver, capacity, _) -> expressionSafe receiver && expressionSafe capacity
-                    | HirListAdd(_, receiver, value, _, _, _, _) -> expressionSafe receiver && expressionSafe value
-                    | HirSmallListSet(receiver, index, value, _, _, _, _) ->
-                        expressionSafe receiver && expressionSafe index && expressionSafe value
-                    | HirTransfer(_, _, nested)
-                    | HirOpaquePack(_, nested)
-                    | HirErasedPack(_, _, nested)
-                    | HirPass(_, _, _, _, nested)
-                    | HirUnary(_, nested)
-                    | HirField(nested, _)
-                    | HirIs(nested, _, _, _, _)
-                    | HirFail(_, nested, _, _)
-                    | HirAttempt(nested, _, _, _, _)
-                    | HirTryResult(nested, _, _, _, _, _, _, _)
-                    | HirAwait(_, nested)
-                    | HirFixedArrayRepeat(nested, _) -> expressionSafe nested
-                    | HirBinary(left, _, right)
-                    | HirCatch(left, _, right, _) -> expressionSafe left && expressionSafe right
-                    | HirProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
-                    | HirMatch(subject, _, arms, _) ->
-                        expressionSafe subject
-                        && (arms
-                            |> List.forall (fun arm ->
-                                arm.Condition |> Option.forall expressionSafe && expressionSafe arm.Value))
-                    | _ -> true
-
-                let rec statementSafe =
-                    function
-                    | HirLocalDeclaration(_, _, value, _)
-                    | HirAssignment(_, value, _)
-                    | HirExpressionStatement(value, _)
-                    | HirReturn(_, value, _) -> expressionSafe value
-                    | HirFieldAssignment(target, value, _) -> expressionSafe target && expressionSafe value
-                    | HirIf(condition, yes, no, _) ->
-                        expressionSafe condition
-                        && List.forall statementSafe yes
-                        && List.forall statementSafe no
-                    | HirWhile(condition, nested, _) -> expressionSafe condition && List.forall statementSafe nested
-                    | HirLoop(nested, _)
-                    | HirAwaitFor(nested, _)
-                    | HirBlock(nested, _) -> List.forall statementSafe nested
-                    | HirDefer(_, target, _, _) -> bodyNonBlocking visiting target
-                    | HirUse(_, _, target, value, _) ->
-                        expressionSafe value
-                        && (match target with
-                            | StaticCleanupTarget target -> bodyNonBlocking visiting target
-                            | CallableEnvironmentCleanupTarget _ -> false)
-                    | _ -> true
-
-                body.Statements |> List.forall statementSafe
-
-
-    and bodyNonBlockingWithFacts
-        (
-            activeAssociatedSubstitutions: HirSubstitutionState,
-            applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
-            applications: Map<TypeId, HirTypeApplication>,
-            applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
-            associatedSlots: Map<TypeId, HirInterface * int>,
-            bodiesById: Map<FunctionId, HirBody>,
-            bodyNonBlockingCache: IReadOnlyDictionary<FunctionId, bool>,
-            builtins: BuiltinTypes,
-            callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
-            constructors: Map<TypeId, SemanticTypeConstructor>,
-            declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
-            fields: Map<FieldId, TypeId * TypeId>,
-            fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
-            functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
-            importedFunctionsById: Map<FunctionId, HirImportedFunction>,
-            interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
-            program: HirProgram,
-            tupleTypesById: Map<TypeId, TypeId list>,
-            tupleTypesByShape: Map<TypeId list, TypeId>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
-        )
-        visiting
-        functionId
-        =
-        let bodyNonBlockingCore =
-            bodyNonBlockingCoreWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                bodyNonBlockingCache,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        match bodyNonBlockingCache.TryGetValue functionId with
-        | true, result -> result
-        | _ -> bodyNonBlockingCore visiting functionId
-
-
-    let functionEffectFactsWithFacts
-        (
-            activeAssociatedSubstitutions: HirSubstitutionState,
-            applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
-            applications: Map<TypeId, HirTypeApplication>,
-            applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
-            associatedSlots: Map<TypeId, HirInterface * int>,
-            bodiesById: Map<FunctionId, HirBody>,
-            builtins: BuiltinTypes,
-            callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
-            constructors: Map<TypeId, SemanticTypeConstructor>,
-            declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
-            fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
-            functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
-            importedFunctionsById: Map<FunctionId, HirImportedFunction>,
-            program: HirProgram,
-            tupleTypesById: Map<TypeId, TypeId list>,
-            tupleTypesByShape: Map<TypeId list, TypeId>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
-        )
-        functionId
-        =
-        let effectiveBody =
-            effectiveBodyWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let tryImportedFunction =
-            tryImportedFunctionWithFacts (functionApplicationsById, importedFunctionsById)
-
-        match effectiveBody functionId with
-        | Some body ->
-            { Domains = body.Effects
-              Blocking = body.Blocking }
-        | None ->
-            Map.tryFind functionId functionApplicationsById
-            |> Option.map (fun application ->
-                { Domains = application.Effects
-                  Blocking = application.Blocking })
-            |> Option.orElseWith (fun () ->
-                tryImportedFunction functionId
-                |> Option.map (fun imported ->
-                    { Domains = imported.Effects
-                      Blocking = imported.Blocking }))
-            |> Option.defaultValue EffectFacts.unknown
-
-
-    let bodyEffectFactsWithFacts
-        (
-            activeAssociatedSubstitutions: HirSubstitutionState,
-            applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
-            applications: Map<TypeId, HirTypeApplication>,
-            applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
-            associatedSlots: Map<TypeId, HirInterface * int>,
-            bodiesById: Map<FunctionId, HirBody>,
-            builtins: BuiltinTypes,
-            callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
-            constructors: Map<TypeId, SemanticTypeConstructor>,
-            declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
-            fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
-            functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
-            importedFunctionsById: Map<FunctionId, HirImportedFunction>,
-            interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
-            program: HirProgram,
-            tupleTypesById: Map<TypeId, TypeId list>,
-            tupleTypesByShape: Map<TypeId list, TypeId>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
-        )
-        functionId
-        =
-        let effectiveBody =
-            effectiveBodyWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let functionEffectFacts =
-            functionEffectFactsWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        match effectiveBody functionId with
-        | None -> functionEffectFacts functionId
-        | Some body ->
-            let many values =
-                values |> List.fold EffectFacts.join EffectFacts.none
-
-            let thread blocking =
-                { Domains = Set.singleton EffectDomain.Thread
-                  Blocking = blocking }
-
-            let rec expressionFacts (expression: HirExpression) =
-                let nested values =
-                    values |> List.map expressionFacts |> many
-
-                match expression.Kind with
-                | HirCall(target, _, _, arguments) -> EffectFacts.join (nested arguments) (functionEffectFacts target)
-                | HirInterfaceCall(_, _, slot, _, _, arguments, _) ->
-                    let contract =
-                        HirFacts.interfaceSlotMethod functionApplicationsById interfaceMethods slot
-                        |> Option.map (fun (_, _, method') ->
-                            { Domains = method'.Effects
-                              Blocking = method'.Blocking })
-                        |> Option.defaultValue EffectFacts.unknown
-
-                    EffectFacts.join (nested arguments) contract
-                | HirCallableCall(callable, _, _, arguments) ->
-                    let contract =
-                        Map.tryFind callable.Type typeDefinitions
-                        |> Option.bind (fun definition ->
-                            match definition.Kind with
-                            | HirCallable contract ->
-                                Some
-                                    { Domains = contract.Effects
-                                      Blocking = contract.Blocking }
-                            | _ -> None)
-                        |> Option.defaultValue EffectFacts.unknown
-
-                    EffectFacts.join (nested (callable :: arguments)) contract
-                | HirBinary(storage, HirRetainedCallbackStart _, value) ->
-                    EffectFacts.join (nested [ storage; value ]) (thread BlockingPolicy.NonBlocking)
-                | HirUnary(HirRetainedCallbackFinish _, value) ->
-                    EffectFacts.join (expressionFacts value) (thread BlockingPolicy.Blocking)
-                | HirBinary(left, HirStructuredChildStart _, right) ->
-                    EffectFacts.join (nested [ left; right ]) (thread BlockingPolicy.NonBlocking)
-                | HirStructuredCallbackScope(_, arguments) ->
-                    EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
-                | HirAtomicOperation(_, _, arguments) ->
-                    EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
-                | HirIntegerNamed(_, arguments) -> nested arguments
-                | HirUnary((HirListDischargeRemaining | HirSmallListDischargeRemaining | HirSharedRelease | HirWeakRelease),
-                           value) ->
-                    EffectFacts.join
-                        (expressionFacts value)
-                        { Domains = Set.empty
-                          Blocking = BlockingPolicy.Blocking }
-                | HirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> nested
-                | HirBoxCreate(_, _, arguments)
-                | HirSumCase(_, _, arguments)
-                | HirFixedArray arguments -> nested arguments
-                | HirListReserve(receiver, capacity, _) -> nested [ receiver; capacity ]
-                | HirListAdd(_, receiver, value, _, _, _, _) -> nested [ receiver; value ]
-                | HirSmallListSet(receiver, index, value, _, _, _, _) -> nested [ receiver; index; value ]
-                | HirTransfer(_, _, value)
-                | HirOpaquePack(_, value)
-                | HirErasedPack(_, _, value)
-                | HirPass(_, _, _, _, value)
-                | HirUnary(_, value)
-                | HirField(value, _)
-                | HirIs(value, _, _, _, _)
-                | HirFail(_, value, _, _)
-                | HirAttempt(value, _, _, _, _)
-                | HirTryResult(value, _, _, _, _, _, _, _)
-                | HirAwait(_, value)
-                | HirFixedArrayRepeat(value, _) -> expressionFacts value
-                | HirBinary(left, _, right)
-                | HirCatch(left, _, right, _) -> nested [ left; right ]
-                | HirProduct(_, fields) -> fields |> List.map snd |> nested
-                | HirMatch(subject, _, arms, _) ->
-                    subject
-                    :: (arms
-                        |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
-                    |> nested
-                | _ -> EffectFacts.none
-
-            let rec statementFacts =
-                function
-                | HirLocalDeclaration(_, _, value, _)
-                | HirAssignment(_, value, _)
-                | HirExpressionStatement(value, _)
-                | HirReturn(_, value, _) -> expressionFacts value
-                | HirFieldAssignment(target, value, _) -> many [ expressionFacts target; expressionFacts value ]
-                | HirIf(condition, yes, no, _) ->
-                    many
-                        [ expressionFacts condition
-                          yes |> List.map statementFacts |> many
-                          no |> List.map statementFacts |> many ]
-                | HirWhile(condition, nested, _) ->
-                    many [ expressionFacts condition; nested |> List.map statementFacts |> many ]
-                | HirLoop(nested, _)
-                | HirAwaitFor(nested, _)
-                | HirBlock(nested, _) -> nested |> List.map statementFacts |> many
-                | HirDefer(_, target, _, _) -> functionEffectFacts target
-                | HirUse(_, _, target, value, _) ->
-                    target
-                    |> CleanupTarget.functionId
-                    |> Option.map functionEffectFacts
-                    |> Option.defaultValue
-                        { Domains = Set.empty
-                          Blocking = BlockingPolicy.Blocking }
-                    |> EffectFacts.join (expressionFacts value)
-                | _ -> EffectFacts.none
-
-            body.Statements |> List.map statementFacts |> many
-
-
-    let rec effectBodySafeCoreWithFacts
-        (
-            activeAssociatedSubstitutions: HirSubstitutionState,
-            applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
-            applications: Map<TypeId, HirTypeApplication>,
-            applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
-            associatedSlots: Map<TypeId, HirInterface * int>,
-            bodiesById: Map<FunctionId, HirBody>,
-            builtins: BuiltinTypes,
-            callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
-            constructors: Map<TypeId, SemanticTypeConstructor>,
-            declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
-            effectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>,
-            fields: Map<FieldId, TypeId * TypeId>,
-            fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
-            functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
-            importedFunctionsById: Map<FunctionId, HirImportedFunction>,
-            interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
-            program: HirProgram,
-            tupleTypesById: Map<TypeId, TypeId list>,
-            tupleTypesByShape: Map<TypeId list, TypeId>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
-        )
-        requirePure
-        visiting
-        functionId
-        =
-        let effectBodySafe =
-            effectBodySafeWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                effectBodySafeCache,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let effectiveBody =
-            effectiveBodyWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let tryImportedFunction =
-            tryImportedFunctionWithFacts (functionApplicationsById, importedFunctionsById)
-
-        if Set.contains functionId visiting then
-            true
-        else
-            match effectiveBody functionId with
-            | None ->
-                tryImportedFunction functionId
-                |> Option.exists (fun imported -> imported.NoAlloc && (not requirePure || imported.Pure))
-            | Some body ->
-                let visiting = Set.add functionId visiting
-
-                let rec expressionSafe (expression: HirExpression) =
-                    let many values = values |> List.forall expressionSafe
-
-                    match expression.Kind with
-                    | HirBoxCreate _ -> false
-                    | HirCall(target, _, _, arguments) -> many arguments && effectBodySafe requirePure visiting target
-                    | HirAtomicOperation(_, _, arguments) -> many arguments && not requirePure
-                    | HirIntegerNamed(_, arguments) -> many arguments
-                    | HirCallableCall(callable, _, _, arguments) ->
-                        many (callable :: arguments)
-                        && not requirePure
-                        && (Map.tryFind callable.Type typeDefinitions
-                            |> Option.exists (fun definition ->
-                                match definition.Kind with
-                                | HirCallable contract -> contract.NoAlloc
-                                | _ -> false))
-                    | HirClosedThunk(_, captures, _, _) -> captures |> List.forall (snd >> expressionSafe)
-                    | HirInterfaceCall(_, _, slot, _, _, arguments, _) ->
-                        many arguments
-                        && (HirFacts.interfaceSlotMethod functionApplicationsById interfaceMethods slot
-                            |> Option.exists (fun (_, _, method') ->
-                                method'.NoAlloc && (not requirePure || method'.Pure)))
-                    | HirUnary((HirListDischargeRemaining | HirSmallListDischargeRemaining | HirSharedRelease | HirWeakRelease),
-                               nested) -> expressionSafe nested && not requirePure
-                    | HirTransfer(_, _, nested)
-                    | HirOpaquePack(_, nested)
-                    | HirErasedPack(_, _, nested)
-                    | HirPass(_, _, _, _, nested)
-                    | HirUnary(_, nested)
-                    | HirField(nested, _)
-                    | HirIs(nested, _, _, _, _)
-                    | HirFail(_, nested, _, _)
-                    | HirAttempt(nested, _, _, _, _)
-                    | HirTryResult(nested, _, _, _, _, _, _, _) -> expressionSafe nested
-                    | HirBinary(left, _, right) -> expressionSafe left && expressionSafe right
-                    | HirProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
-                    | HirFixedArray values -> many values
-                    | HirFixedArrayRepeat(value, _) -> expressionSafe value
-                    | HirSumCase(_, _, values) -> many values
-                    | HirMatch(subject, _, arms, _) ->
-                        expressionSafe subject
-                        && (arms
-                            |> List.forall (fun arm ->
-                                arm.Condition |> Option.forall expressionSafe && expressionSafe arm.Value))
-                    | HirCatch(value, _, handler, _) -> expressionSafe value && expressionSafe handler
-                    | _ -> true
-
-                let rec statementSafe =
-                    function
-                    | HirLocalDeclaration(_, _, value, _)
-                    | HirAssignment(_, value, _)
-                    | HirExpressionStatement(value, _)
-                    | HirReturn(_, value, _) -> expressionSafe value
-                    | HirFieldAssignment(target, value, _) -> expressionSafe target && expressionSafe value
-                    | HirIf(condition, yes, no, _) ->
-                        expressionSafe condition
-                        && List.forall statementSafe yes
-                        && List.forall statementSafe no
-                    | HirWhile(condition, nested, _) -> expressionSafe condition && List.forall statementSafe nested
-                    | HirLoop(nested, _)
-                    | HirAwaitFor(nested, _)
-                    | HirBlock(nested, _) -> List.forall statementSafe nested
-                    | HirDefer(_, target, _, _) -> effectBodySafe requirePure visiting target
-                    | HirUse(_, _, target, value, _) ->
-                        expressionSafe value
-                        && (match target with
-                            | StaticCleanupTarget target -> effectBodySafe requirePure visiting target
-                            | CallableEnvironmentCleanupTarget _ -> not requirePure)
-                    | _ -> true
-
-                body.Statements |> List.forall statementSafe
-
-
-    and effectBodySafeWithFacts
-        (
-            activeAssociatedSubstitutions: HirSubstitutionState,
-            applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
-            applications: Map<TypeId, HirTypeApplication>,
-            applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
-            associatedSlots: Map<TypeId, HirInterface * int>,
-            bodiesById: Map<FunctionId, HirBody>,
-            builtins: BuiltinTypes,
-            callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
-            constructors: Map<TypeId, SemanticTypeConstructor>,
-            declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
-            effectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>,
-            fields: Map<FieldId, TypeId * TypeId>,
-            fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
-            functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
-            importedFunctionsById: Map<FunctionId, HirImportedFunction>,
-            interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
-            program: HirProgram,
-            tupleTypesById: Map<TypeId, TypeId list>,
-            tupleTypesByShape: Map<TypeId list, TypeId>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
-        )
-        requirePure
-        visiting
-        functionId
-        =
-        let effectBodySafeCore =
-            effectBodySafeCoreWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                effectBodySafeCache,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let key = requirePure, functionId
-
-        match effectBodySafeCache.TryGetValue key with
-        | true, result -> result
-        | _ -> effectBodySafeCore requirePure visiting functionId
-
-    // The one cleanup-action predicate for `@cleanup` bodies, defer actions and discharge
-    // policies (BA4, the binder's FunctionSummaries.cleanupActionSafe): transitively
-    // infallible, noalloc, no_panic and no_trap, each part owned by its walker.
-    let cleanupActionSafe infallible (effectSafe: bool -> Set<FunctionId> -> FunctionId -> bool) exitSafe functionId =
-        infallible Set.empty functionId
-        && effectSafe false Set.empty functionId
-        && exitSafe true true Set.empty functionId
-
-
     let dispositionFunctionWithFacts (functionApplicationsById: Map<FunctionId, HirFunctionApplication>) functionId =
         Map.tryFind functionId functionApplicationsById
         |> Option.map _.TemplateFunctionId
@@ -1417,7 +185,7 @@ module internal HirCallContracts =
             bodiesById: Map<FunctionId, HirBody>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,
@@ -1518,11 +286,10 @@ module internal HirCallContracts =
             boundaryApplicationTemplates: Map<TypeId, TypeId>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             conformanceIds: Set<ConformanceId>,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
-            fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
             fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
@@ -1534,292 +301,29 @@ module internal HirCallContracts =
             tupleTypesByShape: Map<TypeId list, TypeId>,
             typeDefinitions: Map<TypeId, HirTypeDefinition>,
             userTypes: Set<TypeId>
-        ) : HirCallFacts =
+        )
+        (check: HirContractCheck)
+        : HirCallFacts =
         let importedFunctionsById =
             program.ImportedFunctions
             |> List.map (fun imported -> imported.FunctionId, imported)
             |> Map.ofList
 
-        let summaryCalls statements =
-            let calls = System.Collections.Generic.HashSet<FunctionId>()
-            let expressions = System.Collections.Generic.Stack<HirExpression>()
-            let pendingStatements = System.Collections.Generic.Stack<HirStatement>()
-            let pushExpressions values = values |> List.iter expressions.Push
-
-            let pushStatements values =
-                values |> List.iter pendingStatements.Push
-
-            pushStatements statements
-
-            while pendingStatements.Count > 0 || expressions.Count > 0 do
-                if expressions.Count = 0 then
-                    match pendingStatements.Pop() with
-                    | HirLocalDeclaration(_, _, value, _)
-                    | HirAssignment(_, value, _)
-                    | HirExpressionStatement(value, _)
-                    | HirReturn(_, value, _) -> expressions.Push value
-                    | HirFieldAssignment(target, value, _) -> pushExpressions [ target; value ]
-                    | HirIf(condition, yes, no, _) ->
-                        expressions.Push condition
-                        pushStatements yes
-                        pushStatements no
-                    | HirWhile(condition, nested, _) ->
-                        expressions.Push condition
-                        pushStatements nested
-                    | HirLoop(nested, _)
-                    | HirAwaitFor(nested, _)
-                    | HirBlock(nested, _) -> pushStatements nested
-                    | HirDefer(_, target, _, _) -> calls.Add target |> ignore
-                    | HirUse(_, _, target, value, _) ->
-                        target
-                        |> CleanupTarget.functionId
-                        |> Option.iter (fun functionId -> calls.Add functionId |> ignore)
-
-                        expressions.Push value
-                    | _ -> ()
-                else
-                    match expressions.Pop().Kind with
-                    | HirCall(target, _, _, arguments) ->
-                        calls.Add target |> ignore
-                        pushExpressions arguments
-                    | HirInterfaceCall(_, _, _, _, _, arguments, _)
-                    | HirBoxCreate(_, _, arguments)
-                    | HirAtomicOperation(_, _, arguments)
-                    | HirIntegerNamed(_, arguments)
-                    | HirSumCase(_, _, arguments)
-                    | HirFixedArray arguments -> pushExpressions arguments
-                    | HirCallableCall(callable, _, _, arguments) ->
-                        expressions.Push callable
-                        pushExpressions arguments
-                    | HirClosedThunk(_, captures, _, _) -> captures |> List.iter (snd >> expressions.Push)
-                    | HirListReserve(left, right, _)
-                    | HirBinary(left, _, right)
-                    | HirCatch(left, _, right, _) -> pushExpressions [ left; right ]
-                    | HirListAdd(_, receiver, value, _, _, _, _) -> pushExpressions [ receiver; value ]
-                    | HirSmallListSet(receiver, index, value, _, _, _, _) -> pushExpressions [ receiver; index; value ]
-                    | HirTransfer(_, _, value)
-                    | HirOpaquePack(_, value)
-                    | HirErasedPack(_, _, value)
-                    | HirPass(_, _, _, _, value)
-                    | HirUnary(_, value)
-                    | HirField(value, _)
-                    | HirIs(value, _, _, _, _)
-                    | HirFail(_, value, _, _)
-                    | HirAttempt(value, _, _, _, _)
-                    | HirTryResult(value, _, _, _, _, _, _, _)
-                    | HirAwait(_, value)
-                    | HirFixedArrayRepeat(value, _) -> expressions.Push value
-                    | HirProduct(_, fields) -> fields |> List.iter (snd >> expressions.Push)
-                    | HirMatch(subject, _, arms, _) ->
-                        expressions.Push subject
-
-                        for arm in arms do
-                            arm.Condition |> Option.iter expressions.Push
-                            expressions.Push arm.Value
-                    | _ -> ()
-
-            calls |> Seq.toList
-
-        let summaryFunctionIds =
-            [ yield! allBodies |> List.map _.FunctionId
-              yield! program.FunctionApplications |> List.map _.FunctionId ]
-            |> List.distinct
-
-        let effectiveBody =
-            effectiveBodyWithFacts (
-                activeAssociatedSubstitutions,
+        // The binder's published claims, checked on demand (T3.9); the comparison modes also
+        // re-solve every queried summary (R11).
+        let callSummaries =
+            HirCallSummaryOracle(
+                check,
+                allBodies,
                 applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
                 bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let summaryDependencies =
-            summaryFunctionIds
-            |> List.map (fun functionId ->
-                functionId,
-                effectiveBody functionId
-                |> Option.map (_.Statements >> summaryCalls)
-                |> Option.defaultValue []
-                |> List.filter (fun target -> effectiveBody target |> Option.isSome)
-                |> List.distinct)
-            |> Map.ofList
-
-        let summaryDependents =
-            summaryFunctionIds
-            |> List.map (fun functionId -> functionId, ResizeArray<FunctionId>())
-            |> dict
-
-        for KeyValue(source, dependencies) in summaryDependencies do
-            for dependency in dependencies do
-                summaryDependents[dependency].Add source
-
-        let infallibleBodyCache = System.Collections.Generic.Dictionary<FunctionId, bool>()
-
-        let bodyExitSafeCache =
-            System.Collections.Generic.Dictionary<bool * bool * FunctionId, bool>()
-
-        let bodyNonBlockingCache = System.Collections.Generic.Dictionary<FunctionId, bool>()
-
-        let effectBodySafeCache =
-            System.Collections.Generic.Dictionary<bool * FunctionId, bool>()
-
-        let bodyExitSafeCore =
-            bodyExitSafeCoreWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                bodyExitSafeCache,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
+                program.FunctionApplications,
                 importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
+                { FixedArrays = fixedArrays
+                  FunctionApplicationsById = functionApplicationsById
+                  InterfaceMethods = interfaceMethods
+                  TypeDefinitions = typeDefinitions }
             )
-
-        let bodyNonBlockingCore =
-            bodyNonBlockingCoreWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                bodyNonBlockingCache,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let infallibleBodyCore =
-            infallibleBodyCoreWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                infallibleBodyCache,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let effectBodySafeCore =
-            effectBodySafeCoreWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                effectBodySafeCache,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let solveBooleanSummary
-            (cache: System.Collections.Generic.Dictionary<'Key, bool>)
-            (key: FunctionId -> 'Key)
-            (evaluate: FunctionId -> bool)
-            =
-            let pending = System.Collections.Generic.Queue<FunctionId>()
-            let queued = System.Collections.Generic.HashSet<FunctionId>()
-
-            for functionId in summaryFunctionIds do
-                cache[key functionId] <- true
-                pending.Enqueue functionId
-                queued.Add functionId |> ignore
-
-            while pending.Count > 0 do
-                let functionId = pending.Dequeue()
-                queued.Remove functionId |> ignore
-                let cacheKey = key functionId
-                let result = evaluate functionId
-
-                if cache[cacheKey] <> result then
-                    cache[cacheKey] <- result
-
-                    for dependent in summaryDependents[functionId] do
-                        if queued.Add dependent then
-                            pending.Enqueue dependent
-
-        solveBooleanSummary infallibleBodyCache id (infallibleBodyCore Set.empty)
-        solveBooleanSummary bodyNonBlockingCache id (bodyNonBlockingCore Set.empty)
-
-        for requireNoPanic, requireNoTrap in [ true, false; false, true; true, true ] do
-            solveBooleanSummary
-                bodyExitSafeCache
-                (fun functionId -> requireNoPanic, requireNoTrap, functionId)
-                (bodyExitSafeCore requireNoPanic requireNoTrap Set.empty)
-
-        for requirePure in [ true; false ] do
-            solveBooleanSummary
-                effectBodySafeCache
-                (fun functionId -> requirePure, functionId)
-                (effectBodySafeCore requirePure Set.empty)
 
         let effectiveBody =
             effectiveBodyWithFacts (
@@ -1940,6 +444,10 @@ module internal HirCallContracts =
                         nested
 
                 match value.Kind with
+                | HirBlockValue(statements, tail) ->
+                    let dispositions, dependencies = sequence statements
+                    let tailDispositions, tailDependencies = analyzeExpression inFailurePayload tail
+                    Set.union dispositions tailDispositions, Set.union dependencies tailDependencies
                 | HirTransfer(true, _, { Kind = HirLocal local }) when local = parameterLocal ->
                     if inFailurePayload then
                         Set.singleton Returned, Set.empty
@@ -2029,7 +537,7 @@ module internal HirCallContracts =
                 | HirAwait(_, nested) -> analyzeExpression inFailurePayload nested
                 | _ -> Set.empty, Set.empty
 
-            let rec statement =
+            and statement =
                 function
                 | HirLocalDeclaration(_, _, value, _)
                 | HirAssignment(_, value, _)
@@ -2065,7 +573,15 @@ module internal HirCallContracts =
                         | HirUnary(HirBoxIntoInner, { Kind = HirTransfer(true, _, { Kind = HirLocal local }) }) when
                             local = parameterLocal
                             ->
-                            Set.add (Transferred value.Type) dispositions, dependencies
+                            // A registered payload cleanup discharges the consumed
+                            // container too. Callable environment discharge remains
+                            // restricted to the original callable owner.
+                            let disposition =
+                                match target with
+                                | StaticCleanupTarget cleanup -> Discharged cleanup
+                                | CallableEnvironmentCleanupTarget _ -> Transferred value.Type
+
+                            Set.add disposition dispositions, dependencies
                         | _ -> dispositions, dependencies
                 | HirDefer(_, target, captures, _) when
                     captures
@@ -2340,7 +856,7 @@ module internal HirCallContracts =
                 let mutable valid = value.Type = typeId && term.ValueType = typeId
 
                 while valid && pending.Count > 0 do
-                    budget.Remaining <- budget.Remaining - 1
+                    Meta.visitConstantWork budget
 
                     if budget.Remaining < 0 then
                         valid <- false
@@ -2405,30 +921,6 @@ module internal HirCallContracts =
                     | EnvironmentRoot -> false
                     | ParameterRoot _ -> false))
 
-        let bodyEffectFacts =
-            bodyEffectFactsWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
         let validBlocking = validBlocking
 
         let invalidEffectMetadata =
@@ -2439,7 +931,7 @@ module internal HirCallContracts =
                      EffectFacts.within
                          { Domains = body.Effects
                            Blocking = body.Blocking }
-                         (bodyEffectFacts body.FunctionId)
+                         (callSummaries.BodyEffectFacts body.FunctionId)
                  )))
             || (program.ImportedFunctions
                 |> List.exists (fun function' -> not (validBlocking function'.NonBlocking function'.Blocking)))
@@ -2452,58 +944,6 @@ module internal HirCallContracts =
                     | HirCallable contract -> Some contract
                     | _ -> None)
                 |> List.exists (fun contract -> not (validBlocking contract.NonBlocking contract.Blocking)))
-
-        let bodyExitSafe =
-            bodyExitSafeWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                bodyExitSafeCache,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let bodyNonBlocking =
-            bodyNonBlockingWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                bodyNonBlockingCache,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
 
         let directDisposition =
             directDispositionWithFacts (
@@ -2535,32 +975,6 @@ module internal HirCallContracts =
                 fixedArrays,
                 typeDefinitions,
                 HirFacts.copyBoundTypes program
-            )
-
-        let effectBodySafe =
-            effectBodySafeWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                effectBodySafeCache,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
             )
 
         let expandInterfaceConstraints =
@@ -2838,10 +1252,10 @@ module internal HirCallContracts =
                                         || (method'.Execution <> Selectable
                                             && template.Body.PublishedExecution <> method'.Execution)
                                         || ((method'.Pure || method'.NoAlloc)
-                                            && not (effectBodySafe method'.Pure Set.empty target))
-                                        || (method'.NonBlocking && not (bodyNonBlocking Set.empty target))
-                                        || (method'.NoPanic && not (bodyExitSafe true false Set.empty target))
-                                        || (method'.NoTrap && not (bodyExitSafe false true Set.empty target))))
+                                            && not (callSummaries.EffectSafe method'.Pure target))
+                                        || (method'.NonBlocking && not (callSummaries.NonBlocking target))
+                                        || (method'.NoPanic && not (callSummaries.ExitSafe true false target))
+                                        || (method'.NoTrap && not (callSummaries.ExitSafe false true target))))
                             || method'.ParameterNames.Length <> method'.ParameterTypes.Length
                             || (method'.Constraints
                                 |> List.exists (fun constraint' ->
@@ -2944,8 +1358,7 @@ module internal HirCallContracts =
                                    not (validType typeId) || typeId = builtins.Allocator || isBox typeId)
                             || List.zip3 method'.ParameterTypes method'.ParameterRoles method'.ParameterModes
                                |> List.exists (fun (typeId, role, mode) ->
-                                   (typeId = builtins.Allocator && (role = UsingCapability || mode <> Look))
-                                   || HirTypes.boxParameterNeedsTakeWithFacts typeDefinitions typeId mode)
+                                   typeId = builtins.Allocator && (role = UsingCapability || mode <> Look))
                             || (method'.ParameterTypes |> List.exists (validType >> not))))))
             || (program.Conformances
                 |> List.exists (fun conformance ->
@@ -3028,16 +1441,12 @@ module internal HirCallContracts =
                                 let arguments = prerequisite.Arguments |> List.map (substitute substitution)
 
                                 not (
-                                    (conformance.Constraints
-                                     |> List.exists (fun available ->
-                                         available.Subject = subject
-                                         && available.InterfaceId = prerequisite.InterfaceId
-                                         && available.Arguments = arguments))
-                                    || (program.Conformances
-                                        |> List.exists (fun candidate ->
-                                            candidate.TargetTypeId = subject
-                                            && candidate.InterfaceId = prerequisite.InterfaceId
-                                            && candidate.InterfaceArguments = arguments))
+                                    HirTypes.prerequisitesSatisfied
+                                        activeAssociatedSubstitutions
+                                        conformance.Constraints
+                                        [ { Subject = subject
+                                            InterfaceId = prerequisite.InterfaceId
+                                            Arguments = arguments } ]
                                 )))
                         || (List.zip interface'.AssociatedConsts conformance.AssociatedConsts
                             |> List.exists (fun ((_, typeId, _), value) ->
@@ -3236,10 +1645,10 @@ module internal HirCallContracts =
                                                        | value -> value))
                                            )
                                         || ((method'.Pure || method'.NoAlloc)
-                                            && not (effectBodySafe method'.Pure Set.empty target))
-                                        || (method'.NonBlocking && not (bodyNonBlocking Set.empty target))
-                                        || (method'.NoPanic && not (bodyExitSafe true false Set.empty target))
-                                        || (method'.NoTrap && not (bodyExitSafe false true Set.empty target))
+                                            && not (callSummaries.EffectSafe method'.Pure target))
+                                        || (method'.NonBlocking && not (callSummaries.NonBlocking target))
+                                        || (method'.NoPanic && not (callSummaries.ExitSafe true false target))
+                                        || (method'.NoTrap && not (callSummaries.ExitSafe false true target))
                                         || (match Map.tryFind target callSignatures with
                                             | Some(modes, parameters, result, failure) ->
                                                 let expectedFailure =
@@ -3634,10 +2043,7 @@ module internal HirCallContracts =
                 | None, None -> Some "unclassified interface metadata"
 
         { ImportedFunctionsById = importedFunctionsById
-          InfallibleBodyCache = infallibleBodyCache
-          BodyExitSafeCache = bodyExitSafeCache
-          BodyNonBlockingCache = bodyNonBlockingCache
-          EffectBodySafeCache = effectBodySafeCache
+          CallSummaries = callSummaries
           InvalidTakeFailureDispositions = invalidTakeFailureDispositions
           BodyRoles = bodyRoles
           CallSignatures = callSignatures
@@ -3662,7 +2068,7 @@ module internal HirCallContracts =
             boundaryApplicationTemplates: Map<TypeId, TypeId>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,
@@ -3677,16 +2083,20 @@ module internal HirCallContracts =
         ) : HirContractChecks =
         let rec patternDefinitions (pattern: HirPattern) =
             match pattern with
-            | HirBinding(local, _) -> [ local ]
+            | HirBinding(local, _, _) -> [ local ]
             | HirCasePattern(_, _, payload) -> payload |> List.collect patternDefinitions
             | HirProductPattern(_, fields) -> fields |> List.collect (snd >> patternDefinitions)
+            | HirAlternativePattern members -> List.collect patternDefinitions members |> List.distinct
             | _ -> []
 
         let rec expressionDefinitions (expression: HirExpression) =
             match expression.Kind with
+            | HirBlockValue(statements, tail) ->
+                List.collect statementDefinitions statements @ expressionDefinitions tail
             | HirCall(_, _, _, arguments)
             | HirBoxCreate(_, _, arguments)
             | HirAtomicOperation(_, _, arguments)
+            | HirFloatOperation(_, arguments)
             | HirIntegerNamed(_, arguments) -> arguments |> List.collect expressionDefinitions
             | HirInterfaceCall(_, _, _, _, _, arguments, _) -> arguments |> List.collect expressionDefinitions
             | HirTransfer(_, _, operand)
@@ -3719,9 +2129,15 @@ module internal HirCallContracts =
             | HirAttempt(value, _, _, resultLocal, errorLocal) ->
                 resultLocal :: errorLocal :: expressionDefinitions value
             | HirTryResult(value, _, _, _, _, resultLocal, _, _) -> resultLocal :: expressionDefinitions value
-            | _ -> []
+            // Every other form defines nothing itself; its operands may (a value block
+            // passed to a callable call, a list operation or an await).
+            | _ ->
+                HirExpression.parts expression
+                |> List.collect (function
+                    | HirPart.Expression value -> expressionDefinitions value
+                    | HirPart.Statement statement -> statementDefinitions statement)
 
-        let rec statementDefinitions (statement: HirStatement) =
+        and statementDefinitions (statement: HirStatement) =
             match statement with
             | HirLocalDeclaration(local, _, value, _) -> local :: expressionDefinitions value
             | HirUse(_, local, _, value, _) -> local :: expressionDefinitions value
@@ -3736,21 +2152,31 @@ module internal HirCallContracts =
             | HirWhile(condition, body, _) ->
                 expressionDefinitions condition @ (body |> List.collect statementDefinitions)
             | HirLoop(body, _)
+            | HirAwaitFor(body, _)
             | HirBlock(body, _) -> body |> List.collect statementDefinitions
             | HirDefer _ -> []
             | _ -> []
 
-        let rec statementCleanups (statement: HirStatement) =
+        let rec expressionCleanups (expression: HirExpression) =
+            match expression.Kind with
+            | HirBlockValue(statements, tail) -> List.collect statementCleanups statements @ expressionCleanups tail
+            | _ -> HirExpression.children expression |> List.collect expressionCleanups
+
+        // Each statement is visited once: a compound statement contributes its own
+        // condition and recurses into its nested statements, whose expressions (and the
+        // value blocks inside them) their own visit collects.
+        and statementCleanups (statement: HirStatement) =
             match statement with
             | HirDefer(cleanupId, _, _, _) -> [ cleanupId ]
-            | HirUse(cleanupId, _, _, _, _) -> [ cleanupId ]
-            | HirIf(_, whenTrue, whenFalse, _) ->
-                (whenTrue |> List.collect statementCleanups)
-                @ (whenFalse |> List.collect statementCleanups)
-            | HirWhile(_, body, _)
+            | HirUse(cleanupId, _, _, value, _) -> cleanupId :: expressionCleanups value
+            | HirIf(condition, whenTrue, whenFalse, _) ->
+                expressionCleanups condition
+                @ List.collect statementCleanups (whenTrue @ whenFalse)
+            | HirWhile(condition, body, _) -> expressionCleanups condition @ List.collect statementCleanups body
             | HirLoop(body, _)
-            | HirBlock(body, _) -> body |> List.collect statementCleanups
-            | _ -> []
+            | HirAwaitFor(body, _)
+            | HirBlock(body, _) -> List.collect statementCleanups body
+            | _ -> HirExpression.statementRoots statement |> List.collect expressionCleanups
 
         let isAllocatorImplementation =
             HirTypes.isAllocatorImplementationWithFacts (
@@ -3996,10 +2422,13 @@ module internal HirCallContracts =
 
                     let nested =
                         match value.Kind with
+                        | HirBlockValue(statements, tail) ->
+                            List.exists (statement substitutions) statements || nestedExpression tail
                         | HirCall(_, _, _, values)
                         | HirInterfaceCall(_, _, _, _, _, values, _)
                         | HirBoxCreate(_, _, values)
                         | HirAtomicOperation(_, _, values)
+                        | HirFloatOperation(_, values)
                         | HirIntegerNamed(_, values)
                         | HirFixedArray values
                         | HirSumCase(_, _, values) -> many values
@@ -4054,7 +2483,7 @@ module internal HirCallContracts =
                             not forbidden.IsEmpty
                         | _ -> false)
 
-                let rec statement substitutions candidate =
+                and statement substitutions candidate =
                     let nestedStatement = statement substitutions
                     let nestedExpression = expression substitutions
 
@@ -4405,9 +2834,8 @@ module internal HirCallContracts =
             bodiesById: Map<FunctionId, HirBody>,
             boundaryApplicationTemplates: Map<TypeId, TypeId>,
             builtins: BuiltinTypes,
-            callExecutions: Map<FunctionId, ExecutionKind>,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
@@ -4540,131 +2968,106 @@ module internal HirCallContracts =
                     |> Option.exists (fun body ->
                         containsScopedCallable body.ResultType && not (retainedCallbackBoundary body))))
 
-        let rec executionCallsExpression (expression: HirExpression) =
-            let many values =
-                values |> List.collect executionCallsExpression
+        let normalize =
+            HirTypes.substituteWithFacts (
+                activeAssociatedSubstitutions,
+                applications,
+                applicationsByKey,
+                associatedSlots,
+                callableTypesById,
+                callableTypesByShape,
+                constructors,
+                declaredTypeDefinitions,
+                fixedArrays,
+                fixedArraysByKey,
+                program,
+                tupleTypesById,
+                tupleTypesByShape
+            )
 
-            match expression.Kind with
-            | HirCall(target, _, _, arguments) -> target :: many arguments
-            | HirClosedThunk(_, captures, _, _) -> captures |> List.collect (snd >> executionCallsExpression)
-            | HirInterfaceCall(_, _, target, _, _, arguments, _) -> target :: many arguments
-            | HirAtomicOperation(_, _, arguments)
-            | HirIntegerNamed(_, arguments)
-            | HirBoxCreate(_, _, arguments)
-            | HirSumCase(_, _, arguments)
-            | HirFixedArray arguments -> many arguments
-            | HirTransfer(_, _, nested)
-            | HirPass(_, _, _, _, nested)
-            | HirOpaquePack(_, nested)
-            | HirErasedPack(_, _, nested)
-            | HirUnary(_, nested)
-            | HirField(nested, _)
-            | HirIs(nested, _, _, _, _)
-            | HirFail(_, nested, _, _)
-            | HirAttempt(nested, _, _, _, _)
-            | HirTryResult(nested, _, _, _, _, _, _, _)
-            | HirAwait(_, nested) -> executionCallsExpression nested
-            | HirBinary(left, _, right)
-            | HirCatch(left, _, right, _) -> many [ left; right ]
-            | HirProduct(_, fields) -> fields |> List.collect (snd >> executionCallsExpression)
-            | HirFixedArrayRepeat(value, _) -> executionCallsExpression value
-            | HirMatch(subject, _, arms, _) ->
-                executionCallsExpression subject
-                @ (arms
-                   |> List.collect (fun arm ->
-                       (arm.Condition |> Option.toList |> List.collect executionCallsExpression)
-                       @ executionCallsExpression arm.Value))
-            | _ -> []
+        let applicationsByRecipe =
+            program.FunctionApplications
+            |> List.map (fun application ->
+                (application.TemplateFunctionId, application.Arguments), application.FunctionId)
+            |> Map.ofList
 
-        let rec callableExecutionExpression (expression: HirExpression) =
-            let many values =
-                values
-                |> List.fold
-                    (fun execution value -> Execution.join execution (callableExecutionExpression value))
-                    Direct
+        let appliedTarget substitution target =
+            match Map.tryFind target functionApplicationsById with
+            | Some recipe ->
+                Map.tryFind
+                    (recipe.TemplateFunctionId, recipe.Arguments |> List.map (normalize substitution))
+                    applicationsByRecipe
+                |> Option.defaultValue target
+            | None ->
+                match Map.tryFind target applicationTemplates with
+                | Some template ->
+                    Map.tryFind
+                        (target,
+                         template.Parameters
+                         |> List.map (fun parameter -> normalize substitution parameter.TypeId))
+                        applicationsByRecipe
+                    |> Option.defaultValue target
+                | None -> target
 
-            match expression.Kind with
-            | HirCallableCall(callable, _, _, arguments) ->
-                let execution =
-                    Map.tryFind callable.Type typeDefinitions
-                    |> Option.bind (fun definition ->
-                        match definition.Kind with
-                        | HirCallable contract -> Some contract.Execution
-                        | _ -> None)
-                    |> Option.defaultValue Direct
+        let interfaceTarget substitution available subject interfaceId interfaceArguments slot =
+            let templateSlot, methodArguments =
+                match Map.tryFind slot functionApplicationsById with
+                | Some recipe -> recipe.TemplateFunctionId, recipe.Arguments |> List.map (normalize substitution)
+                | None -> slot, []
 
-                Execution.join execution (many (callable :: arguments))
-            | HirCall(_, _, _, arguments)
-            | HirInterfaceCall(_, _, _, _, _, arguments, _)
-            | HirAtomicOperation(_, _, arguments)
-            | HirIntegerNamed(_, arguments)
-            | HirBoxCreate(_, _, arguments)
-            | HirSumCase(_, _, arguments)
-            | HirFixedArray arguments -> many arguments
-            | HirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> many
-            | HirTransfer(_, _, nested)
-            | HirPass(_, _, _, _, nested)
-            | HirOpaquePack(_, nested)
-            | HirErasedPack(_, _, nested)
-            | HirUnary(_, nested)
-            | HirField(nested, _)
-            | HirIs(nested, _, _, _, _)
-            | HirFail(_, nested, _, _)
-            | HirAttempt(nested, _, _, _, _)
-            | HirTryResult(nested, _, _, _, _, _, _, _)
-            | HirAwait(_, nested)
-            | HirFixedArrayRepeat(nested, _) -> callableExecutionExpression nested
-            | HirBinary(left, _, right)
-            | HirCatch(left, _, right, _) -> many [ left; right ]
-            | HirProduct(_, fields) -> fields |> List.map snd |> many
-            | HirMatch(subject, _, arms, _) ->
-                subject
-                :: (arms
-                    |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
-                |> many
-            | _ -> Direct
+            HirTypes.selectExactConformanceInWithFacts
+                (applications, constructors, fixedArrays, program)
+                typeDefinitions
+                available
+                (normalize substitution subject)
+                interfaceId
+                (interfaceArguments |> List.map (normalize substitution))
+            |> Option.bind (fun (conformance, bindings) ->
+                let interface' =
+                    program.Interfaces
+                    |> List.find (fun candidate -> candidate.InterfaceId = interfaceId)
 
-        let rec executionCallsStatement statement =
-            match statement with
-            | HirLocalDeclaration(_, _, value, _)
-            | HirAssignment(_, value, _)
-            | HirExpressionStatement(value, _)
-            | HirReturn(_, value, _)
-            | HirUse(_, _, _, value, _) -> executionCallsExpression value
-            | HirFieldAssignment(left, right, _) -> executionCallsExpression left @ executionCallsExpression right
-            | HirIf(condition, yes, no, _) ->
-                executionCallsExpression condition
-                @ ((yes @ no) |> List.collect executionCallsStatement)
-            | HirWhile(condition, body, _) ->
-                executionCallsExpression condition
-                @ (body |> List.collect executionCallsStatement)
-            | HirLoop(body, _)
-            | HirAwaitFor(body, _)
-            | HirBlock(body, _) -> body |> List.collect executionCallsStatement
-            | HirDefer(_, target, _, _) -> [ target ]
-            | _ -> []
+                let method' =
+                    interface'.Methods
+                    |> List.find (fun candidate -> candidate.FunctionId = templateSlot)
 
-        let rec callableExecutionStatement statement =
-            let many statements =
-                statements
-                |> List.fold
-                    (fun execution statement -> Execution.join execution (callableExecutionStatement statement))
-                    Direct
+                conformance.MethodBindings
+                |> List.tryFind (fun binding -> binding.Slot = templateSlot)
+                |> Option.bind (fun binding ->
+                    let bindings =
+                        if method'.Parameters.Length = methodArguments.Length then
+                            List.zip method'.Parameters methodArguments
+                            |> List.fold
+                                (fun state (parameter, argument) -> Map.add parameter.TypeId argument state)
+                                bindings
+                        else
+                            bindings
 
-            match statement with
-            | HirLocalDeclaration(_, _, value, _)
-            | HirAssignment(_, value, _)
-            | HirExpressionStatement(value, _)
-            | HirReturn(_, value, _)
-            | HirUse(_, _, _, value, _) -> callableExecutionExpression value
-            | HirFieldAssignment(left, right, _) ->
-                Execution.join (callableExecutionExpression left) (callableExecutionExpression right)
-            | HirIf(condition, yes, no, _) -> Execution.join (callableExecutionExpression condition) (many (yes @ no))
-            | HirWhile(condition, body, _) -> Execution.join (callableExecutionExpression condition) (many body)
-            | HirLoop(body, _)
-            | HirAwaitFor(body, _)
-            | HirBlock(body, _) -> many body
-            | _ -> Direct
+                    let target, arguments =
+                        match Map.tryFind binding.Target functionApplicationsById with
+                        | Some recipe -> recipe.TemplateFunctionId, recipe.Arguments |> List.map (normalize bindings)
+                        | None when
+                            binding.Kind = DefaultFulfillment
+                            && method'.DefaultImplementation = Some binding.Target
+                            ->
+                            binding.Target,
+                            normalize bindings conformance.TargetTypeId
+                            :: (conformance.InterfaceArguments |> List.map (normalize bindings))
+                            @ (conformance.AssociatedTypes |> List.map (normalize bindings))
+                            @ methodArguments
+                        | None ->
+                            binding.Target,
+                            (conformance.Parameters
+                             |> List.map (fun parameter -> normalize bindings parameter.TypeId))
+                            @ methodArguments
+
+                    Map.tryFind (target, arguments) applicationsByRecipe
+                    |> Option.orElseWith (fun () ->
+                        if not (applicationTemplates.ContainsKey target) then
+                            Some target
+                        else
+                            None)))
+            |> Option.defaultValue slot
 
         let externalExecutions =
             System.Collections.Generic.Dictionary<FunctionId, ExecutionKind>()
@@ -4682,61 +3085,63 @@ module internal HirCallContracts =
             externalExecutions[method'.FunctionId] <- method'.Execution
             externalRuntimeHosts[method'.FunctionId] <- method'.EntersRuntimeHost)
 
-        let inferredExecutions =
+        let bodyConstraints bodyId =
+            Map.tryFind bodyId applicationTemplates
+            |> Option.map (fun template ->
+                template.Constraints
+                |> List.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
+            |> Option.defaultValue []
+
+        let equation identity substitution available (body: HirBody) =
+            let dependencies = HirFacts.executionDependencies body
+
+            let callableExecution, callableHost =
+                dependencies.CallableTypes
+                |> List.fold
+                    (fun (execution, host) typeId ->
+                        match Map.tryFind (normalize substitution typeId) typeDefinitions with
+                        | Some { Kind = HirCallable contract } ->
+                            Execution.join execution contract.Execution, host || contract.EntersRuntimeHost
+                        | _ -> execution, host)
+                    (Direct, false)
+
+            { FunctionId = identity
+              Ceiling = Inferred
+              Calls =
+                dependencies.Calls
+                |> List.map (function
+                    | ExecutionCall.Ordinary target -> appliedTarget substitution target
+                    | ExecutionCall.Interface(subject, interfaceId, arguments, target) ->
+                        interfaceTarget substitution available subject interfaceId arguments target)
+                |> List.distinct
+              Intrinsic = Execution.join dependencies.Intrinsic callableExecution
+              EntersRuntimeHost = dependencies.EntersRuntimeHost || callableHost }
+
+        let executionEquations =
             let bodyFunctionIds = allBodies |> List.map _.FunctionId |> Set.ofList
 
-            ((allBodies
-              |> List.map (fun body ->
-                  { FunctionId = body.FunctionId
-                    Ceiling = Inferred
-                    Calls =
-                      if body.ConcurrencyPrimitive = Some RuntimeHostEntry then
-                          []
-                      else
-                          body.Statements |> List.collect executionCallsStatement |> List.distinct
-                    Intrinsic =
-                      if body.ConcurrencyPrimitive = Some RuntimeHostEntry then
-                          Direct
-                      else
-                          body.Statements
-                          |> List.fold
-                              (fun execution statement ->
-                                  Execution.join execution (callableExecutionStatement statement))
-                              (body.CompilerPrimitive
-                               |> Option.map CompilerPrimitive.execution
-                               |> Option.defaultValue Direct)
-                    EntersRuntimeHost = body.ConcurrencyPrimitive = Some RuntimeHostEntry }))
-             @ (program.FunctionApplications
-                |> List.choose (fun application ->
-                    if bodyFunctionIds.Contains application.FunctionId then
-                        None
-                    else
-                        Some
-                            { FunctionId = application.FunctionId
-                              Ceiling = Inferred
-                              Calls = [ application.TemplateFunctionId ]
-                              Intrinsic = Direct
-                              EntersRuntimeHost = false })))
-            |> Execution.infer externalExecutions
-            |> List.map (fun (functionId, execution, _) -> functionId, execution)
-            |> Map.ofList
+            (allBodies
+             |> List.map (fun body -> equation body.FunctionId Map.empty (bodyConstraints body.FunctionId) body))
+            @ (program.FunctionApplications
+               |> List.choose (fun application ->
+                   if bodyFunctionIds.Contains application.FunctionId then
+                       None
+                   else
+                       match Map.tryFind application.TemplateFunctionId applicationTemplates with
+                       | Some template when template.Parameters.Length = application.Arguments.Length ->
+                           let substitution =
+                               List.zip (template.Parameters |> List.map _.TypeId) application.Arguments
+                               |> Map.ofList
 
-        let runtimeHostEntries =
-            let bodyFunctionIds = allBodies |> List.map _.FunctionId |> Set.ofList
+                           let available =
+                               bodyConstraints application.TemplateFunctionId
+                               |> List.map (fun (subject, interfaceId, arguments) ->
+                                   normalize substitution subject,
+                                   interfaceId,
+                                   arguments |> List.map (normalize substitution))
 
-            let equations =
-                (allBodies
-                 |> List.map (fun body ->
-                     { FunctionId = body.FunctionId
-                       Ceiling = Inferred
-                       Calls = body.Statements |> List.collect executionCallsStatement |> List.distinct
-                       Intrinsic = body.ActualExecution
-                       EntersRuntimeHost = body.ConcurrencyPrimitive = Some RuntimeHostEntry }))
-                @ (program.FunctionApplications
-                   |> List.choose (fun application ->
-                       if bodyFunctionIds.Contains application.FunctionId then
-                           None
-                       else
+                           Some(equation application.FunctionId substitution available template.Body)
+                       | _ ->
                            Some
                                { FunctionId = application.FunctionId
                                  Ceiling = Inferred
@@ -4744,7 +3149,14 @@ module internal HirCallContracts =
                                  Intrinsic = Direct
                                  EntersRuntimeHost = false }))
 
-            Execution.inferRuntimeHostEntries externalExecutions externalRuntimeHosts equations
+        let inferredExecutions =
+            executionEquations
+            |> Execution.infer externalExecutions
+            |> List.map (fun (functionId, execution, _) -> functionId, execution)
+            |> Map.ofList
+
+        let runtimeHostEntries =
+            Execution.inferRuntimeHostEntries externalExecutions externalRuntimeHosts executionEquations
             |> Map.ofList
 
         let invalidExecutionMetadata =
@@ -4778,7 +3190,10 @@ module internal HirCallContracts =
                         | _ -> false
 
                     (if execution = Direct then
-                         not selected || awaitForSelection
+                         not selected
+                         || (match awaited with
+                             | Some ExplicitAwait -> true
+                             | _ -> awaitForSelection)
                      else
                          selected
                          && (match awaited with
@@ -4787,6 +3202,9 @@ module internal HirCallContracts =
                              | None -> false))
 
                 match value.Kind with
+                | HirBlockValue(statements, tail) ->
+                    List.forall (statement inAwaitFor) statements
+                    && expression inAwaitFor awaited tail
                 | HirAwait(site, nested) ->
                     let legalSite =
                         match site with
@@ -4800,10 +3218,23 @@ module internal HirCallContracts =
                         | HirInterfaceCall _ -> expression inAwaitFor (Some site) nested
                         | _ -> false)
                 | HirCall(target, _, _, arguments) ->
-                    Map.tryFind target callExecutions |> Option.exists (invocation (Some target))
+                    Map.tryFind target inferredExecutions
+                    |> Option.orElseWith (fun () ->
+                        match externalExecutions.TryGetValue target with
+                        | true, execution -> Some execution
+                        | _ -> None)
+                    |> Option.exists (invocation (Some target))
                     && many arguments
-                | HirInterfaceCall(_, _, target, _, _, arguments, _) ->
-                    Map.tryFind target callExecutions |> Option.exists (invocation (Some target))
+                | HirInterfaceCall(subject, interfaceId, target, _, _, arguments, interfaceArguments) ->
+                    let selected =
+                        interfaceTarget Map.empty [] subject interfaceId interfaceArguments target
+
+                    Map.tryFind selected inferredExecutions
+                    |> Option.orElseWith (fun () ->
+                        match externalExecutions.TryGetValue selected with
+                        | true, execution -> Some execution
+                        | _ -> None)
+                    |> Option.exists (invocation (Some target))
                     && many arguments
                 | HirCallableCall(callable, _, _, arguments) ->
                     let execution =
@@ -4820,6 +3251,7 @@ module internal HirCallContracts =
                 | HirSumCase(_, _, arguments)
                 | HirFixedArray arguments
                 | HirAtomicOperation(_, _, arguments) -> many arguments
+                | HirFloatOperation(_, arguments)
                 | HirIntegerNamed(_, arguments) -> many arguments
                 | HirListReserve(left, right, _)
                 | HirBinary(left, _, right)
@@ -4844,9 +3276,11 @@ module internal HirCallContracts =
                         |> List.forall (fun arm ->
                             arm.Condition |> Option.forall (expression inAwaitFor None)
                             && expression inAwaitFor None arm.Value))
-                | _ -> true
+                // Closure captures, callback scopes and disjoint element access check the
+                // calls among their operands, as the binder does.
+                | _ -> HirExpression.children value |> List.forall (expression inAwaitFor None)
 
-            let rec statement inAwaitFor =
+            and statement inAwaitFor =
                 function
                 | HirLocalDeclaration(_, _, value, _)
                 | HirAssignment(_, value, _)

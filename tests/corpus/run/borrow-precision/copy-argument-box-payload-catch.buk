@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 S2: a Copy argument carries no relation. A Copy scalar moved into a Box payload under
+// a catch, then returned in a struct or directly, gives the result no borrow of the
+// argument, so a literal argument is accepted (it was SEM354 "a borrowed result outlives
+// its computed argument"). Twin: fail/borrow-precision/view-argument-box-payload-catch.buk.
+module Main;
+struct G { B: Box[i32]; }
+func Mk(b: i32, in storage: Allocator): G
+{
+    let bx = Box[i32].Create(b) catch { _ => trap, };
+    return G { B: take bx };
+}
+func MkBox(b: i32, in storage: Allocator): Box[i32]
+{
+    let bx = Box[i32].Create(b) catch { _ => trap, };
+    return bx;
+}
+export func Main(in storage: Allocator): i32
+{
+    let x = Mk(30);
+    let y = MkBox(10);
+    return x.B.Get() + y.Get() + 2;
+}

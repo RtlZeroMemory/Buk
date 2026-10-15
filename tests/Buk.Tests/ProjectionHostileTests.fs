@@ -52,6 +52,194 @@ type ProjectionHostileTests() =
         |> Result.bind Projection.verify
 
 
+    [<Theory;
+      InlineData("bits");
+      InlineData("arity");
+      InlineData("operation");
+      InlineData("domain");
+      Trait("Category", "Projection")>]
+    member _.``source-free float bodies reject altered bit width arity and operation domains``(mutation: string) =
+        let context = Helpers.semanticContext ()
+
+        let bound =
+            Helpers.parse "module Model; export func Probe[T](marker: T): f32 { return 1.25 + 2.0; }"
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (Helpers.builtins context)
+                bound
+                []
+                None
+                None
+            |> Helpers.get
+
+        let owner =
+            projected.Declarations
+            |> List.find (fun declaration -> declaration.Name = "Probe")
+
+        let capsule =
+            projected.Generics
+            |> List.find (fun capsule -> Some capsule.Hash = owner.GenericCapsule)
+
+        let host = Buk.Project.Target.admittedHost () |> Helpers.get
+
+        let target =
+            Projection.publicAbiTypeKeys projected.Declarations projected.TypeApplications projected.FixedArrays
+            |> Set.toList
+            |> List.map (fun key ->
+                key,
+                if StableKey.value key = "buk.builtin/f32" then
+                    { Size = 4; Alignment = 4 }
+                else
+                    { Size = 0; Alignment = 1 })
+            |> Projection.targetOverlay host.Triple 64
+
+        let projected = { projected with Targets = [ target ] }
+        let root = Helpers.testArtifactRoot "float-capsule-admission"
+
+        let load name input =
+            let path = Path.Combine(root, name + ".bki")
+
+            Projection.emit ProjectionFixture.trust path input
+            |> Result.mapError (sprintf "%A")
+            |> Result.bind (fun _ ->
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    path
+                |> Result.mapError (sprintf "%A"))
+            |> Result.bind (fun dependency ->
+                Service.compileSourceFreeConsumer
+                    host
+                    (SourceFileId.create 2)
+                    (Encoding.UTF8.GetBytes
+                        "module Main; import Model.{Probe}; export func Main(): i32 { let value = Probe(0); if value != 3.25 { return 1; } return 42; }")
+                    dependency
+                |> Result.mapError (sprintf "%A"))
+
+        load "valid" projected |> Helpers.get |> ignore
+        let mutable changed = 0
+
+        let rec rewrite (node: GenericHirNode) =
+            let node =
+                { node with
+                    Children = node.Children |> List.map rewrite }
+
+            if mutation = "bits" && node.Kind = "float-bits" then
+                changed <- changed + 1
+                { node with Texts = [ "4294967296" ] }
+            elif node.Kind = "float-operation" then
+                changed <- changed + 1
+
+                match mutation with
+                | "arity" ->
+                    { node with
+                        Children = node.Children |> List.take 1 }
+                | "operation" ->
+                    { node with
+                        Texts = [ "unknown-float-operation" ] }
+                | "domain" ->
+                    { node with
+                        NodeTypeKey = ProjectionFixture.key "buk.builtin/i32" }
+                | _ -> node
+            else
+                node
+
+        let forged =
+            { capsule with
+                Definitions =
+                    capsule.Definitions
+                    |> List.map (fun definition ->
+                        { definition with
+                            Body = definition.Body |> List.map rewrite }) }
+            |> Projection.rehashGenericCapsule
+
+        Assert.True(changed > 0)
+
+        let input =
+            { projected with
+                Generics =
+                    projected.Generics
+                    |> List.map (fun value -> if value.Hash = capsule.Hash then forged else value)
+                Declarations =
+                    projected.Declarations
+                    |> List.map (fun value ->
+                        if value.GenericCapsule = Some capsule.Hash then
+                            { value with
+                                GenericCapsule = Some forged.Hash }
+                        else
+                            value) }
+
+        Assert.True(load "forged" input |> Result.isError)
+
+    [<Theory; InlineData("bits"); InlineData("integer-payload"); Trait("Category", "Projection")>]
+    member _.``projected f32 constants require exact float representation bits``(mutation: string) =
+        let context = Helpers.semanticContext ()
+
+        let bound =
+            Helpers.parse "module Model; export const Value: f32 = 1.25;"
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (Helpers.builtins context)
+                bound
+                []
+                None
+                None
+            |> Helpers.get
+
+        let root = Helpers.testArtifactRoot "float-constant-admission"
+
+        let load name input =
+            let path = Path.Combine(root, name + ".bki")
+
+            Projection.emit ProjectionFixture.trust path input
+            |> Result.bind (fun _ ->
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    path)
+
+        load "valid" projected |> Helpers.get |> ignore
+        let mutable changed = 0
+
+        let declarations =
+            projected.Declarations
+            |> List.map (fun declaration ->
+                match declaration.Shape with
+                | ConstantDeclaration(typeKey, _) ->
+                    changed <- changed + 1
+
+                    let value =
+                        if mutation = "bits" then
+                            FloatBitsConstantContract 0x100000000UL
+                        else
+                            UnsignedConstantContract 0UL
+
+                    { declaration with
+                        Shape = ConstantDeclaration(typeKey, value) }
+                | _ -> declaration)
+
+        Assert.Equal(1, changed)
+
+        Assert.True(
+            load
+                "forged"
+                { projected with
+                    Declarations = declarations }
+            |> Result.isError
+        )
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``callable result relations cannot be weakened or dropped in a projected type``() =
         let context = SemanticContext.create ()
@@ -97,22 +285,7 @@ type ProjectionHostileTests() =
                     match declaration.Shape with
                     | TypeDeclaration type' ->
                         match type'.Kind with
-                        | CallableTypeContract(unsafeCallerObligation,
-                                               scoped,
-                                               escaping,
-                                               noAlloc,
-                                               nonBlocking,
-                                               noPanic,
-                                               noTrap,
-                                               invocation,
-                                               parameterModes,
-                                               parameters,
-                                               result,
-                                               failure,
-                                               execution,
-                                               effects,
-                                               relations,
-                                               accesses) when relations |> List.contains exclusive ->
+                        | CallableTypeContract callable when callable.Relations |> List.contains exclusive ->
                             changed <- true
 
                             { declaration with
@@ -120,24 +293,9 @@ type ProjectionHostileTests() =
                                     TypeDeclaration
                                         { type' with
                                             Kind =
-                                                CallableTypeContract(
-                                                    unsafeCallerObligation,
-                                                    scoped,
-                                                    escaping,
-                                                    noAlloc,
-                                                    nonBlocking,
-                                                    noPanic,
-                                                    noTrap,
-                                                    invocation,
-                                                    parameterModes,
-                                                    parameters,
-                                                    result,
-                                                    failure,
-                                                    execution,
-                                                    effects,
-                                                    replacement,
-                                                    accesses
-                                                ) } }
+                                                CallableTypeContract
+                                                    { callable with
+                                                        Relations = replacement } } }
                         | _ -> declaration
                     | _ -> declaration)
 
@@ -157,6 +315,181 @@ type ProjectionHostileTests() =
             finally
                 if File.Exists path then
                     File.Delete path
+
+    // CALLABLE-ENV-DROP-001: a projected callable type's root bits must agree with its
+    // `must_drop` flag (both ways), and flipping the flag without its structural key is a
+    // forged identity.
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Callable")>]
+    member _.``callable must_drop permission and root bits cannot be forged in a projected type``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Callable.Permission; export func Plain(func take action(): i32): i32 { return action(); } export func Marked(must_drop func take action(): i32): i32 { return action(); }"
+            |> Helpers.parse
+            |> Binding.bindPackageModule "permission" None None (Helpers.canonicalStdAuthority "permission") context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let forge marked (rewrite: TypeDeclarationContract -> CallableShapeContract -> TypeDeclarationContract) =
+            let mutable changed = 0
+
+            let declarations =
+                projected.Declarations
+                |> List.map (fun declaration ->
+                    match declaration.Shape with
+                    | TypeDeclaration({ Kind = CallableTypeContract callable } as type') when
+                        callable.Invocation = Take && callable.MustDrop = marked
+                        ->
+                        changed <- changed + 1
+
+                        { declaration with
+                            Shape = TypeDeclaration(rewrite type' callable) }
+                    | _ -> declaration)
+
+            Assert.Equal(1, changed)
+
+            { projected with
+                Declarations = declarations }
+
+        let forgeries =
+            [ "marked-without-root", forge true (fun type' _ -> { type' with MustDropRoot = false })
+              "root-without-mark", forge false (fun type' _ -> { type' with MustDropRoot = true })
+              "flag-flipped",
+              forge false (fun type' callable ->
+                  { type' with
+                      Kind = CallableTypeContract { callable with MustDrop = true }
+                      MustDropRoot = true }) ]
+
+        for name, forged in forgeries do
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-callable-permission-{name}-{Guid.NewGuid():N}.bki")
+
+            try
+                match Projection.emit ProjectionFixture.trust path forged with
+                | Error(VerificationFailed message) when name = "flag-flipped" -> Assert.Contains("BKI201", message)
+                | Error(VerificationFailed _) -> ()
+                | result -> failwithf "forged callable permission %s reached projection: %A" name result
+            finally
+                if File.Exists path then
+                    File.Delete path
+
+    // CALLABLE-ENV-DROP-001 (CE9, early review s2 F4): projection admission rejects the
+    // `must_drop` permission on a repeatable callable type even when the forged shape is
+    // otherwise consistent (its identity key and root bits match the flag). The same rewrite of a
+    // `func take` type is admitted, so the CE9 clause is what rejects the repeatable one.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a repeatable callable type cannot carry the must_drop permission in a projection``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Callable.Repeatable; export func Look(func action(): i32): i32 { return action(); } export func Plain(func take action(): i32): i32 { return action(); }"
+            |> Helpers.parse
+            |> Binding.bindPackageModule "repeatable" None None (Helpers.canonicalStdAuthority "repeatable") context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        // Marks the callable type of `invocation` must_drop with a consistent identity key and
+        // root bits, and retargets every parameter that referred to the old key.
+        let mark invocation =
+            let declaration, type', callable =
+                projected.Declarations
+                |> List.pick (fun declaration ->
+                    match declaration.Shape with
+                    | TypeDeclaration({ Kind = CallableTypeContract callable } as type') when
+                        callable.Invocation = invocation
+                        ->
+                        Some(declaration, type', callable)
+                    | _ -> None)
+
+            let forged = { callable with MustDrop = true }
+
+            let identity =
+                ProjectionIndexVerify.callableTypeIdentity
+                    (CallableShapeContract.identityFlags forged)
+                    forged.Invocation
+                    forged.ParameterModes
+                    (forged.ParameterKeys
+                     @ [ forged.ResultKey ]
+                     @ (forged.FailureKey |> Option.toList))
+                    (ProjectionIndexVerify.callableExecutionIdentity forged.Execution)
+                    forged.Effects
+                    (forged.Relations |> List.map ContentHash.value)
+                    forged.Accesses
+
+            let key =
+                StableKey.create ("buk.structural/type/callable/" + identity)
+                |> ProjectionFixture.get
+
+            let retarget (typeKey: StableKey) =
+                if typeKey = declaration.DeclarationKey then
+                    key
+                else
+                    typeKey
+
+            { projected with
+                Declarations =
+                    projected.Declarations
+                    |> List.map (fun candidate ->
+                        if candidate.DeclarationKey = declaration.DeclarationKey then
+                            { candidate with
+                                DeclarationKey = key
+                                Shape =
+                                    TypeDeclaration
+                                        { type' with
+                                            Kind = CallableTypeContract forged
+                                            MoveOnlyRoot = true
+                                            MustDropRoot = true } }
+                        else
+                            match candidate.Shape with
+                            | FunctionDeclaration function' ->
+                                { candidate with
+                                    Shape =
+                                        FunctionDeclaration
+                                            { function' with
+                                                Parameters =
+                                                    function'.Parameters
+                                                    |> List.map (fun parameter ->
+                                                        { parameter with
+                                                            TypeKey = retarget parameter.TypeKey }) } }
+                            | _ -> candidate) }
+
+        let emit name forged =
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-callable-repeatable-{name}-{Guid.NewGuid():N}.bki")
+
+            try
+                Projection.emit ProjectionFixture.trust path forged
+            finally
+                if File.Exists path then
+                    File.Delete path
+
+        match emit "look" (mark Look) with
+        | Error(VerificationFailed message) -> Assert.Contains("invalid typed declaration shape", message)
+        | result -> failwithf "a must_drop repeatable callable type reached projection: %A" result
+
+        match emit "take" (mark Take) with
+        | Ok _ -> ()
+        | result -> failwithf "a consistent must_drop Take callable type was rejected: %A" result
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``exclusive callable relation cannot name a Look source that is not a write token``() =
@@ -186,9 +519,8 @@ type ProjectionHostileTests() =
                 match declaration.Shape with
                 | TypeDeclaration type' ->
                     match type'.Kind with
-                    | CallableTypeContract(_, _, _, _, _, _, _, _, parameterModes, parameters, _, _, _, _, _, _) when
-                        parameterModes = [ mode ]
-                        ->
+                    | CallableTypeContract { ParameterModes = parameterModes
+                                             ParameterKeys = parameters } when parameterModes = [ mode ] ->
                         Some(declaration.Name, parameters)
                     | _ -> None
                 | _ -> None)
@@ -207,45 +539,15 @@ type ProjectionHostileTests() =
                         match declaration.Shape with
                         | TypeDeclaration type' when declaration.Name = reborrowName ->
                             match type'.Kind with
-                            | CallableTypeContract(unsafeCallerObligation,
-                                                   scoped,
-                                                   escaping,
-                                                   noAlloc,
-                                                   nonBlocking,
-                                                   noPanic,
-                                                   noTrap,
-                                                   invocation,
-                                                   parameterModes,
-                                                   _,
-                                                   result,
-                                                   failure,
-                                                   execution,
-                                                   effects,
-                                                   relations,
-                                                   accesses) ->
+                            | CallableTypeContract callable ->
                                 { declaration with
                                     Shape =
                                         TypeDeclaration
                                             { type' with
                                                 Kind =
-                                                    CallableTypeContract(
-                                                        unsafeCallerObligation,
-                                                        scoped,
-                                                        escaping,
-                                                        noAlloc,
-                                                        nonBlocking,
-                                                        noPanic,
-                                                        noTrap,
-                                                        invocation,
-                                                        parameterModes,
-                                                        bufferParameters,
-                                                        result,
-                                                        failure,
-                                                        execution,
-                                                        effects,
-                                                        relations,
-                                                        accesses
-                                                    ) } }
+                                                    CallableTypeContract
+                                                        { callable with
+                                                            ParameterKeys = bufferParameters } } }
                             | _ -> declaration
                         | _ -> declaration) }
 
@@ -1942,8 +2244,11 @@ type ProjectionHostileTests() =
         let reconstruction = bodyNodes |> List.find (_.Kind >> (=) "binary.span-from-raw")
         let reconstructionText = "Span.FromRaw(pointer, values.Count())"
 
+        // Capsule positions are relative to the definition's origin (decision ID1b).
+        let definition = source.IndexOf("export func Rebuild", StringComparison.Ordinal)
+
         Assert.Equal<int64 list>(
-            [ int64 (source.IndexOf(reconstructionText, StringComparison.Ordinal))
+            [ int64 (source.IndexOf(reconstructionText, StringComparison.Ordinal) - definition)
               int64 reconstructionText.Length ],
             reconstruction.Numbers
         )
@@ -2014,7 +2319,8 @@ type ProjectionHostileTests() =
         try
             compile "valid" projected
             |> ProjectionFixture.get
-            |> _.Artifact.ObjectBytes
+            |> _.Artifact.Objects
+            |> NativeObjects.entries
             |> Assert.NotEmpty
 
             let rec swapSite (node: GenericHirNode) =
@@ -2370,7 +2676,7 @@ type ProjectionHostileTests() =
         let package = StableKey.create packageName |> Helpers.get
 
         let source =
-            "module Std.Kernel; export interface From[S] { func From(take value: S): Self [pure, noalloc]; } struct Low { Code: i32; } struct High { Error: Low; } conform High to From[Low] { func From(take value: Low): High { return High { Error: value }; } } func Counterfeit(take value: Low): High { return High { Error: value }; } func Reject(): i32 fails Low { fail Low { Code: 42 }; } export func Probe[T](marker: T): i32 { let unused = Counterfeit(Low { Code: 0 }); return Translate(marker) catch { error => error.Error.Code, }; } func Translate[T](marker: T): i32 fails High { return Reject(); }"
+            "module Std.Kernel; export interface From[S] { func From(take value: S): Self [pure, noalloc]; } struct Low { Code: i32; } struct High { Error: Low; } conform High to From[Low] { func From(take value: Low): High { return High { Error: value }; } } func Counterfeit(take value: Low): High { return High { Error: value }; } func Reject(): i32 fails Low { fail Low { Code: 42 }; } export func Probe[T](marker: T): i32 { let unused = Counterfeit(Low { Code: 0 }); return Translate(marker) catch { error => error.Error.Code, }; } func Translate[T](marker: T): i32 fails High { return try Reject(); }"
 
         let bound =
             Helpers.parse source
@@ -3050,6 +3356,145 @@ type ProjectionHostileTests() =
             match verifyBundle bundlePath with
             | Error(Malformed message) -> Assert.Contains("BKI162", message)
             | other -> failwithf "a malformed conformance index was admitted: %A" other)
+
+    // Decision ID1b: a conformance row orders its derived constraints by spelling, so one meaning
+    // has one byte form; the decoder refuses the same constraints in another order (review r1 F3).
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``conformance constraints out of canonical order are refused``() =
+        let input = ProjectionFixture.input ()
+        let conformance = Assert.Single(input.Conformances)
+
+        let constraint' subject =
+            { SubjectTypeKey = ProjectionFixture.key subject
+              InterfaceKey = ProjectionFixture.iterator
+              ArgumentTypeKeys = [] }
+
+        let spellings =
+            [ constraint' "model/core/type/a"; constraint' "model/core/type/b" ]
+            |> List.map (ProjectionCodec.encodeConstraint >> ProjectionCodec.encodeText)
+            |> List.sortWith (fun left right -> String.CompareOrdinal(left, right))
+
+        let canonical = String.concat "," spellings
+        let reversed = String.concat "," (List.rev spellings)
+
+        let encoded =
+            ProjectionCodec.encodeConformances
+                [ { conformance with
+                      Constraints = [ constraint' "model/core/type/b"; constraint' "model/core/type/a" ] } ]
+            |> Encoding.UTF8.GetString
+
+        Assert.Contains(canonical, encoded)
+
+        match ProjectionCodec.decodeConformances (Encoding.UTF8.GetBytes encoded) with
+        | Ok [ decoded ] -> Assert.Equal(2, decoded.Constraints.Length)
+        | other -> failwithf "canonical constraints were refused: %A" other
+
+        match ProjectionCodec.decodeConformances (Encoding.UTF8.GetBytes(encoded.Replace(canonical, reversed))) with
+        | Error(Malformed message) -> Assert.Contains("BKI115", message)
+        | other -> failwithf "noncanonical constraints were decoded: %A" other
+
+    // Decision ID1b: take-failure dispositions are ordered by parameter index, and each parameter's
+    // dispositions by their spelling (canonicalTakeFailures); the decoder refuses either list out of
+    // that order (review r1 F3).
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``take-failure dispositions out of canonical order are refused``() =
+        let input = ProjectionFixture.input ()
+
+        let declaration =
+            input.Declarations
+            |> List.find (fun candidate ->
+                match candidate.Shape with
+                | FunctionDeclaration _ -> true
+                | _ -> false)
+
+        let function' =
+            match declaration.Shape with
+            | FunctionDeclaration value -> value
+            | _ -> failwith "unreachable"
+
+        let first = DischargedContract(ProjectionFixture.key "model/core/function/a")
+        let second = DischargedContract(ProjectionFixture.key "model/core/function/b")
+
+        let encoded =
+            ProjectionCodec.encodeDeclarations
+                [ { declaration with
+                      Shape =
+                          FunctionDeclaration
+                              { function' with
+                                  TakeFailureDispositions = [ 1, [ second; first ]; 0, [ ReturnedContract ] ] } } ]
+            |> Encoding.UTF8.GetString
+
+        // The shape field (the sixth) of the one row holds the dispositions, base64-encoded.
+        let shapeText (encoded: string) =
+            (encoded.TrimEnd('\n').Split('\t')[5]
+             |> Convert.FromBase64String
+             |> Encoding.UTF8.GetString)
+
+        let withShape (encoded: string) (shape: string) =
+            let fields = encoded.TrimEnd('\n').Split('\t')
+            fields[5] <- Convert.ToBase64String(Encoding.UTF8.GetBytes shape)
+            String.Join("\t", fields) + "\n"
+
+        let dispositions = "d:model/core/function/a;d:model/core/function/b"
+        let canonical = "0=r,1=" + dispositions
+        let shape = shapeText encoded
+        Assert.Contains(canonical, shape)
+
+        match ProjectionCodec.decodeDeclarations (Encoding.UTF8.GetBytes encoded) with
+        | Ok [ decoded ] ->
+            match decoded.Shape with
+            | FunctionDeclaration value ->
+                Assert.Equal<(int * TakeFailureDispositionContract list) list>(
+                    [ 0, [ ReturnedContract ]; 1, [ first; second ] ],
+                    value.TakeFailureDispositions
+                )
+            | other -> failwithf "unexpected declaration %A" other
+        | other -> failwithf "canonical take-failure dispositions were refused: %A" other
+
+        // The unchanged shape re-encoded by hand decodes: the forgeries below differ only in order.
+        Assert.True(
+            ProjectionCodec.decodeDeclarations (Encoding.UTF8.GetBytes(withShape encoded shape))
+            |> Result.isOk
+        )
+
+        for forged in
+            [ shape.Replace(canonical, "1=" + dispositions + ",0=r")
+              shape.Replace(canonical, "0=r,1=d:model/core/function/b;d:model/core/function/a") ] do
+            Assert.NotEqual<string>(shape, forged)
+
+            match ProjectionCodec.decodeDeclarations (Encoding.UTF8.GetBytes(withShape encoded forged)) with
+            | Error(Malformed message) -> Assert.Contains("BKI154", message)
+            | other -> failwithf "noncanonical take-failure dispositions were decoded: %A" other
+
+    // Decision ID1b in capsule definitions: take-failure parameters are in increasing index order,
+    // each at most once; the generic-definition decoder refuses reordered or duplicated
+    // parameters like the declaration decoder (review r2 F7).
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``capsule take-failure parameters out of canonical order are refused``() =
+        let definition = List.head ProjectionFixture.generic.Definitions
+
+        let encoded =
+            ProjectionCodec.encodeGenericDefinition
+                { definition with
+                    TakeFailureDispositions = [ 1, [ ReturnedContract ]; 0, [ ReturnedContract ] ] }
+
+        let canonical = "0=r,1=r"
+        Assert.Contains(canonical, encoded)
+
+        match ProjectionCodec.decodeGenericDefinition encoded with
+        | Ok decoded ->
+            Assert.Equal<(int * TakeFailureDispositionContract list) list>(
+                [ 0, [ ReturnedContract ]; 1, [ ReturnedContract ] ],
+                decoded.TakeFailureDispositions
+            )
+        | Error problem -> failwithf "canonical capsule take-failure parameters were refused: %A" problem
+
+        for forged in [ encoded.Replace(canonical, "1=r,0=r"); encoded.Replace(canonical, "0=r,0=r") ] do
+            Assert.NotEqual<string>(encoded, forged)
+
+            match ProjectionCodec.decodeGenericDefinition forged with
+            | Error(Malformed message) -> Assert.Contains("BKI154", message)
+            | other -> failwithf "noncanonical capsule take-failure parameters were decoded: %A" other
 
     // The conformance index is part of the public contract identity: the same declarations and
     // conformances with another index hash differently, and the admitted index is the derived one.

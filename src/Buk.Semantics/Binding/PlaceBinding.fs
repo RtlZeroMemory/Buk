@@ -151,6 +151,7 @@ module internal PlaceBinding =
         | BoundField(receiver, field) -> Some(receiver, field)
         | BoundConstantParameter _
         | BoundAssociatedConstant _
+        | BoundFloatConstant _
         | BoundInt32Constant _
         | BoundInt64Constant _
         | BoundUnsignedConstant _
@@ -180,9 +181,11 @@ module internal PlaceBinding =
         | BoundProduct _
         | BoundFixedArray _
         | BoundFixedArrayRepeat _
+        | BoundFloatOperation _
         | BoundIntegerNamed _
         | BoundSumCase _
         | BoundMatch _
+        | BoundBlockValue _
         | BoundIs _
         | BoundFail _
         | BoundCatch _
@@ -203,6 +206,7 @@ module internal PlaceBinding =
         | BoundBinary(left, _, right) -> Choice2Of2 [ left; right ]
         | BoundConstantParameter _
         | BoundAssociatedConstant _
+        | BoundFloatConstant _
         | BoundInt32Constant _
         | BoundInt64Constant _
         | BoundUnsignedConstant _
@@ -231,9 +235,11 @@ module internal PlaceBinding =
         | BoundProduct _
         | BoundFixedArray _
         | BoundFixedArrayRepeat _
+        | BoundFloatOperation _
         | BoundIntegerNamed _
         | BoundSumCase _
         | BoundMatch _
+        | BoundBlockValue _
         | BoundFail _
         | BoundCatch _
         | BoundAttempt _
@@ -254,23 +260,26 @@ module internal PlaceBinding =
         | Some(ViewType _) -> true
         | _ -> false
 
-    // A general member receiver is mutable when its syntax roots in a mutable binding
-    // and no field step on the way crosses a shared View (a View's fields are read-only
-    // however the binding that holds the View is spelled).
+    // A place rooted at an available BA10 exclusive alias (FieldAliases): the alias holds
+    // its field loan's exclusive authority through a MutView, whatever its spelling.
+    let rec private exclusiveAliasRoot (state: BodyBindingState) =
+        function
+        | NameExpression root when state.Locals.ContainsKey root.Text ->
+            let local = state.Locals[root.Text]
+            local.Available && state.FieldAliases.Contains local.Id
+        | MemberExpression(receiver, Some _, _) -> exclusiveAliasRoot state receiver
+        | BracketExpression(receiver, _, _) -> exclusiveAliasRoot state receiver
+        | _ -> false
+
+    // A general member receiver is mutable when its syntax roots in a mutable binding or
+    // a BA10 exclusive alias and no field step on the way crosses a shared View (a View's
+    // fields are read-only however the binding that holds the View is spelled).
     let mutableReceiver (state: BodyBindingState) tryDefinition receiverSyntax (receiver: BoundExpression) =
-        mutableSyntax state receiverSyntax
+        (mutableSyntax state receiverSyntax || exclusiveAliasRoot state receiverSyntax)
         && not (
             receiver :: (fieldReceivers receiver |> Seq.toList)
             |> List.exists (fun owner -> tryDefinition owner.Type |> sharedViewBoundary)
         )
-
-    let emptyCaseReplacement (definition: SemanticTypeDefinition option) =
-        definition
-        |> Option.exists (fun definition ->
-            definition.Kind = UnionType
-            && not definition.MoveOnlyRoot
-            && not definition.MustDropRoot
-            && (definition.Cases |> List.exists (fun case -> case.Fields.IsEmpty)))
 
     let indexSyntax (tree: SyntaxTree) (item: BracketItemSyntax) =
         let parsed, expression = Parser.parseExpressionTokens tree.FileId item.Tokens
@@ -279,17 +288,27 @@ module internal PlaceBinding =
         | problem :: _ -> Error problem
         | [] -> Ok expression
 
-    let indexReceiver tree range (array: SemanticFixedArray option) =
-        match array with
-        | Some array -> Ok array
-        | None -> Error(diagnostic "SEM079" tree range "bracket suffix is neither a generic application nor an index")
+    // The checked element projection has one route. Only a fixed array supplies
+    // a static extent; a span always checks its descriptor count at runtime.
+    let indexReceiver tree range (array: SemanticFixedArray option) kind =
+        match array, kind with
+        | Some array, _ -> Ok(array.ElementTypeId, Some array)
+        | None, Some(SpanType payload | MutableSpanType payload) -> Ok(payload, None)
+        | _ -> Error(diagnostic "SEM079" tree range "bracket suffix is neither a generic application nor an index")
 
-    let validateIndex tree (builtins: BuiltinTypes) indexRange (array: SemanticFixedArray) (index: BoundExpression) =
+    let validateIndex
+        tree
+        (builtins: BuiltinTypes)
+        indexRange
+        (array: SemanticFixedArray option)
+        (index: BoundExpression)
+        =
         match index.Kind with
         | _ when index.Type <> builtins.USize ->
-            Error(diagnostic "SEM218" tree indexRange "fixed-array index must have type usize")
+            Error(diagnostic "SEM218" tree indexRange "element index must have type usize")
         | BoundUnsignedConstant value when
-            ConstantExtent.tryValue array.Length
+            array
+            |> Option.bind (fun array -> ConstantExtent.tryValue array.Length)
             |> Option.exists (fun length -> value >= length)
             ->
             Error(diagnostic "SEM219" tree indexRange "fixed-array index is out of bounds")
@@ -317,14 +336,9 @@ module internal PlaceBinding =
         { Operation: BoundUnaryOperator
           ResultTemplate: BuiltinTypeTemplate option }
 
-    // None means the usize Count result. Array recognition and element lookup
-    // remain with the driver, as do local/general result-demand and arity order.
-    // General receivers do not admit Count through this intrinsic route. A span views
-    // its array in place, so the receiver is a local or a field path of one
-    // (`indexedReceiver` is false). A span of an array inside an indexed element
-    // (`a[i].Z.AsSpan()`) is valid Buk, but the borrow checker has no loan source for
-    // that place yet, so it is SEM124, located (a known false rejection, never HIR058).
-    let tryFixedArrayUnary tree range mutableReceiver indexedReceiver name =
+    // Fixed-array views use the checked physical place of their receiver, including
+    // fields of indexed elements. Loan issue and call arguments share that owner.
+    let tryFixedArrayUnary tree range mutableReceiver name =
         let ready operation resultTemplate =
             Some(
                 Ok
@@ -334,19 +348,6 @@ module internal PlaceBinding =
 
         match name with
         | "Count" -> ready BoundFixedArrayCount None
-        | "AsSpan"
-        | "Iter"
-        | "AsMutableSpan"
-        | "Mut" when indexedReceiver ->
-            Some(
-                Error(
-                    diagnostic
-                        "SEM124"
-                        tree
-                        range
-                        "a span of an array inside an indexed element is not supported yet: the borrow checker has no place source through an element index"
-                )
-            )
         | "AsSpan"
         | "Iter" -> ready BoundFixedArrayAsSpan (Some BuiltinSpan)
         | "AsMutableSpan"

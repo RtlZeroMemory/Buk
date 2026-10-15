@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A generic body whose execution is Selectable keeps a Span parameter across an await.
+// Its application for `Fixed` specializes Direct, which erases the await, so nothing is
+// suspended while the Span lives (async-execution: a Direct specialization erases await).
+// SemanticGeneric takes no suspension demands for a Selectable function; specialization
+// reports the ones it resolves Suspending (PERF-VERIFY-001 R21 fallback, R63).
+// Twins: fail/memory-safety/await-selectable-suspending-span,
+// run/memory-safety/await-selectable-direct-guard.
+module Main;
+interface Reader { func Read(self): i32 suspends; }
+struct Fixed { Value: i32; func Read(self): i32 { return self.Value; } }
+conform Fixed to Reader { }
+func Sum[R](reader: R, s: Span[u32]): i32 requires R: Reader
+{
+    let r = await R.Read(reader);
+    return r + i32.Truncate(s.Count());
+}
+func Make(in storage: Allocator): List[u32]
+{
+    var list = List[u32].Create(4) catch { _ => panic, };
+    list.AddReserved(7);
+    list.AddReserved(8);
+    return list;
+}
+export func Main(in storage: Allocator): i32
+{
+    let list = Make();
+    return Sum(Fixed { Value: 40 }, list.AsSpan());
+}

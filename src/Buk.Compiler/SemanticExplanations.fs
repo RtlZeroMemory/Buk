@@ -73,7 +73,10 @@ module internal SemanticExplanations =
                 function'.Blocks
                 |> List.collect _.Instructions
                 |> List.choose (function
-                    | MirStoreLocal(_, { Kind = MirScratchAllocator(_, KnownExtent capacity) }) -> Some capacity
+                    | (MirInitializeLocal(_, { Kind = MirScratchAllocator(_, KnownExtent capacity) }) | MirStoreLocal(_,
+                                                                                                                      { Kind = MirScratchAllocator(_,
+                                                                                                                                                   KnownExtent capacity) })) ->
+                        Some capacity
                     | _ -> None)
                 |> List.sum
 
@@ -134,6 +137,7 @@ module internal SemanticExplanations =
             relations |> List.map (fun value -> value.Hash, value.Descriptor) |> Map.ofList
 
         let selected kind = subject = "api" || subject = kind
+        let failureSets = Projection.failureSets declarations
 
         let explain (declaration: DeclarationContract) =
             let key = StableKey.value declaration.DeclarationKey
@@ -168,10 +172,21 @@ module internal SemanticExplanations =
                           yield
                               fact
                                   "failure"
-                                  ([ "failure",
-                                     value.FailureType |> Option.map StableKey.value |> Option.defaultValue "none"
-                                     "controlled-panic", string value.MayPanic
-                                     "fatal-trap", string value.MayTrap ]
+                                  ([ yield
+                                         "failure",
+                                         value.FailureType |> Option.map StableKey.value |> Option.defaultValue "none"
+                                     // A failure set also names its canonical members.
+                                     match
+                                         value.FailureType
+                                         |> Option.bind (fun failure -> Map.tryFind failure failureSets)
+                                     with
+                                     | Some members ->
+                                         yield
+                                             "failure-members",
+                                             members |> List.map StableKey.value |> String.concat " | "
+                                     | None -> ()
+                                     yield "controlled-panic", string value.MayPanic
+                                     yield "fatal-trap", string value.MayTrap ]
                                    @ (value.TakeFailureDispositions
                                       |> List.map (fun (index, values) ->
                                           $"parameter[{index}]", values |> List.map disposition |> String.concat "; ")))
@@ -228,7 +243,7 @@ module internal SemanticExplanations =
                               "api"
                               [ "declaration", key
                                 "module", StableKey.value declaration.ModuleKey
-                                "source-form", Projection.synthesizeDeclaration fixedArrays declaration ] ]
+                                "source-form", Projection.synthesizeDeclaration fixedArrays declarations declaration ] ]
 
             let missingRelation =
                 declaration.Relations
@@ -267,7 +282,11 @@ module internal SemanticExplanations =
                             | AssociatedConstContract value -> string value
                             | AssociatedRelationContract hash ->
                                 Map.tryFind hash relationIndex
-                                |> Option.map (RelationDescriptor.relations >> List.map string >> String.concat "; ")
+                                |> Option.map (
+                                    RelationDescriptor.relations
+                                    >> List.map RelationAtom.render
+                                    >> String.concat "; "
+                                )
                                 |> Option.defaultValue ("unavailable relation: " + ContentHash.value hash))
 
                     { SubjectIdentity = key
@@ -327,6 +346,18 @@ module internal SemanticExplanations =
             Map.tryFind target targets
             |> Option.map fst
             |> Option.defaultValue "selected callable"
+
+        // A failure-set member is named by its declaration or its stable key, never by TypeId.
+        let memberName typeId =
+            BuiltinTypes.tryIdentity (SemanticContext.builtins program.Context) typeId
+            |> Option.map BuiltinTypeIdentity.name
+            |> Option.orElseWith (fun () ->
+                program.Types
+                |> List.tryFind (fun definition -> definition.TypeId = typeId)
+                |> Option.map _.Name
+                |> Option.filter (String.IsNullOrEmpty >> not))
+            |> Option.orElseWith (fun () -> Map.tryFind typeId program.StableTypeKeys)
+            |> Option.defaultValue "unnamed type"
 
         let results = ResizeArray<SemanticExplanationV1>()
 
@@ -469,6 +500,14 @@ module internal SemanticExplanations =
                         | BoundCapture -> "captured", "none"
                         | BoundPropagate BoundFailureIdentity -> "propagated", "identity"
                         | BoundPropagate(BoundFailureFrom target) -> "propagated", targetName target
+                        | BoundPropagate(BoundFailureSet(_, _, members)) ->
+                            let describeMember (member', conversion) =
+                                let conversion =
+                                    conversion |> Option.map targetName |> Option.defaultValue "identity"
+
+                                $"{memberName member'}:{conversion}"
+
+                            "propagated", "members: " + (members |> List.map describeMember |> String.concat ", ")
 
                     emit
                         "failure-operation"
@@ -587,9 +626,13 @@ module internal SemanticExplanations =
 
                 let children =
                     match value.Kind with
+                    | BoundBlockValue(statements, tail) ->
+                        List.iter statement statements
+                        [ tail ]
                     | BoundCall(_, _, _, values)
                     | BoundInterfaceCall(_, _, _, _, _, values, _)
                     | BoundAtomicOperation(_, _, values)
+                    | BoundFloatOperation(_, values)
                     | BoundIntegerNamed(_, values)
                     | BoundStructuredCallbackScope(_, values)
                     | BoundFixedArray values
@@ -627,6 +670,7 @@ module internal SemanticExplanations =
                         :: (arms |> List.collect (fun arm -> Option.toList arm.Condition @ [ arm.Value ]))
                     | BoundAssociatedConstant _
                     | BoundConstantParameter _
+                    | BoundFloatConstant _
                     | BoundInt32Constant _
                     | BoundInt64Constant _
                     | BoundUnsignedConstant _
@@ -642,7 +686,7 @@ module internal SemanticExplanations =
 
                 List.iter expression children
 
-            let rec statement value =
+            and statement value =
                 checkWork ()
 
                 match value with

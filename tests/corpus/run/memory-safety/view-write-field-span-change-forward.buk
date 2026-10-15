@@ -1,0 +1,19 @@
+// corpus: run
+// expect-exit: 42
+// A Change parameter that forwards its span field to a writing helper is admitted
+// at the call site.
+module Main;
+
+view struct Holder { Span: MutableSpan[u8]; }
+
+func Fill(bytes: MutableSpan[u8]) { bytes[1] = 42; }
+
+func Write(change holder: Holder) { Fill(holder.Span); }
+
+export func Main(): i32
+{
+    var bytes: [u8; 2] = [0; 2];
+    var holder = Holder { Span: bytes.AsMutableSpan() };
+    Write(change holder);
+    return i32.From(bytes[1]);
+}

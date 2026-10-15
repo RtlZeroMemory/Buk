@@ -1,0 +1,19 @@
+// corpus: fail
+// expect-error: SEM202 @ 11:5
+// A1 (PR69 review) negative twin: a per-iteration storage `let` is reclaimed at the end of
+// its iteration, so a seen of it stored into an outer local cannot outlive it.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    let first = OwnedArray[u8].Create(1, |j| 0) catch { _ => trap, };
+    var seen = first.AsSpan();
+    var i = 0;
+    while i < 2
+    {
+        let row = OwnedArray[u8].Create(4, |j| 1) catch { _ => trap, };
+        seen = row.AsSpan();
+        i = i + 1;
+    }
+    if seen.Count() == 4 { return 42; }
+    return 1;
+}

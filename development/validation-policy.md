@@ -21,7 +21,9 @@ harness (`pwsh ./tools/buk.ps1 help`) implements every rule marked as checked.
 - **S3, terminal.** `validate` runs exactly one selected root profile once
   known findings are repaired, the tiered review is admitted and truth is
   reconciled. It is the only stage that forces a locked restore and full
-  Release rebuild (`build -Full` does the same by hand). Its checks that neither
+  Release rebuild (`build -Full` does the same by hand), so S3 is `grants`, then
+  `validate`, with no separate rebuild before it (deterministic builds keep the
+  grants valid, HS3). Its checks that neither
   build nor read test evidence (truth, architecture, numeric policy, diff check)
   run concurrently with the full suite and may only verify, never rebuild, the
   build. The receipt follows that run. A slice branch then lands with `land`
@@ -92,6 +94,14 @@ Std-dependent graphs need:
   token), whose manifest is a tracked `buk.toml` of the repository. It never
   passes the text to a shell.
 - Granting is an explicit act. `validate` never grants.
+- S3 requires deterministic builds. A grant binds the compiler assemblies'
+  identity, so the S3 rebuild must reproduce the granted build byte for byte.
+  For this reason F# parallel compilation is off (decision HS3).
+  Compiler builds query no source control, so the assemblies embed neither
+  the revision nor SourceLink, and `PathMap` maps the checkout root to a fixed
+  root in every PDB path: equal compiler sources reproduce the granted build at
+  any commit and in any checkout, and grants issued before `validate` survive
+  its rebuild (decisions HS4, HS5, HS6).
 
 Profiles live in `development/agent-workflow-profiles.json`: `docs` for a
 candidate whose every changed path is docs-eligible ([docs profile](#docs-profile));
@@ -206,7 +216,11 @@ is serialized and never unlinks older images that may still serve running
 commands; `clean` removes images older than its retention except the one
 `ready-to-run.json` names. The image manifest is separate from the Release
 build stamp; publishing fails if either build inputs or publisher facts change.
-`test` supplies the selected absolute apphost through `BUK_COMPILER_PATH`.
+`test` supplies the selected image's absolute `bukc-host` apphost through
+`BUK_COMPILER_PATH`. The image also carries the NativeAOT client `bukc` (the
+user command, decision HOST1) and a byte-identical copy of the
+`ready-to-run.json` pointer, whose bytes name the image's compile-host pipe;
+harness-internal invocations run `bukc-host` directly.
 
 **One root per invocation.** A harness process works only on the worktree
 that contains its own `tools/buk.ps1`, and runs only from inside that
@@ -234,15 +248,40 @@ test outputs are checked again after execution; drift refuses the evidence.
 Compile-only acceptance cannot replace execution, and an exit code alone never
 relabels a failure as success.
 
+**The verification policy of the `tests` step.** The compiler verifies
+SemanticGeneric in Production and trusts the admitted transforms after it
+(decision VC1). The `tests` step of every building profile therefore runs the
+full suite with `BUK_VERIFY=shadow-assert` (decision CORPUS1): every in-process
+and subprocess compilation takes Production's route and also runs, fresh, the
+checks Production skips (the Specialized, Primitive and CodegenReady
+verifiers and P6 re-derivation, VC1-R, and the Instantiated verifier; Production
+keeps, at Specialized, the functions Selectable at SemanticGeneric that resolved
+Suspending, VC1 as amended by ruling R70). A rejection only those
+checks make fails the test that compiled it with `CompilerInvariantFailure`
+`shadow-assert: <records>`, whatever that test expected, so S3 refuses a
+Production-only unsoundness. Inner-loop runs use the process's own setting
+(Production when unset); `test -Filter <f> -VerifyShadow <out.json>` records the
+same findings without failing (`BUK_VERIFY=shadow`); its raw per-process record
+directories under `.buk/verify-shadow` are generated output that `clean`
+collects. The harness self-test pins that the `tests` step runs the full suite
+through this routing and restores the caller's setting.
+
 **The borrow-matrix sample.** Every full suite, and so the `tests` step of every
-building profile, runs `BorrowMatrixSampleTests`, a bounded, deterministic
+building profile, runs the four shard classes `BorrowMatrixSampleShard0Tests`
+to `BorrowMatrixSampleShard3Tests` of one bounded, deterministic
 sample of the borrow matrix
 ([BORROW-MATRIX-001](../roadmap/slices/BORROW-MATRIX-001.md) part 2): the
 pairwise set of a fixed seed, 100 programs of the full product seeded by the
 base commit, every stored known-hole program and every hand-written
 regression of the store. It fails on an internal error (a case whose compile
 exceeds the case limit is one), wrong code, a case it could not judge or a
-stale known-failure mark. `validate` and the train set
+stale known-failure mark. One plan, written once per test process, gives every
+case exactly one shard; each shard builds and classifies its cases, and a
+failed or missing shard fails the `tests` step. The sample's worker count
+comes from the machine's real logical CPU count (`NUMBER_OF_PROCESSORS` on
+Windows, `nproc` elsewhere), not from .NET's processor count, which
+`DOTNET_PROCESSOR_COUNT` overrides; the shards share those workers.
+`validate` and the train set
 `BUK_BORROW_MATRIX_BASE` to the candidate's base identity, so the receipt's
 base reproduces the sample ([format and commands](../tests/borrow-matrix/README.md#the-s3-sample)).
 The rest of the matrix runs on demand only; there is no scheduled run.

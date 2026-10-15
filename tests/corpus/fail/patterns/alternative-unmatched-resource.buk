@@ -1,0 +1,16 @@
+// corpus: fail
+// expect-error: SEM170 @ 14:5
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) {} }
+union State { Left(Resource), Right(Resource), Other(Resource) }
+func Observe(take state: State): i32
+{
+    if state is .Left(take r) | .Right(take r)
+    {
+        let marker = r.Marker;
+        r.Close();
+        return marker;
+    }
+    return 0;
+}
+export func Main(): i32 { return Observe(take State.Left(Resource { Marker: 42 })); }

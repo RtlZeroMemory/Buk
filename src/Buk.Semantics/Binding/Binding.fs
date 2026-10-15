@@ -24,12 +24,13 @@ module Binding =
 
     open SignatureBinding
 
-    let private runPreparedDefinition prepare header =
-        let run = prepare header
-        run ()
+    /// Syntax-owned rejection fixes survive even when a declaration cannot bind.
+    let derivationFixCandidates tree = (CompilerDerivation.expand tree).Fixes
 
     let private bindModuleCore
-        (checkInferenceWork: unit -> unit)
+        (observeBody: (DeclarationCompletion.State -> BinderNodes.BodyProduct -> unit) option)
+        (reuse: BodyReuseInputs option)
+        (execution: BodyExecutionInputs)
         (imports: BindingImports)
         (rawFfiPackage: string)
         (rawFfiAuthority: RawFfiAuthority option)
@@ -38,6 +39,8 @@ module Binding =
         (context: SemanticContext)
         (tree: SyntaxTree)
         =
+        let derivation = CompilerDerivation.expand tree
+        let tree = derivation.Tree
         let importedTypes = imports.Types
         let importedTypeTemplates = imports.TypeTemplates
         let importedTypeApplications = imports.TypeApplications
@@ -60,6 +63,13 @@ module Binding =
             | [] -> Error [ packageDiagnostic "SEM007" "module declaration is missing" ]
             | modulePath ->
                 let moduleName = modulePath |> List.map _.Text |> String.concat "."
+                // Standalone compilation has no publishable package. Its source
+                // declarations still need allocation-independent local identities.
+                let identityPackage =
+                    if String.IsNullOrWhiteSpace rawFfiPackage then
+                        "buk.source"
+                    else
+                        rawFfiPackage
 
                 // RawFfi authority is module-exact: the module that declares an extern or imports
                 // a raw FFI function needs it.
@@ -79,11 +89,23 @@ module Binding =
                 let builtins = SemanticContext.builtins currentContext
                 let headers = ResizeArray<FunctionHeader>()
                 let errors = ResizeArray<Diagnostic>()
-                let canonicalFixCandidates = ResizeArray<CanonicalFixCandidate>()
-                let patternCallChecks = ResizeArray<FunctionId * Diagnostic>()
-                let closureAuthorityFacts = ResizeArray<ClosureAuthorityFact>()
-                let expressionInferenceFacts = ResizeArray<ExpressionInferenceFact>()
-                let unsafeOperations = ResizeArray<UnsafeOperation>()
+                // The frames of this package binding over every layered binder store.
+                let layers = LayerScope()
+                // Imported identities define the bottom frontier. Prepared catalog stores below
+                // it share immutable backing; declaration writes detach through LayerTable.
+                layers.FreezeImports context
+                let canonicalFixCandidates = LayerList<CanonicalFixCandidate>(layers).Owned()
+                let patternCallChecks = LayerList<FunctionId * Diagnostic>(layers).Owned()
+                let closureAuthorityFacts = LayerList<ClosureAuthorityFact>(layers).Owned()
+                let generatedFunctions = LayerList<FunctionId * GeneratedOrigin>(layers).Owned()
+                let generatedEnvironments = LayerList<TypeId * GeneratedOrigin>(layers).Owned()
+                let generativeSites = LayerList<TypeId * FunctionId * TextRange>(layers).Owned()
+                let expressionInferenceFacts = LayerList<ExpressionInferenceFact>(layers).Owned()
+                let unsafeOperations = LayerList<UnsafeOperation>(layers).Owned()
+                let suspensionHolds = LayerList<TypeId * string * TextRange>(layers).Owned()
+                let cancellationEdges = LayerList<Diagnostic>(layers).Owned()
+                errors.AddRange derivation.Problems
+                canonicalFixCandidates.AddRange derivation.Fixes
 
                 // The module path claims its first segment as a namespace; `C` is the
                 // compiler's C ABI namespace.
@@ -93,8 +115,9 @@ module Binding =
                         errors.Add(reservedQualifierDiagnostic tree first "module")
                     | _ -> ()
 
-                let scope, scopeProblems = ModuleScope.create tree imports.Names
+                let scope, scopeProblems = ModuleScope.create layers tree imports.Names
                 errors.AddRange scopeProblems
+                canonicalFixCandidates.AddRange(ModuleScope.redundantPreludeImports scope)
                 // The one module-of-a-declaration owner: the member extent containing its syntax.
                 let moduleAt = PackageModules.nameAt tree
 
@@ -110,7 +133,7 @@ module Binding =
                 let constantDeclarations = DeclarationIndex.createConstantSources ()
 
                 let constantState, importConstantProblems =
-                    ConstantBinding.create tree importedConstants
+                    ConstantBinding.create layers tree importedConstants
 
                 errors.AddRange importConstantProblems
 
@@ -153,14 +176,17 @@ module Binding =
                 let uniqueInterfaceHeaders = names.UniqueInterfaceHeaders
                 let importedTypeHeaders = names.ImportedTypeHeaders
                 let authenticatedTypes = names.AuthenticatedTypes
-                let sourceApplications = DeclarationIndex.createApplications ()
+                let sourceApplications = DeclarationIndex.createApplications layers
                 let applications = DeclarationIndex.applications sourceApplications
                 let applicationsById = DeclarationIndex.applicationsById sourceApplications
 
                 let typeCatalog =
-                    SemanticTypeCatalog.create importedTypes importedFixedArrays importedTypeConstructors
+                    match imports.TypeLayer with
+                    | Some bottom -> SemanticTypeCatalog.createFromImports layers bottom
+                    | None ->
+                        SemanticTypeCatalog.createIn layers importedTypes importedFixedArrays importedTypeConstructors
 
-                let normalization = TypeNormalization.create typeCatalog
+                let normalization = TypeNormalization.createIn layers typeCatalog
 
                 Map.tryFind NeverType authenticatedTypes
                 |> Option.iter (TypeNormalization.registerNeverType normalization)
@@ -215,16 +241,76 @@ module Binding =
                 let fixedArrays = SemanticTypeCatalog.fixedArrays typeCatalog
                 let foreignFunctionTypes = SemanticTypeCatalog.foreignDefinitions typeCatalog
                 let callableTypes = SemanticTypeCatalog.callableDefinitions typeCatalog
-                let tupleTypes = SemanticTypeCatalog.tupleDefinitions typeCatalog
+                let structuralAggregates = SemanticTypeCatalog.aggregateDefinitions typeCatalog
 
                 DeclarationIndex.registerParameters typeCatalog imports names
+
+                for identity, _ in BuiltinTypeIdentity.all do
+                    SemanticTypeCatalog.registerStableTypeKey
+                        typeCatalog
+                        (BuiltinTypes.id builtins identity)
+                        (StableKey.create (BuiltinTypeIdentity.stableKey identity)
+                         |> Result.defaultWith invalidOp)
+
+                for KeyValue(identity, key) in imports.DeclarationKeys.Types do
+                    SemanticTypeCatalog.registerStableTypeKey
+                        typeCatalog
+                        identity
+                        (StableKey.create key |> Result.defaultWith invalidOp)
+
+                for KeyValue(identity, key) in imports.DeclarationKeys.Interfaces do
+                    SemanticTypeCatalog.registerStableInterfaceKey
+                        typeCatalog
+                        identity
+                        (StableKey.create key |> Result.defaultWith invalidOp)
+
+                let registerParameters owner (parameters: SemanticGenericParameter list) =
+                    parameters
+                    |> List.iter (fun parameter ->
+                        SemanticTypeCatalog.registerStableTypeKey
+                            typeCatalog
+                            parameter.TypeId
+                            (StableIdentity.nestedKey owner "parameter" parameter.Name))
+
+                for header in uniqueHeaders do
+                    let key =
+                        StableIdentity.declarationKey identityPackage (moduleAt header.Syntax.Range) "type" header.Name
+
+                    SemanticTypeCatalog.registerStableTypeKey typeCatalog header.TypeId key
+                    registerParameters key header.Parameters
+
+                for header in uniqueAliasHeaders do
+                    registerParameters
+                        (StableIdentity.declarationKey
+                            identityPackage
+                            (moduleAt header.Syntax.Range)
+                            "alias"
+                            header.Name)
+                        header.Parameters
+
+                for header in uniqueInterfaceHeaders do
+                    let key =
+                        StableIdentity.declarationKey
+                            identityPackage
+                            (moduleAt header.Syntax.Range)
+                            "interface"
+                            header.Name
+
+                    SemanticTypeCatalog.registerStableInterfaceKey typeCatalog header.InterfaceId key
+
+                    SemanticTypeCatalog.registerStableTypeKey
+                        typeCatalog
+                        header.SelfTypeId
+                        (StableKey.create $"{StableKey.value key}/Self" |> Result.defaultWith invalidOp)
+
+                    registerParameters key header.Parameters
 
                 for definition in importedTypes do
                     TypeDefinitions.importedBuiltinApplication importedTypeApplications definition
                     |> Option.iter (DeclarationIndex.registerBuiltinApplication sourceApplications typeCatalog builtins)
 
                 let sourceTemplates =
-                    DeclarationIndex.createTemplates uniqueHeaders importedTypeHeaders
+                    DeclarationIndex.createTemplates layers uniqueHeaders importedTypeHeaders
 
                 DeclarationIndex.registerTemplateIds sourceTemplates typeCatalog
 
@@ -237,42 +323,43 @@ module Binding =
                         importedInterfaces
                         imported
 
-                let typeSyntax = TypeSyntaxBinding.create ()
+                let typeSyntax = TypeSyntaxBinding.create layers
 
 
-                let functionApplicationState = FunctionApplications.create ()
+                let functionApplicationState = FunctionApplications.create layers
 
-                let applicationDefinitions = TypeDefinitions.createApplications ()
+                let applicationDefinitions = TypeDefinitions.createApplications layers
 
                 let importedDefinitionsById =
                     importedTypes
                     |> List.map (fun definition -> definition.TypeId, definition)
                     |> Map.ofList
 
-                let typeDefinitions = TypeDefinitions.create importedTypeTemplates
+                let typeDefinitions = TypeDefinitions.create layers importedTypeTemplates
 
-                let functionSignatures = FunctionSignatures.create ()
-                let externCompletions = FunctionSignatures.createExtern ()
+                let functionSignatures = FunctionSignatures.create layers
+                let externCompletions = FunctionSignatures.createExtern layers
 
                 let completedCleanupHeaders = DeclarationContracts.createCleanupIndex ()
 
                 let typeContainment = TypeDefinitions.createContainment ()
 
-                let collectionCleanupHeaders = ResizeArray<FunctionHeader>()
+                let collectionCleanupHeaders = LayerList<FunctionHeader>(layers)
 
-                let collectionCleanupFunctions = ResizeArray<BoundFunction>()
+                let collectionCleanupFunctions = LayerList<BoundFunction>(layers)
 
-                let finiteScalarFunctions = ResizeArray<BoundFunction>()
+                let finiteScalarFunctions = LayerList<BoundFunction>(layers)
 
                 let functions = ResizeArray<BoundFunction>()
 
                 let functionTemplates = ResizeArray<SemanticFunctionTemplate>()
 
+                let entryFailureReports = Dictionary<FunctionId, EntryFailureReport>()
                 let syntheticHeaders = ResizeArray<FunctionHeader>()
 
-                let syntheticTypes = ResizeArray<SemanticTypeDefinition>()
+                let syntheticTypes = LayerList<SemanticTypeDefinition>(layers).Owned()
 
-                let syntheticTypeTemplates = ResizeArray<SemanticTypeTemplate>()
+                let syntheticTypeTemplates = LayerList<SemanticTypeTemplate>(layers).Owned()
 
                 let interfaceCompletions =
                     InterfaceBinding.create importedInterfaces uniqueInterfaceHeaders
@@ -301,7 +388,7 @@ module Binding =
                         PackageModules.name module', DeclarationContracts.attributeArgument "link" module'.Attributes)
                     |> Map.ofList
 
-                let boundaryContracts = DeclarationContracts.createBoundaries ()
+                let boundaryContracts = DeclarationContracts.createBoundaries layers
 
                 let constantKeys =
                     Seq.append (DeclarationIndex.constantKeys constantDeclarations) (ConstantBinding.keys constantState)
@@ -323,6 +410,34 @@ module Binding =
 
                 currentContext <- functionContext
 
+                for declaration in functionDeclarations do
+                    match declaration.Syntax.Name with
+                    | Some name ->
+                        let owner =
+                            match declaration.Owner with
+                            | Some owner ->
+                                StableIdentity.nestedKey
+                                    (SemanticTypeCatalog.stableTypeKey typeCatalog owner.TypeId)
+                                    "member"
+                                    name.Text
+                            | None ->
+                                StableIdentity.declarationKey
+                                    identityPackage
+                                    (moduleAt declaration.Syntax.Range)
+                                    "function"
+                                    name.Text
+
+                        let ownerParameters =
+                            declaration.Owner
+                            |> Option.map (_.Parameters >> List.map _.TypeId >> Set.ofList)
+                            |> Option.defaultValue Set.empty
+
+                        registerParameters
+                            owner
+                            (declaration.ExplicitParameters
+                             |> List.filter (fun parameter -> not (ownerParameters.Contains parameter.TypeId)))
+                    | None -> ()
+
                 let importedHeaders =
                     FunctionSignatures.importedHeaders importedFunctions importedTemplates
 
@@ -333,7 +448,7 @@ module Binding =
                 let importedFunctionHeadersByName =
                     DeclarationIndex.importedFunctionHeadersByName scope importedHeaders importedTemplateHeaders
 
-                let conformanceDeclarations = ConformanceDeclarations.create ()
+                let conformanceDeclarations = ConformanceDeclarations.create layers
 
 
 
@@ -345,19 +460,26 @@ module Binding =
                 // Registration has finished. Transfer its context into the one declaration
                 // owner; later body demands and outer phases use that same advancing cursor.
                 let declarationState: DeclarationCompletion.State =
-                    { Context = currentContext
+                    { Layers = layers
+                      Context = currentContext
                       ResolvingTypeDepth = 0
-                      NormalizationSites = Stack<TextRange>()
-                      TypeApplicationOrigins = Dictionary<TypeId, TextRange>()
-                      FunctionApplicationOrigins = Dictionary<FunctionId, TextRange>()
+                      NormalizationSites = Stack<DeclarationCompletion.NormalizationSite>()
+                      TypeApplicationOrigins = LayerMap<TypeId, TextRange>(layers)
+                      FunctionApplicationOrigins = LayerMap<FunctionId, TextRange>(layers)
+                      ApplicationDemand =
+                        { Parent = None
+                          Member = None
+                          RecordsRequests = true }
+                      TypeGrowth = InstantiationGrowth.createIn layers
+                      GrowingApplications = LayerSet<TypeId>(layers)
                       DefaultNoopEvidence = None
-                      CheckInferenceWork = checkInferenceWork
+                      CallableIdentitiesSealed = false
+                      CheckInferenceWork = execution.CheckWork
                       Tree = tree
                       Builtins = builtins
                       RawFfiPackage = rawFfiPackage
                       Scope = scope
                       ModuleAt = moduleAt
-                      GenerativeDomainOrigins = Dictionary()
                       RawFfiAuthorizedAt = fun range -> moduleAuthorized (moduleAt range)
                       CanonicalStdAuthority = canonicalStdAuthority
                       TrustedAuthority = trustedAuthority
@@ -377,6 +499,8 @@ module Binding =
                       TypeCatalog = typeCatalog
                       Normalization = normalization
                       TypeSyntax = typeSyntax
+                      DerivedTypeReferences = derivation.TypeReferences
+                      DerivedRequirements = derivation.Requirements
                       FunctionApplications = functionApplicationState
                       ApplicationDefinitions = applicationDefinitions
                       ImportedDefinitionsById = importedDefinitionsById
@@ -411,7 +535,12 @@ module Binding =
                       ExpressionInferenceFacts = expressionInferenceFacts
                       UnsafeOperations = unsafeOperations
                       PatternCallChecks = patternCallChecks
-                      SyntheticTypeTemplates = syntheticTypeTemplates }
+                      SyntheticTypeTemplates = syntheticTypeTemplates
+                      SuspensionHolds = suspensionHolds
+                      CancellationEdges = cancellationEdges
+                      GeneratedFunctions = generatedFunctions
+                      GeneratedEnvironments = generatedEnvironments
+                      GenerativeSites = generativeSites }
 
                 // Preparation returns before recursive constants execute. This is
                 // the sole reverse edge from declaration completion into bodies;
@@ -471,14 +600,10 @@ module Binding =
                 let bindConstantRecipe =
                     DeclarationCompletion.bindConstantRecipeWithConstraints declarationState bindInitializer
 
-                let localAliases =
-                    uniqueAliasHeaders
-                    |> List.choose (fun alias ->
-                        match resolveLocalAlias alias with
-                        | Ok value -> Some value
-                        | Error problem ->
-                            errors.Add problem
-                            None)
+                for alias in uniqueAliasHeaders do
+                    match resolveLocalAlias alias with
+                    | Ok _ -> ()
+                    | Error problem -> errors.Add problem
 
                 let allDefinitions =
                     uniqueHeaders
@@ -488,6 +613,22 @@ module Binding =
                         | Error problems ->
                             errors.AddRange problems
                             None)
+
+                // Every source nominal has its view now: settle the callable identities
+                // interned by spelling before the nominal phase (aliases, for one).
+                DeclarationCompletion.reconcileCallableIdentities declarationState
+                declarationState.CallableIdentitiesSealed <- true
+
+                let localAliases =
+                    uniqueAliasHeaders
+                    |> List.choose (fun alias -> resolveLocalAlias alias |> Result.toOption)
+
+                let allDefinitions =
+                    allDefinitions
+                    |> List.map (fun (header, definition) ->
+                        header,
+                        DeclarationCompletion.completeNominal declarationState bindInitializer header
+                        |> Result.defaultValue definition)
 
                 let ordinaryTypes =
                     (importedTypes
@@ -600,7 +741,130 @@ module Binding =
                                 (appliedHeader template application.Arguments application.FunctionId application.BodyId)
                         | None -> FunctionApplications.addInterface functionApplicationState application
 
-                    for syntax in tree.Conformances do
+                    // Ordinary heads are available before derive requirement inference.
+                    // Generated heads remain finite equations until this fixed point
+                    // finishes; they are then admitted by the same completion loop.
+                    for syntax in tree.Conformances |> List.filter (derivation.Structural.ContainsKey >> not) do
+                        match completeConformance syntax with
+                        | Ok _ -> ()
+                        | Error problems -> errors.AddRange problems
+
+                    let deriveEquations =
+                        derivation.Structural
+                        |> Seq.choose (fun entry ->
+                            let target, selector = entry.Value
+
+                            let protocol =
+                                match selector with
+                                | "Eq" -> EqProtocol
+                                | "Hash" -> HashProtocol
+                                | _ -> OrdProtocol
+
+                            let definition =
+                                allDefinitions
+                                |> List.tryFind (fun (header, _) -> obj.ReferenceEquals(header.Syntax, target))
+
+                            match definition, Map.tryFind protocol authenticatedProtocols with
+                            | Some(header, definition), Some interfaceId ->
+                                let targetType =
+                                    if header.Parameters.IsEmpty then
+                                        header.TypeId
+                                    else
+                                        DeclarationCompletion.requestApplication
+                                            declarationState
+                                            header
+                                            (header.Parameters |> List.map _.TypeId)
+
+                                let fields =
+                                    [ yield! definition.Fields |> List.map (fun field -> field.Name, field.Type)
+                                      yield!
+                                          definition.Cases
+                                          |> List.collect (fun case ->
+                                              case.Fields
+                                              |> List.map (fun field -> case.Name + "." + field.Name, field.Type)) ]
+
+                                let operations =
+                                    fields
+                                    |> List.map (fun (path, typeId) ->
+                                        path,
+                                        { Subject = typeId
+                                          InterfaceId = interfaceId
+                                          Arguments = [] })
+
+                                let operations =
+                                    if selector = "Eq" then
+                                        operations
+                                    else
+                                        match Map.tryFind EqProtocol authenticatedProtocols with
+                                        | Some eq ->
+                                            ("Self",
+                                             { Subject = targetType
+                                               InterfaceId = eq
+                                               Arguments = [] })
+                                            :: operations
+                                        | None -> operations
+
+                                let equation: CompilerDerivation.RequirementEquation =
+                                    { Syntax = entry.Key
+                                      Target = targetType
+                                      Parameters = header.Parameters
+                                      Interface = interfaceId
+                                      Operations = operations }
+
+                                Some equation
+                            | _ -> None)
+                        |> Seq.toList
+
+                    let deriveRules =
+                        [ yield!
+                              importedConformances
+                              |> List.map (fun conformance ->
+                                  let rule: TypeNormalization.ConformanceRule =
+                                      { ConformanceId = conformance.ConformanceId
+                                        Parent = conformance.ParentConformanceId
+                                        Parameters = conformance.Parameters
+                                        Target = conformance.TargetTypeId
+                                        InterfaceId = conformance.InterfaceId
+                                        Arguments = conformance.InterfaceArguments
+                                        Prerequisites = conformance.Constraints
+                                        AssociatedTypes = Some conformance.AssociatedTypes }
+
+                                  rule)
+                          yield!
+                              ConformanceDeclarations.drafts conformanceDeclarations
+                              |> Seq.map (fun draft ->
+                                  let rule: TypeNormalization.ConformanceRule =
+                                      { ConformanceId = draft.ConformanceId
+                                        Parent = None
+                                        Parameters = draft.Parameters
+                                        Target = draft.TargetTypeId
+                                        InterfaceId = draft.Interface.InterfaceId
+                                        Arguments = draft.InterfaceArguments
+                                        Prerequisites = draft.Constraints
+                                        AssociatedTypes = None }
+
+                                  rule) ]
+
+                    CompilerDerivation.synthesizeRequirements
+                        execution.CheckWork
+                        typeCatalog
+                        (fun bindings typeId -> DeclarationCompletion.substituteType declarationState bindings typeId)
+                        deriveRules
+                        deriveEquations
+                        derivation
+                    |> List.iter (fun (syntax, path, requirement) ->
+                        let requiredInterface =
+                            (InterfaceBinding.definitions interfaceCompletions).[requirement.InterfaceId].Name
+
+                        errors.Add(
+                            diagnostic
+                                "SEM384"
+                                tree
+                                syntax.Range
+                                $"derived '{syntax.Interface.Name.Value.Text}' field '{path}' lacks {requiredInterface} for {DeclarationCompletion.typeDisplay declarationState requirement.Subject}"
+                        ))
+
+                    for syntax in tree.Conformances |> List.filter derivation.Structural.ContainsKey do
                         match completeConformance syntax with
                         | Ok _ -> ()
                         | Error problems -> errors.AddRange problems
@@ -612,6 +876,7 @@ module Binding =
                             typeCatalog
                             importedConformances
                             tree
+                            derivation.FromCases
                     )
 
                     let resolveAssociatedTypes =
@@ -723,7 +988,7 @@ module Binding =
                               TypeDefinitions.templates typeDefinitions
                               (TypeDefinitions.applications applicationDefinitions)
                               callableTypes
-                              tupleTypes ]
+                              structuralAggregates ]
                         |> Seq.map (fun definition -> definition.TypeId, definition)
                         |> Map.ofSeq
 
@@ -731,7 +996,7 @@ module Binding =
                         TypeDefinitions.generativeFacts
                             definitionsById
                             callableTypes
-                            tupleTypes
+                            structuralAggregates
                             applicationsById
                             fixedArrays
 
@@ -759,7 +1024,7 @@ module Binding =
                                 generativeFacts
                                 definitionsById
                                 callableTypes
-                                tupleTypes
+                                structuralAggregates
                                 header
                         )
 
@@ -801,17 +1066,11 @@ module Binding =
 
                     errors.AddRange(DeclarationIndex.duplicateFunctionProblems tree headers)
 
-                    let valueCycles = TypeDefinitions.valueLayoutCycles definitionsById
-
                     for definition in Seq.append ordinaryTypes (TypeDefinitions.applications applicationDefinitions) do
-                        errors.AddRange(
-                            TypeDefinitions.storageProblems tree builtins applicationsById valueCycles definition
-                        )
+                        errors.AddRange(TypeDefinitions.storageProblems tree builtins definition)
 
                     for header in headers do
-                        errors.AddRange(
-                            TypeDefinitions.headerStorageProblems tree builtins definitionsById applicationsById header
-                        )
+                        errors.AddRange(TypeDefinitions.headerStorageProblems tree builtins definitionsById header)
 
                     let genericParameterIds =
                         (uniqueHeaders |> List.collect _.Parameters |> List.map _.TypeId)
@@ -837,6 +1096,79 @@ module Binding =
                            |> Seq.toList)
                         |> Set.ofList
 
+                    // RS1-RS3 (RECURSIVE-STORAGE-001): recursive types at the declarations and
+                    // request syntaxes of this package. Declarations are checked here; body
+                    // requests and Box constructions are checked again after body binding.
+                    let cleanupOwners =
+                        Seq.concat [ headers :> seq<FunctionHeader>; importedHeaders; importedTemplateHeaders ]
+                        |> Seq.filter _.IsCleanup
+                        |> Seq.choose _.OwnerTypeId
+                        |> Set.ofSeq
+
+                    let ownerTemplate typeId =
+                        match applicationsById.TryGetValue typeId with
+                        | true, { Template = DeclaredTemplate template } -> Some template
+                        | _ -> None
+
+                    let recursiveTypeFacts
+                        definitions
+                        boxConstructions
+                        suspensionHolds
+                        : TypeDefinitions.RecursiveTypeFacts =
+                        { Tree = tree
+                          Builtins = builtins
+                          Definitions = definitions
+                          FixedArrays = fixedArrays |> Seq.map (fun array -> array.TypeId, array) |> Map.ofSeq
+                          Applications = applicationsById
+                          TemplateParameters =
+                            templates
+                            |> List.map (fun template ->
+                                template.Definition.TypeId, template.Parameters |> List.map _.TypeId)
+                            |> Map.ofList
+                          ConstantParameter =
+                            fun typeId ->
+                                match SemanticTypeCatalog.tryConstantArgument typeCatalog typeId with
+                                | Some { Term = { Expression = ScalarParameter parameter } } -> Some parameter
+                                | _ -> None
+                          Declarations =
+                            allDefinitions
+                            |> List.map (fun (header, definition) -> header.TypeId, header.Name, definition.Origin)
+                          LocalTypes = names.LocalTypeIds
+                          IsUnbounded =
+                            fun typeId ->
+                                genericParameterIds.Contains typeId
+                                || declarationState.GrowingApplications.Contains typeId
+                                || (match applicationsById.TryGetValue typeId with
+                                    | true, { Template = ParameterTemplate _ | AssociatedTemplate _ } -> true
+                                    | _ -> false)
+                          HasCleanupTarget =
+                            fun typeId ->
+                                cleanupOwners.Contains typeId
+                                || (ownerTemplate typeId |> Option.exists cleanupOwners.Contains)
+                          RequestSyntaxes =
+                            fun typeId ->
+                                typeId :: InstantiationGrowth.ancestors declarationState.TypeGrowth typeId
+                                |> List.collect (fun demander ->
+                                    match applicationsById.TryGetValue demander with
+                                    | true, application -> application.Requests
+                                    | _ -> [])
+                                |> List.distinct
+                          MustDropScopes =
+                            headers
+                            |> Seq.choose (fun header ->
+                                let permitted = GenericBounds.mustDropSubjects header.Constraints
+
+                                if permitted.IsEmpty then
+                                    None
+                                else
+                                    Some(header.Syntax.Range, permitted))
+                            |> Seq.toList
+                          BoxConstructions = boxConstructions
+                          SuspensionHolds = suspensionHolds
+                          Describe = DeclarationCompletion.typeDisplay declarationState }
+
+                    errors.AddRange(TypeDefinitions.recursiveTypeProblems (recursiveTypeFacts definitionsById [] []))
+
                     let definitionsById =
                         (definitionsById |> Map.toList)
                         @ (foreignFunctionTypes
@@ -845,7 +1177,7 @@ module Binding =
                         @ (callableTypes
                            |> Seq.map (fun definition -> definition.TypeId, definition)
                            |> Seq.toList)
-                        @ (tupleTypes
+                        @ (structuralAggregates
                            |> Seq.map (fun definition -> definition.TypeId, definition)
                            |> Seq.toList)
                         |> Map.ofList
@@ -1075,81 +1407,33 @@ module Binding =
                                 resolvedAssociatedTypes
                                 semanticInterfacesById
 
-                            let synthesizedFunctionIds =
-                                finiteScalarFunctions
-                                |> Seq.map (fun function' -> function'.FunctionId)
-                                |> Set.ofSeq
+                            let bodies: BinderNodes.BoundBodies =
+                                { Functions = functions
+                                  Templates = functionTemplates
+                                  SyntheticHeaders = syntheticHeaders }
 
-                            for header in
-                                headers
-                                |> Seq.filter (fun header ->
-                                    not (synthesizedFunctionIds.Contains header.FunctionId)
-                                    && (header.Syntax.Attributes
-                                        |> List.exists (fun attribute -> attribute.Text = "extern")
-                                        |> not)) do
-                                let bound =
-                                    (runPreparedDefinition (BodyBinding.prepareFunction bodyModule bindInitializer))
-                                        header
+                            let synthesizedFunctionIds = BinderNodes.synthesizedFunctions declarationState
 
-                                match bound with
-                                | Ok(FunctionBodyBinding function', thunks, next) ->
-                                    if header.GenericParameters.IsEmpty then
-                                        functions.Add function'
-                                    else
-                                        functionTemplates.Add
-                                            { Function = function'
-                                              Parameters = header.GenericParameters
-                                              GenerativeParameter = header.GenerativeParameter
-                                              Constraints = header.Constraints }
-
-                                    for thunk, parameters, thunkHeader in thunks do
-                                        syntheticHeaders.Add thunkHeader
-
-                                        if parameters.IsEmpty then
-                                            functions.Add thunk
-                                        else
-                                            functionTemplates.Add
-                                                { Function = thunk
-                                                  Parameters = parameters
-                                                  GenerativeParameter = None
-                                                  Constraints = thunkHeader.Constraints }
-
-                                    declarationState.Context <- SemanticContext.merge declarationState.Context next
-                                | Ok(ConstantInitializerBinding _, _, _) ->
-                                    invalidOp "function binding returned a constant initializer"
-                                | Error problems -> errors.AddRange problems
-
-                            for KeyValue(conformanceId, (method', payload)) in
-                                ConformanceDeclarations.defaults conformanceDeclarations do
-                                // Body binding owns a forked semantic context. Allocate the generated
-                                // implementation only after ordinary bodies have merged their IDs so the
-                                // private witness cannot collide with a user local/function/body identity.
-                                let functionId, next = SemanticContext.addFunction declarationState.Context
-                                declarationState.Context <- next
-                                let bodyId, next = SemanticContext.addBody declarationState.Context
-                                declarationState.Context <- next
-                                let parameterLocal, next = SemanticContext.addLocal declarationState.Context
-                                declarationState.Context <- next
-                                let resultLocal, next = SemanticContext.addLocal declarationState.Context
-                                declarationState.Context <- next
-
-                                functions.Add(
-                                    ConformanceBinding.defaultNoopImplementation
-                                        builtins.Unit
-                                        conformanceId
-                                        method'
-                                        payload
-                                        functionId
-                                        bodyId
-                                        parameterLocal
-                                        resultLocal
+                            match reuse with
+                            | Some inputs ->
+                                inputs.Queries.Measure(
+                                    "binder-header-body-scc",
+                                    fun () -> BinderNodes.headerFailures bodyModule bindInitializer
                                 )
+                                |> ignore
+                            | None -> BinderNodes.headerFailures bodyModule bindInitializer |> ignore
 
-                                ConformanceDeclarations.registerDefaultBinding
-                                    declarationState.ConformanceDeclarations
-                                    conformanceId
-                                    method'
-                                    functionId
+                            BinderNodes.ordinaryBodies
+                                bodyModule
+                                bindInitializer
+                                execution
+                                reuse
+                                observeBody
+                                synthesizedFunctionIds
+                                bodies
+                            |> ignore
+
+                            BinderNodes.defaultWitnesses declarationState bodies
 
                             while applicationIndex < applications.Count do
                                 materializeApplication applications[applicationIndex]
@@ -1160,8 +1444,18 @@ module Binding =
                                 |> Seq.map (fun template -> template.Function.FunctionId, template.Function)
                                 |> Map.ofSeq
 
-                            let syntheticHeadersByFunctionId =
-                                syntheticHeaders
+                            let dependencyBodies =
+                                templatesByFunctionId
+                                |> Map.fold
+                                    (fun bodies identity body ->
+                                        Map.add identity (BoundFlow.executionDependencies body) bodies)
+                                    imports.ExecutionBodies
+
+                            let templateHeadersByFunctionId =
+                                Seq.concat
+                                    [ headers :> seq<FunctionHeader>
+                                      syntheticHeaders :> seq<FunctionHeader>
+                                      importedTemplateHeaders ]
                                 |> Seq.map (fun header -> header.FunctionId, header)
                                 |> Map.ofSeq
 
@@ -1170,75 +1464,58 @@ module Binding =
                                 |> Seq.map (fun interface' -> interface'.InterfaceId, interface')
                                 |> Map.ofSeq
 
-                            // Default witnesses now exist; complete the conformances
-                            // that waited for them, then check the whole set once.
-                            DeclarationCompletion.fulfillConformances
-                                declarationState
-                                bindInitializer
-                                authenticatedProtocols
-                                canonicalFixCandidates
-                                resolvedAssociatedTypes
-                                semanticInterfacesById
-
                             let semanticConformances =
-                                DeclarationCompletion.checkConformanceContracts declarationState semanticInterfacesById
-
-                            // A concrete body's interface call selects its
-                            // implementation under the identity substitution; a
-                            // generic conformance's implementation is an
-                            // application only this demand requests.
-                            for function' in Seq.toList functions do
-                                DeclarationCompletion.completeInterfaceCallDependencies
+                                BinderNodes.conformances
                                     declarationState
                                     bindInitializer
-                                    function'.FunctionId
-                                    None
-                                    function'.Origin
-                                    Map.empty
-                                    []
-                                    function'.Body.Statements
+                                    authenticatedProtocols
+                                    canonicalFixCandidates
+                                    resolvedAssociatedTypes
                                     semanticInterfacesById
-                                    semanticConformances
 
-                            let mutable functionApplicationIndex = 0
+                            // Startup selects the same nominal methods and cleanup roles as source calls.
+                            for main in Seq.toList functions do
+                                if
+                                    main.Name = "Main"
+                                    && main.OwnerTypeId.IsNone
+                                    && main.FailureType.IsSome
+                                    && declarationState.ModuleAt main.Origin = moduleName
+                                then
+                                    let header = headers |> Seq.find (fun header -> header.FunctionId = main.FunctionId)
 
-                            while functionApplicationIndex < FunctionApplications.count functionApplicationState do
-                                let caller =
-                                    FunctionApplications.item functionApplicationState functionApplicationIndex
-
-                                if caller.Arguments.Length = caller.Template.GenericParameters.Length then
-                                    match Map.tryFind caller.Template.FunctionId templatesByFunctionId with
-                                    | None -> ()
-                                    | Some template ->
-                                        DeclarationCompletion.completeFunctionApplicationDependencies
+                                    match
+                                        EntryFailureBinding.prepare
                                             declarationState
                                             bindInitializer
-                                            caller
-                                            template
-                                            templatesByFunctionId
-                                            functionTemplates
-                                            syntheticHeadersByFunctionId
-                                            semanticInterfacesById
-                                            semanticConformances
+                                            authenticatedTypes
+                                            authenticatedProtocols
+                                            completedCleanupHeaders
+                                            header
+                                            main
+                                    with
+                                    | Ok(generated, plan) ->
+                                        entryFailureReports[main.FunctionId] <- plan
 
-                                functionApplicationIndex <- functionApplicationIndex + 1
+                                        for contract, body in generated do
+                                            syntheticHeaders.Add contract
+                                            functions.Add body
+                                    | Error problem -> errors.Add problem
+
+                            BinderNodes.applicationClosure
+                                declarationState
+                                bindInitializer
+                                functions
+                                dependencyBodies
+                                templatesByFunctionId
+                                templateHeadersByFunctionId
+                                semanticInterfacesById
+                                semanticConformances
 
                             while applicationIndex < applications.Count do
                                 materializeApplication applications[applicationIndex]
                                 applicationIndex <- applicationIndex + 1
 
-                            for application in (FunctionApplications.drafts functionApplicationState) do
-                                match Map.tryFind application.Template.FunctionId templatesByFunctionId with
-                                | None -> ()
-                                | Some template ->
-                                    let locals = FunctionApplications.localIds template
-
-                                    application.LocalIds <-
-                                        locals
-                                        |> List.map (fun local ->
-                                            let replacement, next = SemanticContext.addLocal declarationState.Context
-                                            declarationState.Context <- next
-                                            local, replacement)
+                            BinderNodes.applicationLocals declarationState templatesByFunctionId
 
                             // Body binding can materialize types that no declaration signature requests.
                             let definitionsById =
@@ -1247,27 +1524,25 @@ module Binding =
                                       (TypeDefinitions.applications applicationDefinitions)
                                       foreignFunctionTypes
                                       callableTypes
-                                      tupleTypes
+                                      structuralAggregates
                                       syntheticTypes
                                       (DeclarationContracts.erasedDrafts boundaryContracts)
                                       |> Seq.map DeclarationContracts.definitionForErased ]
                                 |> Seq.map (fun definition -> definition.TypeId, definition)
                                 |> Map.ofSeq
 
-                            errors.AddRange(
-                                TypeDefinitions.boxPayloadProblems
-                                    tree.FileId
-                                    (TypeDefinitions.storageReachableTypes
-                                        definitionsById
-                                        (fixedArrays |> Seq.map (fun array -> array.TypeId, array) |> Map.ofSeq))
-                                    (definitionsById.Values
-                                     |> Seq.map (fun definition ->
-                                         definition.TypeId,
-                                         OwnershipObligations.semanticRepresentation
-                                             definition.Kind
-                                             definition.InlineOpaque))
-                                    declarationState.TypeApplicationOrigins
-                            )
+                            // RS2 after body binding: applications that bodies requested, and the
+                            // template rule's Box constructions and suspension holds in template bodies.
+                            BinderNodes.recursiveStorage
+                                errors
+                                (Seq.append functions (functionTemplates |> Seq.map _.Function))
+                                suspensionHolds
+                                cancellationEdges
+                                (fun boxes holds ->
+                                    TypeDefinitions.recursiveTypeProblems (
+                                        recursiveTypeFacts definitionsById boxes holds
+                                    ))
+                            |> ignore
 
                             let closureEnvironmentTemplates =
                                 Seq.append
@@ -1292,131 +1567,31 @@ module Binding =
                             functions.AddRange collectionCleanupFunctions
                             functions.AddRange finiteScalarFunctions
 
-                            let allBoundFunctions =
-                                Seq.append functions (functionTemplates |> Seq.map _.Function) |> Seq.toList
-
-                            let functionsById =
-                                allBoundFunctions
-                                |> Seq.map (fun function' -> function'.FunctionId, function')
-                                |> Map.ofSeq
-
-                            let applicationTemplatesById =
-                                (FunctionApplications.drafts functionApplicationState)
-                                |> Seq.map (fun application -> application.FunctionId, application.Template.FunctionId)
-                                |> Map.ofSeq
-
-
-                            let summaryFunctionIds, summaryDependents =
-                                FunctionSummaries.dependencies functionsById applicationTemplatesById
-
-
-                            let cleanupSummary =
-                                FunctionSummaries.createCleanup
-                                    functionsById
-                                    applicationTemplatesById
-                                    ((FunctionApplications.interfaces functionApplicationState)
-                                     |> Seq.map (fun application ->
-                                         application.FunctionId, application.TemplateFunctionId)
-                                     |> Map.ofSeq)
-                                    semanticInterfaces
-                                    allImportedFunctions
-                                    importedTemplates
-
-
-                            let effectSummary = FunctionSummaries.createEffects cleanupSummary typeCatalog
-
-                            FunctionSummaries.solveExits effectSummary summaryFunctionIds summaryDependents
-
-                            FunctionSummaries.validatePatternCalls effectSummary errors patternCallChecks
-
-                            FunctionSummaries.solveEffects effectSummary summaryFunctionIds summaryDependents
-
-                            let exitCeilings =
-                                FunctionSummaries.validateEffects
-                                    effectSummary
-                                    tree
-                                    errors
-                                    (Seq.concat
-                                        [ headers :> seq<FunctionHeader>
-                                          collectionCleanupHeaders :> seq<FunctionHeader>
-                                          syntheticHeaders :> seq<FunctionHeader> ])
-                                    allBoundFunctions
-                                    semanticConformances
-                                    semanticInterfacesById
-
-                            FunctionSummaries.validateNoAllocCeilings
-                                effectSummary
-                                tree
-                                errors
-                                exitCeilings
-                                allBoundFunctions
-                                semanticConformances
-                                semanticInterfacesById
-
-                            let summaryCopyBound =
-                                FunctionSummaries.summaryCopyBounds functionTemplates semanticConformances
-
-                            let analyses, summaries =
-                                FunctionSummaries.analyzeTake
-                                    effectSummary
-                                    declarationState
-                                    definitionsById
-                                    fixedArrays
-                                    summaryCopyBound
-                                    allBoundFunctions
-                                    semanticConformances
-
-                            let publication: FunctionSummaries.PublicationInputs =
-                                { Effects = effectSummary
-                                  Tree = tree
-                                  Errors = errors
-                                  Builtins = builtins
-                                  Definitions = definitionsById
-                                  Arrays = fixedArrays
-                                  CopyBound = summaryCopyBound
-                                  Ceilings = exitCeilings
-                                  Analyses = analyses
-                                  Summaries = summaries }
-
-                            let finalizeFunction = FunctionSummaries.finalizeFunction publication
-
-                            let effectFinalizedFunctions = functions |> Seq.map finalizeFunction |> Seq.toList
-
-                            let effectFinalizedFunctionTemplates =
-                                functionTemplates
-                                |> Seq.map (fun template ->
-                                    { template with
-                                        Function = finalizeFunction template.Function })
-                                |> Seq.toList
-
-                            FunctionSummaries.validateGenerativeDispositions
-                                tree
-                                errors
-                                generativeFacts
-                                effectFinalizedFunctionTemplates
-
-                            let finalizedFunctions, finalizedFunctionTemplates =
-                                ExecutionBinding.finalize
-                                    { Tree = tree
-                                      Errors = errors
-                                      Catalog = typeCatalog
+                            let facts =
+                                BinderNodes.functionFacts
+                                    { State = declarationState
+                                      Functions = Seq.toList functions
+                                      Templates = Seq.toList functionTemplates
                                       Headers =
                                         Seq.concat
                                             [ headers :> seq<FunctionHeader>
                                               collectionCleanupHeaders :> seq<FunctionHeader>
                                               syntheticHeaders :> seq<FunctionHeader> ]
-                                      Applications = FunctionApplications.drafts functionApplicationState
-                                      FunctionsById = functionsById
-                                      Imports = allImportedFunctions
-                                      ImportedTemplates = importedTemplates
                                       Interfaces = semanticInterfaces
                                       InterfacesById = semanticInterfacesById
-                                      Conformances = semanticConformances }
-                                    effectFinalizedFunctions
-                                    effectFinalizedFunctionTemplates
+                                      Conformances = semanticConformances
+                                      Imports = allImportedFunctions
+                                      ImportedTemplates = importedTemplates
+                                      ImportedBodies = imports.ExecutionBodies
+                                      Definitions = definitionsById
+                                      FixedArrays = fixedArrays
+                                      GenerativeFacts = generativeFacts
+                                      PatternCallChecks = patternCallChecks
+                                      CanonicalFixCandidates = canonicalFixCandidates }
 
-                            let finalizedInterfaces =
-                                FunctionSummaries.finalizeInterfaces publication semanticInterfaces semanticConformances
+                            let finalizedFunctions = facts.Functions
+                            let finalizedFunctionTemplates = facts.Templates
+                            let finalizedInterfaces = facts.Interfaces
 
                             let canonicalDisjointFunctionId =
                                 let authorized =
@@ -1471,6 +1646,35 @@ module Binding =
                                             "opaque return has no verified concrete implementer"
                                     )
 
+                            // Every published closure environment was allocated by a closure the
+                            // body walk named (ID1): an inference round's environments are rolled back.
+                            // One environment per closure origin: HIR's per-module name check exempts
+                            // environments (HirTypeModules), so their origins are their uniqueness.
+                            let environments =
+                                Seq.append syntheticTypes (syntheticTypeTemplates |> Seq.map _.Definition)
+                                |> Seq.toList
+
+                            let originOf = generatedEnvironments |> Map.ofSeq
+                            let shared = generatedEnvironments |> Seq.countBy snd |> Map.ofSeq
+
+                            for definition in environments do
+                                let problem =
+                                    Map.tryFind definition.TypeId originOf
+                                    |> function
+                                        | None -> Some "has no generated origin"
+                                        | Some origin when shared[origin] > 1 ->
+                                            Some "shares its generated origin with another environment"
+                                        | Some _ -> None
+
+                                problem
+                                |> Option.iter (fun problem ->
+                                    errors.Add(
+                                        invariantDiagnostic
+                                            tree
+                                            definition.Origin
+                                            $"compiler invariant: closure environment '{definition.Name}' {problem}"
+                                    ))
+
                             if errors.Count > 0 || not (ModuleScope.reported scope).IsEmpty then
                                 Error(collected ())
                             else
@@ -1478,11 +1682,15 @@ module Binding =
                                     { ModuleId = moduleId
                                       Context = declarationState.Context
                                       Name = moduleName
+                                      IdentityPackage = identityPackage
                                       ModuleOrigin =
                                         TextRange.create
                                             modulePath.Head.Range.Start
                                             (TextRange.finish (List.last modulePath).Range - modulePath.Head.Range.Start)
                                       ImportedKeys = imports.DeclarationKeys
+                                      StableTypeKeys =
+                                        SemanticTypeCatalog.stableTypeKeys typeCatalog
+                                        |> Map.map (fun _ key -> StableKey.value key)
                                       Modules =
                                         { Members = tree.Modules |> List.map PackageModules.name
                                           Functions = Map.empty
@@ -1491,7 +1699,10 @@ module Binding =
                                           Conformances = Map.empty
                                           Aliases = Map.empty
                                           Constants = Map.empty
-                                          GenerativeDomains = Map.empty }
+                                          GeneratedFunctions = Map.empty
+                                          SourceBodies = Map.empty
+                                          ClosureEnvironments = Map.empty
+                                          GenerativeSites = Map.empty }
                                       AuthenticatedTypes = authenticatedTypes
                                       AuthenticatedProtocols = authenticatedProtocols
                                       FileId = tree.FileId
@@ -1515,7 +1726,7 @@ module Binding =
                                         @ (syntheticTypes |> Seq.toList)
                                         @ (foreignFunctionTypes |> Seq.toList)
                                         @ (callableTypes |> Seq.toList)
-                                        @ (tupleTypes |> Seq.toList)
+                                        @ (structuralAggregates |> Seq.toList)
                                       TypeTemplates = templates @ (syntheticTypeTemplates |> Seq.toList)
                                       TypeApplications =
                                         applications
@@ -1605,7 +1816,9 @@ module Binding =
                                       ClosureAuthorityFacts = closureAuthorityFacts |> Seq.toList
                                       ExpressionInferenceFacts = expressionInferenceFacts |> Seq.distinct |> Seq.toList
                                       CanonicalFixCandidates = canonicalFixCandidates |> Seq.toList
-                                      CanonicalDisjointFunctionId = canonicalDisjointFunctionId }
+                                      CanonicalDisjointFunctionId = canonicalDisjointFunctionId
+                                      EntryFailureReports =
+                                        entryFailureReports |> Seq.map (fun row -> row.Key, row.Value) |> Map.ofSeq }
 
                                 // Record every declaration's module once, from its source extent.
                                 // Compiler-synthesized declarations (default-noop conformances and
@@ -1640,7 +1853,7 @@ module Binding =
                                         |> Map.ofSeq
 
                                     let structural =
-                                        [ foreignFunctionTypes; callableTypes; tupleTypes ]
+                                        [ foreignFunctionTypes; callableTypes; structuralAggregates ]
                                         |> Seq.concat
                                         |> Seq.map _.TypeId
                                         |> Set.ofSeq
@@ -1706,9 +1919,43 @@ module Binding =
                                                     | ConstantOwner.Imported _
                                                     | ConstantOwner.Type _ -> None)
                                                 |> Map.ofSeq
-                                              GenerativeDomains =
-                                                declarationState.GenerativeDomainOrigins
-                                                |> Seq.map (fun (KeyValue(domain, origin)) -> domain, moduleAt origin)
+                                              GeneratedFunctions =
+                                                let published =
+                                                    bound.Functions @ (bound.FunctionTemplates |> List.map _.Function)
+                                                    |> List.map _.FunctionId
+                                                    |> Set.ofList
+
+                                                generatedFunctions
+                                                |> Seq.filter (fst >> published.Contains)
+                                                |> Map.ofSeq
+                                              SourceBodies =
+                                                match reuse with
+                                                | Some inputs when inputs.Queries.Retained ->
+                                                    let lexemes = BodyReuse.lexemes tree
+                                                    let generated = generatedFunctions |> Seq.map fst |> Set.ofSeq
+
+                                                    Seq.append headers syntheticHeaders
+                                                    |> Seq.filter (fun header ->
+                                                        header.Syntax.InferredFailure.IsNone
+                                                        && not (generated.Contains header.FunctionId))
+                                                    |> Seq.choose (fun header ->
+                                                        BodyReuse.span lexemes header.Syntax
+                                                        |> Option.map (fun span -> header.FunctionId, span))
+                                                    |> Map.ofSeq
+                                                | _ -> Map.empty
+                                              ClosureEnvironments =
+                                                let published =
+                                                    bound.Types @ (bound.TypeTemplates |> List.map _.Definition)
+                                                    |> List.map _.TypeId
+                                                    |> Set.ofList
+
+                                                generatedEnvironments
+                                                |> Seq.filter (fst >> published.Contains)
+                                                |> Map.ofSeq
+                                              GenerativeSites =
+                                                generativeSites
+                                                |> Seq.map (fun (domain, declaration, site) ->
+                                                    domain, (declaration, site))
                                                 |> Map.ofSeq
                                               Members = tree.Modules |> List.map PackageModules.name } }
 
@@ -1732,15 +1979,68 @@ module Binding =
                                 else
                                     Error recursionDiagnostics
 
+    /// The package binding route with an observer of each committed body product: the
+    /// re-commit oracle's seam (R67 iii). The observer never changes the binding.
+    let internal bindPackageModuleObserving observeBody reuse rawFfiPackage canonicalStdAuthority context tree =
+        bindModuleCore
+            (Some observeBody)
+            reuse
+            (BodyExecutionInputs.serial ignore)
+            BindingImports.empty
+            rawFfiPackage
+            None
+            None
+            canonicalStdAuthority
+            context
+            tree
+
+    /// The observing route under a caller-supplied body execution: the observer reads each
+    /// committed product and the canonical state behind it at whatever width the execution
+    /// binds the bodies, so canonical balances can be asserted job-independent (T5.2).
+    /// Products observed at width are the canonical merged products, not a serial bind's
+    /// own; the re-commit oracle keeps the serial route above.
+    let internal bindPackageModuleObservingWithWork
+        observeBody
+        reuse
+        execution
+        rawFfiPackage
+        canonicalStdAuthority
+        context
+        tree
+        =
+        bindModuleCore
+            (Some observeBody)
+            reuse
+            execution
+            BindingImports.empty
+            rawFfiPackage
+            None
+            None
+            canonicalStdAuthority
+            context
+            tree
+
     let bindModule context tree =
-        bindModuleCore ignore BindingImports.empty "" None None None context tree
+        bindModuleCore None None (BodyExecutionInputs.serial ignore) BindingImports.empty "" None None None context tree
 
     let bindFfiModule package authority context tree =
-        bindModuleCore ignore BindingImports.empty package (Some authority) None None context tree
+        bindModuleCore
+            None
+            None
+            (BodyExecutionInputs.serial ignore)
+            BindingImports.empty
+            package
+            (Some authority)
+            None
+            None
+            context
+            tree
 
     let bindPackageModule rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority context tree =
         bindModuleCore
-            ignore
+            None
+            None
+            (BodyExecutionInputs.serial ignore)
             BindingImports.empty
             rawFfiPackage
             rawFfiAuthority
@@ -1758,13 +2058,24 @@ module Binding =
         context
         tree
         =
-        bindModuleCore ignore imports rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority context tree
+        bindModuleCore
+            None
+            None
+            (BodyExecutionInputs.serial ignore)
+            imports
+            rawFfiPackage
+            rawFfiAuthority
+            trustedAuthority
+            canonicalStdAuthority
+            context
+            tree
 
     // Host requests share one work counter across modules and nested expressions.
-    // The callback throws only the existing typed query interruption; no partial
-    // module escapes this boundary and interruption is never a source diagnostic.
+    // The execution's canonical check throws only the existing typed query interruption;
+    // no partial module escapes this boundary and interruption is never a source diagnostic.
     let bindPackageModuleWithWork
-        checkWork
+        reuse
+        execution
         rawFfiPackage
         rawFfiAuthority
         trustedAuthority
@@ -1773,7 +2084,9 @@ module Binding =
         tree
         =
         bindModuleCore
-            checkWork
+            None
+            reuse
+            execution
             BindingImports.empty
             rawFfiPackage
             rawFfiAuthority
@@ -1783,7 +2096,8 @@ module Binding =
             tree
 
     let bindModuleWithImportsWithWork
-        checkWork
+        reuse
+        execution
         imports
         rawFfiPackage
         rawFfiAuthority
@@ -1793,7 +2107,9 @@ module Binding =
         tree
         =
         bindModuleCore
-            checkWork
+            None
+            reuse
+            execution
             imports
             rawFfiPackage
             rawFfiAuthority

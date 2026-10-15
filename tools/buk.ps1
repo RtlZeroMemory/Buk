@@ -9,7 +9,7 @@ param(
     [Parameter(Position = 0)]
     [ValidateSet('help', 'context', 'slice-start', 'slice-pr', 'identity', 'build', 'test', 'format', 'check',
         'validate', 'land', 'publish', 'slot', 'grants', 'locks', 'scalars', 'truth', 'doctor', 'clean', 'restore', 'harness-test',
-        'measure', 'scale', 'numeric-policy', 'linux-test', 'profile-step', 'train-enqueue', 'train-leave', 'train-status', 'train')]
+        'measure', 'scale', 'trx-summary', 'numeric-policy', 'linux-test', 'profile-step', 'train-enqueue', 'train-leave', 'train-status', 'train')]
     [string] $Command = 'help',
     [switch] $Check,            # format/numeric-policy: verify only
     [switch] $Locked,           # restore: lock-file mode
@@ -20,6 +20,7 @@ param(
     [switch] $FullSuite,
     [switch] $Affected,         # test: filter from paths changed since merge-base(HEAD, origin/main)
     [switch] $AllowFullSuite,   # test -Affected: run everything when a changed path cannot be narrowed
+    [string] $VerifyShadow,     # test -Filter/-Slice: run under BUK_VERIFY=shadow and write the later-only rejections here
     [string] $SliceId,
     [switch] $DryRun,           # slice-pr
     [switch] $Fetch,            # context
@@ -43,9 +44,13 @@ param(
     [switch] $SkipBsum,         # scale
     [switch] $SessionEdits,     # scale: supplemental edited retained-session comparison
     [switch] $OrdinaryBuilds,   # scale: time the actual build command, without LLVM dumps/runtime
+    [switch] $ViaHost,          # scale: measure the client against a warmed compile host (plan §6 M3)
     [switch] $Trace,            # measure/scale: diagnostic profiles only, never speed ratios
     [string] $BaselineCompiler, # scale: historical compiler, interleaved with the verified candidate
-    [ValidateSet('scale', 'bsum', 'rift', 'weave')] [string[]] $Workloads = @('scale', 'bsum'),
+    [ValidateSet('scale', 'bsum', 'rift', 'weave', 'std', 'pathology')] [string[]] $Workloads = @('scale', 'bsum'),
+    [ValidateRange(1, 1000000)] [int[]] $PathologyStatements,   # scale pathology: let statements per function and shape (default 8000)
+    [switch] $PathologyGrowth,  # scale pathology: counts 1000/2000/4000/8000 and growth exponents
+    [string] $Trx,              # trx-summary: the xUnit TRX to summarize
     [string] $Step,             # profile-step (internal)
     [string] $Profile,          # validate/profile-step: a profile of development/agent-workflow-profiles.json
     [string] $Output,
@@ -83,7 +88,7 @@ $script:CommandHelp = @(
     @{ group = 'session'; command = 'slice-pr'; text = 'Push the slice branch and open (or show) its draft PR.'; example = 'slice-pr [-DryRun]' }
     @{ group = 'session'; command = 'identity'; text = 'Print the candidate identity, changed paths and review tier for the review JSON.'; example = 'identity' }
     @{ group = 'inner loop'; command = 'build'; text = 'Verified Release IL build; -Full forces locked restore + rebuild; -UserCompiler also publishes incremental ReadyToRun.'; example = 'build [-Full] [-UserCompiler]' }
-    @{ group = 'inner loop'; command = 'test'; text = 'Run tests: -Affected (changed paths), -Filter/-Slice, or -FullSuite.'; example = 'test -Affected | test -Filter "Category=Corpus"' }
+    @{ group = 'inner loop'; command = 'test'; text = 'Run tests: -Affected (changed paths), -Filter/-Slice, or -FullSuite; -VerifyShadow <out.json> lists later-only MIR rejections.'; example = 'test -Affected | test -Filter "Category=Corpus" [-VerifyShadow out.json]' }
     @{ group = 'inner loop'; command = 'format'; text = 'Format F# with the pinned Fantomas (-Check verifies only).'; example = 'format [-Check]' }
     @{ group = 'inner loop'; command = 'check'; text = 'Pre-review checkpoint: truth, format -Check, build, architecture, locks, scalars, diff --check.'; example = 'check' }
     @{ group = 'gates'; command = 'validate'; text = 'S3: run one profile for the reviewed candidate and write its receipt (holds the S3 slot).'; example = 'validate -Profile stdlib-core -ReviewReport .buk/reviews/<id>/review.json [-WaitMinutes 240]' }
@@ -96,14 +101,15 @@ $script:CommandHelp = @(
     @{ group = 'gates'; command = 'slot'; text = "Show who holds this clone's S3 slot (validate of a building profile waits for it)."; example = 'slot' }
     @{ group = 'gates'; command = 'locks'; text = 'Verify every tracked buk.lock against its resolved graph (-Apply regenerates stale ones).'; example = 'locks [-Apply]' }
     @{ group = 'gates'; command = 'scalars'; text = 'Verify lib/Std.Kernel/src/scalars.buk against tools/generate-scalars.ps1 (-Apply regenerates it).'; example = 'scalars [-Apply]' }
-    @{ group = 'gates'; command = 'grants'; text = 'Issue the PRJ032 authority grants for lib (strict numeric policy) or one tracked manifest.'; example = 'grants [-Manifest dogfood/Rift/buk.toml]' }
+    @{ group = 'gates'; command = 'grants'; text = 'Issue the PRJ032 authority grants for lib (strict numeric policy), then prepare every lib package into the library store; or grant one tracked manifest.'; example = 'grants [-Manifest dogfood/Rift/buk.toml]' }
     @{ group = 'maintenance'; command = 'truth'; text = 'Check status ledgers, profiles and Markdown links/anchors.'; example = 'truth' }
     @{ group = 'maintenance'; command = 'doctor'; text = 'Check PowerShell, SDK pin, NuGet sources, git and linker.'; example = 'doctor' }
     @{ group = 'maintenance'; command = 'clean'; text = 'List (-Apply: delete) old generated test and Linux lane directories.'; example = 'clean [-Apply] [-RetentionHours 72] [-Measure]' }
     @{ group = 'maintenance'; command = 'restore'; text = 'Restore tools and packages; without -Locked lock files may change.'; example = 'restore [-Locked]' }
     @{ group = 'maintenance'; command = 'harness-test'; text = 'Harness self-tests (-WithCompiler adds real-compiler fixtures).'; example = 'harness-test [-WithCompiler]' }
     @{ group = 'tools'; command = 'measure'; text = 'Time one compiler invocation; -Mode session -Requests also records fresh-request operation latency in a retained session.'; example = 'measure -Mode native -Manifest <buk.toml> -Output <sample.json> [-Optimization o2] [-BuildOut <dir>] | measure -Mode session -Requests -Manifest <buk.toml> -Output <sample.json>' }
-    @{ group = 'tools'; command = 'scale'; text = 'Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; supplementary generated Buk/Rust scaling and edited retained sessions. Private caches; optional historical compiler.'; example = 'scale [-Workloads scale,bsum,rift,weave] [-Sizes 1000,5000] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]' }
+    @{ group = 'tools'; command = 'scale'; text = 'Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; a private Std.Kernel edit under bsum and its first build with prepared Std (std); pathology fixtures: repeat-4096 plus chained and independent let-statement functions, with growth exponents (pathology); supplementary generated Buk/Rust scaling and edited retained sessions. Rows run the image client `bukc` one-shot (BUK_HOST=0; bsum also direct bukc-host, informative) or, with -ViaHost, against a warmed compile host. Private caches; optional historical compiler.'; example = 'scale [-Workloads scale,bsum,rift,weave,std,pathology] [-ViaHost] [-Sizes 1000,5000] [-PathologyStatements 1000,8000 | -PathologyGrowth] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]' }
+    @{ group = 'tools'; command = 'trx-summary'; text = 'Summarize an xUnit TRX: wall, test-seconds, concurrency per minute, classes, corpus by mode (plan §6 M4).'; example = 'trx-summary -Trx <run.trx> -Output <summary.json>' }
     @{ group = 'tools'; command = 'numeric-policy'; text = 'Numeric-policy report for lib (-Strict), or -Check an existing report.'; example = 'numeric-policy [-Strict] [-Output <report.json>] | numeric-policy -Check -Output <report.json>' }
     @{ group = 'tools'; command = 'linux-test'; text = 'Build and test a committed copy of the candidate in the pinned Linux container.'; example = 'linux-test -Slice native' }
     @{ group = 'other'; command = 'help'; text = 'Show this command list (default).'; example = 'help' }
@@ -440,28 +446,42 @@ function Get-Workspace {
     return $solution
 }
 
-function Get-JitCompilerPath { return [IO.Path]::Combine($script:RepositoryRoot, 'src', 'Buk.Compiler', 'bin', 'Release', (Get-ReleaseTargetSuffix), $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' })) }
+# The compiler executable is bukc-host; the user command `bukc` is the NativeAOT client
+# (src/Buk.Client) that the user image carries beside it (decision HOST1).
+function Get-CompilerHostName { return $(if ($IsWindows) { 'bukc-host.exe' } else { 'bukc-host' }) }
+function Get-CompilerClientName { return $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' }) }
+function Get-JitCompilerPath { return [IO.Path]::Combine($script:RepositoryRoot, 'src', 'Buk.Compiler', 'bin', 'Release', (Get-ReleaseTargetSuffix), (Get-CompilerHostName)) }
 
 # The ordinary compiler-development build stays IL. User-facing commands publish
 # a separate immutable image. Exact source/output and publisher identities admit
 # a no-op image or unchanged per-assembly R2R bytes; SDK crossgen owns every miss.
-function Get-CompilerImageFiles([string] $Directory) {
+function Get-CompilerImageFiles([string] $Directory, [string[]] $Except = @()) {
     return @(Get-ChildItem -LiteralPath $Directory -Recurse -Force | ForEach-Object {
         if ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "linked compiler image input: $($_.FullName)" }
-        if (-not $_.PSIsContainer) { [ordered]@{ name = [IO.Path]::GetRelativePath($Directory, $_.FullName).Replace('\', '/'); sha256 = Get-FileSha256 $_.FullName } }
+        $name = [IO.Path]::GetRelativePath($Directory, $_.FullName).Replace('\', '/')
+        if (-not $_.PSIsContainer -and $name -cnotin $Except) { [ordered]@{ name = $name; sha256 = Get-FileSha256 $_.FullName } }
     } | Sort-Object { $_.name })
 }
 
+# The image manifest: the harness pointer .buk/compiler/ready-to-run.json and its
+# byte-identical copy inside the image, whose bytes name the image's compile-host
+# pipe (ruling R5). The image's file list excludes that copy.
+$script:UserCompilerManifestName = 'ready-to-run.json'
+
 function Test-UserCompilerImage($Manifest, [string] $Parent, [string] $Root = $script:RepositoryRoot) {
     try {
-        if (-not $Manifest -or $Manifest.schemaVersion -ne 1) { return $false }
-        $required = @('bukc.dll', $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' }))
+        if (-not $Manifest -or $Manifest.schemaVersion -ne 2) { return $false }
+        $required = @('bukc-host.dll', (Get-CompilerHostName), (Get-CompilerClientName))
         if (@($required | Where-Object { $_ -cnotin @($Manifest.outputs.name) }).Count) { return $false }
         $directory = [IO.Path]::GetFullPath([string] $Manifest.directory)
         if (-not $directory.StartsWith($Parent.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { return $false }
         Assert-CleanTarget $directory $Parent $Root
         if ((Get-Item -LiteralPath $directory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
-        return (Get-JsonIdentity @(Get-CompilerImageFiles $directory)) -ceq (Get-JsonIdentity @($Manifest.outputs))
+        # The image copy of the manifest names the host's pipe: it must be the pointer's bytes.
+        $copy = Join-Path $directory $script:UserCompilerManifestName
+        $pointer = Join-Path $Parent $script:UserCompilerManifestName
+        if (-not (Test-Path -LiteralPath $copy -PathType Leaf) -or -not (Test-Path -LiteralPath $pointer -PathType Leaf) -or (Get-FileSha256 $copy) -cne (Get-FileSha256 $pointer)) { return $false }
+        return (Get-JsonIdentity @(Get-CompilerImageFiles $directory @($script:UserCompilerManifestName))) -ceq (Get-JsonIdentity @($Manifest.outputs))
     } catch { return $false }
 }
 
@@ -516,15 +536,72 @@ function Get-UserCompilerFacts {
     $projects = @(Get-BuildProjectGraph)
     $inputs = @(Get-CompilerImageFiles $directory)
     $sourceAssemblies = @($projects | ForEach-Object { $_.assembly + '.dll' })
+    $toolchain = Get-ToolchainReceipt
     $policy = [ordered]@{
         schemaVersion = 1; composite = $false; selfContained = $false
-        toolchain = Get-ToolchainReceipt; packs = $packs; activePacks = $active
+        toolchain = $toolchain; packs = $packs; activePacks = $active
         externalAssemblies = @($inputs | Where-Object { $_.name.EndsWith('.dll', [StringComparison]::Ordinal) -and $_.name -cnotin $sourceAssemblies })
         manifests = @($inputs | Where-Object { $_.name.EndsWith('.deps.json', [StringComparison]::Ordinal) -or $_.name.EndsWith('.runtimeconfig.json', [StringComparison]::Ordinal) })
         publisher = Get-TrackedContentDigest @('tools/buk.ps1', 'tools/compiler-r2r.targets', 'src/Buk.Compiler/packages.lock.json')
         publishDefinitions = Get-TrackedContentDigest (@(Get-SharedBuildInputs $projects) + @($projects.path))
     }
-    return [ordered]@{ policy = Get-JsonIdentity $policy; inputs = $inputs; referenceCatalogs = Get-UserCompilerReferenceCatalogs $projects $inputs }
+    return [ordered]@{ policy = Get-JsonIdentity $policy; inputs = $inputs; referenceCatalogs = Get-UserCompilerReferenceCatalogs $projects $inputs; client = Get-UserClientFacts $projects $toolchain }
+}
+
+# The platform linker ILC drives: the newest Visual Studio with the C++ x64 tools
+# (ILC's own vswhere query) on Windows, clang elsewhere.
+function Get-AotLinkerIdentity {
+    if ($IsWindows) {
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+        if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { return $null }
+        return "$(& $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationVersion | Select-Object -First 1)"
+    }
+    $clang = Get-Command clang -ErrorAction SilentlyContinue
+    if ($clang) { return "$(& $clang.Source --version | Select-Object -First 1)" }
+    return $null
+}
+
+# The NativeAOT client's inputs: its verified Release IL outputs, the locked
+# ILCompiler packs, the publisher, the client project and the shared build inputs
+# (ILC properties live there and leave the IL unchanged), the toolchain receipt
+# and the platform linker (ruling R50). Equal facts let an image reuse the
+# previous image's client bytes instead of running ILC again.
+function Get-UserClientFacts([object[]] $Projects, $Toolchain) {
+    $directory = [IO.Path]::Combine($script:RepositoryRoot, 'src', 'Buk.Client', 'bin', 'Release', (Get-ReleaseTargetSuffix))
+    $assets = Get-Content -LiteralPath (Join-Path $script:RepositoryRoot 'src/Buk.Client/obj/project.assets.json') -Raw | ConvertFrom-Json -AsHashtable
+    $packs = @(foreach ($name in @($assets.libraries.Keys | Sort-Object)) {
+        if ($name -notmatch 'Microsoft\.DotNet\.ILCompiler/') { continue }
+        [ordered]@{ name = $name; contentHash = $assets.libraries[$name].sha512 }
+    })
+    if ($packs.Count -eq 0) { throw 'the client has no locked ILCompiler pack; run restore then build' }
+    return Get-JsonIdentity ([ordered]@{
+        inputs = @(Get-CompilerImageFiles $directory); packs = $packs
+        publisher = Get-TrackedContentDigest @('tools/buk.ps1', 'src/Buk.Client/packages.lock.json')
+        publishDefinitions = Get-TrackedContentDigest (@(Get-SharedBuildInputs $Projects) + @('src/Buk.Client/Buk.Client.fsproj'))
+        toolchain = $Toolchain; linker = Get-AotLinkerIdentity
+    })
+}
+
+# Publishes the NativeAOT client into the image. vcvarsall (the SDK's MSVC linker
+# discovery) fails under a very long PATH, so the publish sees only the system,
+# dotnet and Visual Studio installer directories; the user PATH never selects
+# the toolchain. The client's symbols stay out of the image.
+function Publish-UserClient([string] $Image, [string] $Parent) {
+    $stage = Join-Path $Parent ('client-' + [guid]::NewGuid().ToString('N'))
+    $savedPath = $env:PATH
+    try {
+        if ($IsWindows) {
+            $dotnet = Split-Path -Parent (Get-Command dotnet -ErrorAction Stop).Source
+            $env:PATH = (@([Environment]::SystemDirectory, $env:SystemRoot, $dotnet, (Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer')) -join [IO.Path]::PathSeparator)
+        }
+        $arguments = @('publish', (Join-Path $script:RepositoryRoot 'src/Buk.Client/Buk.Client.fsproj'), '--configuration', 'Release', '--no-build', '--no-restore', '--output', $stage,
+            # ILC's native intermediates default to bin/; keeping them in the stage leaves the
+            # stamped Release outputs and the client facts unchanged.
+            "-p:NativeOutputPath=$(Join-Path $stage 'native')$([IO.Path]::DirectorySeparatorChar)")
+        if ((Invoke-Dotnet $arguments 'NativeAOT client publish') -ne 0) { throw 'NativeAOT client publish failed; no user compiler was selected' }
+    } finally { $env:PATH = $savedPath }
+    try { Copy-Item -LiteralPath (Join-Path $stage (Get-CompilerClientName)) -Destination (Join-Path $Image (Get-CompilerClientName)) }
+    finally { Remove-Item -LiteralPath $stage -Recurse -Force }
 }
 
 # Replace the name, never follow a writable list leaf left by another process.
@@ -549,7 +626,7 @@ function Publish-UserCompiler {
     $validPrevious = Test-UserCompilerImage $previous $parent
     if ($validPrevious -and $previous.inputIdentity -ceq $identity) {
         Write-Host 'R2R reuse (zero crossgen)'
-        $script:UserCompilerPath = Join-Path $previous.directory $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' })
+        $script:UserCompilerPath = Join-Path $previous.directory (Get-CompilerHostName)
         return $script:UserCompilerPath
     }
     $reusable = @(if ($validPrevious -and $previous.facts.policy -ceq $facts.policy) {
@@ -574,12 +651,22 @@ function Publish-UserCompiler {
     Assert-ReleaseBuild
     if ((Get-JsonIdentity (Get-UserCompilerFacts)) -cne $identity) { throw 'compiler/publisher inputs changed during ReadyToRun publish; no user compiler was selected' }
     $compiled = @(Get-Content -LiteralPath $compiledList | Where-Object { $_ })
-    $manifest = [ordered]@{ schemaVersion = 1; inputIdentity = $identity; facts = $facts; directory = $image; outputs = @(Get-CompilerImageFiles $image); crossgenAssemblies = $compiled; publishMilliseconds = $watch.Elapsed.TotalMilliseconds }
+    # The client beside bukc-host: the previous image's bytes when its facts are equal.
+    if ($validPrevious -and $previous.facts.client -ceq $facts.client) {
+        Copy-Item -LiteralPath (Join-Path $previous.directory (Get-CompilerClientName)) -Destination (Join-Path $image (Get-CompilerClientName))
+        Write-Host 'client reuse (zero ILC)'
+    }
+    else { Publish-UserClient $image $parent }
+    if ((Get-JsonIdentity (Get-UserCompilerFacts)) -cne $identity) { throw 'compiler/publisher inputs changed during the client publish; no user compiler was selected' }
+    $manifest = [ordered]@{ schemaVersion = 2; inputIdentity = $identity; facts = $facts; directory = $image; outputs = @(Get-CompilerImageFiles $image @($script:UserCompilerManifestName)); crossgenAssemblies = $compiled; publishMilliseconds = $watch.Elapsed.TotalMilliseconds }
     Write-HarnessJson $manifestPath $manifest
-    # Old immutable images may still serve a running command. Publishing never
+    # The image's copy is the pointer's exact bytes: they name its host's pipe (ruling R5).
+    [IO.File]::Copy($manifestPath, (Join-Path $image $script:UserCompilerManifestName), $true)
+    if (-not (Test-UserCompilerImage (Read-Json $manifestPath) $parent)) { throw 'the published user compiler image does not verify' }
+    # Old immutable images may still serve a running command or host. Publishing never
     # unlinks them; automatic pruning requires an explicit image-lifetime owner.
     Write-Host "R2R published: $($compiled.Count) crossgen assemblies in $($watch.Elapsed.TotalSeconds.ToString('0.0'))s"
-    $script:UserCompilerPath = Join-Path $image $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' })
+    $script:UserCompilerPath = Join-Path $image (Get-CompilerHostName)
     return $script:UserCompilerPath
 }
 
@@ -603,7 +690,11 @@ function Get-BukCompilerPath {
     }
 }
 
-# Runs the verified bukc; -AllowFailure returns the exit code instead of throwing.
+# The user image's NativeAOT client `bukc`, beside the compiler image's bukc-host.
+function Get-BukClientPath { return Join-Path (Split-Path -Parent (Get-BukCompilerPath)) (Get-CompilerClientName) }
+
+# Runs the verified bukc-host directly (harness-internal invocations never go through
+# the client, ruling R21); -AllowFailure returns the exit code instead of throwing.
 function Invoke-BukCompiler([string[]] $Arguments, [switch] $RequireCurrentBuild, [switch] $AllowFailure) {
     if ($RequireCurrentBuild) { Assert-ReleaseBuild } else { Ensure-ReleaseBuild }
     Add-HarnessCommand 'bukc' $Arguments
@@ -737,6 +828,120 @@ function Invoke-Tests([string] $TestFilter, [switch] $FullSuite, [string] $Evide
         Write-HarnessJson $EvidencePath $result
     }
     Write-Host "PASS test-evidence: $($result.executed) executed, $($result.passed) passed, $($result.skipped) skipped"
+}
+
+# A Shadow verification run (decision VC1, PERF-VERIFY-001 T3.1): the selection runs with
+# BUK_VERIFY=shadow and a fresh BUK_VERIFY_SHADOW_DIR, which every in-process and subprocess
+# compilation of the run inherits. Each compiler process appends one record per rejection that only
+# a check Production skips produces; the corpus runner labels its build roots with their cases.
+# The merged list is written even when the run is red (Production may differ by exactly this list).
+function Invoke-VerifyShadowTests(
+    [string] $TestFilter,
+    [string] $Output,
+    [scriptblock] $Run = { param($filter) Invoke-Tests $filter },
+    [string] $ShadowRoot = (Join-Path $script:RepositoryRoot '.buk/verify-shadow')
+) {
+    if (-not $TestFilter) { throw 'test -VerifyShadow requires an explicit -Filter or -Slice' }
+    $directory = Join-Path $ShadowRoot ([guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $directory | Out-Null
+    $priorVerify = $env:BUK_VERIFY
+    $priorDirectory = $env:BUK_VERIFY_SHADOW_DIR
+    $failure = $null
+    try {
+        $env:BUK_VERIFY = 'shadow'
+        $env:BUK_VERIFY_SHADOW_DIR = $directory
+        try { & $Run $TestFilter } catch { $failure = $_.Exception.Message }
+    }
+    finally {
+        $env:BUK_VERIFY = $priorVerify
+        $env:BUK_VERIFY_SHADOW_DIR = $priorDirectory
+    }
+    $merged = Merge-VerifyShadow $directory
+    $merged.filter = $TestFilter
+    $merged.testRunFailure = $failure
+    Write-HarnessJson ([IO.Path]::GetFullPath($Output, $script:RepositoryRoot)) $merged
+    Write-Host "VERIFY-SHADOW $(@($merged.programs).Count) program(s), $($merged.records) record(s) with a later-only rejection -> $Output (raw: $directory)"
+    # The records are written either way; a failed test run fails the command (FINAL-POLICY F1).
+    if ($failure) { throw "test -VerifyShadow: the test run failed ($failure); records in $Output" }
+}
+
+# A build root's case: its label when the corpus runner wrote one, else its path below the test
+# artifact root with the artifact directory's random suffix removed, else the path itself.
+function Get-VerifyShadowCase([string] $Root, $Labels, [string] $ArtifactRoot) {
+    $key = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/').ToLowerInvariant()
+    if ($Labels.ContainsKey($key)) { return $Labels[$key] }
+    $artifacts = [IO.Path]::GetFullPath($ArtifactRoot).TrimEnd('\', '/')
+    $relative = [IO.Path]::GetRelativePath($artifacts, [IO.Path]::GetFullPath($Root)).Replace('\', '/')
+    if ($relative.StartsWith('..') -or [IO.Path]::IsPathRooted($relative)) { return $Root.Replace('\', '/') }
+    return ($relative -replace '^([^/]+)-[0-9a-f]{32}(?=/|$)', '$1')
+}
+
+# Merges the records and labels of a Shadow run directory: one entry per case with its rejecting
+# phases and its records, in ordinal order.
+function Merge-VerifyShadow([string] $Directory, [string] $ArtifactRoot = (Join-Path $script:RepositoryRoot '.buk/test-artifacts')) {
+    $labels = @{}
+    foreach ($file in @(Get-ChildItem -LiteralPath $Directory -Filter 'cases-*.jsonl' -File)) {
+        foreach ($line in [IO.File]::ReadAllLines($file.FullName)) {
+            if (-not $line.Trim()) { continue }
+            $label = $line | ConvertFrom-Json
+            $labels[[IO.Path]::GetFullPath($label.root).TrimEnd('\', '/').ToLowerInvariant()] = [string]$label.case
+        }
+    }
+    $records = [Collections.Generic.List[object]]::new()
+    foreach ($file in @(Get-ChildItem -LiteralPath $Directory -Filter 'shadow-*.jsonl' -File)) {
+        foreach ($line in [IO.File]::ReadAllLines($file.FullName)) {
+            if (-not $line.Trim()) { continue }
+            $record = $line | ConvertFrom-Json
+            $records.Add([ordered]@{ case = (Get-VerifyShadowCase ([string]$record.case) $labels $ArtifactRoot); phase = [string]$record.phase; rule = [string]$record.rule; id = [string]$record.id; file = [string]$record.file; offset = [int]$record.offset })
+        }
+    }
+    $key = { param($r) '{0}|{1}|{2}|{3}|{4}|{5:D10}' -f $r.case, $r.phase, $r.rule, $r.id, $r.file, ($r.offset + 1) }
+    $unique = [ordered]@{}
+    foreach ($record in $records) { $unique[(& $key $record)] = $record }
+    $sorted = @($unique.Keys | Sort-Object -Culture '' -CaseSensitive | ForEach-Object { $unique[$_] })
+    $programs = @($sorted | Group-Object { $_.case } | Sort-Object Name -Culture '' -CaseSensitive | ForEach-Object {
+        $group = @($_.Group)
+        [ordered]@{
+            case = $_.Name
+            phases = @($group | ForEach-Object { $_.phase } | Sort-Object -Unique -Culture '' -CaseSensitive)
+            records = @($group | ForEach-Object { [ordered]@{ phase = $_.phase; rule = $_.rule; id = $_.id; file = $_.file; offset = $_.offset } })
+        }
+    })
+    return [ordered]@{ schemaVersion = 'buk.verify-shadow.v1'; programs = $programs; records = $sorted.Count }
+}
+
+function Test-VerifyShadowMerge {
+    $root = New-GeneratedDirectory 'buk-harness-verify-shadow-'
+    try {
+        $artifacts = Join-Path $root 'artifacts'
+        $labelled = Join-Path $artifacts ('corpus-case-' + ('a' * 32))
+        $unlabelled = Join-Path $artifacts ('matrix-' + ('b' * 32))
+        $records = @(
+            '{"case":"' + ($labelled.Replace('\', '\\')) + '","phase":"Primitive","rule":"borrow","id":"BOR001","file":"src/main.buk","offset":12}'
+            '{"case":"' + ($unlabelled.Replace('\', '\\')) + '","phase":"Instantiated","rule":"invariant","id":"MIR062","file":"","offset":-1}'
+            '{"case":"' + ($labelled.Replace('\', '\\')) + '","phase":"CodegenReady","rule":"borrow","id":"BOR001","file":"src/main.buk","offset":12}'
+            '{"case":"' + ($labelled.Replace('\', '\\')) + '","phase":"Primitive","rule":"borrow","id":"BOR001","file":"src/main.buk","offset":12}'
+        )
+        [IO.File]::WriteAllLines((Join-Path $root 'shadow-1.jsonl'), $records[0..1])
+        [IO.File]::WriteAllLines((Join-Path $root 'shadow-2.jsonl'), $records[2..3])
+        [IO.File]::WriteAllLines((Join-Path $root 'cases-1.jsonl'), @('{"root":"' + ($labelled.Replace('\', '\\')) + '","case":"corpus/fail/x.buk"}'))
+        $merged = Merge-VerifyShadow $root $artifacts
+        if ($merged.records -ne 3) { throw "verify-shadow merge kept $($merged.records) records, expected 3 (duplicates removed)" }
+        $cases = @($merged.programs | ForEach-Object { $_.case }) -join ','
+        if ($cases -cne 'corpus/fail/x.buk,matrix') { throw "verify-shadow merge named the cases '$cases'" }
+        $phases = @($merged.programs[0].phases) -join ','
+        if ($phases -cne 'CodegenReady,Primitive') { throw "verify-shadow merge listed the phases '$phases'" }
+        New-Item -ItemType Directory -Path $artifacts | Out-Null
+        if (@((Merge-VerifyShadow $artifacts $artifacts).programs).Count) { throw 'verify-shadow merge of an empty run listed programs' }
+        # A failed test run still writes the merged records, then fails the command.
+        $failedOutput = Join-Path $root 'failed-run.json'
+        Assert-HarnessRejects 'verify-shadow failed test run' 'the test run failed (synthetic test failure)' {
+            Invoke-VerifyShadowTests 'Category=Synthetic' $failedOutput { param($filter) throw 'synthetic test failure' } (Join-Path $root 'shadow-runs')
+        }
+        if (-not (Test-Path -LiteralPath $failedOutput)) { throw 'verify-shadow did not write its records before failing' }
+        if ((Read-Json $failedOutput).testRunFailure -cne 'synthetic test failure') { throw 'verify-shadow records do not name the test run failure' }
+    }
+    finally { Remove-GeneratedDirectory $root 'buk-harness-verify-shadow-*' }
 }
 
 function Read-TestAffinity([string] $Root = $script:RepositoryRoot) {
@@ -896,7 +1101,22 @@ function Invoke-NativeRun {
     New-Item -ItemType Directory -Path $output | Out-Null
     # --locked: validation never rewrites the fixture's tracked lock.
     Invoke-BukCompiler @('build', (Join-Path $script:RepositoryRoot 'tests/fixtures/native-spine/basic/buk.toml'), '--out', $output, '--locked')
-    if (-not (Test-Path -LiteralPath (Join-Path $output $(if ($IsWindows) { 'native-spine-basic.obj' } else { 'native-spine-basic.o' })))) { throw 'native object was not emitted' }
+    # CS-NATIVE2 (S5-R133): the package's objects are exactly its partition set: one support
+    # object and contiguous buckets 000..N-1 with N a power of two, and no single stem object.
+    $extension = if ($IsWindows) { '.obj' } else { '.o' }
+    $objects = @(Get-ChildItem -LiteralPath $output -File | Where-Object { $_.Name.StartsWith('native-spine-basic', [StringComparison]::Ordinal) -and $_.Name.EndsWith($extension, [StringComparison]::Ordinal) } | ForEach-Object Name)
+    if (-not $objects.Count) { throw 'native object was not emitted' }
+    $support = @($objects | Where-Object { $_ -ceq "native-spine-basic.support$extension" })
+    $buckets = @($objects | Where-Object { $_ -cmatch ('\Anative-spine-basic\.bucket-[0-9]{3}' + [regex]::Escape($extension) + '\z') } | Sort-Object -CaseSensitive)
+    $other = @($objects | Where-Object { $_ -cne "native-spine-basic.support$extension" -and $_ -cnotin $buckets })
+    if ($support.Count -ne 1) { throw "native partition set has $($support.Count) support objects: $($objects -join ', ')" }
+    if ($other.Count) { throw "native partition set has unexpected objects: $($other -join ', ')" }
+    $count = $buckets.Count
+    if ($count -lt 1 -or ($count -band ($count - 1)) -ne 0) { throw "native partition set has $count buckets, not a power of two: $($objects -join ', ')" }
+    for ($index = 0; $index -lt $count; $index++) {
+        $expected = 'native-spine-basic.bucket-{0:D3}{1}' -f $index, $extension
+        if ($buckets[$index] -cne $expected) { throw "native partition buckets are not contiguous: $($buckets -join ', ')" }
+    }
     $executable = Join-Path $output $(if ($IsWindows) { 'native-spine-basic.exe' } else { 'native-spine-basic' })
     if (-not (Test-Path -LiteralPath $executable)) { throw 'native executable was not linked' }
     Add-HarnessCommand $executable @()
@@ -957,7 +1177,7 @@ function Invoke-LinuxLane([string] $Image, [string] $TestFilter) {
         $evidence = '.buk/test-results/linux-' + [guid]::NewGuid().ToString('N') + '.json'
         Invoke-Docker ($harness + @('restore', '-Locked')) 'linux restore'
         Invoke-Docker ($harness + @('build', '-Full')) 'linux build'
-        Invoke-Docker ($run + @('./src/Buk.Compiler/bin/Release/net10.0/linux-x64/bukc', 'authority', 'grant', 'lib/Std.Runtime/buk.toml') + $packages) 'linux authority grant'
+        Invoke-Docker ($run + @('./src/Buk.Compiler/bin/Release/net10.0/linux-x64/bukc-host', 'authority', 'grant', 'lib/Std.Runtime/buk.toml') + $packages) 'linux authority grant'
         Invoke-Docker ($harness + @('test', '-Output', $evidence) + $(if ($TestFilter) { @('-Filter', $TestFilter) } else { @('-FullSuite') })) 'linux tests'
         $results = Join-Path $script:RepositoryRoot '.buk/test-results'
         New-Item -ItemType Directory -Force -Path $results | Out-Null
@@ -1152,15 +1372,34 @@ function Get-PendingGrants([string] $Manifest) {
     finally { if (Test-Path -LiteralPath $report) { Remove-Item -LiteralPath $report } }
 }
 
+# Publishes every tracked lib package, compiled for the host target and the
+# baseline profile, into the user's library store (prepared Std, PERF-PRODUCTS-001
+# T2.4): one `bukc prepare` process over every lib manifest, after the grants
+# passed, so a new application's first build is served Std from the store. Library
+# keys hold no root identity, so any root with equal grant scopes hits; each build
+# still admits the entries and checks its own authority.
+function Publish-PreparedStd($Tracked) {
+    [string[]] $manifests = @($Tracked | Where-Object { $_ -cmatch '\Alib/[^/]+/buk\.toml\z' } | ForEach-Object { [IO.Path]::GetFullPath($_, $script:RepositoryRoot) })
+    if (-not $manifests.Count) { return }
+    [Array]::Sort($manifests, [StringComparer]::Ordinal)
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    try { Invoke-BukCompiler (@('prepare') + $manifests) } catch { throw "grants: preparing Std failed: $($_.Exception.Message)" }
+    Write-Host ("PREPARED {0} lib package(s) into the library store in {1:0.0} s" -f $manifests.Count, $timer.Elapsed.TotalSeconds)
+}
+
 # Issues the PRJ032 grants until none is pending, at most $MaxPasses grant passes.
 # PASS means the checked route succeeded with nothing pending; a pass that also
 # reports diagnostics no grant resolves issues its grants, then fails naming them.
+# Without $Manifest, a PASS also publishes prepared Std (Publish-PreparedStd).
 function Invoke-Grants([string] $Manifest, [int] $MaxPasses = 3) {
     $tracked = New-OrdinalSet (Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached')))
     $scope = if ($Manifest) { $Manifest } else { 'the strict numeric policy over lib' }
     for ($pass = 0; ; $pass++) {
         $pending = Get-PendingGrants $Manifest
-        if ($pending.satisfied -and @($pending.commands).Count -eq 0 -and -not $pending.remaining) { Write-Host "PASS grants: $scope needs no further grant after $pass grant pass(es)"; return $pass }
+        if ($pending.satisfied -and @($pending.commands).Count -eq 0 -and -not $pending.remaining) {
+            if (-not $Manifest) { Publish-PreparedStd $tracked }
+            Write-Host "PASS grants: $scope needs no further grant after $pass grant pass(es)"; return $pass
+        }
         if (@($pending.commands).Count -eq 0) { throw "grants: $(if ($pending.remaining) { $pending.remaining } else { "$scope is not satisfied and names no grant" })" }
         if ($pass -ge $MaxPasses) { throw "grants: $scope still names grants after $MaxPasses passes: $($pending.commands -join '; ')" }
         foreach ($command in $pending.commands) {
@@ -1228,7 +1467,10 @@ function Invoke-Scale {
     $identity = Get-CandidateIdentity
     $identity.patchIdentity = Get-PatchIdentity $identity.baseIdentity $identity.treeIdentity
     $directory = if ($Output) { [IO.Path]::GetFullPath($Output, $script:RepositoryRoot) } else { Join-Path $script:RepositoryRoot ('.buk/scale/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')) }
-    $parameters = @{ Bukc = (Get-BukCompilerPath); RepositoryRoot = $script:RepositoryRoot; OutputDirectory = $directory; CandidateIdentity = $identity; Repeat = $Repeat; Seed = $Seed; SkipRust = $SkipRust; SkipBsum = $SkipBsum; Workloads = $Workloads; Trace = $Trace; SessionEdits = $SessionEdits; OrdinaryBuilds = $OrdinaryBuilds }
+    # Gate rows measure the user command, the image's client (ruling R10).
+    $parameters = @{ Bukc = (Get-BukClientPath); RepositoryRoot = $script:RepositoryRoot; OutputDirectory = $directory; CandidateIdentity = $identity; Repeat = $Repeat; Seed = $Seed; SkipRust = $SkipRust; SkipBsum = $SkipBsum; Workloads = $Workloads; Trace = $Trace; SessionEdits = $SessionEdits; OrdinaryBuilds = $OrdinaryBuilds; ViaHost = $ViaHost }
+    if ($PathologyStatements) { $parameters.PathologyStatements = $PathologyStatements }
+    if ($PathologyGrowth) { $parameters.PathologyGrowth = $true }
     if ($BaselineCompiler) { $parameters.BaselineCompiler = [IO.Path]::GetFullPath($BaselineCompiler, $script:RepositoryRoot) }
     if ($Optimization) { $parameters.Optimization = $Optimization }
     $parameters.BaselineOptimization = $BaselineOptimization
@@ -1297,7 +1539,8 @@ function Get-TreeSize([IO.DirectoryInfo] $Directory) {
 
 # Garbage-collects generated test directories older than the retention window:
 # children of .buk/test-artifacts, artifacts/tests, .buk/test-results (except
-# test-results directories named by a receipt) and leftover .buk/linux-lane copies. Dry run by default (counts; sizes
+# test-results directories named by a receipt), leftover .buk/linux-lane copies and the raw
+# record directories of `test -VerifyShadow` (.buk/verify-shadow). Dry run by default (counts; sizes
 # only with -Measure); -Apply deletes without following links.
 function Invoke-ArtifactClean([string] $Root = $script:RepositoryRoot, [int] $RetentionHours = 72, [switch] $Apply, [switch] $Measure, [DateTime] $NowUtc = [DateTime]::UtcNow) {
     if ($RetentionHours -lt 1) { throw 'clean requires -RetentionHours of at least 1' }
@@ -1313,7 +1556,7 @@ function Invoke-ArtifactClean([string] $Root = $script:RepositoryRoot, [int] $Re
     if (Test-Path -LiteralPath $pointer -PathType Leaf) {
         try { $currentImage = [IO.Path]::GetFileName(([string](Read-Json $pointer).directory).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)) } catch { $currentImage = $null }
     }
-    foreach ($relative in @('.buk/test-artifacts', 'artifacts/tests', '.buk/test-results', '.buk/linux-lane', '.buk/compiler')) {
+    foreach ($relative in @('.buk/test-artifacts', 'artifacts/tests', '.buk/test-results', '.buk/linux-lane', '.buk/compiler', '.buk/verify-shadow')) {
         $parent = Join-Path $Root $relative
         $row = [ordered]@{ target = $relative; total = 0; eligible = [Collections.Generic.List[string]]::new(); protected = 0; bytes = $null; removed = 0 }
         $summary.Add($row)
@@ -1493,7 +1736,9 @@ function Test-CompilerDocumentation([string] $Root, $Compiled, $Architecture, $P
 # Nested F# block comments require a depth counter; strings are consumed as units
 # so comment delimiters inside them do not change that depth. This is a lexical
 # filter for finite checks, not an F# dependency/type analyzer.
-function Get-ArchitectureCode([string] $Source, [switch] $KeepNativeLibraryStrings, [ref] $Cursor = ([ref] 0), [int] $ClosingBraces = 0) {
+# -KeepLiterals keeps the text of string and character literals (comments stay masked), for the
+# NR1 format-specifier check, which reads literals only.
+function Get-ArchitectureCode([string] $Source, [switch] $KeepNativeLibraryStrings, [switch] $KeepLiterals, [ref] $Cursor = ([ref] 0), [int] $ClosingBraces = 0) {
     $result = [Text.StringBuilder]::new()
     $position = $Cursor.Value
     $depth = 0
@@ -1535,12 +1780,12 @@ function Get-ArchitectureCode([string] $Source, [switch] $KeepNativeLibraryStrin
                     [void] $result.Append(' ' * $run); $position += $run
                     if ($run % (2 * $arity) -ge $arity) {
                         $hole = [ref] $position
-                        [void] $result.Append((Get-ArchitectureCode $Source -KeepNativeLibraryStrings:$KeepNativeLibraryStrings -Cursor $hole -ClosingBraces $arity))
+                        [void] $result.Append((Get-ArchitectureCode $Source -KeepNativeLibraryStrings:$KeepNativeLibraryStrings -KeepLiterals:$KeepLiterals -Cursor $hole -ClosingBraces $arity))
                         $position = $hole.Value
                     }
                     continue
                 }
-                [void] $result.Append($(if ($Source[$position] -in "`r", "`n") { $Source[$position] } else { ' ' }))
+                [void] $result.Append($(if ($KeepLiterals -or $Source[$position] -in "`r", "`n") { $Source[$position] } else { ' ' }))
                 $position++
             }
             continue
@@ -1558,17 +1803,91 @@ function Get-ArchitectureCode([string] $Source, [switch] $KeepNativeLibraryStrin
         }
         if ($token -eq '(*') { $depth++ } elseif ($token -eq '*)') { $depth-- }
         $libraryLiteral = $KeepNativeLibraryStrings -and $token -match '^@?"libLLVM(?:[."]|$)'
-        [void] $result.Append($(if ($comment -or -not $libraryLiteral) { [regex]::Replace($token, '[^\r\n]', ' ') } else { $token }))
+        [void] $result.Append($(if ($comment -or -not ($libraryLiteral -or $KeepLiterals)) { [regex]::Replace($token, '[^\r\n]', ' ') } else { $token }))
         $position = $start + $token.Length
     }
     $Cursor.Value = $position
     return $result.ToString()
 }
 
-function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArchitecture) {
+# Compiler sources that used .NET reflection before decision NR1's gate (pre-existing debt,
+# removed by later work; never extended except the decided NR1-REPLAY1 owner). ValueRewrite's
+# cached store plans require registered-store coverage and fail-closed replay/range oracles
+# (PERF-IDENTITY-001 R96/R103/R111). Formatting and text-key bans still apply to every source.
+$script:ReflectionDebtSources = @('src/Buk.Base/StructuralFingerprint.fs', 'src/Buk.Compiler/CommandLine.fs', 'src/Buk.Semantics/ValueRewrite.fs')
+
+# NR1 reflective formatting debt (PERF-IDENTITY-001 T4.11(f)): the `%A` specifiers each compiler
+# source held when the gate was extended, counted exactly. The list only shrinks: a removed use is
+# removed here in the same change (a stale count is refused), and a new use is refused.
+$script:ReflectionFormatDebt = [ordered]@{
+    'src/Buk.Compiler/CompilationDriver.fs' = 1
+    'src/Buk.Compiler/ImportAdmission.fs' = 1
+    'src/Buk.Compiler/PackageCompilation.fs' = 5
+    'src/Buk.Mir/MirAsync.fs' = 1
+    'src/Buk.Mir/MirCleanupVerification.fs' = 2
+    'src/Buk.Mir/MirValueVerification.fs' = 5
+    'src/Buk.Mir/Pipeline.fs' = 1
+    'src/Buk.Semantics/Binding/DeclarationCompletion.fs' = 1
+    'src/Buk.Semantics/Ffi.fs' = 1
+    'src/Buk.Semantics/FfiTreaty.fs' = 1
+    'src/Buk.Semantics/Hir/HirExpressionVerification.fs' = 2
+    'src/Buk.Semantics/Imports/ImportedDeclarations.fs' = 1
+    'src/Buk.Semantics/SignatureBinding.fs' = 2
+}
+
+# NR1 reflective text debt (PERF-IDENTITY-001 R69): named uses of `string` on structured values
+# that the gate cannot see without types, kept because a digest is built from them (the async ABI
+# digest: runtime program texts and host plans). Each row is an exact live-code fragment that
+# must still occur in its source: a removed use is removed here in the same change (a stale row is
+# refused). A type-aware check of new uses is a follow-up (R35).
+$script:ReflectiveTextDebt = [ordered]@{
+    'src/Buk.Codegen/RuntimePlan.fs' = @(
+        'host.BodyParameterModes |> List.map string'
+        'host.BodyParameterPassing |> List.map string'
+        'string program ]'
+    )
+    'src/Buk.Codegen/RuntimePrograms.fs' = @(
+        'lazy (string enqueueProgram)'
+        'lazy (string allocateFrameProgram)'
+        'lazy (string releaseFrameProgram)'
+        'lazy (string enqueueProgram.ProgramBlocks)'
+        'lazy (string allocateFrameProgram.ProgramBlocks)'
+        'lazy (string releaseFrameProgram.ProgramBlocks)'
+    )
+}
+
+# The reflective format specifiers `%A` and `%O` (with flags, width and precision; `%%` is an
+# escaped percent) of one source, counted inside string literals only: $Literals masks comments
+# and keeps literals, $Code masks both, so a match counts only where $Code is blank.
+function Get-ReflectiveFormatCount([string] $Code, [string] $Literals, [string] $Specifier) {
+    $count = 0
+    foreach ($match in [regex]::Matches($Literals, "(?<!%)(?:%%)*%[-+0 ]*(?:\d+|\*)?(?:\.(?:\d+|\*))?$Specifier")) {
+        if ([string]::IsNullOrWhiteSpace($Code.Substring($match.Index, $match.Length))) { $count++ }
+    }
+    return $count
+}
+
+# NR1 reflective text keys in masked live code: `string`, `sprintf` or `ToString` as the key of a
+# keyed sort, dedupe, grouping or extremum (bare, `_.ToString()`, or anywhere inside a lambda or
+# parenthesized key argument, including a `sortWith` comparer), and a `map string` (or
+# `map (sprintf ...)`) whose result is sorted, deduplicated or made a set.
+function Test-ReflectiveTextKey([string] $Code) {
+    $keyed = '\b(?:sortBy|sortByDescending|sortWith|distinctBy|groupBy|countBy|minBy|maxBy)'
+    if ($Code -cmatch "$keyed\s+(?:string|sprintf|_\s*\.\s*ToString)\b") { return $true }
+    $argument = "$keyed\s*(?<argument>\((?>[^()]+|\((?<depth>)|\)(?<-depth>))*(?(depth)(?!))\))"
+    foreach ($match in [regex]::Matches($Code, $argument)) {
+        # `string` as a type (`(path: string)`, `list<string>`) is not a key.
+        if ($match.Groups['argument'].Value -cmatch '(?<![:<]\s*)\b(?:string|sprintf)\b(?!\s*>)|\.\s*ToString\b') { return $true }
+    }
+    $mapped = '\bmap\s+(?:string\b|\(\s*(?:string|sprintf)\b(?>[^()]+|\((?<depth>)|\)(?<-depth>))*(?(depth)(?!))\))'
+    $ordered = '\|>\s*(?:(?:List|Seq|Array)\s*\.\s*(?:sort|sortDescending|sortWith|distinct)|Set\s*\.\s*of(?:List|Seq|Array))\b'
+    return $Code -cmatch "$mapped\s*$ordered"
+}
+
+function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArchitecture, $FormatDebt, $TextDebt) {
     $expected = @(
         'Buk.Base', 'Buk.SourceSyntax', 'Buk.Project', 'Buk.Semantics',
-        'Buk.Mir', 'Buk.Codegen', 'Buk.Backend.Llvm', 'Buk.Compiler'
+        'Buk.Mir', 'Buk.Codegen', 'Buk.Backend.Llvm', 'Buk.Compiler', 'Buk.Client'
     )
     $rank = @{}
     for ($index = 0; $index -lt $expected.Count; $index++) { $rank[$expected[$index]] = $index }
@@ -1621,14 +1940,49 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArc
 
     $architecture = Read-Json (Join-Path $Root 'status/compiler-architecture.json')
     Test-ArchitectureInventory $Root $compiled $architecture
+    # The NR1 format debt of this checkout; a fixture names its own (none by default).
+    if ($null -eq $FormatDebt) { $FormatDebt = if ($Root -eq $script:RepositoryRoot) { $script:ReflectionFormatDebt } else { @{} } }
+    foreach ($debtPath in @($FormatDebt.Keys)) {
+        if ($debtPath -cnotin $compiled) { throw "NR1 format allowlist names a source that is not compiled: '$debtPath'" }
+    }
+    if ($null -eq $TextDebt) { $TextDebt = if ($Root -eq $script:RepositoryRoot) { $script:ReflectiveTextDebt } else { @{} } }
+    foreach ($debtPath in @($TextDebt.Keys)) {
+        if ($debtPath -cnotin $compiled) { throw "NR1 reflective text allowlist names a source that is not compiled: '$debtPath'" }
+    }
     # Finite R11 spelling checks use masked live code, not a semantic dependency parser.
     # Signatures/compiler checks own inferred types and constructor visibility.
     foreach ($path in $compiled) {
         if ([IO.Path]::GetFileNameWithoutExtension($path) -cin @('BodyBindingServices', 'MirCore')) {
             throw "displaced compiler owner path '$path'"
         }
-        $code = Get-ArchitectureCode (Get-Content -Raw -LiteralPath (Join-Path $Root $path))
+        $raw = Get-Content -Raw -LiteralPath (Join-Path $Root $path)
+        $code = Get-ArchitectureCode $raw
         if ($code -cmatch '\b(?:BodyBindingServices|MirCore)\b') { throw "displaced compiler owner reference in '$path'" }
+        # NR1: no .NET reflection outside the pre-existing debt and exact NR1-REPLAY1 owner.
+        if ($path -cnotin $script:ReflectionDebtSources -and $code -cmatch '\bFSharp\s*\.\s*Reflection\b|\bFSharp(?:Value|Type)\b') {
+            throw "reflection in compiler code (NR1) in '$path'"
+        }
+        # NR1 beyond the reflection API (PERF-IDENTITY-001 T4.11(f)): reflective formatting (`%A`,
+        # exact shrink-only debt; `%O`), `GetType()` dispatch, and reflective text used as an
+        # order, dedupe or grouping key. Union `ToString()`/`string` elsewhere needs types and is
+        # left to review.
+        $literals = Get-ArchitectureCode $raw -KeepLiterals
+        $structured = Get-ReflectiveFormatCount $code $literals 'A'
+        $allowed = if ($FormatDebt.Contains($path)) { [int] $FormatDebt[$path] } else { 0 }
+        if ($structured -gt $allowed) { throw "reflective format %A in compiler code (NR1) in '$path' ($structured, allowed $allowed)" }
+        if ($structured -lt $allowed) { throw "NR1 format allowlist is stale for '$path' ($structured, listed $allowed): shrink it" }
+        if ((Get-ReflectiveFormatCount $code $literals 'O') -gt 0) { throw "reflective format %O in compiler code (NR1) in '$path'" }
+        if ($TextDebt.Contains($path)) {
+            foreach ($fragment in @($TextDebt[$path])) {
+                if (-not $code.Contains([string] $fragment, [StringComparison]::Ordinal)) { throw "NR1 reflective text allowlist is stale for '$path' ('$fragment'): shrink it" }
+            }
+        }
+        if ($path -cnotin $script:ReflectionDebtSources -and $code -cmatch '\bGetType\s*\(\s*\)') {
+            throw "GetType() dispatch in compiler code (NR1) in '$path'"
+        }
+        if (Test-ReflectiveTextKey $code) {
+            throw "reflective text as an order or grouping key (NR1) in '$path'"
+        }
         if ($path.StartsWith('src/Buk.Backend.Llvm/', [StringComparison]::Ordinal)) {
             $qualifiedScalar = $code -cmatch '\bFfi\s*\.\s*scalarLayout\b'
             $openedFfi = $code -cmatch '(?m)^\s*open\s+(?:Buk\s*\.\s*Semantics\s*\.\s*)?Ffi\b'
@@ -1690,14 +2044,89 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArc
 
 # ---- Validation profiles (S3) ----
 
+# The S3 tests step runs the full suite under BUK_VERIFY=shadow-assert (decision CORPUS1, ruling
+# R8): every in-process and subprocess compilation of the run takes Production's route plus the
+# checks Production skips, and a rejection only those checks make fails the test that compiled it.
+# $Run is the suite (a self-test substitutes a recorder); the caller's BUK_VERIFY is restored even
+# when it fails.
+function Invoke-ShadowAssertTests([scriptblock] $Run = { Invoke-Tests -FullSuite }) {
+    $priorVerify = $env:BUK_VERIFY
+    try {
+        $env:BUK_VERIFY = 'shadow-assert'
+        & $Run
+    }
+    finally { $env:BUK_VERIFY = $priorVerify }
+}
+
+# Pins the S3 routing (decision CORPUS1, ruling R8): validate's `tests` step is exactly
+# Invoke-ShadowAssertTests, whose suite is the full suite, run under BUK_VERIFY=shadow-assert with
+# the caller's setting restored afterwards, also on failure.
+function Test-ShadowAssertRouting {
+    $ast = [Management.Automation.Language.Parser]::ParseInput([IO.File]::ReadAllText((Join-Path $script:RepositoryRoot 'tools/buk.ps1')), [ref] $null, [ref] $null)
+    $definitions = @(Get-ScriptScopeFunctionDefinitions $ast)
+    $step = @($definitions | Where-Object Name -EQ 'Invoke-StepBody')
+    if ($step.Count -ne 1 -or $step[0].Extent.Text -cnotmatch "(?m)^\s*'tests'\s*\{\s*Invoke-ShadowAssertTests\s*\}\s*$") { throw "validate's tests step does not route through Invoke-ShadowAssertTests" }
+    $dispatch = @($definitions | Where-Object Name -EQ 'Invoke-Step')
+    if ($dispatch.Count -ne 1 -or $dispatch[0].Extent.Text -cnotmatch "(?m)^\s*if \(\`$Step -ceq 'tests'\) \{ & \`$run \} else \{ Invoke-WithoutVerifySetting \`$run \}\s*$") { throw 'validate does not run its other steps under Production' }
+    $runner = @($definitions | Where-Object Name -EQ 'Invoke-ShadowAssertTests')
+    $parameters = if ($runner.Count -eq 1 -and $runner[0].Parameters) { $runner[0].Parameters } elseif ($runner.Count -eq 1 -and $runner[0].Body.ParamBlock) { $runner[0].Body.ParamBlock.Parameters } else { @() }
+    $default = @($parameters | Where-Object { $_.Name.VariablePath.UserPath -ceq 'Run' })
+    if ($default.Count -ne 1 -or $default[0].DefaultValue.Extent.Text -cne '{ Invoke-Tests -FullSuite }') { throw 'the shadow-assert tests step does not run the full suite' }
+    $prior = $env:BUK_VERIFY
+    try {
+        $env:BUK_VERIFY = 'paranoid'
+        $observed = Invoke-ShadowAssertTests { $env:BUK_VERIFY }
+        if ($observed -cne 'shadow-assert') { throw "the tests step ran under BUK_VERIFY='$observed'" }
+        if ($env:BUK_VERIFY -cne 'paranoid') { throw 'the tests step did not restore BUK_VERIFY' }
+        Assert-HarnessRejects 'shadow-assert suite failure' 'synthetic suite failure' { Invoke-ShadowAssertTests { throw 'synthetic suite failure' } }
+        if ($env:BUK_VERIFY -cne 'paranoid') { throw 'a failing tests step did not restore BUK_VERIFY' }
+        $priorDirectory = $env:BUK_VERIFY_SHADOW_DIR
+        try {
+            $env:BUK_VERIFY = 'shadow-assert'
+            $env:BUK_VERIFY_SHADOW_DIR = 'shadow-directory'
+            $observed = Invoke-WithoutVerifySetting { "[$env:BUK_VERIFY][$env:BUK_VERIFY_SHADOW_DIR]" }
+            if ($observed -cne '[][]') { throw "a non-tests step ran under '$observed'" }
+            if ($env:BUK_VERIFY -cne 'shadow-assert' -or $env:BUK_VERIFY_SHADOW_DIR -cne 'shadow-directory') { throw 'a non-tests step did not restore the verification settings' }
+            Assert-HarnessRejects 'production step failure' 'synthetic step failure' { Invoke-WithoutVerifySetting { throw 'synthetic step failure' } }
+            if ($env:BUK_VERIFY -cne 'shadow-assert' -or $env:BUK_VERIFY_SHADOW_DIR -cne 'shadow-directory') { throw 'a failing non-tests step did not restore the verification settings' }
+        }
+        finally { $env:BUK_VERIFY_SHADOW_DIR = $priorDirectory }
+    }
+    finally { $env:BUK_VERIFY = $prior }
+    Write-Host 'PASS shadow-assert routing'
+}
+
+# Runs a block with BUK_VERIFY and BUK_VERIFY_SHADOW_DIR cleared (Production), restoring the
+# caller's settings afterwards, also on failure.
+function Invoke-WithoutVerifySetting([scriptblock] $Run) {
+    $priorVerify = $env:BUK_VERIFY
+    $priorDirectory = $env:BUK_VERIFY_SHADOW_DIR
+    try {
+        $env:BUK_VERIFY = $null
+        $env:BUK_VERIFY_SHADOW_DIR = $null
+        & $Run
+    }
+    finally {
+        $env:BUK_VERIFY = $priorVerify
+        $env:BUK_VERIFY_SHADOW_DIR = $priorDirectory
+    }
+}
+
+# Every step except `tests` (shadow-assert, CORPUS1) runs under Production, so numeric-policy and
+# native-run measure what a build ships (FINAL-POLICY F3).
 function Invoke-Step([string] $Step, [string] $NumericPolicyMode) {
+    $run = { Invoke-StepBody $Step $NumericPolicyMode }
+    if ($Step -ceq 'tests') { & $run } else { Invoke-WithoutVerifySetting $run }
+}
+
+function Invoke-StepBody([string] $Step, [string] $NumericPolicyMode) {
     switch ($Step) {
         'doctor' { Invoke-Doctor }
         'truth' { Invoke-Truth }
         'harness-self-test' { Test-Harness }
         'format-check' { Invoke-Format -Check }
         'release-build' { Invoke-FullReleaseBuild }
-        'tests' { Invoke-Tests -FullSuite }
+        'tests' { Invoke-ShadowAssertTests }
         'architecture' { Test-Architecture; Test-ArchitectureSelfTest }
         'native-run' { Invoke-NativeRun }
         'numeric-policy' { Invoke-NumericPolicyReport $NumericPolicyMode }
@@ -1792,8 +2221,8 @@ function Complete-ConcurrentProfileStep($Handle) {
 function Stop-ConcurrentProfileStep($Handle) { try { if (-not $Handle.process.HasExited) { $Handle.process.Kill($true) } } catch { } }
 
 # Runs $Body with BUK_BORROW_MATRIX_BASE set to $BaseIdentity and restores the
-# previous value. The S3 sample of the borrow matrix (BorrowMatrixSampleTests in
-# the full suite) draws its rotating programs from this base commit, so the
+# previous value. The S3 sample of the borrow matrix (the BorrowMatrixSampleShard<N>Tests
+# classes in the full suite) draws its rotating programs from this base commit, so the
 # receipt's base identity reproduces the sample.
 function Use-BorrowMatrixBase([string] $BaseIdentity, [scriptblock] $Body) {
     if ($BaseIdentity -cnotmatch '\A[0-9a-f]{40}\z') { throw "the borrow-matrix base must be a full commit ID, not '$BaseIdentity'" }
@@ -2036,7 +2465,7 @@ function Test-ArtifactClean {
     try {
         $old = [DateTime]::UtcNow.AddDays(-10)
         $referenced = [guid]::NewGuid().ToString('N'); $unreferenced = [guid]::NewGuid().ToString('N'); $fresh = [guid]::NewGuid().ToString('N')
-        foreach ($relative in @('.buk/test-artifacts/old-a/src', '.buk/test-artifacts/new-b', 'artifacts/tests/old-c/nested', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced", ".buk/test-results/$fresh", '.buk/linux-lane/old-lane/src', '.buk/compiler/old-image', '.buk/compiler/current-image', '.buk/compiler/image-check', 'sentinel')) {
+        foreach ($relative in @('.buk/test-artifacts/old-a/src', '.buk/test-artifacts/new-b', 'artifacts/tests/old-c/nested', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced", ".buk/test-results/$fresh", '.buk/linux-lane/old-lane/src', '.buk/compiler/old-image', '.buk/compiler/current-image', '.buk/compiler/image-check', '.buk/verify-shadow/old-raw', '.buk/verify-shadow/new-raw', 'sentinel')) {
             New-Item -ItemType Directory -Force -Path (Join-Path $root $relative) | Out-Null
         }
         [IO.File]::WriteAllText((Join-Path $root 'sentinel/keep.txt'), 'outside the clean targets')
@@ -2050,15 +2479,15 @@ function Test-ArtifactClean {
         catch { $linked = $false; Write-Host "SKIP clean reparse-point case: $($_.Exception.Message)" }
         Write-HarnessJson (Join-Path $root '.buk/receipts/foundation/receipt.json') ([ordered]@{ results = @([ordered]@{ tests = @([ordered]@{ reports = @([ordered]@{ path = ".buk/test-results/$referenced/run.trx" }) }) }) })
         Write-HarnessJson (Join-Path $root '.buk/compiler/ready-to-run.json') ([ordered]@{ directory = (Join-Path $root '.buk/compiler/current-image') })
-        foreach ($relative in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced", '.buk/linux-lane/old-lane', '.buk/compiler/old-image', '.buk/compiler/current-image', '.buk/compiler/image-check')) { [IO.Directory]::SetLastWriteTimeUtc((Join-Path $root $relative), $old) }
+        foreach ($relative in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced", '.buk/linux-lane/old-lane', '.buk/compiler/old-image', '.buk/compiler/current-image', '.buk/compiler/image-check', '.buk/verify-shadow/old-raw')) { [IO.Directory]::SetLastWriteTimeUtc((Join-Path $root $relative), $old) }
         $dry = Invoke-ArtifactClean -Root $root -Measure
         $counts = @($dry | ForEach-Object { "$($_.target)=$($_.eligible.Count)/$($_.protected)" }) -join ','
-        if ($counts -cne '.buk/test-artifacts=1/0,artifacts/tests=1/0,.buk/test-results=1/1,.buk/linux-lane=1/0,.buk/compiler=1/2') { throw "clean dry run selected the wrong targets: $counts" }
+        if ($counts -cne '.buk/test-artifacts=1/0,artifacts/tests=1/0,.buk/test-results=1/1,.buk/linux-lane=1/0,.buk/compiler=1/2,.buk/verify-shadow=1/0') { throw "clean dry run selected the wrong targets: $counts" }
         if (-not (Test-Path -LiteralPath (Join-Path $root '.buk/test-artifacts/old-a')) -or ($dry | Where-Object { $_.removed -ne 0 })) { throw 'clean dry run deleted a directory' }
         if (($dry | Where-Object target -EQ '.buk/test-artifacts').bytes -le 0) { throw 'clean -Measure reported no size' }
         $null = Invoke-ArtifactClean -Root $root -Apply
-        foreach ($gone in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$unreferenced", '.buk/linux-lane/old-lane', '.buk/compiler/old-image')) { if (Test-Path -LiteralPath (Join-Path $root $gone)) { throw "clean -Apply retained '$gone'" } }
-        foreach ($kept in @('.buk/test-artifacts/new-b', ".buk/test-results/$referenced", ".buk/test-results/$fresh", 'sentinel/keep.txt', '.buk/receipts/foundation/receipt.json', '.buk/compiler/current-image', '.buk/compiler/image-check', '.buk/compiler/ready-to-run.json')) {
+        foreach ($gone in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$unreferenced", '.buk/linux-lane/old-lane', '.buk/compiler/old-image', '.buk/verify-shadow/old-raw')) { if (Test-Path -LiteralPath (Join-Path $root $gone)) { throw "clean -Apply retained '$gone'" } }
+        foreach ($kept in @('.buk/test-artifacts/new-b', '.buk/verify-shadow/new-raw', ".buk/test-results/$referenced", ".buk/test-results/$fresh", 'sentinel/keep.txt', '.buk/receipts/foundation/receipt.json', '.buk/compiler/current-image', '.buk/compiler/image-check', '.buk/compiler/ready-to-run.json')) {
             if (-not (Test-Path -LiteralPath (Join-Path $root $kept))) { throw "clean -Apply removed protected '$kept'" }
         }
         if ($linked -and [IO.File]::ReadAllText((Join-Path $root 'sentinel/keep.txt')) -cne 'outside the clean targets') { throw 'clean followed a reparse point' }
@@ -2123,7 +2552,7 @@ function Test-ScaleGenerator {
     try {
         $generate = {
             param([string] $Name, [string] $Language, [int] $Seed, [int] $Lines = 600)
-            $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'generate-scale.ps1'), '-Lines', $Lines, '-Language', $Language, '-Seed', $Seed, '-OutputDirectory', (Join-Path $root $Name))
+            $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'generate-scale.ps1'), '-Lines', $Lines, '-Language', $Language, '-Seed', $Seed, '-Edits', 3, '-OutputDirectory', (Join-Path $root $Name))
             if ($Language -ceq 'buk') { $arguments += @('-StdRoot', (Join-Path $root 'lib')) }
             $output = & (Get-Process -Id $PID).Path @arguments 2>&1
             if ($LASTEXITCODE -ne 0) { throw "generate-scale.ps1 failed: $output" }
@@ -2138,14 +2567,16 @@ function Test-ScaleGenerator {
         if (@($first.Values | Where-Object { $_.Contains("`r") }).Count) { throw 'generate-scale.ps1 wrote a CR' }
         foreach ($required in @('buk.toml', 'scale.json', 'src/core.buk', 'src/main.buk', 'src/m0001.buk', 'src/m0002.buk')) { if (-not $first.Contains($required)) { throw "generate-scale.ps1 wrote no $required" } }
         $description = $first['scale.json'] | ConvertFrom-Json
-        if (-not $first.Contains($description.edit.replacement) -or $first[$description.edit.replacement] -ceq $first[$description.edit.path]) { throw 'generate-scale.ps1 wrote no distinct edited module' }
-        if ($description.expectedStdout -ceq $description.edit.expectedStdout) { throw 'the one-module edit does not change the expected output' }
+        # Three edit variants (PERF-VERIFY-001 T3.16): distinct modules and outputs, none the base's.
+        $variants = @($description.edits | ForEach-Object { $_.replacement })
+        if ($variants.Count -ne 3 -or @($variants | Where-Object { -not $first.Contains($_) }).Count -or @(@($variants | ForEach-Object { $first[$_] }) + $first[$description.editPath] | Sort-Object -Unique -CaseSensitive).Count -ne 4) { throw 'generate-scale.ps1 wrote no three distinct edited modules' }
+        if (@(@($description.edits | ForEach-Object { $_.expectedStdout }) + $description.expectedStdout | Sort-Object -Unique -CaseSensitive).Count -ne 4) { throw 'the one-module edits do not change the expected output distinctly' }
         if ([Math]::Abs($description.lines - 600) -gt 90) { throw "generate-scale.ps1 wrote $($description.lines) lines for 600 requested" }
         $rust = & $generate 'rust' 'rust' 7
         $rustAgain = & $generate 'rust-b' 'rust' 7
         if (@($rust.Keys | Where-Object { $rust[$_] -cne $rustAgain[$_] }).Count) { throw 'generate-scale.ps1 wrote different Rust programs for one seed' }
         $rustDescription = $rust['scale.json'] | ConvertFrom-Json
-        if (-not $rust.Contains('Cargo.toml') -or $rustDescription.expectedStdout -cne $description.expectedStdout -or $rustDescription.edit.expectedStdout -cne $description.edit.expectedStdout) { throw 'the Buk and Rust programs of one seed expect different output' }
+        if (-not $rust.Contains('Cargo.toml') -or $rustDescription.expectedStdout -cne $description.expectedStdout -or (@($rustDescription.edits | ForEach-Object { $_.expectedStdout }) -join '|') -cne (@($description.edits | ForEach-Object { $_.expectedStdout }) -join '|')) { throw 'the Buk and Rust programs of one seed expect different output' }
         $other = & $generate 'buk-c' 'buk' 8
         if (@($first.Keys | Where-Object { $first[$_] -cne $other[$_] }).Count -eq 0) { throw 'generate-scale.ps1 ignored its seed' }
         Assert-HarnessRejects 'scale generator into a non-empty directory' 'is not empty' { & $generate 'buk-a' 'buk' 7 }
@@ -2174,9 +2605,38 @@ function Test-ScaleGenerator {
             [IO.File]::WriteAllText($speedscopeFixture, $truncated)
             Assert-HarnessRejects 'truncated profiler conversion' '' { Assert-BukMeasurementTrace $traceCommand }
         }
-        . (Join-Path $PSScriptRoot 'compile-scale.ps1') -SelfTest -Optimization DeVeLoPmEnT -BaselineOptimization BASELINE
+        . (Join-Path $PSScriptRoot 'compile-scale.ps1') -SelfTest -Optimization DeVeLoPmEnT -BaselineOptimization BASELINE -RepositoryRoot $script:RepositoryRoot
+        & (Join-Path $PSScriptRoot 'perf/trx-summary.ps1') -SelfTest
     }
     finally { Remove-GeneratedDirectory $root 'buk-harness-scale-*' }
+}
+
+# With the verified compiler: one real `scale` round over the generated 1k
+# program (it must build and exit 42 in every scenario), so a generator or
+# recipe that no longer compiles fails here, not in a gate measurement.
+function Test-ScaleWorkloads {
+    $root = New-GeneratedDirectory 'buk-harness-scale-run-'
+    try {
+        $run = Join-Path $root 'run'
+        & (Join-Path $PSScriptRoot 'compile-scale.ps1') -Bukc (Get-BukClientPath) -RepositoryRoot $script:RepositoryRoot -OutputDirectory $run -Workloads scale -Sizes 1000 -Repeat 1 -SkipRust -OrdinaryBuilds | Out-Host
+        $results = Get-Content -LiteralPath (Join-Path $run 'results.json') -Raw | ConvertFrom-Json -Depth 100
+        $built = @($results.samples | Where-Object { $_.program -ceq 'buk-1000' -and $_.scenario -cin @('cold', 'warm', 'missing-output', 'edit') })
+        if ($built.Count -ne 4 -or @($built | Where-Object { $_.validity -cne 'valid' }).Count) { throw 'scale did not measure the generated 1k program in every scenario' }
+        if (@($built | Where-Object { $_.scenario -cne 'edit' -and $_.exitCode -ne 42 }).Count) { throw 'the generated 1k program did not exit 42' }
+        # PERF-PRODUCTS-001 R56: one real -ViaHost run of the 1k program; the client's route
+        # record must name the compile host for every measured sample.
+        $hosted = Join-Path $root 'via-host'
+        & (Join-Path $PSScriptRoot 'compile-scale.ps1') -Bukc (Get-BukClientPath) -RepositoryRoot $script:RepositoryRoot -OutputDirectory $hosted -Workloads scale -Sizes 1000 -Repeat 1 -SkipRust -OrdinaryBuilds -ViaHost | Out-Host
+        $hostedResults = Get-Content -LiteralPath (Join-Path $hosted 'results.json') -Raw | ConvertFrom-Json -Depth 100
+        $served = @($hostedResults.samples | Where-Object { $_.program -ceq 'buk-1000' -and $_.round -ge 1 -and $_.scenario -cin @('cold', 'warm', 'missing-output', 'edit') })
+        if ($served.Count -ne 4 -or @($served | Where-Object { $_.validity -cne 'valid' -or -not "$($_.hostRoute)".StartsWith('host ', [StringComparison]::Ordinal) }).Count) { throw 'scale -ViaHost did not measure the generated 1k program through the compile host in every scenario' }
+        # PERF-VERIFY-001 T3.16: the timed edit is not the warm-up's edit, and the host compiled it.
+        $edits = @(@($hostedResults.warmupSamples) + @($served) | Where-Object { $_.program -ceq 'buk-1000' -and $_.scenario -ceq 'edit' })
+        $timed = @($edits | Where-Object { $_.round -eq 1 })
+        if ($edits.Count -ne 2 -or $edits[0].editIdentity -ceq $edits[1].editIdentity -or $timed.Count -ne 1 -or -not $timed[0].phases.PSObject.Properties['compile-consumer'] -or $timed[0].phases.PSObject.Properties['executable-cache-hit']) { throw 'scale -ViaHost timed an edit the compile host had already seen' }
+    }
+    finally { Remove-GeneratedDirectory $root 'buk-harness-scale-run-*' }
+    Write-Host 'PASS scale workloads: generated 1k program builds and exits 42, one-shot and through the compile host (a new edit per round, compiled)'
 }
 
 # The live affinity map is well formed, names only existing traits, narrows every
@@ -2442,7 +2902,10 @@ function Test-Grants {
     $originalRoot = $script:RepositoryRoot; $fixture = $script:HarnessFixture
     $grantLog = [Collections.Generic.List[string]]::new()
     $grantScript = [Collections.Generic.Queue[object]]::new()
+    $prepareLog = [Collections.Generic.List[string]]::new()
+    $prepareFails = $false
     function Invoke-BukCompiler([string[]] $Arguments, [switch] $RequireCurrentBuild, [switch] $AllowFailure) {
+        if ($Arguments[0] -ceq 'prepare') { $prepareLog.Add(($Arguments -join ' ')); if ($prepareFails) { throw 'bukc prepare failed with exit 1' }; return }
         if ($Arguments[0] -ceq 'authority') { $grantLog.Add(($Arguments -join ' ')); if ($Arguments[-1] -ceq 'Buk.Std.Fail') { throw 'fixture grant failure' }; return }
         if ($Arguments[0] -cne 'numeric-policy' -or $Arguments[2] -cne '--out' -or $Arguments[4] -cne '--strict' -or -not $AllowFailure) { throw "unexpected compiler call: $($Arguments -join ' ')" }
         $next = $grantScript.Dequeue()
@@ -2501,9 +2964,10 @@ function Test-Grants {
 
         $needed = "package 'Buk.Std.A' requires a resolved-authority grant for this build graph; run: bukc authority grant $(& $spell $lib) Buk.Std.A"
         foreach ($case in @(
-            @{ name = 'compliant'; script = @(@{ compliant = $true }); passes = 0; grants = 0 },
-            @{ name = 'two passes'; script = @(@{ compliant = $false; failures = @($needed) }, @{ compliant = $false; failures = @($needed.Replace('Buk.Std.A', 'Buk.Std.B')) }, @{ compliant = $true }); passes = 2; grants = 2 },
-            @{ name = 'one pass'; script = @(@{ compliant = $false; failures = @($needed, $needed) }, @{ compliant = $true }); passes = 1; grants = 1 },
+            @{ name = 'compliant'; script = @(@{ compliant = $true }); passes = 0; grants = 0; prepares = 1 },
+            @{ name = 'two passes'; script = @(@{ compliant = $false; failures = @($needed) }, @{ compliant = $false; failures = @($needed.Replace('Buk.Std.A', 'Buk.Std.B')) }, @{ compliant = $true }); passes = 2; grants = 2; prepares = 1 },
+            @{ name = 'one pass'; script = @(@{ compliant = $false; failures = @($needed, $needed) }, @{ compliant = $true }); passes = 1; grants = 1; prepares = 1 },
+            @{ name = 'failing prepare'; script = @(@{ compliant = $true }); prepareFails = $true; expected = 'preparing Std failed: bukc prepare failed with exit 1'; grants = 0; prepares = 1 },
             @{ name = 'never compliant'; script = @(1..4 | ForEach-Object { @{ compliant = $false; failures = @($needed) } }); expected = 'still names grants after 3 passes'; grants = 3 },
             @{ name = 'no grant named'; script = @(@{ compliant = $false; failures = @('a numeric literal violation') }); expected = 'names no grant'; grants = 0 },
             @{ name = 'refused command'; script = @(@{ compliant = $false; failures = @("x; run: bukc authority grant $(& $spell $outside) Buk.Std.A") }); expected = 'tracked buk.toml'; grants = 0 },
@@ -2512,11 +2976,14 @@ function Test-Grants {
             @{ name = 'malformed numeric-policy report'; script = @(@{ report = '{"compliant": tr' }); expected = 'Malformed JSON'; grants = 0 },
             @{ name = 'compliant report with a failing exit'; script = @(@{ compliant = $true; exitCode = 1 }); expected = 'compliant report with a failing exit 1'; grants = 0 }
         )) {
-            $grantLog.Clear(); $grantScript.Clear()
+            $grantLog.Clear(); $grantScript.Clear(); $prepareLog.Clear(); $prepareFails = [bool] $case.prepareFails
             foreach ($entry in $case.script) { $grantScript.Enqueue([pscustomobject]$entry) }
             if ($case.expected) { Assert-HarnessRejects "grants $($case.name)" $case.expected { Invoke-Grants } }
             elseif ((Invoke-Grants) -ne $case.passes) { throw "grants $($case.name) took the wrong number of passes" }
             if ($grantLog.Count -ne $case.grants -or $grantScript.Count) { throw "grants $($case.name) issued $($grantLog.Count) grant(s) with $($grantScript.Count) unused compiler result(s)" }
+            # Only a passing lib route prepares, once, over exactly the tracked lib manifests.
+            $expectedPrepare = "prepare $([IO.Path]::GetFullPath($lib))"
+            if ($prepareLog.Count -ne [int] $case.prepares -or ($prepareLog.Count -and $prepareLog[0] -cne $expectedPrepare)) { throw "grants $($case.name) prepared $($prepareLog.Count) time(s): $($prepareLog -join '; ')" }
         }
 
         # -Manifest: PASS only for a build that succeeds; everything else fails naming
@@ -2546,13 +3013,14 @@ function Test-Grants {
             @{ name = 'failure without output'; script = @(@{ exitCode = 5; stderr = '' }); expected = 'failed with exit 5 and wrote no diagnostics document'; grants = 0 },
             @{ name = 'success with stray output'; script = @(@{ exitCode = 0; stderr = 'warning: odd' }); expected = 'exited 0 with output that is not a diagnostics document'; grants = 0 }
         )) {
-            $grantLog.Clear(); $grantScript.Clear(); $buildOuts.Clear()
+            $grantLog.Clear(); $grantScript.Clear(); $buildOuts.Clear(); $prepareLog.Clear(); $prepareFails = $false
             foreach ($entry in $case.script) { $grantScript.Enqueue([pscustomobject]$entry) }
             $trackedBefore = Get-TrackedContentDigest (Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached')))
             $statusBefore = Invoke-HarnessGit @('status', '--porcelain=v1', '-z', '--untracked-files=all', '--', '.', ':(exclude).buk')
             if ($case.expected) { Assert-HarnessRejects "grants -Manifest $($case.name)" $case.expected { Invoke-Grants $manifest } }
             elseif ((Invoke-Grants $manifest) -ne $case.passes) { throw "grants -Manifest $($case.name) took the wrong number of passes" }
             if ($grantLog.Count -ne $case.grants -or $grantScript.Count) { throw "grants -Manifest $($case.name) issued $($grantLog.Count) grant(s) with $($grantScript.Count) unused compiler result(s)" }
+            if ($prepareLog.Count) { throw "grants -Manifest $($case.name) prepared Std" }
             if (@($buildOuts | Where-Object { Test-Path -LiteralPath $_ }).Count) { throw "grants -Manifest $($case.name) left its build output behind" }
             # The route is `build --locked` (checked by the stub): no pass, grant or failure writes a tracked file.
             if ((Get-TrackedContentDigest (Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached')))) -cne $trackedBefore -or
@@ -2771,7 +3239,7 @@ function Test-ConcurrentProfileStep {
 }
 
 # Minimal synthetic compiler tree that satisfies every Test-Architecture rule:
-# the eight production projects with documented sources (the parser, loader,
+# the nine production projects with documented sources (the parser, loader,
 # backend, binding and entry-policy owners among them), a ledger classifying
 # them and a copy of the pinned documentation inventory.
 function New-ArchitectureFixture {
@@ -2786,6 +3254,7 @@ function New-ArchitectureFixture {
         'Buk.Codegen' = @('Abi.fs|module Abi = let plan = 0')
         'Buk.Backend.Llvm' = @('LlvmModule.fs|module Backend = let emit = 0', 'LlvmLowering.fs|module LlvmLowering = let lower = 0')
         'Buk.Compiler' = @('Program.fs|module Program = let main = 0')
+        'Buk.Client' = @('ClientRoute.fs|module ClientRoute = let run = 0')
     }
     $groups = [ordered]@{}
     foreach ($project in $sources.Keys) {
@@ -2865,6 +3334,29 @@ function Test-ArchitectureSelfTest {
         $appends.Add(@("alternate $owner", 'alternate parser/backend/package owner', 'src/Buk.Base/Primitives.fs', "module Bootstrap$owner =`n    let duplicate = true"))
     }
     $appends.Add(@('LLVM type outside backend', 'LLVM native type leaked', 'src/Buk.Base/Primitives.fs', 'type LeakedHandle = LLVMValueRef'))
+    foreach ($route in @("open Microsoft.FSharp.Reflection`nlet reflected = 0", "open FSharp.Reflection`nlet reflected = 0", 'let reflected = FSharpValue.GetUnionFields(Some 1, typeof<int option>)', 'let reflected = FSharpType.IsUnion typeof<int>')) {
+        $appends.Add(@("reflection $route", 'reflection in compiler code (NR1)', 'src/Buk.Base/Primitives.fs', $route))
+    }
+    # NR1 beyond the reflection API (T4.11(f)): reflective formats in plain, verbatim, triple-quoted
+    # and interpolated literals, with flags and width; GetType() dispatch; reflective sort keys.
+    foreach ($route in @('let shown = sprintf "%A" 1', 'let shown = sprintf "value %+A" 1', 'let shown = $"value %A{1}"', 'let shown = sprintf @"%-8A" 1', ('let shown = sprintf ' + ('"' * 3) + '%0.2A' + ('"' * 3) + ' 1'))) {
+        $appends.Add(@("reflective format $route", 'reflective format %A in compiler code (NR1)', 'src/Buk.Base/Primitives.fs', $route))
+    }
+    # An escaped percent before a real specifier is still reflective (`%` runs count by parity).
+    $appends.Add(@('reflective format after an escaped percent', 'reflective format %A in compiler code (NR1)', 'src/Buk.Base/Primitives.fs', 'let shown = sprintf "100%%%A" 1'))
+    foreach ($route in @('let shown = sprintf "%O" 1', 'let shown = $"%O{1}"')) {
+        $appends.Add(@("object format $route", 'reflective format %O in compiler code (NR1)', 'src/Buk.Base/Primitives.fs', $route))
+    }
+    $appends.Add(@('GetType dispatch', 'GetType() dispatch in compiler code (NR1)', 'src/Buk.Base/Primitives.fs', 'let kind = (box 1).GetType ()'))
+    foreach ($route in @(
+            'let sorted = [ 2; 10 ] |> List.sortBy string', 'let unique = [ 2; 10 ] |> Seq.distinctBy string', 'let counts = [ 2; 10 ] |> List.countBy string',
+            'let sorted = [ 2; 10 ] |> List.sortBy (fun value -> string value)', "let sorted = [ 2; 10 ] |> List.sortBy (fun value ->`n    (string value).Length)",
+            'let sorted = [ 2; 10 ] |> List.sortBy _.ToString()', 'let least = [ 2; 10 ] |> List.minBy (fun value -> value.ToString())',
+            'let sorted = [ 2; 10 ] |> List.sortWith (fun left right -> compare (string left) (string right))',
+            'let sorted = [ 2; 10 ] |> List.map string |> List.sort', "let unique = [ 2; 10 ]`n    |> List.map string`n    |> List.distinct",
+            'let names = [ 2; 10 ] |> Seq.map string |> Set.ofSeq', 'let sorted = [ 2; 10 ] |> List.map (sprintf "%d") |> List.sortDescending')) {
+        $appends.Add(@("reflective key $route", 'reflective text as an order or grouping key (NR1)', 'src/Buk.Base/Primitives.fs', $route))
+    }
     foreach ($owner in @('BodyBindingServices', 'MirCore')) {
         $appends.Add(@("displaced $owner reference", 'displaced compiler owner reference', 'src/Buk.Base/Primitives.fs', "let displacedOwner = $owner.value"))
         $cases.Add(@("displaced $owner path", 'displaced compiler owner path', { param($r, $name) Add-ArchitectureFixtureSource $r 'Buk.Base' "src/Buk.Base/$name.fs" 'module Fixture = let value = 0' }, @($owner)))
@@ -2892,6 +3384,8 @@ function Test-ArchitectureSelfTest {
         # Prohibited spellings inside comments and literals, and longer identifiers, are not code.
         Add-Content -LiteralPath (Join-Path $root 'src/Buk.Base/Fixture.fs') -Value @'
 // LLVMSharp and LLVMValueRef stay in the backend.
+// FSharpValue, FSharpType and Microsoft.FSharp.Reflection are banned (NR1).
+let reflectionNote = "FSharp.Reflection is not code here"
 (* LLVMSharp (* nested LLVMValueRef *) is not imported here. *)
 let description = "LLVMValueRef // is a name"
 let verbatim = @"LLVMSharp ""quoted"" (* text *)"
@@ -2901,6 +3395,14 @@ let importExample = """DllImport("libLLVM")"""
 let quote = '"'
 let interpolatedLiteral = $"LLVMSharp {{LLVMValueRef}} {1}"
 let interpolatedString = $"{"LLVMSharp"}"
+// sprintf "%A" and "%O" in a comment, an escaped percent and other specifiers are not reflective.
+let escapedPercent = sprintf "100%%A %d %s" 1 "x"
+let plainType = typeof<int>.Name
+let sortedText = [ "b"; "a" ] |> List.sortBy id
+let keyedText = [ 2; 10 ] |> List.sortBy (fun value -> value + 1) |> List.map string |> String.concat ","
+let lengths = [ "b"; "a" ] |> List.map String.length |> List.sort
+let doubleEscape = sprintf "100%%%%A %d" 1
+let annotated = [ "b"; "a" ] |> List.sortWith (fun (left: string) (right: string) -> compare left right)
 '@
         Add-Content -LiteralPath (Join-Path $root 'src/Buk.Backend.Llvm/LlvmLowering.fs') -Value @'
 // BodyBindingServices MirCore Ffi.scalarLayout structuredScopeShape : CodegenUnit Abi.admit
@@ -2912,6 +3414,36 @@ let structuredScopeShapeDescription = "a distinct identifier is not a displaced 
 '@
         $ledger = Read-Json (Join-Path $root 'status/compiler-architecture.json')
         Test-Architecture -Root $root -PreviousArchitecture $ledger
+        # NR1-REPLAY1 admits only the exact store-rewrite owner, including runtime-type dispatch.
+        $replaySource = $banner + "module ValueRewrite`nopen Microsoft.FSharp.Reflection`nlet runtimeType (value: obj) = value.GetType()`n"
+        Add-ArchitectureFixtureSource $root 'binding' 'src/Buk.Semantics/ValueRewrite.fs' $replaySource
+        $ledger = Read-Json (Join-Path $root 'status/compiler-architecture.json')
+        Test-Architecture -Root $root -PreviousArchitecture $ledger
+        Add-ArchitectureFixtureSource $root 'binding' 'src/Buk.Semantics/NeighborRewrite.fs' $replaySource
+        $ledger = Read-Json (Join-Path $root 'status/compiler-architecture.json')
+        Assert-HarnessRejects 'NR1-REPLAY1 neighboring source' 'reflection in compiler code (NR1)' { Test-Architecture -Root $root -PreviousArchitecture $ledger }
+        $neighborPath = Join-Path $root 'src/Buk.Semantics/NeighborRewrite.fs'
+        [IO.File]::WriteAllText($neighborPath, $banner + "module NeighborRewrite`nlet runtimeType (value: obj) = value.GetType()`n")
+        Assert-HarnessRejects 'NR1-REPLAY1 neighboring GetType' 'GetType() dispatch in compiler code (NR1)' { Test-Architecture -Root $root -PreviousArchitecture $ledger }
+        [IO.File]::WriteAllText($neighborPath, $banner + "module NeighborRewrite`nlet value = 0`n")
+        $replayPath = Join-Path $root 'src/Buk.Semantics/ValueRewrite.fs'
+        Add-Content -LiteralPath $replayPath -Value 'let shown = sprintf "%A" 1'
+        Assert-HarnessRejects 'NR1-REPLAY1 format remains refused' 'reflective format %A in compiler code (NR1)' { Test-Architecture -Root $root -PreviousArchitecture $ledger }
+        [IO.File]::WriteAllText($replayPath, $replaySource)
+        Add-Content -LiteralPath $replayPath -Value 'let ordered = [1; 2] |> List.sortBy string'
+        Assert-HarnessRejects 'NR1-REPLAY1 text keys remain refused' 'reflective text as an order or grouping key (NR1)' { Test-Architecture -Root $root -PreviousArchitecture $ledger }
+        [IO.File]::WriteAllText($replayPath, $replaySource)
+        # The NR1 format debt is exact: a listed use passes, a stale count and an unknown path fail.
+        Add-Content -LiteralPath (Join-Path $root 'src/Buk.Base/Fixture.fs') -Value 'let listed = sprintf "%A" 1'
+        Test-Architecture -Root $root -PreviousArchitecture $ledger -FormatDebt @{ 'src/Buk.Base/Fixture.fs' = 1 }
+        Assert-HarnessRejects 'architecture NR1 unlisted format' 'reflective format %A in compiler code (NR1)' { Test-Architecture -Root $root -PreviousArchitecture $ledger }
+        Assert-HarnessRejects 'architecture NR1 stale format debt' 'NR1 format allowlist is stale' { Test-Architecture -Root $root -PreviousArchitecture $ledger -FormatDebt @{ 'src/Buk.Base/Fixture.fs' = 2 } }
+        Assert-HarnessRejects 'architecture NR1 unknown format debt' 'NR1 format allowlist names a source that is not compiled' { Test-Architecture -Root $root -PreviousArchitecture $ledger -FormatDebt @{ 'src/Buk.Base/Fixture.fs' = 1; 'src/Buk.Base/Missing.fs' = 1 } }
+        # The NR1 reflective text rows are named: a present fragment passes, a removed one and an
+        # unknown path fail.
+        Test-Architecture -Root $root -PreviousArchitecture $ledger -FormatDebt @{ 'src/Buk.Base/Fixture.fs' = 1 } -TextDebt @{ 'src/Buk.Base/Fixture.fs' = @('let value = 0') }
+        Assert-HarnessRejects 'architecture NR1 stale text debt' 'NR1 reflective text allowlist is stale' { Test-Architecture -Root $root -PreviousArchitecture $ledger -FormatDebt @{ 'src/Buk.Base/Fixture.fs' = 1 } -TextDebt @{ 'src/Buk.Base/Fixture.fs' = @('lazy (string removed)') } }
+        Assert-HarnessRejects 'architecture NR1 unknown text debt' 'NR1 reflective text allowlist names a source that is not compiled' { Test-Architecture -Root $root -PreviousArchitecture $ledger -FormatDebt @{ 'src/Buk.Base/Fixture.fs' = 1 } -TextDebt @{ 'src/Buk.Base/Missing.fs' = @('x') } }
         # The ratchet independently of the live exemption count: an edited exempt
         # source and a restored exemption are refused; a documented source passes.
         $inventory = Read-Json (Join-Path $root 'roadmap/compiler-modularization/source-inventory.json')
@@ -3029,11 +3561,28 @@ function Test-UserCompilerImages {
     $directory = Join-Path $parent ('a' * 64 + '-' + 'b' * 32)
     New-Item -ItemType Directory -Path $directory -Force | Out-Null
     try {
-        $apphost = if ($IsWindows) { 'bukc.exe' } else { 'bukc' }
-        foreach ($name in @('bukc.dll', $apphost)) { [IO.File]::WriteAllBytes((Join-Path $directory $name), [byte[]](1, 2, 3)) }
-        $manifest = [ordered]@{ schemaVersion = 1; directory = $directory; outputs = @(Get-CompilerImageFiles $directory) }
+        $apphost = Get-CompilerHostName
+        foreach ($name in @('bukc-host.dll', $apphost, (Get-CompilerClientName))) { [IO.File]::WriteAllBytes((Join-Path $directory $name), [byte[]](1, 2, 3)) }
+        $pointer = Join-Path $parent $script:UserCompilerManifestName
+        $copy = Join-Path $directory $script:UserCompilerManifestName
+        [IO.File]::WriteAllText($pointer, '{"schemaVersion":2}')
+        [IO.File]::WriteAllText($copy, '{"schemaVersion":2}')
+        $manifest = [ordered]@{ schemaVersion = 2; directory = $directory; outputs = @(Get-CompilerImageFiles $directory @($script:UserCompilerManifestName)) }
         if (-not (Test-UserCompilerImage $manifest $parent $root)) { throw 'valid user compiler image was refused' }
-        $assembly = Join-Path $directory 'bukc.dll'
+        # The image copy of the manifest names the host's pipe: it must be the pointer's bytes.
+        [IO.File]::WriteAllText($copy, '{"schemaVersion":2} ')
+        if (Test-UserCompilerImage $manifest $parent $root) { throw 'an image whose manifest copy differs from the pointer was reused' }
+        Remove-Item -LiteralPath $copy
+        if (Test-UserCompilerImage $manifest $parent $root) { throw 'an image without its manifest copy was reused' }
+        [IO.File]::WriteAllText($copy, '{"schemaVersion":2}')
+        foreach ($name in @('bukc-host.dll', (Get-CompilerClientName))) {
+            $saved = [IO.File]::ReadAllBytes((Join-Path $directory $name))
+            Remove-Item -LiteralPath (Join-Path $directory $name)
+            $missing = [ordered]@{ schemaVersion = 2; directory = $directory; outputs = @(Get-CompilerImageFiles $directory @($script:UserCompilerManifestName)) }
+            if (Test-UserCompilerImage $missing $parent $root) { throw "compiler image without $name was reused" }
+            [IO.File]::WriteAllBytes((Join-Path $directory $name), $saved)
+        }
+        $assembly = Join-Path $directory 'bukc-host.dll'
         $time = [IO.File]::GetLastWriteTimeUtc($assembly)
         [IO.File]::WriteAllBytes($assembly, [byte[]](1, 4, 3))
         [IO.File]::SetLastWriteTimeUtc($assembly, $time)
@@ -3042,15 +3591,15 @@ function Test-UserCompilerImages {
         [IO.File]::WriteAllBytes((Join-Path $directory 'extra.dll'), [byte[]](5))
         if (Test-UserCompilerImage $manifest $parent $root) { throw 'extra compiler image file was ignored' }
         Remove-Item -LiteralPath (Join-Path $directory 'extra.dll')
-        $manifest.schemaVersion = 2
-        if (Test-UserCompilerImage $manifest $parent $root) { throw 'unknown user compiler schema was reused' }
         $manifest.schemaVersion = 1
+        if (Test-UserCompilerImage $manifest $parent $root) { throw 'superseded user compiler schema was reused' }
+        $manifest.schemaVersion = 2
         if (Test-UserCompilerImage $manifest $directory $root) { throw 'compiler image outside its parent was reused' }
         Remove-Item -LiteralPath (Join-Path $directory $apphost)
-        $manifest.outputs = @(Get-CompilerImageFiles $directory)
+        $manifest.outputs = @(Get-CompilerImageFiles $directory @($script:UserCompilerManifestName))
         if (Test-UserCompilerImage $manifest $parent $root) { throw 'compiler image without an apphost was reused' }
         [IO.File]::WriteAllBytes((Join-Path $directory $apphost), [byte[]](1, 2, 3))
-        $manifest.outputs = @(Get-CompilerImageFiles $directory)
+        $manifest.outputs = @(Get-CompilerImageFiles $directory @($script:UserCompilerManifestName))
         if (-not (Test-UserCompilerImage $manifest $parent $root)) { throw 'restored compiler image was refused' }
         $linked = Join-Path $root 'linked'
         New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $linked -Target $parent | Out-Null
@@ -3066,7 +3615,7 @@ function Test-UserCompilerImages {
         if ([IO.File]::ReadAllText($outside) -cne 'outside' -or [IO.File]::ReadAllLines($list)[0] -cne 'Buk.Semantics.dll' -or
             (Get-Item -LiteralPath $list -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'reuse-list publication followed its linked leaf' }
     } finally { Remove-GeneratedDirectory $root 'buk-harness-user-*' }
-    Write-Host 'PASS user compiler: exact bytes/file set, schema, path, apphost and linked-parent refusal'
+    Write-Host 'PASS user compiler: exact bytes/file set, schema, path, host, client, manifest copy and linked-parent refusal'
 }
 
 function Test-Harness([switch] $WithCompiler) {
@@ -3078,6 +3627,8 @@ function Test-Harness([switch] $WithCompiler) {
     Test-DocumentLinkFixture
     Test-ArtifactClean
     Test-ScalarsCheck
+    Test-VerifyShadowMerge
+    Test-ShadowAssertRouting
     Test-ScaleGenerator
     Test-UserCompilerReferenceCatalogs
     Test-UserCompilerImages
@@ -3093,6 +3644,7 @@ function Test-Harness([switch] $WithCompiler) {
     & git -C $script:RepositoryRoot check-ignore -q '.buk/receipts/foundation/test.json'
     if ($LASTEXITCODE -ne 0) { throw '.buk receipt directory is not ignored' }
     Test-HarnessState -WithCompiler:$WithCompiler
+    if ($WithCompiler) { Test-ScaleWorkloads }
     Test-Architecture
     Test-ArchitectureSelfTest
     Write-Host 'PASS harness-self-test'
@@ -3128,7 +3680,11 @@ try {
             $selection = Join-TestFilter $Filter $Slice
             Assert-TestSelection $selection -FullSuite:$FullSuite -Affected:$Affected
             if ($AllowFullSuite -and -not $Affected) { throw '-AllowFullSuite applies only to test -Affected' }
-            if ($Affected) { Invoke-AffectedTests -AllowFullSuite:$AllowFullSuite } else { Invoke-Tests $selection -FullSuite:$FullSuite -EvidencePath $Output }
+            if ($VerifyShadow) {
+                if ($Affected -or $FullSuite -or $Output) { throw 'test -VerifyShadow takes only -Filter/-Slice' }
+                Invoke-VerifyShadowTests $selection $VerifyShadow
+            }
+            elseif ($Affected) { Invoke-AffectedTests -AllowFullSuite:$AllowFullSuite } else { Invoke-Tests $selection -FullSuite:$FullSuite -EvidencePath $Output }
         }
         'format' { Invoke-Format -Check:$Check }
         'check' { Invoke-Check }
@@ -3158,6 +3714,10 @@ try {
         }
         'measure' { Invoke-Measure }
         'scale' { Invoke-Scale }
+        'trx-summary' {
+            if (-not $Trx -or -not $Output) { throw 'trx-summary requires -Trx <run.trx> -Output <summary.json>' }
+            & (Join-Path $PSScriptRoot 'perf/trx-summary.ps1') -Trx ([IO.Path]::GetFullPath($Trx, $script:RepositoryRoot)) -Output ([IO.Path]::GetFullPath($Output, $script:RepositoryRoot))
+        }
         'numeric-policy' {
             $root = Join-Path $script:RepositoryRoot 'lib'
             if ($Check) {

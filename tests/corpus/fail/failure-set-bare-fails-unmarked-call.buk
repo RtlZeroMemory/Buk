@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM416 @ 9:45
+// IT4/D1: a call to a private function with an inferred inhabited set still needs try.
+module Main;
+enum ReadError { Missing }
+func ReadA(): i32 fails ReadError { fail ReadError.Missing; }
+func Inferred(): i32 fails { return try ReadA(); }
+func Caller(): i32 fails ReadError { return Inferred(); }
+export func Main(): i32 { return Caller() catch { _ => 0, }; }

@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM153 @ 19:17
+// ERA1 A42: a closure literal whose failure type is a bare List has no owner provenance on the failure channel, the
+// header rule (SEM153) applied to the closure, reported at the literal. Before A42 the closure was admitted and the
+// build ended in the infrastructure error HIR049 (fallible Take disposition). The valid twin, which fails with the
+// List inside an aggregate, is run/failure/closure-wrapped-list-failure.
+module Main;
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    return xs;
+}
+func Call[E](take f: func take(): i32 fails E): i32 { return f() catch { _ => 42, }; }
+export func Main(in storage: Allocator): i32
+{
+    let xs = Make();
+    return Call([take xs] || { fail xs; });
+}

@@ -1,0 +1,23 @@
+// corpus: fail
+// expect-error: SEM022 @ 19:5
+// expect-error: SEM357 @ 20:12
+// CALLABLE-IDENTITY-EL1-001: a contract whose reading is missing (EL1 rule 3: a writable
+// result with two exclusive-capable sources) keeps its spelling-based identity, so it
+// is not the stated spelling's type in an invariant position, and a call through a
+// value of it needs stated facts (SEM357).
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+type Missing = func(change Buffer, change Buffer): MutableSpan[u8];
+type Stated = func(change left: Buffer, change right: Buffer): MutableSpan[u8] [relation result = .ExclusiveFrom(left)];
+
+func Use(pick: Missing, stated: Stated, change left: Buffer, change right: Buffer): usize
+{
+    let many: [Stated; 1] = [stated];
+    let arr: [Missing; 1] = [pick];
+    let wrong: [Stated; 1] = arr;
+    return pick(change left, change right).Count();
+}
+
+export func Main(): i32 { return 42; }

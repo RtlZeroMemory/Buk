@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS4): storage outside the component (a List[u8] per node) is reclaimed inline, once per node.
+module Main;
+
+struct Node { Bytes: List[u8]; Next: Option[Box[Node]]; }
+
+func Build(count: i32, in storage: Allocator): Option[Box[Node]]
+{
+    if count == 0 { return .None; }
+    let next = Build(count - 1);
+    var bytes = List[u8].Create(8) catch { _ => panic, };
+    bytes.AddReserved(1);
+    let node = Node { Bytes: take bytes, Next: take next };
+    return .Some(Box[Node].Create(take node) catch { _ => panic, });
+}
+
+func Bytes(node: Node): usize
+{
+    if node.Next is .Some(next) { return node.Bytes.Count() + Bytes(next.Get()); }
+    return node.Bytes.Count();
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let list = Build(50);
+    if list is .Some(head) { if Bytes(head.Get()) != 50 { return 1; } }
+    return 42;
+}

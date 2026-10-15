@@ -9,10 +9,10 @@ struct Holder { Values: OwnedArray[Span[u8]]; }
 
 func Pack(in storage: Allocator): Holder fails AllocError
 {
-    var bytes = List[u8].Create(1); bytes.AddReserved(65);
-    return Holder { Values: OwnedArray[Span[u8]].Create(1, |index| bytes.AsSpan()) };
+    var bytes = try List[u8].Create(1); bytes.AddReserved(65);
+    return Holder { Values: try OwnedArray[Span[u8]].Create(1, |index| bytes.AsSpan()) };
 }
 
-func Run(in storage: Allocator): i32 fails AllocError { let holder = Pack(); return 42; }
+func Run(in storage: Allocator): i32 fails AllocError { let holder = try Pack(); return 42; }
 
 export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }

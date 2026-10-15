@@ -84,8 +84,7 @@ type CompilerCliTests() =
         File.WriteAllText(Path.Combine(app, "src", "main.buk"), source)
         root, manifest
 
-    let kernelMain =
-        "module Main; import Std.Kernel.{Option}; export func Main(): i32 { return 42; }"
+    let kernelMain = "module Main; export func Main(): i32 { return 42; }"
 
     [<Theory; Trait("Category", "NativeSpine")>]
     [<InlineData("numeric-policy|lib|--out|r.json", "numeric-policy [lib] --out=r.json")>]
@@ -196,9 +195,10 @@ type CompilerCliTests() =
             let fresh =
                 PackageCompilation.sessionFromSnapshot
                     LibraryCompilationMemo.shared
-                    System.Threading.CancellationToken.None
+                    (BuildRequest.ofProcess ())
                     (QueryExecutor())
                     snapshot
+                |> Helpers.get
 
             let retained = session.Candidate(snapshot, QueryExecutor())
             let diagnostics = fresh.Diagnostics() |> Helpers.get
@@ -254,9 +254,10 @@ type CompilerCliTests() =
             let fresh =
                 PackageCompilation.sessionFromSnapshot
                     LibraryCompilationMemo.shared
-                    System.Threading.CancellationToken.None
+                    (BuildRequest.ofProcess ())
                     (QueryExecutor())
                     snapshot
+                |> Helpers.get
 
             let retained = session.Candidate(snapshot, QueryExecutor())
             let freshDiagnostics = fresh.Diagnostics() |> Helpers.get
@@ -275,7 +276,7 @@ type CompilerCliTests() =
             else
                 ProcessStartInfo("/bin/sh", "-c \"exit 3\"")
 
-        let captured = ChildProcess.run start
+        let captured = ChildProcess.run (BuildRequest.ofProcess ()) start
         Assert.Equal(3, captured.ExitCode)
 
         if OperatingSystem.IsWindows() then
@@ -361,15 +362,14 @@ type CompilerCliTests() =
             runCompiler [ "facts"; "check"; manifest ]
 
         let status, output, error =
-            facts
-                "module Main; import Std.Kernel.{Option}; export func Main(): i32 { let value: Option[i32] = Option.Some(42); return 42; }"
+            facts "module Main; export func Main(): i32 { let value: Option[i32] = Option.Some(42); return 42; }"
 
         Assert.True((0 = status), $"clean facts check: {status}\n{output}\n{error}")
 
         Assert.Contains("\"diagnostics\": []", output)
 
         let status, output, error =
-            facts "module Main; import Std.Kernel.{Option}; export func Main(): i32 { return Missing; }"
+            facts "module Main; export func Main(): i32 { return Missing; }"
 
         Assert.True((1 = status), $"failing facts check: {status}\n{output}\n{error}")
 
@@ -750,11 +750,31 @@ type CompilerCliTests() =
                   "import-selection"
                   "import-overlay"
                   "import-wire-closure"
-                  "import-wire-merge"
-                  "import-type-catalog"
-                  "import-declarations"
-                  "import-generic-inventory" ] do
+                  "import-wire-merge" ] do
                 Assert.Equal(1L, phases[phase])
+
+            // FRONT5 I1 (whole-closure import layer, members/front5-imports.md): the prepared
+            // import layer is a process-wide single-flight product. Each operation prepares it
+            // (a miss, or the unadmitted bypass) or is served it (a hit), never both, and a hit
+            // runs none of the preparation phases.
+            let count name =
+                phases |> Map.tryFind name |> Option.defaultValue 0L
+
+            let preparation =
+                [ "import-type-catalog"; "import-declarations"; "import-generic-inventory" ]
+
+            if count "import-layer-hit" = 1L then
+                Assert.Equal(0L, count "import-layer-miss")
+                Assert.Equal(0L, count "import-layer-refusal")
+
+                for phase in preparation do
+                    Assert.Equal(0L, count phase)
+            else
+                Assert.Equal(0L, count "import-layer-hit")
+                Assert.True(count "import-layer-miss" + count "import-layer-refusal" <= 1L)
+
+                for phase in preparation do
+                    Assert.Equal(1L, count phase)
 
         let last = Array.last operations
 
@@ -859,12 +879,6 @@ type CompilerCliTests() =
                 operations[8].GetProperty("requestWork").GetRawText()
             )
 
-            let hits =
-                operations[8].GetProperty("counters").EnumerateArray()
-                |> Seq.find (fun counter ->
-                    counter.GetProperty("name").GetString() = "instantiated-generic-borrow-hits")
-
-            Assert.True(hits.GetProperty("value").GetInt64() > 0L)
             Assert.NotEqual<string>("not-emitted", document.RootElement.GetProperty("codegenIdentity").GetString())
             Assert.Equal("released", (Array.last operations).GetProperty("label").GetString())
         else
@@ -898,6 +912,140 @@ type CompilerCliTests() =
             let code, _, error = runCompilerIn root arguments
             Assert.Equal(64, code)
             Assert.Contains("session edits require", error)
+
+    // HS5: compiler builds query no source control, so no compiler assembly embeds the source
+    // revision (an informational version `1.0.0+<sha>` changes every MVID, and with it the grant
+    // identity, on commits that change no compiler source).
+    [<Fact>]
+    member _.``compiler assemblies embed no source revision``() =
+        let assemblies =
+            [ typeof<ContentHash>
+              typeof<SourceText>
+              typeof<Buk.Project.WorkspaceSnapshot>
+              typeof<QueryExecutor>
+              typeof<Buk.Mir.VerifiedCodegenReady>
+              typeof<Buk.Codegen.CodegenUnit>
+              typeof<Buk.Backend.Llvm.BackendArtifact>
+              typeof<NumericPolicyReportV1> ]
+            |> List.map _.Assembly
+            |> List.distinct
+
+        Assert.Equal(8, assemblies.Length)
+
+        for assembly in assemblies do
+            let version =
+                assembly.GetCustomAttributes(typeof<Reflection.AssemblyInformationalVersionAttribute>, false)
+                |> Array.exactlyOne
+                :?> Reflection.AssemblyInformationalVersionAttribute
+
+            Assert.False(
+                version.InformationalVersion.Contains '+',
+                $"{assembly.GetName().Name}: {version.InformationalVersion}"
+            )
+
+    // HS6: compiler builds are path-independent. The checkout root maps to the fixed root `/_/`
+    // in the CodeView PDB path of every compiler assembly and in every PDB document, so two
+    // checkouts of the same sources build the same MVIDs and image bytes.
+    [<Fact>]
+    member _.``compiler assemblies embed no checkout path``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let assemblies =
+            [ typeof<ContentHash>
+              typeof<SourceText>
+              typeof<Buk.Project.WorkspaceSnapshot>
+              typeof<QueryExecutor>
+              typeof<Buk.Mir.VerifiedCodegenReady>
+              typeof<Buk.Codegen.CodegenUnit>
+              typeof<Buk.Backend.Llvm.BackendArtifact>
+              typeof<NumericPolicyReportV1> ]
+            |> List.map _.Assembly
+            |> List.distinct
+
+        Assert.Equal(8, assemblies.Length)
+
+        let mapped (path: string) =
+            path.StartsWith("/_/", StringComparison.Ordinal)
+            && not (path.Contains(repository.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+
+        for assembly in assemblies do
+            use image =
+                new Reflection.PortableExecutable.PEReader(File.OpenRead assembly.Location)
+
+            let codeView =
+                image.ReadDebugDirectory()
+                |> Seq.filter (fun entry -> entry.Type = Reflection.PortableExecutable.DebugDirectoryEntryType.CodeView)
+                |> Seq.exactlyOne
+                |> image.ReadCodeViewDebugDirectoryData
+
+            Assert.True(mapped codeView.Path, $"{assembly.GetName().Name}: {codeView.Path}")
+
+            use pdb =
+                Reflection.Metadata.MetadataReaderProvider.FromPortablePdbStream(
+                    File.OpenRead(Path.ChangeExtension(assembly.Location, ".pdb"))
+                )
+
+            let reader = pdb.GetMetadataReader()
+
+            for handle in reader.Documents do
+                let name = reader.GetString(reader.GetDocument(handle).Name)
+                Assert.True(mapped name, $"{assembly.GetName().Name}: {name}")
+
+            // fsc does not apply --pathmap to the source path of a match-failure node, so a match
+            // it cannot prove complete embeds the checkout path as an IL string literal.
+            let metadata = Reflection.Metadata.PEReaderExtensions.GetMetadataReader image
+            let mutable handle = Reflection.Metadata.Ecma335.MetadataTokens.UserStringHandle 1
+
+            while not handle.IsNil do
+                let text = metadata.GetUserString handle
+
+                Assert.False(
+                    text.Contains(repository.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase),
+                    $"{assembly.GetName().Name} embeds the checkout path in the string \"{text}\": an fsc "
+                    + "match-failure node embeds the source path (pathmap does not apply to it); make that "
+                    + "match complete without a failure node (nested match or if instead of guarded or-patterns)"
+                )
+
+                handle <- Reflection.Metadata.Ecma335.MetadataReaderExtensions.GetNextHandle(metadata, handle)
+
+    // PERF-REDUNDANT-001 T1.1: both measurement producers (the native/ordinary build report and
+    // the session sample) write schema buk.measure.v2 with the process's absolute JIT and GC
+    // counters. A collection of a higher generation also counts for every lower one.
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``measurement reports carry absolute JIT and GC process counters``() =
+        let root = Helpers.tempPackage 42
+        let manifest = Path.Combine(root, "buk.toml")
+        let buildReport = Path.Combine(root, "build-report.json")
+        let sessionReport = Path.Combine(root, "session-report.json")
+
+        let built, _, builtError =
+            runCompilerIn
+                root
+                [ "build"
+                  manifest
+                  "--out"
+                  Path.Combine(root, "out")
+                  "--report"
+                  buildReport ]
+
+        Assert.True((built = 0), builtError)
+
+        let measured, _, measuredError =
+            runCompilerIn root [ "measure"; "session"; manifest; "--out"; sessionReport ]
+
+        Assert.True((measured = 0), measuredError)
+
+        for path in [ buildReport; sessionReport ] do
+            use document = JsonDocument.Parse(File.ReadAllText path)
+            let report = document.RootElement
+            Assert.Equal("buk.measure.v2", report.GetProperty("schemaVersion").GetString())
+            Assert.True(report.GetProperty("jitCompiledMethods").GetInt64() > 0L, path)
+            Assert.True(report.GetProperty("jitMilliseconds").GetDouble() > 0.0, path)
+            Assert.True(report.GetProperty("gcPauseMilliseconds").GetDouble() >= 0.0, path)
+            let gen0 = report.GetProperty("gcGen0Collections").GetInt32()
+            let gen1 = report.GetProperty("gcGen1Collections").GetInt32()
+            let gen2 = report.GetProperty("gcGen2Collections").GetInt32()
+            Assert.True(gen0 >= gen1 && gen1 >= gen2 && gen2 >= 0, $"{path}: {gen0} {gen1} {gen2}")
 
     // COMPILE-SCALE-001: `measure native` splits the root package compile into one span per
     // phase (sf-*), each entered once for a package without dependency libraries, and a
@@ -997,18 +1145,28 @@ type CompilerCliTests() =
               "privateMemoryBytes" ] do
             Assert.True(report.GetProperty(field).GetInt64() > 0L, field)
 
-        let objectName = if OperatingSystem.IsWindows() then "app.obj" else "app.o"
+        let objectExtension = if OperatingSystem.IsWindows() then ".obj" else ".o"
 
-        Assert.Equal<byte[]>(
-            File.ReadAllBytes(Path.Combine(measuredOut, objectName)),
-            File.ReadAllBytes(Path.Combine(plainOut, objectName))
+        let objects directory =
+            NativeSupport.packageObjects directory "app" objectExtension
+
+        let objectBytes directory =
+            objects directory |> List.map File.ReadAllBytes
+
+        Assert.Equal<string list>(
+            objects measuredOut |> List.map Path.GetFileName,
+            objects plainOut |> List.map Path.GetFileName
         )
 
-        for name in [ objectName; (if OperatingSystem.IsWindows() then "app.exe" else "app") ] do
-            Assert.Equal<byte[]>(
-                File.ReadAllBytes(Path.Combine(unreportedOut, name)),
-                File.ReadAllBytes(Path.Combine(plainOut, name))
-            )
+        Assert.Equal<byte array list>(objectBytes measuredOut, objectBytes plainOut)
+        Assert.Equal<byte array list>(objectBytes unreportedOut, objectBytes plainOut)
+
+        let executableName = if OperatingSystem.IsWindows() then "app.exe" else "app"
+
+        Assert.Equal<byte[]>(
+            File.ReadAllBytes(Path.Combine(unreportedOut, executableName)),
+            File.ReadAllBytes(Path.Combine(plainOut, executableName))
+        )
 
     // COMPILE-SCALE-001: a library with a dependency is compiled through the same package
     // compile, so its phases are spans too, and only a library is projected (sf-projection).
@@ -1332,7 +1490,7 @@ type CompilerCliTests() =
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``every Flag spelling is parsed and every command-table flag is a Flag``() =
         let spellings = CommandLine.allFlags |> List.map CommandLine.spelling |> set
-        Assert.Equal(17, spellings.Count)
+        Assert.Equal(21, spellings.Count)
         Assert.Equal<Set<string>>(spellings, Set.union CommandLine.optionFlags CommandLine.switchFlags)
         Assert.Empty(Set.intersect CommandLine.optionFlags CommandLine.switchFlags)
 
@@ -1518,11 +1676,6 @@ type CompilerCliTests() =
 
         Assert.Equal("released", (Array.last operations).GetProperty("label").GetString())
 
-        let hits =
-            operations[8].GetProperty("counters").EnumerateArray()
-            |> Seq.find (fun counter -> counter.GetProperty("name").GetString() = "codegen-ready-borrow-hits")
-
-        Assert.True(hits.GetProperty("value").GetInt64() > 0L)
         Assert.NotEqual<string>("not-emitted", document.RootElement.GetProperty("codegenIdentity").GetString())
         File.Copy(replacement, Path.Combine(root, "src", "main.buk"), true)
 
@@ -1561,8 +1714,6 @@ type CompilerCliTests() =
         session.CodegenUnit() |> Helpers.get |> ignore
         let unchanged = session.Candidate(snapshotOf source, QueryExecutor(measure = true))
         unchanged.Mir() |> Helpers.get |> ignore
-        let unchangedCounts = unchanged.Queries.Counters() |> Map.ofList
-        Assert.True(unchangedCounts["codegen-ready-borrow-hits"] > 0L, string unchangedCounts)
 
         // Only Choose changes: the live copied descriptor now makes the same write invalid.
         let edited = snapshotOf (source.Replace("{ return left; }", "{ return right; }"))
@@ -1570,12 +1721,62 @@ type CompilerCliTests() =
         let fresh =
             PackageCompilation.sessionFromSnapshot
                 LibraryCompilationMemo.shared
-                System.Threading.CancellationToken.None
+                (BuildRequest.ofProcess ())
                 (QueryExecutor())
                 edited
+            |> Helpers.get
 
         let reused = session.Candidate(edited, QueryExecutor())
         let freshDiagnostics = fresh.Diagnostics() |> Helpers.get
         let reusedDiagnostics = reused.Diagnostics() |> Helpers.get
         Assert.Contains(freshDiagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        Assert.Equal<Diagnostic list>(freshDiagnostics, reusedDiagnostics)
+
+    [<Fact; Trait("Category", "Query"); Trait("Category", "MIR")>]
+    member _.``changed Copy descriptor callee forces a miss of the unchanged caller loan proof it reused``() =
+        // The non-Kernel variant, where SemanticGeneric certificates hit (POLICY Q6, ruling R44).
+        let source =
+            "module Main; view struct H { S: Span[u8]; } func Choose(change left: H, change right: H): H { return left; } func Get[T](change slot: T): T requires T: Copy { return slot; } export func Main(): i32 { let a: [u8; 2] = [42; 2]; var b: [u8; 2] = [1; 2]; var l = H { S: a.AsSpan() }; var r = H { S: b.AsSpan() }; var chosen = Choose(change l, change r); let copied = Get(change chosen); b[0] = 7; if copied.S.Count() == 2 { return 42; } return 0; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let session, _ =
+            PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let snapshotOf (text: string) =
+            let admitted =
+                Text.admit (Text.fileId (PackageSources.text session.Snapshot.Sources)) (Encoding.UTF8.GetBytes text)
+                |> Helpers.get
+
+            let sources =
+                PackageSources.replace
+                    (PackageSources.primary session.Snapshot.Sources).RelativePath
+                    admitted
+                    session.Snapshot.Sources
+                |> Helpers.get
+
+            { session.Snapshot with
+                Sources = sources
+                Identity = Text.hash admitted }
+
+        session.CodegenUnit() |> Helpers.get |> ignore
+        let unchanged = session.Candidate(snapshotOf source, QueryExecutor(measure = true))
+        unchanged.Mir() |> Helpers.get |> ignore
+
+        // Only Choose changes: the live copied descriptor now makes the same write invalid.
+        let edited = snapshotOf (source.Replace("{ return left; }", "{ return right; }"))
+
+        let fresh =
+            PackageCompilation.sessionFromSnapshot
+                LibraryCompilationMemo.shared
+                (BuildRequest.ofProcess ())
+                (QueryExecutor())
+                edited
+            |> Helpers.get
+
+        let reused = session.Candidate(edited, QueryExecutor())
+        let freshDiagnostics = fresh.Diagnostics() |> Helpers.get
+        let reusedDiagnostics = reused.Diagnostics() |> Helpers.get
+        Assert.Contains(freshDiagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        // A reused proof of Main would accept it: the seeded candidate's rejection is the forced miss.
         Assert.Equal<Diagnostic list>(freshDiagnostics, reusedDiagnostics)

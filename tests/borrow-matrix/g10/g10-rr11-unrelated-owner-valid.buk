@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM329 the binder's syntactic scratch rule rejects every returned expression that names the scratch allocator; the MIR backing rule accepts it (RR-11 binder retirement, open)
 // The helper uses inner scratch for temporary work but returns an outer-owned List.
 module Main;
 import Std.Kernel.{Rejected};

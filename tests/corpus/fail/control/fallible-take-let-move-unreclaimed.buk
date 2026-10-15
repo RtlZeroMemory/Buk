@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM149 @ 13:54
+// expect-error: SEM174 @ 13:76
+// expect-error: SEM174 @ 14:26
+// FR1 C2 ruling: a fallible Take owner moved into a local is still alive in that local at the later
+// failure point, where it would only be reclaimed silently at scope exit, so it has no disposition
+// (SEM174, intended). A List local is not rebound by `let` at all (SEM149).
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Moved(v: i32, take l: List[i32]): i32 fails A { let x = l; return try FA(v); }
+func MovedHolder(v: i32, take h: Holder): i32 fails A { let x = h; return try FA(v); }
+export func Main(): i32 { return 42; }

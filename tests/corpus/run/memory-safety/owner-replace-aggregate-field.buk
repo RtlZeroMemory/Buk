@@ -9,17 +9,17 @@ struct Outer { Inner: Inner; }
 
 func Make(count: usize, in storage: Allocator): Inner fails AllocError
 {
-    var values = List[u32].Create(count);
+    var values = try List[u32].Create(count);
     while values.Count() < count { values.AddReserved(7); }
     return Inner { Values: take values };
 }
 
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    var outer = Outer { Inner: Make(2) };
-    outer.Inner = Make(4);
-    var whole = Make(1);
-    whole = Make(38);
+    var outer = Outer { Inner: try Make(2) };
+    outer.Inner = try Make(4);
+    var whole = try Make(1);
+    whole = try Make(38);
     return i32.Truncate(outer.Inner.Values.Count() + whole.Values.Count());
 }
 

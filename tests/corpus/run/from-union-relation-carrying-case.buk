@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C06 (ERROR-COMPOSE-001): a From conformance into a union whose other case can carry a
+// borrow (Held(Span[u8])) returns an owned case built from a Copy input. Its result
+// carries no relation, so the published bodyless From contract is satisfied (was SEM356).
+module Main;
+import Std.Kernel.{From};
+
+enum Code { Bad }
+
+union AppError { Held(Span[u8]), Plain(Code) }
+
+conform AppError to From[Code]
+{
+    func From(take value: Code): AppError { return AppError.Plain(value); }
+}
+
+func Fails(): i32 fails Code { fail Code.Bad; }
+
+func Run(): i32 fails AppError { return try Fails(); }
+
+export func Main(): i32
+{
+    return match attempt Run()
+    {
+        .Ok(_) => 1,
+        .Err(.Plain(.Bad)) => 42,
+        .Err(.Held(_)) => 2,
+    };
+}

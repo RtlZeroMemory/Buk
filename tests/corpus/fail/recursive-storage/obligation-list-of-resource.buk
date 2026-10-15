@@ -1,0 +1,7 @@
+// corpus: fail
+// expect-error: SEM150 @ 6:1
+// RECURSIVE-STORAGE-001 (RS2): obligation reachability also follows storage payloads outside the cycle.
+module Main;
+@must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } }
+struct Node { Files: List[Handle]; Kids: List[Node]; }
+export func Main(): i32 { return 42; }

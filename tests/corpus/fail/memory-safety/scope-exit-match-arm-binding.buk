@@ -4,7 +4,7 @@
 // A match arm's binding is scoped to the arm: the arm cannot yield a view of it.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 struct Buffer { Bytes: [u8; 4]; }
 

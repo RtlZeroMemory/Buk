@@ -20,23 +20,23 @@ module internal ConstantBinding =
 
     type State =
         private
-            { Values: Dictionary<ConstantOwner * string, SemanticConstant>
+            { Values: LayerMap<ConstantOwner * string, SemanticConstant>
               Depths: Dictionary<ConstantOwner * string, int>
-              Failed: Dictionary<ConstantOwner * string, Diagnostic>
+              Failed: LayerMap<ConstantOwner * string, Diagnostic>
               Active: HashSet<ConstantOwner * string>
               Frames: Dictionary<ConstantOwner * string, int>
               Stack: ResizeArray<ConstantOwner * string>
-              Prepared: Dictionary<ConstantOwner * string, FunctionHeader>
+              Prepared: LayerMap<ConstantOwner * string, FunctionHeader>
               ConformanceValues:
-                  Dictionary<
+                  LayerMap<
                       ConformanceId,
                       Result<(string * BoundExpression) list * (string * TypeId) list, Diagnostic list>
                    >
               Budget: ConstantEvaluationBudget
               AssociatedActive: HashSet<ConformanceId * TypeId * string>
-              AssociatedResults: Dictionary<ConformanceId * TypeId * string, Result<BoundExpression, Diagnostic>> }
+              AssociatedResults: LayerMap<ConformanceId * TypeId * string, Result<BoundExpression, Diagnostic>> }
 
-    let create tree (imports: ImportedConstant list) =
+    let create scope tree (imports: ImportedConstant list) =
         let values = Dictionary<ConstantOwner * string, SemanticConstant>()
         let depths = Dictionary<ConstantOwner * string, int>()
         let failed = Dictionary<ConstantOwner * string, Diagnostic>()
@@ -56,19 +56,43 @@ module internal ConstantBinding =
             else
                 depths[key] <- 1
 
-        { Values = values
+        { Values = LayerMap(scope, values)
           Depths = depths
-          Failed = failed
+          Failed = LayerMap(scope, failed)
           Active = active
           Frames = frames
           Stack = stack
-          Prepared = prepared
+          Prepared = LayerMap(scope, prepared)
           ConformanceValues =
-            Dictionary<ConformanceId, Result<(string * BoundExpression) list * (string * TypeId) list, Diagnostic list>>()
+            LayerMap(
+                scope,
+                Dictionary<
+                    ConformanceId,
+                    Result<(string * BoundExpression) list * (string * TypeId) list, Diagnostic list>
+                 >()
+            )
           Budget = budget
           AssociatedActive = HashSet<ConformanceId * TypeId * string>()
-          AssociatedResults = Dictionary<ConformanceId * TypeId * string, Result<BoundExpression, Diagnostic>>() },
+          AssociatedResults =
+            LayerMap(scope, Dictionary<ConformanceId * TypeId * string, Result<BoundExpression, Diagnostic>>()) },
         problems |> Seq.toList
+
+    /// The worker-private constant state (T5.2): layered value/failure/prepared stores are
+    /// their fork counterparts, the plain depth/active/frame bookkeeping is copied (the
+    /// cached depth `beginNamed` consumes is part of the snapshot), and the budget is the
+    /// private seeded fork whose receipt the canonical merge replays.
+    let fork (scope: LayerScope) (state: State) : State =
+        { Values = scope.Forked state.Values
+          Depths = Dictionary(state.Depths)
+          Failed = scope.Forked state.Failed
+          Active = HashSet(state.Active)
+          Frames = Dictionary(state.Frames)
+          Stack = ResizeArray(state.Stack)
+          Prepared = scope.Forked state.Prepared
+          ConformanceValues = scope.Forked state.ConformanceValues
+          Budget = Meta.forkConstantBudget state.Budget
+          AssociatedActive = HashSet(state.AssociatedActive)
+          AssociatedResults = scope.Forked state.AssociatedResults }
 
     // None requests source lookup. The driver must perform that indexed lookup
     // before enterNamed, so an unknown key retains its infrastructure failure.
@@ -206,6 +230,7 @@ module internal ConstantBinding =
                   Parameters = []
                   ReturnType = None
                   FailureType = None
+                  InferredFailure = None
                   Execution = None
                   Effects = []
                   Constraints = []
@@ -287,7 +312,13 @@ module internal ConstantBinding =
             Error(diagnostic "SEM322" tree range message)
 
     let evaluateInitializer state builtins tree range value =
-        evaluateScalar state.Budget builtins tree range "constants require an admitted integer or Boolean type" value
+        evaluateScalar
+            state.Budget
+            builtins
+            tree
+            range
+            "constants require an admitted integer, Boolean or literal StringView type"
+            value
 
     // Required generic arguments share the declaration budget and the ordinary
     // typed expression evaluator; the catalog owns normalized value identities.
@@ -318,8 +349,18 @@ module internal ConstantBinding =
     let normalizeAppliedRecipe state normalization context substitution term =
         TypeNormalization.normalizeConstantWithBudget normalization context state.Budget substitution term
 
-    let evaluateLocalInitializer budget builtins describe tree range declaredType (value: BoundExpression) =
+    let evaluateLocalInitializer
+        budget
+        (builtins: BuiltinTypes)
+        describe
+        tree
+        range
+        declaredType
+        (value: BoundExpression)
+        =
         match declaredType with
+        | _ when value.Type = builtins.StringView || declaredType = Some builtins.StringView ->
+            Error(diagnostic "SEM322" tree range "text constants are admitted only at module and inherent scope")
         | Some declared when declared <> value.Type ->
             Error(
                 diagnostic

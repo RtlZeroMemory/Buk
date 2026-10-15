@@ -10,8 +10,9 @@
 // failed authentication supplies no authority to the binder. A package that owns canonical
 // identities, declares trusted primitives or requests RawFfi may fail to bind without it; PRJ032
 // then replaces the resulting cascade with the grant command instead of misleading diagnostics.
-// Parse-derived authority facts are derived once per immutable loaded snapshot, not once per query;
-// grant rows, authentication and the PRJ032 explanation all read those facts.
+// Parse-derived authority facts are derived once per package content (manifest bytes and ordered
+// member sources) in a bounded process LRU, not once per load or query; grant rows,
+// authentication and the PRJ032 explanation all read those facts.
 namespace Buk.Compiler
 
 open System
@@ -69,8 +70,8 @@ module FfiBindgen =
     let private signatureEntropy (purpose: string) =
         Encoding.UTF8.GetBytes("buk-authority-v1:" + purpose)
 
-    let private injectedAuthorityKey () =
-        match Environment.GetEnvironmentVariable "BUK_AUTHORITY_SIGNING_KEY" with
+    let private injectedAuthorityKey request =
+        match BuildRequest.variable "BUK_AUTHORITY_SIGNING_KEY" request with
         | null
         | "" ->
             raise (
@@ -81,8 +82,9 @@ module FfiBindgen =
         | value -> SHA256.HashData(Encoding.UTF8.GetBytes value)
 
     // The purpose distinguishes receipts from grants under the same protection mechanism.
-    // Windows binds to current-user DPAPI; other hosts require an injected HMAC key.
-    let private protect (purpose: string) (payload: string) =
+    // Windows binds to current-user DPAPI; other hosts require an HMAC key injected through the
+    // request's environment.
+    let private protect request (purpose: string) (payload: string) =
         let bytes = Encoding.UTF8.GetBytes payload
 
         if OperatingSystem.IsWindows() then
@@ -90,7 +92,7 @@ module FfiBindgen =
             |> Convert.ToBase64String
             |> fun value -> "dpapi:" + value
         else
-            use hmac = new HMACSHA256(injectedAuthorityKey ())
+            use hmac = new HMACSHA256(injectedAuthorityKey request)
 
             Array.concat [ signatureEntropy purpose; [| 0uy |]; bytes ]
             |> hmac.ComputeHash
@@ -99,7 +101,7 @@ module FfiBindgen =
 
     // Authentication is a fail-closed query: malformed signatures and unavailable protection
     // yield false. This does not convert a failed grant into a usable default authority.
-    let private verify (purpose: string) (payload: string) (signature: string) =
+    let private verify request (purpose: string) (payload: string) (signature: string) =
         try
             if
                 OperatingSystem.IsWindows()
@@ -115,7 +117,7 @@ module FfiBindgen =
                 not (OperatingSystem.IsWindows())
                 && signature.StartsWith("hmac-sha256:", StringComparison.Ordinal)
             then
-                let expected = protect purpose payload
+                let expected = protect request purpose payload
                 let expectedBytes = Encoding.UTF8.GetBytes expected
                 let actualBytes = Encoding.UTF8.GetBytes signature
                 CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes)
@@ -136,14 +138,14 @@ module FfiBindgen =
               receipt.ConfigurationSha256
               receipt.OutputSha256 ]
 
-    let private sign (receipt: BindgenReceipt) =
-        protect "bindgen-receipt" (receiptPayload receipt)
+    let private sign request (receipt: BindgenReceipt) =
+        protect request "bindgen-receipt" (receiptPayload receipt)
 
     let private grantPayload (grant: ResolvedAuthorityGrant) =
         StructuralFingerprint.ofValue { grant with Signature = "" } |> ContentHash.value
 
-    let private signGrant (grant: ResolvedAuthorityGrant) =
-        protect "resolved-authority-grant" (grantPayload grant)
+    let private signGrant request (grant: ResolvedAuthorityGrant) =
+        protect request "resolved-authority-grant" (grantPayload grant)
 
     let private grantIdentity grant =
         grantPayload grant
@@ -251,32 +253,96 @@ module FfiBindgen =
 
     // OwnedSemantics is the subset of RequestedSemantics that binding depends on (see
     // ownedCanonicalSemantics); only it, never a builtin protocol request, can explain PRJ032.
-    type private AuthorityFacts =
+    type internal AuthorityFacts =
         { DeclaredModules: string list
           RequestedPrimitives: ResolvedTrustedPrimitive list
           OwnedSemantics: string list
           RequestedSemantics: string list }
 
-    // Authority checks repeatedly need a package's module name and the declarations it
-    // requests authority for. A loaded snapshot is immutable, so these facts are derived
-    // from one parse per snapshot object and die with it; each new load re-derives them
-    // from its own source. Grant validation over a whole graph otherwise reparses every
-    // package for every authority query.
-    let private authorityFactsBySnapshot =
-        Runtime.CompilerServices.ConditionalWeakTable<WorkspaceSnapshot, AuthorityFacts>()
+    let private deriveAuthorityFacts cancellation (snapshot: WorkspaceSnapshot) =
+        let tree = Parser.parsePackageWithCancellation cancellation snapshot.Sources
+        let owned = ownedCanonicalSemantics snapshot tree
+
+        { DeclaredModules = tree.Modules |> List.map PackageModules.name
+          RequestedPrimitives = trustedPrimitives snapshot tree
+          OwnedSemantics = owned
+          RequestedSemantics = canonicalSemantics tree owned }
+
+    /// The content key of a package's authority facts: its manifest bytes (which fix its
+    /// name and entry) and its ordered member (relative path, content hash) list.
+    let internal authorityFactKey (snapshot: WorkspaceSnapshot) =
+        ContentHash.value snapshot.Manifest.Hash
+        + ":"
+        + ContentHash.value (PackageSources.identity snapshot.Sources)
+
+    /// A bounded least-recently-used table of authority facts by package content. Facts are
+    /// a pure function of the key's inputs, so every load of unchanged package content (a
+    /// grant and the build after it, every corpus case over the same Std) shares one parse,
+    /// and any edited source misses. A cancelled derivation stores nothing; two concurrent
+    /// misses derive equal facts and the first stored one wins.
+    [<Sealed>]
+    type internal AuthorityFactCache(capacity: int) =
+        let gate = obj ()
+
+        let entries =
+            Collections.Generic.Dictionary<string, AuthorityFacts>(StringComparer.Ordinal)
+
+        let recency = Collections.Generic.LinkedList<string>()
+
+        let positions =
+            Collections.Generic.Dictionary<string, Collections.Generic.LinkedListNode<string>>()
+
+        let mutable derivations = 0L
+
+        member _.Facts(cancellation, snapshot: WorkspaceSnapshot) =
+            let key = authorityFactKey snapshot
+
+            let cached =
+                lock gate (fun () ->
+                    match entries.TryGetValue key with
+                    | true, facts ->
+                        recency.Remove positions[key]
+                        positions[key] <- recency.AddFirst key
+                        Some facts
+                    | false, _ -> None)
+
+            match cached with
+            | Some facts -> facts
+            | None ->
+                let facts = deriveAuthorityFacts cancellation snapshot
+
+                lock gate (fun () ->
+                    derivations <- derivations + 1L
+
+                    match entries.TryGetValue key with
+                    | true, existing -> existing
+                    | false, _ ->
+                        entries[key] <- facts
+                        positions[key] <- recency.AddFirst key
+
+                        while entries.Count > capacity do
+                            let oldest = recency.Last.Value
+                            recency.RemoveLast()
+                            positions.Remove oldest |> ignore
+                            entries.Remove oldest |> ignore
+
+                        facts)
+
+        /// How many times this cache parsed a package (misses, including concurrent ones).
+        member _.Derivations = lock gate (fun () -> derivations)
+
+        member _.Contains(snapshot: WorkspaceSnapshot) =
+            lock gate (fun () -> entries.ContainsKey(authorityFactKey snapshot))
+
+    // Authority checks repeatedly need a package's module names and the declarations it
+    // requests authority for. They depend only on the package's manifest and member
+    // sources, so the process shares them by content: a new load of unchanged content
+    // (the corpus build after its grant, every corpus case over the same Std) reuses one
+    // parse instead of reparsing every package.
+    let private authorityFactCache = AuthorityFactCache(64)
 
     let private authorityFactsWithCancellation cancellation (snapshot: WorkspaceSnapshot) =
-        authorityFactsBySnapshot.GetValue(
-            snapshot,
-            fun snapshot ->
-                let tree = Parser.parsePackageWithCancellation cancellation snapshot.Sources
-                let owned = ownedCanonicalSemantics snapshot tree
-
-                { DeclaredModules = tree.Modules |> List.map PackageModules.name
-                  RequestedPrimitives = trustedPrimitives snapshot tree
-                  OwnedSemantics = owned
-                  RequestedSemantics = canonicalSemantics tree owned }
-        )
+        authorityFactCache.Facts(cancellation, snapshot)
 
     let private authorityFacts snapshot =
         authorityFactsWithCancellation System.Threading.CancellationToken.None snapshot
@@ -363,9 +429,8 @@ module FfiBindgen =
             if File.Exists temporary then
                 File.Delete temporary
 
-    let grantResolvedAuthority (selected: Set<string>) (root: WorkspaceSnapshot) =
-        let scope, requested =
-            requestedScope System.Threading.CancellationToken.None root (graphPackages root)
+    let grantResolvedAuthorityFor (request: BuildRequest) (selected: Set<string>) (root: WorkspaceSnapshot) =
+        let scope, requested = requestedScope request.Cancellation root (graphPackages root)
 
         let available = requested |> List.map _.Package |> Set.ofList
         let unknown = Set.difference selected available
@@ -391,12 +456,15 @@ module FfiBindgen =
 
             let grant =
                 { grant with
-                    Signature = signGrant grant }
+                    Signature = signGrant request grant }
 
             let path = grantPath root
             Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
             writeGrant path grant
             Ok path
+
+    let grantResolvedAuthority selected root =
+        grantResolvedAuthorityFor (BuildRequest.ofProcess ()) selected root
 
     // Missing receipts are inputs too: a later grant can change admission without changing
     // source bytes. Record both missing paths and bounded hashes for host invalidation.
@@ -465,6 +533,7 @@ module FfiBindgen =
         )
 
     let private validGrantImage
+        request
         (root: WorkspaceSnapshot)
         (scope: AuthorityScope.Scope)
         (requested: ResolvedAuthorityPackage list)
@@ -489,7 +558,7 @@ module FfiBindgen =
 
             if grant.Schema <> "buk.resolved-authority.v5" then
                 Error "grant schema changed; v5 authority scope is required"
-            elif not (verify "resolved-authority-grant" (grantPayload grant) grant.Signature) then
+            elif not (verify request "resolved-authority-grant" (grantPayload grant) grant.Signature) then
                 Error "grant signature or signed fields changed"
             elif
                 grant.Root <> root.Manifest.Name
@@ -538,12 +607,12 @@ module FfiBindgen =
             Error "grant record is malformed or cannot be authenticated"
 
 
-    let private validGrant root scope requested =
+    let private validGrant request root scope requested =
         try
             let path = grantPath root
 
             if File.Exists path then
-                validGrantImage root scope requested (File.ReadAllBytes path)
+                validGrantImage request root scope requested (File.ReadAllBytes path)
             else
                 Error "no grant exists"
         with _ ->
@@ -557,16 +626,15 @@ module FfiBindgen =
             |> List.tryFind (fun package ->
                 package.Package = snapshot.Manifest.Name && package.Identity = row.Identity))
 
-    let private authenticateResolvedGrant root snapshot =
+    let private authenticateResolvedGrant (request: BuildRequest) root snapshot =
         let packages = graphPackages root
         // Live callers must supply a member of this exact immutable loaded graph. Captured
         // callers below already iterate those members; a foreign/stale snapshot cannot borrow
         // a current row merely because its path and package name match.
         if packages |> List.exists (fun current -> obj.ReferenceEquals(current, snapshot)) then
-            let scope, requested =
-                requestedScope System.Threading.CancellationToken.None root packages
+            let scope, requested = requestedScope request.Cancellation root packages
 
-            validGrant root scope requested
+            validGrant request root scope requested
             |> Result.toOption
             |> Option.bind (fun grant ->
                 grantedRow grant snapshot
@@ -580,13 +648,13 @@ module FfiBindgen =
           "c"
           yield!
               configuration.IncludeRoots
-              |> List.collect (fun path -> [ "-I"; Path.GetFullPath path ])
+              |> List.collect (fun path -> [ "-I"; AbsolutePath.normalize path ])
           yield! configuration.Defines |> List.map (fun value -> "-D" + value)
           yield! configuration.ClangOptions
           "-Xclang"
           "-ast-dump=json"
           "-fsyntax-only"
-          Path.GetFullPath headerPath ]
+          AbsolutePath.normalize headerPath ]
 
     let private configurationHash (configuration: BindgenConfiguration) headerPath =
         String.concat "\n" (configuration.ClangPath :: semanticArguments configuration headerPath)
@@ -597,7 +665,7 @@ module FfiBindgen =
 
     // A generated-source receipt authorizes exactly the module it was generated for, and only
     // while the header, Clang configuration and generated bytes are those it signed.
-    let private receiptAuthorizesImage (snapshot: WorkspaceSnapshot) moduleName (bytes: byte array) =
+    let private receiptAuthorizesImage request (snapshot: WorkspaceSnapshot) moduleName (bytes: byte array) =
 
         try
             let receipt = JsonSerializer.Deserialize<BindgenReceipt>(authorityText bytes)
@@ -632,19 +700,19 @@ module FfiBindgen =
             && receipt.ModuleName = moduleName
             && sourceHash = receipt.OutputSha256
             && configurationMatches
-            && verify "bindgen-receipt" (receiptPayload { receipt with Signature = "" }) receipt.Signature
+            && verify request "bindgen-receipt" (receiptPayload { receipt with Signature = "" }) receipt.Signature
         with _ ->
             false
 
 
-    let private receiptAuthorizes (snapshot: WorkspaceSnapshot) moduleName =
+    let private receiptAuthorizes request (snapshot: WorkspaceSnapshot) moduleName =
         try
             let path = (PackageSources.primary snapshot.Sources).Path + ".receipt.json"
 
             File.Exists path
             && (File.ReadAllBytes (PackageSources.primary snapshot.Sources).Path
                 |> ContentHash.ofBytes) = Text.hash (PackageSources.primary snapshot.Sources).Source
-            && receiptAuthorizesImage snapshot moduleName (File.ReadAllBytes path)
+            && receiptAuthorizesImage request snapshot moduleName (File.ReadAllBytes path)
         with _ ->
             false
 
@@ -693,8 +761,10 @@ module FfiBindgen =
                         ((PackageSources.primary snapshot.Sources).Path + ".receipt.json")
                     |> Result.toOption
 
+    // The live (uncaptured) authentications below are in-process queries of this process's grants.
     let authenticateIn root snapshot =
-        rawAuthority (authenticateResolvedGrant root snapshot) (receiptAuthorizes snapshot) snapshot
+        let request = BuildRequest.ofProcess ()
+        rawAuthority (authenticateResolvedGrant request root snapshot) (receiptAuthorizes request snapshot) snapshot
 
     let authenticate snapshot = authenticateIn snapshot snapshot
 
@@ -719,7 +789,7 @@ module FfiBindgen =
         | _ -> None
 
     let authenticateTrustedIn root snapshot =
-        trustedAuthority (authenticateResolvedGrant root snapshot) snapshot
+        trustedAuthority (authenticateResolvedGrant (BuildRequest.ofProcess ()) root snapshot) snapshot
 
     let authenticateTrusted snapshot = authenticateTrustedIn snapshot snapshot
 
@@ -733,7 +803,7 @@ module FfiBindgen =
                 receipt)
 
     let authenticateCanonicalStdIn root snapshot =
-        canonicalAuthority snapshot (authenticateResolvedGrant root snapshot)
+        canonicalAuthority snapshot (authenticateResolvedGrant (BuildRequest.ofProcess ()) root snapshot)
 
     let authenticateCanonicalStd snapshot =
         authenticateCanonicalStdIn snapshot snapshot
@@ -818,20 +888,19 @@ module FfiBindgen =
 
         requests, granted, grantPath root, grantExists, grantFailure
 
-    let private authorityRequests root =
+    let private authorityRequests (request: BuildRequest) root =
         let packages = graphPackages root
 
-        let scope, requested =
-            requestedScope System.Threading.CancellationToken.None root packages
+        let scope, requested = requestedScope request.Cancellation root packages
 
-        let result = validGrant root scope requested
+        let result = validGrant request root scope requested
         let grant = Result.toOption result
 
         authorityRequestsFrom
             root
             packages
             grant
-            (resolvedAuthorities System.Threading.CancellationToken.None packages grant receiptAuthorizes)
+            (resolvedAuthorities request.Cancellation packages grant (receiptAuthorizes request))
             (File.Exists(grantPath root))
             (match result with
              | Error reason -> Some reason
@@ -929,7 +998,7 @@ module FfiBindgen =
     /// A deferred inspection reports the authority state of the successful build,
     /// rather than reading grants, receipts or native files after staging is gone.
     let captureMissingAuthority root snapshot =
-        let inputs = authorityRequests root
+        let inputs = authorityRequests (BuildRequest.ofProcess ()) root
         fun diagnostics -> explainCapturedAuthority root snapshot inputs diagnostics
 
     /// One build's exact authenticated authority graph. Grant and receipt images are read
@@ -947,7 +1016,9 @@ module FfiBindgen =
               Root: WorkspaceSnapshot
               Requests: AuthorityRequest list * string list * string * bool * string option }
 
-    let internal captureAuthorities (cancellation: System.Threading.CancellationToken) limits root =
+    let internal captureAuthorities (request: BuildRequest) limits root =
+        let cancellation = request.Cancellation
+
         try
             authorityImages cancellation limits root
             |> Result.map (fun images ->
@@ -958,14 +1029,14 @@ module FfiBindgen =
 
                 let grant =
                     image (grantPath root)
-                    |> Option.map (validGrantImage root scope requested)
+                    |> Option.map (validGrantImage request root scope requested)
                     |> Option.defaultValue (Error "no grant exists")
 
                 let currentGrant = Result.toOption grant
 
                 let receipt (snapshot: WorkspaceSnapshot) moduleName =
                     image ((PackageSources.primary snapshot.Sources).Path + ".receipt.json")
-                    |> Option.exists (receiptAuthorizesImage snapshot moduleName)
+                    |> Option.exists (receiptAuthorizesImage request snapshot moduleName)
 
                 let authorities = resolvedAuthorities cancellation packages currentGrant receipt
 
@@ -1054,19 +1125,20 @@ module FfiBindgen =
         | true, value -> value.ValueKind = JsonValueKind.True
         | _ -> false
 
-    let private clang executable arguments =
+    let private clang request executable arguments =
         let start = ProcessStartInfo(executable)
         arguments |> List.iter start.ArgumentList.Add
 
         try
-            let child = ChildProcess.run start
+            let child = ChildProcess.run request start
 
             if child.ExitCode = 0 then
                 Ok(child.StandardOutput, child.StandardError)
             else
                 Error $"clang failed ({child.ExitCode}): {child.StandardError}"
-        with problem ->
-            Error $"Clang is unavailable: {problem.Message}"
+        with
+        | :? OperationCanceledException -> reraise ()
+        | problem -> Error $"Clang is unavailable: {problem.Message}"
 
     let private canonicalType (typeNode: JsonElement) =
         text typeNode "qualType"
@@ -1279,8 +1351,16 @@ module FfiBindgen =
                 Some $"export extern unsafe func {name}({parameters}): {result};"
             | _ -> None
 
-    let generateConfigured (configuration: BindgenConfiguration) headerPath moduleName nativeDependency outputPath =
-        let headerPath = Path.GetFullPath headerPath
+    /// Generates bindings for `request`: Clang is found and run with its directory and environment.
+    let generateConfiguredFor
+        request
+        (configuration: BindgenConfiguration)
+        headerPath
+        moduleName
+        nativeDependency
+        outputPath
+        =
+        let headerPath = Path.GetFullPath(headerPath, request.WorkingDirectory)
 
         if not (File.Exists headerPath) then
             Error $"header does not exist: {headerPath}"
@@ -1296,9 +1376,9 @@ module FfiBindgen =
             let semanticArguments = semanticArguments configuration headerPath
             let configurationHash = configurationHash configuration headerPath
 
-            clang configuration.ClangPath semanticArguments
+            clang request configuration.ClangPath semanticArguments
             |> Result.bind (fun (json, _) ->
-                clang configuration.ClangPath [ "--version" ]
+                clang request configuration.ClangPath [ "--version" ]
                 |> Result.bind (fun (version, _) ->
                     try
                         use document = JsonDocument.Parse json
@@ -1321,7 +1401,7 @@ module FfiBindgen =
                         let clangIdentity =
                             (version.Split([| '\n' |], StringSplitOptions.RemoveEmptyEntries)[0]).Trim()
 
-                        let outputPath = Path.GetFullPath outputPath
+                        let outputPath = Path.GetFullPath(outputPath, request.WorkingDirectory)
                         Directory.CreateDirectory(Path.GetDirectoryName outputPath) |> ignore
                         File.WriteAllText(outputPath, source, UTF8Encoding(false))
 
@@ -1345,7 +1425,7 @@ module FfiBindgen =
 
                         let receipt =
                             { receipt with
-                                Signature = sign receipt }
+                                Signature = sign request receipt }
 
                         File.WriteAllText(
                             outputPath + ".receipt.json",
@@ -1357,7 +1437,16 @@ module FfiBindgen =
                     with problem ->
                         Error $"bindgen rejected Clang facts: {problem.Message}"))
 
-    let generate headerPath moduleName nativeDependency outputPath =
+    let generateConfigured configuration headerPath moduleName nativeDependency outputPath =
+        generateConfiguredFor
+            (BuildRequest.ofProcess ())
+            configuration
+            headerPath
+            moduleName
+            nativeDependency
+            outputPath
+
+    let generateFor request headerPath moduleName nativeDependency outputPath =
         let configuration: BindgenConfiguration =
             { Target = "x86_64-pc-windows-msvc"
               ClangPath = "clang"
@@ -1365,4 +1454,7 @@ module FfiBindgen =
               Defines = []
               ClangOptions = [] }
 
-        generateConfigured configuration headerPath moduleName nativeDependency outputPath
+        generateConfiguredFor request configuration headerPath moduleName nativeDependency outputPath
+
+    let generate headerPath moduleName nativeDependency outputPath =
+        generateFor (BuildRequest.ofProcess ()) headerPath moduleName nativeDependency outputPath

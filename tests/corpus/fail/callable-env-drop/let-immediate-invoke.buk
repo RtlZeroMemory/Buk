@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM418 @ 13:20
+// CALLABLE-ENV-DROP-001: The retired SEM321 next-statement carve-out: invoking the `let` at once does not make an
+// unmarked `Work` able to hold the Resource.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+type Work = func take(): i32;
+export func Main(): i32
+{
+    use r = Resource { Marker: 42 };
+    let x: Work = [take r] || Release(take r);
+    return x();
+}

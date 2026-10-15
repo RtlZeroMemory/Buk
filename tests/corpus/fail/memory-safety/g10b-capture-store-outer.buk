@@ -1,6 +1,6 @@
 // deps: Std.Kernel, Std.Memory
 // corpus: fail
-// expect-error: SEM329
+// expect-error: SEM351 @ 10:58
 // Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-capture-store-outer.buk.
 // A helper captures a scratch-allocated List by take into the closure it returns, and the
 // closure leaves the scratch block.

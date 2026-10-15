@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM418 @ 13:18
+// CALLABLE-ENV-DROP-001: P4: an explicit `[take r]` of a use-bound Resource into an unmarked `Work` parameter.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+type Work = func take(): i32;
+func Drop(take w: Work): i32 { return 0; }
+export func Main(): i32
+{
+    use r = Resource { Marker: 42 };
+    return Drop([take r] || Release(take r));
+}

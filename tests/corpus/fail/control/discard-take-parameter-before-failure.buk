@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174 @ 12:16
+// FR1 C2, deferred to FALLIBLE-TAKE-RECLAIM-001 (NEW): a concrete storage owner discarded with `_ =`
+// before a later failure point is reclaimed there ("Committed before any later failure point"), but
+// the published disposition vocabulary has no entry for a reclaim, so it is SEM174 today
+// (an over-rejection, not wrong code). The follow-up adds `Reclaimed` and turns this into a run cell.
+module Main;
+enum A { X }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Q(v: i32, take l: List[i32]): i32 fails A { _ = l; return try FA(v); }
+export func Main(in storage: Allocator): i32 { return Q(42, Make()) catch { _ => 0, }; }

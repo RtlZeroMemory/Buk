@@ -9,27 +9,27 @@ import Std.Thread.{Scope};
 import Std.Thread.{ThreadScope, ThreadScopeOutcome};
 func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
 func Store(change target: i32, value: i32) { target = value; }
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Inner(change scope: ThreadScope[i32], change seen: i32, values: Span[i32]) fails i32
 {
     match scope.Spawn(|| Store(change seen, First(values))) {
-        .Started => Ignore(),
+        .Started => {},
         .NotStarted(failure) => Discard(take failure.Work),
         .Capacity(failure) => Discard(take failure.Work),
     };
 }
 func Outer(change scope: ThreadScope[i32], change seen: i32, values: Span[i32]) fails i32
 {
-    Inner(change scope, change seen, values);
+    try Inner(change scope, change seen, values);
 }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;
     let array: [i32; 2] = [42, 0];
-    Consume(take Scope[i32](1, |scope| {
-        Outer(change scope, change seen, array.AsSpan());
+    Consume(take try Scope[i32](1, |scope| {
+        try Outer(change scope, change seen, array.AsSpan());
     }, in: storage));
     return seen;
 }

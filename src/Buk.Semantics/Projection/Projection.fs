@@ -265,7 +265,6 @@ module Projection =
     let typeConstructorKey = ProjectionIdentity.typeConstructorKey
     let tryParseFixedArrayLength = ProjectionIdentity.tryParseFixedArrayLength
     let codeSymbol = ProjectionIdentity.codeSymbol
-    let genericFunctionApplicationKey = ProjectionIdentity.genericFunctionApplicationKey
     let ownedByPackage = ProjectionIdentity.ownedByPackage
     let declarationOwnedByPackage = ProjectionIdentity.declarationOwnedByPackage
 
@@ -286,6 +285,7 @@ module Projection =
 
     let realizedFixedArrayKeys = ProjectionTypeIndex.realizedFixedArrayKeys
     let tryPublicAbiTypeKeys = ProjectionTypeIndex.tryPublicAbiTypeKeys
+    let trySymbolicTypeKeys = ProjectionTypeIndex.trySymbolicTypeKeys
     let publicAbiTypeKeys = ProjectionTypeIndex.publicAbiTypeKeys
     let internal tryResolvedTypeShape = ProjectionTypeIndex.tryResolvedTypeShape
     let internal validBoundaryPlacePaths = ProjectionIndexVerify.validBoundaryPlacePaths
@@ -296,8 +296,11 @@ module Projection =
     let verifyConformanceSemantics =
         ProjectionConformanceVerify.verifyConformanceSemantics
 
-    let verifyConformanceSemanticsIndexed =
-        ProjectionConformanceVerify.verifyConformanceSemanticsIndexed
+    let conformanceVerificationContext =
+        ProjectionConformanceVerify.conformanceVerificationContext
+
+    let verifyConformanceInContext =
+        ProjectionConformanceVerify.verifyConformanceInContext
 
     let relationSummary = ProjectionCompanions.relationSummary
     let rehashGenericCapsule = ProjectionCompanions.rehashGenericCapsule
@@ -328,6 +331,9 @@ module Projection =
     let admissionInputs = ProjectionBundle.admissionInputs
     let admissionIdentity = ProjectionBundle.admissionIdentity
     let admit = ProjectionBundle.admit
+    let admittedIdentity = ProjectionBundle.admittedIdentity
+    let observation = ProjectionBundle.observation
+    let replay = ProjectionBundle.replay
     let declarations = ProjectionBundle.declarations
     let modules = ProjectionBundle.modules
     let opaqueRepresentations = ProjectionBundle.opaqueRepresentations
@@ -336,7 +342,8 @@ module Projection =
     let conformances = ProjectionBundle.conformances
     let conformanceIndex = ProjectionBundle.conformanceIndex
     let publicContract = ProjectionBundle.publicContract
-    let physicalContentIdentity = ProjectionBundle.physicalContentIdentity
+    let interfaceVector = ProjectionBundle.interfaceVector
+    let imageInterfaceVector = ProjectionBundle.imageInterfaceVector
     let package = ProjectionBundle.package
     let loadedSections = ProjectionBundle.loadedSections
     let targetHashes = ProjectionBundle.targetHashes
@@ -354,4 +361,5 @@ module Projection =
     let semanticDiff = ProjectionApiDiff.semanticDiff
     let semanticPackageDiff = ProjectionApiDiff.semanticPackageDiff
     let synthesizeDeclaration = ProjectionPresentation.synthesizeDeclaration
+    let failureSets = ProjectionPresentation.failureSets
     let describeRelation = ProjectionPresentation.describeRelation

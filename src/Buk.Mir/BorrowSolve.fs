@@ -18,10 +18,12 @@ module internal BorrowSolve =
 
     // A structured child's loan or reservation lasts until the join, so it meets every
     // later conflicting event of the body: it is reported once, at its first witnessed
-    // conflict (the lowest point), as one conflict of the program. Only an error with a
+    // conflict (the least point in the function's point order, decision DS1), as one
+    // conflict of the program. Only an error with a
     // witness that becomes a conflict counts (a reservation has no issue to witness).
     // Errors without a structured loan are always reported. Returns the report filter.
     let private structuredReports
+        (pointKey: PointId -> MirPointKey)
         (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
         (structuredLoans: Set<LoanId>)
         (solution: RelationSolution)
@@ -44,7 +46,7 @@ module internal BorrowSolve =
                 |> List.filter structuredLoans.Contains
                 |> List.map (fun loan -> loan, point))
             |> List.groupBy fst
-            |> List.map (fun (loan, points) -> loan, points |> List.map snd |> List.minBy PointId.value)
+            |> List.map (fun (loan, points) -> loan, points |> List.map snd |> List.minBy pointKey)
             |> Map.ofList
 
         fun error ->
@@ -53,10 +55,52 @@ module internal BorrowSolve =
                 loans
                 |> List.forall (fun loan -> Map.tryFind loan firstStructuredConflict |> Option.forall ((=) point)))
 
+    // The solver's errors and witnesses in the function's point order (decision DS1; the
+    // solver's own order breaks ties), and the point key that orders them.
+    let private inPointOrder
+        (order: MirPointOrder)
+        (pointIds: IReadOnlyDictionary<BlockId * int, PointId>)
+        (solved: RelationSolution)
+        =
+        let locations =
+            lazy
+                (let locations = Dictionary<PointId, BlockId * int>()
+
+                 for KeyValue(location, point) in pointIds do
+                     locations[point] <- location
+
+                 locations)
+
+        let pointKey point =
+            match locations.Value.TryGetValue point with
+            | true, location -> MirDiagnosticOrder.pointKey order location
+            | _ -> MirDiagnosticOrder.unlocated
+
+        let errorKey error =
+            RelationError.point error
+            |> Option.map pointKey
+            |> Option.defaultWith (fun () -> MirDiagnosticOrder.unlocated)
+
+        let solution =
+            if solved.Errors.IsEmpty then
+                solved
+            else
+                { solved with
+                    Errors =
+                        solved.Errors
+                        |> List.sortWith (fun left right -> compare (errorKey left) (errorKey right))
+                    ConflictWitnesses =
+                        solved.ConflictWitnesses
+                        |> List.sortWith (fun (left, _, _) (right, _, _) -> compare (errorKey left) (errorKey right)) }
+
+        pointKey, solution
+
     // Run the one relation solver and translate its ordered errors/witnesses into MIR
-    // diagnostics. Loan/carrier order remains the collection order; no second solve or
-    // witness search is introduced by this boundary.
+    // diagnostics. Errors and witnesses are taken in the function's point order (decision
+    // DS1; the solver's own order breaks ties); loan/carrier order remains the collection
+    // order; no second solve or witness search is introduced by this boundary.
     let internal solveBoundaryLoans
+        (order: MirPointOrder)
         (function': MirFunction)
         (pointIds: IReadOnlyDictionary<BlockId * int, PointId>)
         (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
@@ -67,7 +111,7 @@ module internal BorrowSolve =
         let mutable problem = None
         let conflicts = ResizeArray<BorrowConflict>()
         let suspensionConflicts = ResizeArray<SuspensionConflict>()
-        let solution = Relations.solve input
+        let pointKey, solution = Relations.solve input |> inPointOrder order pointIds
 
         if not solution.Errors.IsEmpty then
             let missingIndexProof =
@@ -168,7 +212,7 @@ module internal BorrowSolve =
                           ConflictAt = point
                           ConflictLocation = location point })
 
-            let reported = structuredReports issues structuredLoans solution
+            let reported = structuredReports pointKey issues structuredLoans solution
 
             for error, loan, lastUse in solution.ConflictWitnesses do
                 match error with
@@ -259,7 +303,9 @@ module internal BorrowSolve =
         for _, afterPoint, instruction, _ in entries do
             match instruction, afterPoint with
             | Some(MirSnapshotLocal(local, value)), Some createdAt
-            | Some(MirStoreLocal(local, value)), Some createdAt when isStableBackingType value.Type ->
+            | Some((MirInitializeLocal(local, value) | MirStoreLocal(local, value))), Some createdAt when
+                isStableBackingType value.Type
+                ->
                 match retainedSource value with
                 | Some source when backingClaimByLocal.ContainsKey source.Root ->
                     let _, backing, _ = backingClaimByLocal[source.Root]
@@ -329,6 +375,7 @@ module internal BorrowSolve =
         then
             let solvedProblem, solved =
                 solveBoundaryLoans
+                    recoveryProblem.Order
                     function'
                     pointIds
                     issues
@@ -373,7 +420,15 @@ module internal BorrowSolve =
                       RegionChildren = []
                       Marks = []
                       BackingsAfterMarks = []
-                      Rewinds = [] }
+                      Rewinds = []
+                      SyntheticPoints =
+                        pointIds
+                        |> Seq.choose (fun pair ->
+                            if MirFacts.isPlannedPoint pair.Key then
+                                Some pair.Value
+                            else
+                                None)
+                        |> Set.ofSeq }
 
             RecoveryProblem.set recoveryProblem <| solvedProblem
             conflicts.AddRange solved.Borrows

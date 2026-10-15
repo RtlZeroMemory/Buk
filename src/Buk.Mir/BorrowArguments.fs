@@ -22,6 +22,7 @@ module internal BorrowArguments =
     open BorrowPlaces
     open BorrowCalls
     open BorrowAffine
+    open BorrowRecovery
     open BorrowIssue
 
     /// The authority with which a call holds a place an argument lends. A Change, or a
@@ -75,7 +76,19 @@ module internal BorrowArguments =
           ArgumentPlace: PlaceProjection list -> MirValue -> Place option
           NamesArgumentPlace: MirValue -> bool
           WriteToken: TypeId -> bool
-          IsCopy: TypeId -> bool }
+          IsCopy: TypeId -> bool
+          // The transient facts of a walk rooted at a local's load, and whether that walk
+          // reported a cyclic temporary, memoized per function (PERF-IDENTITY-001 T4.11(d)).
+          Transients: Dictionary<LocalId, (Place * ArgumentAuthorityKind) list * bool>
+          // The cyclic-temporary reports made so far: a walk that raised it reported one.
+          mutable CyclicReports: int }
+
+    // The one problem write of a transient walk (an invariant problem, not a rule).
+    let private reportCyclicTemporary (context: ArgumentFactContext) =
+        context.CyclicReports <- context.CyclicReports + 1
+
+        RecoveryProblem.set context.Recovery.Problem
+        <| Some "MIR061 cyclic argument sequencing temporary"
 
     // An argument sequenced into a temporary, or lent from a compiler temporary, is the
     // value evaluated there (a kept place acts as a snapshot). Each temporary is followed
@@ -88,9 +101,7 @@ module internal BorrowArguments =
             if followed.Add local then
                 Some value
             else
-                RecoveryProblem.set context.Recovery.Problem
-                <| Some "MIR061 cyclic argument sequencing temporary"
-
+                reportCyclicTemporary context
                 None)
 
     let private isTemporary (context: ArgumentFactContext) local =
@@ -157,42 +168,140 @@ module internal BorrowArguments =
     // read by value here: its sharing matters only against an earlier move. A nested pass
     // of a view formed there (`W(a.AsMutableSpan())`) holds the view's borrow of its
     // source for that nested call (BR-60: an exclusive one writes the source before entry).
+    let private transientPass (context: ArgumentFactContext) (value: MirValue) =
+        match value.Kind with
+        | MirPass(_, mode, retires, _, inner) ->
+            match lentPlace context inner with
+            | Some place -> [ place, lentAuthority context.WriteToken context.IsCopy false mode retires inner ]
+            | None ->
+                match knownViewBorrow context inner with
+                | Some(_, Some borrow) -> [ borrow ]
+                | Some(_, None)
+                | None -> []
+        | _ -> []
+
+    // The values a transient walk descends into from one value, in evaluation order.
+    let private transientChildren (context: ArgumentFactContext) (value: MirValue) =
+        match value.Kind with
+        | MirLoadLocal local ->
+            match Map.tryFind local context.Origins.Snapshots with
+            | Some value -> [ value ]
+            | None -> Map.tryFind local context.Origins.ArgumentTemporaries |> Option.toList
+        | MirInvokeSuccess predecessor
+        | MirInvokeFailure predecessor ->
+            Map.tryFind predecessor context.Origins.Blocks
+            |> Option.toList
+            |> List.collect (fun block -> MirTerminator.blockValues block.Terminator)
+        | _ -> MirValue.children value
+
+    // A pre-order walk on an explicit stack (PERF-VERIFY-001 R43): a chain of argument
+    // temporaries nests as deep as the statements that built it, which overflowed the
+    // command stack in a recursive walk. Children are pushed in reverse and a node is
+    // marked visited (by reference) when it is popped, so the visits and their order are
+    // the recursive walk's: each node once, at its first pre-order occurrence.
+    let internal preorderOnce
+        (children: 'T -> 'T list)
+        (visit: 'T -> 'R list)
+        (root: 'T)
+        : 'R list when 'T: not struct =
+        let visited = HashSet<'T>(HashIdentity.Reference)
+        let found = ResizeArray<'R>()
+        let pending = Stack<'T>()
+        pending.Push root
+
+        while pending.Count > 0 do
+            let node = pending.Pop()
+
+            if visited.Add node then
+                found.AddRange(visit node)
+                children node |> List.rev |> List.iter pending.Push
+
+        List.ofSeq found
+
+    /// A walk memoized by its key (none: not memoized). The walk reports through `report`,
+    /// whose count `reports` reads; a hit returns the walk's result and, when the walk
+    /// reported, reports once more. That leaves a cell written only by identical reports as
+    /// the walk left it (PERF-IDENTITY-001 T4.11(d)).
+    let internal memoizedWalk
+        (memo: Dictionary<'K, 'R list * bool>)
+        (reports: unit -> int)
+        (report: unit -> unit)
+        (key: 'K option)
+        (walk: unit -> 'R list)
+        =
+        match key with
+        | None -> walk ()
+        | Some key ->
+            match memo.TryGetValue key with
+            | true, (found, reported) ->
+                if reported then
+                    report ()
+
+                found
+            | _ ->
+                let before = reports ()
+                let found = walk ()
+                memo[key] <- (found, reports () > before)
+                found
+
+    // The local a value loads, for every value form (no default arm): a walk rooted at a
+    // load has the same facts for every load of one local.
+    let private loadedLocal (value: MirValue) =
+        match value.Kind with
+        | MirLoadLocal local -> Some local
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
+
+    // A walk rooted at a load of `local` visits the same nodes, other than loads of that
+    // local, in the same pre-order whichever load roots it: a load yields no fact and its one
+    // child is the local's shared temporary value. So its facts are memoized by the local.
+    // The walk's only problem write is the cyclic-temporary report (an invariant problem
+    // through RecoveryProblem.set, one message); a memo hit repeats it once, which leaves the
+    // problem cell as the walk's identical writes did (PERF-IDENTITY-001 T4.11(d)).
+    let private transientWalk (context: ArgumentFactContext) (passed: MirValue) =
+        memoizedWalk
+            context.Transients
+            (fun () -> context.CyclicReports)
+            (fun () -> reportCyclicTemporary context)
+            (loadedLocal passed)
+            (fun () -> preorderOnce (transientChildren context) (transientPass context) passed)
+
     let private transientFacts (context: ArgumentFactContext) index (passed: MirValue) =
-        let visited = HashSet<MirValue>(HashIdentity.Reference)
-
-        let rec nested (value: MirValue) =
-            if not (visited.Add value) then
-                []
-            else
-                let direct =
-                    match value.Kind with
-                    | MirPass(_, mode, retires, _, inner) ->
-                        match lentPlace context inner with
-                        | Some place ->
-                            [ place, lentAuthority context.WriteToken context.IsCopy false mode retires inner ]
-                        | None ->
-                            match knownViewBorrow context inner with
-                            | Some(_, Some borrow) -> [ borrow ]
-                            | Some(_, None)
-                            | None -> []
-                    | _ -> []
-
-                let children =
-                    match value.Kind with
-                    | MirLoadLocal local ->
-                        match Map.tryFind local context.Origins.Snapshots with
-                        | Some value -> [ value ]
-                        | None -> Map.tryFind local context.Origins.ArgumentTemporaries |> Option.toList
-                    | MirInvokeSuccess predecessor
-                    | MirInvokeFailure predecessor ->
-                        Map.tryFind predecessor context.Origins.Blocks
-                        |> Option.toList
-                        |> List.collect (fun block -> MirTerminator.blockValues block.Terminator)
-                    | _ -> MirValue.children value
-
-                direct @ (children |> List.collect nested)
-
-        nested passed |> List.map (fact index false true)
+        transientWalk context passed |> List.map (fact index false true)
 
     // The borrows a borrowing call's result holds: the places its lending relation names,
     // exclusively for an ExclusiveBorrow (one result: several facts about one source are
@@ -239,17 +348,29 @@ module internal BorrowArguments =
                 | CopiedCallablePlace _
                 | FrameEnvironment -> None)
 
+        // A temporary holding a borrowing call's result, or a non-Copy component of one
+        // (lowering may sequence `MkO(change b).In` into its own temporary before `.Span`).
         let borrowingCallTemporary (receiver: MirValue) =
-            context.Place [] receiver
-            |> Option.bind (fun place ->
-                Map.tryFind place.Root context.Origins.ArgumentTemporaries
-                |> Option.filter (fun _ -> not (Map.containsKey place.Root context.Origins.Snapshots)))
-            |> Option.map (fun stored ->
-                checkedPredecessorValue context.Origins.Blocks stored
-                |> Option.defaultValue stored)
-            |> Option.filter (fun stored -> (knownViewBorrow context stored).IsNone)
-            |> Option.bind (resolvedCall context.Origins)
-            |> Option.exists borrowsResult
+            let sequenced = HashSet()
+
+            let rec holds (receiver: MirValue) =
+                context.Place [] receiver
+                |> Option.filter (fun place -> sequenced.Add place.Root)
+                |> Option.bind (fun place ->
+                    Map.tryFind place.Root context.Origins.ArgumentTemporaries
+                    |> Option.filter (fun _ -> not (Map.containsKey place.Root context.Origins.Snapshots)))
+                |> Option.map (fun stored ->
+                    checkedPredecessorValue context.Origins.Blocks stored
+                    |> Option.defaultValue stored)
+                |> Option.exists (fun stored ->
+                    match stored.Kind with
+                    | MirField(nested, _)
+                    | MirCasePayload(nested, _, _, _) when not (context.IsCopy stored.Type) -> holds nested
+                    | _ ->
+                        (knownViewBorrow context stored).IsNone
+                        && resolvedCall context.Origins stored |> Option.exists borrowsResult)
+
+            holds receiver
 
         let rec created (value: MirValue) =
             let value =
@@ -277,10 +398,11 @@ module internal BorrowArguments =
                 | MirProduct(_, fields) -> fields |> List.collect (snd >> component')
                 | MirFixedArrayValue items
                 | MirSumCase(_, _, items) -> items |> List.collect component'
-                | MirLoadLocal local when isTemporary context local ->
-                    temporaryValue context followed local
-                    |> Option.map created
-                    |> Option.defaultValue []
+                | MirLoadLocal local ->
+                    if isTemporary context local then
+                        List.collect created (Option.toList (temporaryValue context followed local))
+                    else
+                        createdByCall value
                 | MirClosedThunk _ -> captured value
                 // A component of a value created here keeps the borrows that value created
                 // (`TwoS(MkH(change b).Span, change b)`): which component of a borrowing
@@ -290,19 +412,20 @@ module internal BorrowArguments =
                 // named local's loans are carried facts (carriedFacts), and a compiler-known
                 // view's payload is lent as that view's own use (lentPlace).
                 | MirField(receiver, _)
-                | MirCasePayload(receiver, _, _, _) when
-                    not (context.IsCopy value.Type) && borrowingCallTemporary receiver
-                    ->
-                    created receiver @ captured value |> List.distinct
+                | MirCasePayload(receiver, _, _, _) ->
+                    if not (context.IsCopy value.Type) && borrowingCallTemporary receiver then
+                        created receiver @ captured value |> List.distinct
+                    else
+                        createdByCall value
                 | MirConstantParameter _
                 | MirScalarConstantRecipe _
+                | MirFloatConstant _
                 | MirInt32Constant _
                 | MirInt64Constant _
                 | MirUnsignedConstant _
                 | MirStringConstant _
                 | MirBooleanConstant _
                 | MirUnitConstant
-                | MirLoadLocal _
                 | MirFunctionAddress _
                 | MirInterfaceMethodAddress _
                 | MirCall _
@@ -311,11 +434,10 @@ module internal BorrowArguments =
                 | MirUnary _
                 | MirBinary _
                 | MirAtomicOperation _
+                | MirFloatOperation _
                 | MirIntegerNamed _
                 | MirStructuredCallbackScope _
-                | MirField _
                 | MirCaseTest _
-                | MirCasePayload _
                 | MirInvokeSuccess _
                 | MirInvokeFailure _
                 | MirAwait _
@@ -379,20 +501,35 @@ module internal BorrowArguments =
     let private carriedFacts
         (context: ArgumentFactContext)
         (issuedByCall: LoanIssue -> ResizeArray<Place> -> bool)
+        pointId
         index
+        (created: ArgumentAuthorityFact<Place> list)
         (argument: MirValue)
         =
         let resultCarrier (place: Place) =
+            let followed = HashSet()
+
+            let rec createdResult (value: MirValue) =
+                match value.Kind with
+                | MirPass(_, _, _, _, nested)
+                | MirTransfer(_, _, nested)
+                | MirField(nested, _)
+                | MirCasePayload(nested, _, _, _) -> createdResult nested
+                | MirLoadLocal local when not (Map.containsKey local context.Origins.Snapshots) ->
+                    temporaryValue context followed local |> Option.exists createdResult
+                | _ ->
+                    match BorrowForms.call value with
+                    | ValueCall.InvokedCall _ -> true
+                    | ValueCall.DirectCall _
+                    | ValueCall.InterfaceCall _
+                    | ValueCall.CallableCall _
+                    | ValueCall.ScopeCall _ ->
+                        resolvedCall context.Origins value
+                        |> Option.exists (fun call -> borrowsResult call || not (resultTransfers call).IsEmpty)
+                    | ValueCall.NotACall -> false
+
             not (Map.containsKey place.Root context.Origins.Snapshots)
-            && Map.tryFind place.Root context.Origins.ArgumentTemporaries
-               |> Option.exists (fun stored ->
-                   match BorrowForms.call stored with
-                   | ValueCall.InvokedCall _ -> true
-                   | ValueCall.DirectCall _
-                   | ValueCall.InterfaceCall _
-                   | ValueCall.CallableCall _
-                   | ValueCall.ScopeCall _
-                   | ValueCall.NotACall -> false)
+            && temporaryValue context followed place.Root |> Option.exists createdResult
 
         let captured =
             captureDependencies context.Recovery context.Origins argument
@@ -411,12 +548,28 @@ module internal BorrowArguments =
                  |> List.filter (resultCarrier >> not))
                 @ captured
 
+            // A fresh closure argument has already contributed its capture guards
+            // through createdFacts. Its physical temporary also carries those
+            // guards, but each capture is one authority. Keep forwarded referent
+            // loans and the guards of prior named closures as carried facts.
+            let createdCaptureGuard (issue: LoanIssue) (carrier: Place) =
+                context.State.LiteralCaptureLoans.Contains issue.Loan
+                && isTemporary context carrier.Root
+                && (Map.tryFind issue.Point context.State.CarrierOrigins.StoreAt
+                    |> Option.exists (List.exists (fun (_, local) -> local = carrier.Root)))
+                && (created
+                    |> List.exists (fun fact ->
+                        fact.Place = issue.Place && fact.Authority = carriedAuthority issue.Kind))
+
             context.State.Issues
             |> Seq.filter (fun (issue, carriers) ->
                 not (context.State.RawPointerLoans.Contains issue.Loan)
                 && not (issuedByCall issue carriers)
                 && carriers
-                   |> Seq.exists (fun carrier -> observed |> List.exists (carries carrier)))
+                   |> Seq.exists (fun carrier ->
+                       observed |> List.exists (carries carrier)
+                       && not (createdCaptureGuard issue carrier)
+                       && carrierReaches context.Recovery context.State.CarrierOrigins issue carrier pointId))
             |> Seq.map (fun (issue, _) ->
                 { fact index true false (issue.Place, carriedAuthority issue.Kind) with
                     Carried = true })
@@ -443,6 +596,7 @@ module internal BorrowArguments =
     let private callFacts
         (context: ArgumentFactContext)
         issuedByCall
+        pointId
         ((signature: BoundarySignature), _, relations, _, arguments: MirValue list)
         =
         let modes =
@@ -470,10 +624,30 @@ module internal BorrowArguments =
                 | MirPass(_, _, _, _, passed) -> passed
                 | _ -> argument
 
+            let created = createdFacts context index argument
+
             transientFacts context index passed
-            @ createdFacts context index argument
-            @ carriedFacts context issuedByCall index argument
+            @ created
+            @ carriedFacts context issuedByCall pointId index created argument
             @ lentFacts context index passing argument)
+
+    let private argumentContext
+        (origins: BorrowOriginFacts)
+        (recovery: BorrowRecoveryFacts)
+        (state: BorrowCollectedLoans)
+        : ArgumentFactContext =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        { Origins = origins
+          Recovery = recovery
+          State = state
+          Place = place typeDefinitions
+          ArgumentPlace = argumentPlace typeDefinitions origins.Blocks origins.Affine
+          NamesArgumentPlace = namesArgumentPlace origins.Blocks
+          WriteToken = MirParameterPassing.writeToken typeDefinitions
+          IsCopy = recovery.Copy.Bound
+          Transients = Dictionary()
+          CyclicReports = 0 }
 
     // The argument rule of one function's calls (MIR066), built once from its facts; the
     // result checks one call and records its SEM125 at the call's point. The call's own
@@ -486,17 +660,7 @@ module internal BorrowArguments =
         (retentions: CallRetention list)
         =
         let retentionsAt = retentions |> List.groupBy _.Point |> Map.ofList
-        let typeDefinitions = origins.Boundary.Calls.Definitions
-
-        let context =
-            { Origins = origins
-              Recovery = recovery
-              State = state
-              Place = place typeDefinitions
-              ArgumentPlace = argumentPlace typeDefinitions origins.Blocks origins.Affine
-              NamesArgumentPlace = namesArgumentPlace origins.Blocks
-              WriteToken = MirParameterPassing.writeToken typeDefinitions
-              IsCopy = recovery.Copy.Bound }
+        let context = argumentContext origins recovery state
 
         fun pointId call ->
             let own = Map.tryFind pointId retentionsAt |> Option.defaultValue []
@@ -506,7 +670,7 @@ module internal BorrowArguments =
                 |> List.exists (fun retention ->
                     retention.IssuePoint = issue.Point && carriers.Contains retention.Target)
 
-            let facts = callFacts context issuedByCall call
+            let facts = callFacts context issuedByCall pointId call
 
             ArgumentAuthority.firstConflict Relations.placeOverlaps facts
             |> Option.iter (fun (earlier, later) ->
@@ -593,6 +757,43 @@ module internal BorrowArguments =
                     { BorrowRecoveryFacts.violation
                           recovery
                           (ArgumentBorrowConflict advice)
+                          (BorrowRecoveryFacts.locationOf recovery pointId) with
+                        SourceLocal = Some later.Place.Root }
+                    "MIR066 conflicting call authority")
+
+    // A MutView write (Set's payload store, Replace) lends its receiver by Look under the
+    // canonical argument window (decision BP-REPLACE-RECEIVER), so the one argument rule
+    // reads it as a call's: the receiver is the earlier argument, the stored value the
+    // later one, whose nested passes and created borrows are its facts (PR69 review A13).
+    let internal viewWriteChecker
+        (origins: BorrowOriginFacts)
+        (recovery: BorrowRecoveryFacts)
+        (state: BorrowCollectedLoans)
+        =
+        let context = argumentContext origins recovery state
+
+        fun pointId (receiver: MirValue) (incoming: MirValue) ->
+            let lent =
+                lentPlace context receiver
+                |> Option.map (fun place ->
+                    fact
+                        0
+                        false
+                        false
+                        (place, lentAuthority context.WriteToken context.IsCopy true Look false receiver))
+                |> Option.toList
+
+            lent @ transientFacts context 1 incoming @ createdFacts context 1 incoming
+            |> ArgumentAuthority.firstConflict Relations.placeOverlaps
+            |> Option.iter (fun (_, later) ->
+                RecoveryProblem.setRule
+                    recovery.Problem
+                    { BorrowRecoveryFacts.violation
+                          recovery
+                          (ArgumentBorrowConflict
+                              { HoistTransient = false
+                                CopyLookParameter = false
+                                WholeRootCapture = false })
                           (BorrowRecoveryFacts.locationOf recovery pointId) with
                         SourceLocal = Some later.Place.Root }
                     "MIR066 conflicting call authority")

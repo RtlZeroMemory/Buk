@@ -1,7 +1,6 @@
 module Main;
 
-import Std.Kernel.{From, Option, TryFrom};
-import Std.Kernel.Format.{WriteRune};
+import Std.Kernel.{From, TryFrom};
 import Std.Platform.{Args, ConsoleError, ErrorOutput, OsStringView, Output};
 
 const GraphNodeCount: usize = 8;
@@ -107,7 +106,7 @@ conform Frontier[_,Bounded] to FrontierOps
 
 func CreateRegistry(in storage: Allocator): Shared[Registry] fails AllocError
 {
-    return Shared[Registry].Create(Registry
+    return try Shared[Registry].Create(Registry
     {
         Nodes:
         [
@@ -140,8 +139,6 @@ func Resolve(take registry: Shared[Registry], index: u8): Option[u8]
     return result;
 }
 
-func Ignore() {}
-
 func Traverse[F[_]](change frontier: F[u8], registry: Shared[Registry], edges: Span[Edge], root: u8, change impacted: [Mark; GraphNodeCount]): usize
     requires F: FrontierOps
 {
@@ -164,10 +161,10 @@ func Traverse[F[_]](change frontier: F[u8], registry: Shared[Registry], edges: S
             use link = registry.Downgrade();
             match link.Upgrade()
             {
-                .None => Ignore(),
+                .None => {},
                 .Some(owner) => match Resolve(take owner, edge.To)
                 {
-                    .None => Ignore(),
+                    .None => {},
                     .Some(value) => F.Push(change frontier, value),
                 },
             };
@@ -211,7 +208,8 @@ func EdgeArgument(value: OsStringView): Option[Edge]
 func WriteNode(change output: Output, node: usize) fails ConsoleError
 {
     let letter = u32.From(FirstNodeLetter) + u32.Truncate(node);
-    WriteRune(change output, Rune.TryFrom(letter) catch { _ => panic, });
+    let rune = Rune.TryFrom(letter) catch { _ => panic, };
+    try output.WriteFormat($"{rune}");
 }
 
 func Report(impacted: Span[Mark]) fails ConsoleError
@@ -228,18 +226,19 @@ func Report(impacted: Span[Mark]) fails ConsoleError
         };
         if selected
         {
-            if not first { output.Write(" "); }
-            WriteNode(change output, index);
+            if not first { try output.WriteFormat($" "); }
+            try WriteNode(change output, index);
             first = false;
         }
         index = index + NodeIndexStride;
     }
-    output.Write("\n");
+    try output.WriteFormat($"\n");
 }
 
 func Usage(): i32 fails ConsoleError
 {
-    ErrorOutput.Standard.Write("usage: weave <A-H> [A>B ...]\n");
+    var error = ErrorOutput.Standard;
+    try error.WriteFormat($"usage: weave <A-H> [A>B ...]\n");
     return UsageExit;
 }
 
@@ -272,7 +271,7 @@ func LoadEdges(arguments: Args, change edges: List[Edge]): bool
 
 func Analyze(root: u8, edges: Span[Edge], in storage: Allocator): i32 fails WeaveError
 {
-    use registry = CreateRegistry();
+    use registry = try CreateRegistry();
     var impacted: [Mark; GraphNodeCount] = [Mark { Value: false }; GraphNodeCount];
 
     if edges.Count() == EmptyEdgeCount
@@ -284,7 +283,7 @@ func Analyze(root: u8, edges: Span[Edge], in storage: Allocator): i32 fails Weav
             Length: EmptyFrontierLength,
         };
         let boundedCount = Traverse[Frontier[_,Bounded]](change frontier, registry, edges, root, change impacted);
-        Report(impacted.AsSpan());
+        try Report(impacted.AsSpan());
         if boundedCount == EmptyImpactCount { return NoImpactExit; }
         return SuccessExit;
     }
@@ -296,7 +295,7 @@ func Analyze(root: u8, edges: Span[Edge], in storage: Allocator): i32 fails Weav
         Length: EmptyFrontierLength,
     };
     let count = Traverse[Frontier[_,Grow]](change frontier, registry, edges, root, change impacted);
-    Report(impacted.AsSpan());
+    try Report(impacted.AsSpan());
     if count == EmptyImpactCount { return NoImpactExit; }
     return SuccessExit;
 }
@@ -304,23 +303,24 @@ func Analyze(root: u8, edges: Span[Edge], in storage: Allocator): i32 fails Weav
 func Run(in storage: Allocator): i32 fails WeaveError
 {
     let arguments = Args.Current();
-    if arguments.Count() < MinimumArgumentCount { return Usage(); }
-    var edges = List[Edge].Create(arguments.Count());
-    if not LoadEdges(arguments, change edges) { return Usage(); }
+    if arguments.Count() < MinimumArgumentCount { return try Usage(); }
+    var edges = try List[Edge].Create(arguments.Count());
+    if not LoadEdges(arguments, change edges) { return try Usage(); }
     return match arguments.Get(RootArgument)
     {
-        .None => Usage(),
+        .None => try Usage(),
         .Some(value) => match ParseNode(value)
         {
-            .None => Usage(),
-            .Some(root) => Analyze(root, edges.AsSpan()),
+            .None => try Usage(),
+            .Some(root) => try Analyze(root, edges.AsSpan()),
         },
     };
 }
 
 func OperationalFailure(): i32
 {
-    ErrorOutput.Standard.Write("weave: operational failure\n") catch { _ => Ignore(), };
+    var error = ErrorOutput.Standard;
+    error.WriteFormat($"weave: operational failure\n") catch { _ => {}, };
     return UsageExit;
 }
 

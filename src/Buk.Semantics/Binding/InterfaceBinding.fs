@@ -78,6 +78,18 @@ module internal InterfaceBinding =
           Active = HashSet<InterfaceId>()
           InProgressAssociated = Dictionary<InterfaceId, (string * TypeId * TypeId option) list>() }
 
+    /// The worker-private interface-completion state (T5.2): headers are an immutable
+    /// map and shared; drafts, results, and the active/in-progress sets are copies (the
+    /// by-id and owner-type maps are immutable values carried over).
+    let fork (state: State) : State =
+        { Headers = state.Headers
+          Drafts = ResizeArray(state.Drafts)
+          ById = state.ById
+          OwnerTypeIds = state.OwnerTypeIds
+          Results = Dictionary(state.Results)
+          Active = HashSet(state.Active)
+          InProgressAssociated = Dictionary(state.InProgressAssociated) }
+
     let beginCompletion state tree (header: InterfaceHeader) =
         match state.Results.TryGetValue header.InterfaceId with
         | true, result -> Some result
@@ -157,6 +169,7 @@ module internal InterfaceBinding =
         =
         match syntax.Boundary, syntax.Name with
         | TupleSyntax _, _ -> Error(diagnostic "SEM181" tree syntax.Range "a tuple type is not an interface")
+        | FailureSetSyntax _, _ -> Error(diagnostic "SEM181" tree syntax.Range "a failure set is not an interface")
         | OpaqueInterfaceSyntax, _
         | ErasedInterfaceSyntax, _ ->
             Error(
@@ -301,6 +314,15 @@ module internal InterfaceBinding =
             None, context
         | Some name ->
             let typeId, next = SemanticContext.addType context
+
+            SemanticTypeCatalog.registerStableTypeKey
+                catalog
+                typeId
+                (StableIdentity.nestedKey
+                    (SemanticTypeCatalog.stableInterfaceKey catalog draft.Header.InterfaceId)
+                    "associated"
+                    name.Text)
+
             draft.Substitution <- Map.add $"Self.{name.Text}" typeId draft.Substitution
 
             let parameter =
@@ -649,7 +671,19 @@ module internal InterfaceBinding =
             let parameters = parameters |> Seq.toList
 
             parameters
-            |> List.iter (fun parameter -> SemanticTypeCatalog.registerParameter catalog parameter)
+            |> List.iter (fun parameter ->
+                SemanticTypeCatalog.registerParameter catalog parameter
+
+                let owner =
+                    StableIdentity.nestedKey
+                        (SemanticTypeCatalog.stableInterfaceKey catalog draft.Header.InterfaceId)
+                        "member"
+                        name.Text
+
+                SemanticTypeCatalog.registerStableTypeKey
+                    catalog
+                    parameter.TypeId
+                    (StableIdentity.nestedKey owner "parameter" parameter.Name))
 
             let substitution =
                 parameters
@@ -748,30 +782,19 @@ module internal InterfaceBinding =
                     (diagnostic "SEM145" tree syntax.Range "a function may declare at most one StorageDestination")
 
             if
-                List.zip explicitParameterTypes syntax.Parameters
-                |> List.exists (fun (typeId, parameter) ->
-                    parameter.Mode <> Take
-                    && (match applicationsById.TryGetValue typeId with
-                        | true, { Template = BuiltinTemplate BuiltinBox } -> true
-                        | _ -> false))
-            then
-                addProblem draft (diagnostic "SEM153" tree syntax.Range "Box parameters require Take authority")
-
-            if
                 resultType = builtins.Allocator
                 || failureType |> Option.bind Result.toOption = Some builtins.Allocator
             then
                 addProblem draft (diagnostic "SEM148" tree syntax.Range "Allocator cannot be returned or failed")
 
-            if
-                failureType
-                |> Option.bind Result.toOption
-                |> Option.exists (fun typeId ->
-                    match applicationsById.TryGetValue typeId with
-                    | true, { Template = BuiltinTemplate BuiltinBox } -> true
-                    | _ -> false)
-            then
-                addProblem draft (diagnostic "SEM153" tree syntax.Range "Box failure type requires owner provenance")
+            failureType
+            |> Option.bind Result.toOption
+            |> Option.bind (fun typeId ->
+                match applicationsById.TryGetValue typeId with
+                | true, { Template = BuiltinTemplate BuiltinBox } -> Some "Box"
+                | true, { Template = BuiltinTemplate BuiltinList } -> Some "List"
+                | _ -> None)
+            |> Option.iter (TypeDefinitions.storageFailureDiagnostic tree syntax.Range >> addProblem draft)
 
             let functionId, next = SemanticContext.addFunction context
 

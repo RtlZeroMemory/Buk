@@ -1,6 +1,5 @@
 module Std.Sync;
 
-import Std.Kernel.{Result};
 import Std.Sys.Sync.Mutex.{NativeMutex, NativeMutexAcquire, NativeMutexCreate};
 import Std.Sys.Sync.RwLock.{NativeRwLock, NativeRwLockCreate};
 import Std.Sys.Threading.{CurrentThreadId};
@@ -242,7 +241,7 @@ export opaque Mutex[T]: MutexStorage[T]
         defer { self.Value.Native.Unlock(); }
 
         self.Value.Poisoned = true;
-        let result = repair(change self.Value.Value);
+        let result = try repair(change self.Value.Value);
         self.Value.Poisoned = false;
         return result;
     }
@@ -354,7 +353,7 @@ func ExtractRwLock[T](take storage: RwLockStorage[T]): InnerState[T]
         defer { self.Value.Native.ReadUnlock(); }
 
         if self.Value.Poisoned { panic; }
-        return callback(self.Value.Value);
+        return try callback(self.Value.Value);
     }
 
     @trusted(rwlock-scoped-write-acquire) export func WithWrite[R,E](change self, func callback(change T): R fails E [nonblocking]): R fails E
@@ -397,7 +396,7 @@ func ExtractRwLock[T](take storage: RwLockStorage[T]): InnerState[T]
         defer { self.Value.Native.WriteUnlock(); }
 
         self.Value.Poisoned = true;
-        let result = repair(change self.Value.Value);
+        let result = try repair(change self.Value.Value);
         self.Value.Poisoned = false;
         return result;
     }

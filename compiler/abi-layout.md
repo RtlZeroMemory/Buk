@@ -14,8 +14,8 @@ looked up as an absent nominal layout. Other types consume their admitted
 LayoutPlan. Backend sizing does not add a second builtin width policy.
 
 `ModeledTypeLayout(TypeDefinitionId, TargetIdentity)` is a separate early query
-over a fully resolved add-only declaration shape. It rejects recursive shapes
-or layout depending on current expansion output. Specialization/meta may consume
+over a fully resolved add-only declaration shape. It rejects recursive unsized
+(inline) shapes or layout depending on current expansion output. Specialization/meta may consume
 it; final `LayoutPlan(CodegenReadyMirIdentity, TargetIdentity)` remains
 post-lowering and cannot be a specialization input.
 
@@ -88,6 +88,27 @@ layout, backing/storage and cleanup plan. ABI/service explanations distinguish
 descriptor bytes from environment placement and reclamation; moving or boxing
 the descriptor cannot extend borrowed capture backing.
 
+The layout plan's `CleanupDependencyPlan` (`LayoutPlanning.cleanupPlan`) carries
+the exact cleanup targets, the transitive `StorageTypes` and `DischargeTypes`,
+the `MustDropTypes` whose collection elements only a captured Discharge policy
+disposes, and the recursive components of the cleanup graph
+(`RecursiveCleanupPlan`). The components come from the shared iterative SCC
+helper (`Buk.Base`) over `cleanupChildren`, whose edges agree with the binder's
+type graph: every fixed-array element and SmallList payload is an edge whatever
+its extent. A component whose cycles all pass through a Box, List or OwnedArray
+payload is a recursive component with a deterministic `Id`, its members and its
+owners. A cycle that survives without those payload edges is the internal
+`LLVM003 inline recursive cleanup graph`; the binder's SEM044 makes it
+unreachable for admitted programs. A component that reaches a cleanup
+obligation root (a MustDrop root, a Shared or Weak claim, an erased interface
+owner other than the builtin Allocator) is *blocked*: no reclaim routine is
+planned for it, and emission that reaches its owners fails closed. Callable
+members are not roots. Depth admission (at most 512) runs over the
+condensation, weighing a recursive component by its longest inline path once its
+owner-to-payload edges are removed. Construction asserts that components are
+disjoint, that every listed owner belongs to its component and that every
+unblocked component is obligation-free; Codegen admission replans and compares.
+
 AbiPlan records parameter/return lowering, ownership transfer at call entry,
 typed success/failure/Panic exits, per-edge Take disposition, aggregate passing, cleanup responsibility,
 foreign unwind, calling convention, and verified attributes. Typed failure
@@ -98,6 +119,10 @@ InternalAbi provides compiler-owned cross-frame Panic propagation and cleanup.
 Its machine strategy may be a hidden internal control result or target-native
 unwind machinery, but both implement identical Buk semantics and expose no
 source exception model. A verified no_panic call has no Panic continuation.
+A library function's Panic exit is part of its published contract. The projection
+publishes it from the HIR exit facts; the library's own ABI keeps that exit even when
+MIR proves the body cannot panic; and a library build whose projected exit and
+emitted ABI disagree fails with BKI505 (decision EI-PUBLISHED-PANIC).
 Panic never unwinds across C: every C call/export/callback plan either maps it
 through an authenticated treaty/containment rule or terminates the declared
 fatal domain. Trap remains fatal with no trapped-frame cleanup.

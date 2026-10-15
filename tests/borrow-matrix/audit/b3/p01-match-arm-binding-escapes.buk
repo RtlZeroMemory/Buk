@@ -2,7 +2,7 @@
 // expect-verdict: unsupported probe error (a syntax error); b4/p08 is the corrected probe
 // Audit expectation: SEM202 (pattern binding outlives arm) or accepted if payload is lent in place
 module Main;
-import Std.Kernel.{Option};
+
 export func Main(): i32
 {
     let seed: [u8; 4] = [1; 4];

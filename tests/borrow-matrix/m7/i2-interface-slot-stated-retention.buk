@@ -3,7 +3,7 @@
 // The valid twin: the stated retention ends at the keeper's last use.
 // CARRIED-LOAN-CONTAINERS-001.
 module Main;
-import Std.Kernel.{Option};
+
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
 interface Keeper { func Keep(change self, take s: Span[u8]) [backed_by(self, s)]; }

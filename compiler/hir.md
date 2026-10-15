@@ -162,6 +162,13 @@ defer unresolved classification to concrete MIR; this grants no Copy authority.
 Non-Copy union field replacement requires current empty-case evidence and no
 independent exact cleanup owner. Proofs respect evaluation order and invalidate
 on authority-changing effects; the destination must survive the replacement RHS.
+Whether a union may take this exception at all is one fact,
+`HirTypeDefinition.EmptyCaseUpdateEligible`: lowering records the binder's answer
+(`OwnershipObligations.emptyCaseUpdateEligible`: a union with a fieldless case that
+is not a declared MoveOnly or MustDrop root), the verifier checks that the fact is
+admissible for the roots before it closes `MoveOnlyRoot` over members (HIR012:
+exact over declared roots), and the field-assignment check reads the fact, never
+that closure (R2-5).
 
 
 Explicit Copy capture is a source-only choice normalized to Take without retirement
@@ -170,6 +177,11 @@ this value capture; ordinary generated parameters retain their normalized modes.
 Drain captures authenticate positional index, wrapper/value type, Change place
 and nonretiring Copy proof independently of the callback signature.
 
+A closed thunk typed as an unmarked callable has no obligation-class Take
+capture: `HIR079` rejects one (the HIR twin of SEM418, over the shared MustDrop
+predicate, which treats a type parameter at its instantiation as the binder
+does), so a binder gap fails closed instead of reaching codegen.
+
 Scoped closure environment classification is derived from actual HirClosedThunk
 field owners, using the shared expression-child traversal and statement bodies,
 including AwaitFor. Applications sharing that environment's exact template inherit
@@ -177,6 +189,27 @@ its role. Unrelated durable structures remain forbidden from containing scoped
 callables; capture fields, application mappings and result escapes are independently
 verified. Imported binding may consume the same collected template identities as
 provisional classification, but combined HIR reconstructs and verifies them again.
+
+Call contracts (PERF-VERIFY-001 T3.9). The binder solves infallibility, effect
+safety (pure/noalloc), non-blocking and exit safety (no_panic/no_trap) once, in
+`FunctionSummaries`, and publishes them on every function (`Infallible`, `Pure`,
+`NoAlloc`, `NonBlocking`, `NoPanic`, `NoTrap`; capsule bodies take the projected
+contract). `HirCallSummaries` checks each queried claim: the body's own operations
+satisfy the summary's local rule and every callee it relies on holds its claim too
+(the greatest fixed point over the claimed subgraph, resolved on demand, one walk
+per body and contract, no substitution). HIR046's Panic edges read the callee's
+checked `NoPanic`, the binder's MP1 decision. `HirContractCheck` selects the
+admission (ruling R11): `PublishedClaims` in production; `ResolvedComparison`
+(Paranoid, and the policy-less `Hir.verify` test facade) also re-solves every
+queried summary and reports a difference as `HIR088 published call contract
+disagrees with its re-solved summary`; `ResolvedReport` (Shadow) returns the
+differences as data in canonical order and keeps the production outcome.
+
+The ownership verifier derives each body's facts once (`HirOwnershipBody`:
+predicates, borrowed owners, the write-token classifier, the condition verifier)
+and shares them across the body's expressions and statement sequences; Span and
+MutableSpan `Next` read one first-view-by-payload index of the program's
+definitions (PERF-VERIFY-001 T3.10).
 
 Retained Thread.Spawn admits only retiring Take or nonretiring, cleanup-free
 proven Copy captures. Each independently proves Send. Field-owner/order, argument

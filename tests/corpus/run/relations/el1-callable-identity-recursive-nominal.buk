@@ -1,0 +1,18 @@
+// corpus: run
+// expect-exit: 42
+// CALLABLE-IDENTITY-EL1-001: `struct S { Cb: func(s: S): Span[u8] }` binds without a cycle
+// diagnostic. The field's callable type is interned while S is being completed and is
+// reconciled when S completes, so it carries the reading and is the explicit spelling's
+// type even inside an invariant position.
+module Main;
+struct S { Bytes: [u8; 4]; Cb: func(s: S): Span[u8]; }
+type Explicit = func(s: S): Span[u8] [relation result = .SharedFrom(self, s)];
+func Tail(s: S): Span[u8] { return s.Bytes.AsSpan(); }
+func Use(get: Explicit, s: S): usize { return get(s).Count(); }
+export func Main(): i32
+{
+    let s = S { Bytes: [1; 4], Cb: Tail };
+    let arr = [s.Cb];
+    let many: [Explicit; 1] = arr;
+    return i32.Truncate(Use(s.Cb, s)) + 38;
+}

@@ -1,0 +1,41 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS2 boundary): a MustDrop holder outside the cycle may own a recursive Tree; bound with
+// use, its cleanup runs once (the counter) and the Tree is reclaimed once (a leak would exit 103).
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+
+struct Flag { Hit: Atomic[i32]; }
+struct Tree { Label: i32; Children: List[Tree]; }
+
+@must_drop struct Handle
+{
+    F: Shared[Flag];
+    @cleanup func Close(take self) { return match self { Handle { F: f } => Mark(take f), }; }
+}
+
+@must_drop struct Holder
+{
+    H: Handle;
+    T: Tree;
+    @cleanup func Close(take self) { return match self { Holder { H: h, T: t } => Finish(take h, take t), }; }
+}
+
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+func Finish(take h: Handle, take t: Tree) { h.Close(); }
+func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hit.Load(LoadOrder.Acquire); }
+
+func Run(flag: Shared[Flag], in storage: Allocator)
+{
+    var root = Tree { Label: 1, Children: List[Tree].Create(2) catch { _ => panic, } };
+    root.Children.AddReserved(Tree { Label: 2, Children: List[Tree].Create(0) catch { _ => panic, } });
+    use holder = Holder { H: Handle { F: flag.Retain() }, T: take root };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(41) }) catch { _ => panic, };
+    Run(flag);
+    return Hits(flag);
+}

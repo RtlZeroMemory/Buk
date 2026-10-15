@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS2 boundary): a template over an unbounded T may store List[Tree[T]]; under BF-G3 its
+// callers pass only obligation-free arguments.
+module Main;
+
+struct Tree[T] { Value: T; Kids: List[Tree[T]]; }
+struct Forest[T] { Trees: List[Tree[T]]; }
+
+func Plant[T](take value: T, in storage: Allocator): Forest[T]
+{
+    var trees = List[Tree[T]].Create(1) catch { _ => panic, };
+    let kids = List[Tree[T]].Create(0) catch { _ => panic, };
+    trees.AddReserved(Tree[T] { Value: take value, Kids: take kids });
+    return Forest[T] { Trees: take trees };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let forest = Plant(42);
+    return forest.Trees.AsSpan()[0].Value;
+}

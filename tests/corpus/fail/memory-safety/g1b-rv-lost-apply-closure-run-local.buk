@@ -1,27 +1,27 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 22:29
+// expect-error: SEM351 @ 22:33
 // Mirror of tests/borrow-matrix/g1b/rv-lost-apply-closure-run-local.buk (G1b).
 // Lost acceptance (fail-closed, review (c) F1): a closure run through Apply(change scope, ...) spawns a child borrowing only Run's seen; no scope body, so SEM351. Safe; precision follow-up.
 module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScope, ThreadScopeOutcome};
 func Store(change target: i32, value: i32) { target = value; }
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Slow(n: i32): i32 { var i = 0; var acc = 0; while i < 30000000 { acc = acc + n; i = i + 1; } return acc; }
 func Clobber(n: i32): i32 { var x: [i32; 64] = [n; 64]; x[1] = n + 1; return x[1] + x[63]; }
 func SlowStore(change target: i32, value: i32) { target = Slow(0) + value; }
 func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
-func Apply(change scope: ThreadScope[i32], func take body(change ThreadScope[i32]) fails i32) fails i32 { body(change scope); }
+func Apply(change scope: ThreadScope[i32], func take body(change ThreadScope[i32]) fails i32) fails i32 { try body(change scope); }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;
-    Consume(take Scope[i32](1, |scope| {
-        Apply(change scope, |inner| {
+    Consume(take try Scope[i32](1, |scope| {
+        try Apply(change scope, |inner| {
             match inner.Spawn(|| Store(change seen, 42)) {
-            .Started => Ignore(),
+            .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),
             };

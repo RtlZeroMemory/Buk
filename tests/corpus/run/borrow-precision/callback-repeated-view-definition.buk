@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Range};
+func Head(s: Span[i32]): i32 { unsafe "the test spans are nonempty" { return s.AsPointer().Read(); } }
+export func Main(): i32 {
+    var a = [42, 11];
+    var b = [8, 23];
+    var other = a.AsSpan();
+    var current = a.AsSpan();
+    var chosen = a.AsSpan();
+    let bs = b.AsSpan();
+    var swap: scoped func change() = [change other, change current, change chosen, copy bs] || {
+        var iteration = 0;
+        while iteration < 2 {
+            current = other[0..1];
+            if iteration == 0 { chosen = current[0..1]; }
+            other = bs;
+            iteration = iteration + 1;
+        }
+    };
+    swap();
+    if Head(chosen) != 42 or Head(current) != 8 { return 1; }
+    return 42;
+}

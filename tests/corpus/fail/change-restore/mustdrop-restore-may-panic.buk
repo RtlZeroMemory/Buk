@@ -1,0 +1,34 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-error: SEM207 @ 21:28
+// ERA1 A41 (decision GC4): the Panic-edge twin of run/change-restore/mustdrop-restore. The restoring value is built
+// after the move-out by a call that may panic (`Retain`), so that Panic edge exits with the caller's `use` place
+// moved out. Reported at the panicking operation. The restore keeps its visible `take` (ruling K64).
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hit: Atomic[i32]; }
+@must_drop struct Handle
+{
+    F: Shared[Flag];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return match self { Handle { F: f } => Mark(take f), }; }
+}
+func Mark(take f: Shared[Flag]) [noalloc, no_panic, no_trap] { let v = f.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hit.Load(LoadOrder.Acquire); }
+func Keep(take h: Handle): Handle [noalloc, no_panic] { return take h; }
+func Swap(change h: Handle, flag: Shared[Flag])
+{
+    use old = Keep(take h);
+    use next = Handle { F: flag.Retain() };
+    h = take next;
+}
+func Run(flag: Shared[Flag])
+{
+    use h = Handle { F: flag.Retain() };
+    Swap(change h, flag);
+}
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(40) }) catch { _ => panic, };
+    Run(flag);
+    return Hits(flag);
+}

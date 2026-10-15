@@ -1,5 +1,6 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: reject SEM202
+// expect-verdict: reject SEM354|SEM202
+// Oracle (BORROW-PRECISION-CLOSEOUT-001): SEM354 at the same statement: the borrowed result outlives its computed argument (corpus fail/box-element-access/array-temporary-outlives).
 module Main;
 func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
 func MakeArray(s: Span[u8], in storage: Allocator): [Box[Span[u8]]; 1] { return [Box[Span[u8]].Create(s) catch { _ => trap, }]; }

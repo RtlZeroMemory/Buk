@@ -20,43 +20,43 @@ import Std.Platform.{ConsoleError, Output};
 
 func Row(change output: Output, hex: HexText, binary: BinaryText) fails ConsoleError
 {
-    Item(change output, hex, ' ');
-    Item(change output, binary, '\n');
+    try Item(change output, hex, ' ');
+    try Item(change output, binary, '\n');
 }
 
 func Item[T](change output: Output, value: T, separator: Rune) fails ConsoleError requires T: DisplayFormat
 {
-    value.Display(change output);
-    WriteRune(change output, separator);
+    try value.Display(change output);
+    try WriteRune(change output, separator);
 }
 
 func Run(): i32 fails ConsoleError
 {
     var output = Output.Standard;
     let zero: u8 = 0;
-    Row(change output, Hex(zero), Binary(zero));
+    try Row(change output, Hex(zero), Binary(zero));
     let u8Maximum: u8 = 255;
-    Row(change output, Hex(u8Maximum), Binary(u8Maximum));
+    try Row(change output, Hex(u8Maximum), Binary(u8Maximum));
     let u16Maximum: u16 = 65535;
-    Row(change output, Hex(u16Maximum), Binary(u16Maximum));
+    try Row(change output, Hex(u16Maximum), Binary(u16Maximum));
     let u32Maximum: u32 = 4294967295;
-    Row(change output, Hex(u32Maximum), Binary(u32Maximum));
+    try Row(change output, Hex(u32Maximum), Binary(u32Maximum));
     let u64Maximum: u64 = 18446744073709551615;
-    Row(change output, Hex(u64Maximum), Binary(u64Maximum));
+    try Row(change output, Hex(u64Maximum), Binary(u64Maximum));
     let usizeMaximum: usize = 18446744073709551615;
-    Row(change output, Hex(usizeMaximum), Binary(usizeMaximum));
+    try Row(change output, Hex(usizeMaximum), Binary(usizeMaximum));
     let ten: u32 = 10;
     let sixteen: u32 = 16;
     let letters: u64 = 0xABCDEF;
     let one: usize = 1;
-    Item(change output, Hex(ten), ' ');
-    Item(change output, Binary(ten), ' ');
-    Item(change output, Hex(sixteen), ' ');
-    Item(change output, Binary(sixteen), ' ');
-    Item(change output, Hex(letters), ' ');
-    Item(change output, Hex(one), '\n');
+    try Item(change output, Hex(ten), ' ');
+    try Item(change output, Binary(ten), ' ');
+    try Item(change output, Hex(sixteen), ' ');
+    try Item(change output, Binary(sixteen), ' ');
+    try Item(change output, Hex(letters), ' ');
+    try Item(change output, Hex(one), '\n');
     let negative: i32 = -123;
-    Item(change output, Hex(u32.Truncate(negative)), '\n');
+    try Item(change output, Hex(u32.Truncate(negative)), '\n');
     return 42;
 }
 

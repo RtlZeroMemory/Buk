@@ -1,0 +1,35 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Runtime
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: Async placement (call-result, Copy capture): the closure crosses two awaits in its
+// carrier and keeps its environment (A24); exit 42.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func Pass(take w: Work): Work { return w; }
+type Look = func(): i32;
+func Twice(value: i32): i32 { return value * 2; }
+func Clobber(a: i32, b: i32, c: i32): i32 { let x = a + b; let y = x + c; return y; }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func PassW(take w: Look): Look { return w; }
+func Serve[C](runtime: Runtime[C], seed: i32, in storage: Allocator): i32
+{
+    let k = seed + 1;
+    let w = PassW([copy k] || Twice(k));
+    await runtime.Yield();
+    let z = Clobber(1000, 2000, 3000);
+    await runtime.Yield();
+    return w() + z - 6000 + 0;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime, 20), in: storage) catch { _ => 0, };
+}

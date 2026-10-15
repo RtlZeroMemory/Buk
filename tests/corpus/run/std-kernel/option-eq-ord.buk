@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS9, Step 8): Std.Kernel derives Eq and Ord for Option: None == None, None < Some(0),
+// Some(1) < Some(2), Some(1) == Some(1), and Compare returns Less, Equal and Greater.
+module Main;
+import Std.Kernel.{Eq, Ord, Ordering};
+
+func Rank(order: Ordering): i32 { return match order { .Less => 1, .Equal => 2, .Greater => 3, }; }
+
+export func Main(): i32
+{
+    let none: Option[i32] = .None;
+    let zero: Option[i32] = .Some(0);
+    let one: Option[i32] = .Some(1);
+    let two: Option[i32] = .Some(2);
+    if not (none == Option[i32].None) { return 1; }
+    if not (none < zero) { return 2; }
+    if zero < none { return 3; }
+    if not (one < two) { return 4; }
+    if not (one == Option[i32].Some(1)) { return 5; }
+    if one != Option[i32].Some(1) { return 6; }
+    if one == two { return 7; }
+    if Rank(one.Compare(two)) != 1 { return 8; }
+    if Rank(one.Compare(Option[i32].Some(1))) != 2 { return 9; }
+    if Rank(two.Compare(one)) != 3 { return 10; }
+    if Rank(none.Compare(Option[i32].None)) != 2 { return 11; }
+    if Rank(zero.Compare(none)) != 3 { return 12; }
+    return 42;
+}

@@ -18,6 +18,8 @@ Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "Buk.Backend.Llvm", "src\Buk
 EndProject
 Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "Buk.Compiler", "src\Buk.Compiler\Buk.Compiler.fsproj", "{A1000008-0000-4000-8000-000000000008}"
 EndProject
+Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "Buk.Client", "src\Buk.Client\Buk.Client.fsproj", "{A1000013-0000-4000-8000-000000000013}"
+EndProject
 Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "Buk.Tests", "tests\Buk.Tests\Buk.Tests.fsproj", "{A1000009-0000-4000-8000-000000000009}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Rift", "Rift", "{A1000010-0000-4000-8000-000000000010}"
@@ -37,6 +39,7 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "bsum", "bsum", "{A1000012-0000-4000-8000-000000000012}"
 	ProjectSection(SolutionItems) = preProject
 		dogfood\bsum\buk.toml = dogfood\bsum\buk.toml
+		dogfood\bsum\examples\statistics.buk = dogfood\bsum\examples\statistics.buk
 		dogfood\bsum\src\aggregate.buk = dogfood\bsum\src\aggregate.buk
 		dogfood\bsum\src\cli.buk = dogfood\bsum\src\cli.buk
 		dogfood\bsum\src\input.buk = dogfood\bsum\src\input.buk
@@ -82,6 +85,10 @@ Global
 		{A1000008-0000-4000-8000-000000000008}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A1000008-0000-4000-8000-000000000008}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A1000008-0000-4000-8000-000000000008}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A1000013-0000-4000-8000-000000000013}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1000013-0000-4000-8000-000000000013}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1000013-0000-4000-8000-000000000013}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1000013-0000-4000-8000-000000000013}.Release|Any CPU.Build.0 = Release|Any CPU
 		{A1000009-0000-4000-8000-000000000009}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{A1000009-0000-4000-8000-000000000009}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A1000009-0000-4000-8000-000000000009}.Release|Any CPU.ActiveCfg = Release|Any CPU

@@ -31,6 +31,16 @@ counter is unchanged and publish function-map snapshots without changing SCC
 boundaries, duplicate-ID fallback, budget charging or diagnostic order. These
 remain shared facts under the existing admissions.
 
+A materialized generic application is verified with its template's source-local
+facts at every phase (decision APPFACTS1). Lowering records each application's
+template-to-copy local mapping in `ApplicationLocals`; instantiation drops the
+application rows it no longer dispatches through but keeps the mapping (adding
+the rows of the conformance methods it interns), no later transform changes it,
+and the authority seals it (`EventEffectAuthority.ApplicationLocals`, MIR063
+when a body's mapping differs). `BorrowModel.boundaryLoanProgram` reads only
+this mapping, so SemanticGeneric, Instantiated, Specialized and Primitive map
+the same declared and pattern locals onto an application.
+
 `MirFacts` owns raw function structure and ordered source observations, shared
 only for an identical immutable function through the opaque phase lineage.
 Weak keys permit obsolete and failed descendants to be collected. Ordered
@@ -46,51 +56,113 @@ observations and consumed unsafe origins, and the current SemanticGeneric
 function domain are checked on every admission in their original diagnostic
 order. Raw entry points derive fresh source facts.
 
-Successful phase admission also retains bounded borrow certificates. A phase
-may reuse an empty successful borrow result for an equal function, matching
-mutable/canonical/aggregate-store facts, the same complete immutable borrow
-environment, and unchanged observed positive and absent callee rows. Rebuilt
-rows must preserve the joint caller/callee value-reference graph, including
-argument-window values; structural equality alone does not prove that sharing.
-Any invocation of the shared crossing owner prevents certificate publication,
-including cached and scalar queries. Global source metadata, types, cleanup,
-authority and final constant checks still execute. Raw and hostile admission
-always derive function results afresh. Physical CodegenReady consumes the
-Primitive borrow proofs without collecting replacements. Retained sessions
-carry a bounded immutable proof collection for all five admitted phases.
-`CompilerSession.Candidate` observes only already completed, clean phase query
-products and copies those proofs into fresh binding and a fresh executor.
-Hits rebind certificates to the current rows, without returning old IR or solver
-state. Dense-ID shifts safely miss; stable payload relocation remains unfinished.
-Query release removes published backing from candidate extraction. A session's
-one previous immutable proof seed has that session's lifetime; release measures
-query-backing cleanup only. Physical builds receive no previous-session seed.
+## MIR query products and phase-chain registry
 
-Retained candidates can also reuse a successful complete function verification
-in the same phase. The flow owner compares current immutable type, call,
-dispatch, retirement and authority catalogs once, including ordered raw and
-effective body-free function headers; root constants and protected-owner facts
-compare separately. Its root graph must match, and the borrow owner rebinds
-its actual positive/absent callee proof through the same joint sharing guard.
-The first solver-reaching root always executes to prepare shared state at its
-original work position. Only already-prepared roots with no work callback,
-substitution entry, constant normalization/failure or crossing entry qualify.
-Successful whole-phase admission publishes current receipts; query release,
-errors, capacity and cancellation grant no reusable completed product. A miss
-runs the original function verifier. Shifted identities still miss safely.
+`MirWork.Families` demands MIR products through the existing query executor.
+`MirLowered(function)` owns body lowering, `Contracts(scc)` owns inference for a
+call-graph component, and `Verified(function)` owns Production verification at
+SemanticGeneric. The certificate and candidate-lowering channels they replace
+have been removed. Repair candidates currently lower and verify on a fresh
+executor; sharing the parent's workspace executor needs the integration request
+scope described in the [query owner](query-engine.md).
 
-The same bounded seed can retain completed per-body HIR-to-MIR lowering products.
-The sole lowering owner compares the exact current typed HIR body, including
-source and unsafe origins, and all resolved catalogs used by its callbacks.
-Hidden-local allocation is its only external effect: a receipt records the
-first allocated ID and actual allocation count, including retracted temporaries.
-A hit probes the current next ID through `SemanticContext`, then replays that
-owner's calls in the original template/body order. Bodies allocating no locals
-can hit despite an unrelated frontier change. Global preparation, cleanup
-contracts, source authentication, generic application snapshot allocations,
-summary production and complete admission remain fresh. The pending product
-becomes reusable only after successful whole SemanticGeneric admission.
-Moved IDs or source origins safely miss; no context or callback is retained.
+Function products use
+`<Family>:<pkg>@<target>/<FunctionKey digest>@<input hash>`.
+`Contracts` uses the digest of the sorted component member keys in the function
+slot. The target identifies the compile unit because library work receipts are
+per package and target. No demand-order counter enters a key. Input hashes bind
+the current dense identities and source positions as well as the semantic
+inputs: shifted IDs or positions cause safe misses. Stable payload translation
+and declaration-relative MIR fingerprints remain carried work, so an edit
+earlier in a file can miss otherwise unchanged later functions.
+
+MIR local numbering belongs to `MirIdentityRename` in `MirLocals.fs`. Lowering
+ranks each function's HIR declared, parameter and pattern locals from 1, then
+numbers temporaries in allocation order. Application copies use their own
+local space. `Context.NextLocal` remains the binder's package-wide frontier;
+MIR does not advance it. A later transform allocates through
+`MirFunctionLocals.next`. Blocks, points and loans keep their existing local
+numbering; BlockIds are not densified because the async ABI digest reads them.
+
+Contract inference records `ContractRow` and `BodyRow` reads separately. A
+contract read includes the callee's header, relations and access summary; a body
+read includes its blocks. Equal contracts cut off caller inference even when a
+callee's body changed. Lowering and verification cache complete immutable
+results; verification retains no mutable borrow solver or callback. The
+`BorrowIssue` weak memo belongs to one `BorrowOriginFacts` value and does not
+provide cross-request admission.
+
+`MirPhaseChain` owns ordered, endomorphic passes at one phase. Specialization and
+primitive lowering remain typed transitions because they change the admitted
+phase and transport authority and relocation facts. The first registry slot is
+the ready chain, applied by `MirAdmission.codegenReadyWithChain` after Primitive.
+Its first pass is `codegen-ready`. That pass declares itself uncached: its cheap
+per-function rewrite costs less than fingerprinting it. A Specialized or
+SemanticGeneric slot uses the same registry, with one phase-local chain
+declaration applied within its existing admission transition; those additional
+slots are not currently instantiated.
+
+To add an optimization at an existing slot, register one `MirChainPass`:
+
+- `Name` names the pass and its query family; `Phase` names its output phase.
+- `Check` names the verification hook run immediately after that pass.
+- `ProgramPass` rewrites the program. `FunctionPass` supplies `Rewrite`,
+  `Interprocedural`, `Cached` and `Reads`.
+- `Reads` declares each callee row and its product kind: `ChainContract` strips
+  blocks, while `ChainBody` reads the whole row at this pass's input or output.
+  `Rewrite` obtains those rows through its supplied reader. The key hashes the
+  input function and every declared read, including absent rows. An observed
+  undeclared read makes the result transient.
+
+Admission folds passes in registration order. Every pass runs in its named work
+segment and is followed by its hook: Paranoid verifies fresh, Shadow records
+rejections, and Production trusts the admitted transform. A cached per-function
+pass publishes one executor product per function; a hit replays its captured
+work. A change to a declared callee body invalidates body readers; an equal
+callee contract keeps contract readers reusable. Program passes are not
+independently cached per function.
+
+Interprocedural function passes run bottom-up by call-graph SCC. Within the
+reader's own SCC, including an already visited member, the reader sees the
+pass's input. Across components it sees a completed callee's output of this
+same pass. Reading an unfinished other component fails closed with `MIR089`.
+Absent rows remain absent. This CGSCC rule gives recursive components a coherent
+input and prevents demand cycles; it does not recursively nest family demands.
+`Instances(package)` remains the `InstantiateMir` driver query over the existing
+iterative FIFO materialization worklist in canonical request order. Per-instance
+reuse awaits stable translation.
+
+Shared-catalog access can make work depend on the invocation's mutable catalog.
+`QueryTransience` has three declarations: `Refuse` rejects an escaping transient
+child, `Propagate` makes its parent transient too, and `Scope` stops propagation
+at the query owning that catalog's lifetime. `MarkTransient` returns the computed
+result without retaining it and folds its work into the parent capture. MIR
+family products declare `Propagate`; `MirGeneric` and `InstantiateMir` declare
+`Scope`. A rejected verification, substitution/normalization/failure or crossing
+catalog access, or uncovered callee read therefore recomputes when demanded
+again. Content-keyed substitution interning is carried work; retaining a
+catalog-dependent result without that mechanism would break exact work replay.
+
+The executor owns capture and replay through `ReplayWorkOrRaise`. Deterministic
+request counters such as `functions-lowered`, `contracts-inferred`,
+`functions-verified` and `functions-verified-transient` count computations and
+are separate from work charges and product identity. Dense-bound misses and
+transient recomputations reduce reuse but preserve the fresh result and work.
+
+
+Every MIR transition runs under the request's `MirWork` capability (`Check`,
+`CheckVerify`, trace capture and replay through the query executor, ruling R52)
+and records a `MirWorkTrace` beside its admitted body, never in a fingerprint:
+the phase's whole charge sequence and its segments in canonical order, one per
+function it lowers or verifies (`FunctionWork`) and one per named program-wide
+product (`ProgramWork`: await planning, contract inference, the instantiate,
+specialize, primitive and codegen-ready transforms). Attribution is outermost.
+Work outside every segment (program-wide verification) is counted in the phase
+trace only. BlockIds, program points and loans were already function-local
+(blocks from 0 per function, points per body, loans per pipeline); BlockIds are
+not densified because the async ABI digest reads them.
+
+## Semantic operations and verification
 
 Collection Add/Set cleanup flow follows its two dispositions. After receiver/index
 evaluation, success consumes and disarms the incoming payload; rejection keeps
@@ -108,8 +180,19 @@ order or choose Panic versus Trap from a method name.
 
 `MirSnapshotLocal` evaluates a compiler-created operand temporary once while
 retaining its original argument place for boundary borrowing contracts. Ordinary
-reads use the stored value; a source-authored binding uses `MirStoreLocal` and
-keeps its normal detached-value semantics. Snapshot destinations are immutable
+reads use the stored value; a source-authored binding uses `MirInitializeLocal`
+and keeps its normal detached-value semantics. `MirStoreLocal` overwrites an
+existing local. Lowering emits `MirInitializeLocal` only for fresh, declared
+storage; independent flow admission rejects a second initialization before a
+storage end or new declaration, including storage initialized on only one incoming
+path. Borrow accesses read the incoming value but
+do not infer an overwrite of prior storage from declaration adjacency. Immutable
+snapshots likewise initialize fresh storage; their incoming values retain ordinary
+read and borrowing accesses. Computed Copy arguments lent by address stay in the
+caller-owned storage beyond their statement and nested blocks, including across
+suspension; a loop iteration ends that backing before reusing its storage.
+Condition-created backing lasts through that iteration's body, and ends on its
+false edge or any body exit. Snapshot destinations are immutable
 and have one definition after their declaration in the same block. An unresolved
 generic snapshot is restricted to a local observation in SemanticGeneric. The existing instantiation owner retains storage
 for Copy instantiations and removes the temporary for non-Copy Look aliases.
@@ -124,8 +207,33 @@ the function exit instead. The borrow solver treats it as the end of the
 local's storage: every live loan of the local conflicts there (SEM202, "goes
 out of scope"). The store that initializes the local's next declaration on a
 loop's next trip begins new storage and is not a second write of the old one.
-It changes no ownership, cleanup or value fact and emits no code; frame slots
-carry no lifetime markers yet.
+The event removes the local's available value and ends a loan whose every
+carrier has left scope. A carrier that survives in an outer local keeps its
+loan live; redeclaring an ID alone never kills it. Scope ends emit no code;
+frame slots carry no lifetime markers yet. Pattern bindings retain their exact
+name ranges through Bound/HIR and MIR local origins for source diagnostics;
+synthetic and rehydrated bindings retain synthetic origins. Named bindings in
+short-circuit operands belong to the enclosing source scope; only expression
+temporaries end at the operand exits. For negated, `or`, guard and value tests,
+a scope end stays at its actual lexical boundary, even when only some incoming
+paths activated the local. MirFacts owns the settled possible-activation product:
+whole definitions activate storage; declarations and storage ends reset it;
+incoming paths union their active storage. Lowering omits an end only when no
+activation can reach it. Independent admission rejects unknown storage, an end
+before any reaching activation, repeated ends without reactivation and a fresh
+initialization that overwrites storage active on any incoming path. Reads retain
+definite-assignment and ownership checks; an inactive path needs no load or reclaim.
+The same rule keeps conditional Copy backing alive through later uses in its loop
+iteration instead of moving its end before an inner join.
+
+`MirViewReplace` exchanges a `MutView[T]` payload and returns its previous
+owner. It has no old-payload reclaim: the returned owner receives the ordinary
+disposition. Replace's receiver is a held place under the canonical argument
+window, as Set's is; a later argument that rebinds or writes it is SEM202
+(decision BP-REPLACE-RECEIVER). Its result has a separate carrier. Set uses the existing authenticated empty-path field store
+and StorageReclaim rule. Payload observations recover dependencies from the
+reached storage; writes retain the incoming payload's dependencies there.
+Parameter retention still follows the existing Change contract (BA8).
 
 Source `and`/`or` lower through ordinary CFG branches, never eager binary
 evaluation. The shared condition lowerer routes If, While, match-arm conditions
@@ -257,6 +365,25 @@ all frame/scheduler machinery; a Suspending selection retains the suspension
 path. Unresolved or runtime-erased Selectable execution is rejected before
 Primitive MIR.
 
+One predicate names the storage owners (`MirStorageOwners` in `MirFacts`):
+`Box`, `List`, `OwnedArray` and unmarked `func take` callable roots
+(`CallableContract.storageRoot`, CE1) and every aggregate that reaches one
+through a field, a case field, a SmallList payload or a non-empty fixed-array
+element. `MirTransforms` reclaims by it (a callable root's reclaim discharges its
+environment through the descriptor's cleanup word), the verifiers' storage-reachable
+set (`MirFacts.storageReachableTypes`) and `LayoutPlan`'s storage and discharge
+seeds read it, and `MIR042` checks over its reaching set that no such owner,
+root or aggregate, survives a controlled exit unreclaimed. A closure plan
+reclaims an unmarked callable Take capture (`Reclaims`) and keeps an action only
+for an obligation-class one; `MIR079` rejects a semantic action (a static
+`@cleanup`, a deferred thunk, an intrinsic discharge or a nested `must_drop`
+callable cleanup) in the plan of a closure typed as an unmarked callable, and
+accepts an unmarked callable capture either reclaimed or disposed of by a moved
+`use` registration. A `must_drop` callable is a MustDrop root, so `MIR055`
+covers it like any MustDrop owner. A `use`-bound Take callable on a failure edge
+is disposed of by the expanded `MirCallableDischarge` that the call contracts
+read (`EnvironmentDischarged`).
+
 Primitive elaborates compiler-owned StorageReclaim at final storage-owner
 death, static LIFO semantic cleanup for armed `use`/`defer` on normal,
 typed-failure, cancellation, and Panic exits, failure/Panic ABI control,
@@ -264,7 +391,11 @@ Suspending state machines, runtime/domain/view operations, captured capability
 representation, fixed-array address/index operations, and memory/control flow.
 StorageReclaim is Direct, infallible, noalloc, no_panic, no_trap, may specialize
 to no-op for grouped backing, and never recursively discharges semantic
-elements. A raw `[T; N]` owns no separate StorageReclaim plan. Resource array
+elements. It reclaims the backing of every storage owner the final owner
+transitively owns, nested and recursive owners included: a recursive owner's
+reclaim is one per-component reclaim routine that the backend elaborates from the
+layout plan's recursive components, so MIR adds no operation for it. A raw
+`[T; N]` owns no separate StorageReclaim plan. Resource array
 prefix cleanup/disposition is semantic ownership work proved before Primitive;
 it is not converted into a universal destructor table. There is no runtime
 semantic cleanup armed flag. Trap lowers as a fatal terminator without a cleanup
@@ -383,20 +514,23 @@ same range/bounds/vector analyses; exact N may strengthen proofs but does not
 create a separate optimizer. CodegenReady verifies every
 range/bounds/alias/alignment/overflow/dependence/lane/feature proof and fallback.
 
-Every transition verifies phase legality, CFG, facts, generics, ownership,
+MIR verification covers phase legality, CFG, facts, generics, ownership,
 complete per-failure Take disposition, relation descriptors, StorageReclaim,
 cleanup, failure/Panic edges, fixed-array type/N/count/index/partial-init and
-resource-disposition invariants, and backend readiness. A transition verifies
-the body it produces; its sealed input was verified, with its exact phase and
-authority, by the transition that constructed it, and is not verified again.
+resource-disposition invariants, and backend readiness. Production verifies
+functions at SemanticGeneric, and checks Selectable functions whose execution
+resolves to Suspending at Specialized. Paranoid also checks each subsequent
+transition; Shadow records those skipped checks beside Production. A sealed
+input carries its exact phase and authority and is not verified again merely
+because a consumer reads it.
 Passes declare proof preservation or invalidation. Generic MIR is body-identity keyed; concrete
 products include instance, target, profile, imported body, and optimizer policy.
 
 The five phase identities remain even when Instantiated or Specialized has no
 transforming work for an early feature. Such a transition validates identity
-and records no fake pass. Strong verification is concentrated at imported
-capsule admission, HIR, relation import, Primitive/CodegenReady, ABI/Layout,
-and LinkPlan; only verified CodegenReady reaches the backend.
+and records no fake pass. Imported capsule admission, HIR, relation import,
+SemanticGeneric, ABI/Layout and LinkPlan retain their trust boundaries;
+only verified CodegenReady reaches the backend.
 
 Semantic MIR retains TemporalConstruct/ExactArithmetic/CalendarArithmetic,
 ZoneLookup/Map/Resolve, ClockRead, DeadlineCreate/Wait, NativeThreadScope/
@@ -420,6 +554,13 @@ defer unresolved classification to concrete MIR; this grants no Copy authority.
 Non-Copy union field replacement requires current empty-case evidence and no
 independent exact cleanup owner. Proofs respect evaluation order and invalidate
 on authority-changing effects; the destination must survive the replacement RHS.
+Eligibility is HIR's `EmptyCaseUpdateEligible` fact, copied to
+`MirTypeDefinition` (MIR's `MoveOnlyRoot` is verified HIR's closure over members);
+MIR019 checks that the fact is admissible for those roots (an eligible type is a
+union with a fieldless case and no MustDrop root, and a type that is not MoveOnly
+here has exactly the rule's answer). An evidenced empty-case update needs no `MirStorageReclaim` before
+it, and the primitive transform emits none before a store of a MustDrop value,
+whose only admitted field store is this update (R2-5).
 
 
 Explicit Copy captures normalize to nonretiring Take values with no cleanup

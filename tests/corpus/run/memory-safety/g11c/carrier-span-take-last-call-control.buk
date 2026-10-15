@@ -3,7 +3,7 @@
 // expect-exit: 42
 // G11C: a taken exclusive subslice result before a last argument that is a call which may exit; the carrier's transfer follows it (was MIR056) (matrix twin tests/borrow-matrix/g11c/carrier-span-take-last-call-control.buk).
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 struct Holder { S: MutableSpan[u8]; }
 view struct VH { S: MutableSpan[u8]; }
 func Zero(): u8 { return 0; }

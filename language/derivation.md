@@ -77,6 +77,33 @@ field-exclusion switches. Debug and serializer derives follow their library's
 typed metadata policy. Clone retains explicit storage and backing; From retains
 one direct consuming conversion edge.
 
+## Recursive targets
+
+[Recursive](types.md#recursive-types) and mutually recursive targets derive
+`Eq`, `Hash` and `Ord` as ordinary structural code. Requirement synthesis is
+the least fixed point of the requirements the generated operations emit, the
+ordinary finite symbolic proof above:
+`union Chain[T] { Nil, Cons(T, Box[Chain[T]]) }` derives `requires T: Eq`, and
+`struct Node { Children: List[Node]; }` derives no requirement. The recursive
+step is the conditional conformance of the storage owner on the path, such as
+`Box[T]: Eq` or `List[T]: Ord`. A recursive target needs no `Option` leaf: an
+empty collection of children or a union case without payload ends the
+recursion as well as `Option[Box[...]]` does. Derived methods only observe
+their operands, so the recursive-storage positions of a template with a
+MustDrop-permitted parameter ([generics](generics-interfaces.md)) never apply
+to them.
+
+Derived comparison and hashing recurse once per level of the compared
+structure, so the native stack grows with that depth, at one or two frames per
+level, and each frame holds copies of both operands. They are guaranteed to a
+depth of 150 levels for nodes of up to 128 bytes, mutually recursive types
+included, on a 1 MiB main-thread stack under the default build profile
+([memory](memory-allocation.md#recursive-storage-and-the-native-stack)); an
+implementation may support more. Deeper structures are compared, hashed or
+ordered by explicit code rather than a derived conformance. Generated items stay
+ordinary checked code: no compiler-owned or tail-call-dependent comparison
+replaces them.
+
 ## Clone backing acceptance
 
 CORE-CLONE-BACKING-001 is a prerequisite of Clone derivation. Preserve the
@@ -141,6 +168,14 @@ names both cases. It never ranks or guesses a preferred case. Tag-only and
 multi-payload cases do not invent conversions. Generic cases generate only when
 ordinary normalized constraints make the direct conformance coherent and
 projectable.
+
+A From derive with no eligible unary payload case is rejected as vacuous, with
+a located canonical fix removing only From from a mixed derive list
+([D-2026-10-07-13](../development/decision-log.md#2026-10-07-worker-c-derive-and-propagation-gates-d-2026-10-07-13)).
+An eligible generic producer is not vacuous merely because an instantiation
+does not satisfy its requirements. Intrinsic enum Eq/Hash replacement conflicts
+under [finite scalar enums](types.md#finite-scalar-enums); represented-enum Ord
+derivation uses numeric discriminants.
 
 The generated source parameter is Take and case construction transfers the
 entire payload unchanged. Owned non-Copy and resource payloads are supported

@@ -1,0 +1,43 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS5, Step 9): derived Eq and Ord over 1,000-node lists through Option[Box[Node]]: equal
+// lists are == and Equal; lists differing at the last node are != and Less where the last value is lower; a
+// 999-node prefix is Less than the 1,000-node list. The derived comparison recurses once per node. Small-node
+// current behaviour, not normative: RS5 guarantees 150 levels for nodes of up to 128 bytes (amendment K49b,
+// derive-depth-150-padded); on the 1 MiB main thread this shape passes 1,500 levels and overflows at 1,750.
+module Main;
+import Std.Kernel.{Eq, Ord, Ordering};
+
+@derive(Eq, Ord) struct Node { Value: i32; Next: Option[Box[Node]]; }
+
+// From the head: 1, 2, ..., count - 1, then `last`. Built tail first, in place.
+func Build(count: i32, last: i32, in storage: Allocator): Option[Box[Node]]
+{
+    var head: Option[Box[Node]] = .None;
+    var i = count - 1;
+    while i >= 0
+    {
+        let value = if i == count - 1 { last } else { i + 1 };
+        let node = Box[Node].Create(Node { Value: value, Next: take head }) catch { _ => panic, };
+        head = .Some(take node);
+        i = i - 1;
+    }
+    return head;
+}
+
+func Rank(order: Ordering): i32 { return match order { .Less => 1, .Equal => 2, .Greater => 3, }; }
+
+export func Main(in storage: Allocator): i32
+{
+    let left = Build(1000, 5);
+    let same = Build(1000, 5);
+    let higher = Build(1000, 6);
+    if not (left == same) { return 1; }
+    if Rank(left.Compare(same)) != 2 { return 2; }
+    if left == higher { return 3; }
+    if Rank(left.Compare(higher)) != 1 { return 4; }
+    let prefix = Build(999, 999);
+    if not (prefix < left) { return 5; }
+    return 42;
+}

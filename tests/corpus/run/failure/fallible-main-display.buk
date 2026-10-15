@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 1
+module Main;
+import Std.Kernel.Format.{DisplayFormat, TextWriter};
+enum Problem { Bad }
+conform Problem to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        try writer.Write("formatted");
+    }
+}
+export func Main(): i32 fails Problem { fail .Bad; }

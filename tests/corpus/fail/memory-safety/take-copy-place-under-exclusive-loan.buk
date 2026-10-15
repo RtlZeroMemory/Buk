@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 13:13
+// expect-error: SEM202 @ 13:17
 // Negative twin of take-copy-place-beside-view: a non-retiring Take of a Copy place
 // reads it, which conflicts with a live exclusive loan of it (BORROW-OWNERS-002).
 module Main;

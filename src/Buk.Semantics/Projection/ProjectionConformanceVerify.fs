@@ -4,7 +4,10 @@
 // Matches executable generic contracts and associated relations against exact interface applications.
 // Why and how:
 // An explicit relation resolver supplies facts; scalar substitutions use Meta through a fresh
-// context-owned identity adapter, and this phase never loads archives.
+// context-owned identity adapter, and this phase never loads archives. The facts a conformance is
+// verified against that do not depend on the conformance (the scalar declaration budget, the
+// application and array indexes, constant parameters and terms, associated type slots) form one
+// verification context, built once per selection and shared by every conformance it verifies.
 namespace Buk.Semantics
 
 open System
@@ -17,6 +20,25 @@ open System.Text.RegularExpressions
 open Buk.Base
 
 open System.Globalization
+
+/// The selection every conformance of one context is verified against, with the facts that do not
+/// depend on the conformance computed once (PERF-VERIFY-001 T3.13). Each fact is a pure function of
+/// the context's inputs, so verifying a conformance against it is verifying it against those inputs.
+[<NoEquality; NoComparison>]
+type ConformanceVerificationContext =
+    private
+        { Relation: ContentHash -> RelationDescriptor option
+          ByKey: Map<StableKey, DeclarationContract>
+          Applications: Map<StableKey, TypeApplicationContract>
+          FixedArrays: Map<StableKey, FixedArrayContract>
+          GenericDefinitions: Map<StableKey, GenericDefinition>
+          FunctionApplications: GenericFunctionApplication list
+          Conformances: ConformanceContract list
+          // The shared scalar declaration budget, checked before each conformance.
+          Budget: Result<unit, BkiError>
+          ConstantParameterTypes: Map<StableKey, StableKey>
+          ConstantTerms: Map<StableKey, ScalarConstantTermContract>
+          AssociatedTypeSlots: Set<StableKey> }
 
 module internal ProjectionConformanceVerify =
     open ProjectionIdentity
@@ -109,6 +131,8 @@ module internal ProjectionConformanceVerify =
             | U32
             | U64
             | USize
+            | F32
+            | F64
             | Bool
             | Rune
             | Unit
@@ -166,6 +190,7 @@ module internal ProjectionConformanceVerify =
             | StructContract
             | EnumContract
             | UnionContract -> Some(BorrowComposite(false, false, fields type'.Fields, cases (), []))
+            | FailureSetContract _ -> Some(BorrowComposite(false, false, fields type'.Fields, cases (), []))
             | ViewStructContract -> Some(BorrowComposite(true, false, fields type'.Fields, cases (), []))
             | TupleContract elements ->
                 Some(BorrowComposite(false, false, fields type'.Fields, cases (), elements |> List.map at))
@@ -249,16 +274,13 @@ module internal ProjectionConformanceVerify =
 
         not (mayHoldView (Map.empty, root))
 
-    let private verifyConformanceSemanticsIndexedCore
-        relation
-        (byKey: Map<StableKey, DeclarationContract>)
-        (typeApplications: TypeApplicationContract list)
-        (fixedArrays: FixedArrayContract list)
-        (genericDefinitions: Map<StableKey, GenericDefinition>)
-        (functionApplications: GenericFunctionApplication list)
-        (conformances: ConformanceContract list)
-        conformance
-        =
+    let private verifyConformanceInContextCore (context: ConformanceVerificationContext) conformance =
+        let relation = context.Relation
+        let byKey = context.ByKey
+        let genericDefinitions = context.GenericDefinitions
+        let functionApplications = context.FunctionApplications
+        let conformances = context.Conformances
+
         let descriptor hashes =
             hashes
             |> List.map (fun hash ->
@@ -355,15 +377,8 @@ module internal ProjectionConformanceVerify =
                       | _ -> () ]
                 |> Map.ofList
 
-            let mutable applications =
-                typeApplications
-                |> List.map (fun (value: TypeApplicationContract) -> value.TypeKey, value)
-                |> Map.ofList
-
-            let fixedArrays =
-                fixedArrays
-                |> List.map (fun (value: FixedArrayContract) -> value.TypeKey, value)
-                |> Map.ofList
+            let mutable applications = context.Applications
+            let fixedArrays = context.FixedArrays
 
             let obligationFree initialSubstitutions root =
                 let work = Stack<bool * Map<StableKey, StableKey> * StableKey>()
@@ -477,7 +492,9 @@ module internal ProjectionConformanceVerify =
                                         valid <- false
                                     else
                                         match type'.Kind with
-                                        | CallableTypeContract _ -> valid <- false
+                                        // CE5: an unmarked callable is obligation-free by its type
+                                        // contract (a `must_drop` one is a MustDrop root, above).
+                                        | CallableTypeContract _ -> ()
                                         | OpaqueContract representation -> enqueue substitutions representation
                                         | TupleContract elements -> elements |> List.iter (enqueue substitutions)
                                         | _ -> ()
@@ -501,19 +518,12 @@ module internal ProjectionConformanceVerify =
                         obligationFree Map.empty payload
                     | _ -> true
 
+            // The conformance's own constant parameters follow the selection's (the last wins).
             let constantParameterTypes =
-                (byKey |> Map.values |> Seq.collect _.ConstantParameters |> Seq.toList)
-                @ conformance.ConstantParameters
-                |> Map.ofList
+                conformance.ConstantParameters
+                |> List.fold (fun types (key, typeKey) -> Map.add key typeKey types) context.ConstantParameterTypes
 
-            let mutable constantTerms =
-                byKey
-                |> Map.toList
-                |> List.choose (fun (key, declaration) ->
-                    match declaration.Shape with
-                    | TypeDeclaration { Kind = ScalarConstantArgumentContract term } -> Some(key, term)
-                    | _ -> None)
-                |> Map.ofList
+            let mutable constantTerms = context.ConstantTerms
 
             let scalarBudget = Meta.constantBudget ()
 
@@ -522,15 +532,7 @@ module internal ProjectionConformanceVerify =
                 | Some { Kind = ScalarValueContract(UnsignedConstantContract length) } -> KnownExtentContract length
                 | _ -> DependentExtentContract key
 
-            let associatedTypeSlots =
-                byKey
-                |> Map.values
-                |> Seq.collect (fun declaration ->
-                    match declaration.Shape with
-                    | InterfaceDeclaration interface' ->
-                        interface'.AssociatedTypes |> List.map (fun (_, slot, _) -> slot)
-                    | _ -> [])
-                |> Set.ofSeq
+            let associatedTypeSlots = context.AssociatedTypeSlots
 
             let substitutionEvaluator substitutions =
                 let resolved = Dictionary<StableKey, StableKey>()
@@ -563,22 +565,10 @@ module internal ProjectionConformanceVerify =
                                 match Map.tryFind key byKey with
                                 | Some { Shape = TypeDeclaration type' } ->
                                     match type'.Kind with
-                                    | CallableTypeContract(_,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           parameters,
-                                                           result,
-                                                           failure,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _) -> parameters @ [ result ] @ Option.toList failure
+                                    | CallableTypeContract { ParameterKeys = parameters
+                                                             ResultKey = result
+                                                             FailureKey = failure } ->
+                                        parameters @ [ result ] @ Option.toList failure
                                     | CFunctionPointerContract(_, parameters, result) -> parameters @ [ result ]
                                     | TupleContract elements -> elements
                                     | ScalarConstantArgumentContract term -> scalarConstantDependencies term
@@ -682,22 +672,15 @@ module internal ProjectionConformanceVerify =
                                     match Map.tryFind key byKey with
                                     | Some { Shape = TypeDeclaration type' } ->
                                         match type'.Kind with
-                                        | CallableTypeContract(unsafeCallerObligation,
-                                                               scoped,
-                                                               escaping,
-                                                               noAlloc,
-                                                               nonBlocking,
-                                                               noPanic,
-                                                               noTrap,
-                                                               invocation,
-                                                               parameterModes,
-                                                               parameterTypes,
-                                                               resultType,
-                                                               failureType,
-                                                               execution,
-                                                               effects,
-                                                               relations,
-                                                               accesses) ->
+                                        | CallableTypeContract({ Invocation = invocation
+                                                                 ParameterModes = parameterModes
+                                                                 ParameterKeys = parameterTypes
+                                                                 ResultKey = resultType
+                                                                 FailureKey = failureType
+                                                                 Execution = execution
+                                                                 Effects = effects
+                                                                 Relations = relations
+                                                                 Accesses = accesses } as callable) ->
                                             let parameters = parameterTypes |> List.map value
                                             let result = value resultType
                                             let failure = failureType |> Option.map value
@@ -705,13 +688,7 @@ module internal ProjectionConformanceVerify =
 
                                             let identity =
                                                 callableTypeIdentity
-                                                    unsafeCallerObligation
-                                                    scoped
-                                                    escaping
-                                                    noAlloc
-                                                    nonBlocking
-                                                    noPanic
-                                                    noTrap
+                                                    (CallableShapeContract.identityFlags callable)
                                                     invocation
                                                     parameterModes
                                                     referenced
@@ -969,7 +946,8 @@ module internal ProjectionConformanceVerify =
                                                     |> List.map (function
                                                         | TransferredContract key ->
                                                             TransferredContract(substitute key)
-                                                        | value -> value)) }
+                                                        | value -> value))
+                                                |> ProjectionCodec.canonicalTakeFailures }
 
                                     if valid then Some(normalized, relations) else None
                             | Some _ -> None)
@@ -1241,7 +1219,8 @@ module internal ProjectionConformanceVerify =
                                     |> Result.bind (fun actual ->
                                         // A Take input whose projected type holds no view carries
                                         // only allocation backing, so its transfer is not compared
-                                        // (ruling B4, as on the source side).
+                                        // (ruling B4, as on the source side); every other backing
+                                        // is compared (decision CONFREF1).
                                         let holdsNoView place =
                                             BoundarySignature.item
                                                 bound.HasReceiver
@@ -1250,7 +1229,7 @@ module internal ProjectionConformanceVerify =
                                             |> Option.exists (projectedHoldsNoView byKey applications fixedArrays)
 
                                         let relationsMatch =
-                                            RelationDescriptor.refines
+                                            RelationDescriptor.refinesConformance
                                                 (BoundarySignature.create
                                                     bound.HasReceiver
                                                     None
@@ -1275,27 +1254,60 @@ module internal ProjectionConformanceVerify =
                 |> Result.map ignore
         | _ -> Error(VerificationFailed "BKI202 conformance interface is unavailable")
 
-    let verifyConformanceSemanticsIndexed
+    /// The verification context of one selection: its declarations by key, the bundle's type
+    /// applications and fixed arrays, generic definitions and applications, every selected
+    /// conformance and a relation resolver. Build it once and verify each conformance against it.
+    let conformanceVerificationContext
         relation
-        byKey
-        typeApplications
-        fixedArrays
+        (byKey: Map<StableKey, DeclarationContract>)
+        (typeApplications: TypeApplicationContract list)
+        (fixedArrays: FixedArrayContract list)
         genericDefinitions
         functionApplications
         conformances
-        conformance
-        =
-        scalarDeclarationBudget (byKey |> Map.values |> Seq.toList)
-        |> Result.bind (fun () ->
-            verifyConformanceSemanticsIndexedCore
-                relation
-                byKey
-                typeApplications
-                fixedArrays
-                genericDefinitions
-                functionApplications
-                conformances
-                conformance)
+        : ConformanceVerificationContext =
+        { Relation = relation
+          ByKey = byKey
+          Applications =
+            typeApplications
+            |> List.map (fun (value: TypeApplicationContract) -> value.TypeKey, value)
+            |> Map.ofList
+          FixedArrays =
+            fixedArrays
+            |> List.map (fun (value: FixedArrayContract) -> value.TypeKey, value)
+            |> Map.ofList
+          GenericDefinitions = genericDefinitions
+          FunctionApplications = functionApplications
+          Conformances = conformances
+          Budget = scalarDeclarationBudget (byKey |> Map.values |> Seq.toList)
+          ConstantParameterTypes =
+            byKey
+            |> Map.values
+            |> Seq.collect _.ConstantParameters
+            |> Seq.toList
+            |> Map.ofList
+          ConstantTerms =
+            byKey
+            |> Map.toList
+            |> List.choose (fun (key, declaration) ->
+                match declaration.Shape with
+                | TypeDeclaration { Kind = ScalarConstantArgumentContract term } -> Some(key, term)
+                | _ -> None)
+            |> Map.ofList
+          AssociatedTypeSlots =
+            byKey
+            |> Map.values
+            |> Seq.collect (fun declaration ->
+                match declaration.Shape with
+                | InterfaceDeclaration interface' -> interface'.AssociatedTypes |> List.map (fun (_, slot, _) -> slot)
+                | _ -> [])
+            |> Set.ofSeq }
+
+    /// Verifies one conformance against its selection's context: the shared scalar declaration
+    /// budget, then the conformance's own semantics.
+    let verifyConformanceInContext (context: ConformanceVerificationContext) conformance =
+        context.Budget
+        |> Result.bind (fun () -> verifyConformanceInContextCore context conformance)
 
     let verifyConformanceSemantics
         relation
@@ -1307,14 +1319,15 @@ module internal ProjectionConformanceVerify =
         conformances
         conformance
         =
-        verifyConformanceSemanticsIndexed
-            relation
-            (declarations
-             |> List.map (fun value -> value.DeclarationKey, value)
-             |> Map.ofList)
-            typeApplications
-            fixedArrays
-            genericDefinitions
-            functionApplications
-            conformances
+        verifyConformanceInContext
+            (conformanceVerificationContext
+                relation
+                (declarations
+                 |> List.map (fun value -> value.DeclarationKey, value)
+                 |> Map.ofList)
+                typeApplications
+                fixedArrays
+                genericDefinitions
+                functionApplications
+                conformances)
             conformance

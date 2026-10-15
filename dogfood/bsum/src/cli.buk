@@ -85,16 +85,19 @@ internal func Parse(arguments: Args): Command
         };
         if IsOption(argument)
         {
-            let flag = ClassifyOption(argument);
-            if flag is .Unknown { return .Usage(.UnknownOption(index)); }
-            if flag is .Mode(selected)
+            match ClassifyOption(argument)
             {
-                if mode is .Some(previous) and previous != selected
+                .Help => { return .Help; },
+                .Unknown => { return .Usage(.UnknownOption(index)); },
+                .Mode(selected) =>
                 {
-                    return .Usage(.ConflictingModes(index));
-                }
-                mode = .Some(selected);
-            }
+                    if mode is .Some(previous) and previous != selected
+                    {
+                        return .Usage(.ConflictingModes(index));
+                    }
+                    mode = .Some(selected);
+                },
+            };
         }
         index += 1;
     }

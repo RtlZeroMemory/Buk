@@ -6,7 +6,7 @@
 module Main;
 func Give(in storage: Allocator, size: usize): List[u32] fails AllocError
 {
-    return List[u32].Create(size);
+    return try List[u32].Create(size);
 }
 export func Main(in storage: Allocator): i32
 {

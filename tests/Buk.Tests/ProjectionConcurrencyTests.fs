@@ -551,7 +551,7 @@ type ProjectionConcurrencyTests() =
             |> ProjectionFixture.get
 
         let source =
-            "module Std.Kernel; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { Workers: usize; QueueCapacity: usize; FrameCapacity: usize; FrameBytes: usize; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameSlotsExhausted, FrameTooLarge } export union RuntimeRunError[E] { Start(AllocError), Body(E), Capacity(RuntimeCapacityError), Panicked(i32) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](config: RuntimeConfig, func take body(Runtime[C]): R fails E suspends, using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]], in storage: Allocator): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), }; } } export func Exercise[R](in storage: Allocator): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; } export func Exercise2[R](in storage: Allocator): bool { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,bool,i32](config, |runtime| true, in: storage) catch { _ => false, }; }"
+            "module Std.Kernel; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { Workers: usize; QueueCapacity: usize; FrameCapacity: usize; FrameBytes: usize; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameSlotsExhausted, FrameTooLarge } export union RuntimeRunError[E] { Start(AllocError), Body(E), Capacity(RuntimeCapacityError), Panicked(i32) } export type RuntimeHostBody[C,R,E] = scoped must_drop func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](config: RuntimeConfig, must_drop func take body(Runtime[C]): R fails E suspends, using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]], in storage: Allocator): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), }; } } export func Exercise[R](in storage: Allocator): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; } export func Exercise2[R](in storage: Allocator): bool { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,bool,i32](config, |runtime| true, in: storage) catch { _ => false, }; }"
 
         let bound =
             Text.admit (SourceFileId.create 702) (Encoding.UTF8.GetBytes source)
@@ -669,28 +669,31 @@ type ProjectionConcurrencyTests() =
                         capsule.PrivateDeclarations
                         |> List.filter (fun declaration ->
                             match declaration.Shape with
-                            | TypeDeclaration { Kind = CallableTypeContract(false,
-                                                                            true,
-                                                                            false,
-                                                                            false,
-                                                                            false,
-                                                                            false,
-                                                                            false,
-                                                                            Take,
-                                                                            [ Look ],
-                                                                            [ parameter ],
-                                                                            result,
-                                                                            Some failure,
-                                                                            SelectableContract,
-                                                                            effects,
-                                                                            _,
-                                                                            _) } ->
-                                StableKey.value declaration.ModuleKey = "buk.structural"
-                                && parameter = runtimeApplication.TypeKey
-                                && result = expectedResult
-                                && failure = i32Key
-                                && effects.Domains = (EffectDomain.all |> List.map fst)
-                                && effects.Blocking = BlockingUnknown
+                            | TypeDeclaration { Kind = CallableTypeContract callable } when
+                                not callable.UnsafeCallerObligation
+                                && callable.Scoped
+                                && not callable.Escaping
+                                && callable.MustDrop
+                                && not callable.NoAlloc
+                                && not callable.NonBlocking
+                                && not callable.NoPanic
+                                && not callable.NoTrap
+                                && callable.Invocation = Take
+                                && callable.ParameterModes = [ Look ]
+                                && callable.Execution = SelectableContract
+                                ->
+                                match callable.ParameterKeys, callable.FailureKey with
+                                | [ parameter ], Some failure ->
+                                    let result = callable.ResultKey
+                                    let effects = callable.Effects
+
+                                    StableKey.value declaration.ModuleKey = "buk.structural"
+                                    && parameter = runtimeApplication.TypeKey
+                                    && result = expectedResult
+                                    && failure = i32Key
+                                    && effects.Domains = (EffectDomain.all |> List.map fst)
+                                    && effects.Blocking = BlockingUnknown
+                                | _ -> false
                             | _ -> false)
                     )
 
@@ -713,45 +716,54 @@ type ProjectionConcurrencyTests() =
             Assert.Empty exerciseCapsule.PrivateFixedArrays
             Assert.Empty exerciseCapsule.PrivateConformances
 
-            let sharedApplicationCapsule =
-                { exercise2Capsule with
-                    Applications = generativeApplication :: exercise2Capsule.Applications }
-                |> Projection.rehashGenericCapsule
+            for sharedApplication, expected in
+                [ generativeApplication, "BKI217"
+                  { generativeApplication with
+                      GenerativeDomain =
+                          Some(ProjectionFixture.key (StableKey.value exercise2.DeclarationKey + "/generative/1")) },
+                  "BKI229" ] do
+                let sharedApplicationCapsule =
+                    { exercise2Capsule with
+                        Applications = sharedApplication :: exercise2Capsule.Applications }
+                    |> Projection.rehashGenericCapsule
 
-            let sharedApplicationInput =
-                { projected with
-                    Declarations =
-                        projected.Declarations
-                        |> List.map (fun declaration ->
-                            if declaration.DeclarationKey = exercise2.DeclarationKey then
-                                { declaration with
-                                    GenericCapsule = Some sharedApplicationCapsule.Hash }
-                            else
-                                declaration)
-                    Generics =
-                        projected.Generics
-                        |> List.map (fun capsule ->
-                            if capsule.Hash = exercise2Capsule.Hash then
-                                sharedApplicationCapsule
-                            else
-                                capsule) }
+                let sharedApplicationInput =
+                    { projected with
+                        Declarations =
+                            projected.Declarations
+                            |> List.map (fun declaration ->
+                                if declaration.DeclarationKey = exercise2.DeclarationKey then
+                                    { declaration with
+                                        GenericCapsule = Some sharedApplicationCapsule.Hash }
+                                else
+                                    declaration)
+                        Generics =
+                            projected.Generics
+                            |> List.map (fun capsule ->
+                                if capsule.Hash = exercise2Capsule.Hash then
+                                    sharedApplicationCapsule
+                                else
+                                    capsule) }
 
-            let sharedApplicationPath = Path.Combine(root, "shared-generative-application.bki")
+                let sharedApplicationPath =
+                    Path.Combine(root, $"shared-generative-application-{expected}.bki")
 
-            Projection.emit ProjectionFixture.trust sharedApplicationPath sharedApplicationInput
-            |> ProjectionFixture.get
-            |> ignore
+                Projection.emit ProjectionFixture.trust sharedApplicationPath sharedApplicationInput
+                |> ProjectionFixture.get
+                |> ignore
 
-            match
-                Service.loadSourceFreeDependency
-                    ProjectionFixture.verifier
-                    projectionPackage
-                    ProjectionFixture.cohort
-                    sharedApplicationPath
-                |> Result.bind (Service.compileSourceFree [ exercise2.DeclarationKey ])
-            with
-            | Error(VerificationFailed message) -> Assert.Contains("BKI229", message)
-            | other -> failwithf "expected unrelated generative application rejection, got %A" other
+                match
+                    Service.loadSourceFreeDependency
+                        ProjectionFixture.verifier
+                        projectionPackage
+                        ProjectionFixture.cohort
+                        sharedApplicationPath
+                    |> Result.bind (Service.compileSourceFree [ exercise2.DeclarationKey ])
+                with
+                // A domain keyed below Exercise is not a definition of this capsule (decision ID1): the
+                // identity check refuses it (BKI217); keyed in this capsule, the unrelated application is BKI229.
+                | Error(VerificationFailed message) -> Assert.Contains(expected, message)
+                | other -> failwithf "expected unrelated generative application rejection, got %A" other
 
             let markerIndex =
                 invokeContract.GenericParameters |> List.map snd |> List.findIndex ((=) marker)
@@ -762,7 +774,7 @@ type ProjectionConcurrencyTests() =
                     |> List.mapi (fun index argument -> if index = markerIndex then replacement else argument)
 
                 { application with
-                    ApplicationKey = Projection.genericFunctionApplicationKey application.TemplateKey arguments
+                    ApplicationKey = FunctionKeys.applicationKey application.TemplateKey arguments
                     ArgumentKeys = arguments
                     GenerativeDomain = Some replacement }
 
@@ -1106,122 +1118,127 @@ type ProjectionConcurrencyTests() =
             Assert.Empty exercise2Capsule.PrivateFixedArrays
             Assert.Empty exercise2Capsule.PrivateConformances
 
-            let reusedTypeArguments =
-                exercise2TypeApplication.ArgumentKeys
-                |> List.map (fun key -> if key = exercise2Domain then domain else key)
+            for reusedDomain, expected in
+                [ domain, "BKI217"
+                  ProjectionFixture.key (StableKey.value exercise2.DeclarationKey + "/generative/1"), "BKI201" ] do
+                let reusedTypeArguments =
+                    exercise2TypeApplication.ArgumentKeys
+                    |> List.map (fun key -> if key = exercise2Domain then reusedDomain else key)
 
-            let reusedTypeKey =
-                Projection.typeApplicationKey exercise2TypeApplication.TemplateKey reusedTypeArguments
+                let reusedTypeKey =
+                    Projection.typeApplicationKey exercise2TypeApplication.TemplateKey reusedTypeArguments
 
-            let reusedApplication = withDomain domain exercise2Application
+                let reusedApplication = withDomain reusedDomain exercise2Application
 
-            let rewriteReusedKey key =
-                if key = exercise2Domain then
-                    domain
-                elif key = exercise2TypeApplication.TypeKey then
-                    reusedTypeKey
-                elif key = exercise2Application.ApplicationKey then
-                    reusedApplication.ApplicationKey
-                else
-                    key
+                let rewriteReusedKey key =
+                    if key = exercise2Domain then
+                        reusedDomain
+                    elif key = exercise2TypeApplication.TypeKey then
+                        reusedTypeKey
+                    elif key = exercise2Application.ApplicationKey then
+                        reusedApplication.ApplicationKey
+                    else
+                        key
 
-            let rec rewriteReusedNode node =
-                { node with
-                    NodeTypeKey = rewriteReusedKey node.NodeTypeKey
-                    Keys = node.Keys |> List.map rewriteReusedKey
-                    Children = node.Children |> List.map rewriteReusedNode }
+                let rec rewriteReusedNode node =
+                    { node with
+                        NodeTypeKey = rewriteReusedKey node.NodeTypeKey
+                        Keys = node.Keys |> List.map rewriteReusedKey
+                        Children = node.Children |> List.map rewriteReusedNode }
 
-            let reusedCapsule =
-                { exercise2Capsule with
-                    PrivateClosure = exercise2Capsule.PrivateClosure |> List.map rewriteReusedKey
-                    Definitions =
-                        exercise2Capsule.Definitions
-                        |> List.map (fun definition ->
-                            { definition with
-                                GenericParameters = definition.GenericParameters |> List.map rewriteReusedKey
-                                GenerativeParameter = definition.GenerativeParameter |> Option.map rewriteReusedKey
-                                Constraints =
-                                    definition.Constraints
-                                    |> List.map (fun constraint' ->
-                                        { constraint' with
-                                            SubjectTypeKey = rewriteReusedKey constraint'.SubjectTypeKey
-                                            InterfaceKey = rewriteReusedKey constraint'.InterfaceKey
-                                            ArgumentTypeKeys =
-                                                constraint'.ArgumentTypeKeys |> List.map rewriteReusedKey })
-                                Parameters =
-                                    definition.Parameters
-                                    |> List.map (fun parameter ->
-                                        { parameter with
-                                            TypeKey = rewriteReusedKey parameter.TypeKey })
-                                ResultType = rewriteReusedKey definition.ResultType
-                                FailureType = definition.FailureType |> Option.map rewriteReusedKey
-                                TakeFailureDispositions =
-                                    definition.TakeFailureDispositions
-                                    |> List.map (fun (index, dispositions) ->
-                                        index,
-                                        dispositions
-                                        |> List.map (function
-                                            | TransferredContract key -> TransferredContract(rewriteReusedKey key)
-                                            | DischargedContract key -> DischargedContract(rewriteReusedKey key)
-                                            | EnvironmentDischargedContract key ->
-                                                EnvironmentDischargedContract(rewriteReusedKey key)
-                                            | CommittedContract key -> CommittedContract(rewriteReusedKey key)
-                                            | InvokedContract key -> InvokedContract(rewriteReusedKey key)
-                                            | ReturnedContract -> ReturnedContract))
-                                Body = definition.Body |> List.map rewriteReusedNode })
-                    Applications =
-                        exercise2Capsule.Applications
-                        |> List.map (fun application ->
-                            if application.ApplicationKey = exercise2Application.ApplicationKey then
-                                reusedApplication
-                            else
-                                application)
-                    PrivateTypeApplications =
-                        exercise2Capsule.PrivateTypeApplications
-                        |> List.map (fun application ->
-                            if application.TypeKey = exercise2TypeApplication.TypeKey then
-                                { application with
-                                    TypeKey = reusedTypeKey
-                                    ArgumentKeys = reusedTypeArguments }
-                            else
-                                application) }
-                |> Projection.rehashGenericCapsule
+                let reusedCapsule =
+                    { exercise2Capsule with
+                        PrivateClosure = exercise2Capsule.PrivateClosure |> List.map rewriteReusedKey
+                        Definitions =
+                            exercise2Capsule.Definitions
+                            |> List.map (fun definition ->
+                                { definition with
+                                    GenericParameters = definition.GenericParameters |> List.map rewriteReusedKey
+                                    GenerativeParameter = definition.GenerativeParameter |> Option.map rewriteReusedKey
+                                    Constraints =
+                                        definition.Constraints
+                                        |> List.map (fun constraint' ->
+                                            { constraint' with
+                                                SubjectTypeKey = rewriteReusedKey constraint'.SubjectTypeKey
+                                                InterfaceKey = rewriteReusedKey constraint'.InterfaceKey
+                                                ArgumentTypeKeys =
+                                                    constraint'.ArgumentTypeKeys |> List.map rewriteReusedKey })
+                                    Parameters =
+                                        definition.Parameters
+                                        |> List.map (fun parameter ->
+                                            { parameter with
+                                                TypeKey = rewriteReusedKey parameter.TypeKey })
+                                    ResultType = rewriteReusedKey definition.ResultType
+                                    FailureType = definition.FailureType |> Option.map rewriteReusedKey
+                                    TakeFailureDispositions =
+                                        definition.TakeFailureDispositions
+                                        |> List.map (fun (index, dispositions) ->
+                                            index,
+                                            dispositions
+                                            |> List.map (function
+                                                | TransferredContract key -> TransferredContract(rewriteReusedKey key)
+                                                | DischargedContract key -> DischargedContract(rewriteReusedKey key)
+                                                | EnvironmentDischargedContract key ->
+                                                    EnvironmentDischargedContract(rewriteReusedKey key)
+                                                | CommittedContract key -> CommittedContract(rewriteReusedKey key)
+                                                | InvokedContract key -> InvokedContract(rewriteReusedKey key)
+                                                | ReturnedContract -> ReturnedContract))
+                                    Body = definition.Body |> List.map rewriteReusedNode })
+                        Applications =
+                            exercise2Capsule.Applications
+                            |> List.map (fun application ->
+                                if application.ApplicationKey = exercise2Application.ApplicationKey then
+                                    reusedApplication
+                                else
+                                    application)
+                        PrivateTypeApplications =
+                            exercise2Capsule.PrivateTypeApplications
+                            |> List.map (fun application ->
+                                if application.TypeKey = exercise2TypeApplication.TypeKey then
+                                    { application with
+                                        TypeKey = reusedTypeKey
+                                        ArgumentKeys = reusedTypeArguments }
+                                else
+                                    application) }
+                    |> Projection.rehashGenericCapsule
 
-            let reusedInput =
-                { projected with
-                    Declarations =
-                        projected.Declarations
-                        |> List.map (fun declaration ->
-                            if declaration.DeclarationKey = exercise2.DeclarationKey then
-                                { declaration with
-                                    GenericCapsule = Some reusedCapsule.Hash }
-                            else
-                                declaration)
-                    Generics =
-                        projected.Generics
-                        |> List.map (fun capsule ->
-                            if capsule.Hash = exercise2Capsule.Hash then
-                                reusedCapsule
-                            else
-                                capsule) }
+                let reusedInput =
+                    { projected with
+                        Declarations =
+                            projected.Declarations
+                            |> List.map (fun declaration ->
+                                if declaration.DeclarationKey = exercise2.DeclarationKey then
+                                    { declaration with
+                                        GenericCapsule = Some reusedCapsule.Hash }
+                                else
+                                    declaration)
+                        Generics =
+                            projected.Generics
+                            |> List.map (fun capsule ->
+                                if capsule.Hash = exercise2Capsule.Hash then
+                                    reusedCapsule
+                                else
+                                    capsule) }
 
-            let reusedPath = Path.Combine(root, "reused-cross-capsule-domain.bki")
+                let reusedPath = Path.Combine(root, $"reused-cross-capsule-domain-{expected}.bki")
 
-            Projection.emit ProjectionFixture.trust reusedPath reusedInput
-            |> ProjectionFixture.get
-            |> ignore
-
-            let reusedDependency =
-                Service.loadSourceFreeDependency
-                    ProjectionFixture.verifier
-                    projectionPackage
-                    ProjectionFixture.cohort
-                    reusedPath
+                Projection.emit ProjectionFixture.trust reusedPath reusedInput
                 |> ProjectionFixture.get
+                |> ignore
 
-            match Service.compileSourceFree [ exercise2.DeclarationKey ] reusedDependency with
-            | Error(VerificationFailed message) -> Assert.Contains("BKI201", message)
-            | other -> failwithf "expected incomplete private structural rekey rejection, got %A" other
+                let reusedDependency =
+                    Service.loadSourceFreeDependency
+                        ProjectionFixture.verifier
+                        projectionPackage
+                        ProjectionFixture.cohort
+                        reusedPath
+                    |> ProjectionFixture.get
+
+                match Service.compileSourceFree [ exercise2.DeclarationKey ] reusedDependency with
+                // A domain keyed below Exercise is not a definition of this capsule (decision ID1), so the
+                // identity check refuses it (BKI217); an in-namespace rekey reaches the rekey check (BKI201).
+                | Error(VerificationFailed message) -> Assert.Contains(expected, message)
+                | other -> failwithf "expected cross-capsule domain rejection, got %A" other
 
             let validDependency =
                 Service.loadSourceFreeDependency
@@ -1324,7 +1341,7 @@ type ProjectionConcurrencyTests() =
                   Generics = [ divergent ] } ]
 
         let generativeApplication =
-            { ApplicationKey = Projection.genericFunctionApplicationKey ProjectionFixture.map [ ProjectionFixture.cell ]
+            { ApplicationKey = FunctionKeys.applicationKey ProjectionFixture.map [ ProjectionFixture.cell ]
               TemplateKey = ProjectionFixture.map
               ArgumentKeys = [ ProjectionFixture.cell ]
               GenerativeDomain = Some ProjectionFixture.iteratorSelf

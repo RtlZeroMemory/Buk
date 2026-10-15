@@ -10,8 +10,8 @@
 module Main;
 
 import Std.IO.{Reader};
-import Std.IO.Buffered.{LineError, LineReader};
-import Std.Kernel.{Option};
+import Std.IO.Buffered.{LineReader};
+
 import Std.Kernel.Format.{DisplayFormat, Hex, TextWriter};
 import Std.Platform.{ConsoleError, Output};
 
@@ -76,23 +76,23 @@ func Chunks(source: Span[u8], step: usize): Script
 // Printable ASCII as itself, every other byte as <hex>.
 func Show(change output: Output, line: Span[u8]) fails ConsoleError
 {
-    output.Write("[");
+    try output.Write("[");
     for byte in line
     {
         let value: u8 = byte;
         if value >= 32 and value < 127
         {
             let single: [u8; 1] = [value];
-            output.WriteBytes(single.AsSpan());
+            try output.WriteBytes(single.AsSpan());
         }
         else
         {
-            output.Write("<");
-            Hex(value).Display(change output);
-            output.Write(">");
+            try output.Write("<");
+            try Hex(value).Display(change output);
+            try output.Write(">");
         }
     }
-    output.Write("]\n");
+    try output.Write("]\n");
 }
 
 // Records which failure ended a ReadLine call.
@@ -109,12 +109,12 @@ func Step(change lines: LineReader, change input: Script, change output: Output,
     var failure = 0;
     let next = lines.ReadLine(change input) catch
     {
-        .Allocation(_) => Failed(change failure, 1),
-        .Reader(_) => Failed(change failure, 2),
+        error: AllocError => Failed(change failure, 1),
+        error: ScriptError => Failed(change failure, 2),
     };
-    if failure == 1 { output.WriteLine("allocation failed"); }
-    if failure == 2 { output.WriteLine("reader failed"); }
-    if next is .Some(line) { Show(change output, line); }
+    if failure == 1 { try output.WriteLine("allocation failed"); }
+    if failure == 2 { try output.WriteLine("reader failed"); }
+    if next is .Some(line) { try Show(change output, line); }
     return failure != 0 or next is .Some(_);
 }
 
@@ -123,8 +123,8 @@ func Drain(change lines: LineReader, change input: Script, in storage: Allocator
 {
     var output = Output.Standard;
     var remaining = 64;
-    while remaining > 0 and Step(change lines, change input, change output) { remaining -= 1; }
-    output.WriteLine("end");
+    while remaining > 0 and try Step(change lines, change input, change output) { remaining -= 1; }
+    try output.WriteLine("end");
 }
 
 func Run(in storage: Allocator): i32 fails ConsoleError
@@ -133,8 +133,8 @@ func Run(in storage: Allocator): i32 fails ConsoleError
     var input = Chunks(text.AsBytes(), 1);
     input.EndAt = 7;
     var lines = LineReader.Create(2) catch { _ => panic, };
-    Drain(change lines, change input);
-    Drain(change lines, change input);
+    try Drain(change lines, change input);
+    try Drain(change lines, change input);
     return 42;
 }
 

@@ -10,6 +10,7 @@
 // Artifact roots live under .buk/test-artifacts; the first root of a process prunes
 // roots older than the retention window, and withArtifactRoot deletes a root whose
 // lifetime ends with its body, so repeated runs do not accumulate native outputs.
+// Every spawned compiler inherits a private store of the test run (ruling R36).
 namespace Buk.Tests
 
 open System
@@ -45,6 +46,15 @@ type PrimitiveFamilyEvidenceAttribute(familyId: string, dimension: string, testI
 
 /// MIR phase transitions whose error is the verifier's text, for tests that assert on that text.
 /// Tests of rejection classification call Pipeline directly and match MirRejection.
+// A theory whose scenario exists only on Windows (it hooks a Win32 import). Elsewhere it is
+// reported as skipped, never as a vacuous pass.
+type WindowsOnlyTheoryAttribute() as this =
+    inherit Xunit.TheoryAttribute()
+
+    do
+        if not (OperatingSystem.IsWindows()) then
+            this.Skip <- "Windows-only scenario: it interposes the Win32 WriteFile import"
+
 module internal MirText =
     let instantiate body =
         Pipeline.instantiate body |> Result.mapError MirRejection.message
@@ -63,6 +73,14 @@ module internal Helpers =
         function
         | Ok value -> value
         | Error problem -> failwithf "expected success, got %A" problem
+
+    /// One request's compilation work (the request's verification policy must be valid).
+    let compilationWorkMeasured request limits measure =
+        Buk.Compiler.CompilationHost.compilationWorkMeasured request limits measure
+        |> get
+
+    let compilationWork request limits =
+        Buk.Compiler.CompilationHost.compilationWork request limits |> get
 
     /// The admitted MIR contracts a projection of this verified HIR publishes (P8): the one
     /// route every test that projects a module directly takes.
@@ -97,7 +115,8 @@ module internal Helpers =
           "Buk.Std.Sys.Time" ]
 
     let platformAuthorityPackages =
-        [ "Buk.Std.Kernel"
+        [ "Buk.Std.Platform"
+          "Buk.Std.Kernel"
           "Buk.Std.Sys.Arguments"
           "Buk.Std.Sys.Console"
           "Buk.Std.Sys.Environment"
@@ -143,6 +162,62 @@ module internal Helpers =
 
     let canonical = "module Main;\n\nexport func Main(): i32\n{\n    return 42;\n}\n"
 
+    /// The production HIR route for a test program (A36): Buk.Compiler's ConsumerBinding.lowerHir,
+    /// which completes the lowered HIR (each function application gets its own closure environment
+    /// and the imported templates it uses), over an empty prepared import set, since a test
+    /// program has no dependencies. MIR-level tests that compile SOURCE use this or the helper
+    /// pipelines below, so they verify the program a build verifies; tests that forge HIR may use
+    /// a bare `Hir.lower` and say so (ruling FR1 D4).
+    let lowerHir (program: ExecutableProgram) =
+        let contracts: ImportedContractSet =
+            { Contracts = []
+              TypeApplications = []
+              FixedArrays = []
+              Conformances = []
+              Relations = []
+              Generics = []
+              GenericAuthorities = []
+              CanonicalDisjointFunctionKeys = Set.empty
+              Names = ImportedNameSelection.empty }
+
+        let prepared =
+            ImportedDeclarations.prepare (ImportedTypeCatalog.prepare [] contracts Set.empty) contracts []
+            |> get
+            |> ImportedGenericHir.prepare
+
+        Buk.Compiler.ConsumerBinding.lowerHir prepared program |> get
+
+    /// The verification policy of this test process's in-process compilations: its request
+    /// environment's BUK_VERIFY (Production when absent, shadow-assert under `validate`; ruling
+    /// R26). MIR verifier and hostile tests use the policy-less Pipeline forms, which are Paranoid.
+    let verification =
+        lazy
+            (Buk.Compiler.BuildRequest.ofProcess ()
+             |> Buk.Compiler.BuildRequest.verification
+             |> Result.defaultWith (fun problem -> invalidOp problem))
+
+    // A rejection a Shadow transition recorded fails the helper as a rejection would.
+    let private unshadowed rejections body =
+        match rejections body with
+        | [] -> Ok body
+        | (_, rejection) :: _ -> Error rejection
+
+    /// Admits verified HIR through every MIR phase under the test process's policy.
+    let admittedMir builtins verified =
+        let policy = verification.Value
+
+        verified
+        |> Pipeline.lower builtins
+        |> Pipeline.instantiateWithWork policy (MirWork.unmetered ignore ignore)
+        |> Result.bind (unshadowed Pipeline.shadowRejections)
+        |> Result.bind (Pipeline.specializeWithWork policy (MirWork.unmetered ignore ignore))
+        |> Result.bind (unshadowed Pipeline.shadowRejections)
+        |> Result.bind (Pipeline.primitiveWithWork policy (MirWork.unmetered ignore ignore))
+        |> Result.bind (unshadowed Pipeline.shadowRejections)
+        |> Result.bind (Pipeline.codegenReadyWithWork policy (MirWork.unmetered ignore ignore))
+        |> Result.bind (unshadowed Pipeline.verifiedShadowRejections)
+        |> get
+
     let verifiedHir value =
         let context = semanticContext ()
 
@@ -150,20 +225,14 @@ module internal Helpers =
         |> Binding.bindModule context
         |> Result.bind (EntryPoint.validateExecutable (builtins context))
         |> get
-        |> Hir.lower
+        |> lowerHir
         |> Hir.verify (builtins context)
         |> get
 
     let codegenReady value =
         let context = semanticContext ()
 
-        verifiedHir value
-        |> Pipeline.lower (builtins context)
-        |> Pipeline.instantiate
-        |> Result.bind Pipeline.specialize
-        |> Result.bind Pipeline.primitive
-        |> Result.bind Pipeline.codegenReady
-        |> get
+        verifiedHir value |> admittedMir (builtins context)
 
     let codegenReadySource text =
         let context = semanticContext ()
@@ -172,15 +241,10 @@ module internal Helpers =
         |> Binding.bindModule context
         |> Result.bind (EntryPoint.validateExecutable (builtins context))
         |> get
-        |> Hir.lower
+        |> lowerHir
         |> Hir.verify (builtins context)
         |> get
-        |> Pipeline.lower (builtins context)
-        |> Pipeline.instantiate
-        |> Result.bind Pipeline.specialize
-        |> Result.bind Pipeline.primitive
-        |> Result.bind Pipeline.codegenReady
-        |> get
+        |> admittedMir (builtins context)
 
     let codegenReadyPackageSource packageName text =
         let context = semanticContext ()
@@ -189,30 +253,20 @@ module internal Helpers =
         |> Binding.bindPackageModule packageName None None None context
         |> Result.bind (EntryPoint.validateExecutable (builtins context))
         |> get
-        |> Hir.lower
+        |> lowerHir
         |> Hir.verify (builtins context)
         |> get
-        |> Pipeline.lower (builtins context)
-        |> Pipeline.instantiate
-        |> Result.bind Pipeline.specialize
-        |> Result.bind Pipeline.primitive
-        |> Result.bind Pipeline.codegenReady
-        |> get
+        |> admittedMir (builtins context)
 
     let codegenReadyKernelFixture text =
         let context = semanticContext ()
 
         bindKernelFixture context text
         |> get
-        |> Hir.lower
+        |> lowerHir
         |> Hir.verify (builtins context)
         |> get
-        |> Pipeline.lower (builtins context)
-        |> Pipeline.instantiate
-        |> Result.bind Pipeline.specialize
-        |> Result.bind Pipeline.primitive
-        |> Result.bind Pipeline.codegenReady
-        |> get
+        |> admittedMir (builtins context)
 
     let target = Target.admittedHost () |> get
 
@@ -227,35 +281,12 @@ module internal Helpers =
             else
                 repositoryRoot parent.FullName
 
-    /// The harness selects an exact ReadyToRun image for CLI subprocesses. Direct
-    /// in-process test hosts retain their own IL build and can select its apphost.
-    let compilerPath () =
-        match Environment.GetEnvironmentVariable "BUK_COMPILER_PATH" with
-        | value when not (String.IsNullOrWhiteSpace value) ->
-            if not (Path.IsPathRooted value) || not (File.Exists value) then
-                invalidOp "BUK_COMPILER_PATH must name the harness's existing compiler image"
-
-            value
-        | _ ->
-            Path.Combine(
-                repositoryRoot AppContext.BaseDirectory,
-                "src",
-                "Buk.Compiler",
-                "bin",
-                "Release",
-                "net10.0",
-                (if OperatingSystem.IsWindows() then
-                     "win-x64"
-                 else
-                     "linux-x64"),
-                (if OperatingSystem.IsWindows() then "bukc.exe" else "bukc")
-            )
-
     // Best-effort recursive deletion for test-owned trees. A reparse point (symlink or
     // junction) is removed as a link and never entered, so deletion cannot escape the
     // tree. Locked or vanished entries are left for a later prune: artifact cleanup must
     // never turn a passed test or an unrelated test's root creation into a failure.
-    let rec private tryDeleteTree (directory: DirectoryInfo) =
+    // withArtifactRoot and the S3 borrow-matrix sample's shared root clean up through it.
+    let rec tryDeleteTree (directory: DirectoryInfo) =
         let entries =
             try
                 directory.GetFileSystemInfos()
@@ -345,6 +376,27 @@ module internal Helpers =
         Directory.CreateDirectory root |> ignore
         root
 
+    let private shadowLabelLock = obj ()
+
+    /// Under a Shadow run (BUK_VERIFY_SHADOW_DIR set by `buk.ps1 test -VerifyShadow`), records
+    /// that build root `root` holds test case `case`: the compiler names a record's case by its
+    /// build root, and the harness joins the two (ruling R26).
+    let labelShadowCase (root: string) (case: string) =
+        match Environment.GetEnvironmentVariable "BUK_VERIFY_SHADOW_DIR" with
+        | directory when String.IsNullOrWhiteSpace directory -> ()
+        | directory ->
+            let label = System.Text.Json.Nodes.JsonObject()
+            label["root"] <- System.Text.Json.Nodes.JsonValue.Create(Path.GetFullPath root)
+            label["case"] <- System.Text.Json.Nodes.JsonValue.Create case
+
+            lock shadowLabelLock (fun () ->
+                Directory.CreateDirectory directory |> ignore
+
+                File.AppendAllLines(
+                    Path.Combine(directory, $"cases-{Environment.ProcessId}.jsonl"),
+                    [ label.ToJsonString() ]
+                ))
+
     /// Runs body with a fresh artifact root and deletes that root when body returns.
     /// An exception leaves the root in place for diagnosis, as does BUK_KEEP_TEST_ARTIFACTS=1.
     /// Use it only when nothing inspects the root's paths after body returns.
@@ -356,6 +408,51 @@ module internal Helpers =
             tryDeleteTree (DirectoryInfo root)
 
         result
+
+    // Ruling R36: every compiler a test spawns runs with a private persistent store and key
+    // directory, so tests never publish into or evict from the user's store. Before the first
+    // compiler path is handed out, the test process sets BUK_CACHE_DIR and BUK_CACHE_KEY_DIR to
+    // one fresh artifact root of this run, which every child inherits unless the test names its
+    // own; the root is removed when the process exits (kept with BUK_KEEP_TEST_ARTIFACTS=1).
+    // In-process builds are unaffected: their requests (BuildRequest.ofProcess) use no store.
+    let private privateCompilerStore =
+        lazy
+            let root = testArtifactRoot "compiler-store"
+            Environment.SetEnvironmentVariable("BUK_CACHE_DIR", Path.Combine(root, "cache"))
+            Environment.SetEnvironmentVariable("BUK_CACHE_KEY_DIR", Path.Combine(root, "keys"))
+
+            AppDomain.CurrentDomain.ProcessExit.Add(fun _ ->
+                if Environment.GetEnvironmentVariable "BUK_KEEP_TEST_ARTIFACTS" <> "1" then
+                    tryDeleteTree (DirectoryInfo root))
+
+    /// The harness selects an exact ReadyToRun image for CLI subprocesses. Direct
+    /// in-process test hosts retain their own IL build and can select its apphost.
+    let compilerPath () =
+        privateCompilerStore.Force()
+
+        match Environment.GetEnvironmentVariable "BUK_COMPILER_PATH" with
+        | value when not (String.IsNullOrWhiteSpace value) ->
+            if not (Path.IsPathRooted value) || not (File.Exists value) then
+                invalidOp "BUK_COMPILER_PATH must name the harness's existing compiler image"
+
+            value
+        | _ ->
+            Path.Combine(
+                repositoryRoot AppContext.BaseDirectory,
+                "src",
+                "Buk.Compiler",
+                "bin",
+                "Release",
+                "net10.0",
+                (if OperatingSystem.IsWindows() then
+                     "win-x64"
+                 else
+                     "linux-x64"),
+                (if OperatingSystem.IsWindows() then
+                     "bukc-host.exe"
+                 else
+                     "bukc-host")
+            )
 
     /// The source files of a package root (every .buk under src), in ordinal path order.
     let packageSourceFiles (packageRoot: string) =
@@ -449,14 +546,7 @@ module internal Helpers =
                 current.Replace(
                     "module Main;",
                     "module Main;"
-                    + importLine
-                        "Std.Kernel"
-                        [ "CapacityError"
-                          "DisjointIndexError"
-                          "Never"
-                          "Option"
-                          "Rejected"
-                          "Result" ]
+                    + importLine "Std.Kernel" [ "CapacityError"; "DisjointIndexError"; "Never"; "Rejected" ]
                     + if includeMemory then
                           importLine "Std.Memory" [ "BoundsError" ]
                       else
@@ -491,7 +581,9 @@ module internal Helpers =
 
     let run executable =
         use childProcess =
-            Process.Start(ProcessStartInfo(executable, UseShellExecute = false))
+            Buk.Compiler.ChildProcess.start
+                System.Threading.CancellationToken.None
+                (ProcessStartInfo(executable, UseShellExecute = false))
 
         childProcess.WaitForExit()
         childProcess.ExitCode

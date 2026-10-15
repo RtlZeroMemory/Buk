@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM150 @ 7:1
+// RECURSIVE-STORAGE-001 (RS2): recursive storage must be obligation-free; the report names the field that carries the obligation.
+module Main;
+@must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } }
+struct Node { File: Handle; Next: Option[Box[Node]]; }
+export func Main(): i32 { return 42; }

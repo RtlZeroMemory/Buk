@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// ERA1 FR2 R2-4 twin: every path commits the fallible Take owner before its failure point
+// (`Eat(take l)` on both branches, then `try`), so the published Committed(Eat) is exact and
+// the function is admitted (the discard form is fail/control/discard-take-parameter-mixed-paths).
+module Main;
+enum A { X }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Eat(take l: List[i32]) { return; }
+func Mixed(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return 0; } Eat(take l); return try FA(v); }
+export func Main(in storage: Allocator): i32
+{
+    let a = Mixed(0, Make()) catch { _ => 1, };
+    let b = Mixed(1, Make()) catch { _ => 2, };
+    let c = Mixed(40, Make()) catch { _ => 3, };
+    return a + b + c;
+}

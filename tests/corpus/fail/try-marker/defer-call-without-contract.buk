@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM168 @ 11:21
+// FR1 S1, FR2 R2-3: a defer action may not fail, with or without a failure contract, so
+// the cleanup/defer ceiling (SEM168) wins over SEM127 (TryMarkerTests: no CAN019 offered).
+module Main;
+enum ReadError { Bad }
+func Read(): i32 fails ReadError { fail ReadError.Bad; }
+
+export func Main(): i32
+{
+    defer { let x = Read(); }
+    return 42;
+}

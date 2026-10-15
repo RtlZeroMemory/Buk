@@ -1,0 +1,24 @@
+// corpus: run
+// expect-exit: 42
+// A loop nested inside a while condition owns its own exits; the enclosing
+// loop's exits stay in the while body, with a resource armed in the outer loop.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) {} }
+func Count(): i32
+{
+    var n = 0;
+    loop
+    {
+        n = n + 1;
+        use held = Resource { Marker: n };
+        var inner = 0;
+        while (if held.Marker > 0 { loop { inner = inner + 1; if inner > 2 { break; } } inner < 5 } else { false })
+        {
+            if n > 3 { break; }
+            inner = inner + 3;
+        }
+        if n > 3 { break; }
+    }
+    return n;
+}
+export func Main(): i32 { return Count() + 38; }

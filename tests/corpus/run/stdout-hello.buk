@@ -11,7 +11,7 @@ import Std.Platform.{ConsoleError, Output};
 
 func Greet(): i32 fails ConsoleError
 {
-    Output.Standard.Write("hello, corpus\n");
+    try Output.Standard.Write("hello, corpus\n");
     return 42;
 }
 

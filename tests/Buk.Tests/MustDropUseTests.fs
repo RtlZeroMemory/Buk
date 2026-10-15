@@ -36,7 +36,7 @@ type MustDropUseTests() =
             |> List.find (fun function' -> function'.Name.Value.Text = "Main")
             |> _.Body.Head
         with
-        | UseStatement(Some name, _, _) -> Assert.Equal("resource", name.Text)
+        | UseStatement(Some name, None, _, _) -> Assert.Equal("resource", name.Text)
         | statement -> failwithf "unexpected use syntax: %A" statement
 
         Assert.Contains(
@@ -314,15 +314,15 @@ type MustDropUseTests() =
     [<InlineData("module Main; union E { Bad } func Bad[T](take value: T): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; union E { Bad } func Drop[T](take value: T) { return; } func Bad[T](take value: T): i32 fails E { if true { fail E.Bad; } Drop[T](take value); return 0; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Bad(take value: R): i32 fails E { if true { fail E.Bad; } value.Close(); return 0; } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Bad(take value: R): i32 fails E { let n = Maybe(); value.Close(); return n; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Bad(take value: R): i32 fails E { let n = try Maybe(); value.Close(); return n; } export func Main(): i32 { return 42; }")>]
     member _.``fallible Take missing generic and late dispositions diagnose``(source: string) =
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM174")
         | Ok _ -> failwith "fallible Take disposition was assumed"
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Bad(take value: R): i32 fails E { if true { value.Close(); } let n = Maybe(); return n; } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(take value: R, code: i32) { value.Close(); return; } func Bad(take value: R): i32 fails E { Consume(take value, Maybe()); return 0; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Bad(take value: R): i32 fails E { if true { value.Close(); } let n = try Maybe(); return n; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(take value: R, code: i32) { value.Close(); return; } func Bad(take value: R): i32 fails E { Consume(take value, try Maybe()); return 0; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(code: i32, take value: R): i32 { value.Close(); return code; } func Bad(take value: R): i32 { return Consume(Maybe(), take value) catch { .Bad => 42, }; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; union E { Bad } union Result[T,F] { Ok(T), Err(F) } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(code: i32, take value: R): i32 { value.Close(); return code; } func Bad(take value: R): i32 { let outcome = attempt Consume(Maybe(), take value); return 42; } export func Main(): i32 { return 42; }")>]
     member _.``conditional and argument-order failure cannot strand Take``(source: string) =
@@ -485,6 +485,166 @@ type MustDropUseTests() =
             Error "MIR057 invalid fallible Take disposition",
             Pipeline.tryAdmitUnchecked builtins forgedErasedDisposition
         )
+
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "SemanticCore");
+      Trait("Category", "HIR");
+      Trait("Category", "MIR")>]
+    member _.``consuming storage into use publishes its exact cleanup disposition``(fromList: bool) =
+        let owner, initializer =
+            if fromList then
+                "List[R]", "OwnedArray[R].FromList(take incoming)"
+            else
+                "Box[R]", "incoming.IntoInner()"
+
+        let source =
+            $"module Main; union E {{ Bad }} @must_drop struct R {{ @cleanup func Close(take self) {{ return; }} }} func Go(take incoming: {owner}): i32 fails E {{ use payload = {initializer}; fail E.Bad; }} export func Main(): i32 {{ return 42; }}"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let go = bound.Module.Functions |> List.find (_.Name >> (=) "Go")
+
+        let cleanup =
+            match
+                go.Body.Statements
+                |> List.tryPick (function
+                    | BoundUse(_, _, StaticCleanupTarget target, _, _) -> Some target
+                    | _ -> None)
+            with
+            | Some target -> target
+            | None -> failwith "the payload must have a statically authenticated cleanup"
+
+        let expected = [ 0, [ Discharged cleanup ] ]
+        Assert.Equal<(int * TakeFailureDisposition list) list>(expected, go.TakeFailureDispositions)
+        let hir = bound |> Hir.lower
+        let body = hir.Bodies |> List.find (_.FunctionId >> (=) go.FunctionId)
+        Assert.Equal<(int * TakeFailureDisposition list) list>(expected, body.TakeFailureDispositions)
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+        let mutable captured = None
+
+        generic
+        |> Pipeline.tryAdmitSemanticGenericUnchecked (fun body ->
+            captured <- Some body
+            body)
+        |> Helpers.get
+        |> ignore
+
+        let function' =
+            captured.Value.Functions |> List.find (_.FunctionId >> (=) go.FunctionId)
+
+        Assert.Equal<(int * TakeFailureDisposition list) list>(expected, function'.TakeFailureDispositions)
+
+    // Hostile self-certification: the advertised Discharged disposition stays intact
+    // while the payload's actual cleanup registration is deleted or retargeted. HIR and
+    // MIR re-derive the disposition from the registration, so both reject the body.
+    [<Theory;
+      InlineData(false, "delete");
+      InlineData(false, "retarget");
+      InlineData(true, "delete");
+      InlineData(true, "retarget");
+      Trait("Category", "SemanticCore");
+      Trait("Category", "HIR");
+      Trait("Category", "MIR")>]
+    member _.``an advertised Discharged disposition without its exact cleanup registration is rejected``
+        (fromList: bool, mutation: string)
+        =
+        let owner, initializer =
+            if fromList then
+                "List[R]", "OwnedArray[R].FromList(take incoming)"
+            else
+                "Box[R]", "incoming.IntoInner()"
+
+        let source =
+            $"module Main; union E {{ Bad }} @must_drop struct R {{ @cleanup func Close(take self) {{ return; }} }} func Other(take value: R) {{ value.Close(); }} func Go(take incoming: {owner}): i32 fails E {{ use payload = {initializer}; fail E.Bad; }} export func Main(): i32 {{ return 42; }}"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let go = bound.Module.Functions |> List.find (_.Name >> (=) "Go")
+        let other = bound.Module.Functions |> List.find (_.Name >> (=) "Other")
+
+        Assert.True(
+            go.TakeFailureDispositions
+            |> List.exists (
+                snd
+                >> List.exists (function
+                    | Discharged _ -> true
+                    | _ -> false)
+            )
+        )
+
+        let hir = bound |> Hir.lower
+        let mutable changed = 0
+
+        let forgedHir =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId <> go.FunctionId then
+                            body
+                        else
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.map (function
+                                        | HirUse(cleanup, local, StaticCleanupTarget _, value, origin) when
+                                            mutation = "retarget"
+                                            ->
+                                            changed <- changed + 1
+                                            HirUse(cleanup, local, StaticCleanupTarget other.FunctionId, value, origin)
+                                        | HirUse(_, local, StaticCleanupTarget _, value, origin) ->
+                                            changed <- changed + 1
+                                            HirLocalDeclaration(local, false, value, origin)
+                                        | statement -> statement) }) }
+
+        Assert.Equal(1, changed)
+
+        // The rejection is the re-derived disposition (HIR049), not the MustDrop leak check.
+        match Hir.verify builtins forgedHir with
+        | Error problem -> Assert.StartsWith("HIR049 invalid fallible Take disposition", problem)
+        | Ok _ -> failwith "HIR admitted a forged Discharged payload"
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+        changed <- 0
+
+        let forgeMir (program: UncheckedMir) =
+            { program with
+                Functions =
+                    program.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> go.FunctionId then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.collect (function
+                                                    | MirRegisterCleanup(cleanup, MirStaticCleanup(local, typeId, _)) when
+                                                        mutation = "retarget"
+                                                        ->
+                                                        changed <- changed + 1
+
+                                                        [ MirRegisterCleanup(
+                                                              cleanup,
+                                                              MirStaticCleanup(local, typeId, other.FunctionId)
+                                                          ) ]
+                                                    | MirRegisterCleanup(_, MirStaticCleanup _) ->
+                                                        changed <- changed + 1
+                                                        []
+                                                    | instruction -> [ instruction ]) }) }) }
+
+        let admitted = Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic
+        Assert.True(changed >= 1)
+
+        match admitted with
+        | Error rejection -> Assert.Contains("MIR057 invalid fallible Take disposition", sprintf "%A" rejection)
+        | Ok _ -> failwith "MIR admitted a forged Discharged payload"
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``MIR checks each fallible Take failure branch``() =
@@ -669,7 +829,7 @@ type MustDropUseTests() =
                  "SEM173")>]
     [<InlineData("module Main; @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } @must_drop struct Pair { Item: R; Code: i32; @cleanup func Close(take self) { return; } } func Make(): R { return R { Value: 1 }; } func Maybe(): i32 { return 1; } func Bad(): Pair { return Pair { Item: Make(), Code: Maybe() }; } export func Main(): i32 { return 42; }",
                  "SEM173")>]
-    [<InlineData("module Main; union E { Bad } @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } @must_drop opaque Pair { First: R; Second: R; @cleanup func Close(take self) { return match self { Pair { First: first, Second: second } => CloseBoth(take first, take second), }; } } func CloseBoth(take first: R, take second: R) { first.Close(); second.Close(); return; } func Maybe(): R fails E { fail E.Bad; } func Bad(): Pair fails E { return Pair { First: R { Value: 1 }, Second: Maybe() }; } export func Main(): i32 { return 42; }",
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } @must_drop opaque Pair { First: R; Second: R; @cleanup func Close(take self) { return match self { Pair { First: first, Second: second } => CloseBoth(take first, take second), }; } } func CloseBoth(take first: R, take second: R) { first.Close(); second.Close(); return; } func Maybe(): R fails E { fail E.Bad; } func Bad(): Pair fails E { return Pair { First: R { Value: 1 }, Second: try Maybe() }; } export func Main(): i32 { return 42; }",
                  "SEM173")>]
     member _.``MustDrop and cleanup contracts fail closed``(program: string, expected: string) =
         match Helpers.bind program with
@@ -756,7 +916,7 @@ type MustDropUseTests() =
                 "values.Add(1) catch { failure => Ignore(failure), }"
 
         let source =
-            $"module Main; @must_drop struct R {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None }} struct Rejected[T,E] {{ Value: T; Error: E; }} func Ignore(failure: Rejected[i32,AllocError]) {{ return; }} func Append(change values: List[i32]) {{ values.Add(1) catch {{ failure => Ignore(failure), }}; }} func Run(in storage: Allocator): i32 fails AllocError {{ var values = List[i32].Create(0); if Wrap.Have(R {{ Value: 42 }}) is .Have(value) {{ {append}; value.Close(); }} return 42; }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; @must_drop struct R {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None }} struct Rejected[T,E] {{ Value: T; Error: E; }} func Ignore(failure: Rejected[i32,AllocError]) {{ return; }} func Append(change values: List[i32]) {{ values.Add(1) catch {{ failure => Ignore(failure), }}; }} func Run(in storage: Allocator): i32 fails AllocError {{ var values = try List[i32].Create(0); if Wrap.Have(R {{ Value: 42 }}) is .Have(value) {{ {append}; value.Close(); }} return 42; }} export func Main(): i32 {{ return 42; }}"
 
         match Helpers.bindKernelFixture (Helpers.semanticContext ()) source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM170")
@@ -924,7 +1084,9 @@ type MustDropUseTests() =
                                     Instructions =
                                         block.Instructions
                                         |> List.map (function
-                                            | MirStoreLocal(local, ({ Kind = MirCall(target, _) } as value)) when
+                                            | (MirInitializeLocal(local, ({ Kind = MirCall(target, _) } as value)) | MirStoreLocal(local,
+                                                                                                                                   ({ Kind = MirCall(target,
+                                                                                                                                                     _) } as value))) when
                                                 target = consume
                                                 ->
                                                 changed <- true

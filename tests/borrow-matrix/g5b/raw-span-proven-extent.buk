@@ -14,7 +14,7 @@ func Sum(values: Span[i32]): i32
 }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    var values = List[i32].Create(2);
+    var values = try List[i32].Create(2);
     values.AddReserved(40);
     values.AddReserved(2);
     return Sum(values.AsSpan());

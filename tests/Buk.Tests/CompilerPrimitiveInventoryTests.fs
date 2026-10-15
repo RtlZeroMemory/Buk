@@ -611,7 +611,7 @@ type CompilerPrimitiveInventoryTests() =
                 | "LinkPlan" ->
                     Path.Combine(repository, "src", "Buk.Codegen", "LinkPlan"),
                     [ "let access (value: VerifiedLinkPlan) : LinkPlan = LinkPlan.value value"
-                      "let admit (inputs: ResolvedLinkInputs) (value: LinkPlan) : Result<VerifiedLinkPlan, string> = LinkPlan.verify inputs value" ],
+                      "let admit (identity: string -> Buk.Base.ContentHash) (inputs: ResolvedLinkInputs) (value: LinkPlan) : Result<VerifiedLinkPlan, string> = LinkPlan.verify identity inputs value" ],
                     [ "let forge : VerifiedLinkPlan = VerifiedLinkPlan(Unchecked.defaultof<LinkPlan>)" ]
                 | _ -> failwith $"unknown admission probe owner {owner}"
 
@@ -739,6 +739,10 @@ type CompilerPrimitiveInventoryTests() =
                   "src/Buk.Semantics/Binding/ConformanceBinding.fs", 1
                   "src/Buk.Semantics/Binding/ConformanceDeclarations.fs", 2
                   "src/Buk.Semantics/Binding/DeclarationIndex.fs", 2
+                  // ERROR-COMPOSE-001: the member case name of a synthesized forwarding arm;
+                  // PatternBinding admits a member case pattern only with this provenance,
+                  // and reports at the arm's pattern range, never at the token.
+                  "src/Buk.Semantics/Binding/FailureBinding.fs", 1
                   "src/Buk.Semantics/Binding/FunctionSignatures.fs", 2
                   "src/Buk.Semantics/Binding/TypeDefinitions.fs", 2
                   // PR56 also records an imported interface method's non-diagnostic Origin.
@@ -746,8 +750,10 @@ type CompilerPrimitiveInventoryTests() =
                   "src/Buk.Semantics/Imports/ImportedTypeCatalog.fs", 10
                   "src/Buk.Semantics/Meta.fs", 1
                   "src/Buk.Semantics/Projection/ProjectionRehydration.fs", 1
-                  "src/Buk.Semantics/Projection/ProjectionSourceIndex.fs", 2
-                  "src/Buk.Semantics/Types/SemanticTypeCatalog.fs", 2
+                  // ERROR-COMPOSE-001: the structural definitions and the failure-set member
+                  // cases and fields are synthesized declarations (their `Origin =`).
+                  "src/Buk.Semantics/Projection/ProjectionSourceIndex.fs", 4
+                  "src/Buk.Semantics/Types/SemanticTypeCatalog.fs", 4
                   "src/Buk.Semantics/Types/TypeNormalization.fs", 1 ]
 
         for sample in

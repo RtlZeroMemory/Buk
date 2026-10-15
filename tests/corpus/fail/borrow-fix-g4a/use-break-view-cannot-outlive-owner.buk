@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 9:175
+// PERF-VERIFY-001 T3.2: a `use` owner is closed at a `break` while a view of it is still read by the defer
+// registered before it, which runs after the `use` cleanup at the same exit.
+module Main;
+@must_drop struct Owner { Values: [i32; 1]; @cleanup func Close(take self) { return; } }
+func First(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Run(): i32 { var seed: [i32; 1] = [0]; var escaped = seed.AsSpan(); var seen: i32 = 0; while true { defer { seen = First(escaped); } use owner = Owner { Values: [42] }; escaped = owner.Values.AsSpan(); break; } return seen; }
+export func Main(): i32 { return Run(); }

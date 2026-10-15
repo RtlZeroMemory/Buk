@@ -23,6 +23,112 @@ open Xunit
 
 [<Trait("Slice", "projection")>]
 type ProjectionFormatTests() =
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``value if and equivalent match publish identical contracts``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let write body =
+                let context = Helpers.semanticContext ()
+
+                let bound =
+                    Helpers.parse
+                        $"module Choice; export func Select[T](value: T, flag: bool): T requires T: Copy {{ return {body}; }}"
+                    |> Binding.bindModule context
+                    |> Helpers.get
+
+                let input =
+                    Service.projectPackageInterface
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                        (Helpers.builtins context)
+                        bound
+                        []
+                        None
+                        None
+                    |> Helpers.get
+
+                Projection.emit ProjectionFixture.trust path input |> Helpers.get |> ignore
+
+                let bundle =
+                    Projection.openBundle path
+                    |> Result.bind (
+                        Projection.authenticate
+                            ProjectionFixture.verifier
+                            ProjectionFixture.package
+                            ProjectionFixture.cohort
+                    )
+                    |> Result.bind Projection.verify
+                    |> Helpers.get
+
+                input, Projection.publicContract bundle
+
+            let before, beforeHash = write "if flag { value } else { value }"
+            let after, afterHash = write "match flag { true => value, false => value, }"
+            Assert.Equal(beforeHash, afterHash)
+
+            let signature (input: ProjectionInput) =
+                input.Declarations
+                |> List.find (fun declaration -> declaration.Name = "Select")
+                |> fun declaration -> declaration.Shape, declaration.Relations
+
+            Assert.Equal(signature before, signature after))
+
+    [<Theory;
+      InlineData("exported");
+      InlineData("private-used");
+      InlineData("private-unused");
+      Trait("Category", "Projection")>]
+    member _.``text constant edits obey OC10 contract and capsule identity``(scenario: string) =
+        ProjectionFixture.withBundle (fun _ path ->
+            let write literal =
+                let context = Helpers.semanticContext ()
+                let visibility = if scenario = "exported" then "export " else ""
+                let returned = if scenario = "private-unused" then "\"fixed\"" else "Text"
+
+                let source =
+                    $"module Texts; {visibility}const Text: StringView = \"{literal}\"; export func Answer[T](marker: T): StringView {{ marker; return {returned}; }}"
+
+                let bound = source |> Helpers.parse |> Binding.bindModule context |> Helpers.get
+
+                let input =
+                    Service.projectPackageInterface
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                        (Helpers.builtins context)
+                        bound
+                        []
+                        None
+                        None
+                    |> Helpers.get
+
+                Projection.emit ProjectionFixture.trust path input |> Helpers.get |> ignore
+
+                let bundle =
+                    Projection.openBundle path
+                    |> Result.bind (
+                        Projection.authenticate
+                            ProjectionFixture.verifier
+                            ProjectionFixture.package
+                            ProjectionFixture.cohort
+                    )
+                    |> Result.bind Projection.verify
+                    |> Helpers.get
+
+                let declaration =
+                    Projection.declarations bundle |> List.find (fun row -> row.Name = "Answer")
+
+                let capsule =
+                    Projection.loadGeneric declaration.GenericCapsule.Value ProjectionFixture.cohort bundle
+                    |> Helpers.get
+                    |> Projection.capsuleFacts
+
+                bundle, capsule
+
+            let before, beforeCapsule = write "first"
+            let after, afterCapsule = write "second"
+            Assert.Equal((scenario = "exported"), Projection.publicContract before <> Projection.publicContract after)
+            Assert.Equal((scenario <> "private-unused"), beforeCapsule.Hash <> afterCapsule.Hash)
+            Assert.Equal((scenario <> "private-unused"), beforeCapsule.BodyKey <> afterCapsule.BodyKey))
+
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``capsule public application lookup remains first while private duplicates reject``() =
@@ -1472,6 +1578,94 @@ type ProjectionFormatTests() =
         | other -> failwithf "expected substituted prerequisite rejection, got %A" other
 
     [<Fact; Trait("Category", "Projection")>]
+    member _.``projected conformance rejects member allocation backing its slot does not state``() =
+        // CONFREF1 (hostile): a forged member contract that backs its result by the Change
+        // receiver's field refines a slot that states nothing only if allocation backing is
+        // not compared; an imported conformance is verified with backing compared (BKI202).
+        let bound =
+            Helpers.bind
+                "module Main; export struct Holder { Value: i32; } export interface Reader { func Read(change self): Holder; } export struct Adapter { Inner: Holder; export func Read(change self): Holder { return self.Inner; } } conform Adapter to Reader; export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let verified = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let input, _ =
+            Projection.projectModuleWithClosureAndSymbols
+                []
+                []
+                []
+                []
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                builtins
+                bound.Module
+                verified
+                (Helpers.contracts builtins verified)
+                []
+                None
+                None
+            |> Helpers.get
+
+        let forgedHash = ContentHash.ofString "confref1-forged-member-backing"
+
+        let forgedDescriptor =
+            RelationDescriptor.create
+                [ BackedBy(
+                      { Root = ResultRoot; Path = [] },
+                      [ { Root = ReceiverRoot
+                          Path = [ "Inner" ] } ]
+                  ) ]
+            |> Helpers.get
+
+        let verify declarations =
+            Projection.verifyConformanceSemantics
+                (fun hash ->
+                    if hash = forgedHash then
+                        Some forgedDescriptor
+                    else
+                        input.Relations
+                        |> List.tryFind (fun value -> value.Hash = hash)
+                        |> Option.map _.Descriptor)
+                declarations
+                input.TypeApplications
+                input.FixedArrays
+                (input.Generics
+                 |> List.collect _.Definitions
+                 |> List.map (fun definition -> definition.DefinitionKey, definition)
+                 |> Map.ofList)
+                (input.Generics
+                 |> List.collect _.Applications
+                 |> List.distinctBy _.ApplicationKey)
+                input.Conformances
+                (Assert.Single input.Conformances)
+
+        verify input.Declarations |> Helpers.get
+
+        let selected = (Assert.Single input.Conformances).MemberBindings |> Assert.Single
+
+        let forged =
+            input.Declarations
+            |> List.map (fun declaration ->
+                if declaration.DeclarationKey <> selected.Target then
+                    declaration
+                else
+                    match declaration.Shape with
+                    | FunctionDeclaration _ ->
+                        Assert.Empty declaration.Relations
+
+                        { declaration with
+                            Relations = [ forgedHash ] }
+                    | _ -> failwith "selected conformance member is not a function")
+
+        match verify forged with
+        | Error(VerificationFailed message) ->
+            Assert.Contains("BKI202 conformance member contract mismatch for 'Read'", message)
+            Assert.Contains("relations=False", message)
+            Assert.Contains("accesses=True", message)
+        | other -> failwithf "forged member allocation backing was admitted: %A" other
+
+    [<Fact; Trait("Category", "Projection")>]
     member _.``projected conformance rejects selected access above its ceiling``() =
         let bound =
             Helpers.bind
@@ -1914,8 +2108,7 @@ type ProjectionFormatTests() =
             |> List.find (_.DeclarationKey >> (=) effectful)
             |> _.Shape
             |> function
-                | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, _, _, _, _, effects, _, _) } ->
-                    effects
+                | TypeDeclaration { Kind = CallableTypeContract { Effects = effects } } -> effects
                 | _ -> failwith "expected effectful callable"
 
         Assert.Equal<EffectDomain list>([ EffectDomain.Thread ], effectfulContract.Domains)
@@ -1955,7 +2148,7 @@ type ProjectionFormatTests() =
                 imported.Contracts |> List.find (_.DeclarationKey >> (=) borrowed)
 
             match importedCallable.Shape with
-            | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, _, _, _, _, _, relationHashes, _) } ->
+            | TypeDeclaration { Kind = CallableTypeContract { Relations = relationHashes } } ->
                 Assert.NotEmpty relationHashes
                 Assert.Contains(imported.Relations, fun relation -> relation.Hash = List.head relationHashes)
             | _ -> failwith "expected imported callable relation contract"
@@ -1972,45 +2165,15 @@ type ProjectionFormatTests() =
                     match declaration.Shape with
                     | TypeDeclaration type' ->
                         match type'.Kind with
-                        | CallableTypeContract(unsafeCallerObligation,
-                                               scoped,
-                                               escaping,
-                                               noAlloc,
-                                               nonBlocking,
-                                               noPanic,
-                                               noTrap,
-                                               invocation,
-                                               modes,
-                                               parameters,
-                                               result,
-                                               failure,
-                                               execution,
-                                               effects,
-                                               relations,
-                                               accesses) ->
+                        | CallableTypeContract callable ->
                             { declaration with
                                 Shape =
                                     TypeDeclaration
                                         { type' with
                                             Kind =
-                                                CallableTypeContract(
-                                                    unsafeCallerObligation,
-                                                    scoped,
-                                                    escaping,
-                                                    noAlloc,
-                                                    not nonBlocking,
-                                                    noPanic,
-                                                    noTrap,
-                                                    invocation,
-                                                    modes,
-                                                    parameters,
-                                                    result,
-                                                    failure,
-                                                    execution,
-                                                    effects,
-                                                    relations,
-                                                    accesses
-                                                ) } }
+                                                CallableTypeContract
+                                                    { callable with
+                                                        NonBlocking = not callable.NonBlocking } } }
                         | _ -> failwith "expected callable type"
                     | _ -> failwith "expected callable declaration"
                 else
@@ -2041,46 +2204,17 @@ type ProjectionFormatTests() =
             |> List.map (fun declaration ->
                 if declaration.DeclarationKey = effectful then
                     match declaration.Shape with
-                    | TypeDeclaration({ Kind = CallableTypeContract(unsafe',
-                                                                    scoped,
-                                                                    escaping,
-                                                                    noAlloc,
-                                                                    nonBlocking,
-                                                                    noPanic,
-                                                                    noTrap,
-                                                                    invocation,
-                                                                    modes,
-                                                                    parameters,
-                                                                    result,
-                                                                    failure,
-                                                                    execution,
-                                                                    effects,
-                                                                    relations,
-                                                                    accesses) } as type') ->
+                    | TypeDeclaration({ Kind = CallableTypeContract callable } as type') ->
                         { declaration with
                             Shape =
                                 TypeDeclaration
                                     { type' with
                                         Kind =
-                                            CallableTypeContract(
-                                                unsafe',
-                                                scoped,
-                                                escaping,
-                                                noAlloc,
-                                                nonBlocking,
-                                                noPanic,
-                                                noTrap,
-                                                invocation,
-                                                modes,
-                                                parameters,
-                                                result,
-                                                failure,
-                                                execution,
-                                                { effects with
-                                                    Domains = [ EffectDomain.Thread; EffectDomain.Thread ] },
-                                                relations,
-                                                accesses
-                                            ) } }
+                                            CallableTypeContract
+                                                { callable with
+                                                    Effects =
+                                                        { callable.Effects with
+                                                            Domains = [ EffectDomain.Thread; EffectDomain.Thread ] } } } }
                     | _ -> failwith "expected effectful callable declaration"
                 else
                     declaration)
@@ -2108,6 +2242,102 @@ type ProjectionFormatTests() =
                     declaration)
 
         reject "c-function" forgedForeignDeclarations
+
+    // CALLABLE-ENV-DROP-001: the `must_drop` permission is the eighth flag of the callable
+    // record, part of the structural type key, and survives a source-free round trip.
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Callable")>]
+    member _.``callable must_drop permission round-trips and keys the callable type``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            Text.admit
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes
+                    "module Model.Permission; export func Plain(func take action(): i32): i32 { return action(); } export func Marked(must_drop func take action(): i32): i32 { return action(); } export func Printed(take action: scoped must_drop noalloc no_panic no_trap func take(): i32): i32 { return action(); }")
+            |> ProjectionFixture.get
+            |> Parser.parse
+            |> Binding.bindModule context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let functionDeclaration name =
+            projected.Declarations |> List.find (fun declaration -> declaration.Name = name)
+
+        let parameterType name =
+            match (functionDeclaration name).Shape with
+            | FunctionDeclaration function' -> function'.Parameters.Head.TypeKey
+            | _ -> failwith "expected function declaration"
+
+        let callable (declarations: DeclarationContract list) key =
+            match (declarations |> List.find (_.DeclarationKey >> (=) key)).Shape with
+            | TypeDeclaration({ Kind = CallableTypeContract contract } as type') -> type', contract
+            | _ -> failwith "expected callable type declaration"
+
+        let plain = parameterType "Plain"
+        let marked = parameterType "Marked"
+        Assert.NotEqual(plain, marked)
+
+        let plainType, plainContract = callable projected.Declarations plain
+        let markedType, markedContract = callable projected.Declarations marked
+        Assert.False(plainContract.MustDrop)
+        Assert.True(markedContract.MustDrop)
+        Assert.False(plainType.MustDropRoot)
+        Assert.True(markedType.MustDropRoot)
+        Assert.True(plainType.MoveOnlyRoot)
+        Assert.True(markedType.MoveOnlyRoot)
+
+        let path =
+            Path.Combine(Path.GetTempPath(), $"buk-callable-permission-{Guid.NewGuid():N}.bki")
+
+        try
+            Projection.emit ProjectionFixture.trust path projected
+            |> ProjectionFixture.get
+            |> ignore
+
+            let dependency =
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    path
+                |> ProjectionFixture.get
+
+            let imported =
+                Service.compileSourceFree
+                    [ (functionDeclaration "Plain").DeclarationKey
+                      (functionDeclaration "Marked").DeclarationKey ]
+                    dependency
+                |> ProjectionFixture.get
+
+            let importedType, importedContract = callable imported.Contracts marked
+            Assert.True(importedContract.MustDrop)
+            Assert.True(importedType.MustDropRoot)
+            let _, importedPlain = callable imported.Contracts plain
+            Assert.False(importedPlain.MustDrop)
+
+            // B8: source-free hover names a projected callable type by its structural key,
+            // which carries the permission (the marked and unmarked keys differ above).
+            let hover =
+                Service.dependencyHover (functionDeclaration "Printed").DeclarationKey dependency
+                |> Option.get
+
+            let printed = parameterType "Printed"
+            Assert.Contains($"take action: {StableKey.value printed}", hover)
+            let _, printedContract = callable projected.Declarations printed
+            Assert.True(printedContract.MustDrop)
+        finally
+            if File.Exists path then
+                File.Delete path
 
     [<Fact; Trait("Category", "Architecture"); Trait("Category", "SemanticCore")>]
     member _.``source type nesting retains its admitted boundary``() =
@@ -3053,8 +3283,8 @@ type ProjectionFormatTests() =
         | [ Changed(key, [ "conformance" ]) ] -> Assert.Equal(beforeConformance.Head.ConformanceKey, key)
         | changes -> failwithf "unexpected conformance API diff: %A" changes
 
-        let typeText = Projection.synthesizeDeclaration [] before.Head
-        let interfaceText = Projection.synthesizeDeclaration [] before[1]
+        let typeText = Projection.synthesizeDeclaration [] [] before.Head
+        let interfaceText = Projection.synthesizeDeclaration [] [] before[1]
         Assert.Contains("Value: i32", typeText)
         Assert.Contains("ItemRelation", interfaceText)
         Assert.Contains("change", interfaceText)
@@ -3100,7 +3330,7 @@ type ProjectionFormatTests() =
               GenericCapsule = None
               CodeSymbol = None }
 
-        let rendered = Projection.synthesizeDeclaration arrays declaration
+        let rendered = Projection.synthesizeDeclaration arrays [] declaration
         Assert.Contains("u8", rendered)
         Assert.Equal(12000, rendered |> Seq.filter ((=) '[') |> Seq.length)
 

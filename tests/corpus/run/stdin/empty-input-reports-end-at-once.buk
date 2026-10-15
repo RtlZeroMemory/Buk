@@ -7,7 +7,7 @@
 module Main;
 
 import Std.IO.{ReadUpTo};
-import Std.IO.Buffered.{LineError, LineReader};
+import Std.IO.Buffered.{LineReader};
 import Std.Platform.{Input, InputError};
 
 func ReadAll(in storage: Allocator): i32 fails InputError
@@ -15,22 +15,22 @@ func ReadAll(in storage: Allocator): i32 fails InputError
     var input = Input.Standard;
     var bytes: [u8; 16] = [7; 16];
     var buffer = bytes.AsMutableSpan();
-    if input.Read(change buffer) != 0 { return 1; }
-    if input.Read(change buffer) != 0 { return 2; }
+    if try input.Read(change buffer) != 0 { return 1; }
+    if try input.Read(change buffer) != 0 { return 2; }
     var empty: [u8; 0] = [];
     var nothing = empty.AsMutableSpan();
-    if input.Read(change nothing) != 0 { return 3; }
-    if ReadUpTo(change input, change buffer) != 0 { return 4; }
+    if try input.Read(change nothing) != 0 { return 3; }
+    if try ReadUpTo(change input, change buffer) != 0 { return 4; }
     // A read that reports end of input leaves the buffer as it was.
     if bytes[0] != 7 { return 5; }
     return 42;
 }
 
-func Lines(in storage: Allocator): i32 fails LineError[InputError]
+func Lines(in storage: Allocator): i32 fails InputError | AllocError
 {
     var input = Input.Standard;
     var lines = LineReader.Create(8) catch { _ => panic, };
-    let next = lines.ReadLine(change input);
+    let next = try lines.ReadLine(change input);
     if next is .Some(_) { return 6; }
     return 42;
 }

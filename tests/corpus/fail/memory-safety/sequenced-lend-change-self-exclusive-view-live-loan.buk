@@ -5,7 +5,7 @@
 // field in the method's access summary.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 struct Buffer
 {

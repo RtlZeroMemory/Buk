@@ -23,9 +23,9 @@ type ThreadBoundaryTests() =
     member _.``thread boundaries reject NoSend result and failure payloads``() =
         let sources =
             [ "thread-nosend-result",
-              "module Main; import Std.Thread.{Spawn}; @no_send struct Payload { Value: i32; } func Work(): Payload { return Payload { Value: 42 }; } export func Main(in storage: Allocator): i32 { return match Spawn(|| Work(), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+              "module Main; import Std.Thread.{Spawn}; @no_send struct Payload { Value: i32; } func Work(): Payload { return Payload { Value: 42 }; } export func Main(in storage: Allocator): i32 { return match Spawn(|| Work(), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](must_drop func take work(): T fails E): i32 { use rejected = take work; return 0; }"
               "thread-nosend-failure",
-              "module Main; import Std.Thread.{Spawn}; @no_send struct Fault { Value: i32; } func Work(): i32 fails Fault { fail Fault { Value: 7 }; } func Run(in storage: Allocator): i32 fails Fault { return match Spawn(|| Work(), in: storage) { .Started(thread) => match thread.Join() { .Failed(error) => error.Value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(in storage: Allocator): i32 { return Run() catch { error => error.Value, }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+              "module Main; import Std.Thread.{Spawn}; @no_send struct Fault { Value: i32; } func Work(): i32 fails Fault { fail Fault { Value: 7 }; } func Run(in storage: Allocator): i32 fails Fault { return match Spawn(|| Work(), in: storage) { .Started(thread) => match thread.Join() { .Failed(error) => error.Value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(in storage: Allocator): i32 { return Run() catch { error => error.Value, }; } func Discard[T,E](must_drop func take work(): T fails E): i32 { use rejected = take work; return 0; }"
               "scope-nosend-result",
               "module Main; import Std.Runtime.{Scope, ScopePolicy}; @no_send struct Payload { Value: i32; } func Work(): Payload { return Payload { Value: 42 }; } export func Main(): i32 { use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1); let result = match scope.Spawn(|| Work()) { .Started(child) => match await child.Join() { .Completed(value) => value.Value, _ => 0, }, .Capacity(work) => 0, }; use outcome = await scope.Finish(); return result; }"
               "scope-nosend-failure",
@@ -43,7 +43,7 @@ type ThreadBoundaryTests() =
             [ "lock-guard-escape",
               "module Main; import Std.Sync.{Mutex}; struct Cell { Value: i32; } func Keep(take value: Mutex[Cell]): Mutex[Cell] { return take value; } func Escape(take incoming: Mutex[Cell]): MutView[Cell] { use mutex = Keep(take incoming); use guard = mutex.Lock(); return guard.Value(); } export func Main(): i32 { return 42; }"
               "lock-guard-owner-alias",
-              "module Main; import Std.Sync.{Mutex}; union Error { Bad } struct Cell { Value: i32; } func Keep(take value: Mutex[Cell]): Mutex[Cell] { return take value; } func Read(change value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { return value.Value; } func Alias(take incoming: Mutex[Cell]): i32 fails Error { use mutex = Keep(take incoming); use guard = mutex.Lock(); let value = mutex.WithLock(Read); return value; } export func Main(): i32 { return 42; }" ]
+              "module Main; import Std.Sync.{Mutex}; union Error { Bad } struct Cell { Value: i32; } func Keep(take value: Mutex[Cell]): Mutex[Cell] { return take value; } func Read(change value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { return value.Value; } func Alias(take incoming: Mutex[Cell]): i32 fails Error { use mutex = Keep(take incoming); use guard = mutex.Lock(); let value = try mutex.WithLock(Read); return value; } export func Main(): i32 { return 42; }" ]
 
         for name, source in sources do
             match RuntimeSupport.buildThread name source with
@@ -55,7 +55,7 @@ type ThreadBoundaryTests() =
         match
             RuntimeSupport.buildThread
                 "thread-drop-rejected"
-                "module Main; import Std.Thread.{Spawn}; import Std.Thread.{ThreadHandle}; func Keep(take handle: ThreadHandle[i32,Unit]): ThreadHandle[i32,Unit] { return take handle; } func Drop(take handle: ThreadHandle[i32,Unit]): i32 { use owned = Keep(take handle); return 42; } export func Main(in storage: Allocator): i32 { return match Spawn(|| 42, in: storage) { .Started(thread) => Drop(take thread), .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+                "module Main; import Std.Thread.{Spawn}; import Std.Thread.{ThreadHandle}; func Keep(take handle: ThreadHandle[i32,Unit]): ThreadHandle[i32,Unit] { return take handle; } func Drop(take handle: ThreadHandle[i32,Unit]): i32 { use owned = Keep(take handle); return 42; } export func Main(in storage: Allocator): i32 { return match Spawn(|| 42, in: storage) { .Started(thread) => Drop(take thread), .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](must_drop func take work(): T fails E): i32 { use rejected = take work; return 0; }"
         with
         | Error(Buk.Compiler.InfrastructureFailure message) -> Assert.Contains("HIR046", message)
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
@@ -67,7 +67,7 @@ type ThreadBoundaryTests() =
         match
             RuntimeSupport.buildThread
                 "thread-scope-overlap"
-                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Set(change value: i32) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Run(in storage: Allocator): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Scope[i32](1, |scope| { match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); }, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Set(change value: i32) { value = 42; }  func Consume(must_drop func take work() fails i32) { work() catch { _ => {}, }; } func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Run(in storage: Allocator): i32 fails AllocError { var value = 0; return ConsumeOutcome(take try Scope[i32](1, |scope| { match scope.Spawn(|| Set(change value)) { .Started => {}, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); }, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
         with
         // The scope body itself spawns: a helper receiving the scope and `change value` is
         // SEM351 since G1b (fail-closed; tests/corpus/fail/memory-safety/g1b-rr09b-*). Inside
@@ -81,7 +81,7 @@ type ThreadBoundaryTests() =
         match
             RuntimeSupport.buildThread
                 "thread-scope-overlapping-siblings"
-                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Set(change value: i32) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Run(in storage: Allocator): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Scope[i32](2, |scope| { match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; }, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Set(change value: i32) { value = 42; }  func Consume(must_drop func take work() fails i32) { work() catch { _ => {}, }; } func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Run(in storage: Allocator): i32 fails AllocError { var value = 0; return ConsumeOutcome(take try Scope[i32](2, |scope| { match scope.Spawn(|| Set(change value)) { .Started => {}, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; match scope.Spawn(|| Set(change value)) { .Started => {}, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; }, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
         with
         // The scope body itself spawns (a helper receiving the scope is SEM351 since G1b).
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
@@ -93,7 +93,7 @@ type ThreadBoundaryTests() =
         match
             RuntimeSupport.buildThread
                 "thread-scope-look-conflict"
-                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Read(value: i32) { let observed = value; return; } func Set(change value: i32) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Run(in storage: Allocator): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Scope[i32](1, |scope| { match scope.Spawn([value] || Read(value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); }, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Read(value: i32) { let observed = value; return; } func Set(change value: i32) { value = 42; }  func Consume(must_drop func take work() fails i32) { work() catch { _ => {}, }; } func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Run(in storage: Allocator): i32 fails AllocError { var value = 0; return ConsumeOutcome(take try Scope[i32](1, |scope| { match scope.Spawn([value] || Read(value)) { .Started => {}, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); }, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
         with
         | Error(Buk.Compiler.UserDiagnostics [ diagnostic ]) ->
             Assert.Equal("SEM202", diagnostic.Id)
@@ -105,7 +105,7 @@ type ThreadBoundaryTests() =
     [<Fact; Trait("Category", "Backend")>]
     member _.``native structured physical plans authenticate carriers and zero length alignment``() =
         let source =
-            "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Ignore() { return; } func Child(): Unit fails i32 { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func Body(change scope: ThreadScope[i32]) fails i32 { match scope.Spawn(|| Child()) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; } func Count(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); if events.Count() == 2 { return 2; } return 0; } func Run(in storage: Allocator): i32 fails AllocError { return Count(take Scope[i32](1, Body, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+            "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome};  func Child(): Unit fails i32 { return; } func Consume(must_drop func take work() fails i32) { work() catch { _ => {}, }; } func Body(change scope: ThreadScope[i32]) fails i32 { match scope.Spawn(|| try Child()) { .Started => {}, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; } func Count(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); if events.Count() == 2 { return 2; } return 0; } func Run(in storage: Allocator): i32 fails AllocError { return Count(take try Scope[i32](1, Body, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             RuntimeSupport.buildThread "structured-plan-authentication" source
@@ -203,7 +203,13 @@ type ThreadBoundaryTests() =
 
         Assert.True(Buk.Codegen.Abi.admit forgedCallback |> Option.isNone)
 
-        match Buk.Backend.Llvm.Backend.render forgedCallback with
+        match
+            Buk.Backend.Llvm.Backend.render
+                Buk.Base.WorkerBudget.shared
+                1
+                System.Threading.CancellationToken.None
+                forgedCallback
+        with
         | Error message -> Assert.StartsWith("LLVM001", message)
         | Ok _ -> failwith "forged callback result reached LLVM emission"
 

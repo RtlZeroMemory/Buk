@@ -3,11 +3,13 @@
     <ProjectReference Include="..\Buk.Mir\Buk.Mir.fsproj" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="bukc" />
+    <InternalsVisibleTo Include="bukc-host" />
+    <InternalsVisibleTo Include="Buk.Tests" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="RuntimePlanModel.fs" />
     <Compile Include="CodegenModel.fs" />
+    <Compile Include="NativeSymbols.fs" />
     <Compile Include="LinkPlanModel.fs" />
     <Compile Include="LayoutPlan.fs" />
     <Compile Include="NativeThreadPlan.fs" />
@@ -17,6 +19,8 @@
     <Compile Include="RuntimePlan.fs" />
     <Compile Include="Codegen.fsi" />
     <Compile Include="Codegen.fs" />
+    <Compile Include="NativeObjects.fs" />
+    <Compile Include="EmissionPlan.fs" />
     <Compile Include="LinkPlan.fsi" />
     <Compile Include="LinkPlan.fs" />
   </ItemGroup>

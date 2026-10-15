@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS7): SmallList.Clear on storage-owning elements reclaims their backing, and the
+// cleared list is reused (exit 103 before RS7: the cleared elements leaked).
+module Main;
+import Std.Kernel.{Rejected};
+
+export func Main(in storage: Allocator): i32
+{
+    var outer = SmallList[List[u8], 2].Create();
+    outer.Add(List[u8].Create(4) catch { _ => panic, }) catch { _ => panic, };
+    outer.Add(List[u8].Create(8) catch { _ => panic, }) catch { _ => panic, };
+    outer.Clear();
+    if outer.Count() != 0 { return 1; }
+    outer.Add(List[u8].Create(2) catch { _ => panic, }) catch { _ => panic, };
+    if outer.Count() != 1 { return 2; }
+    return 42;
+}

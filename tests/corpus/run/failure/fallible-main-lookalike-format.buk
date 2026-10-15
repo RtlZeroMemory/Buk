@@ -1,0 +1,4 @@
+// corpus: run
+// expect-exit: 1
+module Main;
+interface DisplayFormat { func Display(self); } enum Problem { Bad } conform Problem to DisplayFormat { func Display(self) { } } export func Main(): i32 fails Problem { fail .Bad; }

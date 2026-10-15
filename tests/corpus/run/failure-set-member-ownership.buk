@@ -1,0 +1,87 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-exit: 42
+// ERROR-COMPOSE-001/IT1 (C21): a cleanup-bearing member moves through set casts exactly
+// once. Covered: widening a set-valued and a single E into E | A, narrowing the residual
+// E of a partial catch, a typed arm selecting the whole set-valued E, E = Never, and
+// E | Ticket collapsing with E = Ticket. Five tickets close exactly once (hits 5).
+module Main;
+import Std.Kernel.{Never};
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hit: Atomic[i32]; }
+@must_drop struct Ticket
+{
+    F: Shared[Flag];
+    @cleanup func Close(take self) { return match self { Ticket { F: f } => Mark(take f), }; }
+}
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hit.Load(LoadOrder.Acquire); }
+func Closed(take ticket: Ticket, value: i32): i32 { use closing = take ticket; return value; }
+enum A { One }
+enum B { Two }
+
+func RaiseTicket(flag: Shared[Flag]): i32 fails Ticket | B { fail Ticket { F: flag.Retain() }; }
+func RaiseOnly(flag: Shared[Flag]): i32 fails Ticket { fail Ticket { F: flag.Retain() }; }
+func RaiseMixed(flag: Shared[Flag]): i32 fails Ticket | B | A { fail Ticket { F: flag.Retain() }; }
+
+// Widening: the set-valued or single E is injected into E | A.
+func Forward[E](flag: Shared[Flag], func read(flag: Shared[Flag]): i32 fails E): i32 fails E | A
+    requires E: MustDrop
+{
+    return try read(flag);
+}
+// Narrowing: the residual E of a partial catch is forwarded.
+func Partial[E](flag: Shared[Flag], func read(flag: Shared[Flag]): i32 fails E | A): i32 fails E
+    requires E: MustDrop
+{
+    return try (read(flag) catch { error: A => 0, });
+}
+// Typed arm narrowing to the whole set-valued E, then forwarding it.
+func Select[E](flag: Shared[Flag], func read(flag: Shared[Flag]): i32 fails E | A): i32 fails E
+    requires E: MustDrop
+{
+    return read(flag) catch { error: A => 0, other: E => fail other, };
+}
+func Quiet(flag: Shared[Flag]): i32 { return 16; }
+// Collapse: E | Ticket with E = Ticket is Ticket.
+func Collapse[E](flag: Shared[Flag], func read(flag: Shared[Flag]): i32 fails E): i32 fails E | Ticket
+    requires E: MustDrop
+{
+    return try read(flag);
+}
+
+func Run(flag: Shared[Flag]): i32
+{
+    let first = Forward[Ticket | B](flag, RaiseTicket) catch
+    {
+        error: Ticket => Closed(take error, 1),
+        error: B => 100,
+        error: A => 100,
+    };
+    let second = Forward[Ticket](flag, RaiseOnly) catch
+    {
+        error: Ticket => Closed(take error, 2),
+        error: A => 100,
+    };
+    let third = Partial[Ticket | B](flag, RaiseMixed) catch
+    {
+        error: Ticket => Closed(take error, 4),
+        error: B => 100,
+    };
+    let fourth = Collapse[Ticket](flag, RaiseOnly) catch { error => Closed(take error, 8), };
+    let fifth = Select[Ticket | B](flag, RaiseMixed) catch
+    {
+        error: Ticket => Closed(take error, 32),
+        error: B => 100,
+    };
+    let sixth = Forward[Never](flag, Quiet) catch { error: A => 100, };
+    return first + second + third + fourth + fifth + sixth;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(0) }) catch { _ => panic, };
+    let paths = Run(flag);
+    // Five tickets, each closed exactly once; every path selected its member arm.
+    return Hits(flag) * 10 + paths - 71;
+}

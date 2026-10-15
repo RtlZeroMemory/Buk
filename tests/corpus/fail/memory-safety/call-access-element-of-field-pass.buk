@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 20:13
+// expect-error: SEM202 @ 20:5
 // H-06 through a field: `Bump(change h.A[1])` inside F changes an element of the
 // array field h.A, so F's access summary changes h.A and the caller's live view of
 // h.A conflicts with F(change h).

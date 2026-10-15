@@ -150,8 +150,7 @@ module internal ProjectionCompanions =
         |> List.collect (fun declaration ->
             declaration.Relations
             @ (match declaration.Shape with
-               | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, _, _, _, _, _, relations, _) } ->
-                   relations
+               | TypeDeclaration { Kind = CallableTypeContract { Relations = relations } } -> relations
                | _ -> []))
 
     let inputPublicContract (input: ProjectionInput) =

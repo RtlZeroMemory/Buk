@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM105 @ 13:9
+// D17: List[T] is Eq only when T is Eq; an element without Eq leaves the list without Eq.
+module Main;
+struct Plain { Value: i32; }
+
+func Run(in storage: Allocator): bool fails AllocError
+{
+    let left = try List[Plain].Create(1);
+    let right = try List[Plain].Create(1);
+    let same =
+        left == right;
+    return same;
+}
+export func Main(in storage: Allocator): i32 { return 0; }

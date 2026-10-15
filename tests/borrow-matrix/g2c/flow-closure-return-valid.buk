@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM351 not closure retention: Get's result derives from its callable argument, so storing it into destination escapes the closure environment of this frame (the G12 frame rule); a result relation to the closure's captures rather than its environment is backlog
 // G2c neighbour (return consumer): the closure returns only the old destination view, which is stored into local; borrowed is not lent to destination.
 module Main;
 view struct Holder { Saved: Span[u8]; Count: usize; }
@@ -18,7 +17,7 @@ export func Main(): i32
     let a: [u8; 3] = [1, 2, 3];
     var b: [u8; 2] = [4, 5];
     var holder = Holder { Saved: a.AsSpan(), Count: 0 };
-    let ignored = Save(change holder, b.AsSpan());
+    _ = Save(change holder, b.AsSpan());
     b = [9, 9];
     if holder.Saved.Count() == 3 { return 42; }
     return 1;

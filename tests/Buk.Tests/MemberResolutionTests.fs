@@ -74,7 +74,7 @@ type MemberResolutionTests() =
         |> fun compiled ->
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, name + "-source-free"))
             |> Helpers.run
@@ -109,7 +109,7 @@ type MemberResolutionTests() =
         |> fun compiled ->
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, name + "-source-free"))
             |> Helpers.run
@@ -539,10 +539,11 @@ func Use[U](boxed: Boxed[U]): i32
             let prepared =
                 PackageCompilation.consumerImports
                     LibraryCompilationMemo.shared
-                    System.Threading.CancellationToken.None
+                    (BuildRequest.ofProcess ())
                     session.Queries.Limits
                     session.Queries
                     session.Snapshot
+                    (FfiBindgen.captureAuthorities (BuildRequest.ofProcess ()) session.Queries.Limits session.Snapshot)
                 |> Helpers.get
                 |> snd
                 |> _.Prepared

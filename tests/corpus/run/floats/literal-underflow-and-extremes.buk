@@ -1,0 +1,22 @@
+// corpus: run
+// expect-exit: 42
+// FB6 neighbours: the largest finite literals stay finite, and literals below the
+// smallest subnormal round to zero or the nearest subnormal (ordinary IEEE rounding).
+// One below the exact f32 overflow midpoint (2^128 - 2^103, which ties to even and
+// overflows; see fail/floats/literal-overflow) still rounds down to the largest f32.
+module Main;
+export func Main(): i32 {
+    let largest = 1.7976931348623157e308;
+    let narrow: f32 = 3.4028234e38;
+    if largest.ToBits() != 0x7fefffffffffffff { return 1; }
+    if narrow.ToBits() != 0x7f7fffff { return 2; }
+    let belowMidpoint: f32 = 340282356779733661637539395458142568447.0;
+    if belowMidpoint.ToBits() != 0x7f7fffff { return 6; }
+    let vanishing = 1e-400;
+    if vanishing.ToBits() != 0 { return 3; }
+    let smallest = 4.9e-324;
+    if smallest.ToBits() != 1 { return 4; }
+    let tiny: f32 = 1e-46;
+    if tiny.ToBits() != 0 { return 5; }
+    return 42;
+}

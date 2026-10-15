@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 C4 (final review s4-F2, s5-F5b): SmallList twin of run/failure-set-list-add-fallible-argument.
+// A call result inside the take argument of SmallList.Add (`try List[i32].Create(1)` under `try`, and
+// a caught one) is moved into a temporary before the terminator, so the owned result has one
+// immediate disposition (MirLowering.containerOperand); it was MIR046. A rejected Add on the full
+// list hands the element back. 10 + 30 + 2.
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+struct Leaf { Value: i32; Children: List[i32]; }
+func Insert(change list: SmallList[Leaf, 2], value: i32, in storage: Allocator)
+    fails AllocError | Rejected[Leaf, CapacityError]
+{
+    try list.Add(take Leaf { Value: value, Children: try List[i32].Create(1) });
+}
+func InsertCaught(change list: SmallList[Leaf, 2], value: i32, in storage: Allocator): i32
+{
+    list.Add(take Leaf { Value: value, Children: List[i32].Create(1) }) catch { _ => trap, };
+    return 0;
+}
+export func Main(in storage: Allocator): i32
+{
+    var list = SmallList[Leaf, 2].Create();
+    Insert(change list, 10) catch { _ => trap, };
+    let n = InsertCaught(change list, 30);
+    var total = n;
+    Insert(change list, 99) catch { _ => { total = total + 2; }, };
+    for leaf in list.AsSpan() { total = total + leaf.Value; }
+    return total;
+}

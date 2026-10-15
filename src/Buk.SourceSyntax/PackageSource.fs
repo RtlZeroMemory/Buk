@@ -5,9 +5,10 @@
 // text, and maps package-space ranges back to the member file and its local range.
 // Why and how:
 // A package is one module graph bound as one unit, so syntax ranges from every member must stay
-// distinct through binding, HIR, MIR and borrow reporting. Each member is lexed at its base offset
-// and the composed text is the members joined by one separator, so every existing range consumer
-// can slice the composed text. Diagnostics are localized to member file ids at publication.
+// distinct through binding, HIR, MIR and borrow reporting. Each member is parsed file-relative and
+// placed at its base offset (`Parser.rebase`), and the composed text is the members joined by one
+// separator, so every existing range consumer can slice the composed text. Diagnostics are
+// localized to member file ids at publication.
 // A one-member package is its member exactly: base zero, the member's own file id and text.
 namespace Buk.SourceSyntax
 

@@ -57,7 +57,7 @@ code unit (control characters, non-ASCII) as `?` until native names can be displ
 
 ```powershell
 pwsh ./tools/buk.ps1 build
-$bukc = "src/Buk.Compiler/bin/Release/net10.0/win-x64/bukc.exe"
+$bukc = "src/Buk.Compiler/bin/Release/net10.0/win-x64/bukc-host.exe"
 & $bukc authority grant dogfood/bsum/buk.toml Buk.Std.Kernel Buk.Std.Sys.Arguments Buk.Std.Sys.Console Buk.Std.Sys.Environment Buk.Std.Sys.Files Buk.Std.Sys.Process Buk.Std.Sys.Time
 & $bukc build dogfood/bsum/buk.toml --out <directory>
 ```
@@ -73,6 +73,23 @@ boundary, and standard input piped to `-` or read without input arguments
 allocation failure paths are not exercised.
 
 ## Layout
+
+[The statistics example](examples/statistics.buk) composes with the current
+`Bsum.Aggregate` scanner and keeps the production CLI and table unchanged
+(D-2026-10-07-23). It combines exact integer totals before explicitly converting
+with `f64.RoundFrom`, dividing and printing two decimal places. The ratio is
+**total input bytes per nonblank data line**: bytes includes terminators and
+blank-line bytes. Empty and all-blank inputs print `n/a` before division.
+It does not average per-file ratios. Run the native example's exact output and
+exit assertions through the existing package-composition test:
+
+```powershell
+pwsh ./tools/buk.ps1 test -Filter "DisplayName~bsum statistics example"
+```
+
+The test compiles the example with the actual current `src/aggregate.buk` and
+checks unequal input sizes, a fractional combined ratio, and both zero-data
+cases. The ordinary bsum golden test continues to check its production table.
 
 | Module | File | Owns |
 | --- | --- | --- |

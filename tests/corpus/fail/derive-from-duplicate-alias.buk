@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM383 @ 8:2
+// FR1 S8: the overlapping pair is one error naming both cases (ComparisonTests checks the text).
+module Main;
+import Std.Kernel.{From};
+type Number = i32;
+@derive(From)
+union Error { First(i32), Second(Number) }
+export func Main(): i32 { return 42; }

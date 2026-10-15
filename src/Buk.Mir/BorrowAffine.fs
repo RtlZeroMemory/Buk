@@ -14,28 +14,15 @@ module internal BorrowAffine =
     open MirFacts
     open BorrowModel
 
-    let rec internal affineValueFor blocks (scope: AffineScope) visiting (value: MirValue) =
-        let value = checkedPredecessorValue blocks value |> Option.defaultValue value
+    // The scope's resolution serves the blocks it was built over; other blocks get their own.
+    let internal affineValueFor blocks (scope: AffineScope) value =
+        let resolution =
+            if obj.ReferenceEquals(blocks, scope.Resolution.Blocks) then
+                scope.Resolution
+            else
+                BorrowPlaces.affineResolution blocks scope.Initializers scope.Ineligible.Contains
 
-        match value.Kind with
-        | MirUnsignedConstant value -> Some(AffineConstant value)
-        | MirLoadLocal local when not (Set.contains local visiting) && not (scope.Ineligible.Contains local) ->
-            Map.tryFind local scope.Initializers
-            |> Option.bind (affineValueFor blocks scope (Set.add local visiting))
-            |> Option.orElse (Some(AffineLocal local))
-        | MirBinary(left, MirAdd, right) ->
-            match affineValueFor blocks scope visiting left, affineValueFor blocks scope visiting right with
-            | Some(AffineLocal local), Some(AffineConstant offset)
-            | Some(AffineConstant offset), Some(AffineLocal local) when offset <= uint64 System.Int64.MaxValue ->
-                Some(AffineLocalPlusConstant(local, int64 offset))
-            | Some(AffineLocalPlusConstant(local, current)), Some(AffineConstant offset)
-            | Some(AffineConstant offset), Some(AffineLocalPlusConstant(local, current)) when
-                offset <= uint64 System.Int64.MaxValue
-                && current <= System.Int64.MaxValue - int64 offset
-                ->
-                Some(AffineLocalPlusConstant(local, current + int64 offset))
-            | _ -> None
-        | _ -> None
+        BorrowPlaces.affineValueWith resolution value
 
 
     let rec private passedLocalRoot (value: MirValue) =
@@ -45,7 +32,41 @@ module internal BorrowAffine =
         | MirTransfer(_, _, nested)
         | MirField(nested, _)
         | MirCasePayload(nested, _, _, _) -> passedLocalRoot nested
-        | _ -> None
+        // Every other form names no local place. A change pass of one falls back to
+        // changing every local it loads (changedRootsInValue), so the
+        // affine facts of those locals are killed.
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
 
     let private changedArgumentRoots (modes: PassingMode list) (arguments: MirValue list) =
         arguments
@@ -176,7 +197,7 @@ module internal BorrowAffine =
                planChangedRoots plan
                @ (resumePlan |> Option.toList |> List.collect planChangedRoots)
            | MirDeclareLocal _
-           | MirStoreLocal _
+           | (MirInitializeLocal _ | MirStoreLocal _)
            | MirSnapshotLocal _
            | MirStoreField _
            | MirEvaluate _
@@ -186,6 +207,34 @@ module internal BorrowAffine =
            | MirReserveArgument _
            | MirReleaseArgument _
            | MirStorageReclaim _ -> [])
+
+    // The points reachable from the successors of `starts` without passing `blocked`.
+    let private reachablePointsAfter
+        (successorPoints: Dictionary<PointId, PointId list>)
+        (starts: PointId seq)
+        blocked
+        =
+        let reached = HashSet<PointId>()
+        let pending = Stack<PointId>()
+
+        for start in starts do
+            for next in successorPoints[start] do
+                pending.Push next
+
+        while pending.Count > 0 do
+            let point = pending.Pop()
+
+            if point <> blocked && reached.Add point then
+                successorPoints[point] |> List.iter pending.Push
+
+        reached
+
+    // A store can follow `point` only when its component index is at most point's
+    // (DenseAnalysis.componentIndex), so the walk runs only for such candidates.
+    let private mayFollow (components: Dictionary<PointId, int>) point candidate =
+        match components.TryGetValue point, components.TryGetValue candidate with
+        | (true, pointIndex), (true, candidateIndex) -> candidateIndex <= pointIndex
+        | _ -> true
 
     // The one owner of affine index eligibility (see AffineScope). Stores are the only
     // changes of an eligible local; each has a point that ends the facts naming it.
@@ -229,7 +278,7 @@ module internal BorrowAffine =
                 addLoads point (MirInstruction.values instruction)
 
                 match instruction with
-                | MirStoreLocal(local, value)
+                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value))
                 | MirSnapshotLocal(local, value) -> add stores local (point, Some value)
                 | MirStoreField(local, _, _) -> add stores local (point, None)
                 | MirDeclareLocal _
@@ -269,21 +318,10 @@ module internal BorrowAffine =
             |> Seq.map (fun (KeyValue(local, entries)) -> local, entries |> Seq.map fst |> Seq.toList)
             |> Map.ofSeq
 
-        let reachableAfter (starts: PointId seq) blocked =
-            let reached = HashSet<PointId>()
-            let pending = Stack<PointId>()
+        let reachableAfter = reachablePointsAfter successorPoints
 
-            for start in starts do
-                for next in successorPoints[start] do
-                    pending.Push next
-
-            while pending.Count > 0 do
-                let point = pending.Pop()
-
-                if point <> blocked && reached.Add point then
-                    successorPoints[point] |> List.iter pending.Push
-
-            reached
+        let components =
+            lazy (DenseAnalysis.componentIndex successorPoints.Keys (fun point -> successorPoints[point]))
 
         let singleStores =
             stores
@@ -298,22 +336,29 @@ module internal BorrowAffine =
         // local can expose another's leaf, so the filter runs to a fixed point.
         let rec settle (initializers: Map<LocalId, PointId * MirValue>) =
             let scope =
-                { Initializers = initializers |> Map.map (fun _ -> snd)
+                let initializers = initializers |> Map.map (fun _ -> snd)
+
+                { Initializers = initializers
                   Ineligible = ineligible
-                  Stores = storePoints }
+                  Stores = storePoints
+                  Resolution = BorrowPlaces.affineResolution blocks initializers ineligible.Contains }
 
             let stale =
                 initializers
-                |> Map.filter (fun local (storePoint, value) ->
-                    match affineValueFor blocks scope (Set.singleton local) value with
+                |> Map.filter (fun local (storePoint, _) ->
+                    match BorrowPlaces.affineInitializerValue scope.Resolution local with
                     | Some(AffineLocal leaf)
                     | Some(AffineLocalPlusConstant(leaf, _)) ->
-                        let between = reachableAfter [ storePoint ] storePoint
-
                         let changes =
-                            Map.tryFind leaf storePoints
-                            |> Option.defaultValue []
-                            |> List.filter between.Contains
+                            match
+                                Map.tryFind leaf storePoints
+                                |> Option.defaultValue []
+                                |> List.filter (fun candidate -> mayFollow components.Value storePoint candidate)
+                            with
+                            | [] -> []
+                            | candidates ->
+                                let between = reachableAfter [ storePoint ] storePoint
+                                candidates |> List.filter between.Contains
 
                         not changes.IsEmpty
                         && (match loads.TryGetValue local with
@@ -345,13 +390,7 @@ module internal BorrowAffine =
         let branchFacts (block: MirBlock) target =
             match block.Terminator with
             | Some(MirBranch({ Kind = MirBinary(left, operation, right) }, success, failure)) ->
-                match
-                    affineValue Set.empty left,
-                    affineValue Set.empty right,
-                    operation,
-                    target = success,
-                    target = failure
-                with
+                match affineValue left, affineValue right, operation, target = success, target = failure with
                 | Some left, Some right, MirNotEqual, true, _
                 | Some left, Some right, MirEqual, _, true -> [ AffineNotEqual(left, right) ]
                 | Some left, Some right, MirEqual, true, _ -> [ AffineEqual(left, right) ]
@@ -378,7 +417,7 @@ module internal BorrowAffine =
         let factsAfterInstruction facts instruction =
             match instruction with
             | MirSnapshotLocal(local, _)
-            | MirStoreLocal(local, _)
+            | (MirInitializeLocal(local, _) | MirStoreLocal(local, _))
             | MirStoreField(local, _, _) -> facts |> Set.filter (affineFactMentions local >> not)
             | _ -> facts
 
@@ -461,8 +500,8 @@ module internal BorrowAffine =
     // use of the loan, the index no longer names the element the loan holds, so
     // the loan covers the whole indexed place (BR-04, AFFINE-INDEX-FACT-001).
     let internal freshenAffineIndices
-        (reachable: Map<PointId, PointId list> -> (PointId -> bool) -> PointId -> Set<PointId>)
-        (successorsByPoint: Map<PointId, PointId list>)
+        (reachable: DenseMap<PointId, PointId list> -> (PointId -> bool) -> PointId -> Set<PointId>)
+        (successorsByPoint: DenseMap<PointId, PointId list>)
         (scope: AffineScope)
         (state: BorrowCollectedLoans)
         (loanUses: (LoanId * PointId) list)
@@ -528,7 +567,7 @@ module internal BorrowAffine =
             let uses = Map.tryFind issue.Loan usesByLoan |> Option.defaultValue Set.empty
 
             changes
-            |> List.collect (fun change -> Map.tryFind change successorsByPoint |> Option.defaultValue [])
+            |> List.collect (fun change -> DenseMap.tryFind change successorsByPoint |> Option.defaultValue [])
             |> List.exists (fun next -> not (Set.intersect uses (reachable successorsByPoint blocked next)).IsEmpty)
 
         for index = 0 to issues.Count - 1 do
@@ -552,7 +591,7 @@ module internal BorrowAffine =
     // The place a call argument names. BorrowPlaces owns the fixed-array
     // projection; this wrapper supplies the function's affine facts.
     let internal argumentPlace typeDefinitions blocks scope projections (value: MirValue) =
-        BorrowPlaces.argumentPlace typeDefinitions blocks (affineValueFor blocks scope Set.empty) projections value
+        BorrowPlaces.argumentPlace typeDefinitions blocks (affineValueFor blocks scope) projections value
 
     // Whether a passed value names the caller's place: a local, a field path or an
     // element of a fixed array, not a view constructed from a place.

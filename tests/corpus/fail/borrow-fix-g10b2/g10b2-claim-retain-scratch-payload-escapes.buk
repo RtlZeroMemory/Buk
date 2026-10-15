@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 24:5
+// The g10b2 claim escape without a raw pointer: a retained Shared claim of a payload that
+// owns scratch storage escapes the scratch block.
+module Main;
+@must_drop struct Control
+{
+    Storage: OwnedArray[u32];
+    @cleanup func Close(take self)
+    {
+        return match self { Control { Storage: storage } => Drop(take storage), };
+    }
+}
+func Drop(take storage: OwnedArray[u32]) { }
+func Make(in storage: Allocator): Shared[Control]
+{
+    scratch 256 as temp {
+    var slots = OwnedArray[u32].Create(2, |index| 1, in: temp) catch { _ => panic, };
+    use control = Control { Storage: take slots };
+    use a = Shared[Control].Create(take control) catch { _ => panic, };
+    use b = a.Retain();
+    a.Release();
+    return take b;
+    }
+}
+export func Main(in storage: Allocator): i32 { use kept = Make(); return 42; }

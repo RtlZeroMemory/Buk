@@ -105,73 +105,33 @@ module internal ProjectionIdentity =
         match scalarConstantNodes term with
         | Error _ -> "invalid-scalar-budget"
         | Ok nodes ->
-            let tokens = ResizeArray<string>()
+            nodes
+            |> List.collect (fun node ->
+                let atom =
+                    match node.Kind with
+                    | ScalarValueContract value ->
+                        StableIdentity.Value(
+                            match value with
+                            | FloatBitsConstantContract bits -> Some(ScalarFloatBits bits)
+                            | Int32ConstantContract value -> Some(ScalarInt32 value)
+                            | Int64ConstantContract value -> Some(ScalarInt64 value)
+                            | UnsignedConstantContract value -> Some(ScalarUnsigned value)
+                            | BooleanConstantContract value -> Some(ScalarBoolean value)
+                            | _ -> None
+                        )
+                    | ScalarParameterContract parameter -> StableIdentity.Parameter parameter
+                    | ScalarAssociatedConstantContract selection ->
+                        StableIdentity.Associated(
+                            selection.SubjectTypeKey,
+                            selection.InterfaceKey,
+                            selection.ArgumentKeys,
+                            selection.Name
+                        )
+                    | ScalarUnaryContract(operator, _) -> StableIdentity.Unary operator
+                    | ScalarBinaryContract(_, operator, _) -> StableIdentity.Binary operator
 
-            for node in nodes do
-                tokens.Add(StableKey.value node.ValueTypeKey)
-
-                match node.Kind with
-                | ScalarValueContract value ->
-                    match value with
-                    | Int32ConstantContract value ->
-                        tokens.Add "i"
-                        tokens.Add(value.ToString(CultureInfo.InvariantCulture))
-                    | Int64ConstantContract value ->
-                        tokens.Add "l"
-                        tokens.Add(value.ToString(CultureInfo.InvariantCulture))
-                    | UnsignedConstantContract value ->
-                        tokens.Add "u"
-                        tokens.Add(value.ToString(CultureInfo.InvariantCulture))
-                    | BooleanConstantContract value ->
-                        tokens.Add "b"
-                        tokens.Add(if value then "1" else "0")
-                    | UnitConstantContract
-                    | ScalarRecipeConstantContract _ -> tokens.Add "invalid"
-                | ScalarParameterContract parameter ->
-                    tokens.Add "p"
-                    tokens.Add(StableKey.value parameter)
-                | ScalarAssociatedConstantContract selection ->
-                    tokens.Add "assoc"
-                    tokens.Add(StableKey.value selection.SubjectTypeKey)
-                    tokens.Add(StableKey.value selection.InterfaceKey)
-                    tokens.Add(Convert.ToHexString(Encoding.UTF8.GetBytes selection.Name))
-                    tokens.Add(selection.ArgumentKeys.Length.ToString(CultureInfo.InvariantCulture))
-
-                    for key in selection.ArgumentKeys do
-                        tokens.Add(StableKey.value key)
-                | ScalarUnaryContract(operator, _) ->
-                    tokens.Add(
-                        match operator with
-                        | BoundNegate -> "neg"
-                        | BoundNot -> "not"
-                        | BoundBitNot -> "bitnot"
-                        | _ -> "invalid"
-                    )
-                | ScalarBinaryContract(_, operator, _) ->
-                    tokens.Add(
-                        match operator with
-                        | BoundAdd -> "add"
-                        | BoundSubtract -> "sub"
-                        | BoundMultiply -> "mul"
-                        | BoundDivide -> "div"
-                        | BoundRemainder -> "rem"
-                        | BoundBitAnd -> "bitand"
-                        | BoundBitOr -> "bitor"
-                        | BoundBitXor -> "bitxor"
-                        | BoundShiftLeft -> "shl"
-                        | BoundShiftRight -> "shr"
-                        | BoundAnd -> "and"
-                        | BoundOr -> "or"
-                        | BoundEqual -> "eq"
-                        | BoundNotEqual -> "ne"
-                        | BoundLess -> "lt"
-                        | BoundLessEqual -> "le"
-                        | BoundGreater -> "gt"
-                        | BoundGreaterEqual -> "ge"
-                        | _ -> "invalid"
-                    )
-
-            String.concat "," tokens
+                StableIdentity.scalarNodeTokens node.ValueTypeKey atom)
+            |> String.concat ","
 
     let validScalarConstantWithSelection selectionValueType parameterValueType (root: ScalarConstantTermContract) =
         let mutable work = 0
@@ -203,6 +163,8 @@ module internal ProjectionIdentity =
                 | ScalarValueContract value ->
                     let valid =
                         match primitive term.ValueTypeKey, value with
+                        | Some BuiltinTypeIdentity.F64, FloatBitsConstantContract _ -> true
+                        | Some BuiltinTypeIdentity.F32, FloatBitsConstantContract bits -> bits <= uint64 UInt32.MaxValue
                         | Some BuiltinTypeIdentity.I32, Int32ConstantContract _
                         | Some BuiltinTypeIdentity.Bool, BooleanConstantContract _ -> true
                         | Some identity, Int64ConstantContract value ->
@@ -273,10 +235,7 @@ module internal ProjectionIdentity =
         validScalarConstantWithSelection (fun _ -> None) parameterValueType term
 
     let scalarConstantKey term =
-        let identity = scalarConstantShape term |> ContentHash.ofString |> ContentHash.value
-
-        StableKey.create $"buk.structural/constant/{identity}"
-        |> Result.defaultWith invalidOp
+        StableIdentity.scalarConstantKey (scalarConstantShape term)
 
     let extentShape =
         function
@@ -315,40 +274,11 @@ module internal ProjectionIdentity =
         tryScalarConstantDependencies term
         |> Result.defaultWith (fun _ -> invalidOp "admitted scalar dependency exceeded its verified bound")
 
-    let fixedArrayKey (elementTypeKey: StableKey) (length: ConstantExtentContract) =
-        let identity =
-            $"buk.native-fixed-array|{StableKey.value elementTypeKey}|{extentShape length}"
-            |> ContentHash.ofString
-            |> ContentHash.value
+    let fixedArrayKey element length =
+        StableIdentity.fixedArrayKey element (extentShape length)
 
-        StableKey.create $"buk.structural/native-array/{identity}"
-        |> Result.defaultWith invalidOp
-
-    let typeApplicationKey (templateKey: StableKey) (argumentKeys: StableKey list) =
-        let identity =
-            StableKey.value templateKey
-            + "["
-            + (argumentKeys |> List.map StableKey.value |> String.concat ",")
-            + "]"
-            |> ContentHash.ofString
-            |> ContentHash.value
-
-        StableKey.create $"buk.structural/type-application/{identity}"
-        |> Result.defaultWith invalidOp
-
-    let typeConstructorKey (templateKey: StableKey) (argumentKeys: StableKey option list) =
-        let identity =
-            StableKey.value templateKey
-            + "["
-            + (argumentKeys
-               |> List.map (Option.map StableKey.value >> Option.defaultValue "_")
-               |> String.concat ",")
-            + "]"
-            |> ContentHash.ofString
-            |> ContentHash.value
-
-        StableKey.create $"buk.structural/type-constructor/{identity}"
-        |> Result.defaultWith invalidOp
+    let typeApplicationKey = StableIdentity.typeApplicationKey
+    let typeConstructorKey = StableIdentity.typeConstructorKey
 
     /// The root `buk.` is reserved for compiler-owned identities (decision MR9): no package may
     /// take it, so a signed bundle rooted there is refused (BKI251).
@@ -408,12 +338,6 @@ module internal ProjectionIdentity =
         "buk_"
         + (StableKey.value declarationKey |> ContentHash.ofString |> ContentHash.value).Substring(0, 32)
 
-    let genericFunctionApplicationKey (templateKey: StableKey) (argumentKeys: StableKey list) =
-        let shape = argumentKeys |> List.map StableKey.value |> String.concat ","
-
-        StableKey.create $"{StableKey.value templateKey}/application/{ContentHash.value (ContentHash.ofString shape)}"
-        |> Result.defaultWith invalidOp
-
     // A conformance that inherits an interface default binds the member to the default's
     // application [Self; interface arguments; associated types]. The application key names
     // those arguments exactly, so the row is reconstructed from the conformance and its
@@ -451,7 +375,7 @@ module internal ProjectionIdentity =
                         match binding.Kind, method'.DefaultImplementation with
                         | DefaultFulfillment, Some template when
                             method'.GenericParameters.IsEmpty
-                            && genericFunctionApplicationKey template arguments = binding.Target
+                            && FunctionKeys.applicationKey template arguments = binding.Target
                             ->
                             Some
                                 { ApplicationKey = binding.Target
@@ -461,29 +385,8 @@ module internal ProjectionIdentity =
                                   Concrete = conformance.GenericParameters.IsEmpty }
                         | _ -> None))
 
-    let cFunctionPointerTypeKey convention parameters result =
-        let convention = if convention = C then "c" else "winapi"
-
-        let identity =
-            convention
-            + "|"
-            + String.concat "," (parameters |> List.map StableKey.value)
-            + "|"
-            + StableKey.value result
-            |> ContentHash.ofString
-            |> ContentHash.value
-
-        StableKey.create $"buk.structural/type/c-function/{identity}"
-        |> Result.defaultWith invalidOp
-
-    let tupleTypeKey elements =
-        elements
-        |> List.map StableKey.value
-        |> String.concat ","
-        |> ContentHash.ofString
-        |> ContentHash.value
-        |> fun identity -> StableKey.create $"buk.structural/type/tuple/{identity}"
-        |> Result.defaultWith invalidOp
+    let cFunctionPointerTypeKey = StableIdentity.cFunctionPointerTypeKey
+    let tupleTypeKey = StableIdentity.tupleTypeKey
 
     // Interface evidence is explicit: a selection names one declared scalar slot
     // with the exact generic arity. Kind checking remains the index's admission

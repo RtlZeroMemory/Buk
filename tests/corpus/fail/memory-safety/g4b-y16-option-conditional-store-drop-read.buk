@@ -1,7 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
 // expect-error: SEM202
-// WC-13: the loans of an owned array's backing follow the array into a case payload, an element or a tuple field.
+// expect-error: SEM202 @ 25:1
+// WC-13: the loans of an owned array's backing follow the array into a case payload, an element or a tuple field. The SEM202 pinned at column 1 is a planned end reclaim of a goto block that has no source point, reported at the function head (a fallback position; roadmap/slices/PLANNED-SITE-ORIGIN-001.md).
 module Main;
 import Std.Kernel.{Rejected};
 import Std.Memory.{BoundsError};

@@ -1,15 +1,18 @@
 // corpus: fail
-// expect-error: SEM230 @ 14:12
+// expect-error: SEM230 @ 15:12
 // A call that may suspend needs an explicit `await`. The callee is a generic
-// application, which the diagnostic still names by its source name.
+// application, which the diagnostic still names by its source name. Its reader
+// stays unresolved, so the application may suspend (EXEC-ERGO-001 elides
+// `await` only for a concrete Direct selection).
 module Main;
 
-func Value[T](take value: T): T suspends
+interface Reader { func Read(self): i32 suspends; }
+
+func Value[R](reader: R): i32 requires R: Reader { return await R.Read(reader); }
+
+func Outer[R](reader: R): i32 requires R: Reader
 {
-    return value;
+    return Value[R](reader);
 }
 
-export func Main(): i32
-{
-    return Value[i32](42);
-}
+export func Main(): i32 { return 42; }

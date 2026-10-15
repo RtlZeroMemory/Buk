@@ -138,7 +138,12 @@ trusted = {{ path = \"../trusted\" }}
         let queries = queries ()
 
         let result =
-            SourceFreeDependencies.prepareWireCompilation memo queries demand dependencies
+            SourceFreeDependencies.prepareWireCompilation
+                memo
+                SourceFreeDependencies.computedSelectionIndexes
+                queries
+                demand
+                dependencies
 
         result, calls queries "import-wire-hit"
 
@@ -425,7 +430,7 @@ type ImportAdmissionTests() =
             Assert.Equal(1L, run required |> snd)
 
             Assert.True(
-                LibraryCompilationMemo.wireMemo (LibraryCompilationMemo.create 0)
+                (LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 0)).Wires
                 |> Option.isNone
             )
 
@@ -439,7 +444,7 @@ type ImportAdmissionTests() =
 
             let request () =
                 let work =
-                    CompilationHost.compilationWorkMeasured CancellationToken.None QueryLimits.defaults true
+                    Helpers.compilationWorkMeasured (BuildRequest.ofProcess ()) QueryLimits.defaults true
 
                 LibraryCompilationMemo.attachAdmissions memo work
 
@@ -555,7 +560,7 @@ type ImportAdmissionTests() =
             File.Delete path
 
             let missing =
-                CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+                Helpers.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
             LibraryCompilationMemo.attachAdmissions memo missing
 
@@ -572,7 +577,7 @@ type ImportAdmissionTests() =
 
                 let request () =
                     let work =
-                        CompilationHost.compilationWorkMeasured CancellationToken.None QueryLimits.defaults true
+                        Helpers.compilationWorkMeasured (BuildRequest.ofProcess ()) QueryLimits.defaults true
 
                     LibraryCompilationMemo.attachAdmissions memo work
 
@@ -591,13 +596,13 @@ type ImportAdmissionTests() =
                 Assert.NotSame(Projection.admission (request ()), Projection.admission (request ())))
 
     [<Fact; Trait("Category", "Projection")>]
-    member _.``process admission reuse honors the host diagnostic verification policy``() =
+    member _.``process admission reuse is shared under every verification policy``() =
         ProjectionFixture.withBundle (fun _ path ->
             let memo = LibraryCompilationMemo.create 2
 
             let request () =
                 let work =
-                    CompilationHost.compilationWorkMeasured CancellationToken.None QueryLimits.defaults true
+                    Helpers.compilationWorkMeasured (BuildRequest.ofProcess ()) QueryLimits.defaults true
 
                 LibraryCompilationMemo.attachAdmissions memo work
 
@@ -609,16 +614,10 @@ type ImportAdmissionTests() =
             let first, _ = request ()
             let second, queries = request ()
 
-            if Environment.GetEnvironmentVariable "BUK_LLVM_VERIFY_EACH" = "1" then
-                Assert.True(LibraryCompilationMemo.wireMemo memo |> Option.isNone)
-                Assert.NotSame(Projection.admission first, Projection.admission second)
-                Assert.Equal(1L, ImportAdmissionFixture.misses queries)
-                Assert.Equal(0L, ImportAdmissionFixture.sharedHits queries)
-            else
-                Assert.True(LibraryCompilationMemo.wireMemo memo |> Option.isSome)
-                Assert.Same(Projection.admission first, Projection.admission second)
-                Assert.Equal(0L, ImportAdmissionFixture.misses queries)
-                Assert.Equal(1L, ImportAdmissionFixture.sharedHits queries))
+            Assert.True((LibraryCompilationMemo.importReuse memo).Wires |> Option.isSome)
+            Assert.Same(Projection.admission first, Projection.admission second)
+            Assert.Equal(0L, ImportAdmissionFixture.misses queries)
+            Assert.Equal(1L, ImportAdmissionFixture.sharedHits queries))
 
     [<Fact; Trait("Category", "Projection"); Trait("Category", "Query")>]
     member _.``a warm process hit charges before lookup and refuses the exact current crossing``() =
@@ -1100,6 +1099,7 @@ type ImportAdmissionTests() =
 
                                             SourceFreeDependencies.prepareWireCompilation
                                                 (if shared then Some wireMemo else None)
+                                                SourceFreeDependencies.computedSelectionIndexes
                                                 queries
                                                 ImportAdmissionFixture.demand
                                                 [ [ ProjectionFixture.map; ProjectionFixture.cell ], dependency ]
@@ -1141,7 +1141,7 @@ type ImportAdmissionTests() =
                     | other -> failwithf "second exact image did not cross current capacity: %A" other)
 
     [<Fact; Trait("Category", "Projection")>]
-    member _.``physical content identity binds dormant actual bytes without demanding them``() =
+    member _.``interface vectors bind dormant actual bytes without demanding them``() =
         ProjectionFixture.withBundle (fun _ path ->
             let admit () =
                 Projection.readImage path
@@ -1157,7 +1157,7 @@ type ImportAdmissionTests() =
 
             let original = admit ()
             let observed = Projection.loadedSections original
-            let identity = Projection.physicalContentIdentity CancellationToken.None original
+            let vector = Projection.interfaceVector original
             Assert.Equal<string list>(observed, Projection.loadedSections original)
             let name = $"tooling/{ContentHash.value ProjectionFixture.tooling.Hash}"
 
@@ -1174,20 +1174,30 @@ type ImportAdmissionTests() =
 
             let changed = admit ()
             Assert.Equal(Projection.publicContract original, Projection.publicContract changed)
-            Assert.NotEqual(identity, Projection.physicalContentIdentity CancellationToken.None changed)
-            Assert.Equal(identity, Projection.physicalContentIdentity CancellationToken.None original)
+            let changedVector = Projection.interfaceVector changed
+
+            // Only the channels holding the tooling section move; the bytes the archive
+            // directory still vouches for are bound by their actual content.
+            Assert.NotEqual(vector.Implementation, changedVector.Implementation)
+            Assert.NotEqual(vector.Tooling, changedVector.Tooling)
+            Assert.Equal(vector.PublicContract, changedVector.PublicContract)
+            Assert.Equal(vector.Companion, changedVector.Companion)
+            Assert.Equal(vector.Codegen, changedVector.Codegen)
+            Assert.Equal(vector, Projection.interfaceVector original)
+
+            // The image route over the same bytes computes the same vector.
+            Assert.Equal(
+                changedVector,
+                Projection.readImage path
+                |> Result.bind Projection.imageInterfaceVector
+                |> Helpers.get
+            )
+
             Assert.Equal<string list>(observed, Projection.loadedSections changed)
 
             match Projection.loadTooling ProjectionFixture.tooling.Hash changed with
             | Error(HashMismatch _) -> ()
-            | other -> failwithf "dormant payload lost its ordinary hash rejection: %A" other
-
-            use cancellation = new CancellationTokenSource()
-            cancellation.Cancel()
-
-            Assert.Throws<OperationCanceledException>(fun () ->
-                Projection.physicalContentIdentity cancellation.Token original |> ignore)
-            |> ignore)
+            | other -> failwithf "dormant payload lost its ordinary hash rejection: %A" other)
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``a session admits identical bytes once and gives each consumer its own handle``() =
@@ -1651,7 +1661,7 @@ type ImportAdmissionTests() =
         |> ignore
 
         // Independent sizes of every distinct (package, target) bundle the session admits.
-        let linker = CompilationHost.findLinker () |> Option.get
+        let linker = CompilationHost.findLinker (BuildRequest.ofProcess ()) |> Option.get
         let toolchain = CompilationHost.toolchainIdentity linker
         let staging = Path.Combine(root, "expected")
 
@@ -1673,11 +1683,15 @@ type ImportAdmissionTests() =
                       let output = Path.Combine(staging, package, triple)
                       Directory.CreateDirectory output |> ignore
 
-                      let work =
-                          CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+                      let work = Helpers.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
-                      let _, _, compile, _ =
-                          PackageCompilation.libraryCompiler (LibraryCompilationMemo.create 0) work snapshot output
+                      let _, _, compile =
+                          PackageCompilation.libraryCompiler
+                              (LibraryCompilationMemo.create 0)
+                              work
+                              snapshot
+                              output
+                              (PackageCompilation.captureAuthorities work snapshot)
 
                       compile snapshot |> Helpers.get |> ignore
                       FileInfo(Path.Combine(output, package + ".bki")).Length ]
@@ -1714,12 +1728,20 @@ type ImportAdmissionTests() =
                 |> Helpers.get
 
             let work =
-                { CompilationHost.compilationWorkMeasured CancellationToken.None QueryLimits.defaults true with
+                { Helpers.compilationWorkMeasured (BuildRequest.ofProcess ()) QueryLimits.defaults true with
                     BoundAggregateWork = aggregate }
 
             let output = Path.Combine(root, "replay", Guid.NewGuid().ToString("N"))
             Directory.CreateDirectory output |> ignore
-            let _, _, compile, _ = PackageCompilation.libraryCompiler memo work snapshot output
+
+            let _, _, compile =
+                PackageCompilation.libraryCompiler
+                    memo
+                    work
+                    snapshot
+                    output
+                    (PackageCompilation.captureAuthorities work snapshot)
+
             compile snapshot |> Helpers.get |> ignore
 
             let hits =
@@ -1754,12 +1776,14 @@ type ImportAdmissionTests() =
         let target = Target.admittedHost () |> Helpers.get
 
         let toolchain =
-            CompilationHost.findLinker () |> Option.get |> CompilationHost.toolchainIdentity
+            CompilationHost.findLinker (BuildRequest.ofProcess ())
+            |> Option.get
+            |> CompilationHost.toolchainIdentity
 
         let memo = LibraryCompilationMemo.create 8
 
         let work =
-            { CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults with
+            { Helpers.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults with
                 BoundAggregateWork = true }
 
         let compileTrusted work manifest output =
@@ -1767,7 +1791,15 @@ type ImportAdmissionTests() =
             let library = app.Dependencies |> List.exactlyOne |> snd
             let staging = Path.Combine(root, output)
             Directory.CreateDirectory staging |> ignore
-            let _, _, compile, _ = PackageCompilation.libraryCompiler memo work app staging
+
+            let _, _, compile =
+                PackageCompilation.libraryCompiler
+                    memo
+                    work
+                    app
+                    staging
+                    (PackageCompilation.captureAuthorities work app)
+
             compile library
 
         compileTrusted work granted "granted-out" |> Helpers.get |> ignore
@@ -1784,8 +1816,7 @@ type ImportAdmissionTests() =
         // The failed compilation retained nothing in the session.
         Assert.Equal(admitted, ImportAdmission.count work.Imports)
 
-        let fresh =
-            CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+        let fresh = Helpers.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
         match compileTrusted fresh ungranted "ungranted-fresh-out" with
         | Error(PackageDiagnostics([ source ], [ diagnostic ])) ->

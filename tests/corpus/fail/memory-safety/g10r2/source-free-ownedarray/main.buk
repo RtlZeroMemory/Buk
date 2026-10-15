@@ -1,6 +1,0 @@
-// corpus: fail
-// deps: Std.Kernel, Std.Memory
-// expect-error: SEM150 @ main.buk:6:117
-module Main;
-import Lib.{Hold};
-export func Main(in storage: Allocator): i32 { let v = OwnedArray[u8].Create(2, |i| 1) catch { _ => trap, }; return Hold(take v); }

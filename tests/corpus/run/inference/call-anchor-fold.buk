@@ -2,7 +2,7 @@
 // deps: Std.Kernel
 // expect-exit: 42
 module Main;
-import Std.Kernel.{Option};
+
 
 func Fold[T](values: Span[T], seed: T, func step(acc: T, item: T): T): T requires T: Copy
 {

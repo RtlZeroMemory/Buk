@@ -13,7 +13,7 @@ func Run(in storage: Allocator): i32 fails AllocError
     var values: [i32; 2] = [41, 0];
     let span = values.AsSpan();
     let first = First(span);
-    Consume(take Scope[i32](1, |scope| {
+    Consume(take try Scope[i32](1, |scope| {
         values[1] = 1;
     }, in: storage));
     return first + values[1];

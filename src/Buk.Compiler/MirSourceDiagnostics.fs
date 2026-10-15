@@ -285,8 +285,14 @@ module internal MirSourceDiagnostics =
                     [ otherOrigins.IssuedOrigin, issued
                       otherOrigins.WitnessUseOrigin, $"{otherItem} is also used later here" ])
 
+            let id =
+                match conflict.Error, conflict.LoanKind with
+                | ConflictingAccess(_, _, ScopeEndAccess), BackingLoan when origins.SourceIsScratchAllocator ->
+                    "SEM329"
+                | _ -> "SEM202"
+
             sourced,
-            { Id = "SEM202"
+            { Id = id
               Category = Semantic
               Stage = "borrow"
               // A diagnostic without a source range is package-level (decision MD3).
@@ -348,6 +354,9 @@ module internal MirSourceDiagnostics =
                 | RetainedSharedBackingRequirement ->
                     $"{value} is borrowed across this await without a backing that stays valid while the function is suspended",
                     "end the borrow before the await, or borrow from a place that outlives the suspension"
+                | ClosureEnvironmentRequirement ->
+                    $"{value} holds a closure across this await whose environment is created again while an earlier one from the same closure expression is still held, so one frame slot cannot keep both",
+                    "finish using the earlier closures before the await, or create the closure once outside the loop"
                 | ContextRequirement fact ->
                     $"{value} {crossingText fact}, which this await does not guarantee",
                     "finish using the value before the await"
@@ -400,6 +409,9 @@ module internal MirSourceDiagnostics =
             | ResultRelationMismatch places ->
                 $"its result relation for {names places} does not match the published result contract",
                 "return from a permitted source with the permitted authority, or state the required result relation on the contract"
+            | BackingMismatch(target, sources) ->
+                $"it backs {place target} by the allocation of {names sources}, which its interface contract does not state",
+                "state that backing on the interface method (`backed_by(...)`) or an associated relation that includes it"
             | RetentionMismatch places ->
                 $"it retains {names places} beyond the retention permitted by the contract",
                 "stop retaining that input, or state the retention into the receiver or Change input on the contract"
@@ -451,6 +463,7 @@ module internal MirSourceDiagnostics =
 
             let backing = quoted "what it borrows from" (nameIn tokens sourced.SourceOrigin)
             let lentArgument = quoted "an argument" (nameIn tokens sourced.SourceOrigin)
+            let holder = quoted "an owner" (nameIn tokens sourced.SourceOrigin)
 
             let id, message, advice =
                 match sourced.Violation.Rule with
@@ -470,6 +483,10 @@ module internal MirSourceDiagnostics =
                     "SEM351",
                     $"a borrowed value in {functionName} escapes into storage, a result or a failure that outlives {backing}",
                     "return or store an owned value instead of the borrowed one"
+                | ScratchRegionExitHolder ->
+                    "SEM329",
+                    $"this exit from a scratch block in {functionName} ends its scratch region while {holder} still holds storage allocated in it; dropping that owner later would use the freed scratch allocator",
+                    "replace, move or release the owner before this exit, or allocate it outside the scratch region"
                 | FrameEnvironmentEscape ->
                     "SEM351",
                     $"a closure in {functionName} escapes into storage, a result or a failure that outlives the function, but its captured environment lives in the function's frame",

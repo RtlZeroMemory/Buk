@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM418 @ 13:24
+// CALLABLE-ENV-DROP-001: A Resource-capturing closure as a `List[Work]` element.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+type Work = func take(): i32;
+export func Main(in storage: Allocator): i32
+{
+    use r = Resource { Marker: 42 };
+    var works = List[Work].Create(1) catch { _ => trap, };
+    works.AddReserved([take r] || Release(take r));
+    return 42;
+}

@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM202 @ 12:5
+// A compound direct MutableSpan index whose right-hand callback rebinds the receiver is
+// SEM202: the receiver is evaluated before the callback changes it (BORROW-PRECISION-CLOSEOUT-001).
+module Main;
+export func Main(): i32
+{
+    var a: [i32; 2] = [40; 2];
+    var b: [i32; 2] = [7; 2];
+    var s = a.AsMutableSpan();
+    var rebind: scoped func change(): i32 = [change s, change b] || { s = b.AsMutableSpan(); return 2; };
+    s[0] += rebind();
+    return a[0];
+}

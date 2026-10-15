@@ -116,6 +116,7 @@ module ImportedDeclarations =
                   Origin = range }
 
             match value with
+            | FloatBitsConstantContract bits -> literal (BoundFloatConstant bits)
             | Int32ConstantContract value -> literal (BoundInt32Constant value)
             | Int64ConstantContract value -> literal (BoundInt64Constant value)
             | UnsignedConstantContract value ->
@@ -130,6 +131,7 @@ module ImportedDeclarations =
                       Origin = range }
                 | None -> literal (BoundUnsignedConstant value)
             | BooleanConstantContract value -> literal (BoundBooleanConstant value)
+            | TextConstantContract value -> literal (BoundStringConstant value)
             | UnitConstantContract -> literal BoundUnitConstant
             | ScalarRecipeConstantContract key ->
                 let identity = resolveType key
@@ -704,9 +706,7 @@ module ImportedDeclarations =
                                   BodyId = bodyId
                                   Name =
                                     Map.tryFind functionId defaultTemplateNames
-                                    |> Option.defaultValue (
-                                        (StableKey.value definition.DefinitionKey).Split('/') |> Array.last
-                                    )
+                                    |> Option.defaultValue (StableKey.name definition.DefinitionKey)
                                   DeclarationKey = StableKey.value definition.DefinitionKey
                                   LinkName = StableKey.value definition.DefinitionKey
                                   Ffi = None
@@ -881,6 +881,7 @@ module ImportedDeclarations =
                                           ModuleName =
                                             StableKey.value definition.DefinitionKey |> fun key -> key.Split('/')[1]
                                           Name = header.Function.Name
+                                          StableKey = FunctionKeys.declared definition.DefinitionKey
                                           OwnerTypeId = header.Function.OwnerTypeId
                                           IsCleanup = definition.IsCleanup
                                           HasReceiver = header.Function.HasReceiver
@@ -888,6 +889,10 @@ module ImportedDeclarations =
                                           Pure = header.Pure
                                           NoAlloc = header.NoAlloc
                                           NonBlocking = header.NonBlocking
+                                          // The projected contract, as the importing binder reads it.
+                                          Infallible = header.Function.FailureType.IsNone
+                                          NoPanic = not header.Function.MayPanic
+                                          NoTrap = not header.Function.MayTrap
                                           Effects = Set.ofList definition.Effects.Domains
                                           Blocking = definition.Effects.Blocking
                                           CompilerPrimitive = definition.CompilerPrimitive
@@ -1153,9 +1158,9 @@ module ImportedDeclarations =
                     |> List.choose (fun (name, key) -> identity key |> Option.map (fun value -> name, value))
                     |> Map.ofList)
 
-            // The prelude: the authenticated Option and Never, under their declared names.
+            // The prelude uses authenticated identities, beneath module declarations and imports.
             let prelude =
-                [ OptionType; NeverType ]
+                [ OptionType; ResultType; NeverType ]
                 |> List.choose (fun semantic -> Map.tryFind semantic catalog.AuthenticatedTypes)
                 |> List.choose (fun typeId ->
                     importedTypeDefinitions
@@ -1208,7 +1213,14 @@ module ImportedDeclarations =
         |> Result.map (fun (importedTemplates, importedHirTemplates, importedHirApplications) ->
             { Context = catalog.Context
               Imports =
-                { Types = catalog.TypeDefinitions
+                { TypeLayer =
+                    Some(
+                        SemanticTypeCatalog.prepareImports
+                            catalog.TypeDefinitions
+                            catalog.FixedArrays
+                            catalog.TypeConstructors
+                    )
+                  Types = catalog.TypeDefinitions
                   TypeTemplates = catalog.TypeTemplates
                   TypeApplications = catalog.TypeApplications
                   TypeConstructors = catalog.TypeConstructors
@@ -1218,6 +1230,7 @@ module ImportedDeclarations =
                   FixedArrays = catalog.FixedArrays
                   Functions = importedFunctions
                   FunctionTemplates = importedTemplates
+                  ExecutionBodies = Map.empty
                   FunctionApplications =
                     importedHirApplications
                     |> List.map (fun application ->

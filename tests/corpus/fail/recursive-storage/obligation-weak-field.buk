@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM150 @ 7:1
+// RECURSIVE-STORAGE-001 (RS2): a Weak claim is an obligation root, like a Shared claim (obligation-shared-field):
+// its release is a reference-count transition that StorageReclaim does not perform.
+module Main;
+struct Node { Back: Weak[i32]; Kids: List[Node]; }
+export func Main(): i32 { return 42; }

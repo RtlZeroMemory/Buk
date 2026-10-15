@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 C10 valid twin of fail/memory-safety/c10-empty-case-fact-across-arms: evidence proven before the
+// value `if` reaches both arms.
+module Main;
+@must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } }
+union State { Empty, Ready(Resource) }
+struct Holder { State: State; @cleanup func Close(take self) { Drop(take self.State); return; } }
+func Noop() { return; }
+func Drop(take state: State) { return match state { .Empty => Noop(), .Ready(value) => value.Close(), }; }
+func Update(change holder: Holder, c: bool): i32 { if holder.State is .Empty { let n = if c { holder.State = State.Empty; 1 } else { holder.State = State.Empty; 2 }; return n; } return 0; }
+export func Main(): i32 { use h = Holder { State: State.Empty }; let n = Update(change h, false); return n + 40; }

@@ -1,0 +1,21 @@
+// corpus: run
+// expect-exit: 42
+// An irrefutable arm whose guard always diverges is the last arm control can
+// reach; the arms after it are never entered and do not join live code.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) {} }
+func ConsumeMatched(take value: Resource): i32 { let marker = value.Marker; value.Close(); return marker; }
+func Run(go: bool, choose: bool): i32
+{
+    if not go { return 42; }
+    use value = Resource { Marker: 7 };
+    let result = match choose { _ if panic => 0, _ => ConsumeMatched(take value), };
+    return result;
+}
+func Pick(go: bool, code: i32): i32
+{
+    if not go { return 0; }
+    use value = Resource { Marker: 7 };
+    return match code { 1 => ConsumeMatched(take value), other if panic => other, _ => ConsumeMatched(take value), };
+}
+export func Main(): i32 { return Run(false, true) + Pick(false, 1); }

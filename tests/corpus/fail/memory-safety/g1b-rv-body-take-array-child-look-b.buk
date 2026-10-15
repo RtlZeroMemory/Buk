@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 19:32
+// expect-error: SEM351 @ 19:36
 // Mirror of tests/borrow-matrix/g1b/rv-body-take-array-child-look-b.buk (G1b).
 // Review (b) F1: the body Take-captures an array; the child Look-captures it, holding a body-frame slot address.
 // The Scope body TAKE-captures an array (a by-value capture parameter of the body). Its
@@ -9,16 +9,16 @@ module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};
 func Store(change target: i32, value: i32) { target = value; }
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;
     let array: [i32; 4] = [1, 42, 3, 4];
-    Consume(take Scope[i32](1, [take array, change seen] |scope| {
+    Consume(take try Scope[i32](1, [take array, change seen] |scope| {
         match scope.Spawn(|| Store(change seen, array[1])) {
-            .Started => Ignore(),
+            .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),
         };

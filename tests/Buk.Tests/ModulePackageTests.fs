@@ -230,7 +230,7 @@ type ModulePackageTests() =
         let sourceFree =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -260,7 +260,7 @@ type ModulePackageTests() =
         let packagedExecutable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                packaged.Artifact.ObjectBytes
+                packaged.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free-package"))
 
@@ -280,9 +280,23 @@ type ModulePackageTests() =
             Assert.Equal(failing.IndexOf("Missing"), diagnostic.Range.Value.Start)
         | other -> failwithf "expected SEM017 in src/help.buk, got %A" other
 
-    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
-    member _.``an internal declaration is rejected from a dependent package with its declaring file``() =
-        let root = Helpers.testArtifactRoot "modules-internal"
+    // A function and a text constant (TEXT-CONST-001) share the package visibility rule.
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``an internal declaration is rejected from a dependent package with its declaring file``(constant: bool) =
+        let root =
+            Helpers.testArtifactRoot (
+                if constant then
+                    "modules-internal-const"
+                else
+                    "modules-internal"
+            )
+
+        let declaration, value =
+            if constant then
+                "internal const Helper: StringView = \"bsum\";\n", "i32.Truncate(Helper.ByteLength())"
+            else
+                "internal func Helper(): i32\n{\n    return 42;\n}\n", "Helper()"
+
         let library = Path.Combine(root, "library")
         let app = Path.Combine(root, "app")
         Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
@@ -295,17 +309,14 @@ type ModulePackageTests() =
 
         File.WriteAllText(
             Path.Combine(library, "src", "api.buk"),
-            "module Library.Api;\n\nimport Library.Detail.{Helper};\n\nexport func Value(): i32\n{\n    return Helper();\n}\n"
+            $"module Library.Api;\n\nimport Library.Detail.{{Helper}};\n\nexport func Value(): i32\n{{\n    return {value};\n}}\n"
         )
 
-        File.WriteAllText(
-            Path.Combine(library, "src", "detail.buk"),
-            "module Library.Detail;\n\ninternal func Helper(): i32\n{\n    return 42;\n}\n"
-        )
+        File.WriteAllText(Path.Combine(library, "src", "detail.buk"), "module Library.Detail;\n\n" + declaration)
 
         File.WriteAllText(
             Path.Combine(app, "src", "main.buk"),
-            "module Main;\n\nimport Library.Detail.{Helper};\n\nexport func Main(): i32\n{\n    return Helper();\n}\n"
+            $"module Main;\n\nimport Library.Detail.{{Helper}};\n\nexport func Main(): i32\n{{\n    return {value};\n}}\n"
         )
 
         let manifest = Path.Combine(app, "buk.toml")
@@ -370,12 +381,15 @@ type ModulePackageTests() =
                 |> Helpers.get
 
             Assert.Equal(42, run artifact.ExecutablePath)
-            File.ReadAllBytes artifact.ObjectPath, File.ReadAllBytes artifact.ExecutablePath, (load root).Identity
+
+            NativeSupport.objectIdentity artifact.ObjectPaths,
+            File.ReadAllBytes artifact.ExecutablePath,
+            (load root).Identity
 
         let forwardObject, forwardExecutable, forwardIdentity = build files
         let backwardObject, backwardExecutable, backwardIdentity = build (List.rev files)
         Assert.Equal(forwardIdentity, backwardIdentity)
-        Assert.Equal<byte>(forwardObject, backwardObject)
+        Assert.Equal(forwardObject, backwardObject)
         Assert.Equal<byte>(forwardExecutable, backwardExecutable)
 
     [<Fact; Trait("Category", "SourceSyntax")>]
@@ -530,6 +544,43 @@ type ModulePackageTests() =
                 Assert.Contains("module Main (src/main.buk)", diagnostic.Message)
         | other -> failwithf "expected SEM363 and SEM369, got %A" other
 
+    // RECURSIVE-STORAGE-001 (RS2, RS8): the SEM150 reports of one obligation-carrying
+    // application requested from two members are ordered by the package source path, then
+    // offset. The module names sort the other way (src/a.buk declares Zeta.Hold, src/z.buk
+    // declares Alpha.Hold), and the later file's report has the smaller offset, so neither
+    // module-name nor offset order passes.
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``recursive storage reports follow the package source path order``() =
+        let first =
+            "// a longer header comment that moves the request past the other file's\nmodule Zeta.Hold;\nimport Shapes.{Handle, Tree};\ninternal struct HoldZ { Item: Tree[Handle]; }\n"
+
+        let second =
+            "module Alpha.Hold;\nimport Shapes.{Handle, Tree};\ninternal struct HoldA { Item: Tree[Handle]; }\n"
+
+        let root =
+            writePackage
+                "modules-recursive-order"
+                executable
+                [ "src/main.buk", "module Main;\n\nexport func Main(): i32 { return 42; }\n"
+                  "src/shapes.buk",
+                  "module Shapes;\n@must_drop internal struct Handle { Id: i32; @cleanup func Close(take self) { return; } }\ninternal struct Tree[T] { Value: T; Kids: List[Tree[T]]; }\n"
+                  "src/z.buk", second
+                  "src/a.buk", first ]
+
+        let report =
+            Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let reported =
+            report.Diagnostics
+            |> List.filter (fun value -> value.Id = "SEM150")
+            |> List.map (fun value -> value.File, value.Range |> Option.map _.Start)
+
+        Assert.Equal<(string option * int option) list>(
+            [ Some "src/a.buk", Some(first.IndexOf "Tree[Handle]")
+              Some "src/z.buk", Some(second.IndexOf "Tree[Handle]") ],
+            reported
+        )
+
     [<Fact; Trait("Category", "Native")>]
     member _.``semantic reports name the member file of each diagnostic and fix``() =
         let scale =
@@ -650,7 +701,7 @@ type ModulePackageTests() =
         let sourceFree =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 

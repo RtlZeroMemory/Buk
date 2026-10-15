@@ -1,0 +1,23 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) {} }
+union State { Left(Resource), Right(Resource), Empty }
+func Make(left: bool): State { return if left { .Left(Resource { Marker: 42 }) } else { .Right(Resource { Marker: 42 }) }; }
+func Read(take state: State): i32
+{
+    return match state { .Left(take resource) | .Right(take resource) => { let marker = resource.Marker; resource.Close(); marker }, .Empty => 0, };
+}
+func Observe(take state: State): i32
+{
+    if state is not .Left(take resource) | .Right(take resource) { return 0; }
+    let marker = resource.Marker;
+    resource.Close();
+    return marker;
+}
+export func Main(): i32
+{
+    if Read(take Make(true)) != 42 { return 1; }
+    if Read(take Make(false)) != 42 { return 2; }
+    return Observe(take Make(true));
+}

@@ -38,6 +38,7 @@ type MirUnaryOperator =
     | MirPointerNullable
     | MirPointerIsNotNull
     | MirViewRead
+    | MirBorrowPlace
     | MirPointerRead
     | MirPointerTake
     | MirOwnedArrayAsPointer
@@ -99,6 +100,13 @@ type MirUnaryOperator =
     | MirRangeIter
     | MirRangeIterNext
     | MirRangeIterRev
+    /// Moves a failure-set value between flattened sets whose member lists nest
+    /// (ERROR-COMPOSE-001/IT1): widening into a superset, or narrowing into a
+    /// subset where a dominating MirFailureSetTest selected it. A single member
+    /// type stands for its one-member set. The result type is the target.
+    | MirFailureSetCast
+    /// True when the operand's active member is one of the listed members.
+    | MirFailureSetTest of members: TypeId list
 
 type MirBinaryOperator =
     | MirAdd
@@ -119,6 +127,7 @@ type MirBinaryOperator =
     | MirGreaterEqual
     | MirAnd
     | MirPointerWrite
+    | MirViewReplace
     | MirPointerOffset
     | MirStringGetByteChecked
     | MirSpanPrefix
@@ -172,6 +181,7 @@ type MirValueKind =
     | MirConstantParameter of TypeId
     | MirScalarConstantRecipe of ScalarConstantTerm
     | MirInt32Constant of int32
+    | MirFloatConstant of uint64
     | MirInt64Constant of int64
     | MirUnsignedConstant of uint64
     | MirStringConstant of ImmutableBytes
@@ -192,6 +202,7 @@ type MirValueKind =
     | MirBinary of MirValue * MirBinaryOperator * MirValue
     | MirAtomicOperation of AtomicOperation * AtomicSemanticPlan * MirValue list
     | MirIntegerNamed of IntegerNamedOperation * MirValue list
+    | MirFloatOperation of FloatOperation * MirValue list
     | MirStructuredCallbackScope of FunctionId * MirValue list
     | MirProduct of TypeId * (FieldId * MirValue) list
     | MirFixedArrayValue of MirValue list
@@ -209,6 +220,49 @@ and MirValue = { Kind: MirValueKind; Type: TypeId }
 
 [<RequireQualifiedAccess>]
 module internal MirValue =
+    /// A read through a typed view already denotes its payload's address. Capture
+    /// preserves that address rather than materializing a copy of the payload.
+    let isViewRead (value: MirValue) =
+        match value.Kind with
+        | MirUnary(MirViewRead, _) -> true
+        | MirUnary _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> false
+
     // The canonical child traversal: a value's immediate nested values, exhaustive over
     // MirValueKind (BA3). Producers that must see every nested value walk through it.
     let children (value: MirValue) =
@@ -226,6 +280,7 @@ module internal MirValue =
         | MirCall(_, values)
         | MirInterfaceCall(_, _, _, values, _)
         | MirAtomicOperation(_, _, values)
+        | MirFloatOperation(_, values)
         | MirIntegerNamed(_, values)
         | MirStructuredCallbackScope(_, values)
         | MirFixedArrayValue values
@@ -237,6 +292,7 @@ module internal MirValue =
         // Leaves, listed so that a new value form must state its children (BA3).
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -249,6 +305,53 @@ module internal MirValue =
         | MirInvokeSuccess _
         | MirInvokeFailure _
         | MirScratchAllocator _ -> []
+
+    /// The closure a value creates at its root (a closed thunk's target), exhaustive over
+    /// MirValueKind (BA3) so a new value form must state whether it creates one.
+    let closedThunkTarget (value: MirValue) =
+        match value.Kind with
+        | MirClosedThunk(target, _, _, _, _) -> Some target
+        | MirTransfer _
+        | MirPass _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirAwait _
+        | MirCall _
+        | MirInterfaceCall _
+        | MirAtomicOperation _
+        | MirFloatOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirFixedArrayValue _
+        | MirSumCase _
+        | MirCallableCall _
+        | MirProduct _
+        | MirBinary _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirFloatConstant _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirScratchAllocator _ -> None
+
+    /// Whether evaluating a value loads `local` anywhere (through the canonical traversal).
+    let rec readsLocal local (value: MirValue) =
+        value.Kind = MirLoadLocal local
+        || (children value |> List.exists (readsLocal local))
 
     /// A value with static storage: a string constant or a code address. It needs
     /// no caller-owned place to back a borrow of it.
@@ -272,6 +375,8 @@ module internal MirValue =
         | MirSumCase _
         | MirFixedArrayValue _
         | MirUnary(MirOwnedArrayFromList, _)
+        // A failure-set cast moves its payload into a fresh owner of the target set.
+        | MirUnary(MirFailureSetCast, _)
         // Box.IntoInner yields its payload as a fresh owner.
         | MirUnary(MirBoxIntoInner, _) -> true
         // Every other form reads, projects, wraps or names a value it does not produce (BA3).
@@ -286,12 +391,14 @@ module internal MirValue =
         | MirCasePayload _
         | MirAwait _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirClosedThunk _
         | MirBinary _
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -320,6 +427,7 @@ module internal MirValue =
         // forms at the consumer instead (its operand), and never any other value.
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -336,6 +444,7 @@ module internal MirValue =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -359,6 +468,7 @@ module internal MirValue =
         | MirTransfer(_, _, nested) -> closureSource nested
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -377,6 +487,7 @@ module internal MirValue =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -426,6 +537,9 @@ type internal MirCleanupAuthorityEntry =
 
 type MirInstruction =
     | MirDeclareLocal of LocalId * bool * TypeId
+    /// Begins a declared local's fresh storage with its first value. Admission
+    /// independently rejects this fact for an already initialized local.
+    | MirInitializeLocal of LocalId * MirValue
     | MirStoreLocal of LocalId * MirValue
     | MirSnapshotLocal of LocalId * MirValue
     | MirStoreField of LocalId * (TypeId * FieldId) list * MirValue
@@ -536,7 +650,7 @@ module MirInstruction =
     let values =
         function
         | MirSnapshotLocal(_, value)
-        | MirStoreLocal(_, value)
+        | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
         | MirStoreField(_, _, value)
         | MirEvaluate value -> [ value ]
         // Declarations, cleanup registration and runs, retirement, storage ends and reclaims,
@@ -560,7 +674,8 @@ module MirInstruction =
     /// A classified store instruction, including whether its value is a snapshot.
     let store =
         function
-        | MirStoreLocal(local, value) -> Some(MirInstructionStore.WholeLocal(local, value))
+        | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+            Some(MirInstructionStore.WholeLocal(local, value))
         | MirSnapshotLocal(local, value) -> Some(MirInstructionStore.SnapshotLocal(local, value))
         | MirStoreField(local, path, value) -> Some(MirInstructionStore.Field(local, path, value))
         | MirDeclareLocal _
@@ -605,7 +720,7 @@ module MirInstruction =
         function
         | MirDeclareLocal(local, mutable', typeId) -> Some(local, mutable', typeId)
         // Only a declaration introduces a local.
-        | MirStoreLocal _
+        | (MirInitializeLocal _ | MirStoreLocal _)
         | MirSnapshotLocal _
         | MirStoreField _
         | MirEvaluate _
@@ -627,7 +742,7 @@ module MirInstruction =
         // still authenticates its phase, placement and complete decomposition.
         | MirEvaluate { Kind = MirTransfer(true, None, { Kind = MirLoadLocal local }) } -> Some local
         | MirDeclareLocal _
-        | MirStoreLocal _
+        | (MirInitializeLocal _ | MirStoreLocal _)
         | MirSnapshotLocal _
         | MirStoreField _
         | MirEvaluate _
@@ -651,7 +766,7 @@ module MirInstruction =
         | MirReserveArgument _
         | MirReleaseArgument _
         | MirDeclareLocal _
-        | MirStoreLocal _
+        | (MirInitializeLocal _ | MirStoreLocal _)
         | MirSnapshotLocal _
         | MirStoreField _
         | MirEvaluate _
@@ -667,7 +782,7 @@ module MirInstruction =
         // Only a suspension point suspends; a cancellation snapshot records plans for one.
         | MirCancellationSnapshot _
         | MirDeclareLocal _
-        | MirStoreLocal _
+        | (MirInitializeLocal _ | MirStoreLocal _)
         | MirSnapshotLocal _
         | MirStoreField _
         | MirEvaluate _
@@ -679,6 +794,27 @@ module MirInstruction =
         | MirReleaseArgument _
         | MirStorageReclaim _ -> None
 
+    /// A MutView Set: the payload store through the view held by the local (the verifier
+    /// admits an empty field path only for it). Replace is the value MirViewReplace
+    /// (MirOperation.payloadWrites).
+    let viewPayloadStore =
+        function
+        | MirStoreField(local, [], value) -> Some(local, value)
+        | MirStoreField _
+        | MirReserveArgument _
+        | MirReleaseArgument _
+        | MirDeclareLocal _
+        | (MirInitializeLocal _ | MirStoreLocal _)
+        | MirSnapshotLocal _
+        | MirEvaluate _
+        | MirRegisterCleanup _
+        | MirRunCleanups _
+        | MirRetireLocal _
+        | MirStorageDead _
+        | MirStorageReclaim _
+        | MirCancellationSnapshot _
+        | MirSuspendPoint _ -> None
+
     /// An argument window event: its id, and the reserved place's value when it opens.
     let argumentWindow =
         function
@@ -686,7 +822,7 @@ module MirInstruction =
         | MirReleaseArgument window -> Some(window, None)
         // Only the two window markers open or close an argument window.
         | MirDeclareLocal _
-        | MirStoreLocal _
+        | (MirInitializeLocal _ | MirStoreLocal _)
         | MirSnapshotLocal _
         | MirStoreField _
         | MirEvaluate _
@@ -816,6 +952,25 @@ type MirParameter =
       Mode: PassingMode
       Type: TypeId }
 
+/// One closure environment site: the `Ordinal`-th MirClosedThunk, in preorder over the
+/// canonical value traversal, of the values at `Position` of `Block` (an instruction index,
+/// or the instruction count for the terminator). MirClosureEnvironments owns the numbering.
+type MirClosureSite =
+    { Block: BlockId
+      Position: int
+      Ordinal: int }
+
+/// The type facts closure environment placement reads (MirClosureEnvironments): the types
+/// whose values can hold a closure, and the receivers through which a write reaches storage
+/// that other values also reach.
+type ClosureEnvironmentTypes =
+    { HoldsClosure: TypeId -> bool
+      WritesThrough: TypeId -> bool }
+
+/// One await site of a body that may suspend, as MirAsync.plan derives it from that body:
+/// its canonical ordinal, position, the invoke whose completion it awaits, the locals live
+/// across it (resumed and pending), the closure sites the frame keeps, and the cancellation
+/// plans the snapshots at it record (empty before Primitive inserts them).
 type MirAwaitPoint =
     { Point: int
       BlockId: BlockId
@@ -823,14 +978,15 @@ type MirAwaitPoint =
       InvokeBlockId: BlockId option
       LiveLocals: LocalId list
       PendingLiveLocals: LocalId list
-      FrameClosureStores: (BlockId * int) list
+      FrameClosureSites: MirClosureSite list
       Cancellation: MirCancellationPlan
       InvokeCancellation: MirCancellationPlan option }
 
-type MirFramePlan = { AwaitPoints: MirAwaitPoint list }
-
 type MirFunction =
     { FunctionId: FunctionId
+      // The function's stable key (FunctionKeys): its declaration key, or for an instance its
+      // template's key and argument type keys. Native private symbols hash it.
+      StableKey: FunctionKey
       BodyId: BodyId
       OwnerTypeId: TypeId option
       IsCleanup: bool
@@ -847,7 +1003,17 @@ type MirFunction =
       RuntimeLinkRole: RuntimeLinkRole option
       Execution: ExecutionKind
       PublishedExecution: ExecutionKind
-      Frame: MirFramePlan option
+      // The panic exit a library publishes for this function (its projected MayPanic, from the
+      // HIR exit facts). Consumers call that exit, so every panic analysis treats the function
+      // as panicking and its ABI keeps the Panic tag even when the body cannot panic (A27).
+      // False in an executable and for a generic instantiation, which no consumer calls by
+      // symbol.
+      PublishedPanic: bool
+      // The await points of a Suspending body, planned from the body at lowering and
+      // re-planned by each transform that changes it (PERF-VERIFY-001 T3.4, plan §10.4); empty
+      // for a Direct body and, before specialization resolves it, a Selectable one (R63). The
+      // frame layout stays in specialization.
+      AwaitPlan: MirAwaitPoint list
       Relations: RelationDescriptor
       AccessSummary: AccessSummary
       Parameters: MirParameter list
@@ -867,6 +1033,7 @@ type MirTypeKind =
     | MirEnum
     | MirFlagsEnum
     | MirUnion
+    | MirFailureSet of TypeId list
     | MirTuple of TypeId list
     | MirOpaque of TypeId
     | MirErasedInterface of InterfaceId
@@ -886,6 +1053,43 @@ type MirTypeKind =
     | MirCFunctionPointer of CCallingConvention * TypeId list * TypeId
     | MirCallable of CallableContract
 
+[<RequireQualifiedAccess>]
+module MirTypeKind =
+    let isUnion =
+        function
+        | MirUnion
+        | MirFailureSet _ -> true
+        | _ -> false
+
+    /// A callable invoked by Take: its `use` cleanup discharges the environment
+    /// (MirCallableDischarge) on every exit, a Panic edge included (A33).
+    let takeCallable =
+        function
+        | MirCallable contract -> contract.Invocation = Take
+        | MirStruct
+        | MirViewStruct
+        | MirEnum
+        | MirFlagsEnum
+        | MirUnion
+        | MirFailureSet _
+        | MirTuple _
+        | MirOpaque _
+        | MirErasedInterface _
+        | MirBox _
+        | MirView _
+        | MirMutView _
+        | MirSpan _
+        | MirMutableSpan _
+        | MirList _
+        | MirSmallList _
+        | MirSmallListIterator _
+        | MirOwnedArray _
+        | MirShared _
+        | MirWeak _
+        | MirAtomic _
+        | MirRawPointer _
+        | MirCFunctionPointer _ -> false
+
 type MirCaseDefinition =
     { CaseId: CaseId
       Name: string
@@ -894,20 +1098,27 @@ type MirCaseDefinition =
       FlagsRole: FiniteScalarCaseRole }
 
 type MirTypeDefinition =
-    { TypeId: TypeId
-      Name: string
-      Kind: MirTypeKind
-      Representation: CRepresentation option
-      Sealed: bool
-      InlineOpaque: bool
-      ModuleOwned: bool
-      MoveOnlyRoot: bool
-      MustDropRoot: bool
-      NoSendRoot: bool
-      NoSuspendRoot: bool
-      Fields: MirFieldDefinition list
-      Cases: MirCaseDefinition list
-      FiniteScalar: FiniteScalarFacts option }
+    {
+        TypeId: TypeId
+        Name: string
+        Kind: MirTypeKind
+        Representation: CRepresentation option
+        Sealed: bool
+        InlineOpaque: bool
+        ModuleOwned: bool
+        MoveOnlyRoot: bool
+        MustDropRoot: bool
+        NoSendRoot: bool
+        NoSuspendRoot: bool
+        /// HIR's empty-case update exception fact (R2-5), copied at lowering. It was decided on the
+        /// declared roots; MoveOnlyRoot here is verified HIR's closure over members, so the MIR
+        /// flow verifier reads this fact instead (MirContracts.invalidTypeShape checks that it is
+        /// admissible for those roots).
+        EmptyCaseUpdateEligible: bool
+        Fields: MirFieldDefinition list
+        Cases: MirCaseDefinition list
+        FiniteScalar: FiniteScalarFacts option
+    }
 
 type MirOperationLoanAuthority =
     | SharedOperationLoan
@@ -1013,6 +1224,7 @@ module MirOperation =
     // must not mint a second, overlapping exclusive loan.
     let private classifyUnary =
         function
+        | MirBorrowPlace -> classifyLoan (loan SharedOperationLoan true direct) |> preservesPlace
         | MirBoxGet -> classifyLoan (loan SharedOperationLoan false direct)
         | MirBoxGetMut -> classifyLoan (loan ExclusiveOperationLoan true direct)
         | MirSharedGet -> classifyLoan (loan SharedOperationLoan true direct)
@@ -1089,7 +1301,8 @@ module MirOperation =
         | MirRangeIsEmpty
         | MirRangeTryLength
         | MirRangeIter
-        | MirRangeIterRev -> classifyLoan noLoan
+        | MirRangeIterRev
+        | MirFailureSetTest _ -> classifyLoan noLoan
         | MirViewRead
         | MirPointerReinterpret
         | MirListIntoIter
@@ -1098,6 +1311,7 @@ module MirOperation =
         // backing and everything its elements carry. Box.IntoInner's payload keeps
         // everything the Box carried (BA1); the freed backing only over-approximates.
         | MirOwnedArrayFromList
+        | MirFailureSetCast
         | MirBoxIntoInner ->
             { classifyLoan noLoan with
                 Backing =
@@ -1171,11 +1385,57 @@ module MirOperation =
         | MirRetainedCallbackStart _
         | MirRangeContains
         | MirRangeIterStepBy -> classifyLoan noLoan
+        | MirViewReplace -> classifyMutation
         | MirListAddReserved
         | MirSmallListRemove
         | MirSmallListDrain -> classifyMutation
         | MirScopeSpawn _
         | MirStructuredChildStart _ -> classifyScopeStart
+
+    /// Payload writes performed by values, in operand evaluation order. The returned
+    /// old payload and the incoming stored payload are separate dependency flows.
+    let rec payloadWrites (value: MirValue) =
+        let nested = MirValue.children value |> List.collect payloadWrites
+
+        match value.Kind with
+        | MirBinary(receiver, MirViewReplace, incoming) -> nested @ [ receiver, incoming ]
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> nested
 
     // One exhaustive operand view for every consumer of operator effects.
     // Non-operator MIR values carry no operator operand authority.
@@ -1191,6 +1451,7 @@ module MirOperation =
                   Classification = binaryClassification typeDefinitions value.Type operation }
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -1209,6 +1470,7 @@ module MirOperation =
         | MirOpaquePack _
         | MirErasedPack _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -1235,6 +1497,7 @@ module MirOperation =
         | MirPointerNullable
         | MirPointerIsNotNull
         | MirViewRead
+        | MirBorrowPlace
         | MirPointerRead
         | MirPointerTake
         | MirOwnedArrayAsPointer
@@ -1291,7 +1554,9 @@ module MirOperation =
         | MirRangeTryLength
         | MirRangeIter
         | MirRangeIterNext
-        | MirRangeIterRev -> PrimitiveEffect.Total
+        | MirRangeIterRev
+        | MirFailureSetCast
+        | MirFailureSetTest _ -> PrimitiveEffect.Total
         | MirSharedRetain
         | MirSharedDowngrade
         | MirWeakUpgrade -> PrimitiveEffect.ClaimCount
@@ -1316,6 +1581,7 @@ module MirOperation =
         | MirGreater
         | MirGreaterEqual
         | MirAnd
+        | MirViewReplace
         | MirPointerWrite
         | MirPointerOffset
         | MirStringGetByteChecked
@@ -1358,9 +1624,12 @@ module MirOperation =
 
     /// The primitive effect of a value's own operation, or None for a form that is not a
     /// primitive operation (calls and callable calls have their own contracts).
-    let valueEffect (kind: MirValueKind) =
+    let valueEffect (arrayLength: TypeId -> uint64 option) (kind: MirValueKind) =
         match kind with
+        | MirFloatOperation _ -> Some PrimitiveEffect.Total
         | MirUnary(operation, _) -> Some(unaryEffect operation)
+        | MirBinary(left, MirFixedArrayIndex, { Kind = MirUnsignedConstant index }) ->
+            Some(PrimitiveEffect.checkedIndex (arrayLength left.Type) (Some index))
         | MirBinary(_, operation, _) -> Some(binaryEffect operation)
         | MirScratchAllocator _ -> Some PrimitiveEffect.ScratchExhaustion
         | _ -> None
@@ -1407,6 +1676,8 @@ type MirFunctionTemplate =
 type MirFunctionApplication =
     {
         FunctionId: FunctionId
+        // The instance's stable key: its template's key and its argument type keys in order.
+        StableKey: FunctionKey
         BodyId: BodyId
         TemplateFunctionId: FunctionId
         ConcurrencyPrimitive: ConcurrencyPrimitive option
@@ -1422,6 +1693,56 @@ type MirFunctionApplication =
         // sites' passing, the materialized function's ABI and its callers' loans read it.
         Relations: RelationDescriptor
     }
+
+/// One application's template-to-copy local mapping (decision APPFACTS1). Lowering records it
+/// for every function application, conformance interning for each application it adds, and
+/// no later transform changes it: instantiation and specialization drop application rows, but
+/// a materialized application keeps its template's source-local facts at every phase
+/// (BorrowModel.boundaryLoanProgram reads only this). The authority seals it
+/// (EventEffectAuthority.ApplicationLocals).
+type MirApplicationLocals =
+    { FunctionId: FunctionId
+      TemplateFunctionId: FunctionId
+      LocalIds: (LocalId * LocalId) list }
+
+[<RequireQualifiedAccess>]
+module MirApplicationLocals =
+    let ofApplication (application: MirFunctionApplication) : MirApplicationLocals =
+        { FunctionId = application.FunctionId
+          TemplateFunctionId = application.TemplateFunctionId
+          LocalIds = application.LocalIds }
+
+    /// The copy, in application `functionId`, of template local `local` under the application's
+    /// template-to-copy map. An unmapped template local is an invariant failure, never its raw
+    /// id: a raw id is only a coincidence of numbering, so it would silently name an unrelated
+    /// local of the instance (PERF-IDENTITY-001 T4.5).
+    let copyOf (functionId: FunctionId) (copies: Map<LocalId, LocalId>) (local: LocalId) =
+        match Map.tryFind local copies with
+        | Some copy -> copy
+        | None ->
+            invalidOp $"application #{FunctionId.value functionId} has no copy of template local #{LocalId.value local}"
+
+    /// The copy-to-template map of one application's template-to-copy rows: each copy's
+    /// template local is the least template local that maps to it.
+    let templates (localIds: (LocalId * LocalId) list) : Map<LocalId, LocalId> =
+        localIds
+        |> Map.ofList
+        |> Map.fold
+            (fun templates source copy ->
+                if Map.containsKey copy templates then
+                    templates
+                else
+                    Map.add copy source templates)
+            Map.empty
+
+    /// The template local of copy `local` in application `functionId` (the inverse of copyOf).
+    /// A local without a template local is an invariant failure, as in copyOf.
+    let templateOf (functionId: FunctionId) (templates: Map<LocalId, LocalId>) (local: LocalId) =
+        match Map.tryFind local templates with
+        | Some source -> source
+        | None ->
+            invalidOp
+                $"application #{FunctionId.value functionId} has no template local for copy #{LocalId.value local}"
 
 type MirInterfaceMethod =
     { FunctionId: FunctionId
@@ -1569,6 +1890,8 @@ type BorrowConflictOrigins =
         /// The loan's source is the hidden local of a statement temporary: no parameter,
         /// declaration or pattern binding, holding a value produced in place.
         SourceIsStatementTemporary: bool
+        /// Canonical MIR source storage belongs to a lexical scratch allocator.
+        SourceIsScratchAllocator: bool
         BackingOrigins: TextRange option list
         ItemOrigin: TextRange option
         IssuedOrigin: TextRange option
@@ -1610,6 +1933,9 @@ type RawReconstructionGap =
 type ContractMismatch =
     | ResultRelationMismatch of BoundaryPlace list
     | RetentionMismatch of BoundaryPlace list
+    /// A conformance member backs a result path by an input's allocation that its slot's
+    /// contract does not state (decision CONFREF1): the result path, then its sources.
+    | BackingMismatch of BoundaryPlace * BoundaryPlace list
     | AccessMismatch of BoundaryAccess
     | UninhabitableCallable of BoundaryPlace list
     | UndeterminedAssociatedRelation
@@ -1634,6 +1960,9 @@ type MirSourceRule =
     /// A borrowed value escapes into storage, a result or a failure without an authenticated
     /// relation to what it borrows from.
     | BorrowedResultEscape
+    /// A return, failure or Panic exit leaves a scratch block while an owner declared
+    /// outside it still holds storage allocated in the region (SEM329 on that exit).
+    | ScratchRegionExitHolder
     /// A callable whose captured environment lives in this function's frame escapes into
     /// storage, a result or a failure that outlives the frame (G12).
     | FrameEnvironmentEscape
@@ -1737,16 +2066,29 @@ type SourceMapProof =
         MirLocalOrigin list
 
 type UncheckedMir =
-    { Context: SemanticContext
+    { // The binder's semantic context. Its `NextLocal` is the binder's package-wide frontier
+      // only: MIR locals are numbered per function (T4.5), and a new MIR local comes from its
+      // function's own space (MirFunctionLocals.next).
+      Context: SemanticContext
+      // Explicit source owners transported from HIR; absent descriptors refuse retained replay.
+      SourceCoordinates: BodyReuse.SourceCoordinates
       Phase: MirPhase
       ModuleName: string
+      // The package key of native private symbols (HirProgram.IdentityPackage).
+      IdentityPackage: string
       AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
       OptionRoles: Map<TypeId, OptionSemanticRoles>
       MainFunctionId: FunctionId option
+      EntryFailureReports: Map<FunctionId, EntryFailureReport>
       CExports: (FunctionId * string) list
       RequireExecutableEntry: bool
       Types: MirTypeDefinition list
+      StableTypeKeys: Map<TypeId, string>
+      // The program's interface keys (HirProgram.StableInterfaceKeys), for instance keys.
+      StableInterfaceKeys: Map<InterfaceId, string>
+      // Declaration keys transported from HIR; applications use their existing StableKey.
+      StableFunctionKeys: Map<FunctionId, FunctionKey>
       TypeTemplates: MirTypeTemplate list
       TypeApplications: MirTypeApplication list
       TypeConstructors: MirTypeConstructor list
@@ -1754,6 +2096,7 @@ type UncheckedMir =
       FixedArrays: MirFixedArray list
       FunctionTemplates: MirFunctionTemplate list
       FunctionApplications: MirFunctionApplication list
+      ApplicationLocals: MirApplicationLocals list
       ImportedFunctionTemplateIds: Set<FunctionId>
       OpaqueAccessRows: Map<FunctionId, MirOpaqueAccess>
       ImportedFunctions: MirImportedFunction list
@@ -1840,10 +2183,16 @@ type internal EventEffectAuthority =
       ImportedOpaqueBodyIds: Set<FunctionId>
       OpaqueAccessRows: Map<FunctionId, MirOpaqueAccess>
       ApplicationIds: Set<FunctionId>
+      // Every application's template-to-copy local mapping: captured from the SemanticGeneric
+      // rows, extended by instantiation's novel rows, equal to the body's at every phase.
+      ApplicationLocals: MirApplicationLocals list
       CanonicalDisjointFunctionIds: Set<FunctionId>
       PrimitiveGenericArities: Map<FunctionId, int>
       InterfaceIds: Set<FunctionId>
       CExports: Map<FunctionId, string>
+      // Startup failure reporting is derived and checked once at SemanticGeneric,
+      // where the nominal Display selection is observable, and sealed afterwards.
+      EntryFailureReports: Map<FunctionId, EntryFailureReport>
       NativeThreadTemplates: NativeThreadTemplateAuthority
       AssociatedAuthority: Map<InterfaceId, AssociatedEventAuthority>
       CleanupAuthority: Map<FunctionId, MirCleanupAuthorityEntry>

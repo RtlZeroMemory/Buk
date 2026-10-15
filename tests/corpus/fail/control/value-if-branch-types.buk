@@ -1,0 +1,4 @@
+// corpus: fail
+// expect-error: SEM210
+module Main;
+export func Main(): i32 { let value = if true { true } else { "text" }; _ = value; return 42; }

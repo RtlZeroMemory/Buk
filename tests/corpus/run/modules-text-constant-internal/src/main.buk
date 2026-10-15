@@ -1,0 +1,13 @@
+// corpus: run
+// expect-exit: 42
+// Internal module and inherent text constants are usable package-wide after an import.
+module Main;
+
+import Parts.Labels.{Report, Title};
+
+export func Main(): i32
+{
+    if Title.ByteLength() != 4 { return 1; }
+    if Report.Separator.ByteLength() != 2 { return 2; }
+    return 42;
+}

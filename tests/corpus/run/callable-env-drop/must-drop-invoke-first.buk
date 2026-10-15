@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: MP1 is satisfied without `use` when the parameter is invoked before any panicking operation.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+func Run(take job: must_drop func take(): i32): i32 { return job(); }
+export func Main(): i32
+{
+    use r = Resource { Marker: 42 };
+    return Run([take r] || Release(take r));
+}

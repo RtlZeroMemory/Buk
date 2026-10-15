@@ -11,8 +11,18 @@ open Buk.Base
 [<RequireQualifiedAccess>]
 module ProjectionApiDiff =
     let semanticDiff (before: DeclarationContract list) (after: DeclarationContract list) =
+        // A failure set is an anonymous structural contract keyed by its
+        // canonical members; adding or removing a member changes the failure
+        // channel of every signature that spells it, which is where it is
+        // reported. Its own key is never a separately added or removed API.
         let index (values: DeclarationContract list) =
-            values |> List.map (fun value -> value.DeclarationKey, value) |> Map.ofList
+            values
+            |> List.filter (fun value ->
+                match value.Shape with
+                | TypeDeclaration { Kind = FailureSetContract _ } -> false
+                | _ -> true)
+            |> List.map (fun value -> value.DeclarationKey, value)
+            |> Map.ofList
 
         let before = index before
         let after = index after

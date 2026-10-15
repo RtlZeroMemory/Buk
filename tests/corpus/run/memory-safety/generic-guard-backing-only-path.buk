@@ -17,8 +17,8 @@ func Use(take incoming: RwLock[Cell]): i32 fails Error
     use lock = Keep(take incoming);
     { use readGuard = lock.ReadLock(); let first = readGuard.Value().Value; }
     { use writeGuard = lock.WriteLock(); let second = Write(writeGuard.Value(), 20); }
-    let changed = lock.WithWrite(Set);
-    let observed = lock.WithRead(Read);
+    let changed = try lock.WithWrite(Set);
+    let observed = try lock.WithRead(Read);
     let inner = lock.IntoInner();
     return match inner { .Healthy(value) => changed + observed + value.Value - 84, .Poisoned(value) => value.Value, };
 }

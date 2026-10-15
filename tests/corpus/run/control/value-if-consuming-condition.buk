@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// A value `if` condition is an ordinary condition: it may consume an outer
+// binding (the else branch sees the same retirement), also along an else-if
+// chain, exactly as a statement `if` or a match subject may.
+module Main;
+struct Holder { Values: OwnedArray[i32]; }
+func Check(take holder: Holder): bool { return holder.Values.Count() > 1; }
+func Make(count: usize, in storage: Allocator): Holder { return Holder { Values: OwnedArray[i32].Create(count, |i| 42) catch { _ => trap, } }; }
+func Pick(first: usize, second: usize, in storage: Allocator): i32
+{
+    let a = Make(first);
+    let b = Make(second);
+    return if Check(take a) { 30 } else if Check(take b) { 20 } else { 10 };
+}
+export func Main(in storage: Allocator): i32 { return Pick(2, 0) + Pick(1, 3) / 2 + Pick(0, 0) / 5; }

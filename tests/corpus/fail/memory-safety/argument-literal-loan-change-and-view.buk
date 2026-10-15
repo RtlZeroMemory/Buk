@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM125 @ 13:17
+// expect-error: SEM125 @ 13:5
 // A Change argument and an exclusive view of its own field in the same call conflict.
 module Main;
 

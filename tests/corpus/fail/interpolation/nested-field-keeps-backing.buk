@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Platform
+// expect-error: SEM202
+module Main;
+import Std.Kernel.Format.{DisplayFormat, TextWriter};
+import Std.Platform.{Output};
+@move_only struct Token { Value: i32; }
+struct Holder { Token: Token; }
+conform Token to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    { try self.Value.Display(change writer); }
+}
+export func Main(): i32
+{
+    var holder = Holder { Token: Token { Value: 1 } };
+    let pack = $"{holder.Token}";
+    let alias = pack;
+    holder.Token.Value = 42;
+    var output = Output.Standard;
+    alias.Display(change output) catch { _ => panic, };
+    return 42;
+}

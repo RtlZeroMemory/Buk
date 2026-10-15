@@ -11,10 +11,20 @@ open Buk.Base
 
 [<RequireQualifiedAccess>]
 module Hir =
+    let patternResidueFree = HirTypes.patternResidueFreeWithFacts
+
+    let patternSpace builtins definitions projectedType =
+        HirTypes.patternSpaceWithFacts builtins definitions projectedType
+
     let closureEnvironmentTypes = HirFacts.closureEnvironmentTypes
     let expressionStops = HirFacts.expressionStops
+
+    let statementDiverges statement =
+        HirFacts.statementDivergesWithFacts (fun _ -> false) statement
+
     let bodyLocals = HirFacts.bodyLocals
     let bodyPatternLocals = HirFacts.bodyPatternLocals
+    let bodyPatternOrigins = HirFacts.bodyPatternOrigins
     let bodyTypes = HirFacts.bodyTypes
     let bodyClosureFields = HirFacts.bodyClosureFields
     let bodyCallTargets = HirFacts.bodyCallTargets
@@ -24,11 +34,21 @@ module Hir =
     let extendPrimitiveAuthority = HirAuthority.extendPrimitiveAuthority
     let tryScalarConstantTerm = HirTypes.tryScalarConstantTerm
     let lower = HirLowering.lower
+
+    let lowerWithReuse = HirLowering.lowerWithReuse
     let createUnchecked = HirLowering.createUnchecked
-    let verify = HirVerification.verify
-    let verifyLibrary = HirVerification.verifyLibrary
+    // Test conveniences (ruling R30): the Paranoid value, claims checked and every queried summary
+    // re-solved, a difference being invariant HIR088. Production code passes its own
+    // HirContractCheck to HirVerification; an architecture test keeps src/ off these two.
+    let verify builtins program =
+        (HirVerification.verify HirContractCheck.ResolvedComparison builtins program).Result
+
+    let verifyLibrary builtins program =
+        (HirVerification.verifyLibrary HirContractCheck.ResolvedComparison builtins program).Result
+
     let value = HirVerification.value
     let requiresExecutableEntry = HirVerification.requiresExecutableEntry
+    let containsBreakForCurrentLoop = HirFacts.containsBreakForCurrentLoop
 
     let exitFacts verified =
         HirVerification.value verified |> HirFacts.exitFacts
@@ -43,11 +63,15 @@ module Hir =
             | HirAssociatedConstant selection -> $"const.associated#{TypeId.value selection.Subject}.{selection.Name}"
             | HirConstantParameter parameter -> $"const.parameter#{TypeId.value parameter}"
             | HirInt32Constant number -> $"const.i32 {number}"
+            | HirFloatConstant bits -> $"const.float-bits {bits}"
             | HirInt64Constant number -> $"const.i64 {number}"
             | HirUnsignedConstant number -> $"const.u {number}"
             | HirStringConstant bytes -> $"const.string {System.Convert.ToHexString(bytes.AsSpan())}"
             | HirBooleanConstant boolean -> $"const.bool {boolean.ToString().ToLowerInvariant()}"
             | HirUnitConstant -> "const.unit"
+            | HirBlockValue(statements, tail) ->
+                let contents = statements |> List.map (statement 0) |> String.concat ""
+                $"block.value {{\n{contents}yield {expression tail}\n}}"
             | HirScratchAllocator(local, capacity) ->
                 $"scratch-allocator local#{LocalId.value local} capacity={capacity}"
             | HirLocal local -> $"local#{LocalId.value local}"
@@ -73,6 +97,9 @@ module Hir =
             | HirAtomicOperation(operation, _, operands) ->
                 let rendered = operands |> List.map expression |> String.concat ", "
                 $"atomic.{operation} ({rendered})"
+            | HirFloatOperation(operation, operands) ->
+                let rendered = operands |> List.map expression |> String.concat ", "
+                $"float.{FloatOperation.name operation} ({rendered})"
             | HirIntegerNamed(operation, operands) ->
                 let rendered = operands |> List.map expression |> String.concat ", "
                 $"integer-named.{IntegerNamedOperation.encode operation} ({rendered})"
@@ -146,7 +173,7 @@ module Hir =
             | HirPanic -> "panic"
             | HirTrap -> "trap"
 
-        let rec statement indent (value: HirStatement) =
+        and statement indent (value: HirStatement) =
             let prefix = String.replicate indent "  "
 
             match value with

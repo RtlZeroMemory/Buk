@@ -131,9 +131,15 @@ module internal ProjectionGenericVerify =
                  | ScalarConstantArgumentContract term -> scalarConstantDependencies term
                  | OpaqueContract key -> [ key ]
                  | CFunctionPointerContract(_, parameters, result) -> result :: parameters
-                 | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _, _, _) ->
-                     result :: (failure |> Option.toList) @ parameters
+                 | CallableTypeContract { ParameterKeys = parameters
+                                          ResultKey = result
+                                          FailureKey = failure } -> result :: (failure |> Option.toList) @ parameters
                  | _ -> [])
+                @ (shape.Constraints
+                   |> List.collect (fun constraint' ->
+                       constraint'.SubjectTypeKey
+                       :: constraint'.InterfaceKey
+                       :: constraint'.ArgumentTypeKeys))
                 @ (shape.Fields |> List.map _.TypeKey)
                 @ (shape.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey))
                 @ Option.toList shape.IntegerRepresentation
@@ -247,21 +253,29 @@ module internal ProjectionGenericVerify =
             capsule.Applications
             |> List.exists (fun application -> not (functionReferences.Contains application.ApplicationKey))
 
-        let generativeDomainPrefix =
-            allDeclarations
-            |> List.tryFind (fun declaration -> declaration.DeclarationKey = capsule.DefinitionKey)
-            |> Option.map (fun declaration -> StableKey.value declaration.ModuleKey + "/generative/")
+        // A generative domain is keyed below the capsule definition whose body allocates it
+        // (decision ID1): `<definition key>/generative/<n>`, for a capsule whose declaration is
+        // published.
+        let generativeDomainOwners =
+            if
+                allDeclarations
+                |> List.exists (fun declaration -> declaration.DeclarationKey = capsule.DefinitionKey)
+            then
+                capsule.Definitions
+                |> List.map (fun definition -> StableKey.value definition.DefinitionKey + "/generative/")
+            else
+                []
 
         let invalidGenerativeDomainKey =
             generativeDomains
             |> List.exists (fun domain ->
-                match generativeDomainPrefix with
-                | None -> true
-                | Some prefix ->
-                    let value = StableKey.value domain
+                let value = StableKey.value domain
 
-                    not (value.StartsWith(prefix, StringComparison.Ordinal))
-                    || not (Regex.IsMatch(value.Substring(prefix.Length), "^(0|[1-9][0-9]*)$")))
+                generativeDomainOwners
+                |> List.exists (fun prefix ->
+                    value.StartsWith(prefix, StringComparison.Ordinal)
+                    && Regex.IsMatch(value.Substring(prefix.Length), "^(0|[1-9][0-9]*)$"))
+                |> not)
 
         let invalidEscapingGenerativeCallable =
             allDeclarations
@@ -269,7 +283,7 @@ module internal ProjectionGenericVerify =
                 match declaration.Shape with
                 | TypeDeclaration type' ->
                     match type'.Kind with
-                    | CallableTypeContract(_, _, true, _, _, _, _, _, _, _, _, _, _, _, _, _) ->
+                    | CallableTypeContract { Escaping = true } ->
                         generativeDomains
                         |> List.exists (fun domain ->
                             projectedTypeContainsIndexed allTypeIndex Map.empty domain declaration.DeclarationKey
@@ -788,7 +802,7 @@ module internal ProjectionGenericVerify =
             resolvedCapsuleTypeShape key
             |> Option.exists (fun shape ->
                 match shape.Kind with
-                | CallableTypeContract(_, _, _, _, _, _, _, Take, _, _, _, _, _, _, _, _) -> true
+                | CallableTypeContract { Invocation = Take } -> true
                 | _ -> false)
 
         // A capsule is shared by its owner and never copied (decision CP2): every
@@ -931,6 +945,37 @@ module internal ProjectionGenericVerify =
                             contract.UnsafeCallerObligation)
             | _ -> false
 
+        let validFailureSetNode constraints (node: GenericHirNode) =
+            let members typeKey =
+                resolvedCapsuleTypeShape typeKey
+                |> Option.bind (fun shape ->
+                    match shape.Kind with
+                    | FailureSetContract members -> Some members
+                    | _ -> None)
+
+            match node.Keys with
+            | [ source; target ] when node.Numbers.IsEmpty && node.Flags.IsEmpty && node.Texts.IsEmpty ->
+                let expected = members source |> Option.defaultValue [ source ]
+
+                (node.Children |> List.map _.NodeTypeKey) = expected
+                && (node.Children
+                    |> List.forall (fun member' ->
+                        member'.Kind = "failure.member"
+                        && member'.Numbers.IsEmpty
+                        && member'.Flags.IsEmpty
+                        && member'.Texts.IsEmpty
+                        && member'.Children.IsEmpty
+                        && (match members target, member'.Keys with
+                            | Some targetMembers, [] -> List.contains member'.NodeTypeKey targetMembers
+                            | None, [] ->
+                                (members source).IsSome
+                                && (member'.NodeTypeKey = target
+                                    || AuthenticatedTypeIdentity.tryStableKey (StableKey.value member'.NodeTypeKey) = Some
+                                        NeverType)
+                            | None, [ _ ] -> (members source).IsSome && validFailureConversionNode constraints member'
+                            | _ -> false)))
+            | _ -> false
+
         let functionUnsafeCache = Dictionary<StableKey, bool option>()
         let mutable functionUnsafeWork = 0
 
@@ -985,7 +1030,7 @@ module internal ProjectionGenericVerify =
             resolvedCapsuleTypeShape key
             |> Option.bind (fun shape ->
                 match shape.Kind with
-                | CallableTypeContract(unsafe', _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) -> Some unsafe'
+                | CallableTypeContract { UnsafeCallerObligation = unsafe' } -> Some unsafe'
                 | _ -> None)
 
         let validUnsafeCallEvidence required owner target category (node: GenericHirNode) =
@@ -1248,22 +1293,9 @@ module internal ProjectionGenericVerify =
                                     elements |> List.iter pending.Push
                                 | _,
                                   _,
-                                  Some { Shape = TypeDeclaration { Kind = CallableTypeContract(_,
-                                                                                               _,
-                                                                                               _,
-                                                                                               _,
-                                                                                               _,
-                                                                                               _,
-                                                                                               _,
-                                                                                               _,
-                                                                                               _,
-                                                                                               parameters,
-                                                                                               result,
-                                                                                               failure,
-                                                                                               _,
-                                                                                               _,
-                                                                                               _,
-                                                                                               _) } } ->
+                                  Some { Shape = TypeDeclaration { Kind = CallableTypeContract { ParameterKeys = parameters
+                                                                                                 ResultKey = result
+                                                                                                 FailureKey = failure } } } ->
                                     (parameters @ [ result ] @ Option.toList failure) |> List.iter pending.Push
                                 | _ -> ()
 
@@ -1331,6 +1363,8 @@ module internal ProjectionGenericVerify =
                     not (isType node.NodeTypeKey)
                     || (node.Kind = "failure.from"
                         && not (validFailureConversionNode definition.Constraints node))
+                    || (node.Kind = "failure.set"
+                        && not (validFailureSetNode definition.Constraints node))
                     || (node.Kind = "const-associated" && not (validAssociatedNode definition node))
                     || (node.Kind = "const-parameter"
                         && (match node.Keys with
@@ -1583,7 +1617,7 @@ module internal ProjectionGenericVerify =
                                  || (argumentConstructorArity argument |> Option.isSome))
                      | _ -> true)
                     || application.ApplicationKey
-                       <> genericFunctionApplicationKey application.TemplateKey application.ArgumentKeys
+                       <> FunctionKeys.applicationKey application.TemplateKey application.ArgumentKeys
                     || application.GenerativeDomain <> expected
                     || leakedDomain
                     || instantiatedScopedTypeEscape))
@@ -1633,22 +1667,27 @@ module internal ProjectionGenericVerify =
                 allFixedArrays
                 allConformances
 
+        // One verification context serves every private conformance of the capsule.
         let invalidPrivateConformance =
-            capsule.PrivateConformances
-            |> List.map (
-                verifyConformanceSemanticsIndexed
-                    (fun relation -> resolveRelation relation |> Result.toOption |> Option.map _.Descriptor)
-                    declarationsByKey
-                    allTypeApplications
-                    allFixedArrays
-                    (capsule.Definitions
-                     |> List.map (fun definition -> definition.DefinitionKey, definition)
-                     |> Map.ofList)
-                    capsule.Applications
-                    allConformances
-            )
-            |> collect
-            |> Result.map ignore
+            match capsule.PrivateConformances with
+            | [] -> Ok()
+            | privateConformances ->
+                let context =
+                    conformanceVerificationContext
+                        (fun relation -> resolveRelation relation |> Result.toOption |> Option.map _.Descriptor)
+                        declarationsByKey
+                        allTypeApplications
+                        allFixedArrays
+                        (capsule.Definitions
+                         |> List.map (fun definition -> definition.DefinitionKey, definition)
+                         |> Map.ofList)
+                        capsule.Applications
+                        allConformances
+
+                privateConformances
+                |> List.map (verifyConformanceInContext context)
+                |> collect
+                |> Result.map ignore
 
         if capsule.Cohort <> expectedCohort || capsule.Cohort <> bundleCohort then
             Error(WrongCohort "BKI405 generic capsule cohort mismatch")

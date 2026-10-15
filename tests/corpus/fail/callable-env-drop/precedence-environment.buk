@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM418 @ 12:18
+// CALLABLE-ENV-DROP-001: Precedence 3 of 4: a scoped unmarked Take parameter leaves SEM418.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+func Keep(func take work(): i32): i32 { return 0; }
+export func Main(): i32
+{
+    use r = Resource { Marker: 42 };
+    return Keep([take r] || Release(take r));
+}

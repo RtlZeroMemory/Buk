@@ -894,7 +894,7 @@ function Assert-ReceiptNumericPolicyEvidence([string] $ProfileName, $Results, [s
     }
     if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-FileSha256 $path) -cne $record.sha256) { throw 'numeric-policy report is missing or changed' }
     $report = Read-Json $path
-    if ($report.schemaVersion -cne 'buk.numeric-policy.v2' -or $report.root -cne $root -or $report.strict -isnot [bool] -or $report.strict -ne ($mode -ceq 'strict') -or
+    if ($report.schemaVersion -cne 'buk.numeric-policy.v3' -or $report.root -cne $root -or $report.strict -isnot [bool] -or $report.strict -ne ($mode -ceq 'strict') -or
         $report.inventoryIdentity -cne $record.inventoryIdentity -or $report.compliant -isnot [bool] -or $report.compliant -ne $record.compliant -or
         $report.violations -ne $record.violations) { throw 'numeric-policy report disagrees with receipt evidence' }
     if ($mode -ceq 'strict' -and (-not $report.compliant -or $report.violations -ne 0 -or @($report.unqualifiedSources).Count -ne 0 -or
@@ -2069,7 +2069,7 @@ function Test-TestEvidenceFixture {
     # and Test-CompilerFixture runs a real suite under -WithCompiler).
     $runStorage = $assembly; $duringRun = $null
     function Ensure-ReleaseBuild { }
-    $userCompiler = Join-Path $script:RepositoryRoot '.buk/compiler/fixture/bukc'
+    $userCompiler = Join-Path $script:RepositoryRoot '.buk/compiler/fixture/bukc-host'
     function Get-BukCompilerPath { return $userCompiler }
     function Get-TestRunIdentity { return [ordered]@{ tracked = 'tracked'; build = 'build'; testOutput = 'output' } }
     function Invoke-Dotnet([string[]] $Arguments, [string] $Reason) {
@@ -2122,7 +2122,7 @@ function Test-NumericPolicyFixture([string] $Root) {
         Edit-FixtureJson $profilesPath { param($p) $p.profiles.'stdlib-core'.numericPolicyMode = 'report' }
         $policyRoot = [IO.Path]::GetFullPath((Join-Path $Root 'lib'))
         $reportPath = Join-Path $Root '.buk/numeric-policy-fixture.json'
-        $report = [ordered]@{ schemaVersion = 'buk.numeric-policy.v2'; root = $policyRoot; strict = $false; inventoryIdentity = 'a' * 64; compliant = $true; violations = 0; files = @(); qualifications = @(); unqualifiedSources = @() }
+        $report = [ordered]@{ schemaVersion = 'buk.numeric-policy.v3'; root = $policyRoot; strict = $false; inventoryIdentity = 'a' * 64; compliant = $true; violations = 0; files = @(); qualifications = @(); unqualifiedSources = @() }
         Write-HarnessJson $reportPath $report
         $record = [ordered]@{ path = '.buk/numeric-policy-fixture.json'; sha256 = Get-FileSha256 $reportPath; mode = 'report'; root = $policyRoot; inventoryIdentity = $report.inventoryIdentity; compliant = $true; violations = 0 }
         $command = [ordered]@{ executable = 'bukc'; arguments = @('numeric-policy', $policyRoot, '--out', $reportPath) }

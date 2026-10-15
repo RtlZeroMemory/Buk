@@ -40,7 +40,7 @@ export func Main(): i32 {
 
         let honest =
             """module Opaque.Api;
-import Std.Kernel.{Option};
+
 view struct Pair { A: Span[u8]; B: Span[u8]; }
 export opaque P: Pair;
 func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
@@ -85,7 +85,7 @@ export func Sum(p: P): i32 { return i32.From(Read(p.Value.A)) + i32.From(Read(p.
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -153,7 +153,7 @@ export func Sum(p: P): i32 { return i32.From(Read(p.Value.A)) + i32.From(Read(p.
     member _.``artifact-only array Box identity reads payload and rejects a live backing write``() =
         let consumer =
             """module Main;
-import Boxes.Api.{Id}; import Std.Kernel.{Option}; import Std.Memory.{BoundsError};
+import Boxes.Api.{Id};  import Std.Memory.{BoundsError};
 func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
 export func Main(in storage: Allocator): i32 {
     var a: [u8; 2] = [42, 7];
@@ -204,7 +204,7 @@ export func Main(in storage: Allocator): i32 {
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -253,7 +253,7 @@ export func Main(in storage: Allocator): i32 {
         let root = Helpers.tempKernelSourcePackage source
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -276,7 +276,7 @@ export func Main(in storage: Allocator): i32 {
     [<Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``MutableSpan GetDisjointMut rejects invalid index sets``(first: int, second: int, expected: int) =
         let source =
-            $"module Main; struct Cell {{ Value: i32; }} func Probe(): i32 fails DisjointIndexError {{ var values: [Cell; 3] = [Cell {{ Value: 1 }}, Cell {{ Value: 2 }}, Cell {{ Value: 3 }}]; var span = values.AsMutableSpan(); let indices: [usize; 2] = [{first}, {second}]; var selected = span.GetDisjointMut(indices); return 7; }} export func Main(): i32 {{ return Probe() catch {{ .OutOfBounds => 11, .Duplicate => 13, }}; }}"
+            $"module Main; struct Cell {{ Value: i32; }} func Probe(): i32 fails DisjointIndexError {{ var values: [Cell; 3] = [Cell {{ Value: 1 }}, Cell {{ Value: 2 }}, Cell {{ Value: 3 }}]; var span = values.AsMutableSpan(); let indices: [usize; 2] = [{first}, {second}]; var selected = try span.GetDisjointMut(indices); return 7; }} export func Main(): i32 {{ return Probe() catch {{ .OutOfBounds => 11, .Duplicate => 13, }}; }}"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -315,7 +315,7 @@ export func Main(in storage: Allocator): i32 {
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``List GetDisjointMut forwards its initialized span``() =
         let source =
-            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(3); values.AddReserved(Cell { Value: 1 }); values.AddReserved(Cell { Value: 2 }); values.AddReserved(Cell { Value: 3 }); let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
+            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Rejected}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(3); values.AddReserved(Cell { Value: 1 }); values.AddReserved(Cell { Value: 2 }); values.AddReserved(Cell { Value: 3 }); let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -369,7 +369,7 @@ export func Main(in storage: Allocator): i32 {
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``SmallList GetDisjointMut forwards through MutableSpan``() =
         let source =
-            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = SmallList[Cell, 3].Create(); values.Add(Cell { Value: 1 }) catch { _ => panic, }; values.Add(Cell { Value: 2 }) catch { _ => panic, }; values.Add(Cell { Value: 3 }) catch { _ => panic, }; let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
+            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Rejected}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = SmallList[Cell, 3].Create(); values.Add(Cell { Value: 1 }) catch { _ => panic, }; values.Add(Cell { Value: 2 }) catch { _ => panic, }; values.Add(Cell { Value: 3 }) catch { _ => panic, }; let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -382,7 +382,7 @@ export func Main(in storage: Allocator): i32 {
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``OwnedArray GetDisjointMut forwards through MutableSpan``() =
         let source =
-            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var source = List[Cell].Create(3); source.AddReserved(Cell { Value: 1 }); source.AddReserved(Cell { Value: 2 }); source.AddReserved(Cell { Value: 3 }); var values = OwnedArray[Cell].FromList(take source); let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
+            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Rejected}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var source = try List[Cell].Create(3); source.AddReserved(Cell { Value: 1 }); source.AddReserved(Cell { Value: 2 }); source.AddReserved(Cell { Value: 3 }); var values = OwnedArray[Cell].FromList(take source); let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -662,7 +662,8 @@ export func Main(in storage: Allocator): i32 {
 
         Assert.Contains("normalized associated relations", acceptedExplanation)
         Assert.Contains("ItemRelation =", acceptedExplanation)
-        Assert.Contains("ExclusiveBorrow", acceptedExplanation)
+        // The expansion is RelationAtom's explicit text (PERF-IDENTITY-001 R68, DIAG r1 F4).
+        Assert.Contains("ItemRelation = .ExclusiveLend; expansion = exclusive|", acceptedExplanation)
 
     [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     [<InlineData(".SharedLend")>]
@@ -828,7 +829,7 @@ export func Main(in storage: Allocator): i32 {
         let root = Helpers.tempKernelSourcePackage source
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -846,10 +847,10 @@ export func Main(in storage: Allocator): i32 {
     member _.``List Create owns contiguous capacity and reclaims it``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; func Run(in storage: Allocator): i32 fails AllocError { let values = List[i32].Create(4); if values.Count() == 0 { if values.Capacity() == 4 { if values.IsEmpty() { return 42; } } } return 1; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }"
+                "module Main; func Run(in storage: Allocator): i32 fails AllocError { let values = try List[i32].Create(4); if values.Count() == 0 { if values.Capacity() == 4 { if values.IsEmpty() { return 42; } } } return 1; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -867,10 +868,10 @@ export func Main(in storage: Allocator): i32 {
     member _.``List AddReserved initializes address backed Span elements``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); let selected = span.GetChecked(1); return match selected { .None => 0, .Some(value) => value.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); let selected = span.GetChecked(1); return match selected { .None => 0, .Some(value) => value.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -881,10 +882,10 @@ export func Main(in storage: Allocator): i32 {
     member _.``List Reserve grows captured storage and preserves elements``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(1); values.AddReserved(Cell { Value: 20 }); values.Reserve(2); values.AddReserved(Cell { Value: 22 }); let first = values.GetChecked(0); let second = values.GetChecked(1); let left = match first { .None => 0, .Some(value) => value.Value, }; let right = match second { .None => 0, .Some(value) => value.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(1); values.AddReserved(Cell { Value: 20 }); try values.Reserve(2); values.AddReserved(Cell { Value: 22 }); let first = values.GetChecked(0); let second = values.GetChecked(1); let left = match first { .None => 0, .Some(value) => value.Value, }; let right = match second { .None => 0, .Some(value) => value.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -901,10 +902,10 @@ export func Main(in storage: Allocator): i32 {
     member _.``List Add grows through captured storage``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Rejected[T,E] { Value: T; Error: E; } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Ignore() { return; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(1); values.Add(Cell { Value: 20 }) catch { _ => Ignore(), }; values.Add(Cell { Value: 22 }) catch { _ => Ignore(), }; let first = values.GetChecked(0); let second = values.GetChecked(1); let left = match first { .None => 0, .Some(value) => value.Value, }; let right = match second { .None => 0, .Some(value) => value.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Rejected[T,E] { Value: T; Error: E; } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; }  func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(1); values.Add(Cell { Value: 20 }) catch { _ => {}, }; values.Add(Cell { Value: 22 }) catch { _ => {}, }; let first = values.GetChecked(0); let second = values.GetChecked(1); let left = match first { .None => 0, .Some(value) => value.Value, }; let right = match second { .None => 0, .Some(value) => value.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -924,7 +925,7 @@ export func Main(in storage: Allocator): i32 {
 
         let accepted =
             prefix
-            + " func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 42 }); let item = values.GetChecked(0); let snapshot = match item { .None => 0, .Some(borrowed) => borrowed.Value, }; values.AddReserved(Cell { Value: 1 }); return snapshot; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            + " func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 42 }); let item = values.GetChecked(0); let snapshot = match item { .None => 0, .Some(borrowed) => borrowed.Value, }; values.AddReserved(Cell { Value: 1 }); return snapshot; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let acceptedRoot = Helpers.tempKernelSourcePackage accepted
 
@@ -936,7 +937,7 @@ export func Main(in storage: Allocator): i32 {
 
         let rejected =
             prefix
-            + " func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 42 }); let item = values.GetChecked(0); values.AddReserved(Cell { Value: 1 }); return match item { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            + " func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 42 }); let item = values.GetChecked(0); values.AddReserved(Cell { Value: 1 }); return match item { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let rejectedRoot = Helpers.tempKernelSourcePackage rejected
 
@@ -948,10 +949,10 @@ export func Main(in storage: Allocator): i32 {
     member _.``MutableSpan checked mutation writes original backing``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func MutableShape(item: Option[MutView[Cell]]): i32 { return 0; } func SharedShape(item: Option[View[Cell]]): i32 { return 0; } func Write(item: MutView[Cell]): i32 { item.Value = 42; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(1); values.AddReserved(Cell { Value: 1 }); var span = values.AsMutableSpan(); let selected = span.GetMutChecked(0); let changed = match selected { .None => 0, .Some(borrowed) => Write(borrowed), }; let shared = values.GetChecked(0); return match shared { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func MutableShape(item: Option[MutView[Cell]]): i32 { return 0; } func SharedShape(item: Option[View[Cell]]): i32 { return 0; } func Write(item: MutView[Cell]): i32 { item.Value = 42; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(1); values.AddReserved(Cell { Value: 1 }); var span = values.AsMutableSpan(); let selected = span.GetMutChecked(0); let changed = match selected { .None => 0, .Some(borrowed) => Write(borrowed), }; let shared = values.GetChecked(0); return match shared { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -961,7 +962,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``source Span iterator lends address backed Views``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } interface Iterator { relation ItemRelation = .Independent; func Next(change self): Option[View[Cell]] [applies(Self.ItemRelation, result.Some, self)]; } func Lend(values: Span[Cell], index: usize): Option[View[Cell]] { return values.GetChecked(index); } view struct CellSpanIterator { Values: Span[Cell]; Index: usize; func Next(change self): Option[View[Cell]] { let values = self.Values; let index = self.Index; self.Index = index + 1; return Lend(values, index); } } conform CellSpanIterator to Iterator { relation ItemRelation = .Forwarded; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); var iterator = CellSpanIterator { Values: span, Index: 0 }; let first = iterator.Next(); return match first { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } interface Iterator { relation ItemRelation = .Independent; func Next(change self): Option[View[Cell]] [applies(Self.ItemRelation, result.Some, self)]; } func Lend(values: Span[Cell], index: usize): Option[View[Cell]] { return values.GetChecked(index); } view struct CellSpanIterator { Values: Span[Cell]; Index: usize; func Next(change self): Option[View[Cell]] { let values = self.Values; let index = self.Index; self.Index = index + 1; return Lend(values, index); } } conform CellSpanIterator to Iterator { relation ItemRelation = .Forwarded; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); var iterator = CellSpanIterator { Values: span, Index: 0 }; let first = iterator.Next(); return match first { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -973,10 +974,10 @@ export func Main(in storage: Allocator): i32 {
     member _.``Span Iter advances a stable shared cursor``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); var iterator = span.Iter(); let first = iterator.Next(); let second = iterator.Next(); let left = match first { .None => 0, .Some(item) => item.Value, }; let right = match second { .None => 0, .Some(item) => item.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); var iterator = span.Iter(); let first = iterator.Next(); let second = iterator.Next(); let left = match first { .None => 0, .Some(item) => item.Value, }; let right = match second { .None => 0, .Some(item) => item.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(62, Helpers.run artifact.ExecutablePath)
@@ -986,7 +987,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``MutableSpan Iter lends stable shared Views``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); var span = values.AsMutableSpan(); var iterator = span.Iter(); let first = iterator.Next(); let second = iterator.Next(); let left = match first { .None => 0, .Some(item) => item.Value, }; let right = match second { .None => 0, .Some(item) => item.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); var span = values.AsMutableSpan(); var iterator = span.Iter(); let first = iterator.Next(); let second = iterator.Next(); let left = match first { .None => 0, .Some(item) => item.Value, }; let right = match second { .None => 0, .Some(item) => item.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -997,7 +998,7 @@ export func Main(in storage: Allocator): i32 {
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``MutableSpan Mut advances through disjoint exclusive items``() =
         let accepted =
-            "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func MutableShape(item: Option[MutView[Cell]]): i32 { return 0; } func SharedShape(item: Option[View[Cell]]): i32 { return 0; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 1 }); values.AddReserved(Cell { Value: 2 }); var span = values.AsMutableSpan(); var iterator = span.Mut(); let first = iterator.Next(); let changed = match first { .None => 0, .Some(item) => Write(item, 20), }; let second = iterator.Next(); let changedAgain = match second { .None => 0, .Some(item) => Write(item, 42), }; let shared = values.AsSpan(); let selected = shared.GetChecked(1); return match selected { .None => 0, .Some(item) => item.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func MutableShape(item: Option[MutView[Cell]]): i32 { return 0; } func SharedShape(item: Option[View[Cell]]): i32 { return 0; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 1 }); values.AddReserved(Cell { Value: 2 }); var span = values.AsMutableSpan(); var iterator = span.Mut(); let first = iterator.Next(); let changed = match first { .None => 0, .Some(item) => Write(item, 20), }; let second = iterator.Next(); let changedAgain = match second { .None => 0, .Some(item) => Write(item, 42), }; let shared = values.AsSpan(); let selected = shared.GetChecked(1); return match selected { .None => 0, .Some(item) => item.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let root = Helpers.tempKernelSourcePackage accepted
 
@@ -1025,7 +1026,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``List Iter and Mut use the lending span cursors``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func SharedShape(item: Option[View[Cell]]): i32 { return 0; } func MutableShape(item: Option[MutView[Cell]]): i32 { return 0; } func Write(item: MutView[Cell]): i32 { item.Value = item.Value + 1; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 41 }); var shared = values.Iter(); let first = shared.Next(); let observed = match first { .None => 0, .Some(item) => item.Value, }; var mutable = values.Mut(); let second = mutable.Next(); let changed = match second { .None => 0, .Some(item) => Write(item), }; return observed + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func SharedShape(item: Option[View[Cell]]): i32 { return 0; } func MutableShape(item: Option[MutView[Cell]]): i32 { return 0; } func Write(item: MutView[Cell]): i32 { item.Value = item.Value + 1; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 41 }); var shared = values.Iter(); let first = shared.Next(); let observed = match first { .None => 0, .Some(item) => item.Value, }; var mutable = values.Mut(); let second = mutable.Next(); let changed = match second { .None => 0, .Some(item) => Write(item), }; return observed + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1040,12 +1041,12 @@ export func Main(in storage: Allocator): i32 {
 
         let accepted =
             prefix
-            + " func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(3); values.AddReserved(20); values.AddReserved(22); var iterator = take values.IntoIter(); let first = iterator.Next(); let second = iterator.Next(); let end = iterator.Next(); let left = match first { .None => 0, .Some(item) => item, }; let right = match second { .None => 0, .Some(item) => item, }; let finished = match end { .None => 0, .Some(item) => item, }; return left + right + finished; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            + " func Run(in storage: Allocator): i32 fails AllocError { var values = try List[i32].Create(3); values.AddReserved(20); values.AddReserved(22); var iterator = take values.IntoIter(); let first = iterator.Next(); let second = iterator.Next(); let end = iterator.Next(); let left = match first { .None => 0, .Some(item) => item, }; let right = match second { .None => 0, .Some(item) => item, }; let finished = match end { .None => 0, .Some(item) => item, }; return left + right + finished; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let root = Helpers.tempKernelSourcePackage accepted
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -1060,7 +1061,7 @@ export func Main(in storage: Allocator): i32 {
 
         let rejected =
             prefix
-            + " func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(1); var iterator = take values.IntoIter(); return values.Count(); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            + " func Run(in storage: Allocator): i32 fails AllocError { var values = try List[i32].Create(1); var iterator = take values.IntoIter(); return values.Count(); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let rejectedRoot = Helpers.tempKernelSourcePackage rejected
 
@@ -1966,7 +1967,25 @@ export func Main(in storage: Allocator): i32 {
             $"module Main; view struct TestView {{ Value: i32; }} view struct Holder {{ Item: TestView; }} struct Cell {{ Value: i32; }} func Borrow(source: Cell): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] {{ return TestView {{ Value: source.Value }}; }} func Edit(change source: Cell) [pure, noalloc, no_panic, no_trap] {{ source.Value = 42; }} export func Main(): i32 {{ var cell = Cell {{ Value: 0 }}; let borrowed = Borrow(cell); {binding} holder = Holder {{ Item: borrowed }}; Edit(change cell); return holder.Item.Value; }}"
             |> assertConflict
 
-        "module Main; view struct TestView { Value: i32; } struct Holder { Item: TestView; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } export func Main(): i32 { let cell = Cell { Value: 0 }; var holder = Holder { Item: TestView { Value: 0 } }; holder.Item = Borrow(cell); return holder.Item.Value; }"
+        // A borrowing call result stored into an owning holder's field carries its loans
+        // on that field (borrowing.md, "an owning container of borrowed values still
+        // borrows those values' backing"): admitted while the source is unchanged, and a
+        // conflict when the source changes before the holder is read
+        // (BORROW-PRECISION-CLOSEOUT-001; formerly rejected wholesale as an escape).
+        let fieldStored =
+            "module Main; view struct TestView { Value: i32; } struct Holder { Item: TestView; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Edit(change source: Cell) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; var holder = Holder { Item: TestView { Value: 0 } }; holder.Item = Borrow(cell); return holder.Item.Value; }"
+
+        match fieldStored |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
+        | Ok _ -> ()
+        | Error problem -> failwith $"field-stored boundary loan rejected: {problem}"
+
+        fieldStored.Replace("return holder.Item.Value;", "Edit(change cell); return holder.Item.Value;")
+        |> assertConflict
+
+        fieldStored.Replace(
+            "return holder.Item.Value;",
+            "let copy = holder; Edit(change cell); return copy.Item.Value;"
+        )
         |> assertConflict
 
         let backingOnly =
@@ -2373,7 +2392,7 @@ func Run(): i32 fails WriteAllError[i32] {{
     var kept: [u8; TestLength] = [TestOriginalByte; TestLength];
     var bytes: [u8; TestLength] = [TestOriginalByte; TestLength];
     var sink = Sink {{ Saved: kept.AsSpan(), Count: TestInitialCount }};
-    WriteAll(change sink, bytes.AsSpan());
+    try WriteAll(change sink, bytes.AsSpan());
     bytes = [TestNewByte; TestLength];
     if sink.Saved.Count() == TestLength and sink.Count == TestLength {{ return TestPassed; }}
     return TestFailed;
@@ -2592,7 +2611,7 @@ export func Apply(func project(buffer: Buffer): i32, buffer: Buffer): i32 { retu
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -2628,21 +2647,21 @@ export func Apply(func project(buffer: Buffer): i32, buffer: Buffer): i32 { retu
             """module Main;
 import Grow.Model.{Make, Spare, State};
 func GrowField(change state: State, in storage: Allocator) fails AllocError {
-    state.Bytes = Make(state.Bytes.Count() * 2);
+    state.Bytes = try Make(state.Bytes.Count() * 2);
 }
 func GrowParameter(change bytes: OwnedArray[u8], in storage: Allocator) fails AllocError {
-    bytes = Make(bytes.Count() * 2);
+    bytes = try Make(bytes.Count() * 2);
 }
 func GrowWhole(change state: State, in storage: Allocator) fails AllocError {
     let filled = state.Filled;
-    state = State { Bytes: Make(state.Bytes.Count() * 2), Filled: filled };
+    state = State { Bytes: try Make(state.Bytes.Count() * 2), Filled: filled };
 }
 func Run(in storage: Allocator): i32 fails AllocError {
-    var state = State { Bytes: Make(2), Filled: 0 };
-    GrowField(change state);
-    GrowParameter(change state.Bytes);
-    GrowWhole(change state);
-    var bytes = Make(4);
+    var state = State { Bytes: try Make(2), Filled: 0 };
+    try GrowField(change state);
+    try GrowParameter(change state.Bytes);
+    try GrowWhole(change state);
+    var bytes = try Make(4);
     let spare = Spare(change bytes, 1);
     if spare.Count() != 3 { return 0; }
     return i32.Truncate(state.Bytes.Count()) + 26;
@@ -2656,7 +2675,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Grow.Model; export struct State { Bytes: OwnedArray[u8]; Filled: usize; } export func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError { var bytes = List[u8].Create(count); while bytes.Count() < count { bytes.AddReserved(7); } return OwnedArray[u8].FromList(take bytes); } export func Spare(change bytes: OwnedArray[u8], start: usize): MutableSpan[u8] { var all = bytes.AsMutableSpan(); let (prefix, rest) = all.SplitAtMut(start); return rest; }"
+            "module Grow.Model; export struct State { Bytes: OwnedArray[u8]; Filled: usize; } export func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError { var bytes = try List[u8].Create(count); while bytes.Count() < count { bytes.AddReserved(7); } return OwnedArray[u8].FromList(take bytes); } export func Spare(change bytes: OwnedArray[u8], start: usize): MutableSpan[u8] { var all = bytes.AsMutableSpan(); let (prefix, rest) = all.SplitAtMut(start); return rest; }"
         )
 
         File.WriteAllText(
@@ -2688,14 +2707,14 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
         Assert.Equal(42, Helpers.run executable)
 
         let conflict =
-            "module Main; import Grow.Model.{Make,Spare}; func Run(in storage: Allocator): i32 fails AllocError { var bytes = Make(4); let spare = Spare(change bytes, 1); let whole = bytes.AsSpan(); return i32.Truncate(whole.Count() + spare.Count()); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+            "module Main; import Grow.Model.{Make,Spare}; func Run(in storage: Allocator): i32 fails AllocError { var bytes = try Make(4); let spare = Spare(change bytes, 1); let whole = bytes.AsSpan(); return i32.Truncate(whole.Count() + spare.Count()); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         match
             Service.compilePublishedSourceFree
@@ -2762,7 +2781,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -2795,7 +2814,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free Look write token writes are applied``() =
         let prelude =
-            "module Main; import Std.Kernel.{Option}; import Token.Api.{Poke, PokeWith}; func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }"
+            "module Main;  import Token.Api.{Poke, PokeWith}; func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }"
 
         let consumer =
             prelude
@@ -2808,7 +2827,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Token.Api; import Std.Kernel.{Option}; export func Poke(s: MutableSpan[u8]) { unsafe \"index 0 is within the span\" { s.AsPointer().Offset(0).Write(7); } } export func PokeWith[T](s: MutableSpan[u8], ignored: T) { Poke(s); }"
+            "module Token.Api;  export func Poke(s: MutableSpan[u8]) { unsafe \"index 0 is within the span\" { s.AsPointer().Offset(0).Write(7); } } export func PokeWith[T](s: MutableSpan[u8], ignored: T) { Poke(s); }"
         )
 
         File.WriteAllText(
@@ -2842,7 +2861,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -2865,6 +2884,235 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
             | Error(ConsumerDiagnostics diagnostics) ->
                 Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
             | result -> failwithf "source-free %s lost its conflict: %A" name result
+
+    // FR1 B1 (final review s5-F1, xp/x5; recheck B1-R1, xp PutO; B1-R3, xp/rlib2 PutOB;
+    // B1-R4) through a .bki: a callee that writes through a MutView held in a `take` struct
+    // parameter, directly, wrapped in an Option, or in a Box payload it moves out, stores
+    // into the caller's referent. A borrow-free payload written with Set and Replace
+    // reaches the caller's array from source and source-free, as does one written through
+    // a token a library generic container hands back from its `take self` method
+    // (40 + 2 + 0 + 3 + 4 + 5 + 1 - 13). A library whose callee stores a view of its own
+    // local array there is rejected when it builds (SEM351, once per callee), where it once
+    // published a contract with no escape and its consumers read freed stack; a
+    // source-free consumer that writes a dying view through the container's token is
+    // rejected (SEM202).
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free take aggregate token writes are applied and an escaping store fails at the library``() =
+        let consumer =
+            "module Main; import Token.Api.{Cell, VC, OC, OBC, Bag, Put, Swap, PutO, PutB, PutOB}; export func Main(in storage: Allocator): i32 { var arr: [Cell; 6] = [Cell { N: 1 }, Cell { N: 1 }, Cell { N: 1 }, Cell { N: 1 }, Cell { N: 1 }, Cell { N: 1 }]; var got = 0; { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; Put(take VC { V: v }); } { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(1) { .Some(x) => x, .None => trap, }; got = Swap(take VC { V: v }); } { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(2) { .Some(x) => x, .None => trap, }; PutO(take OC { V: .Some(v) }); } { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(3) { .Some(x) => x, .None => trap, }; let b = Box[VC].Create(VC { V: v }) catch { _ => trap, }; PutB(take b); } { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(4) { .Some(x) => x, .None => trap, }; let b = Box[VC].Create(VC { V: v }) catch { _ => trap, }; PutOB(take OBC { B: .Some(take b) }); } { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(5) { .Some(x) => x, .None => trap, }; match Bag[MutView[Cell]] { Item: .Some(v) }.Take() { .Some(x) => { x.Set(take Cell { N: 5 }); }, .None => {}, }; } return arr[0].N + arr[1].N + arr[2].N + arr[3].N + arr[4].N + arr[5].N + got - 13; }"
+
+        let api =
+            "module Token.Api; export struct Cell { N: i32; } export struct Holder { S: Span[u8]; } export struct VC { V: MutView[Cell]; } export func Put(take vc: VC) { vc.V.Set(take Cell { N: 40 }); } export func Swap(take vc: VC): i32 { let old = vc.V.Replace(take Cell { N: 2 }); return old.N; } export struct OC { V: Option[MutView[Cell]]; } export func PutO(take o: OC) { if o.V is .Some(x) { x.Set(take Cell { N: 0 }); } } export func PutB(take o: Box[VC]) { var inner = o.IntoInner(); inner.V.Set(take Cell { N: 3 }); } export struct OBC { B: Option[Box[VC]]; } export func PutOB(take o: OBC) { let ob = o.B; match ob { .Some(bx) => { var inner = bx.IntoInner(); inner.V.Set(take Cell { N: 4 }); }, .None => {}, }; } export struct Bag[T] { Item: Option[T]; export func Take(take self): Option[T] { return self.Item; } }"
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "token")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "api.buk")
+        File.WriteAllText(librarySource, api)
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"tokenapi\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        File.AppendAllText(Path.Combine(root, "buk.toml"), "token = { path = \"token\" }\n")
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let bundle =
+            [ StableKey.create "tokenapi" |> Helpers.get, Path.Combine(output, "tokenapi.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        // A view of a block-local array written through the token the container hands
+        // back outlives that array (B1-R4).
+        let dying =
+            "module Main; import Token.Api.{Holder, Bag}; func Read(arr: [Holder; 1]): u8 { return match arr[0].S.GetChecked(0) { .None => 9, .Some(v) => v, }; } export func Main(): i32 { let z: [u8; 1] = [42; 1]; var arr: [Holder; 1] = [Holder { S: z.AsSpan() }]; { let a: [u8; 4] = [1; 4]; var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; match Bag[MutView[Holder]] { Item: .Some(v) }.Take() { .Some(x) => { x.Set(take Holder { S: a.AsSpan() }); }, .None => {}, }; } return i32.From(Read(arr)); }"
+
+        match Service.compilePublishedSourceFree host (SourceFileId.create 2) (Encoding.UTF8.GetBytes dying) bundle with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
+        | result -> failwithf "source-free container token write lost its conflict: %A" result
+
+        // The escaping callees: a view of a local array stored through the token, directly,
+        // behind an Option and in a moved-out Box payload. Borrow verification reports the
+        // first failing body, so each one is built on its own.
+        let escaping =
+            [ "PutS",
+              " export struct VH { V: MutView[Holder]; } export func PutS(take vh: VH) { let a: [u8; 4] = [1; 4]; vh.V.Set(take Holder { S: a.AsSpan() }); }"
+              "PutOS",
+              " export struct OH { V: Option[MutView[Holder]]; } export func PutOS(take o: OH) { let a: [u8; 4] = [1; 4]; if o.V is .Some(x) { x.Set(take Holder { S: a.AsSpan() }); } }"
+              "PutBS",
+              " export struct VH { V: MutView[Holder]; } export func PutBS(take o: Box[VH]) { let a: [u8; 4] = [1; 4]; var inner = o.IntoInner(); inner.V.Set(take Holder { S: a.AsSpan() }); }"
+              "PutOBS",
+              " export struct VH { V: MutView[Holder]; } export struct OB { B: Option[Box[VH]]; } export func PutOBS(take o: OB) { let a: [u8; 4] = [1; 4]; let ob = o.B; match ob { .Some(bx) => { var inner = bx.IntoInner(); inner.V.Set(take Holder { S: a.AsSpan() }); }, .None => {}, }; }" ]
+
+        for index, (name, callee) in escaping |> List.indexed do
+            File.WriteAllText(librarySource, api + callee)
+
+            match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, $"escaping-out-{index}")) with
+            | Error(PackageDiagnostics(_, diagnostics)) ->
+                let diagnostic = Assert.Single diagnostics
+                Assert.Equal("SEM351", diagnostic.Id)
+                Assert.Contains($"'{name}'", diagnostic.Message)
+            | other -> failwithf "the escaping token store in %s was published: %A" name other
+
+    // FR1 B4 (s5 G1, wrong code on main): a library's generic functions that wrap a `take`
+    // input in an Option, a struct and a union publish the EL1 reading of their applications,
+    // which backs the whole wrapper by the whole input. A consumer that keeps the payload
+    // keeps the loans the input carried: from source and source-free, an array that outlives
+    // the kept payloads runs (10 + 12 + 20), and one that dies while a payload is kept is
+    // SEM202 for each wrapper, where the caller once lost the loan and read freed stack.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``a library's generic take wrappers keep their input's loans from source and source-free``() =
+        let prelude =
+            "module Main; import Wrap.Api.{Holder, W, R, GiveO, GiveW, GiveR}; func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; } "
+
+        let consumer =
+            prelude
+            + "export func Main(): i32 { let a: [u8; 1] = [10; 1]; let b: [u8; 1] = [12; 1]; let c: [u8; 1] = [20; 1]; let z: [u8; 1] = [0; 1]; var k1 = Holder { S: z.AsSpan() }; var k2 = Holder { S: z.AsSpan() }; var k3 = Holder { S: z.AsSpan() }; { if GiveO(take Holder { S: a.AsSpan() }) is .Some(v) { k1 = v; } } { let w = GiveW(take Holder { S: b.AsSpan() }); k2 = match w { W { X: v } => v, }; } { match GiveR(take Holder { S: c.AsSpan() }) { .Back(v) => { k3 = v; }, .Ok(_) => {}, }; } return i32.From(Head(k1.S)) + i32.From(Head(k2.S)) + i32.From(Head(k3.S)); }"
+
+        let api =
+            "module Wrap.Api; export struct Holder { S: Span[u8]; } export struct W[T] { X: T; } export union R[T] { Ok(i32), Back(T) } export func GiveO[T](take h: T): Option[T] { return .Some(take h); } export func GiveW[T](take h: T): W[T] { return W[T] { X: take h }; } export func GiveR[T](take h: T): R[T] { return R[T].Back(take h); }"
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "wrap")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        File.WriteAllText(Path.Combine(library, "src", "api.buk"), api)
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"wrapapi\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        File.AppendAllText(Path.Combine(root, "buk.toml"), "wrap = { path = \"wrap\" }\n")
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let bundle =
+            [ StableKey.create "wrapapi" |> Helpers.get, Path.Combine(output, "wrapapi.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let dying =
+            [ "GiveO", "if GiveO(take Holder { S: a.AsSpan() }) is .Some(v) { keep = v; }"
+              "GiveW", "let w = GiveW(take Holder { S: a.AsSpan() }); keep = match w { W { X: v } => v, };"
+              "GiveR", "match GiveR(take Holder { S: a.AsSpan() }) { .Back(v) => { keep = v; }, .Ok(_) => {}, };" ]
+
+        for index, (name, keep) in dying |> List.indexed do
+            let source =
+                prelude
+                + $"export func Main(): i32 {{ let z: [u8; 1] = [42; 1]; var keep = Holder {{ S: z.AsSpan() }}; {{ let a: [u8; 4] = [1; 4]; {keep} }} return i32.From(Head(keep.S)); }}"
+
+            File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
+
+            match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, $"dying-out-{index}")) with
+            | Error(UserDiagnostics diagnostics) ->
+                Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
+            | other -> failwithf "the dying payload kept through %s was accepted from source: %A" name other
+
+            match
+                Service.compilePublishedSourceFree
+                    host
+                    (SourceFileId.create (index + 2))
+                    (Encoding.UTF8.GetBytes source)
+                    bundle
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
+            | result -> failwithf "the dying payload kept through %s was accepted source-free: %A" name result
+
+    // FR1 C1 (final review s1-F1): a library's generic Look discard (`_ = t;`) only reads
+    // its borrowed argument. Instantiated by a consumer with a Box and a List it runs from
+    // source and source-free (the instance was MIR045), and the consumer still owns both
+    // afterwards (1 + 1 + 3 + 1 + 36).
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``a library generic Look discard instantiated with Box and List runs from source and source-free``() =
+        let consumer =
+            "module Main; import Look.Api.{LookT}; export func Main(in storage: Allocator): i32 { let b = Box[i32].Create(3) catch { _ => trap, }; var l = List[i32].Create(2) catch { _ => trap, }; l.AddReserved(1); return LookT(b) + LookT(l) + b.Get() + i32.Truncate(l.AsSpan().Count()) + 36; }"
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "look")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "src", "api.buk"),
+            "module Look.Api; export func LookT[T](t: T): i32 { _ = t; return 1; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"lookapi\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        File.AppendAllText(Path.Combine(root, "buk.toml"), "look = { path = \"look\" }\n")
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let bundle =
+            [ StableKey.create "lookapi" |> Helpers.get, Path.Combine(output, "lookapi.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
 
     // TAKE-VIEW-RETURN-LOAN-001 (BA1; H-04, H-14) through a .bki: a Take parameter
     // published as a transfer source keeps the supplied view's loans in the result,
@@ -2921,7 +3169,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -2964,7 +3212,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free write token lends exclusive subviews and keeps shared downgrade``() =
         let consumer =
-            "module Main; import Std.Kernel.{Option}; import Write.Model.{Rest,SlotAt}; export func Main(): i32 { var bytes: [u8; 4] = [0; 4]; let span = bytes.AsMutableSpan(); let rest = Rest(span); if rest.Count() != 3 { return 1; } let slot = SlotAt(span, 1); return 42; }"
+            "module Main; import Write.Model.{Holder,Rest,SlotAt,FillSpan,ReadSpan,ReadSlot,WriteCopy,WriteHolder,SwapSlot}; func Carrier(): i32 { var a: [u8; 1] = [20]; var b: [u8; 1] = [22]; var holders: [Span[u8]; 1] = [a.AsSpan()]; var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, }; let old = SwapSlot[Span[u8]](change slot, b.AsSpan()); return i32.From(old[0]) + i32.From(slot[0]); } export func Main(): i32 { if Carrier() != 42 { return 3; } var bytes: [u8; 4] = [0; 4]; let span = bytes.AsMutableSpan(); FillSpan[u8](span, 7); let rest = Rest(span); rest[1] = 22; if rest.Count() != 3 { return 1; } let slot = SlotAt(span, 1); WriteCopy[u8](slot, 19); if ReadSlot[u8](slot) != 19 { return 2; } var holder = Holder { Slot: slot }; WriteHolder(change holder, 20); if bytes[0] != 7 { return 4; } return i32.From(ReadSpan[u8](bytes.AsSpan(), 1)) + i32.From(bytes[2]); }"
 
         let root = Helpers.tempKernelSourcePackage consumer
         let library = Path.Combine(root, "write")
@@ -2973,7 +3221,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Write.Model; import Std.Kernel.{Option}; export view struct Holder { Slot: MutView[u8]; } export func WriteSlot(slot: MutView[u8]) { } export func Rest(bytes: MutableSpan[u8]): MutableSpan[u8] { let (head, rest) = bytes.SplitAtMut(1); return rest; } export func SlotAt(bytes: MutableSpan[u8], index: usize): MutView[u8] { return match bytes.GetMutChecked(index) { .None => panic, .Some(slot) => slot, }; }"
+            "module Write.Model; export view struct Holder { Slot: MutView[u8]; } export func WriteSlot(slot: MutView[u8]) { slot.Set(42); } export func SwapSlot[T](change slot: MutView[T], take incoming: T): T { return slot.Replace(take incoming); } export func ReadSpan[T](bytes: Span[T], index: usize): T requires T: Copy { return bytes[index]; } export func FillSpan[T](bytes: MutableSpan[T], value: T) requires T: Copy { bytes[0] = value; } export func ReadSlot[T](slot: MutView[T]): T requires T: Copy { return slot.Get(); } export func WriteCopy[T](slot: MutView[T], value: T) requires T: Copy { slot.Set(take value); } export func WriteHolder(change holder: Holder, value: u8) { holder.Slot.Set(value); } export func Rest(bytes: MutableSpan[u8]): MutableSpan[u8] { let (head, rest) = bytes.SplitAtMut(1); return rest; } export func SlotAt(bytes: MutableSpan[u8], index: usize): MutView[u8] { return match bytes.GetMutChecked(index) { .None => panic, .Some(slot) => slot, }; }"
         )
 
         File.WriteAllText(
@@ -3008,7 +3256,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -3024,6 +3272,114 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
         | Error failure -> failwithf "unexpected source-free shared downgrade failure: %A" failure
         | Ok _ -> failwith "source-free shared access restored write authority"
+
+        let takeFailures =
+            [ "SEM117", "func Bad(slot: MutView[u8]): u8 { let value: u8 = 42; slot.Set(take value); return value; }"
+              "SEM117",
+              "func Bad(slot: MutView[u8]): u8 { let value: u8 = 42; slot.Replace(take value); return value; }"
+              "SEM120",
+              "@move_only struct Cell { Value: i32; } func Bad(slot: MutView[Cell], take value: Cell) { slot.Set(value); }"
+              "SEM120", "func Bad[T](slot: MutView[T], take value: T): T { return slot.Replace(value); }" ]
+
+        for index, (expected, body) in takeFailures |> List.indexed do
+            let source = "module Main; " + body + " export func Main(): i32 { return 42; }"
+
+            match
+                Service.compilePublishedSourceFree
+                    host
+                    (SourceFileId.create (index + 4))
+                    (Encoding.UTF8.GetBytes source)
+                    bundle
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.NotEmpty diagnostics
+                Assert.All(diagnostics, fun diagnostic -> Assert.Equal(expected, diagnostic.Id))
+            | result -> failwithf "source-free view update lost its Take verdict: %A" result
+
+        for afterExchange in [ "a[0] = 0; return i32.From(old[0]);"; "b[0] = 0; return i32.From(slot[0]);" ] do
+            let source =
+                "module Main; import Write.Model.{SwapSlot}; export func Main(): i32 { var a: [u8; 1] = [20]; var b: [u8; 1] = [22]; var holders: [Span[u8]; 1] = [a.AsSpan()]; var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, }; let old = SwapSlot[Span[u8]](change slot, b.AsSpan()); "
+                + afterExchange
+                + " }"
+
+            match
+                Service.compilePublishedSourceFree host (SourceFileId.create 3) (Encoding.UTF8.GetBytes source) bundle
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+            | result -> failwithf "source-free exchange lost a carried payload loan: %A" result
+
+    // PR69 A10 (decision BP-VIEW-ALIAS-RETENTION): an exported Store retains its taken token
+    // through a match-bound element token of a local MutableSpan alias of its Change array.
+    // With the library's source deleted, the projected retention still lands on the array:
+    // reading the stored token runs (42), and writing the token's source while the array is
+    // read afterwards is SEM202 at the write, as in source (view-alias-retention-source-write).
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free alias-retaining Store keeps its token loan on the array``() =
+        let consumer write =
+            "module Main; import Retain.Model.{Holder,Store,Observe}; export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var h = Holder { S: a.AsMutableSpan() }; var slots: [Holder; 1] = [Holder { S: b.AsMutableSpan() }]; Store(take h.S, change slots); "
+            + write
+            + "return i32.From(Observe(slots[0])); }"
+
+        let valid = consumer ""
+        let root = Helpers.tempKernelSourcePackage valid
+        let library = Path.Combine(root, "retain")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "model.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Retain.Model; export struct Holder { S: MutableSpan[u8]; } export func Store(take token: MutableSpan[u8], change slots: [Holder; 1]) { var alias = slots.AsMutableSpan(); let item = match alias.GetMutChecked(0) { .Some(x) => x, .None => trap, }; item.S = token; } export func Observe(holder: Holder): u8 { return match holder.S.GetChecked(0) { .Some(value) => value, .None => 0, }; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"retainmodel\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        File.AppendAllText(Path.Combine(root, "buk.toml"), "retain = { path = \"retain\" }\n")
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        Assert.False(File.Exists librarySource)
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let bundle =
+            [ StableKey.create "retainmodel" |> Helpers.get, Path.Combine(output, "retainmodel.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes valid) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let written = consumer "a[0] = 7; "
+
+        match
+            Service.compilePublishedSourceFree host (SourceFileId.create 2) (Encoding.UTF8.GetBytes written) bundle
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            let problem = Assert.Single diagnostics
+            Assert.Equal("SEM202", problem.Id)
+            Assert.Equal(written.IndexOf "a[0] = 7", problem.Range.Value.Start)
+        | result -> failwithf "source-free Store lost the retained token loan: %A" result
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free interface and split result facts preserve backing``() =
@@ -3066,7 +3422,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -3175,7 +3531,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -3239,7 +3595,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -3299,7 +3655,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -3436,7 +3792,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -3452,3 +3808,54 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
             | Error failure -> failwithf "unexpected artifact-only descriptor failure: %A" failure
             | Ok _ -> failwithf "artifact-only descriptor lost %s" expected
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "MemorySafety")>]
+    member _.``borrow diagnostics retain exact pattern binding names and ranges``() =
+        let source =
+            "module Main; union Holder { Empty, Full(MutableSpan[u8]) } export func Main(): i32 { var bytes: [u8; 1] = [42]; var holder = Holder.Full(bytes.AsMutableSpan()); if holder is .Full(token) { let observed = token.AsSpan(); token[0] = 7; return i32.From(observed[0]); } return 0; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) ->
+            let conflict = diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM202")
+            Assert.Contains("'token'", conflict.Message)
+
+            let declared =
+                conflict.Related
+                |> List.find (fun related -> related.Label = "'token' is declared here")
+
+            Assert.Equal(source.IndexOf(".Full(token)", StringComparison.Ordinal) + 6, declared.Span.Start)
+            Assert.Equal(5, declared.Span.Length)
+        | result -> failwithf "pattern conflict did not produce a source diagnostic: %A" result
+
+    [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "MemorySafety")>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``concrete view exchange returns old backing separately from incoming retention``(mutateOld: bool) =
+        let write = if mutateOld then "first[0] = 1;" else "second[0] = 1;"
+
+        let source =
+            "module Main; func Swap(change slot: MutView[Span[u8]], value: Span[u8]): Span[u8] { return slot.Replace(value); } "
+            + $"export func Main(): i32 {{ var first: [u8; 1] = [42]; var second: [u8; 1] = [7]; var holders: [Span[u8]; 1] = [first.AsSpan()]; var slot = match holders.GetMutChecked(0) {{ .Some(item) => item, .None => panic, }}; let old = Swap(change slot, second.AsSpan()); {write} return i32.From(old[0]); }}"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        // Both cells are SEM202 at the write. The old-backing mutation is a real conflict.
+        // The incoming-source write (mutateOld = false) is a precision regression accepted
+        // for soundness (coordinator ruling, 8 October 2026): the retained view now lands
+        // on every alias of the token, and Swap's result is inferred to borrow the token,
+        // so `old` keeps it live. REPLACE-RESULT-BACKING-001 reopens it; PR66 accepted it
+        // only because the retained loan sat on a dead carrier.
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) ->
+            let written = if mutateOld then "first" else "second"
+
+            let conflict =
+                diagnostics
+                |> List.find (fun diagnostic ->
+                    diagnostic.Id = "SEM202"
+                    && diagnostic.Message.StartsWith($"'{written}' is changed here"))
+
+            Assert.Equal(Some write.Length, conflict.Range |> Option.map _.Length)
+        | result -> failwithf "view exchange changed the old-payload contract: %A" result

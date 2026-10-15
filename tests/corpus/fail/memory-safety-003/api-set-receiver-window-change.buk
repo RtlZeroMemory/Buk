@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 13:5
+// Decision K27/K52 (BP-REPLACE-RECEIVER): MutView Set lends its receiver by Look under
+// the canonical argument window and runs the one argument rule, so an argument that
+// passes `slot` by `change` conflicts with the held receiver even when the callee never
+// writes, exactly like the call twin `PutL(slot, Touch(change slot))`.
+module Main;
+func Touch(change slot: MutView[u8]): u8 { return 7; }
+export func Main(): i32 {
+    var a: [u8; 1] = [0];
+    var slot = match a.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    slot.Set(Touch(change slot));
+    return i32.From(a[0]) + 35;
+}

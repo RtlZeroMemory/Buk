@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// ERA1 A35 (K56): awaiting a suspending Take callable held in a local (was internal error
+// MIR052 "taken callable has no canonical rollback place"). The callee is the call's taken
+// operand, so its cancellation rollback place is the local it was passed from.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+type Work = func take(): i32 suspends;
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Serve[C](runtime: Runtime[C], k: i32): i32
+{
+    let w: Work = [copy k, runtime] || { await runtime.Yield(); return k; };
+    return await w();
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime, 42), in: storage) catch { _ => 0, };
+}

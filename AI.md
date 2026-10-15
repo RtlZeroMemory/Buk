@@ -8,10 +8,10 @@ The [roadmap](roadmap/roadmap.md) owns execution order through parallel lanes;
 each slice has a spec in [roadmap/slices/](roadmap/slices/README.md). Start every
 session with [CONTEXT.md](CONTEXT.md). Follow the [agent workflow](development/agent-workflow.md)
 and the risk-tiered [review policy](development/slice-review-policy.md).
-Ratified language decisions awaiting implementation are listed in the
-[decision log](development/decision-log.md): value `if`, value blocks, `_ =` and
-fallible `Main` (D3/D7), visible `try` (D1), `await` elision (D2), compiler-known
-derives (D4). **Until the owning slice lands, write the current admitted form**
+Ratified language decisions are listed in the [decision log](development/decision-log.md).
+Value `if`, scoped arm blocks, `_ =` and fallible `Main` are implemented under
+D3/D7/D18; visible `try` (D1), `await` elision (D2) and compiler-known derives
+(D4) follow their separate owning slices. **Until the owning slice lands, write the current admitted form**
 described below. Do not use a ratified-but-unimplemented form in source.
 
 Normative semantics remain in the language/compiler/Std owners. The cross-cutting
@@ -51,10 +51,15 @@ The governing rule is:
 - Do not write repeated `is` ladders over one closed subject; use one match.
 - Do not use a Boolean-complete Unit match when an equivalent `if` is clearer.
 - Do not simulate a value expression by assigning the same temporary in both
-  branches; bind one immutable match result.
+  branches; bind one immutable `if` or `match` result.
 - Do not invent `if let`, `while let`, `let else`, guard, extractor, or optional
-  control syntax. Value `if` is ratified (D3) but not yet admitted; use `match`
-  for value selection until SYNTAX-ERGO-001 lands.
+  control syntax. Use value `if` for Boolean policy and `match` for algebraic
+  partitioning. Arm blocks may end with a tail only in value position.
+
+Name reusable text with `const Name: StringView = "literal";` at module or
+inherent scope. Omit imports of canonical prelude `Option` and `Result`. Use
+`_ = expression;` for obligation-free discarded results and `{}` for empty
+Unit arms; preserve errors and MustDrop cleanup.
 
 ## Ownership
 

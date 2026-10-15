@@ -16,10 +16,10 @@ import Std.Platform.{ConsoleError, Output};
 func Row[T](change output: Output, zero: T, maximum: T) fails ConsoleError
     requires T: DisplayFormat
 {
-    zero.Display(change output);
-    WriteRune(change output, ' ');
-    maximum.Display(change output);
-    WriteRune(change output, '\n');
+    try zero.Display(change output);
+    try WriteRune(change output, ' ');
+    try maximum.Display(change output);
+    try WriteRune(change output, '\n');
 }
 
 func Run(): i32 fails ConsoleError
@@ -27,19 +27,19 @@ func Run(): i32 fails ConsoleError
     var output = Output.Standard;
     let u8Zero: u8 = 0;
     let u8Maximum: u8 = 255;
-    Row(change output, u8Zero, u8Maximum);
+    try Row(change output, u8Zero, u8Maximum);
     let u16Zero: u16 = 0;
     let u16Maximum: u16 = 65535;
-    Row(change output, u16Zero, u16Maximum);
+    try Row(change output, u16Zero, u16Maximum);
     let u32Zero: u32 = 0;
     let u32Maximum: u32 = 4294967295;
-    Row(change output, u32Zero, u32Maximum);
+    try Row(change output, u32Zero, u32Maximum);
     let u64Zero: u64 = 0;
     let u64Maximum: u64 = 18446744073709551615;
-    Row(change output, u64Zero, u64Maximum);
+    try Row(change output, u64Zero, u64Maximum);
     let usizeZero: usize = 0;
     let usizeMaximum: usize = 18446744073709551615;
-    Row(change output, usizeZero, usizeMaximum);
+    try Row(change output, usizeZero, usizeMaximum);
     return 42;
 }
 

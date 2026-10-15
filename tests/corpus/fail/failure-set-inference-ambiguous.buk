@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM083
+// ERROR-COMPOSE-001 (C04): two open members of one set have no unique shape, so the
+// arguments stay explicit.
+module Main;
+enum A { One }
+enum B { Two }
+func ReadAB(): i32 fails A | B { fail B.Two; }
+func Run[E, F](func read(): i32 fails E | F): i32 {
+    return read() catch { _ => 2, };
+}
+export func Main(): i32 { return Run(ReadAB); }

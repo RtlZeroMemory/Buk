@@ -32,7 +32,7 @@ type OptimizationConsumerTests() =
                 OptimizationProfiles.candidates
                 |> List.map (fun profile ->
                     let artifact =
-                        Service.buildWithOptimization profile manifest (Path.Combine(root, profile))
+                        Service.buildInspectedWithOptimization profile manifest (Path.Combine(root, profile))
                         |> Helpers.get
 
                     let exitCode = run artifact
@@ -43,14 +43,14 @@ type OptimizationConsumerTests() =
 
         let rangeRoot =
             Helpers.tempKernelSourcePackage
-                "module Main; import Std.Kernel.{Option, Range, RangeIter}; func Run(): i32 { var total: i32 = 0; for value in 0..5 { total = total + value; } return total; } export func Main(): i32 { return Run(); }"
+                "module Main; import Std.Kernel.{Range, RangeIter}; func Run(): i32 { var total: i32 = 0; for value in 0..5 { total = total + value; } return total; } export func Main(): i32 { return Run(); }"
 
         assertProfiles rangeRoot (Path.Combine(rangeRoot, "buk.toml")) 10 (fun artifact ->
             Helpers.run artifact.ExecutablePath)
 
         let collectionRoot =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(2); values.AddReserved(20); values.AddReserved(22); var total = 0; for value in take values { total = total + value; } return total; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; union Option[T] { None, Some(T) } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[i32].Create(2); values.AddReserved(20); values.AddReserved(22); var total = 0; for value in take values { total = total + value; } return total; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         assertProfiles collectionRoot (Path.Combine(collectionRoot, "buk.toml")) 42 (fun artifact ->
             Helpers.run artifact.ExecutablePath)
@@ -62,7 +62,7 @@ type OptimizationConsumerTests() =
 
         File.WriteAllText(
             Path.Combine(fileRoot, "src", "main.buk"),
-            "module Main; import Std.Kernel.{From}; import Std.Platform.{File, FileError, Path, PathFromTextError, PathView}; union AppError { Path(PathFromTextError), File(FileError) } conform AppError to From[PathFromTextError] { func From(take value: PathFromTextError): AppError { return AppError.Path(value); } } conform AppError to From[FileError] { func From(take value: FileError): AppError { return AppError.File(value); } } func Borrow(path: Path): PathView [noalloc] { return path.AsView(); } func Run(in storage: Allocator): i32 fails AppError { let path = Path.FromText(\"optimization.bin\"); use file = File.OpenRead(Borrow(path)); var bytes: [u8; 128] = [0; 128]; var buffer = bytes.AsMutableSpan(); if file.Read(change buffer) != 1 { return 0; } if bytes[0] != 42 or bytes[127] != 0 { return 0; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+            "module Main; import Std.Kernel.{From}; import Std.Platform.{File, FileError, Path, PathFromTextError, PathView}; union AppError { Path(PathFromTextError), File(FileError) } conform AppError to From[PathFromTextError] { func From(take value: PathFromTextError): AppError { return AppError.Path(value); } } conform AppError to From[FileError] { func From(take value: FileError): AppError { return AppError.File(value); } } func Borrow(path: Path): PathView [noalloc] { return path.AsView(); } func Run(in storage: Allocator): i32 fails AppError { let path = try Path.FromText(\"optimization.bin\"); use file = try File.OpenRead(Borrow(path)); var bytes: [u8; 128] = [0; 128]; var buffer = bytes.AsMutableSpan(); if try file.Read(change buffer) != 1 { return 0; } if bytes[0] != 42 or bytes[127] != 0 { return 0; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
         )
 
         let kernel =

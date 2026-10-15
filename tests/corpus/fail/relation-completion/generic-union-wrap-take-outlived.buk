@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// FR1 B4 (s5 b12/b15, wrong code): a user union R[T] { Ok(i32), Back(T) } built by a generic function
+// keeps the loan of the array its `take` input views (SEM202).
+module Main;
+struct Holder { S: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+union R[T] { Ok(i32), Back(T) }
+func Give[T](take h: T): R[T] { return R[T].Back(take h); }
+export func Main(): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var keep = Holder { S: z.AsSpan() };
+    {
+        let a: [u8; 4] = [1; 4];
+        let h = Holder { S: a.AsSpan() };
+        match Give(take h) { .Back(v) => { keep = v; }, .Ok(_) => {}, };
+    }
+    return i32.From(Head(keep.S)) + Clob() - 7;
+}

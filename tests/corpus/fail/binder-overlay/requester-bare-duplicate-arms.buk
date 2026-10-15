@@ -1,0 +1,33 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM415 @ 21:9
+// expect-error: SEM415 @ 21:9
+// PERF-IDENTITY-001 R83 (probe p1, listed defect fix): two instantiations of Handle select a
+// duplicate arm, one from an ordinary requester (G, declared first) and one from
+// a private bare `fails` requester (F). Reports follow the final binding's declaration order.
+module Main;
+
+enum A { One }
+enum B { Two }
+enum Cx { Three }
+
+func Read[E, X](): i32 fails E | X | A { fail A.One; }
+
+func Handle[E, X](): i32
+{
+    return Read[E, X]() catch {
+        error: E => 1,
+        error: X => 2,
+        error: A => 3,
+    };
+}
+
+func G(): i32 { return Handle[B, A](); }
+
+func F(code: i32): i32 fails
+{
+    if code < 0 { fail Cx.Three; }
+    return Handle[A, Cx]();
+}
+
+export func Main(): i32 { return G() + (F(1) catch { error: Cx => 0, }) + 42; }

@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS1, RS6): a template that owns its own applications' storage recursively is admitted
+// at every application (G[i32] and G[u8] here), each with its own reclaim. Replaces PR69 review A11's
+// fail/borrow-precision/a11-recursive-template-storage (formerly SEM150 once at the template).
+module Main;
+struct G[T] { Value: T; Next: Option[Box[G[T]]]; }
+
+export func Main(in storage: Allocator): i32
+{
+    let tail = Box[G[i32]].Create(G[i32] { Value: 20, Next: .None }) catch { _ => panic, };
+    let g: G[i32] = G[i32] { Value: 22, Next: .Some(take tail) };
+    let h: G[u8] = G[u8] { Value: 2, Next: Option[Box[G[u8]]].None };
+    let second = match g.Next { .Some(next) => next.Get().Value, .None => 0, };
+    if h.Value != 2 { return 1; }
+    return g.Value + second;
+}

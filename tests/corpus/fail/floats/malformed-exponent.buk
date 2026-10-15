@@ -1,0 +1,4 @@
+// corpus: fail
+// expect-error: LEX003
+module Main;
+export func Main(): i32 { let value = 1.25e+; return 42; }

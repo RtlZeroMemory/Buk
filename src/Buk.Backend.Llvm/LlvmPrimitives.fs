@@ -554,7 +554,54 @@ module internal LlvmPrimitives =
             | _ -> invalidOp $"named integer operation reached LLVM with an invalid shape: {operation}"
 
 
+        let emitFloatOperation operation (operands: MirValue list) =
+            let values = operands |> List.map (emitValue functionState)
+            let resultType = llvmType value.Type
+
+            let call stem =
+                let suffix = if value.Type = unit.Builtins.F32 then "f32" else "f64"
+
+                let fn, fnType =
+                    intrinsic ($"llvm.{stem}.{suffix}") resultType (values |> List.map _.TypeOf |> List.toArray)
+
+                builder.BuildCall2(fnType, fn, List.toArray values, $"float_{stem}")
+
+            match operation, operands, values with
+            | FloatNegate, _, [ source ] -> builder.BuildFNeg(source, "float_negate")
+            | FloatAdd, _, [ left; right ] -> builder.BuildFAdd(left, right, "float_add")
+            | FloatSubtract, _, [ left; right ] -> builder.BuildFSub(left, right, "float_subtract")
+            | FloatMultiply, _, [ left; right ] -> builder.BuildFMul(left, right, "float_multiply")
+            | FloatDivide, _, [ left; right ] -> builder.BuildFDiv(left, right, "float_divide")
+            | FloatRemainder, _, [ left; right ] -> builder.BuildFRem(left, right, "float_remainder")
+            | FloatAbs, _, _ -> call "fabs"
+            | FloatSqrt, _, _ -> call "sqrt"
+            | FloatRound, _, _ -> call "round"
+            | FloatFloor, _, _ -> call "floor"
+            | FloatCeil, _, _ -> call "ceil"
+            | FloatTrunc, _, _ -> call "trunc"
+            | FloatMulAdd, _, _ -> call "fma"
+            | (FloatToBits | FloatFromBits), _, [ source ] -> builder.BuildBitCast(source, resultType, "float_bits")
+            | FloatConvert, [ operand ], [ source ] when
+                FloatOperation.cBridgeSource unit.Builtins operand.Type = Some value.Type
+                || FloatOperation.cBridgeSource unit.Builtins value.Type = Some operand.Type
+                ->
+                source
+            | FloatConvert, [ operand ], [ source ] ->
+                match IntegerConversion.admitted unit.Builtins operand.Type with
+                | Some(_, true) -> builder.BuildSIToFP(source, resultType, "signed_to_float")
+                | Some(_, false) -> builder.BuildUIToFP(source, resultType, "unsigned_to_float")
+                | None when operand.Type = value.Type -> source
+                | None when operand.Type = unit.Builtins.F32 -> builder.BuildFPExt(source, resultType, "float_widen")
+                | None -> builder.BuildFPTrunc(source, resultType, "float_narrow")
+            | FloatIntegralConvert, _, [ source ] ->
+                match IntegerConversion.admitted unit.Builtins value.Type with
+                | Some(_, true) -> builder.BuildFPToSI(source, resultType, "float_to_signed")
+                | Some(_, false) -> builder.BuildFPToUI(source, resultType, "float_to_unsigned")
+                | _ -> invalidOp "verified float integral conversion has noninteger result"
+            | _ -> invalidOp "verified float operation has invalid operands"
+
         match value.Kind with
+        | MirFloatOperation(operation, operands) -> emitFloatOperation operation operands
         | MirUnary(MirSharedGet, operand) ->
             let payload, _, controlType, control = sharedParts "shared_get" operand
             let plan = sharedControlPlan payload
@@ -803,6 +850,7 @@ module internal LlvmPrimitives =
                 LLVMValueRef.CreateConstNull(llvmType operand.Type),
                 "pointer_is_not_null"
             )
+        | MirUnary(MirBorrowPlace, operand) -> addressOf functionState operand
         | MirUnary(MirViewRead, operand) ->
             builder.BuildLoad2(llvmType value.Type, emitValue functionState operand, "view_read")
         | MirUnary((MirPointerRead | MirPointerTake | MirOutTake | MirAssumeInit), operand) ->
@@ -1106,6 +1154,116 @@ module internal LlvmPrimitives =
                 "list_span_count"
             )
         | MirUnary(MirListIntoIter, operand) -> emitValue functionState operand
+        // A failure-set value is {tag, one element per member payload}; a cast maps the
+        // tag through the member identities and moves each shared member's element.
+        | MirUnary(MirFailureSetCast, operand) ->
+            let memberCases typeId =
+                match Map.tryFind typeId mirTypes with
+                | Some({ Kind = MirFailureSet _ } as definition) ->
+                    definition.Cases
+                    |> List.map (fun case ->
+                        match case.Fields with
+                        | [ field ] -> Some(field.Type, (case.CaseId, field.FieldId))
+                        | _ -> None)
+                    |> List.choose id
+                    |> Some
+                | _ -> None
+
+            let source = emitValue functionState operand
+
+            let tag caseId =
+                LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[caseId], false)
+
+            match memberCases operand.Type, memberCases value.Type with
+            | Some sourceCases, Some targetCases ->
+                let sourceTag =
+                    builder.BuildExtractValue(source, tagIndexes[operand.Type], "set_tag")
+
+                // Narrowing leaves the unselected source tags unreachable (MIR086).
+                let mappedTag =
+                    sourceCases
+                    |> List.fold
+                        (fun mapped (member', (sourceCase, _)) ->
+                            match List.tryFind (fun (candidate, _) -> candidate = member') targetCases with
+                            | Some(_, (targetCase, _)) ->
+                                builder.BuildSelect(
+                                    builder.BuildICmp(
+                                        LLVMIntPredicate.LLVMIntEQ,
+                                        sourceTag,
+                                        tag sourceCase,
+                                        "set_member"
+                                    ),
+                                    tag targetCase,
+                                    mapped,
+                                    "set_cast_tag"
+                                )
+                            | None -> mapped)
+                        (LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false))
+
+                targetCases
+                |> List.fold
+                    (fun target (member', (_, targetField)) ->
+                        match List.tryFind (fun (candidate, _) -> candidate = member') sourceCases with
+                        | Some(_, (_, sourceField)) ->
+                            builder.BuildInsertValue(
+                                target,
+                                builder.BuildExtractValue(source, fieldIndexes[sourceField], "set_payload"),
+                                fieldIndexes[targetField],
+                                "set_cast_payload"
+                            )
+                        | None -> target)
+                    (builder.BuildInsertValue(
+                        (llvmType value.Type).Undef,
+                        mappedTag,
+                        tagIndexes[value.Type],
+                        "set_cast"
+                    ))
+            | None, Some targetCases ->
+                let targetCase, targetField =
+                    targetCases |> List.find (fun (member', _) -> member' = operand.Type) |> snd
+
+                builder.BuildInsertValue(
+                    builder.BuildInsertValue(
+                        (llvmType value.Type).Undef,
+                        tag targetCase,
+                        tagIndexes[value.Type],
+                        "set_cast"
+                    ),
+                    source,
+                    fieldIndexes[targetField],
+                    "set_cast_payload"
+                )
+            | Some sourceCases, None ->
+                let _, sourceField =
+                    sourceCases |> List.find (fun (member', _) -> member' = value.Type) |> snd
+
+                builder.BuildExtractValue(source, fieldIndexes[sourceField], "set_cast_member")
+            | None, None -> invalidOp "verified failure-set cast has no set endpoint"
+        | MirUnary(MirFailureSetTest members, operand) ->
+            match Map.tryFind operand.Type mirTypes with
+            | Some({ Kind = MirFailureSet _ } as definition) ->
+                let sourceTag =
+                    builder.BuildExtractValue(emitValue functionState operand, tagIndexes[operand.Type], "set_tag")
+
+                definition.Cases
+                |> List.filter (fun case ->
+                    match case.Fields with
+                    | [ field ] -> List.contains field.Type members
+                    | _ -> false)
+                |> List.fold
+                    (fun selected case ->
+                        builder.BuildOr(
+                            selected,
+                            builder.BuildICmp(
+                                LLVMIntPredicate.LLVMIntEQ,
+                                sourceTag,
+                                LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[case.CaseId], false),
+                                "set_member"
+                            ),
+                            "set_test"
+                        ))
+                    (LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false))
+            | _ -> invalidOp "verified failure-set test has no set operand"
         | MirUnary(MirSmallListIntoIter, operand) ->
             builder.BuildInsertValue(
                 (llvmType value.Type).Undef,
@@ -1744,18 +1902,35 @@ module internal LlvmPrimitives =
 
             builder.BuildInsertValue((llvmType value.Type).Undef, owner, 0u, "array_into_iter")
         | MirBinary(array, MirFixedArrayIndex, { Kind = MirUnsignedConstant index }) ->
-            let length =
+            let element, length =
                 match layoutsByType[array.Type].Representation with
-                | PlannedFixedArray(_, length) -> length
+                | PlannedFixedArray(element, length) -> element, length
                 | _ -> invalidOp "verified fixed-array projection lacks fixed-array layout"
 
             if index >= length || index > uint64 UInt32.MaxValue then
                 invalidOp "verified fixed-array projection is outside its fixed extent"
 
-            let inner =
-                builder.BuildExtractValue(emitValue functionState array, 0u, "array_projection")
+            // A view of an element is its address; an element that is itself a view
+            // (an array of views) is read as the stored descriptor.
+            match mirTypes.TryGetValue value.Type with
+            | true, { Kind = MirView payload }
+            | true, { Kind = MirMutView payload } when payload = element && element <> value.Type ->
+                let innerType = LLVMTypeRef.CreateArray2(llvmType payload, length)
 
-            builder.BuildExtractValue(inner, uint32 index, "array_item")
+                let storage =
+                    builder.BuildStructGEP2(llvmType array.Type, addressOf functionState array, 0u, "array_storage")
+
+                builder.BuildGEP2(
+                    innerType,
+                    storage,
+                    [| zero64; LLVMValueRef.CreateConstInt(context.Int64Type, index, false) |],
+                    "array_element_address"
+                )
+            | _ ->
+                let inner =
+                    builder.BuildExtractValue(emitValue functionState array, 0u, "array_projection")
+
+                builder.BuildExtractValue(inner, uint32 index, "array_item")
         | MirBinary(_, MirFixedArrayIndex, _) -> invalidOp "dynamic fixed-array index reached LLVM value emission"
         | MirBinary(operand, MirSmallListDrain, { Kind = MirCall(target, captures) }) ->
             let payload, storageType, capacity =
@@ -2070,6 +2245,18 @@ module internal LlvmPrimitives =
             | MirShiftLeft
             | MirShiftRight -> invalidOp "checked shift remained nested at LLVM emission"
             | MirStructuredChildStart _ -> invalidOp "structured child start reached generic binary emission"
+            | MirEqual when FloatOperation.isFloat unit.Builtins leftType ->
+                builder.BuildFCmp(LLVMRealPredicate.LLVMRealOEQ, left, right, "float_eq")
+            | MirNotEqual when FloatOperation.isFloat unit.Builtins leftType ->
+                builder.BuildFCmp(LLVMRealPredicate.LLVMRealUNE, left, right, "float_ne")
+            | MirLess when FloatOperation.isFloat unit.Builtins leftType ->
+                builder.BuildFCmp(LLVMRealPredicate.LLVMRealOLT, left, right, "float_lt")
+            | MirLessEqual when FloatOperation.isFloat unit.Builtins leftType ->
+                builder.BuildFCmp(LLVMRealPredicate.LLVMRealOLE, left, right, "float_le")
+            | MirGreater when FloatOperation.isFloat unit.Builtins leftType ->
+                builder.BuildFCmp(LLVMRealPredicate.LLVMRealOGT, left, right, "float_gt")
+            | MirGreaterEqual when FloatOperation.isFloat unit.Builtins leftType ->
+                builder.BuildFCmp(LLVMRealPredicate.LLVMRealOGE, left, right, "float_ge")
             | MirEqual -> builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, left, right, "eq")
             | MirNotEqual -> builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, left, right, "ne")
             | MirLess ->
@@ -2119,6 +2306,10 @@ module internal LlvmPrimitives =
             | MirPointerWrite ->
                 builder.BuildStore(right, left) |> ignore
                 LLVMValueRef.CreateConstNamedStruct(unitType, [||])
+            | MirViewReplace ->
+                let old = builder.BuildLoad2(llvmType value.Type, left, "view_replace_old")
+                builder.BuildStore(right, left) |> ignore
+                old
             | MirPointerOffset ->
                 let payload =
                     match layoutsByType[leftType].Representation with

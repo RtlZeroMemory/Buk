@@ -1,5 +1,5 @@
 module Lib;
 export func Make[T](value: T, in storage: Allocator): OwnedArray[T] fails AllocError requires T: Copy
 {
-    return OwnedArray[T].Create(2, |index| value);
+    return try OwnedArray[T].Create(2, |index| value);
 }

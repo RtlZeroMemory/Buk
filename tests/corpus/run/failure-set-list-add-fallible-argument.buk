@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// ERROR-COMPOSE-001 (K35 A17): a fallible constructor inside a take argument of List.Add
+// (`take Leaf { ..., Children: try List[i32].Create(1) }`) completes before the reserve and
+// its element is appended once; it was MIR046 because the reserve ran between the
+// constructor and the append. Main (before ERROR-COMPOSE-001) rejects the no-`try` spelling
+// with SEM129. Every path's reclaim count is pinned natively by RuntimeCancellationTests
+// "a fallible constructor inside a List.Add argument reclaims every path once".
+module Main;
+import Std.Kernel.{Rejected};
+struct Leaf { Value: i32; Children: List[i32]; }
+func Insert(change list: List[Leaf], value: i32, in storage: Allocator)
+    fails AllocError | Rejected[Leaf, AllocError]
+{
+    try list.Add(take Leaf { Value: value, Children: try List[i32].Create(1) });
+}
+export func Main(in storage: Allocator): i32
+{
+    var list = List[Leaf].Create(2) catch { _ => trap, };
+    Insert(change list, 10) catch { _ => trap, };
+    Insert(change list, 32) catch { _ => trap, };
+    var total = 0;
+    for leaf in list.AsSpan() { total = total + leaf.Value; }
+    return total;
+}

@@ -68,6 +68,10 @@ breaking API change. ExternalCompleter[T] holds the one-shot producer authority.
 Cancellation is structured diverging control, not typed failure. Catch and
 attempt do not intercept it. A request is followed by terminal drain; loans,
 buffers, children, and registrations remain live until drain completes.
+Every suspension point is therefore a cancellation exit on which only `use` and
+`defer` registrations run: a MustDrop owner live there and not registered is
+rejected, exactly as on a Panic edge ([ownership](ownership.md), decision
+EI-CANCEL-MUSTDROP).
 
 Select uses source-order decision scans, with ready completion/claim before
 deadline at each scan. Only in-flight completion losers are cancel-requested.
@@ -89,6 +93,17 @@ Caller-borrowed IO is allowed only through a paved suspending call whose stable
 callee request and caller loan remain retained until native drain. Raw
 stack/frame views without that retained-backing proof cannot cross await.
 Registered IoBuffer is the stable-backing surface, not a promise of OS pinning.
+
+A closure's captured environment lives in its function's frame. A closure
+expression whose environment may stay live across an await, through any carrier
+(a local, a field, a container, a call result), keeps it in one frame slot of
+its own. A closure expression that runs again while an environment it created
+earlier is still held across an await cannot keep both in that slot: SEM349 at
+the await names the value that holds it (ERA1 A24). Outside that case one slot
+per expression serves every execution whose earlier environment is no longer
+used, so a loop that creates and uses a closure per iteration does not grow
+the stack (A23); an expression whose earlier environments stay in use gets
+storage per execution.
 
 Local execution is NoSend by default. NoSend forbids relocation to another
 execution context but may survive local suspension when the executor preserves

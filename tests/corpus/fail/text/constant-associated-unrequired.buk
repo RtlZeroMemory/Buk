@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM107 @ 10:5
+// A conformance cannot add an unrequired associated StringView constant.
+module Main;
+interface Sized { const Size: i32; }
+struct Thing { Count: i32; }
+conform Thing to Sized
+{
+    const Size: i32 = 1;
+    const Label: StringView = "thing";
+}
+export func Main(): i32 { return 42; }

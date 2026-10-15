@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 C1 (final review s1-F1): `_ = name` on a named owner. An owned binding (a `let` List or Box
+// local, a Take List or Box parameter) moves into the discard's hidden local, which reclaims it where
+// the statement ends (K58); a borrowed binding (a Look or Change parameter, a generic Look `T`
+// instantiated with Box and List) only stays borrowed. Before the fix every owned form was
+// infrastructure HIR043 and the generic Look instance MIR045. 1 + 1 + 1 + 1 + 1 + 1 + 36.
+module Main;
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Owned(take l: List[i32]): i32 { _ = l; return 1; }
+func OwnedBox(take b: Box[i32]): i32 { _ = b; return 1; }
+func Look(l: List[i32]): i32 { _ = l; return i32.Truncate(l.AsSpan().Count()); }
+func Change(change l: List[i32]): i32 { _ = l; return i32.Truncate(l.AsSpan().Count()); }
+func LookT[T](t: T): i32 { _ = t; return 1; }
+export func Main(in storage: Allocator): i32
+{
+    let l = Make();
+    _ = l;
+    let b = Box[i32].Create(2) catch { _ => trap, };
+    _ = b;
+    var kept = Make();
+    let box = Box[i32].Create(3) catch { _ => trap, };
+    let n = Owned(Make()) + OwnedBox(Box[i32].Create(4) catch { _ => trap, }) + Look(kept) + Change(change kept) + LookT(box) + LookT(kept);
+    return n + 36;
+}

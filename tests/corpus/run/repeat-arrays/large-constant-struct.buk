@@ -1,0 +1,26 @@
+// corpus: run
+// expect-exit: 42
+// A struct repeat of 4096 elements (with padding after the byte field) is copied from one
+// private constant; every element keeps both field values.
+module Main;
+
+struct Cell
+{
+    Value: i32;
+    Tag: u8;
+}
+
+export func Main(): i32
+{
+    let cells: [Cell; 4096] = [Cell { Value: 42, Tag: 7 }; 4096];
+    var index: usize = 0;
+
+    while index < 4096
+    {
+        if cells[index].Value != 42 { return 1; }
+        if cells[index].Tag != 7 { return 2; }
+        index = index + 1;
+    }
+
+    return cells[4095].Value;
+}

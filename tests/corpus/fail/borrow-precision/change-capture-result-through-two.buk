@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:13
+// K18: the same through a two-parameter forwarding call.
+module Main;
+struct B { Bytes: [u8; 4]; }
+func IdS(s: Span[u8]): Span[u8] { return s; }
+func Two(s: Span[u8], n: i32): Span[u8] { return s; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ActWrite(change x: B): i32 { x.Bytes[0] = 7; return 0; }
+func Run[T](f: scoped func(): T): T { return f(); }
+export func Main(): i32
+{
+    var b = B { Bytes: [42; 4] };
+    var extra: i32 = 0;
+    var mk: scoped func change(): Span[u8] = [change b] || b.Bytes.AsSpan();
+    let r = mk();
+    let v = Two(r, 1);
+    extra = extra + ActWrite(change b);
+    let item: u8 = ReadS(v);
+    return i32.From(item) + extra;
+}

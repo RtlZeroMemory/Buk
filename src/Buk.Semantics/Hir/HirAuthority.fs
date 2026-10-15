@@ -126,17 +126,20 @@ module internal HirAuthority =
             | HirBinding _ -> true
             | HirCasePattern(_, _, payload) -> List.exists patternHasBinding payload
             | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternHasBinding)
+            | HirAlternativePattern members -> List.exists patternHasBinding members
             | _ -> false
 
         let rec patternTakes pattern =
             match pattern with
-            | HirBinding(_, true) -> true
+            | HirBinding(_, true, _) -> true
             | HirCasePattern(_, _, payload) -> List.exists patternTakes payload
             | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternTakes)
+            | HirAlternativePattern members -> List.exists patternTakes members
             | _ -> false
 
         let rec addCaseTake (access: HirOpaqueAccess) pattern =
             match pattern with
+            | HirAlternativePattern members -> List.fold addCaseTake access members
             | HirCasePattern(typeId, caseId, payload) ->
                 let access =
                     match materializedDefinition typeId with
@@ -232,8 +235,15 @@ module internal HirAuthority =
                    |> Option.exists (fun local -> Set.contains local lookParameters))
 
         let rec addAccess lookParameters (access: HirOpaqueAccess) expression =
+            // A value block's statements contribute their own writes (field updates).
             let access =
-                HirExpression.children expression |> List.fold (addAccess lookParameters) access
+                HirExpression.parts expression
+                |> List.fold
+                    (fun access part ->
+                        match part with
+                        | HirPart.Expression nested -> addAccess lookParameters access nested
+                        | HirPart.Statement statement -> addStatement lookParameters access statement)
+                    access
 
             match expression.Kind with
             | HirProduct(typeId, _) when opaqueOwner typeId |> Option.isSome ->
@@ -265,7 +275,7 @@ module internal HirAuthority =
                 addCaseTake access pattern
             | _ -> access
 
-        let rec addStatement lookParameters access statement =
+        and addStatement lookParameters access statement =
             match statement with
             | HirLocalDeclaration(_, _, expression, _)
             | HirAssignment(_, expression, _)
@@ -782,6 +792,13 @@ module internal HirAuthority =
             <> HirPrimitiveAuthority.authenticatedTypes program.PrimitiveAuthority
             || program.AuthenticatedProtocols
                <> HirPrimitiveAuthority.authenticatedProtocols program.PrimitiveAuthority
+            || (program.Conformances
+                |> List.exists (fun conformance ->
+                    FloatOperation.isFloat (SemanticContext.builtins program.Context) conformance.TargetTypeId
+                    && (program.AuthenticatedProtocols
+                        |> Map.exists (fun identity interfaceId ->
+                            interfaceId = conformance.InterfaceId
+                            && not (AuthenticatedProtocolIdentity.admitsFloatTarget identity)))))
             || (program.ImportedFunctions
                 |> List.map (fun imported -> imported.FunctionId, imported)
                 |> Map.ofList)

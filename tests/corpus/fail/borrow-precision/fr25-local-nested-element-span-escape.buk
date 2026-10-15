@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM351 @ 10:5
+// A5 (PR69 review) negative twin: a nested index lowers the inner element's address into
+// a local; a span through it is still the local array's storage, so returning it escapes
+// (the scan reads through the element-address local to the array).
+module Main;
+func Local(i: usize): Span[u8]
+{
+    let cube: [[[u8; 2]; 2]; 2] = [[[1; 2], [1; 2]], [[1; 2], [2; 2]]];
+    return cube[i][1].AsSpan();
+}
+export func Main(): i32 { let s = Local(1); return 42; }

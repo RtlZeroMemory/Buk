@@ -69,7 +69,17 @@ type BackendTests() =
             |> List.exactlyOne
 
         let planned = Abi.planVerified Helpers.target ready |> Helpers.get
-        let expected = Backend.emitVerifiedInspectedObject planned |> Helpers.get
+
+        let expected =
+            Backend.emitVerifiedInspectedObject
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                planned
+            |> Helpers.get
+
         let boundIdentity = StructuralFingerprint.ofValue bound
         let hirIdentity = Hir.value hir |> Hir.fingerprint
         let hirText = Hir.dump hir
@@ -87,23 +97,38 @@ type BackendTests() =
         Assert.Equal(mirText, Pipeline.dump ready)
         Assert.Equal(mirIdentity, Pipeline.verifiedFingerprint ready)
         Assert.Equal(mirIdentity, finish () |> Pipeline.verifiedFingerprint)
-        let actual = Backend.emitVerifiedInspectedObject planned |> Helpers.get
+
+        let actual =
+            Backend.emitVerifiedInspectedObject
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                planned
+            |> Helpers.get
+
         Assert.Equal(expected.Inspection.Value.RawLlvmText, actual.Inspection.Value.RawLlvmText)
         Assert.Equal(expected.Inspection.Value.LlvmText, actual.Inspection.Value.LlvmText)
         Assert.Equal(expected.CodegenIdentity, actual.CodegenIdentity)
-        Assert.Equal<byte>(expected.ObjectBytes, actual.ObjectBytes)
+        NativeSupport.assertObjects expected.Objects actual.Objects
 
         let repeated =
             finish ()
             |> Abi.planVerified Helpers.target
             |> Helpers.get
             |> Backend.emitVerifiedInspectedObject
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
             |> Helpers.get
 
         Assert.Equal(expected.Inspection.Value.RawLlvmText, repeated.Inspection.Value.RawLlvmText)
         Assert.Equal(expected.Inspection.Value.LlvmText, repeated.Inspection.Value.LlvmText)
         Assert.Equal(expected.CodegenIdentity, repeated.CodegenIdentity)
-        Assert.Equal<byte>(expected.ObjectBytes, repeated.ObjectBytes)
+        NativeSupport.assertObjects expected.Objects repeated.Objects
 
         let rawHir = Hir.value hir
         let nullLiteral = Unchecked.defaultof<ImmutableBytes>
@@ -213,16 +238,39 @@ type BackendTests() =
 
         Assert.Equal(raw, Abi.value verified)
         Assert.True(Abi.verify raw)
-        Assert.Equal(Backend.render raw |> Helpers.get, Backend.renderVerified verified |> Helpers.get)
-        let expected = Backend.emitInspectedObject raw |> Helpers.get
-        let actual = Backend.emitVerifiedInspectedObject verified |> Helpers.get
+
+        Assert.Equal(
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None raw
+            |> Helpers.get,
+            Backend.renderVerified Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None false verified
+            |> Helpers.get
+        )
+
+        let expected =
+            Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None raw
+            |> Helpers.get
+
+        let actual =
+            Backend.emitVerifiedInspectedObject
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                verified
+            |> Helpers.get
+
         Assert.Equal(expected.Inspection.Value.RawLlvmText, actual.Inspection.Value.RawLlvmText)
         Assert.Equal(expected.Inspection.Value.LlvmText, actual.Inspection.Value.LlvmText)
-        Assert.Equal<byte>(expected.ObjectBytes, actual.ObjectBytes)
+        NativeSupport.assertObjects expected.Objects actual.Objects
         Assert.Equal(expected.CodegenIdentity, actual.CodegenIdentity)
         let forged = { raw with ModuleName = "forged" }
         Assert.True(Abi.admit forged |> Option.isNone)
-        Assert.Equal(Error $"LLVM001 unsupported target '{raw.Abi.Target.Triple}'", Backend.render forged)
+
+        Assert.Equal(
+            Error $"LLVM001 unsupported target '{raw.Abi.Target.Triple}'",
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None forged
+        )
 
     [<Fact; Trait("Category", "LLVM"); Trait("Category", "Async")>]
     member _.``planner sealed async plans preserve anchors and library object bytes``() =
@@ -236,31 +284,77 @@ type BackendTests() =
         let required = [ raw.Runtime.AsyncAbiSymbol ]
 
         let expected =
-            Backend.emitInspectedObjectWithAsyncAbiAnchors required raw |> Helpers.get
+            Backend.emitInspectedObjectWithAsyncAbiAnchors
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                required
+                raw
+            |> Helpers.get
 
         let actual =
-            Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors required verified
+            Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                required
+                verified
             |> Helpers.get
 
         Assert.Equal(expected.Inspection.Value.RawLlvmText, actual.Inspection.Value.RawLlvmText)
-        Assert.Equal<byte>(expected.ObjectBytes, actual.ObjectBytes)
+        NativeSupport.assertObjects expected.Objects actual.Objects
         let provided = raw.Runtime.AsyncAbiSymbol
 
         let expectedLibrary =
-            Backend.emitInspectedLibraryObjectWithAsyncAbiAnchors Map.empty provided required raw
+            Backend.emitInspectedLibraryObjectWithAsyncAbiAnchors
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                Map.empty
+                provided
+                required
+                raw
             |> Helpers.get
 
         let actualLibrary =
-            Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors Map.empty provided required verified
+            Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                Map.empty
+                provided
+                required
+                verified
             |> Helpers.get
 
         Assert.Equal(expectedLibrary.Inspection.Value.RawLlvmText, actualLibrary.Inspection.Value.RawLlvmText)
-        Assert.Equal<byte>(expectedLibrary.ObjectBytes, actualLibrary.ObjectBytes)
+        NativeSupport.assertObjects expectedLibrary.Objects actualLibrary.Objects
         let mismatch = [ provided + "_wrong" ]
-        let expectedMismatch = Backend.emitInspectedObjectWithAsyncAbiAnchors mismatch raw
+
+        let expectedMismatch =
+            Backend.emitInspectedObjectWithAsyncAbiAnchors
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                mismatch
+                raw
 
         let actualMismatch =
-            Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors mismatch verified
+            Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                mismatch
+                verified
 
         Assert.Equal(expectedMismatch, actualMismatch)
 
@@ -300,7 +394,7 @@ type BackendTests() =
                 "module Main; func Empty() { return; } func Value(value: Unit): i32 { return 42; } export func Main(): i32 { return Value(Empty()); }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -324,7 +418,11 @@ type BackendTests() =
         Assert.Equal(8, layout.Size)
         Assert.Equal(4, layout.Alignment)
         Assert.Equal<int list>([ 0; 4 ], layout.Fields |> List.map _.Offset)
-        Assert.True(Backend.render unit |> Result.isOk)
+
+        Assert.True(
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
+            |> Result.isOk
+        )
 
         let forgedLayout =
             { layout with
@@ -336,7 +434,10 @@ type BackendTests() =
                     { unit.Layout with
                         Types = [ forgedLayout ] } }
 
-        Assert.True(Backend.render forged |> Result.isError)
+        Assert.True(
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None forged
+            |> Result.isError
+        )
 
         let captured = unit.Layout.CapturedCapabilities |> List.exactlyOne
 
@@ -346,20 +447,29 @@ type BackendTests() =
                     { unit.Layout with
                         CapturedCapabilities = [ { captured with Size = 8 } ] } }
 
-        Assert.True(Backend.render forgedCaptured |> Result.isError)
+        Assert.True(
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None forgedCaptured
+            |> Result.isError
+        )
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``LLVM verifies and emits object from CodegenReady``() =
         let unit = Abi.plan Helpers.target (Helpers.codegenReady 42) |> Helpers.get
 
-        let artifact = Backend.emitObject unit |> Helpers.get
+        let artifact =
+            Backend.emitObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None unit
+            |> Helpers.get
 
-        Assert.NotEmpty artifact.ObjectBytes
+        Assert.NotEmpty(NativeObjects.entries artifact.Objects)
         Assert.True(artifact.Inspection.IsNone)
         Assert.Equal(0, artifact.LlvmTextRenderCount)
-        let inspected = Backend.emitInspectedObject unit |> Helpers.get
-        Assert.Equal(2, inspected.LlvmTextRenderCount)
-        Assert.Equal<byte[]>(artifact.ObjectBytes, inspected.ObjectBytes)
+
+        let inspected =
+            Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None unit
+            |> Helpers.get
+
+        Assert.Equal(2 * (NativeObjects.entries inspected.Objects).Length + 2, inspected.LlvmTextRenderCount)
+        NativeSupport.assertObjects artifact.Objects inspected.Objects
         Assert.Contains("ret i32", inspected.Inspection.Value.LlvmText)
 
     [<Theory; Trait("Category", "LLVM"); Trait("Category", "Native")>]
@@ -379,15 +489,36 @@ type BackendTests() =
                 $"module Main; struct Cell {{ Value: i32; }} export func Main(): i32 {{ let bytes: [u8; {length}] = [{item}; {length}]; let integers: [i32; {length}] = [{item}; {length}]; let nested: [[i32; 2]; {compositeLength}] = [[{item}; 2]; {compositeLength}]; let cells: [Cell; {compositeLength}] = [Cell {{ Value: {item} }}; {compositeLength}]; {access} return 42; }}"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains($"[{length} x i8]", (artifact.RawLlvmText.Value |> Helpers.get))
-        Assert.Contains($"[{length} x i32]", (artifact.RawLlvmText.Value |> Helpers.get))
+        let raw = artifact.RawLlvmText.Value |> Helpers.get
+        Assert.Contains($"[{length} x i8]", raw)
+        Assert.Contains($"[{length} x i32]", raw)
 
         if length = 0 then
-            Assert.Contains("undef", (artifact.RawLlvmText.Value |> Helpers.get))
+            Assert.Contains("undef", raw)
+
+        // RA1: more than 64 elements lower to memory, never to a whole-array constant value.
+        // Equal bytes (any u8 item, a zero i32) are a memset; a 42 i32 is copied from one
+        // private constant; at most 64 elements keep the aggregate value.
+        if length > 64 then
+            Assert.Contains("@llvm.memset", raw)
+
+            Assert.False(
+                Text.RegularExpressions.Regex.IsMatch(raw, $@"(store|insertvalue) [^\n]*\[{length} x "),
+                "a large repeat was built or stored as an aggregate value"
+            )
+
+            if item = 0 then
+                Assert.DoesNotContain("@llvm.memcpy", raw)
+            else
+                Assert.Contains($"private unnamed_addr constant [{length} x i32]", raw)
+                Assert.Contains("@llvm.memcpy", raw)
+        else
+            Assert.DoesNotContain("@llvm.memset", raw)
+            Assert.DoesNotContain("@llvm.memcpy", raw)
 
         // Retain the ordinary artifacts for before/after emitter byte comparisons.
         File.WriteAllText(Path.Combine(root, "raw.ll"), (artifact.RawLlvmText.Value |> Helpers.get))
@@ -401,7 +532,7 @@ type BackendTests() =
                 $"module Main; export func Main(): i32 {{ let values: [[i32; 0]; {length}] = [[]; {length}]; if values.Count() != {length} {{ return 1; }} return 42; }}"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -410,12 +541,14 @@ type BackendTests() =
     [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
     member _.``captured allocator operations authenticate and dispatch through provider tables``() =
         let source =
-            "module Main; func Run(in storage: Allocator): i32 fails AllocError { use owner = Shared[i32].Create(42); var values = List[i32].Create(1); values.Reserve(1); owner.Release(); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+            "module Main; func Run(in storage: Allocator): i32 fails AllocError { use owner = try Shared[i32].Create(42); var values = try List[i32].Create(1); try values.Reserve(1); owner.Release(); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let unit =
             Abi.plan Helpers.target (Helpers.codegenReadySource source) |> Helpers.get
 
-        let text = Backend.render unit |> Helpers.get
+        let text =
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
+            |> Helpers.get
 
         for operation in [ "allocate"; "list_reserve"; "reclaim"; "shared_release_implicit_weak" ] do
             Assert.Contains($"{operation}_allocator_provider_present", text)
@@ -441,12 +574,17 @@ type BackendTests() =
         (scalar: string, windowsBytes: int, linuxBytes: int)
         =
         let source =
-            $"module Main; func Allocate(in storage: Allocator): i32 fails AllocError {{ var values = List[{scalar}].Create(1); return 42; }} export func Main(in storage: Allocator): i32 {{ return Allocate(in: storage) catch {{ _ => 0, }}; }}"
+            $"module Main; func Allocate(in storage: Allocator): i32 fails AllocError {{ var values = try List[{scalar}].Create(1); return 42; }} export func Main(in storage: Allocator): i32 {{ return Allocate(in: storage) catch {{ _ => 0, }}; }}"
 
         let ready = Helpers.codegenReadySource source
 
         let allocationBytes target =
-            let llvm = ready |> Abi.plan target |> Helpers.get |> Backend.render |> Helpers.get
+            let llvm =
+                ready
+                |> Abi.plan target
+                |> Helpers.get
+                |> Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
+                |> Helpers.get
 
             llvm.Split('\n')
             |> Array.find (fun line -> line.Contains("%allocate_backing = call", StringComparison.Ordinal))
@@ -582,10 +720,8 @@ type BackendTests() =
         // This failure is raised by cleanup emission after a native context/module
         // exists. Repetition then exercises another context with unrelated facts.
         for _ in 1..3 do
-            match Backend.render unit with
-            | Error problem ->
-                Assert.Contains("LLVM002 invariant:", problem)
-                Assert.Contains("LLVM003", problem)
+            match Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit with
+            | Error problem -> Assert.StartsWith("LLVM003 value cleanup emission exceeds", problem)
             | Ok _ -> failwith "exponential cleanup emission was admitted"
 
             let unrelated =
@@ -593,7 +729,9 @@ type BackendTests() =
                 |> Abi.plan Helpers.target
                 |> Helpers.get
 
-            Backend.render unrelated |> Helpers.get |> ignore
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unrelated
+            |> Helpers.get
+            |> ignore
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``ABI target policy fails closed``() =
@@ -609,6 +747,27 @@ type BackendTests() =
 
         Assert.True(Abi.plan wrongLayout (Helpers.codegenReady 42) |> Result.isError)
 
+    // CALLABLE-ENV-DROP-001 (B1): a capture-free closure converted to an unmarked `func take`
+    // carries a null cleanup word. Its storage reclaim is the guarded indirect cleanup call in
+    // the raw IR; the null check folds in the optimized IR, which keeps no indirect call.
+    [<Fact; Trait("Category", "LLVM"); Trait("Category", "Callable")>]
+    member _.``a capture-free closure reclaim folds to no cleanup call``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; type Work = func take(): i32; export func Main(): i32 { let w: Work = || 41; return 42; }"
+
+        let artifact =
+            Service.buildInspectedWithOptimization "o2" (Path.Combine(root, "buk.toml")) (Path.Combine(root, "o2"))
+            |> Helpers.get
+
+        let raw = artifact.RawLlvmText.Value |> Helpers.get
+        let optimized = artifact.LlvmText.Value |> Helpers.get
+        Assert.Contains("reclaim_callable_has_cleanup", raw)
+        Assert.Matches(@"call\s+void\s+%reclaim_callable_cleanup", raw)
+        Assert.DoesNotContain("reclaim_callable", optimized)
+        Assert.DoesNotMatch(@"call\s+void\s+%", optimized)
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "LLVM")>]
     member _.``backend rejects forged ABI before LLVM emission``() =
         let unit = Abi.plan Helpers.target (Helpers.codegenReady 42) |> Helpers.get
@@ -617,7 +776,7 @@ type BackendTests() =
             { unit with
                 Abi = { unit.Abi with ReturnType = "i64" } }
 
-        match Backend.render forged with
+        match Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None forged with
         | Error message -> Assert.StartsWith("LLVM001", message)
         | Ok _ -> failwith "forged ABI reached LLVM emission"
 
@@ -636,6 +795,9 @@ type BackendTests() =
                   FailureExitCode = startup.FailureExitCode + 1 } ] do
             match
                 Backend.render
+                    Buk.Base.WorkerBudget.shared
+                    1
+                    System.Threading.CancellationToken.None
                     { unit with
                         Abi =
                             { unit.Abi with
@@ -646,6 +808,9 @@ type BackendTests() =
 
         match
             Backend.render
+                Buk.Base.WorkerBudget.shared
+                1
+                System.Threading.CancellationToken.None
                 { unit with
                     Abi =
                         { unit.Abi with
@@ -672,7 +837,7 @@ type BackendTests() =
 
             Assert.True(Abi.admit candidate |> Option.isNone)
 
-            match Backend.render candidate with
+            match Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None candidate with
             | Error message -> Assert.StartsWith("LLVM001", message)
             | Ok _ -> failwith "forged cleanup dependency facts reached LLVM emission"
 
@@ -684,12 +849,15 @@ type BackendTests() =
 
         let unit = Abi.plan Helpers.target ready |> Helpers.get
         Assert.True(Abi.verify unit)
-        Backend.render unit |> Helpers.get |> ignore
+
+        Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
+        |> Helpers.get
+        |> ignore
 
         let reject candidate =
             Assert.False(Abi.verify candidate)
 
-            match Backend.render candidate with
+            match Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None candidate with
             | Error message -> Assert.StartsWith("LLVM001", message)
             | Ok _ -> failwith "mutated physical facts reached LLVM emission"
 
@@ -807,7 +975,10 @@ type BackendTests() =
 
         Assert.Equal<MirParameterPassing list list>([ [ PassByValue ]; [ PassByAddress ] ], callablePassing)
         Assert.True(Abi.verify unit)
-        Backend.render unit |> Helpers.get |> ignore
+
+        Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
+        |> Helpers.get
+        |> ignore
 
         let forged =
             { unit with
@@ -817,7 +988,7 @@ type BackendTests() =
 
         Assert.False(Abi.verify forged)
 
-        match Backend.render forged with
+        match Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None forged with
         | Error message -> Assert.StartsWith("LLVM001", message)
         | Ok _ -> failwith "a forged parameter passing plan reached LLVM emission"
 
@@ -836,7 +1007,10 @@ type BackendTests() =
         Assert.Equal(1, atomic.Size)
         Assert.Equal(1, atomic.Alignment)
         Assert.Equal<TypeId list>([ unit.Builtins.Bool ], atomic.Elements)
-        Backend.render unit |> Helpers.get |> ignore
+
+        Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
+        |> Helpers.get
+        |> ignore
 
         let forged =
             { unit with
@@ -853,7 +1027,7 @@ type BackendTests() =
 
         Assert.True(Abi.admit forged |> Option.isNone)
 
-        match Backend.render forged with
+        match Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None forged with
         | Error message -> Assert.StartsWith("LLVM001", message)
         | Ok _ -> failwith "forged atomic physical representation reached LLVM emission"
 
@@ -931,6 +1105,7 @@ type BackendTests() =
 
             let plan =
                 LinkPlan.createManyWithNative
+                    ToolchainFileLease.identity
                     resolved
                     target
                     linker
@@ -942,13 +1117,16 @@ type BackendTests() =
                 |> Helpers.get
 
             Assert.Equal<string list>([ library; library; "/wholearchive:" + library ], plan.Arguments |> List.skip 8)
-            Assert.True(LinkPlan.verify resolved plan |> Result.isOk)
+            Assert.True(LinkPlan.verify ToolchainFileLease.identity resolved plan |> Result.isOk)
             let linkerHash = plan.LinkerIdentity |> Option.get |> ContentHash.value
 
             Assert.True(LinkPlan.matchesToolchainIdentity (Abi.toolchainIdentity linkerHash) plan)
             Assert.False(LinkPlan.matchesToolchainIdentity (Abi.toolchainIdentity (String.replicate 64 "0")) plan)
 
-            Assert.True(LinkPlan.verify resolved { plan with SdkLibraries = [] } |> Result.isError)
+            Assert.True(
+                LinkPlan.verify ToolchainFileLease.identity resolved { plan with SdkLibraries = [] }
+                |> Result.isError
+            )
 
             let wrong =
                 { occurrence with
@@ -956,6 +1134,7 @@ type BackendTests() =
 
             Assert.True(
                 LinkPlan.verify
+                    ToolchainFileLease.identity
                     resolved
                     { plan with
                         SdkLibraries = [ wrong; occurrence; occurrence ] }
@@ -963,10 +1142,10 @@ type BackendTests() =
             )
 
             File.WriteAllBytes(library, [| 3uy |])
-            Assert.True(LinkPlan.verify resolved plan |> Result.isError)
+            Assert.True(LinkPlan.verify ToolchainFileLease.identity resolved plan |> Result.isError)
 
             File.WriteAllBytes(linker, [| 2uy |])
-            Assert.True(LinkPlan.verify resolved plan |> Result.isError)
+            Assert.True(LinkPlan.verify ToolchainFileLease.identity resolved plan |> Result.isError)
         finally
             Directory.Delete(root, true)
 
@@ -991,6 +1170,7 @@ type BackendTests() =
 
         let plan =
             LinkPlan.createManyWithNative
+                ToolchainFileLease.identity
                 resolved
                 target
                 (Path.Combine(root, "clang"))
@@ -1008,8 +1188,345 @@ type BackendTests() =
               "-Wl,--end-group"
               "-Wl,--whole-archive"
               "-lpthread"
-              "-Wl,--no-whole-archive" ],
+              "-Wl,--no-whole-archive"
+              // The float C ABI's libm goes last on Linux (FLOAT-001).
+              "-lm" ],
             plan.Arguments |> List.skip 4
         )
 
         Assert.Empty plan.SdkLibraries
+
+    // RECURSIVE-STORAGE-001 evidence item 5 (RS4): one content-named COMDAT reclaim routine per
+    // recursive cleanup component (stable: byte-identical IR across runs). A
+    // linked list, a mutual forest and a generic tree at one argument are three components.
+    [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
+    member _.``recursive reclaim routines are one per component with stable names``() =
+        let root =
+            Helpers.tempKernelSourcePackage
+                "module Main; struct Node { Value: i32; Next: Option[Box[Node]]; } struct Forest { Trees: List[Tree]; } struct Tree { Label: i32; Sub: Option[Box[Forest]]; } union G[T] { Leaf(T), Branch(Box[G[T]]) } func Make(in storage: Allocator): i32 { let n = Node { Value: 1, Next: .None }; let f = Forest { Trees: List[Tree].Create(0) catch { _ => trap, } }; let g: G[i32] = .Leaf(1); return 42; } export func Main(in storage: Allocator): i32 { return Make(); }"
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let emit () =
+            Service.emitLlvm (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let first = emit ()
+
+        let routines =
+            Text.RegularExpressions.Regex.Matches(
+                first,
+                @"define linkonce_odr void @(__buk_helper_[0-9a-f]{64})\(i32 %0, ptr %1\) comdat"
+            )
+            |> Seq.map _.Groups[1].Value
+            |> Seq.toList
+
+        Assert.Equal(3, routines.Length)
+        Assert.Equal(3, routines |> List.distinct |> List.length)
+
+        Assert.Equal(first, emit ())
+
+    // RECURSIVE-STORAGE-001 evidence item 5 (c), as amended: the backend trusts no forged
+    // recursive cleanup plan. The program's one recursive component (Node through Link) is
+    // obligation-free; the Handle reaches no component. Blocking that component, moving its
+    // owner to another component, dropping the obligation types or dropping the MustDrop
+    // payload types all fail admission (LLVM001) before emission, because admission replans
+    // and compares. So no admitted plan reaches the recursive cut's LLVM003 backstop; it is
+    // reachable only through a binder route that is missing (spec section 2).
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``forged recursive cleanup plans fail admission before emission``() =
+        let source =
+            "module Main; @must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } } union Link[T] { End, More(Box[T]) } struct Node { Value: i32; Next: Link[Node]; } struct Holder { H: Handle; } func Hold(take h: Holder) { match h { Holder { H: handle } => handle.Close(), }; } export func Main(in storage: Allocator): i32 { let n = Node { Value: 1, Next: Link[Node].End }; Hold(Holder { H: Handle { Id: 1 } }); return 42; }"
+
+        let unit =
+            Helpers.codegenReadySource source |> Abi.plan Helpers.target |> Helpers.get
+
+        Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
+        |> Helpers.get
+        |> ignore
+
+        let cleanup = unit.Layout.Cleanup
+        let recursive = cleanup.Recursive
+        Assert.NotEmpty recursive.Components
+
+        let flip =
+            recursive.Components
+            |> List.map (fun component' ->
+                { component' with
+                    Blocked = not component'.Blocked })
+
+        let reject (forged: CleanupDependencyPlan) =
+            let candidate =
+                { unit with
+                    Layout = { unit.Layout with Cleanup = forged } }
+
+            Assert.True(Abi.admit candidate |> Option.isNone)
+
+            match Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None candidate with
+            | Error message -> Assert.StartsWith("LLVM001", message)
+            | Ok _ -> failwith "a forged recursive cleanup plan reached LLVM emission"
+
+        reject
+            { cleanup with
+                Recursive = { recursive with Components = flip } }
+
+        reject
+            { cleanup with
+                Recursive =
+                    { recursive with
+                        OwnerComponent = recursive.OwnerComponent |> Map.map (fun _ id -> id + 1) } }
+
+        reject
+            { cleanup with
+                Recursive =
+                    { recursive with
+                        ObligationTypes = Set.empty } }
+
+        reject
+            { cleanup with
+                MustDropTypes = Set.empty }
+
+    // RECURSIVE-STORAGE-001 evidence item 5 (b) and (d): the cleanup plan over forged MIR,
+    // which no admitted program can produce (the MIR value-cycle verifier and SEM044 come
+    // first). (b) A cycle of plain structs is "LLVM003 inline recursive cleanup graph", while
+    // the same cycle through a Box is one recursive component whose owner is the Box. (d)
+    // Depth admission weighs a recursive component by its longest inline path once its
+    // owners' payload edges are removed, not by its member count: a component whose longest
+    // path is 12 types (Node, ten inline links, the Box) among 18 members admits a chain of
+    // 500 plain wrappers above it (512) and refuses 501.
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``the cleanup plan refuses inline cycles and weighs recursive components by their inline path``() =
+        let mir =
+            Helpers.codegenReadySource "module Main; export func Main(): i32 { return 42; }"
+            |> Pipeline.value
+
+        let definition id name kind (fields: TypeId list) : MirTypeDefinition =
+            { TypeId = TypeId.create id
+              Name = name
+              Kind = kind
+              Representation = None
+              Sealed = false
+              InlineOpaque = false
+              ModuleOwned = false
+              MoveOnlyRoot = false
+              MustDropRoot = false
+              NoSendRoot = false
+              NoSuspendRoot = false
+              EmptyCaseUpdateEligible = false
+              Fields =
+                fields
+                |> List.mapi (fun index target ->
+                    ({ FieldId = FieldId.create (id * 100 + index)
+                       Name = $"F{index}"
+                       Type = target }
+                    : MirFieldDefinition))
+              Cases = []
+              FiniteScalar = None }
+
+        let plan types =
+            LayoutPlanning.cleanupPlan { mir with Types = mir.Types @ types }
+
+        let structs (first: int) count next =
+            [ for index in 0 .. count - 1 ->
+                  let target =
+                      if index = count - 1 then
+                          next
+                      else
+                          TypeId.create (first + index + 1)
+
+                  definition (first + index) $"S{first + index}" MirStruct [ target ] ]
+
+        // (b) A -> B -> A inline: no owner breaks the cycle.
+        match plan (structs 900000 2 (TypeId.create 900000)) with
+        | Error message -> Assert.Equal("LLVM003 inline recursive cleanup graph", message)
+        | Ok _ -> failwith "an inline-only cleanup cycle was planned"
+
+        // The same pair through a Box: one unblocked component, cut at the Box.
+        let boxed = TypeId.create 900102
+
+        match
+            plan (
+                structs 900100 2 boxed
+                @ [ definition 900102 "Box" (MirBox(TypeId.create 900100)) [] ]
+            )
+        with
+        | Ok cleanup ->
+            let component' =
+                cleanup.Recursive.Components
+                |> List.find (fun candidate -> List.contains boxed candidate.Members)
+
+            Assert.Equal<TypeId list>([ boxed ], component'.Owners)
+            Assert.False component'.Blocked
+        | Error message -> failwith message
+
+        // (d) Node -> I1..I10 -> Box[Node] (longest inline path 12) and Node -> J1..J5 ->
+        // Box[Node] (7): 18 members. Wrappers W1..Wm each hold the previous one, W1 the Node.
+        let node = 910000
+
+        let cycle =
+            [ definition node "Node" MirStruct [ TypeId.create 910001; TypeId.create 910101 ] ]
+            @ structs 910001 10 (TypeId.create 910011)
+            @ [ definition 910011 "BoxA" (MirBox(TypeId.create node)) [] ]
+            @ structs 910101 5 (TypeId.create 910106)
+            @ [ definition 910106 "BoxB" (MirBox(TypeId.create node)) [] ]
+
+        let wrappers count =
+            [ for index in 1..count ->
+                  let held = if index = 1 then node else 920000 + index - 1
+                  definition (920000 + index) $"W{index}" MirStruct [ TypeId.create held ] ]
+
+        match plan (cycle @ wrappers 500) with
+        | Ok cleanup ->
+            let recursive =
+                cleanup.Recursive.Components
+                |> List.find (fun candidate -> List.contains (TypeId.create node) candidate.Members)
+
+            Assert.Equal(18, recursive.Members.Length)
+        | Error message -> failwith $"a cleanup depth of 512 was refused: {message}"
+
+        match plan (cycle @ wrappers 501) with
+        | Error message -> Assert.Equal("LLVM003 value cleanup nesting exceeds the admitted backend depth", message)
+        | Ok _ -> failwith "a cleanup depth of 513 was admitted"
+
+    // RECURSIVE-STORAGE-001 AST-scale acceptance (Step 5): six mutually recursive unions and
+    // structs with derived Eq form one component. The program builds in well under 120 s with
+    // exactly one reclaim routine, runs, and its check stays within twice the MIR work recorded
+    // when the slice landed (165,465), so the Step 5 walkers do not blow up on a dense component.
+    [<Fact; Trait("Category", "Native")>]
+    member _.``an AST-scale recursive component builds with one routine and bounded MIR work``() =
+        let root =
+            Helpers.tempKernelSourcePackage
+                """module Main;
+import Std.Kernel.{Eq};
+
+@derive(Eq) union Expr { Name(u32), Call(Box[Expr], List[Expr]), Lambda(List[Pattern], Box[Block]), Typed(Box[Expr], Box[Type]) }
+@derive(Eq) union Stmt { Let(Pattern, Expr), Do(Expr), Nested(Block) }
+@derive(Eq) union Decl { Func(u32, List[Pattern], Type, Block), Alias(u32, Type) }
+@derive(Eq) union Type { Named(u32), Apply(Box[Type], List[Type]), Fn(List[Type], Box[Type]), Typeof(Box[Expr]) }
+@derive(Eq) union Pattern { Bind(u32), Tuple(List[Pattern]), Annot(Box[Pattern], Box[Type]), Guard(Box[Expr]) }
+@derive(Eq) struct Block { Stmts: List[Stmt]; Decls: List[Decl]; Result: Box[Expr]; }
+
+func BoxExpr(take value: Expr, in storage: Allocator): Box[Expr]
+{
+    return Box[Expr].Create(take value) catch { _ => panic, };
+}
+
+func BoxType(take value: Type, in storage: Allocator): Box[Type]
+{
+    return Box[Type].Create(take value) catch { _ => panic, };
+}
+
+func Leaf(id: u32, in storage: Allocator): Block
+{
+    let stmts = List[Stmt].Create(0) catch { _ => panic, };
+    let decls = List[Decl].Create(0) catch { _ => panic, };
+    let result = BoxExpr(Expr.Name(id));
+    return Block { Stmts: take stmts, Decls: take decls, Result: take result };
+}
+
+func Arguments(seed: u32, in storage: Allocator): List[Expr]
+{
+    var args = List[Expr].Create(2) catch { _ => panic, };
+    args.AddReserved(Expr.Name(seed));
+    let inner = BoxExpr(Expr.Name(3));
+    let typed = BoxType(Type.Typeof(take inner));
+    let operand = BoxExpr(Expr.Name(2));
+    args.AddReserved(Expr.Typed(take operand, take typed));
+    return args;
+}
+
+func Parameters(in storage: Allocator): List[Pattern]
+{
+    var parameters = List[Pattern].Create(2) catch { _ => panic, };
+    parameters.AddReserved(Pattern.Bind(4));
+    let guard = BoxExpr(Expr.Name(5));
+    let annotated = Box[Pattern].Create(Pattern.Guard(take guard)) catch { _ => panic, };
+    let annotation = BoxType(Type.Named(6));
+    parameters.AddReserved(Pattern.Annot(take annotated, take annotation));
+    return parameters;
+}
+
+func FnType(in storage: Allocator): Type
+{
+    var arguments = List[Type].Create(1) catch { _ => panic, };
+    arguments.AddReserved(Type.Named(7));
+    let head = BoxType(Type.Named(8));
+    let applied = List[Type].Create(0) catch { _ => panic, };
+    let result = BoxType(Type.Apply(take head, take applied));
+    return Type.Fn(take arguments, take result);
+}
+
+func Sample(seed: u32, in storage: Allocator): Block
+{
+    let args = Arguments(seed);
+    let callee = BoxExpr(Expr.Name(1));
+    let call = Expr.Call(take callee, take args);
+
+    var stmts = List[Stmt].Create(3) catch { _ => panic, };
+    stmts.AddReserved(Stmt.Let(Pattern.Bind(9), take call));
+    stmts.AddReserved(Stmt.Do(Expr.Name(10)));
+    let nested = Leaf(11);
+    stmts.AddReserved(Stmt.Nested(take nested));
+
+    var decls = List[Decl].Create(2) catch { _ => panic, };
+    let fnType = FnType();
+    decls.AddReserved(Decl.Alias(12, take fnType));
+    let parameters = Parameters();
+    let funcBody = Leaf(15);
+    decls.AddReserved(Decl.Func(13, take parameters, Type.Named(14), take funcBody));
+
+    var lambdaParameters = List[Pattern].Create(1) catch { _ => panic, };
+    let empty = List[Pattern].Create(0) catch { _ => panic, };
+    lambdaParameters.AddReserved(Pattern.Tuple(take empty));
+    let body = Box[Block].Create(Leaf(16)) catch { _ => panic, };
+    let result = BoxExpr(Expr.Lambda(take lambdaParameters, take body));
+    return Block { Stmts: take stmts, Decls: take decls, Result: take result };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let first = Sample(1);
+    let second = Sample(1);
+    let third = Sample(2);
+    if first != second { return 1; }
+    if first == third { return 2; }
+    if not (third == third) { return 3; }
+    return 42;
+}"""
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let watch = Diagnostics.Stopwatch.StartNew()
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+        watch.Stop()
+        Assert.True(watch.Elapsed.TotalSeconds < 120.0, $"AST build took {watch.Elapsed.TotalSeconds} s")
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let llvm = Service.emitLlvm manifest |> Helpers.get
+
+        Assert.Single(
+            Text.RegularExpressions.Regex.Matches(
+                llvm,
+                @"define linkonce_odr void @__buk_helper_[0-9a-f]{64}\(i32 %0, ptr %1\) comdat"
+            )
+        )
+        |> ignore
+
+        let sample = Path.Combine(root, "requests.json")
+        Service.measureSessionRequests manifest sample |> Helpers.get |> ignore
+        use document = Text.Json.JsonDocument.Parse(File.ReadAllText sample)
+
+        let mirWork =
+            document.RootElement.GetProperty("sessionOperations").EnumerateArray()
+            |> Seq.filter (fun operation -> operation.GetProperty("label").GetString() = "cold-check")
+            |> Seq.collect (fun operation -> operation.GetProperty("requestWork").EnumerateArray())
+            |> Seq.filter (fun counter -> counter.GetProperty("name").GetString() = "mir-work")
+            |> Seq.map (fun counter -> counter.GetProperty("value").GetInt64())
+            |> Seq.exactlyOne
+
+        Assert.True(mirWork > 0L && mirWork <= 2L * 165465L, $"AST check MIR work {mirWork}")

@@ -105,6 +105,10 @@ module UnsafeSiteId =
     let category (UnsafeSiteId(_, _, category, _)) = category
     let range (UnsafeSiteId(_, _, _, range)) = range
 
+    /// The same site with its range moved (a body product replayed after its body moved).
+    let mapRange mapping (UnsafeSiteId(moduleName, declarationName, category, range)) =
+        UnsafeSiteId(moduleName, declarationName, category, mapping range)
+
     let matches moduleName declarationName category range site =
         site = UnsafeSiteId(moduleName, declarationName, category, range)
 

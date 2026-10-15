@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM168 @ 7:123
+// ERA1 FR2 R2-3: a call to a failing function in an `@cleanup` body is the cleanup/defer
+// ceiling (SEM168), not SEM127 (TryMarkerTests checks that no CAN019 is offered).
+module Main;
+enum ReadError { Bad }
+func Read(): i32 fails ReadError { fail ReadError.Bad; } @must_drop struct Res { @cleanup func Close(take self) { let x = Read(); } }
+export func Main(): i32 { return 42; }

@@ -1,0 +1,60 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Ordering};
+import Std.Kernel.Float.{FloatValue, TotalCompare};
+import Std.Kernel.Text.{TextEquals, TextStartsWith};
+import Std.Kernel.FloatText.{FloatTextCapacity, FixedStyle, ScientificStyle, GeneralStyle, ShortestStyle, Render32, Render64};
+export func Main(): i32
+{
+    let largest = f64.FromBits(0x7fefffffffffffff);
+    let largestSingle = f32.FromBits(0x7f7fffff);
+    let smallest = f64.FromBits(1);
+    let smallestSingle = f32.FromBits(1);
+    var buffer: [u8; FloatTextCapacity] = [0; FloatTextCapacity];
+    let maxFixed = Render64(largest, FixedStyle, 324, change buffer);
+    if maxFixed.ByteLength() != 634 or not TextStartsWith(maxFixed, "179769313486231570") { return 1; }
+    let maxSingleFixed = Render32(largestSingle, FixedStyle, 324, change buffer);
+    if maxSingleFixed.ByteLength() != 364 or not TextStartsWith(maxSingleFixed, "340282346638528859") { return 2; }
+    let minFixed = Render64(smallest, FixedStyle, 324, change buffer);
+    if minFixed.ByteLength() != 326 or not (minFixed.GetByteChecked(325) is .Some(b'5')) { return 3; }
+    let minScientific = Render64(smallest, ScientificStyle, 324, change buffer);
+    if minScientific.ByteLength() != 331 { return 4; }
+    let minSingleScientific = Render32(smallestSingle, ScientificStyle, 324, change buffer);
+    if minSingleScientific.ByteLength() != 330 { return 5; }
+    let maxGeneral = Render64(largest, GeneralStyle, 324, change buffer);
+    if maxGeneral.ByteLength() > FloatTextCapacity { return 6; }
+    let maxSingleGeneral = Render32(largestSingle, GeneralStyle, 324, change buffer);
+    if maxSingleGeneral.ByteLength() > FloatTextCapacity { return 7; }
+    if not TextEquals(Render32(smallestSingle, ShortestStyle, 0, change buffer), "1e-45") { return 8; }
+    if not TextEquals(Render32(largestSingle, ShortestStyle, 0, change buffer), "3.4028235e+38") { return 9; }
+    if f32.RoundFrom(largest).ToBits() != 0x7f800000 or f32.RoundFrom(-largest).ToBits() != 0xff800000 { return 10; }
+    if f32.RoundFrom(f64.FromBits(0x3ff0000010000000)).ToBits() != 0x3f800000 { return 11; }
+    if f32.RoundFrom(f64.FromBits(0x3ff0000010000001)).ToBits() != 0x3f800001 { return 12; }
+    if f32.RoundFrom(f64.FromBits(0x3ff0000030000000)).ToBits() != 0x3f800002 { return 13; }
+    if f32.RoundFrom(f64.FromBits(0x3690000000000000)).ToBits() != 0 { return 14; }
+    if f32.RoundFrom(f64.FromBits(0xb690000000000000)).ToBits() != 0x80000000 { return 15; }
+    if f32.RoundFrom(f64.FromBits(0x36a8000000000000)).ToBits() != 2 { return 16; }
+    if f32.RoundFrom(f64.FromBits(0x47efffffefffffff)).ToBits() != 0x7f7fffff { return 17; }
+    if f32.RoundFrom(f64.FromBits(0x47effffff0000000)).ToBits() != 0x7f800000 { return 18; }
+    let negativeZero = f64.FromBits(0x8000000000000000);
+    if negativeZero.Round().ToBits() != negativeZero.ToBits() or negativeZero.Trunc().ToBits() != negativeZero.ToBits() { return 19; }
+    if negativeZero.Floor().ToBits() != negativeZero.ToBits() or negativeZero.Ceil().ToBits() != negativeZero.ToBits() { return 20; }
+    if negativeZero.Abs().ToBits() != 0 { return 21; }
+    let infinity = f64.FromBits(0x7ff0000000000000);
+    let nan = f64.FromBits(0x7ff8000000000001);
+    if infinity.Sqrt() != infinity or infinity.Round() != infinity or not nan.Sqrt().IsNaN() { return 22; }
+    if not infinity.MulAdd(0.0, 1.0).IsNaN() or not nan.Min(nan).IsNaN() { return 23; }
+    let singleZero = f32.FromBits(0x80000000);
+    let singlePositiveZero: f32 = 0.0;
+    let singleNan = f32.FromBits(0x7fc00001);
+    let singleSignaling = f32.FromBits(0x7f800001);
+    let singleNegativeNan = f32.FromBits(0xffc00001);
+    if singlePositiveZero.Min(singleZero).ToBits() != 0x80000000 or singleZero.Max(singlePositiveZero).ToBits() != 0 { return 24; }
+    if singleNan.Min(2.0) != 2.0 or singleNan.Max(2.0) != 2.0 or not singleNan.Max(singleNan).IsNaN() { return 25; }
+    if TotalCompare(singleZero, singlePositiveZero) != Ordering.Less { return 26; }
+    if TotalCompare(singleSignaling, singleNan) != Ordering.Less or TotalCompare(singleNegativeNan, singleZero) != Ordering.Less { return 27; }
+    if singleZero.Round().ToBits() != 0x80000000 or singleZero.Sqrt().ToBits() != 0x80000000 { return 28; }
+    return 42;
+}

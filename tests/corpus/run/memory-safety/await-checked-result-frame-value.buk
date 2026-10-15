@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// A checked arithmetic result computed before an await in the same statement keeps its
+// value across the suspension (it was lost on PR66: Id(41) + 1 + await gave 0).
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func SumLater[C](runtime: Runtime[C], s: Span[u32]): i32 { await runtime.Yield(); if s.Count() == 1 { return 21; } return 0; }
+func Later[C](runtime: Runtime[C], n: i32): i32 { await runtime.Yield(); return n; }
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func Sum(s: Span[u32]): i32 { if s.Count() == 1 { return 42; } return 0; }
+func Id(x: i32): i32 { return x; }
+func Serve[C](runtime: Runtime[C], in storage: Allocator): i32 fails i32
+{
+    let first = Id(42) * 1 + (await Later(runtime, 0));
+    let second = Id(41) + 1 + (await Later(runtime, 0));
+    let third = Sum(View(Mk())) * 1 + (await Later(runtime, 0));
+    let fourth = Id(40) + Id(1) + (await Later(runtime, 1));
+    if first != 42 or second != 42 or third != 42 or fourth != 42 { return 3; }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| (try await Serve(runtime, in: storage)) + 0, in: storage) catch { _ => 0, }; }

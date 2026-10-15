@@ -1,0 +1,42 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+@must_drop struct Resource
+{
+    Counter: MutableSpan[i32];
+    @cleanup func Close(take self)
+    {
+        unsafe "Counter holds one live i32 throughout this scope"
+        {
+            let pointer = self.Counter.AsPointer();
+            pointer.Write(pointer.Read().WrappingAdd(1));
+        }
+    }
+}
+union State { Left(Resource), Right(Resource), Other(Resource), Empty }
+func Observe(take state: State): i32
+{
+    return match state
+    {
+        .Left(take resource) | .Right(take resource) => { resource.Close(); 10 },
+        .Other(take other) => { other.Close(); 1 },
+        .Empty => 1,
+    };
+}
+union Code { A(i32), B(i32), C }
+export func Main(): i32
+{
+    var counts = [0];
+    let first = Observe(take State.Left(Resource { Counter: counts.AsMutableSpan() }));
+    let second = Observe(take State.Right(Resource { Counter: counts.AsMutableSpan() }));
+    let third = Observe(take State.Other(Resource { Counter: counts.AsMutableSpan() }));
+    let fourth = 1;
+    if counts[0] != 3 { return 1; }
+    if first + second + third + fourth != 22 { return 2; }
+    let nested = match Code.A(2) { .A(1 | 2) | .B(3) => 20, .A(_) | .B(_) => 0, .C => 0, };
+    var evaluations = 0;
+    let picked = if Next(change evaluations) is .A(value) | .B(value) { value } else { 0 };
+    if evaluations != 1 { return 3; }
+    return nested + picked;
+}
+func Next(change evaluations: i32): Code { evaluations = evaluations + 1; return .B(22); }

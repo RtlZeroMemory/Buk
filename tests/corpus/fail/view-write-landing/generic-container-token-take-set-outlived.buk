@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// FR1 B1-R4 (s5 recheck of 3cae7da8, applicability probe for n9): a token stored in a user generic container
+// and moved out by its `take self` method is the token stored there. The generic method's transfer names the
+// whole receiver, coarser than its Option[T] result, so the walk lost the token; it now continues into every
+// token the receiver holds. Before the fix: accepted, exit 1 (a dead-stack read).
+module Main;
+struct Holder { S: Span[u8]; }
+struct Bag[T] { Item: Option[T]; func Take(take self): Option[T] { return self.Item; } }
+func Read(arr: [Holder; 1]): u8 { return match arr[0].S.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+export func Main(in storage: Allocator): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var arr: [Holder; 1] = [Holder { S: z.AsSpan() }];
+    {
+        let a: [u8; 4] = [1; 4];
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let xs = Bag[MutView[Holder]] { Item: .Some(v) };
+        match xs.Take() { .Some(x) => { x.Set(take Holder { S: a.AsSpan() }); }, .None => {}, };
+    }
+    let c = Clob();
+    return i32.From(Read(arr)) + c - 7;
+}

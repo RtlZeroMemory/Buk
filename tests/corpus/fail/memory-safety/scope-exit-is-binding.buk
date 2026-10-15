@@ -5,7 +5,7 @@
 // cannot be used after the if statement.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 struct Buffer { Bytes: [u8; 4]; }
 

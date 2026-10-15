@@ -3,7 +3,7 @@
 // hole: H-23
 // Audit expectation: SEM202 (negated-is surviving binding scoped to loop body; view kept across backedge)
 module Main;
-import Std.Kernel.{Option};
+
 func Get(i: u8): Option[[u8; 4]] { return .Some([i; 4]); }
 export func Main(): i32
 {

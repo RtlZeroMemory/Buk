@@ -1,0 +1,40 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM416 @ 35:25
+// `try for` covers only the loop's own Next edge (decision EI-TRY-FOR): a failing
+// call in the body still needs its own marker.
+module Main;
+import Std.Kernel.{Iterator};
+
+enum StepError { Broken }
+
+struct Countdown
+{
+    Remaining: i32;
+    func Next(change self): Option[i32] fails StepError
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(self.Remaining);
+    }
+}
+conform Countdown to Iterator;
+
+func Check(value: i32): i32 fails StepError
+{
+    if value > 100 { fail StepError.Broken; }
+    return value;
+}
+
+func Sum(): i32 fails StepError
+{
+    var items = Countdown { Remaining: 3 };
+    var total = 0;
+    try for value in items
+    {
+        total = total + Check(value);
+    }
+    return total;
+}
+
+export func Main(): i32 { return Sum() catch { _ => 42, }; }

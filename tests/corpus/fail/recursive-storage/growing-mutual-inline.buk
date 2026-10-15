@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM080 @ 8:1
+// RECURSIVE-STORAGE-001 (RS6): the inline form is SEM080 alone: GR1 refuses the growing application, so no
+// materialized inline cycle remains to report as SEM044.
+module Main;
+struct Holder[T] { V: T; }
+struct A[T] { Value: T; Next: B[Holder[T]]; }
+struct B[T] { Value: T; Next: Option[A[T]]; }
+export func Main(): i32 { return 42; }

@@ -1,0 +1,44 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// `try await for` is the async form of `try for` (decision EI-TRY-FOR): it awaits each
+// Next and propagates its failure. The body runs for every item before the failure,
+// and a clean iterator ends the loop normally.
+module Main;
+import Std.Kernel.{Iterator};
+
+enum StepError { Broken }
+
+struct Countdown
+{
+    Remaining: i32;
+    FailAtEnd: bool;
+    func Next(change self): Option[i32] fails StepError
+    {
+        if self.Remaining <= 0
+        {
+            if self.FailAtEnd { fail StepError.Broken; }
+            return .None;
+        }
+        self.Remaining = self.Remaining - 1;
+        return .Some(self.Remaining);
+    }
+}
+conform Countdown to Iterator;
+
+func Accumulate(change total: i32, remaining: i32, failAtEnd: bool): i32 fails StepError
+{
+    var items = Countdown { Remaining: remaining, FailAtEnd: failAtEnd };
+    try await for value in items { total = total + value; }
+    return total;
+}
+
+export func Main(): i32
+{
+    var clean = 0;
+    var failed = 0;
+    let cleanResult = Accumulate(change clean, 4, false) catch { _ => 100, };
+    let failedResult = Accumulate(change failed, 4, true) catch { .Broken => 30, };
+    // 3 + 2 + 1 + 0 = 6 on both paths; the failing loop still ran its body four times.
+    return cleanResult + failedResult + failed;
+}

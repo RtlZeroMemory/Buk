@@ -6,6 +6,6 @@ module Main;
 @must_drop struct Payload { Value: i32; @cleanup func Close(take self) { return; } }
 func Make(in storage: Allocator): Box[Payload] fails AllocError
 {
-    return Box[Payload].Create(Payload { Value: 42 });
+    return try Box[Payload].Create(Payload { Value: 42 });
 }
 export func Main(in storage: Allocator): i32 { return 42; }

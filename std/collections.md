@@ -160,6 +160,10 @@ Iter, Mut, and IntoIter implement the one Iterator protocol with shared
 View[T], exclusive MutView[T], and owned T. Map, Filter, FilterMap, and FlatMap
 are lazy; Collect is the sole general materializer and names `in:` for allocating
 targets. Iterators preserve source provenance and strict failure merging.
+Today's Kernel `Iterator.Collect(change self, using discharge, in storage)`
+returns a `List` allocated in `storage` and states that backing on its slot
+(`backed_by(result, storage)`, decision CONFREF1), so a call through the
+interface and the default body it resolves to keep `storage` live alike.
 `Collect(take self)` requires the target `C: FromIterator[Self.Item]`; the
 destination owns its construction and captures any item `Discharge` policy.
 Ownership of the source, the partial destination and every item follows the

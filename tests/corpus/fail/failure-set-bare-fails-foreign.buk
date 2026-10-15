@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM236 @ 7:1
+// expect-error: SEM412 @ 7:35
+// IT4: a foreign boundary spells its failure type (SEM236 still reports the missing authority).
+module Main;
+unsafe extern func Foreign(): i32 fails;
+export func Main(): i32 { return 0; }

@@ -5,7 +5,7 @@
 // two calls builds even though the sink type could hold a view.
 // CARRIED-LOAN-CONTAINERS-001 item 2 (the coordinator's retention ruling).
 module Main;
-import Std.Kernel.{Option};
+
 interface Sink { func Put(change self, bytes: Span[u8]); }
 struct Counter
 {

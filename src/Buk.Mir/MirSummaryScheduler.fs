@@ -7,7 +7,9 @@
 // conformance with a forwarded relation for its interface's callers) into strongly
 // connected components, callees first, and infers each component's contracts to a
 // fixed point from the bottom state with MirRelationInference, reading final
-// contracts outside the component and the component's own iterates inside it. Access
+// contracts outside the component and the component's own iterates inside it. Each
+// inference records the callee rows it read; a pass re-infers only the members whose
+// reads changed, which yields the iterates of a pass over every member. Access
 // summaries follow the binder's mode-based rule on each body, with no fixed point. It
 // records each contract's state for admission, re-derives Verified ones and checks
 // stated ones and refinements (P6).
@@ -30,65 +32,6 @@ module internal MirSummaryScheduler =
     open MirFacts
     open BorrowModel
 
-    // The strongly connected components of a graph, each component after every
-    // component it reaches (Tarjan), so callees come before their callers.
-    let internal components (nodes: FunctionId list) (successors: FunctionId -> FunctionId list) =
-        let index = Dictionary<FunctionId, int>()
-        let lowLink = Dictionary<FunctionId, int>()
-        let onStack = HashSet<FunctionId>()
-        let stack = Stack<FunctionId>()
-        let result = ResizeArray<FunctionId list>()
-        let nodeSet = HashSet<FunctionId>(nodes)
-        let mutable next = 0
-
-        let enter node =
-            index[node] <- next
-            lowLink[node] <- next
-            next <- next + 1
-            stack.Push node
-            onStack.Add node |> ignore
-
-        // An explicit work stack of (node, its successors not yet visited): a long call
-        // chain must not recurse once per edge (fsharp-code-standards, worklists).
-        let visit root =
-            let work = Stack<FunctionId * FunctionId list>()
-            enter root
-            work.Push(root, successors root)
-
-            while work.Count > 0 do
-                match work.Pop() with
-                | node, successor :: rest ->
-                    work.Push(node, rest)
-
-                    if nodeSet.Contains successor then
-                        if not (index.ContainsKey successor) then
-                            enter successor
-                            work.Push(successor, successors successor)
-                        elif onStack.Contains successor then
-                            lowLink[node] <- min lowLink[node] index[successor]
-                | node, [] ->
-                    if work.Count > 0 then
-                        let parent = fst (work.Peek())
-                        lowLink[parent] <- min lowLink[parent] lowLink[node]
-
-                    if lowLink[node] = index[node] then
-                        let members = ResizeArray<FunctionId>()
-                        let mutable popping = true
-
-                        while popping do
-                            let member' = stack.Pop()
-                            onStack.Remove member' |> ignore
-                            members.Add member'
-                            popping <- member' <> node
-
-                        result.Add(members |> Seq.sort |> Seq.toList)
-
-        for node in nodes do
-            if not (index.ContainsKey node) then
-                visit node
-
-        result |> Seq.toList
-
     // The locals a body may store more than once: its Change parameters and its
     // mutable declarations (as the borrow check reads them).
     let internal mutableLocals (function': MirFunction) =
@@ -106,6 +49,13 @@ module internal MirSummaryScheduler =
                    | _ -> None)))
         |> Set.ofList
 
+    // What a probe of another function's row read: its contract (relations, signature, access
+    // summary) or its whole body (a created closure's, BorrowRecovery). The product kind of a
+    // Contracts(scc) dependency (PERF-IDENTITY-001 T4.8, SCC review F6).
+    type private RowRead =
+        | ContractRow
+        | BodyRow
+
     // The call facts every inference of one program reads, except the functions' and
     // conformances' contracts, which change while components converge.
     type private RelationProgram =
@@ -119,10 +69,46 @@ module internal MirSummaryScheduler =
           Classifier: BorrowClassifier
           Substitute: Map<TypeId, TypeId> -> TypeId -> TypeId
           SubstitutionConstantRequests: unit -> int64
+          // Every request of the shared substitution catalog (ruling R95: a component whose
+          // inference made one is transient).
+          SubstitutionRequests: unit -> int64
           // The templates: one whose result depends on its type arguments leaves it
           // undescribed, and each application completes it (P3c).
           Templates: Set<FunctionId>
-          Boundary: Map<FunctionId, MirFunction> -> MirConformance list -> BorrowBoundaryFacts }
+          // One inference's boundary facts: every body probe, found or absent, passes
+          // `observe` with what it read (the row's contract or its whole body), and the
+          // call-reading memo is that inference's own, so no reading computed for another
+          // member hides a probe from the reads it records.
+          Boundary:
+              (RowRead -> FunctionId -> MirFunction option -> unit)
+                  -> Map<FunctionId, MirFunction>
+                  -> MirConformance list
+                  -> BorrowBoundaryFacts
+          // The captured parameters a structured-scope body's recovery reads (from its creators'
+          // bodies), None for other bodies.
+          ScopeCaptures: FunctionId -> Set<LocalId> option
+          Recovery: BorrowBoundaryFacts -> MirFunction -> BorrowRecoveryFacts
+          // A recovery over a fresh private copy-query memo (the shared one's complete-root
+          // answers are pure and uncharged): what a speculative contract task runs, so no
+          // worker touches the shared memo (T5.3).
+          RecoveryPrivate: unit -> (BorrowBoundaryFacts -> MirFunction -> BorrowRecoveryFacts) }
+
+    // The facts one member's latest inference read: every callee row it probed, found or
+    // absent, and the slot contracts and conformances it read. A member is inferred from
+    // its lowered row (componentPass), never its iterate, and everything else an inference
+    // reads is fixed for the production, so within a component these are the only inputs
+    // that differ between passes: equal reads give an equal inference.
+    // Private to the schedule; the MIR query families make them Contracts(scc)'s
+    // dependencies (ruling R20).
+    type private ContractReads =
+        { Rows: (FunctionId * MirFunction option) list
+          // The rows of `Rows` read whole (BodyRow).
+          Bodies: FunctionId list
+          Slots: Map<FunctionId, bool * RelationDescriptor>
+          Conformances: MirConformance list }
+
+    // A reading outside a component's fixed point records nothing.
+    let private ignoreRead (_: RowRead) (_: FunctionId) (_: MirFunction option) = ()
 
     let private relationProgram builtins (body: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()
@@ -169,40 +155,68 @@ module internal MirSummaryScheduler =
             MirFacts.callableCallRelationsFor builtins parameters.Contains typeDefinitions fixedArrays
 
         let catalog =
-            MirRelationInference.catalogWithWork ignore builtins typeDefinitions fixedArrays
+            MirRelationCatalog.catalogWithWork ignore builtins typeDefinitions fixedArrays
 
         let substitute, substitution =
             MirMaterialization.structuralTypeSubstitutionCatalogWithWork ignore builtins constantFailures body
 
-        let mutable latestBoundary: (Map<FunctionId, MirFunction> * MirConformance list * BorrowBoundaryFacts) option =
-            None
-
         let structureFor = MirFacts.functionStructures ()
+        let copyBound = MirFacts.copyBoundTypes body
+        let copy = MirFacts.copyQueries builtins typeDefinitions fixedArrays copyBound
+        let canHoldCallable = BorrowModel.callableHolders typeDefinitions fixedArrays
+        let recoveryParameters = MirFacts.genericParameterTypes body
 
-        let boundary functions conformances =
-            match latestBoundary with
-            | Some(previousFunctions, previousConformances, facts) when
-                obj.ReferenceEquals(previousFunctions, functions)
-                && obj.ReferenceEquals(previousConformances, conformances)
-                ->
-                facts
-            | _ ->
-                let facts =
-                    { Calls =
-                        { FunctionAt = BorrowModel.functionLookup (fun _ _ -> ()) functions
-                          Imports = imports
-                          InterfaceMethods = interfaceMethods
-                          Definitions = typeDefinitions
-                          CallableRelations = callableRelations }
-                      StructureFor = structureFor
-                      Constructors = constructors
-                      TypeApplications = typeApplications
-                      FixedArrays = fixedArrays
-                      Conformances = conformanceIndex conformances
-                      CallReadings = BorrowModel.callReadings () }
+        let recoveryFunctions =
+            body.Functions @ (body.FunctionTemplates |> List.map _.Function)
 
-                latestBoundary <- Some(functions, conformances, facts)
-                facts
+        let recoveryCaptures =
+            MirFacts.closureCaptureParameters ignore (fun _ _ -> ()) body recoveryFunctions
+
+        let recoveryScopeBodies =
+            MirFacts.structuredScopeBodies
+                ignore
+                (recoveryFunctions
+                 |> List.map (fun function' -> function'.FunctionId, function')
+                 |> Map.ofList)
+                imports
+
+        let scopeCaptures id =
+            if recoveryScopeBodies.Contains id then
+                Map.tryFind id recoveryCaptures |> Option.defaultValue Set.empty |> Some
+            else
+                None
+
+        let boundary observe functions conformances =
+            { Calls =
+                { FunctionAt = BorrowModel.functionLookup (observe ContractRow) functions
+                  BodyAt = BorrowModel.functionLookup (observe BodyRow) functions
+                  Imports = imports
+                  InterfaceMethods = interfaceMethods
+                  Definitions = typeDefinitions
+                  CallableRelations = callableRelations }
+              StructureFor = structureFor
+              Constructors = constructors
+              TypeApplications = typeApplications
+              FixedArrays = fixedArrays
+              Conformances = conformanceIndex conformances
+              CallReadings = BorrowModel.callReadings () }
+
+        let recoveryWith (copy: MirCopyQueries) (boundary: BorrowBoundaryFacts) (function': MirFunction) =
+            let scopeCaptures = scopeCaptures function'.FunctionId
+
+            BorrowRecovery.createFacts
+                builtins
+                recoveryParameters
+                copyBound
+                copy
+                catalog
+                canHoldCallable
+                body.CanonicalDisjointFunctionId
+                scopeCaptures
+                boundary
+                (structureFor function').MutableLocals
+                function'
+                (RecoveryProblem.create (MirDiagnosticOrder.pointOrder body function'))
 
         { Builtins = builtins
           TypeDefinitions = typeDefinitions
@@ -217,8 +231,12 @@ module internal MirSummaryScheduler =
             MirParameterPassing.borrowClassifier builtins.StringView parameters.Contains typeDefinitions fixedArrays
           Substitute = substitute
           SubstitutionConstantRequests = fun () -> substitution.ConstantNormalizationRequests
+          SubstitutionRequests = fun () -> substitution.SubstitutionRequests
           Templates = body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList
-          Boundary = boundary }
+          Boundary = boundary
+          ScopeCaptures = scopeCaptures
+          Recovery = recoveryWith copy
+          RecoveryPrivate = fun () -> recoveryWith (MirFacts.copyQueries builtins typeDefinitions fixedArrays copyBound) }
 
     // A body's result needs a relation contract when it can carry a borrow or its
     // allocation backing depends on an input, and some path returns it.
@@ -235,24 +253,32 @@ module internal MirSummaryScheduler =
 
     // P3 reads ordinary callable contracts and initialized-owner backing through
     // separate facts: the initializer and constructor have different argument roots.
-    let private callOrigins (program: RelationProgram) functions conformances (function': MirFunction) =
-        { Boundary = program.Boundary functions conformances
-          Blocks = function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+    let private callOrigins boundary (function': MirFunction) =
+        let blocks =
+            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+        { Boundary = boundary
+          Blocks = blocks
           Initializers = Map.empty
           Affine =
             { Initializers = Map.empty
               Ineligible = Set.empty
-              Stores = Map.empty }
+              Stores = Map.empty
+              Resolution = BorrowPlaces.affineResolution blocks Map.empty (fun _ -> false) }
           Snapshots = Map.empty
-          ArgumentTemporaries = Map.empty }
+          SnapshotPoints = Map.empty
+          ArgumentTemporaries = Map.empty
+          Views = BorrowViewDefinitions.empty }
 
-    let private callReading program functions conformances function' =
-        callOrigins program functions conformances function'
-        |> BorrowCalls.inferenceCall
+    let private callReading boundary function' =
+        callOrigins boundary function' |> BorrowCalls.inferenceCall
 
-    let private ownerBackingReading program functions conformances function' =
-        callOrigins program functions conformances function'
-        |> BorrowCalls.initializerStorageBacking
+    let private ownerBackingReading boundary function' =
+        callOrigins boundary function' |> BorrowCalls.initializerStorageBacking
+
+    // A call reading outside a component's fixed point, which records nothing.
+    let private unrecordedReading (program: RelationProgram) functions conformances function' =
+        callReading (program.Boundary ignoreRead functions conformances) function'
 
     // The contract each conformance member may take from its interface method: the
     // method's relations at the conformance's associated relations (none while one is
@@ -316,21 +342,34 @@ module internal MirSummaryScheduler =
     // the type arguments) states no result fact, where a described independent result is
     // an owned one: each application completes it by the EL1 reading of its substituted
     // signature (P3c, compiler/borrow-solver.md "Generic templates"). None when inference
-    // cannot describe any other body's result.
-    let private inferContract (program: RelationProgram) slots functions conformances (function': MirFunction) =
-        let resolve = callReading program functions conformances function'
-        let ownerBacking = ownerBackingReading program functions conformances function'
+    // cannot describe any other body's result. Every callee row it reads passes `observe`;
+    // it reads no relation of `function'` itself except through that row, which keeps a
+    // recorded read the only way an iterate reaches it (ContractReads).
+    let private inferContract
+        observe
+        checkWork
+        (program: RelationProgram)
+        slots
+        functions
+        conformances
+        (function': MirFunction)
+        =
+        let boundary = program.Boundary observe functions conformances
+        let resolve = callReading boundary function'
+        let ownerBacking = ownerBackingReading boundary function'
 
         let result =
             if describesResult program function' then
                 match
                     MirRelationInference.inferWithCatalogAndOwnerBacking
+                        checkWork
                         program.Catalog
                         program.Builtins
                         program.TypeDefinitions
                         program.FixedArrays
                         resolve
                         ownerBacking
+                        (Some(program.Recovery boundary function'))
                         false
                         function'
                 with
@@ -357,6 +396,71 @@ module internal MirSummaryScheduler =
             |> RelationDescriptor.create
             |> Result.toOption)
 
+    // One member's inference in its component's pass, with the reads it made.
+    let private inferRecorded checkWork program slots functions conformances function' =
+        let rows = Dictionary<FunctionId, MirFunction option>()
+        let bodies = HashSet<FunctionId>()
+
+        let observe read target row =
+            rows.TryAdd(target, row) |> ignore
+
+            match read with
+            | BodyRow -> bodies.Add target |> ignore
+            | ContractRow -> ()
+
+        let result =
+            inferContract observe checkWork program slots functions conformances function'
+
+        result,
+        { Rows = rows |> Seq.map (fun row -> row.Key, row.Value) |> Seq.toList
+          Bodies = bodies |> Seq.toList
+          Slots = slots
+          Conformances = conformances }
+
+    // Whether a pass's snapshot still holds every fact a member's latest inference read: the
+    // same row objects (rows are replaced only when a contract changes), the same absences,
+    // slots and conformances. Then inferring it again would repeat its latest result.
+    let private readsHold (reads: ContractReads) slots conformances (functions: Map<FunctionId, MirFunction>) =
+        obj.ReferenceEquals(reads.Slots, slots)
+        && obj.ReferenceEquals(reads.Conformances, conformances)
+        && reads.Rows
+           |> List.forall (fun (target, read) ->
+               match read, Map.tryFind target functions with
+               | None, None -> true
+               | Some read, Some row -> obj.ReferenceEquals(read, row)
+               | Some _, None
+               | None, Some _ -> false)
+
+    // One pass of a component: infers each member whose recorded reads changed since its
+    // latest inference, recording the result and the reads, and returns the members whose
+    // inference produced a contract, in member order. A member is inferred from its lowered
+    // row (`originals`), so its own iterate is an input only as a recorded read of its row.
+    // A member whose reads hold would repeat its latest inference exactly and is not
+    // inferred, so the pass yields the iterates of a pass over every member; the caller
+    // counts a pass with nothing to infer against the budget.
+    let private componentPass
+        checkWork
+        program
+        slots
+        functions
+        conformances
+        (originals: Map<FunctionId, MirFunction>)
+        (latest: Dictionary<FunctionId, RelationDescriptor option>)
+        (reads: Dictionary<FunctionId, ContractReads>)
+        inferred
+        =
+        inferred
+        |> List.choose (fun id ->
+            match reads.TryGetValue id with
+            | true, read when readsHold read slots conformances functions -> None
+            | _ ->
+                let result, read =
+                    inferRecorded checkWork program slots functions conformances (Map.find id originals)
+
+                latest[id] <- result
+                reads[id] <- read
+                result |> Option.map (fun relations -> id, relations))
+
     // The contract a member has before its component iterates: no facts (an owned
     // result when its result needs a contract), so no call reads a borrow from it.
     let private bottom (program: RelationProgram) (function': MirFunction) =
@@ -375,7 +479,7 @@ module internal MirSummaryScheduler =
     let private completedReading
         (classifier: BorrowClassifier)
         (function': MirFunction)
-        (forwarded: BodylessSource -> BodylessSource)
+        (forwarded: BodylessSource -> BodylessSource list)
         (parameterTypes: TypeId list)
         resultType
         stated
@@ -408,7 +512,7 @@ module internal MirSummaryScheduler =
                 function'.HasReceiver
                 (function'.Parameters |> List.map _.Mode)
                 parameterTypes
-            |> Option.map (List.map forwarded >> withFieldPaths)
+            |> Option.map (withFieldPaths >> List.collect forwarded >> List.distinct)
 
         match BorrowClassifier.conservativeReading classifier sources stated resultType with
         | [] -> Ok None
@@ -421,15 +525,17 @@ module internal MirSummaryScheduler =
     // P3c, the forwarded dependency of a Copy value of parameter type: a Change input
     // whose template type is a `requires T: Copy` parameter and whose substituted type is
     // a shared descriptor or Copy aggregate reaches the result only as a copy of its value, which lends
-    // only shared (MirRelationInference.lendsShared, the rule body inference applies to
+    // only shared (MirRelationCatalog.lendsShared, the rule body inference applies to
     // the same copy in the instance body), so it lends a read-only result shared, not
     // exclusively. A result with a writable path keeps the exclusive reading: a bound
     // method on the input may lend that path from the input's own storage.
     let private copyForwarded
         (classifier: BorrowClassifier)
         typeDefinitions
+        (catalog: RelationInferenceCatalog)
         (template: MirFunctionTemplate)
         substituted
+        parameterTypes
         =
         let function' = template.Function
         let templateTypes = function'.Parameters |> List.map _.Type
@@ -442,19 +548,36 @@ module internal MirSummaryScheduler =
             BoundarySignature.item function'.HasReceiver { source.Place with Path = [] } templateTypes
             |> Option.exists (fun templateType ->
                 GenericBounds.provesCopy template.Constraints templateType
-                && MirRelationInference.lendsShared
-                    typeDefinitions
-                    classifier
-                    (fun _ -> true)
-                    (substituted templateType))
+                && MirRelationCatalog.lendsShared typeDefinitions classifier (fun _ -> true) (substituted templateType))
+
+        let canCarry = MirRelationCatalog.carriesRelations catalog
 
         fun (source: BodylessSource) ->
-            match source.Authority with
-            | ExclusiveSource when readOnlyResult && forwardsCopy source -> { source with Authority = SharedSource }
-            | SharedSource
-            | ExclusiveSource
-            | WriteTokenSource
-            | TransferSource _ -> source
+            let source =
+                match source.Authority with
+                | ExclusiveSource when readOnlyResult && forwardsCopy source -> { source with Authority = SharedSource }
+                | SharedSource
+                | ExclusiveSource
+                | WriteTokenSource
+                | TransferSource _ -> source
+
+            let sharedCopy =
+                BoundarySignature.item function'.HasReceiver source.Place parameterTypes
+                |> Option.bind (fun typeId ->
+                    MirRelationCatalog.boundaryTypeAt ignore typeDefinitions typeId source.Place.Path)
+                |> Option.exists catalog.SharedCopyTypes.Contains
+
+            if source.Authority = SharedSource && sharedCopy then
+                MirRelationCatalog.inPlaceSources
+                    ignore
+                    typeDefinitions
+                    canCarry
+                    function'.HasReceiver
+                    parameterTypes
+                    source.Place
+                |> List.map (fun place -> { source with Place = place })
+            else
+                [ source ]
 
     /// P3c: an application's one contract (GENERIC-CALLABLE-RESULT-001): its template's
     /// contract, completed by the EL1 reading of the substituted signature for every
@@ -467,6 +590,7 @@ module internal MirSummaryScheduler =
     let internal applicationRelations
         (classifier: BorrowClassifier)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (catalog: RelationInferenceCatalog)
         (substitute: Map<TypeId, TypeId> -> TypeId -> TypeId)
         (template: MirFunctionTemplate)
         (application: MirFunctionApplication)
@@ -488,11 +612,13 @@ module internal MirSummaryScheduler =
                     |> Map.ofList
                 )
 
+            let parameterTypes = function'.Parameters |> List.map (_.Type >> substituted)
+
             completedReading
                 classifier
                 function'
-                (copyForwarded classifier typeDefinitions template substituted)
-                (function'.Parameters |> List.map (_.Type >> substituted))
+                (copyForwarded classifier typeDefinitions catalog template substituted parameterTypes)
+                parameterTypes
                 (substituted function'.ResultType)
                 stated
             |> Result.map (Option.defaultValue function'.Relations)
@@ -527,7 +653,7 @@ module internal MirSummaryScheduler =
         completedReading
             program.Classifier
             function'
-            id
+            List.singleton
             (function'.Parameters |> List.map _.Type)
             function'.ResultType
             []
@@ -552,7 +678,7 @@ module internal MirSummaryScheduler =
             function'.Blocks
             |> List.collect _.Instructions
             |> List.choose (function
-                | MirStoreLocal(local, value)
+                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value))
                 | MirSnapshotLocal(local, value) -> Some(local, value)
                 | _ -> None)
             |> List.groupBy fst
@@ -616,31 +742,57 @@ module internal MirSummaryScheduler =
                 |> List.fold (Option.map2 (@)) (Some [])
                 |> Option.bind (RelationDescriptor.create >> Result.toOption)
 
-    /// P3b: a conformance's associated relations, each forwarded one derived from its
-    /// members' final contracts (HirRelations' normalizeAssociatedRelations, moved). A
-    /// member that is independent or exactly forwards the calls it returns gives the
-    /// relation by unapplying its contract; otherwise the one preset every member refines
-    /// is chosen. The conformance is unchanged when a relation stays forwarded or the
-    /// derived set does not hold for every member.
-    /// Whether a body's relations refine `expected` in the body's coordinates, where a
-    /// transfer from an input that holds no view is allocation backing
-    /// (RelationDescriptor.refines). A generic parameter's type is not known to
-    /// `classifier`, so its transfer is compared.
+    /// Whether a conformance member's relations refine its slot's `expected` contract in
+    /// the member's coordinates (RelationDescriptor.refinesConformance, decision CONFREF1):
+    /// allocation backing is compared, and only a transfer from an input that holds no view
+    /// is not. A generic parameter's type is not known to `classifier`, so its transfer is
+    /// compared.
+    /// An empty slot reading (a generic Self result) cannot name the Owned fact a
+    /// specialized body infers for a result that can carry a borrow (`bottom`): that fact
+    /// only adds the guarantee that the result holds none, so it refines the empty reading,
+    /// as the verifier's slot check admits it (MirContracts.invalidConformanceTarget).
+    /// A stated slot reading stays exact.
     let private refinesContract (classifier: BorrowClassifier) (function': MirFunction) expected =
-        RelationDescriptor.refines
+        let actual =
+            if
+                not (RelationDescriptor.isUnspecified expected)
+                && (RelationDescriptor.relations expected).IsEmpty
+                && not (RelationDescriptor.isUnspecified function'.Relations)
+            then
+                RelationDescriptor.relations function'.Relations
+                |> List.filter (function
+                    | Owned _ -> false
+                    | _ -> true)
+                |> RelationDescriptor.create
+                |> Result.defaultValue function'.Relations
+            else
+                function'.Relations
+
+        RelationDescriptor.refinesConformance
             (MirFacts.functionSignature function')
             (BorrowClassifier.holdsNoView classifier function'.HasReceiver (function'.Parameters |> List.map _.Type))
             expected
-            function'.Relations
+            actual
 
     // An application's function: its template's body under the application's identity and
     // relation contract (P3b's members, the verifier's and P6's binding targets read it).
     let private applicationMember (template: MirFunction) (application: MirFunctionApplication) relations =
         { template with
             FunctionId = application.FunctionId
+            StableKey = application.StableKey
             BodyId = application.BodyId
             Relations = relations }
 
+    /// P3b: a conformance's associated relations, each forwarded one derived from its
+    /// members' final contracts (HirRelations' normalizeAssociatedRelations, moved). A
+    /// member that is independent or exactly forwards the calls it returns gives the
+    /// relation by unapplying its contract; otherwise the one preset every member refines
+    /// is chosen; otherwise a member independent but for allocation backing gives the
+    /// relation by unapplying its contract, the unique normalized relation of the slot's
+    /// target to its source (iteration.md's sealed Iterator inference; CONFREF1: no preset
+    /// states backing alone, and the member keeps it). The conformance is
+    /// unchanged when a relation stays forwarded or the derived set does not hold for
+    /// every member.
     let private associatedRelations
         (classifier: BorrowClassifier)
         (interfaces: Map<InterfaceId, MirInterface>)
@@ -670,13 +822,22 @@ module internal MirSummaryScheduler =
 
         let selected = conformance.AssociatedRelations |> Map.ofList
 
-        let derive name =
+        // A member independent but for allocation backing (CONFREF1): every relation backs a
+        // result path by inputs it does not take. No preset states such backing alone.
+        let backedOnly (member': MirFunction) =
+            let signature = MirFacts.functionSignature member'
+
+            RelationDescriptor.relations member'.Relations
+            |> List.forall (function
+                | BackedBy({ Root = ResultRoot }, sources) ->
+                    sources |> List.forall (BoundarySignature.isTransferSource signature >> not)
+                | _ -> false)
+
+        let derive eligible name =
             conformance.MethodBindings
             |> List.choose (fun { Slot = slot; Target = target } ->
                 match slotOf slot, Map.tryFind target targets with
-                | Some method', Some member' when
-                    member'.Relations = RelationDescriptor.independent || forwards member'
-                    ->
+                | Some method', Some member' when eligible member' ->
                     match method'.RelationApplications |> List.filter (fun value -> value.Name = name) with
                     | [ application ] when
                         method'.RelationApplications
@@ -718,7 +879,7 @@ module internal MirSummaryScheduler =
                 match value with
                 | ExactRelation _ -> name, value
                 | ForwardedRelation ->
-                    derive name
+                    derive (fun member' -> member'.Relations = RelationDescriptor.independent || forwards member') name
                     |> Option.orElseWith (fun () ->
                         [ RelationDescriptor.independent
                           RelationDescriptor.stableShared
@@ -730,6 +891,7 @@ module internal MirSummaryScheduler =
                         |> function
                             | [ descriptor ] -> Some descriptor
                             | _ -> None)
+                    |> Option.orElseWith (fun () -> derive backedOnly name)
                     |> Option.map (fun descriptor -> name, ExactRelation descriptor)
                     |> Option.defaultValue (name, value))
 
@@ -903,7 +1065,7 @@ module internal MirSummaryScheduler =
             function'.Blocks
             |> List.collect _.Instructions
             |> List.choose (function
-                | MirStoreLocal(local, value)
+                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value))
                 | MirSnapshotLocal(local, value) when not (roots.ContainsKey local) -> Some(local, value)
                 | _ -> None)
             |> List.groupBy fst
@@ -1088,7 +1250,7 @@ module internal MirSummaryScheduler =
 
         let instruction =
             function
-            | MirStoreLocal(local, value) ->
+            | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                 Map.tryFind local roots
                 |> Option.iter (fun root -> record AccessChange { Root = root; Path = [] })
 
@@ -1200,6 +1362,129 @@ module internal MirSummaryScheduler =
 
     /// A program whose contracts the summary scheduler produced, and the states of each
     /// SemanticGeneric body-bearing function's and template's relation and access contracts.
+    // Contracts(scc) (PERF-IDENTITY-001 T4.8): one component's inferred members with their final
+    // relations and states, and the application elisions its passes counted.
+    type private ComponentContracts =
+        { Contracts: (FunctionId * RelationDescriptor * ContractState) list
+          Elisions: int64 }
+
+    // The mutable schedule a component solve runs against: the production's own state on the
+    // caller (serial), or one speculative task's private rows over a caller-frozen snapshot
+    // (T5.3). The solve algorithm is one; only this environment differs.
+    type private SolveEnv =
+        { Check: unit -> unit
+          Program: RelationProgram
+          Current: FunctionId -> MirFunction
+          SetCurrent: FunctionId -> MirFunction -> unit
+          SetState: FunctionId -> ContractState -> unit
+          FunctionsNow: unit -> Map<FunctionId, MirFunction>
+          SlotsNow: unit -> Map<FunctionId, bool * RelationDescriptor>
+          ConformancesNow: unit -> MirConformance list }
+
+    // A speculative component solve's result, consumed by `contractsProduct` on the caller
+    // after its reads validate: the inferred members' final rows and states, every read its
+    // passes made, its pass count (the application elisions its passes count) and the charges
+    // it recorded, replayed only on acceptance.
+    type private PrecomputedComponent =
+        { Rows: Map<FunctionId, MirFunction>
+          States: Map<FunctionId, ContractState>
+          Reads: ResizeArray<ContractReads>
+          Passes: int
+          Charges: WorkCharge list }
+
+    let private header (function': MirFunction) = { function' with Blocks = [] }
+
+    // The rows a component's inference may read outside its members, as its key binds them: each
+    // function its members name, by contract, and the closures they create, whole.
+    let private componentSlice rowAt targets closures =
+        targets
+        |> List.map (fun target -> target, rowAt target |> Option.map header)
+        |> Map.ofList,
+        closures |> List.map (fun target -> target, rowAt target) |> Map.ofList
+
+    // Whether every row a component's passes read outside its members is the slice's row of the
+    // same kind; a read outside the slice makes the component's product transient.
+    let private componentCovered (members: Set<FunctionId>) (contracts, bodies) (reads: ContractReads seq) =
+        reads
+        |> Seq.forall (fun read ->
+            read.Rows
+            |> List.forall (fun (target, row) ->
+                members.Contains target
+                || (if List.contains target read.Bodies then
+                        Map.tryFind target bodies = Some row
+                    else
+                        Map.tryFind target contracts = Some(Option.map header row))))
+
+    // The program facts every component's inference reads besides rows, slots, conformances and
+    // source points: types, applications, interfaces, imports and every function's header. Source
+    // maps, origins and the semantic context are left out: they move with any body edit, and
+    // inference reads only its members' source points (componentPoints).
+    let private programDigest (body: UncheckedMir) =
+        StructuralFingerprint.ofValue (
+            (body.Phase,
+             body.IdentityPackage,
+             body.AuthenticatedTypes,
+             body.AuthenticatedProtocols,
+             body.OptionRoles,
+             body.Types,
+             body.StableTypeKeys,
+             body.StableInterfaceKeys,
+             body.TypeTemplates,
+             body.TypeApplications),
+            (body.TypeConstructors,
+             body.ConstantArguments,
+             body.FixedArrays,
+             body.FunctionTemplates
+             |> List.map (fun template ->
+                 { template with
+                     Function = header template.Function }),
+             body.FunctionApplications,
+             body.ImportedFunctionTemplateIds,
+             body.OpaqueAccessRows,
+             body.ImportedFunctions,
+             body.Interfaces),
+            (body.SpecializationSelections,
+             body.OpaqueInterfaces,
+             body.ErasedInterfaces,
+             body.CanonicalDisjointFunctionId,
+             body.CanonicalDisjointFunctionIds,
+             body.Functions |> List.map header)
+        )
+        |> ContentHash.value
+
+    // The source order a member's recovery problems take (MirDiagnosticOrder.pointOrder): its block
+    // positions and origin, absolute today (declaration-relative ranges are stage 2, ruling R94).
+    let private componentPoints (body: UncheckedMir) (function': MirFunction) =
+        let positions, start =
+            (MirDiagnosticOrder.pointOrder body function').Positions.Value
+
+        (positions
+         |> Seq.map (fun pair -> pair.Key, pair.Value)
+         |> Seq.sort
+         |> Seq.toList),
+        start
+
+    // A component's stable identity: the digest of its members' sorted function keys.
+    let private componentIdentity (rows: MirFunction list) =
+        rows
+        |> List.map (_.StableKey >> FunctionKeys.text)
+        |> List.sort
+        |> String.concat "\n"
+        |> ContentHash.ofString
+        |> ContentHash.value
+
+    // A digest memoized by the identity of the value it digests (slots, conformances).
+    let private digestByIdentity () =
+        let mutable last: (obj * string) option = None
+
+        fun (value: obj) ->
+            match last with
+            | Some(previous, digest) when obj.ReferenceEquals(previous, value) -> digest
+            | _ ->
+                let digest = StructuralFingerprint.ofValue value |> ContentHash.value
+                last <- Some(value, digest)
+                digest
+
     type internal ProducedContracts =
         { Body: UncheckedMir
           States: Map<FunctionId, MirContractStates>
@@ -1215,7 +1500,11 @@ module internal MirSummaryScheduler =
     /// derived once its conformance's members are final, before any caller reads it (a
     /// caller through an interface with forwarded relations follows those members), and
     /// every application reads its template's contract at its substitution.
-    let internal produceWithBudget passBudget builtins (body: UncheckedMir) : ProducedContracts =
+    // `checkWork` charges the owner's MIR work budget for every recursive point read of
+    // contract inference; exhaustion fails the request closed (never an empty fact).
+    let internal produceWithBudgetAndWork (work: MirWork) passBudget builtins (body: UncheckedMir) : ProducedContracts =
+        let checkWork = work.Check
+        let families = work.Families
         let program = relationProgram builtins body
 
         let owned = body.Functions @ (body.FunctionTemplates |> List.map _.Function)
@@ -1260,24 +1549,36 @@ module internal MirSummaryScheduler =
             |> List.map (fun (interfaceId, members) -> interfaceId, members |> List.map snd)
             |> Map.ofList
 
-        let successors =
+        // Every function an owned function names: its direct targets, their templates and the
+        // members its interface calls forward to (the successors are the owned ones of these).
+        let named =
             owned
             |> List.map (fun function' ->
+                let direct =
+                    functionFunctionTargets ignore program.TypeDefinitions Map.empty function'
+
                 function'.FunctionId,
-                (functionFunctionTargets ignore program.TypeDefinitions Map.empty function'
-                 |> List.map memberOf)
-                @ (interfaceCalls function'
-                   |> List.collect (fun interfaceId ->
-                       Map.tryFind interfaceId forwardingMembers |> Option.defaultValue []))
-                |> List.filter ownedIds.Contains
-                |> List.distinct)
+                (direct,
+                 (direct |> List.map memberOf)
+                 @ (interfaceCalls function'
+                    |> List.collect (fun interfaceId ->
+                        Map.tryFind interfaceId forwardingMembers |> Option.defaultValue []))))
             |> Map.ofList
+
+        let targetsOf id =
+            let direct, members = Map.find id named
+            direct @ members |> List.distinct
+
+        let successors =
+            named
+            |> Map.map (fun _ (_, members) -> members |> List.filter ownedIds.Contains |> List.distinct)
 
         let mutable current =
             owned
             |> List.map (fun function' -> function'.FunctionId, function')
             |> Map.ofList
 
+        let originals = current
         let mutable conformances = body.Conformances
         let hasForwardedConformances = body.Conformances |> List.exists forwarded
         let states = Dictionary<FunctionId, ContractState>()
@@ -1329,6 +1630,7 @@ module internal MirSummaryScheduler =
                         applicationRelations
                             program.Classifier
                             program.TypeDefinitions
+                            program.Catalog
                             program.Substitute
                             { template with Function = function' }
                             application
@@ -1466,7 +1768,7 @@ module internal MirSummaryScheduler =
                 let functions = functionsNow ()
 
                 let forwards (member': MirFunction) =
-                    forwardedContract program (callReading program functions conformances member') member' = Some
+                    forwardedContract program (unrecordedReading program functions conformances member') member' = Some
                         member'.Relations
 
                 let mutable changed = false
@@ -1497,65 +1799,381 @@ module internal MirSummaryScheduler =
                 if changed then
                     conformances <- derived
 
-        for members in components (owned |> List.map _.FunctionId) (fun id -> Map.find id successors) do
+        // A converged or budget-exhausted solve's members' states: the ceiling when the
+        // component still changed at its budget, else each member is Verified exactly when its
+        // latest inference is its final contract.
+        let solveStates
+            (env: SolveEnv)
+            (inferred: FunctionId list)
+            (latest: Dictionary<FunctionId, RelationDescriptor option>)
+            changed
+            =
+            if changed then
+                for id in inferred do
+                    let function' = env.Current id
+
+                    match ceiling env.Program function' with
+                    | Ok relations ->
+                        env.SetCurrent id { function' with Relations = relations }
+                        env.SetState id Explicit
+                    | Error _ -> env.SetState id Unavailable
+            else
+                // The former confirming pass also visited the applications, which spends
+                // the shared constant budget of a budget-sensitive catalog. Retain that
+                // visit, as deriveReadyConformances does; it charges no MIR work.
+                if not constantFreeCatalog then
+                    env.FunctionsNow() |> ignore
+
+                for id in inferred do
+                    env.SetState
+                        id
+                        (match latest[id] with
+                         | Some relations when relations = (env.Current id).Relations -> Verified
+                         | _ -> Unavailable)
+
+        // One component's inference (P3, P3b ceiling): bottom, passes to the fixed point or the
+        // budget, then the members' states. Returns every read its passes made.
+        let solve (env: SolveEnv) (inferred: FunctionId list) budget =
+            for id in inferred do
+                let function' = env.Current id
+
+                env.SetCurrent
+                    id
+                    { function' with
+                        Relations = bottom env.Program function' }
+
+            let mutable changed = not inferred.IsEmpty
+            let mutable passes = 0
+            // Each member's latest inference and its reads (componentPass). A pass that changes
+            // nothing read the same contracts, slots and conformances it leaves behind, so the
+            // latest results classify the component.
+            let latest = Dictionary<FunctionId, RelationDescriptor option>()
+            let reads = Dictionary<FunctionId, ContractReads>()
+            let allReads = ResizeArray<ContractReads>()
+
+            while changed && passes <= budget do
+                changed <- false
+                passes <- passes + 1
+                let functions = env.FunctionsNow()
+                let slots = env.SlotsNow()
+
+                for id, relations in
+                    componentPass
+                        env.Check
+                        env.Program
+                        slots
+                        functions
+                        (env.ConformancesNow())
+                        originals
+                        latest
+                        reads
+                        inferred do
+                    let function' = env.Current id
+
+                    if relations <> function'.Relations then
+                        env.SetCurrent id { function' with Relations = relations }
+                        changed <- true
+
+                allReads.AddRange reads.Values
+
+            solveStates env inferred latest changed
+            allReads
+
+        // The caller's own schedule: the serial environment every non-speculative solve runs in.
+        let serialEnv: SolveEnv =
+            { Check = checkWork
+              Program = program
+              Current = fun id -> Map.find id current
+              SetCurrent = setCurrent
+              SetState = fun id state -> states[id] <- state
+              FunctionsNow = functionsNow
+              SlotsNow = slotsNow
+              ConformancesNow = fun () -> conformances }
+
+        // The caller-frozen state a speculative batch reads (T5.3): the flushed function
+        // snapshot, slot map and conformance list at the batch's start. Set on the caller
+        // before each batch dispatch and only read by its tasks.
+        let mutable batchSnapshot: Map<FunctionId, MirFunction> = Map.empty
+        let mutable batchSlots: Map<FunctionId, bool * RelationDescriptor> = Map.empty
+        let mutable batchConformances: MirConformance list = []
+
+        // One component solved speculatively over the frozen batch state: private member rows,
+        // a private copy-query recovery and a substitution that refuses (a reusable component
+        // touches no shared catalog; a task that tries is discarded and re-solved serially).
+        // Its `FunctionsNow` flushes only its own changed rows, which is exact here: the
+        // caller's flush before the batch cleared the pending rows and a reusable member
+        // visits no application.
+        let solveSpeculative (worker: MirWork) (inferred: FunctionId list, budget: int) =
+            let mutable localCurrent =
+                inferred |> List.map (fun id -> id, Map.find id originals) |> Map.ofList
+
+            let mutable localSnapshot = batchSnapshot
+            let localChanged = HashSet<FunctionId>()
+            let mutable passes = 0
+            let localStates = Dictionary<FunctionId, ContractState>()
+
+            let taskProgram =
+                { program with
+                    Recovery = program.RecoveryPrivate()
+                    Substitute =
+                        fun _ _ -> invalidOp "a speculative contract task entered the shared substitution catalog"
+                    SubstitutionRequests = fun () -> 0L
+                    SubstitutionConstantRequests = fun () -> 0L }
+
+            let env: SolveEnv =
+                { Check = worker.Check
+                  Program = taskProgram
+                  Current = fun id -> Map.find id localCurrent
+                  SetCurrent =
+                    fun id function' ->
+                        localCurrent <- Map.add id function' localCurrent
+                        localChanged.Add id |> ignore
+                  SetState = fun id state -> localStates[id] <- state
+                  FunctionsNow =
+                    fun () ->
+                        passes <- passes + 1
+
+                        for id in localChanged do
+                            localSnapshot <- Map.add id (Map.find id localCurrent) localSnapshot
+
+                        localChanged.Clear()
+                        localSnapshot
+                  SlotsNow = fun () -> batchSlots
+                  ConformancesNow = fun () -> batchConformances }
+
+            let reads = solve env inferred budget
+
+            { Rows = localCurrent
+              States = localStates |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq
+              Reads = reads
+              Passes = passes
+              Charges = [] }
+
+        let unit = body.IdentityPackage + "@" + work.Unit
+        let program' = lazy (programDigest body)
+        let slotsDigest = digestByIdentity ()
+        let conformancesDigest = digestByIdentity ()
+
+        let rowAt id =
+            Map.tryFind id current |> Option.orElse (Map.tryFind id functionSnapshot)
+
+        // A component is a Contracts(scc) product (PERF-IDENTITY-001 T4.8) when its passes visit
+        // no application, so they touch no shared catalog: a constant-free catalog with
+        // incremental application rows, no member with applications and none pending.
+        let reusable (members: FunctionId list) =
+            incrementalFunctions
+            && constantFreeCatalog
+            && not (members |> List.exists applicationsByTemplate.ContainsKey)
+            && not (changedFunctions |> Seq.exists applicationsByTemplate.ContainsKey)
+
+        // A component's key input: everything its inference reads (R94: a dense shift misses).
+        let componentInput (members: FunctionId list) (inferred: FunctionId list) budget rows slice =
+            StructuralFingerprint.ofValue (
+                program'.Value,
+                budget,
+                inferred,
+                rows,
+                members |> List.map program.ScopeCaptures,
+                rows |> List.map (componentPoints body),
+                slotsDigest (box (slotsNow ())),
+                conformancesDigest (box conformances),
+                slice
+            )
+            |> ContentHash.value
+
+        // A validated precompute applied in place of solving again: its recorded charges
+        // replay, its final rows and states land, and its passes count the application
+        // elisions the serial solve's functionsNow calls count (a reusable solve visits no
+        // application, so every pass elides all of them). Returns the reads its passes made.
+        let applyPrecomputed (pre: PrecomputedComponent) (inferred: FunctionId list) =
+            families.Count "contracts-precomputed"
+            work.Traces.Replay pre.Charges
+
+            for id in inferred do
+                setCurrent id (Map.find id pre.Rows)
+                states[id] <- Map.find id pre.States
+
+            applicationElisions <- applicationElisions + int64 (pre.Passes * applications.Length)
+            pre.Reads
+
+        let contractsProduct
+            (precompute: PrecomputedComponent option)
+            (members: FunctionId list)
+            (inferred: FunctionId list)
+            budget
+            =
+            let rows = members |> List.map (fun id -> Map.find id originals)
+
+            let slice =
+                componentSlice rowAt (members |> List.collect targetsOf) (rows |> List.collect MirFacts.createdClosures)
+
+            let input = lazy (componentInput members inferred budget rows slice)
+            let mutable computed = false
+
+            let product =
+                families.Product(
+                    (fun () -> "Contracts:" + unit + "/" + componentIdentity rows + "@" + input.Value),
+                    (fun () ->
+                        computed <- true
+                        families.Count "contracts-inferred"
+
+                        let shared () =
+                            program.SubstitutionRequests(), program.SubstitutionConstantRequests()
+
+                        let before, evaluations, elisions =
+                            shared (), applicationEvaluations, applicationElisions
+
+                        let reads =
+                            match precompute with
+                            | Some pre -> applyPrecomputed pre inferred
+                            | None -> solve serialEnv inferred budget
+
+                        if
+                            shared () <> before
+                            || applicationEvaluations <> evaluations
+                            || not (componentCovered (Set.ofList members) slice reads)
+                        then
+                            families.MarkTransient()
+
+                        { Contracts = inferred |> List.map (fun id -> id, (Map.find id current).Relations, states[id])
+                          Elisions = applicationElisions - elisions }),
+                    (fun _ -> ContentHash.ofString input.Value)
+                )
+
+            if not computed then
+                for id, relations, state in product.Contracts do
+                    setCurrent
+                        id
+                        { Map.find id current with
+                            Relations = relations }
+
+                    states[id] <- state
+
+                applicationElisions <- applicationElisions + product.Elisions
+
+        let components: FunctionId list array =
+            GraphComponents.components (owned |> List.map _.FunctionId) (fun id -> Map.find id successors)
+            |> List.toArray
+
+        let componentPlan (members: FunctionId list) =
             let inferred = members |> List.filter (stated.Contains >> not)
 
             let paths =
                 members |> List.sumBy (fun id -> latticePaths program (Map.find id current))
 
-            let budget = passBudget paths
+            inferred, passBudget paths
 
-            for id in inferred do
-                let function' = Map.find id current
-
-                setCurrent
-                    id
-                    { function' with
-                        Relations = bottom program function' }
-
-            let mutable changed = not inferred.IsEmpty
-            let mutable passes = 0
-
-            while changed && passes <= budget do
-                changed <- false
-                passes <- passes + 1
-                let functions = functionsNow ()
-                let slots = slotsNow ()
-
-                for id in inferred do
-                    let function' = Map.find id current
-
-                    match inferContract program slots functions conformances function' with
-                    | Some relations when relations <> function'.Relations ->
-                        setCurrent id { function' with Relations = relations }
-                        changed <- true
-                    | _ -> ()
-
-            if changed then
-                for id in inferred do
-                    let function' = Map.find id current
-
-                    match ceiling program function' with
-                    | Ok relations ->
-                        setCurrent id { function' with Relations = relations }
-                        states[id] <- Explicit
-                    | Error _ -> states[id] <- Unavailable
+        let produceComponent precompute (members: FunctionId list) (inferred: FunctionId list) budget =
+            if not inferred.IsEmpty && reusable members then
+                contractsProduct precompute members inferred budget
             else
-                let functions = functionsNow ()
-                let slots = slotsNow ()
-
-                for id in inferred do
-                    let function' = Map.find id current
-
-                    states[id] <-
-                        match inferContract program slots functions conformances function' with
-                        | Some relations when relations = function'.Relations -> Verified
-                        | _ -> Unavailable
+                solve serialEnv inferred budget |> ignore
 
             for id in members do
                 finalized.Add id |> ignore
 
             deriveReadyConformances ()
+
+        // Consecutive components a speculative batch may solve (T5.3): reusable (its passes
+        // visit no application and touch no shared catalog) with no forwarded conformance in
+        // the body (deriving one between components would change what later solves read) and
+        // something to infer. Every other component keeps the serial schedule.
+        let batchEligible (members: FunctionId list) (inferred: FunctionId list) =
+            work.Jobs > 1
+            && not inferred.IsEmpty
+            && not hasForwardedConformances
+            && reusable members
+
+        // Whether a speculative outcome read exactly what the serial solve at this point
+        // reads: every row outside its own members is the same object in the merged snapshot
+        // (pending rows flushed), every absence still absent, and the frozen slots and
+        // conformances are the schedule's own objects. Its own members' iterates are its
+        // private schedule, identical once its outside reads are.
+        let readsCurrent (pre: PrecomputedComponent) (own: Set<FunctionId>) =
+            let merged =
+                (functionSnapshot, changedFunctions)
+                ||> Seq.fold (fun snapshot id -> Map.add id (Map.find id current) snapshot)
+
+            // Slots and conformances compare against the schedule's CURRENT objects, not the
+            // frozen batch ones the task read: equality with the batch snapshot alone would
+            // accept a solve whose slot or conformance inputs a predecessor replaced.
+            let slots = slotsNow ()
+
+            pre.Reads
+            |> Seq.forall (fun reads ->
+                obj.ReferenceEquals(reads.Slots, slots)
+                && obj.ReferenceEquals(reads.Conformances, conformances)
+                && reads.Rows
+                   |> List.forall (fun (target, row) ->
+                       own.Contains target
+                       || match row, Map.tryFind target merged with
+                          | None, None -> true
+                          | Some read, Some present -> obj.ReferenceEquals(read, present)
+                          | Some _, None
+                          | None, Some _ -> false))
+
+        let mutable componentIndex = 0
+
+        while componentIndex < components.Length do
+            let members = components[componentIndex]
+            let inferred, budget = componentPlan members
+
+            if not (batchEligible members inferred) then
+                produceComponent None members inferred budget
+                componentIndex <- componentIndex + 1
+            else
+                // The whole consecutive run of batchable components, planned against the
+                // rows this point of the schedule holds (a component's own members are
+                // never another's writes, so their plans read the same rows serially).
+                let batch = ResizeArray<FunctionId list * FunctionId list * int>()
+                let mutable next = componentIndex
+                let mutable planning = true
+
+                while planning && next < components.Length do
+                    let batchMembers = components[next]
+                    let batchInferred, batchBudget = componentPlan batchMembers
+
+                    if batchEligible batchMembers batchInferred then
+                        batch.Add(batchMembers, batchInferred, batchBudget)
+                        next <- next + 1
+                    else
+                        planning <- false
+
+                if batch.Count < 2 then
+                    produceComponent None members inferred budget
+                    componentIndex <- componentIndex + 1
+                else
+                    // Freeze the snapshot the tasks read. The flush is the one the first
+                    // component's first serial pass performs; its application elision is
+                    // counted by that component's passes, not here.
+                    let elisions = applicationElisions
+                    batchSnapshot <- functionsNow ()
+                    applicationElisions <- elisions
+                    batchSlots <- slotsNow ()
+                    batchConformances <- conformances
+
+                    let speculations =
+                        MirWorkSpeculation.map
+                            work
+                            (batch
+                             |> Seq.map (fun (_, batchInferred, batchBudget) -> batchInferred, batchBudget)
+                             |> Seq.toList)
+                            solveSpeculative
+
+                    for (batchMembers, batchInferred, batchBudget), speculation in Seq.zip batch speculations do
+                        let precompute =
+                            match speculation.Outcome with
+                            | Choice1Of2 pre when readsCurrent pre (Set.ofList batchInferred) ->
+                                Some
+                                    { pre with
+                                        Charges = speculation.Charges }
+                            | _ ->
+                                families.Count "contracts-speculative-discarded"
+                                None
+
+                        produceComponent precompute batchMembers batchInferred batchBudget
+
+                    componentIndex <- next
 
         // P5: every body and template whose source states no access summary, and that is
         // not a capsule's published template, gets its inferred summary (Verified); a
@@ -1608,16 +2226,29 @@ module internal MirSummaryScheduler =
     /// P3, P3b and P3c with the schedule's pass budget: a component whose members name
     /// `places` boundary places in all (latticePaths) may iterate places x places + 1
     /// times, a bound of its lattice height plus the confirming pass (RR-13).
-    let internal produce builtins body =
-        produceWithBudget (fun places -> places * places + 1) builtins body
+    let internal produceWithFamilies (work: MirWork) builtins body =
+        produceWithBudgetAndWork work (fun places -> places * places + 1) builtins body
 
-    /// P6 at SemanticGeneric: every body-bearing function and template has exactly one
-    /// contract state, and a Verified relation or access contract equals its body's
-    /// re-derivation against the admitted contracts. Error names the first violation (MIR062: a producer
-    /// or a forged contract, never the source program). An Unavailable contract is
-    /// rejected by the export check (BorrowExports), after the body's own source rules.
-    let internal verifyVerified builtins (states: Map<FunctionId, MirContractStates>) (body: UncheckedMir) =
-        let program = relationProgram builtins body
+    /// `produceWithFamilies` outside a request (tests and tools): every component in place.
+    let internal produceWithWork checkWork builtins body =
+        produceWithFamilies (MirWork.unmetered checkWork ignore) builtins body
+
+    // P6 at SemanticGeneric. Every policy checks that every body-bearing function and template
+    // has exactly one contract state, that no access contract is Unavailable and that an imported
+    // capsule template's published access contract covers its body (imported data). `rederive`
+    // instead checks that a Verified relation or access contract, which the summary scheduler
+    // produced in this compile, equals its body's re-derivation against the admitted contracts
+    // (decision VC1-R: Paranoid and Shadow only). Error names the first violation (MIR062: a
+    // producer or a forged contract, never the source program). An Unavailable contract is
+    // rejected by the export check (BorrowExports), after the body's own source rules.
+    let private checkContractsWithWork
+        rederive
+        checkWork
+        builtins
+        (states: Map<FunctionId, MirContractStates>)
+        (body: UncheckedMir)
+        =
+        let program = lazy (relationProgram builtins body)
 
         let owned = body.Functions @ (body.FunctionTemplates |> List.map _.Function)
 
@@ -1644,7 +2275,7 @@ module internal MirSummaryScheduler =
         let ownedIds = owned |> List.map _.FunctionId |> Set.ofList
         let stateIds = states |> Map.keys |> Set.ofSeq
 
-        let slots =
+        let slots () =
             slotContracts
                 (body.Interfaces
                  |> List.map (fun interface' -> interface'.InterfaceId, interface')
@@ -1654,7 +2285,7 @@ module internal MirSummaryScheduler =
                  |> Map.ofList)
                 body.Conformances
 
-        let accesses = accessProgram program body
+        let accesses = lazy (accessProgram program.Value body)
 
         // P6 for access: a Verified summary equals its body's re-derivation; a capsule's
         // published summary covers the consumer's derivation, or the imported fact is
@@ -1663,16 +2294,18 @@ module internal MirSummaryScheduler =
             let name = $"function#{FunctionId.value function'.FunctionId}"
 
             match (Map.find function'.FunctionId states).AccessState with
-            | Verified when inferAccess accesses function' <> function'.AccessSummary ->
+            | Verified when rederive && inferAccess accesses.Value function' <> function'.AccessSummary ->
                 Some $"MIR062 verified access contract of {name} differs from its body"
             | Explicit when
-                body.ImportedFunctionTemplateIds.Contains function'.FunctionId
-                && not (AccessSummary.refines function'.AccessSummary (inferAccess accesses function'))
+                not rederive
+                && body.ImportedFunctionTemplateIds.Contains function'.FunctionId
+                && not (AccessSummary.refines function'.AccessSummary (inferAccess accesses.Value function'))
                 ->
                 Some $"MIR062 published access contract of capsule template {name} does not cover its body"
-            | Unavailable -> Some $"MIR062 access contract of {name} was not produced"
+            | Unavailable when not rederive -> Some $"MIR062 access contract of {name} was not produced"
             | Verified
-            | Explicit -> None
+            | Explicit
+            | Unavailable -> None
 
         if ownedIds <> stateIds then
             Error "MIR062 contract states do not cover exactly the body-bearing functions"
@@ -1683,10 +2316,18 @@ module internal MirSummaryScheduler =
                 // A member whose slot relation P3b derived after the member was final
                 // did not adopt it: either derivation is its body's.
                 | Verified when
-                    [ slots; Map.empty ]
-                    |> List.forall (fun slots ->
-                        inferContract program slots functions body.Conformances function'
-                        <> Some function'.Relations)
+                    rederive
+                    && [ slots (); Map.empty ]
+                       |> List.forall (fun slots ->
+                           inferContract
+                               ignoreRead
+                               checkWork
+                               program.Value
+                               slots
+                               functions
+                               body.Conformances
+                               function'
+                           <> Some function'.Relations)
                     ->
                     Some
                         $"MIR062 verified relation contract of function#{FunctionId.value function'.FunctionId} differs from its body"
@@ -1694,6 +2335,16 @@ module internal MirSummaryScheduler =
             |> function
                 | Some problem -> Error problem
                 | None -> Ok()
+
+    /// P6 at SemanticGeneric in every policy: contract-state coverage, no Unavailable access
+    /// contract, and imported capsule templates' published access contracts cover their bodies.
+    let internal verifyContractStatesWithWork checkWork builtins states body =
+        checkContractsWithWork false checkWork builtins states body
+
+    /// P6's re-derivation of the Verified contracts this compile produced (decision VC1-R):
+    /// Paranoid and Shadow only.
+    let internal verifyRederivationWithWork checkWork builtins states body =
+        checkContractsWithWork true checkWork builtins states body
 
     // Presentation reads the same canonical refinement predicate as admission.
     // Removing retention atoms isolates the result contract; it does not change
@@ -1754,12 +2405,44 @@ module internal MirSummaryScheduler =
 
         mismatch
 
+    // A member whose relations meet its slot's except for allocation backing (CONFREF1)
+    // names the first result path it backs by an input the slot's contract does not state.
     let private memberMismatch classifier (member': MirFunction) expected =
-        contractMismatch
-            (MirFacts.functionSignature member')
-            (BorrowClassifier.holdsNoView classifier member'.HasReceiver (member'.Parameters |> List.map _.Type))
-            expected
-            member'.Relations
+        let signature = MirFacts.functionSignature member'
+
+        let holdsNoView =
+            BorrowClassifier.holdsNoView classifier member'.HasReceiver (member'.Parameters |> List.map _.Type)
+
+        let covers (broader: BoundaryPlace) (narrower: BoundaryPlace) =
+            broader.Root = narrower.Root
+            && broader.Path.Length <= narrower.Path.Length
+            && List.take broader.Path.Length narrower.Path = broader.Path
+
+        let unstatedBacking () =
+            let stated target source =
+                RelationDescriptor.relations expected
+                |> List.exists (function
+                    | BackedBy({ Root = ResultRoot } as backed, sources) ->
+                        covers backed target
+                        && sources |> List.exists (fun value -> covers value source)
+                    | _ -> false)
+
+            RelationDescriptor.relations member'.Relations
+            |> List.tryPick (function
+                | BackedBy({ Root = ResultRoot } as target, sources) ->
+                    match
+                        sources
+                        |> List.filter (fun source ->
+                            not (BoundarySignature.isTransferSource signature source)
+                            && not (stated target source))
+                    with
+                    | [] -> None
+                    | unstated -> Some(BackingMismatch(target, unstated))
+                | _ -> None)
+
+        match unstatedBacking () with
+        | Some mismatch when RelationDescriptor.satisfies signature holdsNoView expected member'.Relations -> mismatch
+        | _ -> contractMismatch signature holdsNoView expected member'.Relations
 
     let private witness target captures contract mismatch =
         { Mismatch = mismatch
@@ -1977,7 +2660,7 @@ module internal MirSummaryScheduler =
                                     (Some(block.Id, index))))))
 
         // SEM201 at the first access of a body outside its stated ceiling (a capsule's
-        // published contract is checked as an imported fact, in verifyVerified).
+        // published contract is checked as an imported fact, in verifyContractStatesWithWork).
         let accesses = accessProgram program body
 
         let ceilings =

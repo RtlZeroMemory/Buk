@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM202 not closure retention (G2c checked: the same body inlined or as a helper is also SEM202): MirRelationInference.inferRetentions has no constant-index precision, so a store into another element reaches the destination's (constant-index precision of retention inference)
 // Lost acceptance (review c F3): the stored element is the destination's, chosen by a constant index.
 module Main;
 view struct Holder { Saved: Span[u8]; Count: usize; }
@@ -15,7 +14,7 @@ export func Main(): i32
     let a: [u8; 3] = [1, 2, 3];
     var b: [u8; 2] = [4, 5];
     var holder = Holder { Saved: a.AsSpan(), Count: 0 };
-    let ignored = Save(change holder, b.AsSpan());
+    _ = Save(change holder, b.AsSpan());
     b = [9, 9];
     if holder.Saved.Count() == 3 { return 42; }
     return 1;

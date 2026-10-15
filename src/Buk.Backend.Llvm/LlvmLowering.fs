@@ -17,44 +17,82 @@ open LlvmState
 
 module internal LlvmLowering =
     let emit
-        (functionSymbols: Map<FunctionId, string>)
-        emitStartup
-        (providedAsyncAbiAnchor: string option)
-        (requiredAsyncAbiAnchors: string list)
-        (verified: VerifiedCodegenUnit)
+        (plan: EmissionPlan)
+        (partition: NativePartition)
+        (cleanupState: CleanupState)
         (context: LLVMContextRef)
         (llvmModule: LLVMModuleRef)
         =
+        let verified = EmissionPlan.unit plan
         let unit = Abi.value verified
+        let functionSymbols = EmissionPlan.functionSymbols plan
+        let symbols = EmissionPlan.symbols plan
+        let ownsSupport = EmissionPlan.isSupport partition
+        let emitStartup = ownsSupport && EmissionPlan.emitStartup plan
         let mutable llvmModule = llvmModule
         llvmModule.Target <- unit.Abi.Target.Triple
         llvmModule.DataLayout <- unit.Abi.Target.DataLayout
 
-        LlvmDeclarations.declareAbiAnchors context llvmModule unit providedAsyncAbiAnchor requiredAsyncAbiAnchors
+        if ownsSupport then
+            LlvmDeclarations.declareAbiAnchors
+                context
+                llvmModule
+                unit
+                (EmissionPlan.providedAnchor plan)
+                (EmissionPlan.requiredAnchors plan)
 
         let moduleState: ModuleState =
             { Context = context
               Module = llvmModule
               Unit = unit }
 
-        let mir = Pipeline.value unit.Mir
+        // LLVM emits definitions in declaration order. The plan fixes that order as well
+        // as body order, so source declaration permutations cannot reorder object code.
+        let mir =
+            { Pipeline.value unit.Mir with
+                Functions = EmissionPlan.orderedFunctions plan }
+
+        let bodyMir =
+            { mir with
+                Functions = EmissionPlan.functions partition }
+
+        // Helper and literal names (NativeSymbols): functions by stable key (an import by its
+        // link name), types by the program's type keys, literals by content and policy.
+        let naming: HelperNaming =
+            let localKeys =
+                mir.Functions
+                |> List.map (fun function' -> function'.FunctionId, Buk.Semantics.FunctionKeys.text function'.StableKey)
+                |> Map.ofList
+
+            let importedKeys =
+                mir.ImportedFunctions
+                |> List.map (fun function' -> function'.FunctionId, "import:" + function'.LinkName)
+                |> Map.ofList
+
+            let typeKeys = lazy (MirTypeKeys.ofProgram unit.Builtins mir)
+
+            { Package = mir.IdentityPackage
+              PolicyIdentity = CodegenPolicy.identity unit.Policy
+              LiteralComdat = NativeSymbols.literalComdatSelection unit.Abi.Target
+              FunctionIdentity =
+                fun functionId ->
+                    match Map.tryFind functionId localKeys with
+                    | Some key -> key
+                    | None ->
+                        match Map.tryFind functionId importedKeys with
+                        | Some key -> key
+                        | None -> invalidOp $"function {FunctionId.value functionId} has no stable identity"
+              TypeKey = fun typeId -> typeKeys.Value typeId
+              Ordinals = Dictionary<string * string, int>() }
 
         let foreignAbi =
             unit.Abi.ForeignFunctions
             |> List.map (fun function' -> function'.FunctionId, function')
             |> Map.ofList
 
-        let usesSystemAllocator =
-            mir.Functions
-            |> List.exists (fun function' ->
-                (function'.Parameters
-                 |> List.exists (fun parameter -> parameter.Type = unit.Builtins.Allocator))
-                || (function'.Blocks
-                    |> List.exists (fun block ->
-                        match block.Terminator with
-                        | Some(MirSystemBoxAllocate _)
-                        | Some(MirSystemListReserve _) -> true
-                        | _ -> false)))
+        // The sealed plan owns the system-allocator scan; lowering consumes
+        // the same value the support identity binds.
+        let usesSystemAllocator = EmissionPlan.usesSystemAllocator plan
 
         let mirTypes =
             mir.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
@@ -125,7 +163,7 @@ module internal LlvmLowering =
              allocatorAllocate,
              allocatorResize,
              allocatorReclaim) =
-            LlvmStorage.declareStorage context llvmModule unit emitStartup systemContextType
+            LlvmStorage.declareStorage context llvmModule unit emitStartup ownsSupport naming systemContextType
 
         let ownsStorage = LlvmCleanup.ownsStorage storageTypes
 
@@ -133,7 +171,7 @@ module internal LlvmLowering =
 
         let needsDischarge = LlvmCleanup.needsDischarge dischargeTypes
 
-        let cleanupState: CleanupState = { EmissionWork = 0 }
+
 
         let reclaimValueWith =
             LlvmCleanup.reclaimValueWith
@@ -147,16 +185,41 @@ module internal LlvmLowering =
                 llvmType
                 unitType
                 pointerType
+                trapType
+                trapFunction
                 allocatorReclaim
                 cleanupState
 
-        let reclaimValue = LlvmCleanup.reclaimValue ownsStorage reclaimValueWith
+        let recursiveReclaimRoutines = Dictionary<int, LLVMValueRef * LLVMTypeRef>()
+
+        let recursiveCut =
+            LlvmCleanup.recursiveCut
+                context
+                llvmModule
+                unit
+                mirTypes
+                llvmType
+                (LlvmTypes.sizeOf moduleState typeState)
+                pointerType
+                allocatorReclaim
+                reclaimValueWith
+                naming
+                recursiveReclaimRoutines
+
+        let reclaimValue =
+            LlvmCleanup.reclaimValue recursiveCut ownsStorage reclaimValueWith
 
         let dischargeOwnedValue =
-            LlvmCleanup.dischargeOwnedValue functions cleanupTarget needsDischarge reclaimValueWith
+            LlvmCleanup.dischargeOwnedValue functions recursiveCut cleanupTarget needsDischarge reclaimValueWith
 
         let reclaimOwnedValue =
-            LlvmCleanup.reclaimOwnedValue functions cleanupTarget ownsStorage needsDischarge reclaimValueWith
+            LlvmCleanup.reclaimOwnedValue
+                functions
+                recursiveCut
+                cleanupTarget
+                ownsStorage
+                needsDischarge
+                reclaimValueWith
 
         let reclaimStorageBacking =
             LlvmCleanup.reclaimStorageBacking context unit allocatorReclaim pointerType
@@ -175,26 +238,27 @@ module internal LlvmLowering =
 
         // System is one provider implementation of the generic operation-table ABI. Its
         // accounting remains private to its context; callers preserve provider/context words.
-        LlvmStorage.emitSystemAllocator
-            context
-            usesSystemAllocator
-            pointerType
-            allocateHeap
-            resizeHeap
-            systemAllocate
-            systemResize
-            systemReclaim
-            incrementSystemOutstanding
-            freeSystemBacking
-            systemAllocatorContext
+        if ownsSupport then
+            LlvmStorage.emitSystemAllocator
+                context
+                usesSystemAllocator
+                pointerType
+                allocateHeap
+                resizeHeap
+                systemAllocate
+                systemResize
+                systemReclaim
+                incrementSystemOutstanding
+                freeSystemBacking
+                systemAllocatorContext
 
-        LlvmStorage.emitScratchAllocator
-            context
-            pointerType
-            scratchContextType
-            scratchAllocate
-            scratchResize
-            scratchReclaim
+            LlvmStorage.emitScratchAllocator
+                context
+                pointerType
+                scratchContextType
+                scratchAllocate
+                scratchResize
+                scratchReclaim
 
         let sizeOf = LlvmTypes.sizeOf moduleState typeState
 
@@ -256,6 +320,7 @@ module internal LlvmLowering =
              asyncRequestCancelType,
              asyncRequestCancel) =
             LlvmRuntimePrograms.emitPrograms
+                ownsSupport
                 context
                 llvmModule
                 unit
@@ -280,6 +345,7 @@ module internal LlvmLowering =
                 runtimeHeaderIndex
                 runtimeSchedulerIndex
                 asyncSchedulerPointerType
+                naming
 
         let importedByFunction, foreignType =
             LlvmDeclarations.declareFunctions
@@ -287,6 +353,7 @@ module internal LlvmLowering =
                 llvmModule
                 unit
                 functionSymbols
+                symbols
                 mir
                 foreignAbi
                 llvmType
@@ -300,6 +367,7 @@ module internal LlvmLowering =
                 llvmModule
                 unit
                 functionSymbols
+                symbols
                 mir
                 runtimePhysicalType
                 asyncInitializerTypes
@@ -310,7 +378,7 @@ module internal LlvmLowering =
 
         LlvmAsyncFunctions.emitInitializers
             context
-            mir
+            bodyMir
             functions
             pointerType
             asyncHeaderType
@@ -338,6 +406,7 @@ module internal LlvmLowering =
                 asyncInitializerTypes
                 asyncInitializers
                 asyncInitializerType
+                naming
 
         let mirFunctions =
             mir.Functions |> List.map (fun value -> value.FunctionId, value) |> Map.ofList
@@ -367,22 +436,23 @@ module internal LlvmLowering =
             LlvmConcurrency.structuredSlotTypes unit runtimePhysicalType
 
         let caches: HelperCaches =
-            { NativeThreadThunkIndex = 0
+            { Naming = naming
               CallableAdapters = Dictionary<FunctionId * TypeId, LLVMValueRef>()
               StructuredEventDischarges = Dictionary<TypeId, LLVMValueRef>()
-              StringLiterals = Dictionary<string, LLVMValueRef>(StringComparer.Ordinal) }
+              StringLiterals = Dictionary<string, LLVMValueRef>(StringComparer.Ordinal)
+              RecursiveReclaimRoutines = recursiveReclaimRoutines }
 
         let callableAdapters = caches.CallableAdapters
         let structuredEventDischarges = caches.StructuredEventDischarges
         let stringLiterals = caches.StringLiterals
 
         let stringLiteral =
-            LlvmValues.stringLiteral context llvmModule stringViewType stringLiterals
+            LlvmValues.stringLiteral context llvmModule stringViewType caches.Naming stringLiterals
 
         let dischargeCallableEnvironment =
             LlvmCleanup.dischargeCallableEnvironment context pointerType
 
-        let addressOf, emitValue, passArgument, passChildArgument =
+        let addressOf, emitValue, storeValue, passArgument, passChildArgument =
             LlvmValues.operations
                 context
                 llvmModule
@@ -451,7 +521,7 @@ module internal LlvmLowering =
         LlvmAsyncFunctions.emitCancellationFunctions
             context
             unit
-            mir
+            bodyMir
             llvmType
             functions
             trapType
@@ -478,7 +548,7 @@ module internal LlvmLowering =
             context
             llvmModule
             unit
-            mir
+            bodyMir
             foreignAbi
             mirTypes
             unitType
@@ -501,7 +571,6 @@ module internal LlvmLowering =
             allocatorAllocate
             allocatorResize
             allocatorReclaim
-            ownsStorage
             reclaimValue
             dischargeOwnedValue
             reclaimOwnedValue
@@ -538,6 +607,7 @@ module internal LlvmLowering =
             asyncRelease
             addressOf
             emitValue
+            storeValue
             passArgument
             passChildArgument
 

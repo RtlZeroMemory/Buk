@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM299 @ 13:17
+// CALLABLE-ENV-DROP-001: Precedence 2 of 4 (B5): a capturing closure to an `escaping` unmarked Take parameter is the
+// escaping-contract rejection before SEM418.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+func Keep(take work: escaping func take(): i32): i32 { return 0; }
+export func Main(): i32
+{
+    use r = Resource { Marker: 42 };
+    return Keep([take r] || Release(take r));
+}

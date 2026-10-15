@@ -28,7 +28,7 @@ type PrimitiveMemoryTests() =
         let root = Helpers.tempSourcePackage source
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -264,10 +264,10 @@ type PrimitiveMemoryTests() =
     member _.``Box views read and mutate the original backing``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; struct Cell { Value: i32; } func Run(in storage: Allocator): i32 fails AllocError { var box = Box[Cell].Create(Cell { Value: 1 }); let shared = box.Get(); let before = shared.Value; var exclusive = box.GetMut(); exclusive.Value = 41; return before + exclusive.Value; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; struct Cell { Value: i32; } func Run(in storage: Allocator): i32 fails AllocError { var box = try Box[Cell].Create(Cell { Value: 1 }); let shared = box.Get(); let before = shared.Value; var exclusive = box.GetMut(); exclusive.Value = 41; return before + exclusive.Value; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -278,7 +278,7 @@ type PrimitiveMemoryTests() =
         let builtins = Helpers.builtins context
 
         let liveShared =
-            "module Main; struct Cell { Value: i32; } func Run(in storage: Allocator): i32 fails AllocError { var box = Box[Cell].Create(Cell { Value: 1 }); let shared = box.Get(); var exclusive = box.GetMut(); exclusive.Value = 41; return shared.Value; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+            "module Main; struct Cell { Value: i32; } func Run(in storage: Allocator): i32 fails AllocError { var box = try Box[Cell].Create(Cell { Value: 1 }); let shared = box.Get(); var exclusive = box.GetMut(); exclusive.Value = 41; return shared.Value; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -297,7 +297,7 @@ type PrimitiveMemoryTests() =
     member _.``nested MutView field mutation writes the original backing``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; struct Inner { Value: i32; } struct Outer { Item: Inner; } func Run(in storage: Allocator): i32 fails AllocError { var box = Box[Outer].Create(Outer { Item: Inner { Value: 1 } }); var exclusive = box.GetMut(); exclusive.Item.Value = 42; return exclusive.Item.Value; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; struct Inner { Value: i32; } struct Outer { Item: Inner; } func Run(in storage: Allocator): i32 fails AllocError { var box = try Box[Outer].Create(Outer { Item: Inner { Value: 1 } }); var exclusive = box.GetMut(); exclusive.Item.Value = 42; return exclusive.Item.Value; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))

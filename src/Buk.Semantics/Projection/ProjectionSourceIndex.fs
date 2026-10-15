@@ -54,8 +54,19 @@ module internal ProjectionSourceIndex =
     let constantPrefix prefixes (constant: SemanticConstant) =
         recorded $"constant '{constant.Name}' at" constant.Origin prefixes.Modules.Constants prefixes
 
-    let generativePrefix prefixes domain =
-        recorded "generative domain" domain prefixes.Modules.GenerativeDomains prefixes
+    /// Every projected function has its own stable key (closure and defer keys are structural
+    /// under decision ID1): two functions with one key are an invariant failure, reported
+    /// deterministically (the smallest such key), never resolved by keeping either.
+    let uniqueFunctionKeys (values: (FunctionId * StableKey) list) =
+        values
+        |> List.groupBy snd
+        |> List.filter (fun (_, owners) -> (owners |> List.map fst |> List.distinct).Length > 1)
+        |> List.map (fst >> StableKey.value)
+        |> List.sortWith (fun left right -> String.CompareOrdinal(left, right))
+        |> List.tryHead
+        |> function
+            | Some key -> Error(Malformed $"BKI252 two functions have the stable key '{key}'")
+            | None -> Ok()
 
     /// The module identity `<package>/<module>` for a recorded prefix.
     let moduleKey prefix =
@@ -70,6 +81,7 @@ module internal ProjectionSourceIndex =
           ForeignFunctionTypes: Map<TypeId, CCallingConvention * TypeId list * TypeId>
           CallableTypes: Map<TypeId, CallableContract>
           TupleTypes: Map<TypeId, TypeId list>
+          FailureSets: Map<TypeId, TypeId list>
           HirTypesById: Map<TypeId, HirTypeDefinition>
           ConstantInterfaceKeys: Map<InterfaceId, StableKey>
           ConstantArguments: Map<TypeId, SemanticConstantArgument>
@@ -165,6 +177,7 @@ module internal ProjectionSourceIndex =
                 ScalarValueContract(
                     match value with
                     | ScalarInt32 value -> Int32ConstantContract value
+                    | ScalarFloatBits value -> FloatBitsConstantContract value
                     | ScalarInt64 value -> Int64ConstantContract value
                     | ScalarUnsigned value -> UnsignedConstantContract value
                     | ScalarBoolean value -> BooleanConstantContract value
@@ -207,19 +220,24 @@ module internal ProjectionSourceIndex =
                 | DependentExtent key -> [ key ])
         | _, _, Some constructor -> constructor.TemplateTypeId :: (constructor.Arguments |> List.choose id)
         | _ ->
-            match
-                Map.tryFind typeId foreignFunctionTypes, Map.tryFind typeId tupleTypes, Map.tryFind typeId callableTypes
-            with
-            | Some(_, parameters, result), _, _ -> parameters @ [ result ]
-            | _, Some elements, _ -> elements
-            | _, _, Some contract ->
-                contract.ParameterTypes
-                @ [ contract.ResultType ]
-                @ (contract.FailureType |> Option.toList)
-            | _ ->
-                Map.tryFind typeId preparation.ConstantArguments
-                |> Option.map (fun argument -> scalarChildren argument.Term)
-                |> Option.defaultValue []
+            match Map.tryFind typeId preparation.FailureSets with
+            | Some members -> members
+            | None ->
+                match
+                    Map.tryFind typeId foreignFunctionTypes,
+                    Map.tryFind typeId tupleTypes,
+                    Map.tryFind typeId callableTypes
+                with
+                | Some(_, parameters, result), _, _ -> parameters @ [ result ]
+                | _, Some elements, _ -> elements
+                | _, _, Some contract ->
+                    contract.ParameterTypes
+                    @ [ contract.ResultType ]
+                    @ (contract.FailureType |> Option.toList)
+                | _ ->
+                    Map.tryFind typeId preparation.ConstantArguments
+                    |> Option.map (fun argument -> scalarChildren argument.Term)
+                    |> Option.defaultValue []
 
     let private resolvePreparedType (preparation: TypePreparation) root =
         let typeKeys = preparation.TypeKeys
@@ -242,6 +260,7 @@ module internal ProjectionSourceIndex =
             || foreignFunctionTypes.ContainsKey typeId
             || callableTypes.ContainsKey typeId
             || tupleTypes.ContainsKey typeId
+            || preparation.FailureSets.ContainsKey typeId
             || preparation.ConstantArguments.ContainsKey typeId
 
 
@@ -272,6 +291,8 @@ module internal ProjectionSourceIndex =
                     match
                         Map.tryFind typeId applications, Map.tryFind typeId fixedArrays, Map.tryFind typeId constructors
                     with
+                    | _ when preparation.FailureSets.ContainsKey typeId ->
+                        Ok(StableIdentity.failureSetKey (preparation.FailureSets[typeId] |> List.map value))
                     | Some application, _, _ ->
                         Ok(
                             typeApplicationKey
@@ -351,13 +372,7 @@ module internal ProjectionSourceIndex =
 
                                     let identity =
                                         callableTypeIdentity
-                                            contract.UnsafeCallerObligation
-                                            contract.Scoped
-                                            contract.Escaping
-                                            contract.NoAlloc
-                                            contract.NonBlocking
-                                            contract.NoPanic
-                                            contract.NoTrap
+                                            (CallableIdentityFlags.ofContract contract)
                                             contract.Invocation
                                             contract.ParameterModes
                                             keys
@@ -382,40 +397,39 @@ module internal ProjectionSourceIndex =
                                               Shape =
                                                 TypeDeclaration
                                                     { Kind =
-                                                        CallableTypeContract(
-                                                            contract.UnsafeCallerObligation,
-                                                            contract.Scoped,
-                                                            contract.Escaping,
-                                                            contract.NoAlloc,
-                                                            contract.NonBlocking,
-                                                            contract.NoPanic,
-                                                            contract.NoTrap,
-                                                            contract.Invocation,
-                                                            contract.ParameterModes,
-                                                            keys |> List.take contract.ParameterTypes.Length,
-                                                            keys[contract.ParameterTypes.Length],
-                                                            (if contract.FailureType.IsSome then
-                                                                 Some keys[keys.Length - 1]
-                                                             else
-                                                                 None),
-                                                            executionContract contract.Execution,
-                                                            effectContract contract.Effects contract.Blocking,
-                                                            relationHashes,
-                                                            accesses
-                                                        )
+                                                        CallableTypeContract
+                                                            { UnsafeCallerObligation = contract.UnsafeCallerObligation
+                                                              Scoped = contract.Scoped
+                                                              Escaping = contract.Escaping
+                                                              MustDrop = contract.MustDrop
+                                                              NoAlloc = contract.NoAlloc
+                                                              NonBlocking = contract.NonBlocking
+                                                              NoPanic = contract.NoPanic
+                                                              NoTrap = contract.NoTrap
+                                                              Invocation = contract.Invocation
+                                                              ParameterModes = contract.ParameterModes
+                                                              ParameterKeys =
+                                                                keys |> List.take contract.ParameterTypes.Length
+                                                              ResultKey = keys[contract.ParameterTypes.Length]
+                                                              FailureKey =
+                                                                if contract.FailureType.IsSome then
+                                                                    Some keys[keys.Length - 1]
+                                                                else
+                                                                    None
+                                                              Execution = executionContract contract.Execution
+                                                              Effects =
+                                                                effectContract contract.Effects contract.Blocking
+                                                              Relations = relationHashes
+                                                              Accesses = accesses }
                                                       GenericParameters = []
                                                       Constraints = []
                                                       Representation = None
                                                       Sealed = false
                                                       InlineOpaque = false
-                                                      MoveOnlyRoot =
-                                                        definition
-                                                        |> Option.map _.MoveOnlyRoot
-                                                        |> Option.defaultValue (contract.Invocation = Take)
-                                                      MustDropRoot =
-                                                        definition
-                                                        |> Option.map _.MustDropRoot
-                                                        |> Option.defaultValue false
+                                                      // The roots of a callable type are its
+                                                      // contract's (CE2), in every layer.
+                                                      MoveOnlyRoot = CallableContract.moveOnlyRoot contract
+                                                      MustDropRoot = CallableContract.mustDropRoot contract
                                                       NoSendRoot =
                                                         definition
                                                         |> Option.map _.NoSendRoot
@@ -576,6 +590,14 @@ module internal ProjectionSourceIndex =
             |> List.map (fun definition -> definition.TypeId, definition)
             |> Map.ofList
 
+        let failureSets =
+            hirProgram.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | HirFailureSet members -> Some(definition.TypeId, members)
+                | _ -> None)
+            |> Map.ofList
+
         let builtinTypes =
             BuiltinTypeIdentity.all
             |> List.map (fun (identity, _) -> BuiltinTypes.id builtins identity, BuiltinTypeIdentity.stableKey identity)
@@ -590,6 +612,9 @@ module internal ProjectionSourceIndex =
                           foreignFunctionTypes.ContainsKey definition.TypeId
                           || callableTypes.ContainsKey definition.TypeId
                           || tupleTypes.ContainsKey definition.TypeId
+                          || failureSets.ContainsKey definition.TypeId
+                          // Closure environments are keyed by their closures, once function keys exist.
+                          || boundModule.Modules.ClosureEnvironments.ContainsKey definition.TypeId
                       )
                   then
                       match importedTypeKey definition with
@@ -600,7 +625,10 @@ module internal ProjectionSourceIndex =
                                   definition.TypeId
                                   $"{typePrefix prefixes definition.TypeId}/type/{definition.Name}"
 
-              for template in boundModule.TypeTemplates do
+              for template in
+                  boundModule.TypeTemplates
+                  |> List.filter (fun template ->
+                      not (boundModule.Modules.ClosureEnvironments.ContainsKey template.Definition.TypeId)) do
                   let imported = importedTypeKey template.Definition
 
                   match imported with
@@ -675,15 +703,7 @@ module internal ProjectionSourceIndex =
                   | Some definition when definition.GenericParameters.Length = template.Parameters.Length ->
                       for parameter, key in List.zip template.Parameters definition.GenericParameters do
                           yield addStableType parameter.TypeId key
-                  | _ -> ()
-
-              // A generative domain takes the module of the function whose body allocated it.
-              for index, domain in
-                  boundModule.FunctionApplications
-                  |> List.choose _.GenerativeDomain
-                  |> List.distinct
-                  |> List.indexed do
-                  yield addType domain $"{generativePrefix prefixes domain}/generative/{index}" ]
+                  | _ -> () ]
 
         let interfaceKeys =
             boundModule.Interfaces
@@ -691,7 +711,7 @@ module internal ProjectionSourceIndex =
                 match importedInterfaceKey value with
                 | Some key -> Ok(value.InterfaceId, key)
                 | None ->
-                    stable $"{interfacePrefix prefixes value.InterfaceId}/interface/{value.Name}"
+                    stable (FunctionKeys.interfacePath (interfacePrefix prefixes value.InterfaceId) value.Name)
                     |> Result.map (fun key -> value.InterfaceId, key))
             |> collect
             |> Result.bind (fun values ->
@@ -749,6 +769,7 @@ module internal ProjectionSourceIndex =
                   ForeignFunctionTypes = foreignFunctionTypes
                   CallableTypes = callableTypes
                   TupleTypes = tupleTypes
+                  FailureSets = failureSets
                   HirTypesById = hirTypesById
                   ConstantInterfaceKeys = constantInterfaceKeys
                   ConstantArguments =
@@ -769,13 +790,6 @@ module internal ProjectionSourceIndex =
             let typeChildren = typeChildren resolution
             let resolveType = resolvePreparedType resolution
 
-            let functionPath (function': BoundFunction) =
-                match function'.OwnerTypeId with
-                | None -> Ok $"{functionPrefix prefixes function'.FunctionId}/function/{function'.Name}"
-                | Some owner ->
-                    resolveType owner
-                    |> Result.map (fun owner -> $"{StableKey.value owner}/member/{function'.Name}")
-
             let semanticTypeIds =
                 seq {
                     yield! typeKeys.Keys
@@ -785,6 +799,7 @@ module internal ProjectionSourceIndex =
                     yield! foreignFunctionTypes |> Map.keys
                     yield! tupleTypes |> Map.keys
                     yield! callableTypes |> Map.keys
+                    yield! failureSets |> Map.keys
 
                     for typeId in
                         Seq.concat
@@ -793,7 +808,8 @@ module internal ProjectionSourceIndex =
                               constructors |> Map.keys
                               foreignFunctionTypes |> Map.keys
                               tupleTypes |> Map.keys
-                              callableTypes |> Map.keys ] do
+                              callableTypes |> Map.keys
+                              failureSets |> Map.keys ] do
                         yield! typeChildren typeId
                 }
                 |> Set.ofSeq
@@ -832,6 +848,7 @@ module internal ProjectionSourceIndex =
                             | HirCFunctionPointer(convention, parameters, result) ->
                                 Some(CFunctionPointerType(convention, parameters, result))
                             | HirTuple elements -> Some(TupleType elements)
+                            | HirFailureSet members -> Some(FailureSetType members)
                             | _ -> None
 
                         kind
@@ -855,7 +872,21 @@ module internal ProjectionSourceIndex =
                                       Name = field.Name
                                       Type = field.Type
                                       Origin = Buk.SourceSyntax.SyntheticOrigin.range })
-                              Cases = []
+                              Cases =
+                                definition.Cases
+                                |> List.map (fun case ->
+                                    { CaseId = case.CaseId
+                                      Name = case.Name
+                                      Fields =
+                                        case.Fields
+                                        |> List.map (fun field ->
+                                            { FieldId = field.FieldId
+                                              Name = field.Name
+                                              Type = field.Type
+                                              Origin = Buk.SourceSyntax.SyntheticOrigin.range })
+                                      DiscriminantBits = case.DiscriminantBits
+                                      FlagsRole = case.FlagsRole
+                                      Origin = Buk.SourceSyntax.SyntheticOrigin.range })
                               FiniteScalar = None
                               Origin = Buk.SourceSyntax.SyntheticOrigin.range }))
 
@@ -867,7 +898,8 @@ module internal ProjectionSourceIndex =
                     match definition.Kind with
                     | HirCallable _
                     | HirCFunctionPointer _
-                    | HirTuple _ -> Some definition.TypeId
+                    | HirTuple _
+                    | HirFailureSet _ -> Some definition.TypeId
                     | _ -> None)
                 |> Set.ofList
 
@@ -882,263 +914,138 @@ module internal ProjectionSourceIndex =
             let stableOwners =
                 interfaceKeys
                 |> Result.bind (fun interfaceKeys ->
-                    let mutable stableShapeWork = 0L
+                    let identityCatalog =
+                        SemanticTypeCatalog.create
+                            typeDefinitions
+                            (fixedArrays |> Map.values |> Seq.toList)
+                            (constructors |> Map.values |> Seq.toList)
 
-                    let chargeStableShape amount =
-                        stableShapeWork <- stableShapeWork + int64 amount
+                    for KeyValue(identity, key) in typeKeys do
+                        SemanticTypeCatalog.registerStableTypeKey identityCatalog identity key
 
-                        if stableShapeWork > 1048576L then
-                            invalidOp "BND001 projection stable type shape exceeds the admitted work budget"
+                    for KeyValue(identity, key) in interfaceKeys do
+                        SemanticTypeCatalog.registerStableInterfaceKey identityCatalog identity key
+
+                    for KeyValue(_, application) in applications do
+                        SemanticTypeCatalog.registerApplication
+                            identityCatalog
+                            { TypeId = application.TypeId
+                              TemplateTypeId = application.TemplateTypeId
+                              Arguments = application.Arguments }
+
+                    for argument in hirProgram.ConstantArguments do
+                        SemanticTypeCatalog.registerConstantArgument identityCatalog argument
 
                     let conformanceKey (conformance: SemanticConformance) =
                         match conformance.DeclarationKey, Map.tryFind conformance.InterfaceId interfaceKeys with
                         | Some imported, _ -> stable imported
                         | None, None -> Error(VerificationFailed "BKI212 conformance interface has no stable owner")
-                        | None, Some interfaceKey ->
-                            if conformance.Parameters.IsEmpty then
-                                resolveType conformance.TargetTypeId
-                                |> Result.bind (fun target ->
-                                    conformance.InterfaceArguments
-                                    |> List.map resolveType
-                                    |> collect
-                                    |> Result.bind (fun arguments ->
-                                        let head =
-                                            StableKey.value target
-                                            + ":"
-                                            + StableKey.value interfaceKey
-                                            + "["
-                                            + (arguments |> List.map StableKey.value |> String.concat ",")
-                                            + "]"
+                        | None, Some _ ->
+                            FunctionKeys.conformanceKey identityCatalog (conformancePrefix prefixes) conformance
+                            |> Result.mapError VerificationFailed
 
-                                        stable
-                                            $"{conformancePrefix prefixes conformance.ConformanceId}/conformance/{ContentHash.value (hashText head)}"))
-                            else
-                                let parameters =
-                                    conformance.Parameters
-                                    |> List.indexed
-                                    |> List.map (fun (index, parameter) -> parameter.TypeId, (index, parameter))
-                                    |> Map.ofList
+                    // The owner paths of functions (the key rule's one owner, FunctionKeys, decision
+                    // ID1), over this projection's prepared type and interface keys, given each
+                    // conformance key on demand.
+                    let generatedDeclarations = FunctionKeys.generatedDeclarations boundModule
 
-                                let shapes = Dictionary<TypeId, string>()
-                                let active = HashSet<TypeId>()
+                    let ownerPaths (conformanceOf: ConformanceId -> Result<StableKey, BkiError> option) =
+                        let resolvers: FunctionKeyResolvers<BkiError> =
+                            { ModulePrefix = functionPrefix prefixes
+                              TypeKey = resolveType
+                              ConformanceKey = conformanceOf
+                              InterfaceKey = fun interfaceId -> Map.tryFind interfaceId interfaceKeys
+                              Invariant = Malformed }
 
-                                let typeShape root =
-                                    let pending = Stack<TypeId * bool>()
-                                    let mutable failure = None
-                                    pending.Push(root, false)
+                        FunctionKeys.ownerPath
+                            resolvers
+                            boundModule.Interfaces
+                            boundModule.Modules
+                            generatedDeclarations,
+                        FunctionKeys.generatedPath
+                            resolvers
+                            boundModule.Interfaces
+                            boundModule.Modules
+                            generatedDeclarations
 
-                                    let value typeId = shapes[typeId]
+                    // Closure environments and generative domains are keyed from their origins
+                    // (decision ID1) before any conformance key is computed: an applied conformance
+                    // may name one of them, while a declaration's own key never does.
+                    let conformances =
+                        boundModule.Conformances
+                        |> List.map (fun conformance -> conformance.ConformanceId, conformance)
+                        |> Map.ofList
 
-                                    while pending.Count > 0 && failure.IsNone do
-                                        let typeId, expanded = pending.Pop()
-                                        chargeStableShape 1
+                    let declaredOwner, declaredGenerated =
+                        ownerPaths (fun conformanceId ->
+                            Map.tryFind conformanceId conformances |> Option.map conformanceKey)
 
-                                        if shapes.ContainsKey typeId then
-                                            ()
-                                        elif expanded then
-                                            active.Remove typeId |> ignore
+                    let addOriginType typeId key =
+                        addType typeId key
+                        |> Result.map (SemanticTypeCatalog.registerStableTypeKey identityCatalog typeId)
 
-                                            let rendered =
-                                                match Map.tryFind typeId parameters with
-                                                | Some(index, parameter) ->
-                                                    match parameter.Kind with
-                                                    | ConcreteTypeKind -> $"${index}:type"
-                                                    | ConstructorKind arity -> $"${index}:constructor:{arity}"
-                                                    | ConstKind valueType -> $"${index}:const:{value valueType}"
-                                                | None ->
-                                                    match typeKeys.TryGetValue typeId with
-                                                    | true, key -> StableKey.value key
-                                                    | false, _ ->
-                                                        match
-                                                            Map.tryFind typeId applications,
-                                                            Map.tryFind typeId fixedArrays,
-                                                            Map.tryFind typeId constructors
-                                                        with
-                                                        | Some application, _, _ ->
-                                                            let arguments =
-                                                                application.Arguments
-                                                                |> List.map value
-                                                                |> String.concat ","
+                    [ for KeyValue(typeId, origin) in boundModule.Modules.ClosureEnvironments do
+                          let environment = declaredGenerated origin |> Result.map StableKey.environment
+                          yield environment |> Result.bind (addOriginType typeId)
 
-                                                            $"application({value application.TemplateTypeId};{arguments})"
-                                                        | None, Some array, _ ->
-                                                            $"array({value array.ElementTypeId};{match array.Length with
-                                                                                                 | KnownExtent length -> string length
-                                                                                                 | DependentExtent key -> value key})"
-                                                        | None, None, Some constructor ->
-                                                            let arguments =
-                                                                constructor.Arguments
-                                                                |> List.map (
-                                                                    Option.map value >> Option.defaultValue "_"
-                                                                )
-                                                                |> String.concat ","
+                          // A generic environment's parameters are keyed below it.
+                          for template in
+                              boundModule.TypeTemplates
+                              |> List.filter (fun template -> template.Definition.TypeId = typeId) do
+                              for parameter in template.Parameters do
+                                  yield
+                                      environment
+                                      |> Result.bind (fun owner ->
+                                          addOriginType parameter.TypeId $"{owner}/parameter/{parameter.Name}")
 
-                                                            $"constructor({value constructor.TemplateTypeId};{arguments})"
-                                                        | None, None, None ->
-                                                            match Map.tryFind typeId foreignFunctionTypes with
-                                                            | Some(convention, parameterTypes, resultType) ->
-                                                                let parameters =
-                                                                    parameterTypes
-                                                                    |> List.map value
-                                                                    |> String.concat ","
-
-                                                                $"c-function({convention};{parameters};{value resultType})"
-                                                            | None ->
-                                                                match Map.tryFind typeId tupleTypes with
-                                                                | Some elements ->
-                                                                    let elements =
-                                                                        elements
-                                                                        |> List.map value
-                                                                        |> String.concat ","
-
-                                                                    $"tuple({elements})"
-                                                                | None ->
-                                                                    match Map.tryFind typeId callableTypes with
-                                                                    | Some contract ->
-                                                                        let referenced =
-                                                                            contract.ParameterTypes
-                                                                            @ [ contract.ResultType ]
-                                                                            @ (contract.FailureType |> Option.toList)
-                                                                            |> List.map value
-
-                                                                        let identity =
-                                                                            [ string contract.UnsafeCallerObligation
-                                                                              string contract.Scoped
-                                                                              string contract.Escaping
-                                                                              string contract.NoAlloc
-                                                                              string contract.NonBlocking
-                                                                              string contract.NoPanic
-                                                                              string contract.NoTrap
-                                                                              string contract.Invocation
-                                                                              String.concat
-                                                                                  ","
-                                                                                  (contract.ParameterModes
-                                                                                   |> List.map string)
-                                                                              String.concat "," referenced
-                                                                              string contract.Execution ]
-                                                                            |> String.concat "|"
-
-                                                                        $"callable({identity})"
-                                                                    | None ->
-                                                                        match
-                                                                            Map.tryFind
-                                                                                typeId
-                                                                                resolution.ConstantArguments
-                                                                        with
-                                                                        | Some argument ->
-                                                                            // Positional parameter spelling is hashed into valid temporary keys solely for canonical shape rendering.
-                                                                            let shapeKey typeId =
-                                                                                StableKey.create (
-                                                                                    "buk.shape/"
-                                                                                    + (ContentHash.ofString (
-                                                                                        value typeId
-                                                                                       )
-                                                                                       |> ContentHash.value)
-                                                                                )
-                                                                                |> Result.defaultWith invalidOp
-
-                                                                            scalarContract
-                                                                                shapeKey
-                                                                                (fun id -> interfaceKeys[id])
-                                                                                argument.Term
-                                                                            |> scalarConstantShape
-                                                                        | None -> ""
-
-                                            if String.IsNullOrEmpty rendered then
-                                                failure <-
-                                                    Some(
-                                                        VerificationFailed "BKI211 semantic type has no stable owner"
-                                                    )
-                                            else
-                                                chargeStableShape rendered.Length
-                                                shapes[typeId] <- rendered
-                                        else
-                                            match typeKeys.TryGetValue typeId with
-                                            | true, key -> shapes[typeId] <- StableKey.value key
-                                            | false, _ when not (active.Add typeId) ->
-                                                failure <- Some(VerificationFailed "BKI210 cyclic stable type shape")
-                                            | false, _ ->
-                                                let children =
-                                                    match Map.tryFind typeId parameters with
-                                                    | Some(_, { Kind = ConstKind valueType }) -> [ valueType ]
-                                                    | Some _ -> []
-                                                    | None -> typeChildren typeId
-
-                                                pending.Push(typeId, true)
-
-                                                for child in List.rev children do
-                                                    if not (shapes.ContainsKey child) then
-                                                        pending.Push(child, false)
-
-                                    match failure with
-                                    | Some error -> Error error
-                                    | None -> Ok shapes[root]
-
-                                typeShape conformance.TargetTypeId
-                                |> Result.bind (fun target ->
-                                    conformance.InterfaceArguments
-                                    |> List.map typeShape
-                                    |> collect
-                                    |> Result.bind (fun arguments ->
-                                        let head =
-                                            target
-                                            + ":"
-                                            + StableKey.value interfaceKey
-                                            + "["
-                                            + String.concat "," arguments
-                                            + "]"
-
-                                        stable
-                                            $"{conformancePrefix prefixes conformance.ConformanceId}/conformance/{ContentHash.value (hashText head)}"))
-
-                    boundModule.Conformances
-                    |> List.map (fun conformance ->
-                        conformanceKey conformance
-                        |> Result.map (fun key -> conformance.ConformanceId, key))
+                      for path in
+                          FunctionKeys.generativeDomainPaths
+                              Malformed
+                              (fun declaration ->
+                                  match Map.tryFind declaration generatedDeclarations with
+                                  | Some function' -> declaredOwner function'
+                                  | None ->
+                                      Error(
+                                          Malformed "BKI216 a generative domain has no bound allocating declaration"
+                                      ))
+                              boundModule do
+                          yield path |> Result.bind (fun (domain, key) -> addOriginType domain key) ]
                     |> collect
-                    |> Result.bind (fun values ->
-                        let conformanceKeys = values |> Map.ofList
-
-                        [ for conformance in boundModule.Conformances do
-                              let owner = conformanceKeys[conformance.ConformanceId]
-
-                              for parameter in conformance.Parameters do
-                                  if not (typeKeys.ContainsKey parameter.TypeId) then
-                                      yield
-                                          addType
-                                              parameter.TypeId
-                                              $"{StableKey.value owner}/parameter/{parameter.Name}" ]
+                    |> Result.bind (fun _ ->
+                        boundModule.Conformances
+                        |> List.map (fun conformance ->
+                            conformanceKey conformance
+                            |> Result.map (fun key -> conformance.ConformanceId, key))
                         |> collect
-                        |> Result.bind (fun _ ->
-                            let functionOwnerPath (function': BoundFunction) =
-                                match
-                                    function'.ConformanceId
-                                    |> Option.bind (fun conformanceId -> Map.tryFind conformanceId conformanceKeys)
-                                with
-                                | Some conformance -> Ok $"{StableKey.value conformance}/member/{function'.Name}"
-                                | None ->
-                                    boundModule.Interfaces
-                                    |> List.tryPick (fun interface' ->
-                                        interface'.Methods
-                                        |> List.tryPick (fun method' ->
-                                            if method'.DefaultImplementation = Some function'.FunctionId then
-                                                Map.tryFind interface'.InterfaceId interfaceKeys
-                                                |> Option.map (fun owner ->
-                                                    let name = function'.Name.Replace('.', '_')
-                                                    Ok $"{StableKey.value owner}/default/{name}")
-                                            else
-                                                None))
-                                    |> Option.defaultWith (fun () -> functionPath function')
+                        |> Result.bind (fun values ->
+                            let conformanceKeys = values |> Map.ofList
 
-                            [ for template in boundModule.FunctionTemplates do
-                                  for parameter in template.Parameters do
+                            [ for conformance in boundModule.Conformances do
+                                  let owner = conformanceKeys[conformance.ConformanceId]
+
+                                  for parameter in conformance.Parameters do
                                       if not (typeKeys.ContainsKey parameter.TypeId) then
                                           yield
-                                              functionOwnerPath template.Function
-                                              |> Result.bind (fun owner ->
-                                                  addType parameter.TypeId $"{owner}/parameter/{parameter.Name}") ]
+                                              addType
+                                                  parameter.TypeId
+                                                  $"{StableKey.value owner}/parameter/{parameter.Name}" ]
                             |> collect
-                            |> Result.map (fun _ -> interfaceKeys, conformanceKeys, functionOwnerPath))))
+                            |> Result.bind (fun _ ->
+                                let functionOwnerPath, _ =
+                                    ownerPaths (fun conformanceId ->
+                                        Map.tryFind conformanceId conformanceKeys |> Option.map Ok)
+
+                                [ for template in boundModule.FunctionTemplates do
+                                      for parameter in template.Parameters do
+                                          if not (typeKeys.ContainsKey parameter.TypeId) then
+                                              yield
+                                                  functionOwnerPath template.Function
+                                                  |> Result.bind (fun owner ->
+                                                      addType
+                                                          parameter.TypeId
+                                                          $"{owner}/parameter/{parameter.Name}") ]
+                                |> collect
+                                |> Result.map (fun _ -> interfaceKeys, conformanceKeys, functionOwnerPath)))))
 
             stableOwners
             |> Result.bind (fun (interfaceKeys, conformanceKeys, functionOwnerPath) ->
@@ -1164,6 +1071,13 @@ module internal ProjectionSourceIndex =
                 |> List.map addFunctionKey
                 |> collect
                 |> Result.bind (fun _ ->
+                    let projected = projectedFunctions |> List.map _.FunctionId |> Set.ofList
+
+                    functionKeyValues
+                    |> Seq.filter (fst >> projected.Contains)
+                    |> Seq.toList
+                    |> uniqueFunctionKeys)
+                |> Result.bind (fun _ ->
                     importedFunctions
                     |> List.map (fun function' ->
                         // A local extern projects under its declaring module.
@@ -1171,7 +1085,11 @@ module internal ProjectionSourceIndex =
                              function'.Ffi.IsSome
                              && boundModule.Modules.Functions.ContainsKey function'.FunctionId
                          then
-                             stable $"{functionPrefix prefixes function'.FunctionId}/ffi/{function'.Name}"
+                             stable (
+                                 FunctionKeys.externPath
+                                     (functionPrefix prefixes function'.FunctionId)
+                                     function'.Name
+                             )
                          else
                              stable function'.DeclarationKey)
                         |> Result.map (fun key -> functionKeyValues.Add(function'.FunctionId, key)))
@@ -1181,7 +1099,9 @@ module internal ProjectionSourceIndex =
                     |> List.collect (fun interface' ->
                         interface'.Methods
                         |> List.map (fun method' ->
-                            stable $"{StableKey.value interfaceKeys[interface'.InterfaceId]}/member/{method'.Name}"
+                            stable (
+                                FunctionKeys.interfaceMemberPath interfaceKeys[interface'.InterfaceId] method'.Name
+                            )
                             |> Result.map (fun key -> functionKeyValues.Add(method'.FunctionId, key))))
                     |> collect)
                 |> Result.bind (fun _ ->
@@ -1204,7 +1124,7 @@ module internal ProjectionSourceIndex =
                             let argumentKeys =
                                 application.Arguments |> List.map (fun typeId -> typeKeys[typeId])
 
-                            let applicationKey = genericFunctionApplicationKey templateKey argumentKeys
+                            let applicationKey = FunctionKeys.applicationKey templateKey argumentKeys
 
                             application.FunctionId,
                             { ApplicationKey = applicationKey

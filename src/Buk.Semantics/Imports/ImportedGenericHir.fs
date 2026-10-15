@@ -55,6 +55,11 @@ module ImportedGenericHir =
         { prepared with
             Imports =
                 { prepared.Imports with
+                    ExecutionBodies =
+                        importedHirTemplates
+                        |> List.map (fun template ->
+                            template.Body.FunctionId, HirFacts.executionDependencies template.Body)
+                        |> Map.ofList
                     ClosureEnvironmentTemplates = importedEnvironmentTemplates } }
 
     let context (prepared: PreparedImportedDeclarations) = prepared.Context
@@ -75,8 +80,32 @@ module ImportedGenericHir =
         program.Module.Types
         |> List.iter (SemanticTypeCatalog.registerDefinition typeCatalog)
 
+        let identityKeys =
+            Map.fold
+                (fun keys identity key -> Map.add identity key keys)
+                (FunctionKeys.programTypeKeys program.Module)
+                prepared.Imports.DeclarationKeys.Types
+
+        for KeyValue(identity, key) in identityKeys do
+            SemanticTypeCatalog.registerStableTypeKey
+                typeCatalog
+                identity
+                (StableKey.create key |> Result.defaultWith invalidOp)
+
+        for KeyValue(identity, key) in prepared.Imports.DeclarationKeys.Interfaces do
+            SemanticTypeCatalog.registerStableInterfaceKey
+                typeCatalog
+                identity
+                (StableKey.create key |> Result.defaultWith invalidOp)
+
         for template in prepared.Imports.TypeTemplates @ program.Module.TypeTemplates do
             SemanticTypeCatalog.registerDeclaredTemplate typeCatalog template.Definition.TypeId
+
+            SemanticTypeCatalog.registerTemplateParameters
+                typeCatalog
+                template.Definition.TypeId
+                (template.Parameters |> List.map _.TypeId)
+
             SemanticTypeCatalog.registerDefinition typeCatalog template.Definition
 
         program.Module.ConstantArguments
@@ -89,7 +118,6 @@ module ImportedGenericHir =
             SemanticTypeCatalog.registerConstantArgument typeCatalog argument
 
         let normalizationFailures = ResizeArray<string>()
-        let typeOrigins = Dictionary<TypeId, TextRange>()
         let mutable currentOrigin: TextRange option = None
 
         let genericParameters =
@@ -224,18 +252,47 @@ module ImportedGenericHir =
         |> Option.iter (TypeNormalization.registerNeverType normalization)
 
         // A conformance prerequisite `requires T: Copy` holds by the shape of the completed
-        // representation, including the types this completion generates.
+        // representation, including the types this completion generates. The prepared type
+        // facts depend only on the append-only generated collections, so they are rebuilt
+        // only when one of them has grown since the previous proof, not once per query.
+        let mutable preparedCopyFacts = None
+
+        let copyFacts () =
+            let frontier =
+                generatedTypes.Count, generatedTypeApplications.Count, fixedArrays.Count
+
+            match preparedCopyFacts with
+            | Some(known, facts) when known = frontier -> facts
+            | _ ->
+                let snapshot =
+                    { hir with
+                        Context = applicationContext
+                        Types = hir.Types @ Seq.toList generatedTypes
+                        FunctionTemplates = hir.FunctionTemplates @ importedHirTemplates
+                        TypeApplications = hir.TypeApplications @ Seq.toList generatedTypeApplications
+                        FixedArrays = fixedArrays.Values |> Seq.toList }
+
+                let builtins = SemanticContext.builtins applicationContext
+                let authority = HirAuthority.checkAuthority (builtins, snapshot)
+
+                let types, _ =
+                    HirTypes.prepareTypes (
+                        authority.AllBodies,
+                        builtins,
+                        authority.CExports,
+                        authority.PrimitiveTemplateIds,
+                        snapshot
+                    )
+
+                let facts = builtins, types.FixedArrays, types.TypeDefinitions
+                preparedCopyFacts <- Some(frontier, facts)
+                facts
+
         TypeNormalization.registerCopyProof normalization (fun available typeId ->
-            let definitions =
-                Seq.append hir.Types generatedTypes
-                |> Seq.map (fun definition -> definition.TypeId, definition)
-                |> Map.ofSeq
+            let builtins, fixedArrayFacts, definitions = copyFacts ()
 
             HirTypes.dispositionCopyUnderWithFacts
-                (SemanticContext.builtins program.Module.Context,
-                 fixedArrays |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq,
-                 definitions,
-                 GenericBounds.copyBounds available)
+                (builtins, fixedArrayFacts, definitions, GenericBounds.copyBounds available)
                 typeId)
 
         // Directory inherits Iterator.Map. Reconstruction substitutes Self.Item
@@ -322,6 +379,8 @@ module ImportedGenericHir =
             // HIR representation; normal HIR verification remains later.
             for product in TypeNormalization.takeRepresentedProducts reconstruction do
                 match product with
+                | TypeNormalization.FailureSetInstance definition ->
+                    generatedTypes.Add(HirLowering.lowerTypeDefinition definition)
                 | TypeNormalization.CallableInstance(source, typeId, contract) ->
                     let definition, _ = callableTypesById[source]
 
@@ -362,21 +421,8 @@ module ImportedGenericHir =
             outcome.Value
 
         let substituteType substitution root =
-            let firstApplication = generatedTypeApplications.Count
-
-            let typeId =
-                TypeNormalization.substitute normalization applicationContext substitution Set.empty root
-                |> finishNormalization
-
-            currentOrigin
-            |> Option.filter (SyntheticOrigin.isSynthetic >> not)
-            |> Option.iter (fun origin ->
-                typeOrigins.TryAdd(typeId, origin) |> ignore
-
-                for index in firstApplication .. generatedTypeApplications.Count - 1 do
-                    typeOrigins.TryAdd(generatedTypeApplications[index].TypeId, origin) |> ignore)
-
-            typeId
+            TypeNormalization.substitute normalization applicationContext substitution root
+            |> finishNormalization
 
         for application in hir.TypeApplications do
             match Map.tryFind application.TemplateTypeId typeTemplates with
@@ -472,6 +518,13 @@ module ImportedGenericHir =
             function
             | HirFailureFrom target -> HirFailureFrom(canonicalFunction target)
             | HirFailureIdentity -> HirFailureIdentity
+            | HirFailureSetConversion(source, target, members) ->
+                HirFailureSetConversion(
+                    source,
+                    target,
+                    members
+                    |> List.map (fun (member', conversion) -> member', Option.map canonicalFunction conversion)
+                )
 
         let callFailure =
             function
@@ -584,11 +637,37 @@ module ImportedGenericHir =
                         | AwaitForProtocol target -> AwaitForProtocol(canonicalFunction target)
 
                     HirAwait(site, expression nested)
-                | other -> other
+                | HirBlockValue(statements, tail) -> HirBlockValue(List.map statement statements, expression tail)
+                | HirAtomicOperation(operation, plan, values) -> HirAtomicOperation(operation, plan, many values)
+                | HirFloatOperation(operation, values) -> HirFloatOperation(operation, many values)
+                | HirIntegerNamed(operation, values) -> HirIntegerNamed(operation, many values)
+                | HirStructuredCallbackScope(target, values) ->
+                    HirStructuredCallbackScope(canonicalFunction target, many values)
+                | HirMutableSpanGetDisjointMutChecked(left, right, typeId, found, missing, edge) ->
+                    HirMutableSpanGetDisjointMutChecked(
+                        expression left,
+                        expression right,
+                        typeId,
+                        found,
+                        missing,
+                        callFailure edge
+                    )
+                | HirConstantParameter _
+                | HirAssociatedConstant _
+                | HirFloatConstant _
+                | HirInt32Constant _
+                | HirInt64Constant _
+                | HirUnsignedConstant _
+                | HirStringConstant _
+                | HirBooleanConstant _
+                | HirUnitConstant
+                | HirLocal _
+                | HirPanic
+                | HirTrap -> value.Kind
 
             { value with Kind = kind }
 
-        let rec statement =
+        and statement =
             function
             | HirLocalDeclaration(local, mutable', value, origin) ->
                 HirLocalDeclaration(local, mutable', expression value, origin)
@@ -612,7 +691,8 @@ module ImportedGenericHir =
                 HirUse(cleanup, local, target, expression value, origin)
             | HirAwaitFor(body, origin) -> HirAwaitFor(List.map statement body, origin)
             | HirBlock(body, origin) -> HirBlock(List.map statement body, origin)
-            | other -> other
+            | HirBreak _
+            | HirContinue _ as other -> other
 
         let body (value: HirBody) =
             { value with
@@ -652,6 +732,15 @@ module ImportedGenericHir =
 
         let hir =
             { hir with
+                EntryFailureReports =
+                    hir.EntryFailureReports
+                    |> Map.toList
+                    |> List.map (fun (main, plan) ->
+                        canonicalFunction main,
+                        { plan with
+                            Cleanup = Option.map canonicalFunction plan.Cleanup
+                            Reporter = Option.map canonicalFunction plan.Reporter })
+                    |> Map.ofList
                 CanonicalDisjointFunctionId = canonicalDisjointFunctionId
                 PrimitiveAuthority =
                     HirPrimitiveAuthority.remapConformanceBindings canonicalFunction hir.PrimitiveAuthority
@@ -773,14 +862,18 @@ module ImportedGenericHir =
                 pending.Enqueue application
                 application
 
-        let matchConformance (conformance: SemanticConformance) actual arguments =
-            TypeNormalization.matchConformance
-                normalization
-                applicationContext
-                conformance.ConformanceId
-                actual
-                arguments
-            |> finishNormalization
+        let matchConformance available (conformance: SemanticConformance) actual arguments =
+            let result =
+                TypeNormalization.matchConformanceWithConstraints
+                    normalization
+                    applicationContext
+                    available
+                    conformance.ConformanceId
+                    actual
+                    arguments
+                |> finishNormalization
+
+            result
 
         TypeNormalization.enableAssociatedSelection normalization
 
@@ -843,6 +936,50 @@ module ImportedGenericHir =
 
                 None
 
+        // A capsule keeps each explicit type-ascribed arm's selection; an application that
+        // normalizes two of them to one member is rejected at the consumer call that
+        // started the chain (ERROR-COMPOSE-001). Generated arms carry no selection.
+        let duplicateSelectionsReported = HashSet<FunctionId>()
+
+        let checkDuplicateSelections (outer: HirFunctionApplication) (template: HirFunctionTemplate) substitution =
+            let duplicate =
+                HirFacts.bodyExpressions template.Body
+                |> List.tryPick (fun value ->
+                    match value.Kind with
+                    | HirMatch(_, _, arms, _) ->
+                        arms
+                        |> List.fold
+                            (fun (selected: Set<TypeId>, found) arm ->
+                                match found, arm.Selection with
+                                | Some _, _
+                                | None, None -> selected, found
+                                | None, Some written ->
+                                    let member' = substituteType substitution written
+
+                                    if selected.Contains member' then selected, Some member'
+                                    elif arm.Condition.IsNone then selected.Add member', None
+                                    else selected, None)
+                            (Set.empty, None)
+                        |> snd
+                    | _ -> None)
+
+            match duplicate with
+            | Some member' when duplicateSelectionsReported.Add outer.FunctionId ->
+                growthDiagnostics.Add
+                    { Id = "SEM415"
+                      Category = Semantic
+                      Stage = "binding"
+                      FileId = Some program.Module.FileId
+                      Range =
+                        match origins.TryGetValue outer.FunctionId with
+                        | true, origin -> Some origin
+                        | _ -> None
+                      Message =
+                        $"type-ascribed arm selects '{renderType member'}', which an earlier arm already selects when '{template.Body.ModuleName}.{template.Body.Name}' is instantiated with [{renderArguments outer.Arguments}]"
+                      Related = []
+                      Notes = [] }
+            | _ -> ()
+
         let recordGrowth (outer: HirFunctionApplication) site (application: HirFunctionApplication) size =
             InstantiationGrowth.record
                 growth
@@ -877,10 +1014,19 @@ module ImportedGenericHir =
                     |> Map.ofList
 
                 Hir.bodyTypes template.Body |> List.iter (substituteType substitution >> ignore)
+                checkDuplicateSelections outer template substitution
 
                 Hir.bodyClosureFields template.Body
                 |> List.choose (fun field -> Map.tryFind field closureFieldOwners)
                 |> List.iter (substituteType substitution >> ignore)
+
+                let available =
+                    template.Constraints
+                    |> List.map (fun constraint' ->
+                        ({ Subject = substituteType substitution constraint'.Subject
+                           InterfaceId = constraint'.InterfaceId
+                           Arguments = constraint'.Arguments |> List.map (substituteType substitution) }
+                        : SemanticConstraint))
 
                 for target in Hir.bodyCallTargets template.Body do
                     match byId.TryGetValue target with
@@ -993,7 +1139,7 @@ module ImportedGenericHir =
                     program.Module.Conformances
                     |> List.choose (fun conformance ->
                         if conformance.InterfaceId = interfaceId then
-                            matchConformance conformance actualSubject actualInterfaceArguments
+                            matchConformance available conformance actualSubject actualInterfaceArguments
                             |> Option.map (fun bindings -> conformance, bindings)
                         else
                             None)
@@ -1110,10 +1256,45 @@ module ImportedGenericHir =
                         None)
                 |> Set.ofList
 
+            // Application aliases relocate only applications. Keep descriptors on the actual
+            // declaration/generated headers, then derive completed applications from templates.
+            let sourceCoordinates =
+                if hir.SourceCoordinates.Own.IsEmpty then
+                    BodyReuse.emptySourceCoordinates
+                else
+                    let declarations =
+                        hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body)
+                        |> List.map _.FunctionId
+                        |> Set.ofList
+
+                    { hir.SourceCoordinates with
+                        Own =
+                            hir.SourceCoordinates.Own
+                            |> Map.filter (fun identity _ -> declarations.Contains identity) }
+                    |> BodyReuse.withApplications (
+                        applications
+                        |> Seq.filter (fun application -> templatesById.ContainsKey application.TemplateFunctionId)
+                        |> Seq.map (fun application -> application.FunctionId, application.TemplateFunctionId)
+                    )
+
             { hir with
                 Context = applicationContext
                 Types = hir.Types @ (generatedTypes |> Seq.toList) |> List.distinctBy _.TypeId
                 TypeModules = HirTypeModules.withImported prepared.Imports.DeclarationKeys hir.TypeModules
+                StableTypeKeys =
+                    SemanticTypeCatalog.stableTypeKeys typeCatalog
+                    |> Map.map (fun _ key -> StableKey.value key)
+                StableInterfaceKeys =
+                    Map.fold
+                        (fun keys id key -> Map.add id key keys)
+                        hir.StableInterfaceKeys
+                        prepared.Imports.DeclarationKeys.Interfaces
+                StableFunctionKeys =
+                    // Aliases relocate application requests, including IDs that collide with
+                    // declarations. Declaration headers keep their IDs; their keys do too.
+                    importedHirTemplates
+                    |> Seq.map (fun template -> template.Body.FunctionId, template.Body.StableKey)
+                    |> fun keys -> FunctionKeys.withFunctionKeys keys hir.StableFunctionKeys
                 TypeApplications = typeApplications
                 Bodies = hir.Bodies
                 FunctionTemplates =
@@ -1123,60 +1304,11 @@ module ImportedGenericHir =
                             Body = body template.Body })
                 ImportedFunctionTemplateBodyIds = Set.union importedTemplateBodyIds importedTemplateApplicationIds
                 FunctionApplications = applications
+                SourceCoordinates = sourceCoordinates
                 ConstantArguments = constantArguments.Values |> Seq.toList
                 FixedArrays = hir.FixedArrays @ (generatedFixedArrays |> Seq.toList) }
             |> Hir.extendPrimitiveAuthority
             |> Result.mapError ImportedCompletionInvalid
-            |> Result.bind (fun completed ->
-                // Imported capsules close their body types after source binding.
-                // Read the existing HIR type-universe adapter, then apply the same
-                // temporary Box payload admission as the semantic boundary.
-                let builtins = SemanticContext.builtins applicationContext
-                let authority = HirAuthority.checkAuthority (builtins, completed)
-
-                let types, _ =
-                    HirTypes.prepareTypes (
-                        authority.AllBodies,
-                        builtins,
-                        authority.CExports,
-                        authority.PrimitiveTemplateIds,
-                        completed
-                    )
-
-                let storage =
-                    SemanticTypeGraph.typesReaching
-                        (Seq.append types.TypeDefinitions.Keys types.FixedArrays.Keys)
-                        (fun typeId ->
-                            match Map.tryFind typeId types.TypeDefinitions with
-                            | Some { Kind = HirSmallList(payload, _, _) } -> [ payload ]
-                            | Some definition ->
-                                definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                                |> List.map _.Type
-                            | None when
-                                types.FixedArrays.ContainsKey typeId
-                                && not (ConstantExtent.isZero types.FixedArrays[typeId].Length)
-                                ->
-                                [ types.FixedArrays[typeId].ElementTypeId ]
-                            | None -> [])
-                        (types.TypeDefinitions.Values
-                         |> Seq.filter (fun definition ->
-                             HirTypeDefinition.ownershipRepresentation definition.Kind definition.InlineOpaque
-                             |> OwnershipObligations.storageOwnerRoot)
-                         |> Seq.map _.TypeId)
-
-                let problems =
-                    TypeDefinitions.boxPayloadProblems
-                        program.Module.FileId
-                        storage
-                        (types.TypeDefinitions.Values
-                         |> Seq.map (fun definition ->
-                             definition.TypeId,
-                             HirTypeDefinition.ownershipRepresentation definition.Kind definition.InlineOpaque))
-                        typeOrigins
-
-                if problems.IsEmpty then
-                    Ok
-                        { Hir = completed
-                          Context = applicationContext }
-                else
-                    Error(ImportedCompletionDiagnostics problems))
+            |> Result.map (fun completed ->
+                { Hir = completed
+                  Context = applicationContext })

@@ -31,11 +31,11 @@ module internal LlvmCallables =
 
         match classification.Passing with
         | Buk.Semantics.CAbiIndirect _ ->
-            let storage = builder.BuildAlloca(llvmType typeId, "ffi_indirect_argument")
+            let storage = entryAlloca builder (llvmType typeId) "ffi_indirect_argument"
             builder.BuildStore(logical, storage) |> ignore
             storage
         | Buk.Semantics.CAbiDirect _ when physicalType <> llvmType typeId ->
-            let storage = builder.BuildAlloca(llvmType typeId, "ffi_direct_argument")
+            let storage = entryAlloca builder (llvmType typeId) "ffi_direct_argument"
             builder.BuildStore(logical, storage) |> ignore
             builder.BuildLoad2(physicalType, storage, "ffi_direct_bits")
         | Buk.Semantics.CAbiDirect _ -> logical
@@ -55,7 +55,7 @@ module internal LlvmCallables =
         if physicalType = llvmType typeId then
             physical
         else
-            let storage = builder.BuildAlloca(llvmType typeId, "ffi_direct_result")
+            let storage = entryAlloca builder (llvmType typeId) "ffi_direct_result"
             builder.BuildStore(physical, storage) |> ignore
             builder.BuildLoad2(llvmType typeId, storage, "ffi_result_bits")
 
@@ -202,15 +202,13 @@ module internal LlvmCallables =
         if cleanup.Actions.IsEmpty && cleanup.Reclaims.IsEmpty then
             LLVMValueRef.CreateConstNull(pointerType)
         else
-            caches.NativeThreadThunkIndex <- caches.NativeThreadThunkIndex + 1
-
             let cleanupType =
                 LLVMTypeRef.CreateFunction(context.VoidType, [| pointerType |], false)
 
             let mutable cleanupFunction =
-                llvmModule.AddFunction($"buk_callable_cleanup_{caches.NativeThreadThunkIndex}", cleanupType)
+                addUniqueFunction llvmModule (siteHelperName caches.Naming builder "callable-cleanup") cleanupType
 
-            cleanupFunction.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+            shareHelper caches.Naming llvmModule cleanupFunction
 
             let callerBuilder = builder
             use builder = context.CreateBuilder()
@@ -222,7 +220,7 @@ module internal LlvmCallables =
                     Locals = Dictionary<LocalId, LLVMValueRef>()
                     Blocks = Dictionary<BlockId, LLVMBasicBlockRef>()
                     InvokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
-                    ClosureEnvironment = None
+                    ClosureEnvironments = noClosureEnvironmentSlots ()
                     CheckedRefCountPanic = None }
 
             let entry = context.AppendBasicBlock(cleanupFunction, "entry")
@@ -287,40 +285,12 @@ module internal LlvmCallables =
                         typeId
                         (builder.BuildLoad2(llvmType typeId, owner, "callable_intrinsic_owner_value"))
                 | MirClosureCallableCleanup(field, typeId) ->
-                    let callable = load field typeId "callable_dynamic_owner"
-
-                    let environment =
-                        builder.BuildExtractValue(callable, 1u, "callable_dynamic_environment")
-
-                    let cleanupPointer =
-                        builder.BuildExtractValue(callable, 2u, "callable_dynamic_cleanup")
-
-                    let invoke = context.AppendBasicBlock(cleanupFunction, "callable_dynamic_invoke")
-
-                    let complete =
-                        context.AppendBasicBlock(cleanupFunction, "callable_dynamic_complete")
-
-                    builder.BuildCondBr(
-                        builder.BuildICmp(
-                            LLVMIntPredicate.LLVMIntNE,
-                            cleanupPointer,
-                            LLVMValueRef.CreateConstNull(pointerType),
-                            "callable_dynamic_has_cleanup"
-                        ),
-                        invoke,
-                        complete
-                    )
-                    |> ignore
-
-                    builder.PositionAtEnd invoke
-
-                    let cleanupType =
-                        LLVMTypeRef.CreateFunction(context.VoidType, [| pointerType |], false)
-
-                    builder.BuildCall2(cleanupType, cleanupPointer, [| environment |], "") |> ignore
-
-                    builder.BuildBr(complete) |> ignore
-                    builder.PositionAtEnd complete)
+                    LlvmCleanup.dischargeCallableEnvironment
+                        context
+                        pointerType
+                        builder
+                        (load field typeId "callable_dynamic_owner")
+                        "callable_dynamic")
 
             cleanup.Reclaims
             |> List.iter (fun (field, typeId) ->
@@ -400,12 +370,16 @@ module internal LlvmCallables =
                     | true, adapter -> adapter
                     | _ ->
                         let mutable adapter =
-                            llvmModule.AddFunction(
-                                $"buk_async_callable_adapter_{FunctionId.value target}_{TypeId.value value.Type}",
-                                asyncInitializerType callablePassing contract.ParameterTypes
-                            )
+                            addUniqueFunction
+                                llvmModule
+                                (keyedHelperName
+                                    caches.Naming
+                                    "async-callable-adapter"
+                                    [ caches.Naming.FunctionIdentity target
+                                      Buk.Semantics.StableKey.value (caches.Naming.TypeKey value.Type) ])
+                                (asyncInitializerType callablePassing contract.ParameterTypes)
 
-                        adapter.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                        shareHelper caches.Naming llvmModule adapter
                         use builder = context.CreateBuilder()
                         builder.PositionAtEnd(context.AppendBasicBlock(adapter, "entry"))
 
@@ -476,12 +450,16 @@ module internal LlvmCallables =
                             )
 
                         let mutable adapter =
-                            llvmModule.AddFunction(
-                                $"buk_callable_adapter_{FunctionId.value target}_{TypeId.value value.Type}",
+                            addUniqueFunction
+                                llvmModule
+                                (keyedHelperName
+                                    caches.Naming
+                                    "callable-adapter"
+                                    [ caches.Naming.FunctionIdentity target
+                                      Buk.Semantics.StableKey.value (caches.Naming.TypeKey value.Type) ])
                                 adapterType
-                            )
 
-                        adapter.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                        shareHelper caches.Naming llvmModule adapter
 
                         use builder = context.CreateBuilder()
 
@@ -581,7 +559,7 @@ module internal LlvmCallables =
                     context.GetStructType(captured |> List.map _.TypeOf |> List.toArray, false)
 
                 let environment =
-                    functionState.ClosureEnvironment
+                    closureEnvironmentSlot functionState value
                     |> Option.defaultWith (fun () -> builder.BuildAlloca(environmentType, "async_callable_environment"))
 
                 captured
@@ -592,17 +570,15 @@ module internal LlvmCallables =
                     )
                     |> ignore)
 
-                caches.NativeThreadThunkIndex <- caches.NativeThreadThunkIndex + 1
-
                 let callablePassing = unit.Abi.CallablePassing[value.Type]
                 let targetPassing = unit.Abi.ParameterPassing[target]
 
                 let initializerType = asyncInitializerType callablePassing contract.ParameterTypes
 
                 let mutable initializer =
-                    llvmModule.AddFunction($"buk_async_callable_{caches.NativeThreadThunkIndex}", initializerType)
+                    addUniqueFunction llvmModule (siteHelperName caches.Naming builder "async-callable") initializerType
 
-                initializer.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                shareHelper caches.Naming llvmModule initializer
 
                 let callerBuilder = builder
                 use builder = context.CreateBuilder()
@@ -685,7 +661,7 @@ module internal LlvmCallables =
                     context.GetStructType(captured |> List.map _.TypeOf |> List.toArray, false)
 
                 let environment =
-                    functionState.ClosureEnvironment
+                    closureEnvironmentSlot functionState value
                     |> Option.defaultWith (fun () -> builder.BuildAlloca(environmentType, "callable_environment"))
 
                 captured
@@ -695,8 +671,6 @@ module internal LlvmCallables =
                         builder.BuildStructGEP2(environmentType, environment, uint32 index, "callable_capture")
                     )
                     |> ignore)
-
-                caches.NativeThreadThunkIndex <- caches.NativeThreadThunkIndex + 1
 
                 let callablePassing = unit.Abi.CallablePassing[value.Type]
                 let targetPassing = unit.Abi.ParameterPassing[target]
@@ -710,9 +684,9 @@ module internal LlvmCallables =
                     )
 
                 let mutable adapter =
-                    llvmModule.AddFunction($"buk_callable_{caches.NativeThreadThunkIndex}", adapterType)
+                    addUniqueFunction llvmModule (siteHelperName caches.Naming builder "callable") adapterType
 
-                adapter.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                shareHelper caches.Naming llvmModule adapter
 
                 let callerBuilder = builder
                 use builder = context.CreateBuilder()
@@ -977,6 +951,7 @@ module internal LlvmCallables =
         (asyncInitializerTypes: Dictionary<FunctionId, LLVMTypeRef>)
         (asyncInitializers: Dictionary<FunctionId, LLVMValueRef>)
         (asyncInitializerType: MirParameterPassing list -> TypeId list -> LLVMTypeRef)
+        (naming: HelperNaming)
         =
         use builder = context.CreateBuilder()
         let erasedThunks = Dictionary<TypeId * InterfaceId, LLVMValueRef>()
@@ -1017,13 +992,24 @@ module internal LlvmCallables =
                         | Buk.Semantics.Selectable ->
                             invalidOp "unresolved Selectable erased interface reached LLVM emission"
 
-                    let mutable thunk =
-                        llvmModule.AddFunction(
-                            $"buk_erased_{InterfaceId.value erased.InterfaceId}_{TypeId.value conformance.TargetTypeId}",
-                            thunkType
-                        )
+                    // Named by its cache identity (the erased interface and the implementing type):
+                    // one inherent method auto-bound to several interfaces backs several thunks.
+                    let interfaceKey =
+                        match Map.tryFind erased.InterfaceId mir.StableInterfaceKeys with
+                        | Some key -> key
+                        | None -> invalidOp "erased interface reached LLVM emission without a stable key"
 
-                    thunk.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                    let mutable thunk =
+                        addUniqueFunction
+                            llvmModule
+                            (keyedHelperName
+                                naming
+                                "erased"
+                                [ interfaceKey
+                                  Buk.Semantics.StableKey.value (naming.TypeKey conformance.TargetTypeId) ])
+                            thunkType
+
+                    shareHelper naming llvmModule thunk
 
                     let entry = context.AppendBasicBlock(thunk, "entry")
                     builder.PositionAtEnd entry

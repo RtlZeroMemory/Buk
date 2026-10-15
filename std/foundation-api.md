@@ -9,7 +9,12 @@ Optional zero provider counts explicitly disable a capability; they do not
 select an ambient allocator, pool or backend.
 
 ```rust
+// Structural Eq and Ord: case-wise equality; order by case, then payload, so
+// None < Some(x) and Ok(x) < Err(e). Requirements are synthesized (T: Eq, E: Eq).
+// Hash for Option and Result comes with HASH-001.
+@derive(Eq, Ord)
 export union Option[T] { None, Some(T) }
+@derive(Eq, Ord)
 export union Result[T,E] { Ok(T), Err(E) }
 export struct Rejected[T,E] { Value: T; Error: E; }
 
@@ -40,6 +45,11 @@ export view struct View[T]
 export view struct MutView[T]
 {
     export unsafe func FromRaw(pointer: MutPtr[T]): MutView[T];
+    export func Get(self): T requires T: Copy;
+    // Set requires an obligation-free payload; it reclaims the old storage.
+    export func Set(self, take value: T);
+    // Replace transfers the old payload to its caller for explicit disposition.
+    export func Replace(self, take value: T): T;
 }
 
 // FromRaw is the one raw-to-safe reconstruction family. It is unsafe and
@@ -112,7 +122,7 @@ export struct String
     export func AsView(self): StringView;
     export func AsBytes(self): Span[u8];
     export func Clone(self, in storage: Allocator): String fails AllocError;
-    export func Format(value: FormatExpr, in storage: Allocator): String fails AllocError;
+    export func Format[T](value: T, in storage: Allocator): String fails AllocError requires T: DisplayFormat;
     export func StartsWith(self, prefix: StringView): bool [pure, noalloc];
     export func Contains(self, needle: StringView): bool [pure, noalloc];
 }
@@ -132,7 +142,7 @@ export struct StringBuilder
     export func ByteLength(self): usize;
     export func AsView(self): StringView;
     export func Append(change self, text: StringView) fails AllocError;
-    export func AppendFormat(change self, value: FormatExpr) fails AllocError;
+    export func AppendFormat[T](change self, value: T) fails AllocError requires T: DisplayFormat;
     export func AppendRune(change self, rune: Rune) fails AllocError;
     export func Build(take self): String [noalloc];
     export func Abandon(take self);
@@ -182,14 +192,14 @@ export interface TextWriter
     func Write(change self, text: StringView) fails Self.Error;
 }
 export func WriteRune[W](change writer: W, rune: Rune) fails W.Error requires W: TextWriter;
-export opaque FormatExpr;
-export opaque FormatSpec;
-export interface Formatter[T]
-{
-    func Write[W](value: T, spec: FormatSpec, change into: W) fails W.Error
-        requires W: TextWriter;
-}
 export interface DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter; }
+// Interpolation retains ordinary typed fields and their backing. Static
+// presentations are selected by the compiler, with no runtime format parsing.
+export struct FormatValue[T] requires T: Copy, T: DisplayFormat { Value: T; }
+export struct FormatPair[A,B] requires A: Copy, B: Copy, A: DisplayFormat, B: DisplayFormat
+{ First: A; Second: B; }
+// FormatSpecValue and its ordinary scalar Render implementations use the finite
+// style/precision/radix domain specified by std/formatting.md.
 export interface Debug { func Debug[W](self, change writer: W) fails W.Error requires W: TextWriter; }
 
 // Radix presentations of every type that converts losslessly to u64:
@@ -498,7 +508,7 @@ export struct FakeMonotonicClock[C]
 export struct FakeMonotonic
 {
     export type Body[C,R,E] =
-        scoped func take(Runtime[C], change FakeMonotonicClock[C]): R fails E suspends;
+        scoped must_drop func take(Runtime[C], change FakeMonotonicClock[C]): R fails E suspends;
     @generative(C)
     export func Run[C,R,E](config: RuntimeConfig,
         take body: Body[C,R,E], rootBytes: Option[usize] = .None,
@@ -643,7 +653,7 @@ export union ScopeEvent[E]
     DeferredCancelled { Index: usize, Reason: CancellationReason },
     DeferredPanicked { Index: usize, Report: PanicReport },
 }
-export type ChildWork[T,E] = scoped func take(): T fails E suspends;
+export type ChildWork[T,E] = scoped must_drop func take(): T fails E suspends;
 @move_only
 @must_drop
 export union ScopeSpawn[T,E]
@@ -735,18 +745,18 @@ export struct ChildSet[T,E] requires T: Send, E: Send
 export union BlockingSubmit[R,E]
 {
     Submitted(Operation[Result[R,E]]),
-    Capacity { Work: func take(): R fails E },
-    Disabled { Work: func take(): R fails E },
+    Capacity { Work: must_drop func take(): R fails E },
+    Disabled { Work: must_drop func take(): R fails E },
 }
 export union SubmitRejected { Capacity, Disabled }
 export view struct BlockingExecutor[C]
 {
-    export func Run[R,E](self, func take work(): R fails E,
-        using workDischarge: Discharge[func take(): R fails E],
+    export func Run[R,E](self, must_drop func take work(): R fails E,
+        using workDischarge: Discharge[must_drop func take(): R fails E],
         using resultDischarge: Discharge[Result[R,E]]): BlockingSubmit[R,E];
     // Disposes of rejected Work by its ordinary cleanup, then fails.
-    export func RunRequired[R,E](self, func take work(): R fails E,
-        using workDischarge: Discharge[func take(): R fails E],
+    export func RunRequired[R,E](self, must_drop func take work(): R fails E,
+        using workDischarge: Discharge[must_drop func take(): R fails E],
         using resultDischarge: Discharge[Result[R,E]]): Operation[Result[R,E]] fails SubmitRejected
         requires R: Send, E: Send;
 }
@@ -822,14 +832,14 @@ export view struct Runtime[C]
     export func Local(self): Executor;
     export func Workers(self): Executor;
     export func Blocking(self): BlockingExecutor[C];
-    export func Shield[R,E](self, func take action(): R fails E suspends,
+    export func Shield[R,E](self, must_drop func take action(): R fails E suspends,
         using outcomeDischarge: Discharge[Result[R,E]]): R fails E suspends always;
     export func WithDeadline[R,E](self, deadline: Deadline[C],
-        func take action(): R fails E suspends,
+        must_drop func take action(): R fails E suspends,
         using outcomeDischarge: Discharge[Result[R,E]]): R fails E suspends always;
 }
 export type RuntimeHostBody[C,R,E] =
-    scoped func take(Runtime[C]): R fails E suspends;
+    scoped must_drop func take(Runtime[C]): R fails E suspends;
 export struct RuntimeHost
 {
     @generative(C)
@@ -935,7 +945,7 @@ export union ServiceEvent[E]
     Cancelled(CancellationReason),
     Panicked(PanicReport),
 }
-export type ServiceWork[E] = func take() fails E suspends;
+export type ServiceWork[E] = must_drop func take() fails E suspends;
 export union ServiceStart[E]
 {
     Started(ServiceHandle[E]),
@@ -1006,7 +1016,7 @@ export opaque ThreadHandle[T,E]
 }
 @move_only
 @must_drop
-export struct ThreadStartFailure[T,E] { Work: scoped func take(): T fails E; Error: ThreadStartError; }
+export struct ThreadStartFailure[T,E] { Work: scoped must_drop func take(): T fails E; Error: ThreadStartError; }
 @move_only
 @must_drop
 export union ThreadSpawn[T,E]
@@ -1016,20 +1026,20 @@ export union ThreadSpawn[T,E]
 }
 
 // Spawn and Scope are functions of the module Std.Thread; there is no Thread type.
-export func Spawn[T,E](func take work(): T fails E, in storage: Allocator): ThreadSpawn[T,E];
+export func Spawn[T,E](must_drop func take work(): T fails E, in storage: Allocator): ThreadSpawn[T,E];
 export func Scope[E](
     capacity: usize,
-    func take body(change ThreadScope[E]) fails E,
-    using bodyDischarge: Discharge[scoped func take(change ThreadScope[E]) fails E],
+    must_drop func take body(change ThreadScope[E]) fails E,
+    using bodyDischarge: Discharge[scoped must_drop func take(change ThreadScope[E]) fails E],
     in storage: Allocator,
 ): ThreadScopeOutcome[E] fails AllocError;
 
 @move_only
 @must_drop
-export struct ScopedStartFailure[E] { Work: scoped func take() fails E; Error: ThreadStartError; }
+export struct ScopedStartFailure[E] { Work: scoped must_drop func take() fails E; Error: ThreadStartError; }
 @move_only
 @must_drop
-export struct ScopedCapacityFailure[E] { Work: scoped func take() fails E; }
+export struct ScopedCapacityFailure[E] { Work: scoped must_drop func take() fails E; }
 @move_only
 @must_drop
 export union ScopedSpawn[E]
@@ -1056,7 +1066,7 @@ export opaque ThreadScopeOutcome[E]
 }
 export view struct ThreadScope[E]
 {
-    export func Spawn(change self, func take work() fails E): ScopedSpawn[E];
+    export func Spawn(change self, must_drop func take work() fails E): ScopedSpawn[E];
 }
 ```
 
@@ -1077,10 +1087,10 @@ export struct Mutex[T]
     export func Create(take value: T, using payloadDischarge: Discharge[T],
         in storage: Allocator): MutexCreate[T];
     export func WithLock[R,E](self,
-        func take action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
+        must_drop func take action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func Lock(self): MutexGuard[T] [uses(Thread), Blocking];
     export func Repair[R,E](self,
-        func take action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
+        must_drop func take action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func IntoInner(take self): InnerState[T];
     @cleanup export func Release(take self);
 }
@@ -1090,13 +1100,13 @@ export struct RwLock[T]
 {
     export func Create(take value: T, using payloadDischarge: Discharge[T],
         in storage: Allocator): RwLockCreate[T];
-    export func WithRead[R,E](self, func take action(T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
+    export func WithRead[R,E](self, must_drop func take action(T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func WithWrite[R,E](self,
-        func take action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
+        must_drop func take action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func ReadLock(self): ReadGuard[T] [uses(Thread), Blocking];
     export func WriteLock(self): WriteGuard[T] [uses(Thread), Blocking];
     export func Repair[R,E](self,
-        func take action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
+        must_drop func take action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func IntoInner(take self): InnerState[T];
     @cleanup export func Release(take self);
 }
@@ -1125,7 +1135,7 @@ export struct Once[T]
 {
     export func Create(using payloadDischarge: Discharge[T],
         in storage: Allocator): Once[T] fails LockCreateError;
-    export func GetOrInit[E](self, func take init(): T fails E): View[T] fails E [uses(Thread), Blocking];
+    export func GetOrInit[E](self, must_drop func take init(): T fails E): View[T] fails E [uses(Thread), Blocking];
     @cleanup export func Release(take self);
 }
 
@@ -1178,11 +1188,11 @@ export struct Mutex[T,C]
     export func Create(take value: T, using runtime: Runtime[C],
         using payloadDischarge: Discharge[T], in storage: Allocator): RuntimeMutexCreate[T,C];
     export func WithLock[R,E](self,
-        func take action(change T): R fails E [nonblocking]): R fails E suspends;
+        must_drop func take action(change T): R fails E [nonblocking]): R fails E suspends;
     export func WithLockUntil[R,E](self, deadline: Deadline[C],
-        func take action(change T): R fails E [nonblocking]): DeadlineOutcome[R] fails E suspends;
+        must_drop func take action(change T): R fails E [nonblocking]): DeadlineOutcome[R] fails E suspends;
     export func Repair[R,E](self,
-        func take action(change T): R fails E [nonblocking]): R fails E suspends;
+        must_drop func take action(change T): R fails E [nonblocking]): R fails E suspends;
     export func IntoInner(take self): Std.Sync.InnerState[T];
     @cleanup export func Release(take self);
 }
@@ -1236,7 +1246,7 @@ export struct ParallelExecutor[C]
 
 Scope and ChildSet are MoveOnly/MustDrop; Abandon is Direct, infallible
 containment cleanup that requests cancellation and transfers drain to the
-runtime owner. A callback invoked at most once is a `func take` parameter that
+runtime owner. A callback invoked at most once is a `must_drop func take` parameter that
 the callee registers for ordinary cleanup at entry; an exit that skips the
 invocation runs that cleanup, and no Discharge parameter is added for it. The
 required adapters (`SpawnRequired`, `StartRequired`, `RunRequired`) dispose of

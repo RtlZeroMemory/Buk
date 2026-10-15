@@ -6,7 +6,7 @@
 | Minimum review tier | C |
 | Depends on | COMPILE-SCALE-002 (landed) |
 | Profile | stdlib-core |
-| Status | queued (deferred by the owner on 5 October 2026 until after the borrow fix round) |
+| Status | superseded by the [compiler performance plan](../compiler-performance-plan.md) (COMPILER-PERF-PLAN-001, proposed 9 October 2026): items 1 and 6a → PERF-REDUNDANT-001 and PERF-PRODUCTS-001; 3 → PERF-VERIFY-001 (closed by it, [sprint record](../assessments/perf-verify-001/README.md)); 4 and 7 → PERF-PRODUCTS-001; 5 → PERF-PARALLEL-001; 8 → PERF-IDENTITY-001 (superseded/closed at its scoped serial query boundary through owner merge of PR77; finer HIR/dependency/MIR translation products remain PERF-PARALLEL-001 T5.8). Item 2 (Linux ReadyToRun qualification) and item 6's publisher self-test stay queued in lane H |
 
 ## Goal
 
@@ -64,7 +64,7 @@ report if two approaches miss its gate.
    affect it, with counts, failures and elapsed time.
 2. **Linux ReadyToRun.** Qualify locked restore, R2R publication and execution
    on Linux ([R2R-BUILD-001](R2R-BUILD-001.md) landed for Windows only).
-3. **Verify once** ([VERIFY-CONSOLIDATE-001](VERIFY-CONSOLIDATE-001.md) item 3).
+3. **Verify once** ([VERIFY-CONSOLIDATE-001](VERIFY-CONSOLIDATE-001.md) item 3). *Closed by [PERF-VERIFY-001](PERF-VERIFY-001.md).*
    Price it with a local flag that skips the four post-transform verifications.
    Run the corpus and the borrow matrix with those verifiers in record-only mode:
    any rejection of a program SemanticGeneric accepted is a transform defect or a
@@ -124,3 +124,16 @@ retained host's no-op detection and single-body diagnostics.
   every hostile-input test; a new layout or policy compares fresh, incremental,
   serial and parallel builds under that policy.
 - The identical complete corpus before and after, with counts and elapsed time.
+
+## Item 8 closeout
+
+[PERF-IDENTITY-001](PERF-IDENTITY-001.md) owns file-relative parsing, stable
+declaration/function identities, body replay and SCC contract cutoff. The
+combined 50k ordinary-host indication binds 1 body, replays 4,215 and lowers 1
+function. Demand visits and 388 transient verification recomputations remain;
+unchanged bodies are not claimed unvisited. Per-body HIR, fine dependencies,
+total MIR translation and per-instance products are priced carries in
+[PERF-PARALLEL-001](PERF-PARALLEL-001.md#t58-priced-sprint-4-carries), which owns
+the remaining item-8 granularity. The [sprint record](../assessments/perf-identity-001/README.md)
+preserves this boundary; Linux R2R qualification and the publisher self-test
+remain queued in lane H.

@@ -16,7 +16,7 @@ func WrapThrough[W](wrapper: W, take s: OwnedArray[Span[u8]]): Holder requires W
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var a: [u8; 4] = [42; 4];
-    let values = OwnedArray[Span[u8]].Create(2, [a] |index| a.AsSpan());
+    let values = try OwnedArray[Span[u8]].Create(2, [a] |index| a.AsSpan());
     let p = Plain { Tag: 1 };
     let r = WrapThrough(p, take values);
     a[0] = 7;

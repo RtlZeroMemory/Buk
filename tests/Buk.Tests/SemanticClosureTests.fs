@@ -101,11 +101,15 @@ type SemanticClosureTests() =
             |> Helpers.get
 
         // Kernel is split by concern (SB5, SB14): the canonical declarations stay in the root
-        // module, the scalar families are the generated Std.Kernel.Scalars.
+        // module, the scalar families are the generated Std.Kernel.Scalars, and the float
+        // operations and float text conversions (FLOAT-001) are Std.Kernel.Float and
+        // Std.Kernel.FloatText.
         let moduleOf (declarations: Map<'Id, string>) id = Map.find id declarations
 
         Assert.Equal<string list>(
             [ "Std.Kernel"
+              "Std.Kernel.Float"
+              "Std.Kernel.FloatText"
               "Std.Kernel.Format"
               "Std.Kernel.Functions"
               "Std.Kernel.Scalars"
@@ -121,10 +125,12 @@ type SemanticClosureTests() =
 
         for interface' in module'.Interfaces do
             let expected =
-                if interface'.Name = "TextWriter" || interface'.Name = "DisplayFormat" then
-                    "Std.Kernel.Format"
-                else
-                    "Std.Kernel"
+                match interface'.Name with
+                | "TextWriter"
+                | "DisplayFormat"
+                | "StaticFormatValue" -> "Std.Kernel.Format"
+                | "FloatValue" -> "Std.Kernel.Float"
+                | _ -> "Std.Kernel"
 
             Assert.Equal(expected, moduleOf module'.Modules.Interfaces interface'.InterfaceId)
 
@@ -137,8 +143,12 @@ type SemanticClosureTests() =
         Assert.Equal<string list>(
             [ "BinaryText"
               "CapacityError"
+              "DigitExtent"
               "DisjointIndexError"
               "FilterIterator"
+              "FormatPair"
+              "FormatSpecValue"
+              "FormatValue"
               "HashState"
               "HexText"
               "MapErrorIterator"
@@ -147,6 +157,7 @@ type SemanticClosureTests() =
               "NumericConversionError"
               "Option"
               "Ordering"
+              "PaddingPlan"
               "PanicReport"
               "Range"
               "RangeInclusive"
@@ -160,10 +171,12 @@ type SemanticClosureTests() =
             [ "Discharge"
               "DisplayFormat"
               "Eq"
+              "FloatValue"
               "From"
               "Hash"
               "Iterator"
               "Ord"
+              "StaticFormatValue"
               "TextWriter"
               "TryFrom" ],
             module'.Interfaces |> List.map _.Name |> List.sort
@@ -175,15 +188,15 @@ type SemanticClosureTests() =
         let from =
             module'.Interfaces |> List.find (fun interface' -> interface'.Name = "From")
 
-        // 62 checked integer pairs, generated into Std.Kernel.Scalars, plus Rune.TryFrom(u32)
-        // in Std.Kernel.Text.
+        // 62 checked integer pairs and 20 checked float-to-integer conversions (FLOAT-001), generated
+        // into Std.Kernel.Scalars, plus Rune.TryFrom(u32) in Std.Kernel.Text.
         let tryFromModules =
             module'.Conformances
             |> List.filter (fun conformance -> conformance.InterfaceId = tryFrom.InterfaceId)
             |> List.countBy (fun conformance -> moduleOf module'.Modules.Conformances conformance.ConformanceId)
             |> List.sort
 
-        Assert.Equal<(string * int) list>([ "Std.Kernel.Scalars", 62; "Std.Kernel.Text", 1 ], tryFromModules)
+        Assert.Equal<(string * int) list>([ "Std.Kernel.Scalars", 82; "Std.Kernel.Text", 1 ], tryFromModules)
 
         let ordinary =
             [ builtins.I8
@@ -256,7 +269,7 @@ type SemanticClosureTests() =
             |> Helpers.get
 
         Assert.Equal(
-            63,
+            83,
             projected.Conformances
             |> List.filter (fun conformance ->
                 StableKey.value conformance.InterfaceKey = AuthenticatedProtocolIdentity.stableKey TryFromProtocol)
@@ -335,7 +348,8 @@ type SemanticClosureTests() =
 
         let forgeMirInstruction =
             function
-            | MirStoreLocal(local, value) -> MirStoreLocal(local, forgeMirValue value)
+            | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                MirStoreLocal(local, forgeMirValue value)
             | MirEvaluate value -> MirEvaluate(forgeMirValue value)
             | instruction -> instruction
 
@@ -536,6 +550,162 @@ type SemanticClosureTests() =
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM310")
         | Ok _ -> failwith "blocking callable escaped a nonblocking effect ceiling"
 
+    // CALLABLE-ENV-DROP-001 (CE8): SEM418's primary text, its note at the expected type's
+    // declaration, its help (a source-valid `must_drop` example), the obligation paths and the
+    // "no canonical cleanup" variant. Every closure body consumes its capture: one that held it
+    // would be SEM170 at the body first (ERA1 A34).
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
+    member _.``SEM418 names the capture, its obligation path and the must_drop fix``() =
+        let prefix =
+            "module Main; @must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } } func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; } "
+
+        let single (source: string) =
+            match Helpers.bind (prefix + source + " export func Main(): i32 { return 42; }") with
+            | Error diagnostics ->
+                let problem =
+                    Assert.Single(diagnostics |> List.filter (fun diagnostic -> diagnostic.Id = "SEM418"))
+
+                problem
+            | Ok _ -> failwithf "expected SEM418 for %s" source
+
+        let annotated =
+            single
+                "func Run(take r: Resource): i32 { let w: scoped func take(): i32 = [take r] || Release(take r); return 0; }"
+
+        Assert.Equal(
+            "closure environment takes 'r' (Resource), which carries a cleanup obligation; the expected callable type 'scoped func take(): i32' admits only obligation-free environments",
+            annotated.Message
+        )
+
+        let related = Assert.Single(annotated.Related)
+        Assert.Equal("the expected type is declared here", related.Label)
+
+        Assert.Equal<string list>(
+            [ "help: declare it `must_drop` (for example `type Work = scoped must_drop func take(): i32;`) so every holder disposes of the callable explicitly; or invoke the closure here; or keep 'r' outside the closure" ],
+            annotated.Notes
+        )
+
+        // A display with a restriction suffix is not source, so the help falls back to the
+        // plain example.
+        let restricted =
+            single
+                "func Drop(take w: scoped noalloc func take(): i32): i32 { return 0; } func Run(take r: Resource): i32 { return Drop([take r] || Release(take r)); }"
+
+        Assert.Contains("(for example `type Work = must_drop func take(): i32;`)", restricted.Notes.Head)
+
+        let field =
+            single
+                "struct Pair { File: Resource; Id: i32; @cleanup func Close(take self) { return match self { Pair { File: file, Id: id } => file.Close(), }; } } type Work = func take(): i32; func Finish(take pair: Pair): i32 { pair.Close(); return 1; } func Drop(take w: Work): i32 { return 0; } func Run(take pair: Pair): i32 { return Drop([take pair] || Finish(take pair)); }"
+
+        Assert.Contains(
+            "takes 'pair' (Pair), which carries a cleanup obligation through field 'File' (Resource);",
+            field.Message
+        )
+
+        let nested =
+            single
+                "type Work = func take(): i32; func Drop(take w: Work): i32 { return 0; } func Run(take job: must_drop func take(): i32): i32 { return Drop([take job] || job()); }"
+
+        Assert.Contains("through callable 'job' (must_drop func take(): i32)", nested.Message)
+
+        let bare =
+            single
+                "@must_drop struct Bare { Value: i32; } func Open(take b: Bare): i32 { return match b { Bare { Value: value } => value, }; } func Run(take job: must_drop func take(): i32): i32 { return job(); } func Start(take b: Bare): i32 { return Run([take b] || Open(take b)); }"
+
+        Assert.Equal(
+            "closure environment takes 'b' (Bare), which has no canonical cleanup, so no callable type can hold it",
+            bare.Message
+        )
+
+        Assert.Equal<string list>(
+            [ "help: consume 'b' before creating the closure, or pass it to the closure as an argument" ],
+            bare.Notes
+        )
+
+    // CALLABLE-ENV-DROP-001 (CE8, early review s1 F2 / s2 F6): SEM418's related note points at
+    // the source that declares the expected type: a `let` annotation, the callee's parameter for
+    // an argument, and the struct field for a field initializer. An alias or a type parameter
+    // gives no separate origin (type identities are structural); an imported callee none.
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
+    member _.``SEM418 relates the annotation, parameter or field that declares the expected type``() =
+        let prefix =
+            "module Main; @must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } } func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; } "
+
+        let relatedText (body: string) =
+            let source = prefix + body + " export func Main(): i32 { return 42; }"
+
+            match Helpers.bind source with
+            | Error diagnostics ->
+                let problem =
+                    Assert.Single(diagnostics |> List.filter (fun diagnostic -> diagnostic.Id = "SEM418"))
+
+                let related = Assert.Single(problem.Related)
+                Assert.Equal("the expected type is declared here", related.Label)
+                source.Substring(related.Span.Start, related.Span.Length)
+            | Ok _ -> failwithf "expected SEM418 for %s" body
+
+        Assert.Equal(
+            "scoped func take(): i32",
+            relatedText
+                "func Run(take r: Resource): i32 { let w: scoped func take(): i32 = [take r] || Release(take r); return 0; }"
+        )
+
+        Assert.Equal(
+            "take w: scoped func take(): i32",
+            relatedText
+                "func Drop(take w: scoped func take(): i32): i32 { return 0; } func Run(take r: Resource): i32 { return Drop([take r] || Release(take r)); }"
+        )
+
+        Assert.Equal(
+            "Second: scoped func take(): i32;",
+            relatedText
+                "struct Holder { First: i32; Second: scoped func take(): i32; } func Run(take r: Resource): i32 { let h = Holder { First: 1, Second: [take r] || Release(take r) }; return h.First; }"
+        )
+
+    // CALLABLE-ENV-DROP-001 (CE9, CE8): SEM419 on a repeatable callable type, and the
+    // permission note on a coercion that would narrow a `must_drop` value.
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
+    member _.``must_drop texts name the repeatable kind and the narrowing coercion``() =
+        for spelling in [ "must_drop func(): i32"; "must_drop func change(): i32" ] do
+            match Helpers.bind $"module Main; type F = {spelling}; export func Main(): i32 {{ return 42; }}" with
+            | Error diagnostics ->
+                let problem = Assert.Single(diagnostics)
+                Assert.Equal("SEM419", problem.Id)
+
+                Assert.Equal(
+                    "must_drop applies only to a `func take` callable type: a repeatable callable cannot take ownership of its environment",
+                    problem.Message
+                )
+            | Ok _ -> failwithf "%s was admitted" spelling
+
+        let narrowing =
+            "module Main; type Work = func take(): i32; func Plain(take w: Work): i32 { return w(); } func Run(take job: must_drop func take(): i32): i32 { use held = take job; return Plain(take held); } export func Main(): i32 { return Run(|| 42); }"
+
+        match Helpers.bind narrowing with
+        | Error diagnostics ->
+            let problem = Assert.Single(diagnostics)
+            Assert.Equal("SEM019", problem.Id)
+
+            Assert.Equal<string list>(
+                [ "a must_drop callable may carry cleanup obligations; 'func take(): i32' admits only obligation-free environments" ],
+                problem.Notes
+            )
+        | Ok _ -> failwith "a must_drop value narrowed to an unmarked callable type"
+
+        // B8: diagnostics print the permission in its canonical place, after the scope.
+        let printed =
+            "module Main; type T = scoped must_drop noalloc no_panic no_trap func take(): i32; func Run(): i32 { use x: T = 42; return 0; } export func Main(): i32 { return 42; }"
+
+        match Helpers.bind printed with
+        | Error diagnostics ->
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic ->
+                    diagnostic.Id = "SEM022"
+                    && diagnostic.Message.Contains "'scoped must_drop func take(): i32 [noalloc nopanic notrap]'"
+            )
+        | Ok _ -> failwith "a scalar initialized a must_drop callable binding"
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``one-shot callable cannot publish a borrowed environment result``() =
         let source =
@@ -610,7 +780,7 @@ type SemanticClosureTests() =
         let root = Helpers.tempSourcePackage source
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -932,7 +1102,7 @@ type SemanticClosureTests() =
                 |> List.collect (fun block ->
                     (block.Instructions
                      |> List.choose (function
-                         | MirStoreLocal(_, value)
+                         | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                          | MirEvaluate value -> Some value
                          | _ -> None))
                     @ (block.Terminator
@@ -1092,7 +1262,8 @@ type SemanticClosureTests() =
                                                 Instructions =
                                                     block.Instructions
                                                     |> List.map (function
-                                                        | MirStoreLocal(local, value) ->
+                                                        | (MirInitializeLocal(local, value) | MirStoreLocal(local,
+                                                                                                            value)) ->
                                                             MirStoreLocal(local, forgeMirValue value)
                                                         | instruction -> instruction)
                                                 Terminator = forgeTerminator block.Terminator }) }) })

@@ -1,0 +1,32 @@
+// corpus: run
+// deps: Std.Kernel, Std.Sync
+// expect-exit: 42
+// A Selectable generic body holds a lock guard (NoSuspend) across an await. Its
+// application for `Fixed` specializes Direct, which erases the await: the guard is never
+// held across a suspension, so the program runs, as before PERF-VERIFY-001 (R21, R63).
+// Twin: fail/memory-safety/await-selectable-suspending-guard.
+module Main;
+import Std.Sync.{Mutex, MutexGuard};
+interface Reader { func Read(self): i32 suspends; }
+struct Fixed { Value: i32; func Read(self): i32 { return self.Value; } }
+conform Fixed to Reader { }
+struct Cell { Value: i32; }
+func Peek(guard: MutexGuard[Cell]): i32 { return 2; }
+func Sum[R](reader: R, change lock: Mutex[Cell]): i32 requires R: Reader
+{
+    use guard = lock.Lock();
+    let r = await R.Read(reader);
+    return r + Peek(guard);
+}
+func Run(take incoming: Mutex[Cell]): i32
+{
+    use lock = take incoming;
+    return Sum(Fixed { Value: 40 }, change lock);
+}
+export func Main(): i32
+{
+    return match Mutex[Cell].Create(Cell { Value: 0 }) {
+        .Created(lock) => Run(take lock),
+        .NotCreated(failure) => 1,
+    };
+}

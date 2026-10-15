@@ -1,0 +1,4 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+export func Main(in storage: Allocator): i32 { _ = Box[i32].Create(42) catch { _ => panic, }; return 42; }

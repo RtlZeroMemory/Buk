@@ -33,6 +33,7 @@ module internal ClosureBinding =
                     Type = expected }
 
             match value.Kind with
+            | BoundBlockValue(statements, tail) -> refined (BoundBlockValue(statements, refine tail))
             | BoundMatch(subject, subjectLocal, arms, resultLocal) ->
                 refined (
                     BoundMatch(
@@ -47,6 +48,7 @@ module internal ClosureBinding =
             | BoundTransfer(retires, cleanup, nested) -> refined (BoundTransfer(retires, cleanup, refine nested))
             | BoundConstantParameter _
             | BoundAssociatedConstant _
+            | BoundFloatConstant _
             | BoundInt32Constant _
             | BoundInt64Constant _
             | BoundUnsignedConstant _
@@ -75,6 +77,7 @@ module internal ClosureBinding =
             | BoundProduct _
             | BoundFixedArray _
             | BoundFixedArrayRepeat _
+            | BoundFloatOperation _
             | BoundIntegerNamed _
             | BoundField _
             | BoundSumCase _
@@ -92,9 +95,9 @@ module internal ClosureBinding =
 
     // The driver allocates each ID and substitutes capture fields in source order.
     // Construction consumes those completed facts without registering or demanding types.
-    let environmentDefinition origin typeId fields : SemanticTypeDefinition =
+    let environmentDefinition origin steps typeId fields : SemanticTypeDefinition =
         { TypeId = typeId
-          Name = $"Closure{TypeId.value typeId}"
+          Name = GeneratedNames.environmentName steps
           Exported = false
           Sealed = false
           InlineOpaque = false
@@ -165,6 +168,88 @@ module internal ClosureBinding =
         closureParameters.Length = expectedParameters.Length
         && (bindings |> List.forall Option.isSome)
 
+    // A source summary needs only this conservative fallthrough fact, not
+    // bound ownership events. Diverging paths supply no arbitrary result.
+    let rec terminalSyntax checkWork syntax =
+        checkWork ()
+
+        match syntax with
+        | PanicExpression _
+        | TrapExpression _
+        | FailExpression _ -> true
+        | UnsafeExpression(_, value, _)
+        | PassingExpression(_, value, _)
+        | LabeledExpression(_, value, _)
+        | UnaryExpression(_, value, _)
+        | GroupedExpression(value, _)
+        | MemberExpression(value, _, _)
+        | IsExpression(value, _, _, _)
+        | TryExpression(value, _)
+        | AwaitExpression(value, _) -> terminalSyntax checkWork value
+        | BinaryExpression(left, (And | Or), _, _) -> terminalSyntax checkWork left
+        | BinaryExpression(left, _, right, _) -> terminalSyntax checkWork left || terminalSyntax checkWork right
+        | CallExpression(callee, values, _) ->
+            terminalSyntax checkWork callee || List.exists (terminalSyntax checkWork) values
+        | ProductExpression(_, fields, _) -> fields |> List.exists (snd >> terminalSyntax checkWork)
+        | WithUpdateExpression(_, owner, fields, _) ->
+            terminalSyntax checkWork owner
+            || fields |> List.exists (snd >> terminalSyntax checkWork)
+        | TupleExpression(values, _)
+        | FixedArrayExpression(values, _) -> List.exists (terminalSyntax checkWork) values
+        | FixedArrayRepeatExpression(value, _, _) -> terminalSyntax checkWork value
+        | ArmBlockExpression(statements, tail, _) ->
+            List.exists (statementSyntaxDiverges checkWork) statements
+            || tail |> Option.exists (terminalSyntax checkWork)
+        | MatchExpression(subject, arms, _) ->
+            terminalSyntax checkWork subject
+            || List.forall (fun (arm: MatchArmSyntax) -> terminalSyntax checkWork arm.Value) arms
+        | CatchExpression(value, arms, _) ->
+            terminalSyntax checkWork value
+            && List.forall (fun (arm: MatchArmSyntax) -> terminalSyntax checkWork arm.Value) arms
+        | _ -> false
+
+    // A break of the current loop anywhere in the statement, including inside value
+    // blocks of its operands; nested loops own their breaks.
+    and hasBreakSyntax checkWork statement =
+        checkWork ()
+
+        match statement with
+        | BreakStatement _ -> true
+        | LoopStatement _
+        | WhileStatement _
+        | ForStatement _
+        | AwaitForStatement _ -> false
+        | _ -> SyntaxParts.statement statement |> List.exists (partHasBreakSyntax checkWork)
+
+    and private partHasBreakSyntax checkWork part =
+        match part with
+        | SyntaxPart.Statement statement -> hasBreakSyntax checkWork statement
+        | SyntaxPart.Expression expression ->
+            SyntaxParts.expression expression |> List.exists (partHasBreakSyntax checkWork)
+
+    and statementSyntaxDiverges checkWork statement =
+        checkWork ()
+
+        match statement with
+        | ReturnStatement _
+        | BreakStatement _
+        | ContinueStatement _ -> true
+        | DiscardStatement(value, _)
+        | ExpressionStatement(value, _)
+        | BindingStatement(_, _, _, value, _)
+        | TupleBindingStatement(_, _, value, _)
+        | AssignmentStatement(_, _, value, _) -> terminalSyntax checkWork value
+        | FieldAssignmentStatement(target, _, value, _) ->
+            terminalSyntax checkWork target || terminalSyntax checkWork value
+        | IfStatement(_, yes, no, _, _) ->
+            List.exists (statementSyntaxDiverges checkWork) yes
+            && List.exists (statementSyntaxDiverges checkWork) no
+        | LoopStatement(body, _)
+        | WhileStatement(BooleanExpression(_, true), body, _) -> not (List.exists (hasBreakSyntax checkWork) body)
+        | BlockStatement(body, _)
+        | UnsafeStatement(_, body, _) -> List.exists (statementSyntaxDiverges checkWork) body
+        | _ -> false
+
     // Discovery carries names, types and admitted scalar constants, never LocalIds or capture state.
     // A local initializer closes at its statement; later returns cannot solve it.
     // Nested closure bodies are visited only by their own contextual discovery.
@@ -190,11 +275,28 @@ module internal ClosureBinding =
             | Some typeId -> witnesses.Add typeId
             | None -> incomplete <- true
 
+        // The statement lists of value blocks in an operand expression (closures are
+        // their own result scope).
+        let rec valueBlocks expression =
+            match expression with
+            | ArmBlockExpression(body, tail, _) -> body :: (tail |> Option.toList |> List.collect valueBlocks)
+            | _ ->
+                SyntaxParts.expression expression
+                |> List.collect (function
+                    | SyntaxPart.Expression nested -> valueBlocks nested
+                    | SyntaxPart.Statement _ -> [])
+
         let rec statements locals values =
             let mutable scope = locals
 
             for statement in values do
                 checkWork ()
+
+                // A return inside a value block of this statement's operands is a result.
+                for part in SyntaxParts.statement statement do
+                    match part with
+                    | SyntaxPart.Expression expression -> valueBlocks expression |> List.iter (statements scope)
+                    | SyntaxPart.Statement _ -> ()
 
                 match statement with
                 | ReturnStatement(Some value, _) -> witness scope value
@@ -214,8 +316,8 @@ module internal ClosureBinding =
                 | IfStatement(_, yes, no, _, _) ->
                     statements scope yes
                     statements scope no
-                | ForStatement(pattern, _, body, _)
-                | AwaitForStatement(pattern, _, body, _) -> statements (maskPattern scope pattern) body
+                | ForStatement(pattern, _, body, _, _)
+                | AwaitForStatement(pattern, _, body, _, _) -> statements (maskPattern scope pattern) body
                 | WhileStatement(_, body, _)
                 | LoopStatement(body, _)
                 | BlockStatement(body, _)
@@ -224,65 +326,7 @@ module internal ClosureBinding =
                 // validated by ordinary binding and contribute no result equation.
                 | _ -> ()
 
-        // A source summary needs only this conservative fallthrough fact, not
-        // bound ownership events. Diverging paths supply no arbitrary result.
-        let rec terminal syntax =
-            checkWork ()
-
-            match syntax with
-            | PanicExpression _
-            | TrapExpression _
-            | FailExpression _ -> true
-            | UnsafeExpression(_, value, _)
-            | PassingExpression(_, value, _)
-            | LabeledExpression(_, value, _)
-            | UnaryExpression(_, value, _)
-            | GroupedExpression(value, _)
-            | MemberExpression(value, _, _)
-            | IsExpression(value, _, _, _)
-            | AwaitExpression(value, _) -> terminal value
-            | BinaryExpression(left, (And | Or), _, _) -> terminal left
-            | BinaryExpression(left, _, right, _) -> terminal left || terminal right
-            | CallExpression(callee, values, _) -> terminal callee || List.exists terminal values
-            | ProductExpression(_, fields, _) -> fields |> List.exists (snd >> terminal)
-            | WithUpdateExpression(_, owner, fields, _) -> terminal owner || fields |> List.exists (snd >> terminal)
-            | TupleExpression(values, _)
-            | FixedArrayExpression(values, _) -> List.exists terminal values
-            | FixedArrayRepeatExpression(value, _, _) -> terminal value
-            | MatchExpression(subject, arms, _) ->
-                terminal subject
-                || List.forall (fun (arm: MatchArmSyntax) -> terminal arm.Value) arms
-            | CatchExpression(value, arms, _) ->
-                terminal value
-                && List.forall (fun (arm: MatchArmSyntax) -> terminal arm.Value) arms
-            | _ -> false
-
-        let rec hasBreak statement =
-            checkWork ()
-
-            match statement with
-            | BreakStatement _ -> true
-            | IfStatement(_, yes, no, _, _) -> List.exists hasBreak yes || List.exists hasBreak no
-            | BlockStatement(body, _)
-            | UnsafeStatement(_, body, _) -> List.exists hasBreak body
-            | _ -> false
-
-        let rec diverges statement =
-            checkWork ()
-
-            match statement with
-            | ReturnStatement _ -> true
-            | ExpressionStatement(value, _)
-            | BindingStatement(_, _, _, value, _)
-            | TupleBindingStatement(_, _, value, _)
-            | AssignmentStatement(_, _, value, _) -> terminal value
-            | FieldAssignmentStatement(target, _, value, _) -> terminal target || terminal value
-            | IfStatement(_, yes, no, _, _) -> List.exists diverges yes && List.exists diverges no
-            | LoopStatement(body, _)
-            | WhileStatement(BooleanExpression(_, true), body, _) -> not (List.exists hasBreak body)
-            | BlockStatement(body, _)
-            | UnsafeStatement(_, body, _) -> List.exists diverges body
-            | _ -> false
+        let diverges = statementSyntaxDiverges checkWork
 
         let collect () =
             witnesses.Clear()
@@ -500,8 +544,12 @@ module internal ClosureBinding =
         let rec visit (expression: BoundExpression) =
             let origin = expression.Origin
 
+            // A value block's statements are captured as statements (writes, defers).
             let children () =
-                BoundFlow.expressionChildren expression |> List.iter visit
+                BoundFlow.expressionParts expression
+                |> List.iter (function
+                    | BoundPart.Expression value -> visit value
+                    | BoundPart.Statement statement -> visitStatement statement)
 
             let nested () =
                 let previous = nestedDemand
@@ -540,7 +588,7 @@ module internal ClosureBinding =
             | BoundClosedThunk _ -> nested ()
             | _ -> children ()
 
-        let rec visitStatement statement =
+        and visitStatement statement =
             match statement with
             | BoundAssignment(local, value, range) ->
                 capture local Change None range
@@ -620,6 +668,8 @@ module internal ClosureBinding =
 
             let kind =
                 match expression.Kind with
+                | BoundBlockValue(statements, tail) ->
+                    BoundBlockValue(mapCallbackStatements rewrite local mapCleanup statements, rewrite tail)
                 | BoundLocal value -> BoundLocal(local value)
                 | BoundTransfer(retires, cleanup, value) -> BoundTransfer(retires, mapCleanup cleanup, rewrite value)
                 | BoundPass(index, mode, retires, cleanup, value) ->
@@ -676,6 +726,7 @@ module internal ClosureBinding =
                         errorCase,
                         failure
                     )
+                | BoundFloatOperation(operation, values) -> BoundFloatOperation(operation, many values)
                 | BoundIntegerNamed(operation, values) -> BoundIntegerNamed(operation, many values)
                 | BoundProduct(typeId, fields) ->
                     BoundProduct(typeId, fields |> List.map (fun (field, value) -> field, rewrite value))
@@ -718,6 +769,7 @@ module internal ClosureBinding =
                 | BoundScratchAllocator _
                 | BoundConstantParameter _
                 | BoundAssociatedConstant _
+                | BoundFloatConstant _
                 | BoundInt32Constant _
                 | BoundInt64Constant _
                 | BoundUnsignedConstant _
@@ -747,19 +799,21 @@ module internal ClosureBinding =
 
         failures |> Seq.distinct |> Seq.toList
 
-    // Only failures matching the closure result become identity propagation.
+    // The ordinary boundary owner supplies each direct conversion into the
+    // closure's normalized result. No independent conversion search runs here.
     // Catch operands, attempts and closed thunks retain their own boundaries.
-    let propagateFailure allocError closureFailureType statements =
+    let propagateFailure allocError closureFailureType conversions statements =
         let rec propagateReturnedFailure (expression: BoundExpression) =
             let many values =
                 values |> List.map propagateReturnedFailure
 
-            let propagate source = closureFailureType = Some source
+            let propagate source = Map.containsKey source conversions
+            let disposition source = BoundPropagate conversions[source]
 
             let kind =
                 match expression.Kind with
                 | BoundCall(target, failure, Some BoundCapture, arguments) when failure |> Option.exists propagate ->
-                    BoundCall(target, failure, Some(BoundPropagate BoundFailureIdentity), many arguments)
+                    BoundCall(target, failure, failure |> Option.map disposition, many arguments)
                 | BoundCall(target, failure, disposition, arguments) ->
                     BoundCall(target, failure, disposition, many arguments)
                 | BoundCallableCall(callable, failure, Some BoundCapture, arguments) when
@@ -768,7 +822,7 @@ module internal ClosureBinding =
                     BoundCallableCall(
                         propagateReturnedFailure callable,
                         failure,
-                        Some(BoundPropagate BoundFailureIdentity),
+                        failure |> Option.map disposition,
                         many arguments
                     )
                 | BoundCallableCall(callable, failure, disposition, arguments) ->
@@ -785,7 +839,7 @@ module internal ClosureBinding =
                         interfaceId,
                         target,
                         failure,
-                        Some(BoundPropagate BoundFailureIdentity),
+                        failure |> Option.map disposition,
                         many arguments,
                         interfaceArguments
                     )
@@ -800,13 +854,13 @@ module internal ClosureBinding =
                         interfaceArguments
                     )
                 | BoundBoxCreate(payload, BoundCapture, arguments) when propagate allocError ->
-                    BoundBoxCreate(payload, BoundPropagate BoundFailureIdentity, many arguments)
+                    BoundBoxCreate(payload, disposition allocError, many arguments)
                 | BoundBoxCreate(payload, failure, arguments) -> BoundBoxCreate(payload, failure, many arguments)
                 | BoundListReserve(receiver, additional, BoundCapture) when propagate allocError ->
                     BoundListReserve(
                         propagateReturnedFailure receiver,
                         propagateReturnedFailure additional,
-                        BoundPropagate BoundFailureIdentity
+                        disposition allocError
                     )
                 | BoundListReserve(receiver, additional, failure) ->
                     BoundListReserve(propagateReturnedFailure receiver, propagateReturnedFailure additional, failure)
@@ -818,7 +872,7 @@ module internal ClosureBinding =
                         rejected,
                         ok,
                         error,
-                        BoundPropagate BoundFailureIdentity
+                        disposition rejected
                     )
                 | BoundListAdd(reserved, receiver, added, rejected, ok, error, failure) ->
                     BoundListAdd(
@@ -838,7 +892,7 @@ module internal ClosureBinding =
                         rejected,
                         ok,
                         error,
-                        BoundPropagate BoundFailureIdentity
+                        disposition rejected
                     )
                 | BoundSmallListSet(receiver, index, added, rejected, ok, error, failure) ->
                     BoundSmallListSet(
@@ -851,7 +905,12 @@ module internal ClosureBinding =
                         failure
                     )
                 | BoundFail(local, value, failure, BoundCapture) when propagate failure ->
-                    BoundFail(local, propagateReturnedFailure value, failure, BoundPropagate BoundFailureIdentity)
+                    BoundFail(
+                        local,
+                        propagateReturnedFailure value,
+                        closureFailureType |> Option.get,
+                        disposition failure
+                    )
                 | BoundFail(local, value, failure, disposition) ->
                     BoundFail(local, propagateReturnedFailure value, failure, disposition)
                 | BoundTryResult(value, ok, okField, error, errorField, local, failure, BoundCapture) when
@@ -865,7 +924,7 @@ module internal ClosureBinding =
                         errorField,
                         local,
                         failure,
-                        BoundPropagate BoundFailureIdentity
+                        disposition failure
                     )
                 | BoundTryResult(value, ok, okField, error, errorField, local, failure, disposition) ->
                     BoundTryResult(
@@ -890,6 +949,7 @@ module internal ClosureBinding =
                     BoundBinary(propagateReturnedFailure left, operation, propagateReturnedFailure right)
                 | BoundAtomicOperation(operation, plan, arguments) ->
                     BoundAtomicOperation(operation, plan, many arguments)
+                | BoundFloatOperation(operation, arguments) -> BoundFloatOperation(operation, many arguments)
                 | BoundIntegerNamed(operation, arguments) -> BoundIntegerNamed(operation, many arguments)
                 | BoundProduct(typeId, fields) ->
                     BoundProduct(
@@ -913,6 +973,11 @@ module internal ClosureBinding =
                     )
                 | BoundIs(subject, local, pattern, result, negated) ->
                     BoundIs(propagateReturnedFailure subject, local, pattern, result, negated)
+                | BoundBlockValue(statements, tail) ->
+                    BoundBlockValue(
+                        mapCallbackStatements propagateReturnedFailure id id statements,
+                        propagateReturnedFailure tail
+                    )
                 | BoundCatch(value, local, handler, result) ->
                     BoundCatch(value, local, propagateReturnedFailure handler, result)
                 | BoundAwait(site, value) -> BoundAwait(site, propagateReturnedFailure value)
@@ -930,6 +995,7 @@ module internal ClosureBinding =
     let thunk
         (header: FunctionHeader)
         closureRange
+        steps
         functionId
         bodyId
         (parameters: BoundParameter list)
@@ -944,10 +1010,12 @@ module internal ClosureBinding =
         // reports a closure literal that exceeds them (SEM309) like a declared function.
         let ceiling select = contract |> Option.exists select
 
+        let name = GeneratedNames.name steps
+
         let thunk =
             { FunctionId = functionId
               BodyId = bodyId
-              Name = $"closure_at_{closureRange.Start}"
+              Name = name
               Exported = false
               CExported = false
               UnsafeCallerObligation = false
@@ -964,6 +1032,9 @@ module internal ClosureBinding =
                 requiredEffects
                 |> Option.map (fun facts -> facts.Blocking = BlockingPolicy.NonBlocking)
                 |> Option.defaultValue requireNonBlocking
+              Infallible = false
+              NoPanic = false
+              NoTrap = false
               Effects = requiredEffects |> Option.map _.Domains |> Option.defaultValue Set.empty
               Blocking =
                 requiredEffects
@@ -993,7 +1064,7 @@ module internal ClosureBinding =
             { header with
                 FunctionId = functionId
                 BodyId = bodyId
-                Name = $"closure_at_{closureRange.Start}"
+                Name = name
                 Exported = false
                 OwnerTypeId = None
                 ConformanceId = None
@@ -1218,30 +1289,20 @@ module internal ClosureBinding =
                 None
 
 
-    // Keep the first captured failure even when reporting multiple inferred
-    // failures; the ordinary body driver continues collecting diagnostics.
-    let failureType
-        tree
-        closureRange
-        owner
-        inferFailureType
-        expectedFailureType
-        (failures: TypeId list)
-        (errors: ResizeArray<Diagnostic>)
-        =
-        let closureFailureType =
-            if inferFailureType then
-                failures |> List.tryHead
-            else
-                failures |> List.tryHead |> Option.orElse expectedFailureType
-
-        if inferFailureType && failures.Length > 1 then
-            errors.Add(diagnostic "SEM128" tree closureRange $"{owner} callback has multiple unhandled failure types")
-
-        closureFailureType
+    // An inferring callback's contract is the normalized set of its captured
+    // failures (IT1/IT4, already requested by the caller); a contextual callback
+    // without captures keeps its expected contract.
+    let failureType inferFailureType expectedFailureType (captured: TypeId option) =
+        if inferFailureType then
+            captured
+        else
+            captured |> Option.orElse expectedFailureType
 
     let rec repeatableGeneration loopDepth (expression: BoundExpression) =
         match expression.Kind with
+        | BoundBlockValue(statements, tail) ->
+            List.exists (repeatableStatement loopDepth) statements
+            || repeatableGeneration loopDepth tail
         | BoundClosedThunk(_, captures, _, _) -> loopDepth > 0 && not captures.IsEmpty
         | BoundTransfer(_, _, value)
         | BoundPass(_, _, _, _, value)
@@ -1256,6 +1317,29 @@ module internal ClosureBinding =
             repeatableGeneration loopDepth body || repeatableGeneration loopDepth handler
         | BoundMatch(_, _, arms, _) -> arms |> List.exists (_.Value >> repeatableGeneration loopDepth)
         | _ -> false
+
+    and repeatableStatement loopDepth statement =
+        match statement with
+        | BoundWhile(condition, body, _) ->
+            repeatableGeneration loopDepth condition
+            || List.exists (repeatableStatement (loopDepth + 1)) body
+        | BoundLoop(body, _)
+        | BoundAwaitFor(body, _) -> List.exists (repeatableStatement (loopDepth + 1)) body
+        | BoundIf(condition, yes, no, _) ->
+            repeatableGeneration loopDepth condition
+            || List.exists (repeatableStatement loopDepth) (yes @ no)
+        | BoundBlock(body, _) -> List.exists (repeatableStatement loopDepth) body
+        | BoundLocalDeclaration _
+        | BoundAssignment _
+        | BoundExpressionStatement _
+        | BoundReturn _
+        | BoundUse _
+        | BoundFieldAssignment _ ->
+            BoundFlow.statementExpressions statement
+            |> List.exists (repeatableGeneration loopDepth)
+        | BoundBreak _
+        | BoundContinue _
+        | BoundDefer _ -> false
 
     // Capture binding and Copy queries have completed eagerly. Scan parameters
     // even when a capture failed, preserving the shared name-set transition;
@@ -1283,18 +1367,18 @@ module internal ClosureBinding =
             )
 
     // Defer rejects lexical control transfer, including nested statement bodies.
+    // Value blocks inside the actions' expressions are part of the action.
     let rec private deferTransfersControl statement =
         match statement with
         | ReturnStatement _
         | BreakStatement _
         | ContinueStatement _ -> true
-        | IfStatement(_, yes, no, _, _) -> List.exists deferTransfersControl yes || List.exists deferTransfersControl no
-        | ForStatement(_, _, body, _) -> List.exists deferTransfersControl body
-        | WhileStatement(_, body, _)
-        | LoopStatement(body, _)
-        | DeferStatement(body, _)
-        | BlockStatement(body, _) -> List.exists deferTransfersControl body
-        | _ -> false
+        | _ -> SyntaxParts.statement statement |> List.exists partTransfersControl
+
+    and private partTransfersControl part =
+        match part with
+        | SyntaxPart.Statement statement -> deferTransfersControl statement
+        | SyntaxPart.Expression expression -> SyntaxParts.expression expression |> List.exists partTransfersControl
 
     // A defer's thunk takes over the outer cleanup identities of its captures;
     // statement-local identities inside the actions are retained.
@@ -1310,11 +1394,13 @@ module internal ClosureBinding =
     // The driver allocated cleanup/function/body/local IDs and rewrote the actions.
     // Defer keeps its existing non-exported, non-cleanup thunk/header contracts;
     // this builder neither registers the thunk nor infers effects from its body.
-    let deferThunk (header: FunctionHeader) (range: TextRange) unitType functionId bodyId parameters statements =
+    let deferThunk (header: FunctionHeader) (range: TextRange) steps unitType functionId bodyId parameters statements =
+        let name = GeneratedNames.name steps
+
         let thunk =
             { FunctionId = functionId
               BodyId = bodyId
-              Name = $"defer_at_{range.Start}"
+              Name = name
               Exported = false
               CExported = false
               UnsafeCallerObligation = false
@@ -1328,6 +1414,9 @@ module internal ClosureBinding =
               Pure = false
               NoAlloc = true
               NonBlocking = false
+              Infallible = false
+              NoPanic = false
+              NoTrap = false
               Effects = Set.empty
               Blocking = BlockingUnknown
               ActualExecution = Direct
@@ -1350,7 +1439,7 @@ module internal ClosureBinding =
             { header with
                 FunctionId = functionId
                 BodyId = bodyId
-                Name = $"defer_at_{range.Start}"
+                Name = name
                 Exported = false
                 OwnerTypeId = None
                 ConformanceId = None

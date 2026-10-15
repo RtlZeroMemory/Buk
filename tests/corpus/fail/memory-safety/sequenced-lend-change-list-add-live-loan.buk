@@ -11,7 +11,7 @@ func View(holder: Holder): Span[u32] { return holder.Items.AsSpan(); }
 
 func Run(in storage: Allocator): u32 fails AllocError
 {
-    var holder = Holder { Items: List[u32].Create(1), Count: 0 };
+    var holder = Holder { Items: try List[u32].Create(1), Count: 0 };
     holder.Items.AddReserved(42);
     let r = View(holder);
     Grow(change holder);

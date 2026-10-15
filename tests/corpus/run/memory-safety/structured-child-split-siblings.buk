@@ -8,9 +8,9 @@ import Std.Thread.{Scope};
 import Std.Thread.{ThreadScope, ThreadScopeOutcome};
 struct Cell { Value: i32; }
 func Write(cell: MutView[Cell], value: i32) { cell.Value = value; return; }
-func Ignore() { return; }
-func Touch(change span: MutableSpan[Cell], value: i32) { match span.GetMutChecked(0) { .None => Ignore(), .Some(cell) => Write(cell, value), }; }
-func Consume(func take work() fails i32): i32 { work() catch { _ => Ignore(), }; return 0; }
+
+func Touch(change span: MutableSpan[Cell], value: i32) { match span.GetMutChecked(0) { .None => {}, .Some(cell) => Write(cell, value), }; }
+func Consume(must_drop func take work() fails i32): i32 { work() catch { _ => {}, }; return 0; }
 func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
@@ -18,7 +18,7 @@ func Run(in storage: Allocator): i32 fails AllocError
     var span = values.AsMutableSpan();
     let (left, right) = span.SplitAtMut(1);
     var started = 0;
-    ConsumeOutcome(take Scope(2, |scope| {
+    ConsumeOutcome(take try Scope(2, |scope| {
         let first = match scope.Spawn(|| Touch(change left, 20)) {
             .Started => 1,
             .NotStarted(failure) => Consume(take failure.Work),

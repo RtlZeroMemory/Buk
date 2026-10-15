@@ -2,7 +2,7 @@
 // expect-verdict: reject SEM202
 // Audit expectation: SEM202 (is binding in while guard outlives iteration)
 module Main;
-import Std.Kernel.{Option};
+
 func Next(i: usize): Option[[u8; 4]] { if i < 2 { return .Some([42; 4]); } return .None; }
 export func Main(): i32
 {

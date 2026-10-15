@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: [7]
+// expect-stdout:
+// A hole's typed failure leaves the formatting function before any write; the
+// enclosing catch observes it, and a later successful call writes normally.
+module Main;
+import Std.Platform.{Output};
+union Problem { Rejected(i32) }
+func Check(value: i32): i32 fails Problem
+{
+    if value < 0 { fail Problem.Rejected(value); }
+    return value;
+}
+func Emit(change output: Output, value: i32): i32 fails Problem
+{
+    let pack = $"[{try Check(value)}]\n";
+    output.WriteFormat(pack) catch { _ => panic, };
+    return 0;
+}
+export func Main(): i32
+{
+    var output = Output.Standard;
+    let failed = Emit(change output, -5) catch { .Rejected(at) => at, };
+    if failed != -5 { return 1; }
+    let succeeded = Emit(change output, 7) catch { .Rejected(_) => 2, };
+    if succeeded != 0 { return 3; }
+    return 42;
+}

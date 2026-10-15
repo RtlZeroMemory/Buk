@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// ERROR-COMPOSE-001 (found with K35 A17): a caught failure-set value whose selected
+// member owns storage is reclaimed once when the catch drops it: a wildcard arm, an
+// unused binding arm and a typed arm that only reads the member. Native cleanup reclaimed
+// unions but skipped the failure set's {tag, members} layout, so the Box leaked and the
+// system allocator's exit check trapped (103). Reclaiming twice would trap as well.
+module Main;
+struct Problem { B: Box[i32]; }
+enum Other { One }
+func Fail(in storage: Allocator): i32 fails Problem | Other
+{
+    fail Problem { B: Box[i32].Create(4) catch { _ => trap, } };
+}
+func Pass(in storage: Allocator): i32 fails Problem | Other { return try Fail(); }
+export func Main(in storage: Allocator): i32
+{
+    let a = Fail() catch { _ => 10, };
+    let b = Fail() catch { error => 12, };
+    let c = Pass() catch { error: Other => 0, error: Problem => error.B.Get() + 16, };
+    return a + b + c;
+}

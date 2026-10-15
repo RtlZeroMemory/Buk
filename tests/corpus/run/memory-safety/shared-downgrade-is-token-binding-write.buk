@@ -3,7 +3,7 @@
 // expect-exit: 7
 // Positive neighbour: a token pattern-bound out of an owned `let` keeps its write authority.
 module Main;
-import Std.Kernel.{Option};
+
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
 export func Main(): i32
 {

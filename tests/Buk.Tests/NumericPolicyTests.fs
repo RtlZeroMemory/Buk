@@ -1,3 +1,10 @@
+// What this file is:
+// Numeric-policy classification and whole-package qualification tests.
+// What it does:
+// Checks named initializer ranges, source coverage and authenticated report inputs.
+// Why and how:
+// Original token ranges distinguish code inside interpolation holes from literal text;
+// qualification establishes that syntactic constant ranges belong to valid source.
 namespace Buk.Tests
 
 open System
@@ -38,6 +45,7 @@ type NumericPolicyTests() =
 
     [<Theory>]
     [<InlineData("const Answer = 42;")>]
+    [<InlineData("const Answer: f32 = 1.25; const Zero: f64 = -0.0;")>]
     [<InlineData("struct Owner { const Answer = 42; }")>]
     [<InlineData("struct Owner[T] { const Answer = 42; }")>]
     [<InlineData("enum Owner { Case, const Answer = 42; }")>]
@@ -63,6 +71,9 @@ type NumericPolicyTests() =
     [<InlineData("func Read() { values[3]; Generic[42](); }", "3,42")>]
     [<InlineData("func Read(value: i32) { match value { 1 => value, 2..=4 => value, _ => value, }; }", "4")>]
     [<InlineData("func Read(): i32 { return 3 + 0003 + 12 + 0010; }", "3,0003,12,0010")>]
+    [<InlineData("func Read() { let value = 0.0 + 1.0 + 2.0 + 1e-45 + 3_4.5; }", "0.0,1.0,2.0,1e-45,3_4.5")>]
+    [<InlineData("func Read() { let text = $\"1.25 {2.0:.2} {42}\"; }", "2.0,42")>]
+    [<InlineData("func Read() { let text = $\"{2.0:>12.3} {7:<1_0} {1.5:.2g} {3:x}\"; }", "2.0,12,3,7,1_0,1.5,3")>]
     member _.``numeric policy reports original token ranges outside initializer values``
         (declarations: string, expected: string)
         =
@@ -88,6 +99,17 @@ type NumericPolicyTests() =
         Assert.NotEmpty tree.Diagnostics
         let following = source.LastIndexOf("43", StringComparison.Ordinal)
         Assert.Contains(problems, fun problem -> problem.Range.Value.Start = following)
+
+    [<Fact>]
+    member _.``a failed value if tail speculation records each initializer once``() =
+        // The arm block's leading `if` is first tried as a value tail; that attempt fails
+        // (a statement follows) and must leave no candidate behind for the reparse.
+        let tree, _ =
+            diagnose
+                "module Policy; func F(flag: bool): i32 { return match flag { true => { if flag { const Width: i32 = 40; return Width + 2; } 1 }, false => 0, }; }"
+
+        Assert.Empty tree.Diagnostics
+        Assert.Equal(1, tree.ConstantInitializers.Length)
 
     [<Fact>]
     member _.``numeric policy merges nested initializer spans and observes cancellation``() =
@@ -164,12 +186,12 @@ type NumericPolicyTests() =
         Assert.Equal<string list>([ "5"; "3" ], reported)
 
     [<Fact>]
-    member _.``numeric policy report reader rejects a well-formed v1 schema``() =
+    member _.``numeric policy report reader rejects the superseded v2 schema``() =
         let hash = String.replicate 64 "a"
 
         let json =
             sprintf
-                """{"schemaVersion":"buk.numeric-policy.v1","root":"C:/policy-root","inventoryIdentity":"%s","strict":false,"compliant":true,"violations":0,"mirWork":0,"importedBytes":0,"inputs":[],"files":[],"qualifications":[],"unqualifiedSources":[]}"""
+                """{"schemaVersion":"buk.numeric-policy.v2","root":"C:/policy-root","inventoryIdentity":"%s","strict":false,"compliant":true,"violations":0,"mirWork":0,"importedBytes":0,"inputs":[],"files":[],"qualifications":[],"unqualifiedSources":[]}"""
                 hash
 
         let path = Path.Combine(temporaryInventory (), "report.json")
@@ -410,7 +432,11 @@ type NumericPolicyTests() =
     member _.``numeric policy qualifies real imported library constants for both targets without Main``() =
         let root = temporaryInventory ()
 
-        createPackage root "numbers" "src" "module Numbers; export const Answer: i32 = 42;"
+        createPackage
+            root
+            "numbers"
+            "src"
+            "module Numbers; export const Answer: i32 = 42; export const Fraction: f32 = 1.5; export const SignedZero: f64 = -0.0;"
         |> ignore
 
         let manifest, source =
@@ -434,6 +460,114 @@ type NumericPolicyTests() =
                 value.Path = source
                 && value.Sha256 = (File.ReadAllBytes source |> ContentHash.ofBytes |> ContentHash.value)
         )
+
+    // MW1: the package table partitions mirWork by compiled (package, target). A dependency
+    // is compiled once per target (own) and replayed into each dependent's qualification.
+    [<Fact>]
+    member _.``numeric policy package table sums to mirWork with own work counted once``() =
+        let root = temporaryInventory ()
+
+        createPackage root "numbers" "src" "module Numbers; export const Answer: i32 = 42;"
+        |> ignore
+
+        let manifest, _ =
+            createPackage
+                root
+                "consumer"
+                "src"
+                "module Consumer; import Numbers.{Answer}; export func Read(): i32 { return Answer; }"
+
+        File.AppendAllText(manifest, "[dependencies]\nnumbers = { path = \"../numbers\" }\n")
+        let report = Service.numericPolicy root true |> Helpers.get
+        Assert.True(report.Compliant, sprintf "%A" report.Qualifications)
+        Assert.True(report.MirWork > 0L)
+
+        let targets =
+            report.Qualifications |> List.map _.Target |> List.distinct |> List.sort
+
+        Assert.Equal(2, targets.Length)
+
+        Assert.Equal<(string * string) list>(
+            [ for package in [ "consumer"; "numbers" ] do
+                  for target in targets -> package, target ],
+            report.Packages |> List.map (fun row -> row.Package, row.Target)
+        )
+
+        Assert.Equal(report.MirWork, report.Packages |> List.sumBy (fun row -> row.OwnMirWork + row.ReplayedMirWork))
+        Assert.Equal(report.DistinctMirWork, report.Packages |> List.sumBy _.OwnMirWork)
+        Assert.All(report.Packages, fun row -> Assert.True(row.OwnMirWork > 0L, sprintf "%A" row))
+
+        for row in report.Packages do
+            if row.Package = "numbers" then
+                // Its own qualification compiles it; the consumer's replays the retained trace.
+                Assert.Equal(2L, row.Charges)
+                Assert.Equal(row.OwnMirWork, row.ReplayedMirWork)
+            else
+                Assert.Equal(1L, row.Charges)
+                Assert.Equal(0L, row.ReplayedMirWork)
+
+    // R31: the report is a function of its inputs, not of what the process compiled before. A
+    // second run in the same process over the same packages compiles them again in its own
+    // memo and reports the same own, replayed and distinct work.
+    [<Fact>]
+    member _.``numeric policy reports equal own and distinct work when run twice in one process``() =
+        let root = temporaryInventory ()
+
+        createPackage root "numbers" "src" "module Numbers; export const Answer: i32 = 41;"
+        |> ignore
+
+        let manifest, _ =
+            createPackage
+                root
+                "consumer"
+                "src"
+                "module Consumer; import Numbers.{Answer}; export func Read(): i32 { return Answer + 1; }"
+
+        File.AppendAllText(manifest, "[dependencies]\nnumbers = { path = \"../numbers\" }\n")
+        let first = Service.numericPolicy root true |> Helpers.get
+        let second = Service.numericPolicy root true |> Helpers.get
+        Assert.True(first.DistinctMirWork > 0L)
+        Assert.All(second.Packages, fun row -> Assert.True(row.OwnMirWork > 0L, sprintf "%A" row))
+        Assert.Equal<NumericPolicyPackageV1 list>(first.Packages, second.Packages)
+        Assert.Equal(first.DistinctMirWork, second.DistinctMirWork)
+        Assert.Equal(first.MirWork, second.MirWork)
+        Assert.Equal(first, second)
+
+    [<Theory>]
+    [<InlineData("own")>]
+    [<InlineData("distinct")>]
+    [<InlineData("duplicate")>]
+    [<InlineData("charges")>]
+    member _.``numeric policy report reader rejects a package table that does not partition mirWork``(change: string) =
+        let root = temporaryInventory ()
+
+        createPackage root "library" "src" "module Library; const Answer = 42;"
+        |> ignore
+
+        let report = Service.numericPolicy root true |> Helpers.get
+        let output = Path.Combine(temporaryInventory (), "report.json")
+        Service.writeNumericPolicyReport output report |> Helpers.get |> ignore
+        Service.readNumericPolicyReport output |> Helpers.get |> ignore
+        let node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText output)
+        let packages = node["packages"].AsArray()
+        let first = packages[0]
+
+        match change with
+        | "own" ->
+            first["ownMirWork"] <- System.Text.Json.Nodes.JsonValue.Create(first["ownMirWork"].GetValue<int64>() + 1L)
+        | "distinct" ->
+            node["distinctMirWork"] <-
+                System.Text.Json.Nodes.JsonValue.Create(node["distinctMirWork"].GetValue<int64>() + 1L)
+        | "duplicate" ->
+            // Sums still hold; only the repeated (package, target) key is wrong.
+            let copy = first.DeepClone()
+            copy["ownMirWork"] <- System.Text.Json.Nodes.JsonValue.Create(0L)
+            copy["replayedMirWork"] <- System.Text.Json.Nodes.JsonValue.Create(0L)
+            packages.Add copy
+        | _ -> first["charges"] <- System.Text.Json.Nodes.JsonValue.Create(0L)
+
+        File.WriteAllText(output, node.ToJsonString())
+        Assert.True(Service.readNumericPolicyReport output |> Result.isError)
 
     [<Fact>]
     member _.``numeric policy qualifies canonical usize range Start zero end to end``() =
@@ -482,7 +616,7 @@ type NumericPolicyTests() =
 
     [<Theory>]
     [<InlineData("const Value: bool = 1;")>]
-    [<InlineData("const Value = 1.5;")>]
+    [<InlineData("const Value = 1.5 + 2.0;")>]
     [<InlineData("const Value = [1, 2];")>]
     [<InlineData("const Value = 0xfg;")>]
     [<InlineData("const Value = $\"123\";")>]

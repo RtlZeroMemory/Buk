@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 B1-R1 valid twin of fail/view-write-landing/take-option-field-token-write-escapes: a borrow-free
+// payload written (Set) and replaced (Replace) through an Option-wrapped token of a `take` struct parameter
+// reaches the caller's array (40 + 2 + 1 - 1).
+module Main;
+struct Cell { N: i32; }
+struct O { V: Option[MutView[Cell]]; }
+func PutL(take o: O) { if o.V is .Some(x) { x.Set(take Cell { N: 40 }); } }
+func Swap(take o: O): i32 { return match o.V { .Some(x) => x.Replace(take Cell { N: 2 }).N, .None => 0, }; }
+export func Main(): i32
+{
+    var arr: [Cell; 2] = [Cell { N: 1 }, Cell { N: 1 }];
+    var got = 0;
+    {
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        PutL(take O { V: .Some(v) });
+    }
+    {
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(1) { .Some(x) => x, .None => trap, };
+        got = Swap(take O { V: .Some(v) });
+    }
+    return arr[0].N + arr[1].N + got - 1;
+}

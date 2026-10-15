@@ -1,0 +1,7 @@
+// corpus: fail
+// expect-error: SEM202
+module Main;
+
+view struct Holder { Slot: MutView[u8]; }
+func Write(holder: Holder) { holder.Slot.Set(7); }
+export func Main(): i32 { return 42; }

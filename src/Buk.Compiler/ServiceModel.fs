@@ -40,6 +40,12 @@ module CompilerFailure =
             Error(InfrastructureFailure $"QRY002 query cycle: {cycle}")
         | Error(QueryError.Failed failure) -> Error failure
 
+    /// A codegen planning failure: an invariant of verified MIR is an internal compiler error.
+    let ofCodegen =
+        function
+        | CodegenRejected message -> InfrastructureFailure message
+        | CodegenInvariant message -> CompilerInvariantFailure message
+
     /// Localizes a package's diagnostics from its composite source space to member files.
     let localize (sources: Buk.SourceSyntax.PackageSources) failure =
         match failure with
@@ -50,14 +56,20 @@ module CompilerFailure =
 
 type BuildArtifact =
     { ExecutablePath: string
-      ObjectPath: string
+      ObjectPaths: string list
       // Inspection demands one ordinary checked compilation on an authenticated object hit.
       Bound: Lazy<Result<BoundModule, CompilerFailure>>
       HirText: Lazy<Result<string, CompilerFailure>>
       MirText: Lazy<Result<string, CompilerFailure>>
-      RawLlvmText: Lazy<Result<string, CompilerFailure>>
-      LlvmText: Lazy<Result<string, CompilerFailure>>
+      // Present exactly for a build with Inspect: both texts of its one emission.
+      RawLlvmText: Result<string, CompilerFailure> option
+      LlvmText: Result<string, CompilerFailure> option
       CodegenIdentity: string }
+
+/// Native build options. Inspect renders the raw and optimized LLVM texts during the build's one
+/// emission (on an executable-store hit, during its one inspection compile); without it no LLVM
+/// text is rendered.
+type BuildOptions = { Inspect: bool }
 
 type MeasurePhaseV1 =
     { Name: string
@@ -140,6 +152,13 @@ type MeasureSampleV1 =
       WorkingSetBytes: int64
       PrivateMemoryBytes: int64
       GcAllocatedBytesLimitation: string
+      // Absolute process values when the sample is written (JIT and GC since process start).
+      JitCompiledMethods: int64
+      JitMilliseconds: float
+      GcGen0Collections: int
+      GcGen1Collections: int
+      GcGen2Collections: int
+      GcPauseMilliseconds: float
       MeasurementEnabled: bool
       Phases: MeasurePhaseV1 array
       Queries: MeasureQueryV1 array
@@ -198,6 +217,15 @@ type NumericPolicyQualificationV1 =
       Diagnostics: SemanticDiagnosticV1 list
       Failure: string option }
 
+// One (package, target) row of the report's mir-work: the work of compiling it once (own),
+// the work replayed for it into later qualifications, and how many times it was charged.
+type NumericPolicyPackageV1 =
+    { Package: string
+      Target: string
+      OwnMirWork: int64
+      ReplayedMirWork: int64
+      Charges: int64 }
+
 type NumericPolicyReportV1 =
     { SchemaVersion: string
       Root: string
@@ -206,7 +234,11 @@ type NumericPolicyReportV1 =
       Compliant: bool
       Violations: int
       MirWork: int64
+      // Sum of own work over Packages: each (package, target) compiled once per run unless the
+      // run's library memo evicts it (more than 64 rows) and compiles it again.
+      DistinctMirWork: int64
       ImportedBytes: int64
+      Packages: NumericPolicyPackageV1 list
       Inputs: NumericPolicyInputV1 list
       Files: NumericPolicyFileV1 list
       Qualifications: NumericPolicyQualificationV1 list
@@ -295,23 +327,35 @@ type SourceFreeCompilation =
 
 // The dependency facts a consumer package binds against, prepared once from its loaded bundles.
 type SourceFreeConsumerImports =
-    { TargetOverlay: TargetOverlay
-      Compilation: SourceFreeCompilation
-      ProjectionTypeApplications: TypeApplicationContract list
-      Prepared: PreparedImportedDeclarations
-      Types: Map<StableKey, TypeId>
-      Builtins: BuiltinTypes }
+    {
+        TargetOverlay: TargetOverlay
+        Compilation: SourceFreeCompilation
+        ProjectionTypeApplications: TypeApplicationContract list
+        Prepared: PreparedImportedDeclarations
+        Types: Map<StableKey, TypeId>
+        Builtins: BuiltinTypes
+        /// The identity of the selection these imports were prepared from (each dependency's
+        /// admission and required keys, the resolved names and member demand, the target): the
+        /// prepared layer, dense identities included, is a function of it (FRONT2, T4.7 d).
+        Selection: string
+    }
 
 type SourceFreeConsumerFailure =
     | DependencyFailure of BkiError
     | ConsumerDiagnostics of Diagnostic list
     | ConsumerVerification of string
+    /// The request itself is invalid (an unknown BUK_VERIFY, or shadow without a directory):
+    /// the same request error the session route reports.
+    | ConsumerRequest of string
     | ConsumerInvariant of string
     | ConsumerCancelled
     | ConsumerCapacity of QueryCapacity
 
 type SourceFreeConsumerCompilation =
     { Bound: BoundModule
+      // A library emission's projection with symbols (its preliminary interface, carrying the
+      // native companion); None for an executable.
+      Projection: ProjectionInput option
       FunctionSymbols: Map<FunctionId, string>
       ProjectionBound: BoundModule
       ProjectionDeclarations: DeclarationContract list
@@ -323,9 +367,8 @@ type SourceFreeConsumerCompilation =
       Contracts: ContractTable
       Mir: VerifiedCodegenReady
       Abi: CodegenUnit
-      Artifact: BackendArtifact
-      // Captures only the sealed managed plan and exact symbol/anchor inputs.
-      NativeInspection: Lazy<Result<BackendInspection, string>> }
+      // Carries both LLVM texts exactly when the compile was asked to inspect.
+      Artifact: BackendArtifact }
 
 type SourceFreeDependency =
     private

@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS7): DischargeRemaining on a List whose payload owns storage and has the no-op
+// policy reclaims each remaining element's backing (exit 103 before RS7: the elements leaked).
+module Main;
+
+export func Main(in storage: Allocator): i32
+{
+    var outer = List[List[u8]].Create(2) catch { _ => panic, };
+    outer.AddReserved(List[u8].Create(4) catch { _ => panic, });
+    outer.AddReserved(List[u8].Create(8) catch { _ => panic, });
+    if outer.Count() != 2 { return 1; }
+    outer.DischargeRemaining();
+    return 42;
+}

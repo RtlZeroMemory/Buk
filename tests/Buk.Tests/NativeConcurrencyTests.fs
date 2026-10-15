@@ -66,7 +66,7 @@ type NativeConcurrencyTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{Mutex}; union Error { Bad } struct Cell { Value: i32; } func Write(value: MutView[Cell]): i32 { value.Value = 20; return value.Value; } func Set(change value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; } func Keep(take value: Mutex[Cell]): Mutex[Cell] { return take value; } func Use(take incoming: Mutex[Cell]): i32 fails Error { use mutex = Keep(take incoming); { use guard = mutex.Lock(); let first = Write(guard.Value()); } let result = mutex.WithLock(Set); mutex.Release(); return result; } export func Main(): i32 { return match Mutex[Cell].Create(Cell { Value: 0 }) { .Created(mutex) => Use(take mutex) catch { .Bad => 0, }, .NotCreated(failure) => failure.Error, }; }"
+            "module Main; import Std.Sync.{Mutex}; union Error { Bad } struct Cell { Value: i32; } func Write(value: MutView[Cell]): i32 { value.Value = 20; return value.Value; } func Set(change value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; } func Keep(take value: Mutex[Cell]): Mutex[Cell] { return take value; } func Use(take incoming: Mutex[Cell]): i32 fails Error { use mutex = Keep(take incoming); { use guard = mutex.Lock(); let first = Write(guard.Value()); } let result = try mutex.WithLock(Set); mutex.Release(); return result; } export func Main(): i32 { return match Mutex[Cell].Create(Cell { Value: 0 }) { .Created(mutex) => Use(take mutex) catch { .Bad => 0, }, .NotCreated(failure) => failure.Error, }; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
@@ -79,8 +79,10 @@ type NativeConcurrencyTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
-    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Semantics")>]
-    member _.``concurrency map records nested canonical lock order``() =
+    [<Theory; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Semantics")>]
+    [<InlineData("{ use firstGuard = first.Lock(); use secondGuard = second.Lock(); }")>]
+    [<InlineData("let held = if true { use firstGuard = first.Lock(); use secondGuard = second.Lock(); 1 } else { 0 }; _ = held;")>]
+    member _.``concurrency map records nested canonical lock order``(acquire: string) =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
         let root = Helpers.testArtifactRoot "lock-order"
@@ -97,7 +99,7 @@ type NativeConcurrencyTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{Mutex}; struct Cell { Value: i32; } func Ordered(change first: Mutex[Cell], change second: Mutex[Cell]) { { use firstGuard = first.Lock(); use secondGuard = second.Lock(); } return; } func Nested(change first: Mutex[Cell], change second: Mutex[Cell]) { Ordered(change first, change second); return; } export func Main(): i32 { return 42; }"
+            $"module Main; import Std.Sync.{{Mutex}}; struct Cell {{ Value: i32; }} func Ordered(change first: Mutex[Cell], change second: Mutex[Cell]) {{ {acquire} return; }} func Nested(change first: Mutex[Cell], change second: Mutex[Cell]) {{ Ordered(change first, change second); return; }} export func Main(): i32 {{ return 42; }}"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
@@ -301,7 +303,7 @@ type NativeConcurrencyTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{LoadOrder, StoreOrder}; struct State { Value: Atomic[i32]; } func Run(in storage: Allocator): i32 fails AllocError { use owner = Shared[State].Create(State { Value: Atomic[i32].Create(0) }); use other = owner.Retain(); owner.Get().Value.Store(42, order: StoreOrder.Release); let result = other.Get().Value.Load(order: LoadOrder.Acquire); owner.Release(); other.Release(); return result; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+            "module Main; import Std.Sync.{LoadOrder, StoreOrder}; struct State { Value: Atomic[i32]; } func Run(in storage: Allocator): i32 fails AllocError { use owner = try Shared[State].Create(State { Value: Atomic[i32].Create(0) }); use other = owner.Retain(); owner.Get().Value.Store(42, order: StoreOrder.Release); let result = other.Get().Value.Load(order: LoadOrder.Acquire); owner.Release(); other.Release(); return result; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
@@ -422,14 +424,14 @@ conform FailingResources to Iterator
 func Materialize(take state: Shared[State], using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
 {
     use source = Resources.Create(take state);
-    use values = await source.Collect(in: storage);
+    use values = try await source.Collect(in: storage);
     return 42;
 }
 
 func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
 {
-    use state = Shared[State].Create(State { Closed: Atomic[i32].Create(0) });
-    let result = await Materialize(take state.Retain(), in: storage);
+    use state = try Shared[State].Create(State { Closed: Atomic[i32].Create(0) });
+    let result = try await Materialize(take state.Retain(), in: storage);
     let closed = state.Get().Closed.Load(LoadOrder.SeqCst);
     if result == 42 and closed == 2 { return 42; }
     return 0;
@@ -438,13 +440,13 @@ func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocEr
 func TryFailure(take state: Shared[State], using policy: ResourcePolicy, in storage: Allocator): i32 fails IterationError
 {
     use source = FailingResources.Create(take state);
-    use values = await source.Collect[Error = IterationError](in: storage);
+    use values = try source.Collect(in: storage);
     return 0;
 }
 
 func RunFailure(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
 {
-    use state = Shared[State].Create(State { Closed: Atomic[i32].Create(0) });
+    use state = try Shared[State].Create(State { Closed: Atomic[i32].Create(0) });
     let result = await TryFailure(take state.Retain(), in: storage) catch { .Failed => 7, };
     let closed = state.Get().Closed.Load(LoadOrder.SeqCst);
     if result == 7 and closed == 1 { return 42; }
@@ -490,7 +492,7 @@ export func Main(in storage: Allocator): i32
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{RwLock}; union Error { Bad } struct Cell { Value: i32; } func Write(value: MutView[Cell], replacement: i32): i32 { value.Value = replacement; return value.Value; } func Set(change value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; } func Read(value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { return value.Value; } func Keep(take value: RwLock[Cell]): RwLock[Cell] { return take value; } func Use(take incoming: RwLock[Cell]): i32 fails Error { use lock = Keep(take incoming); { use readGuard = lock.ReadLock(); let first = readGuard.Value().Value; } { use writeGuard = lock.WriteLock(); let second = Write(writeGuard.Value(), 20); } let changed = lock.WithWrite(Set); let observed = lock.WithRead(Read); let inner = lock.IntoInner(); return match inner { .Healthy(value) => changed + observed + value.Value - 84, .Poisoned(value) => value.Value, }; } export func Main(): i32 { return match RwLock[Cell].Create(Cell { Value: 0 }) { .Created(lock) => Use(take lock) catch { .Bad => 1, }, .NotCreated(failure) => failure.Error, }; }"
+            "module Main; import Std.Sync.{RwLock}; union Error { Bad } struct Cell { Value: i32; } func Write(value: MutView[Cell], replacement: i32): i32 { value.Value = replacement; return value.Value; } func Set(change value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; } func Read(value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { return value.Value; } func Keep(take value: RwLock[Cell]): RwLock[Cell] { return take value; } func Use(take incoming: RwLock[Cell]): i32 fails Error { use lock = Keep(take incoming); { use readGuard = lock.ReadLock(); let first = readGuard.Value().Value; } { use writeGuard = lock.WriteLock(); let second = Write(writeGuard.Value(), 20); } let changed = try lock.WithWrite(Set); let observed = try lock.WithRead(Read); let inner = lock.IntoInner(); return match inner { .Healthy(value) => changed + observed + value.Value - 84, .Poisoned(value) => value.Value, }; } export func Main(): i32 { return match RwLock[Cell].Create(Cell { Value: 0 }) { .Created(lock) => Use(take lock) catch { .Bad => 1, }, .NotCreated(failure) => failure.Error, }; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
@@ -521,7 +523,7 @@ export func Main(in storage: Allocator): i32
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{Once}; union Error { Bad } struct Cell { Value: i32; } func FailFirst(): Cell fails Error { fail Error.Bad; } func First(): Cell fails Error { return Cell { Value: 21 }; } func Second(): Cell fails Error { return Cell { Value: 42 }; } func Run(): i32 fails Error { use once = Once[Cell].Create(); let first = once.GetOrInit(FailFirst) catch { .Bad => once.GetOrInit(First), }; let snapshot = first.Value; let second = once.GetOrInit(Second); let result = snapshot + second.Value; once.Release(); return result; } export func Main(): i32 { return Run() catch { .Bad => 0, }; }"
+            "module Main; import Std.Sync.{Once}; union Error { Bad } struct Cell { Value: i32; } func FailFirst(): Cell fails Error { fail Error.Bad; } func First(): Cell fails Error { return Cell { Value: 21 }; } func Second(): Cell fails Error { return Cell { Value: 42 }; } func Run(): i32 fails Error { use once = Once[Cell].Create(); let first = once.GetOrInit(FailFirst) catch { .Bad => try once.GetOrInit(First), }; let snapshot = first.Value; let second = try once.GetOrInit(Second); let result = snapshot + second.Value; once.Release(); return result; } export func Main(): i32 { return Run() catch { .Bad => 0, }; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
@@ -560,7 +562,7 @@ export func Main(in storage: Allocator): i32
         |> ignore
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)

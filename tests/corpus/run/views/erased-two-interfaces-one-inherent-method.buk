@@ -1,0 +1,28 @@
+// corpus: run
+// expect-exit: 42
+// Two erased interfaces auto-bound to one inherent method: each (type, interface)
+// pair has its own dispatch thunk, named by the interface and the implementing
+// type, never by the shared target method alone (PERF-IDENTITY-001 R85 F1).
+module Main;
+
+interface First { func Get(self): i32 [pure, noalloc, no_panic, no_trap]; }
+interface Second { func Get(self): i32 [pure, noalloc, no_panic, no_trap]; }
+
+struct Box1
+{
+    Value: i32;
+
+    func Get(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; }
+}
+
+conform Box1 to First;
+conform Box1 to Second;
+
+func One(x: erased First): i32 { return x.Get(); }
+func Two(x: erased Second): i32 { return x.Get(); }
+
+export func Main(): i32
+{
+    let b = Box1 { Value: 21 };
+    return One(b) + Two(b);
+}

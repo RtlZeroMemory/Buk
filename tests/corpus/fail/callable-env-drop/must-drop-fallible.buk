@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174 @ 11:21
+// CALLABLE-ENV-DROP-001: A fallible callee that fails before invoking its `must_drop` parameter leaves it undisposed
+// (SEM174).
+module Main;
+enum E { Bad }
+func Check(): i32 fails E { fail E.Bad; }
+func Run(take job: must_drop func take(): i32): i32 fails E
+{
+    let value = try Check();
+    return job() + value;
+}
+export func Main(): i32 { return Run(|| 42) catch { _ => 0, }; }

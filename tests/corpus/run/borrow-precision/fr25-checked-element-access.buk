@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A6 (PR69 review, FR25 sibling): GetChecked and GetMutChecked on an indexed element of a
+// nested fixed array read and write that element in place (both were MIR071 "invalid Span
+// checked access" before and after PR69).
+module Main;
+func Read(value: u8): i32 { return i32.From(value); }
+export func Main(): i32
+{
+    var h: [[u8; 2]; 2] = [[40; 2]; 2];
+    var slot = match h[1].GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    slot.Set(30);
+    let seen = match h[1].GetChecked(0) { .Some(item) => Read(item), .None => 0, };
+    let missing = match h[0].GetChecked(5) { .Some(_) => 100, .None => 2, };
+    return seen + missing + i32.From(h[0][1]) - 30;
+}

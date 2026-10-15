@@ -22,6 +22,13 @@ type CheckedArithmeticNativeTests() =
         Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
         |> Helpers.get
 
+    // A build that also captures both LLVM texts from its one emission.
+    let buildInspected source =
+        let root = Helpers.tempSourcePackage source
+
+        Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+        |> Helpers.get
+
     [<Fact; Trait("Category", "Native")>]
     member _.``concrete associated values retain distinct native selections``() =
         let artifact =
@@ -258,21 +265,20 @@ type CheckedArithmeticNativeTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    // CALLABLE-ENV-DROP-001 retired SEM321's next-statement rule: a resource-owning closure
+    // local is a `must_drop` callable bound by `use`, which an erased constant between the
+    // binding and its exits must not disturb (the registration runs the environment cleanup
+    // on the exits that do not invoke the action).
     [<Theory; Trait("Category", "Callable"); Trait("Category", "Cleanup"); Trait("Category", "Native")>]
-    [<InlineData("return action();", true)>]
-    [<InlineData("42; return action();", false)>]
-    [<InlineData("return Answer;", false)>]
-    member _.``erased constants preserve immediate closure discharge``(suffix: string, accepted: bool) =
+    [<InlineData("return action();")>]
+    [<InlineData("42; return action();")>]
+    [<InlineData("return Answer;")>]
+    member _.``erased constants preserve closure use registration``(suffix: string) =
         let source =
-            $"module Main; type Work = scoped func take(): i32; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take resource: Resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; let action: Work = [take resource] || Consume(take resource); const Answer = 42; {suffix} }}"
+            $"module Main; type Work = scoped must_drop func take(): i32; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take resource: Resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; use action: Work = [take resource] || Consume(take resource); const Answer = 42; {suffix} }}"
 
-        if accepted then
-            let artifact = build source
-            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        else
-            match Helpers.bind source with
-            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM321")
-            | Ok _ -> failwith "constant declaration discharged a runtime closure obligation"
+        let artifact = build source
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``local constant short circuit emits no runtime reads or calls``() =
@@ -333,7 +339,7 @@ type CheckedArithmeticNativeTests() =
     member _.``signed negation observes Copy views``(width: string) =
         let root =
             Helpers.tempKernelSourcePackage
-                $"module Main; func Negate(value: View[{width}]): {width} {{ return -value; }} func Run(in storage: Allocator): i32 fails AllocError {{ var value = Box[{width}].Create(-42); if Negate(value.Get()) == 42 {{ return 42; }} return 1; }} export func Main(in storage: Allocator): i32 {{ return Run() catch {{ _ => 0, }}; }}"
+                $"module Main; func Negate(value: View[{width}]): {width} {{ return -value; }} func Run(in storage: Allocator): i32 fails AllocError {{ var value = try Box[{width}].Create(-42); if Negate(value.Get()) == 42 {{ return 42; }} return 1; }} export func Main(in storage: Allocator): i32 {{ return Run() catch {{ _ => 0, }}; }}"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -417,7 +423,7 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
     member _.``Copy collection operands snapshot before later mutation``(collection: int) =
         let sources =
             [ "module Main; func Select(first: [i32; 1], ignored: i32): i32 { return first[0]; } func Mutate(change values: [i32; 1]): i32 { values = [42]; return 0 + 0; } export func Main(): i32 { var values = [41]; let first = Select(values, Mutate(change values)); if first != 41 { return 1; } if values[0] != 42 { return 2; } return 42; }"
-              "module Main; func Ignore() { return; } func Select(first: SmallList[i32, 1], ignored: i32): usize { return first.Count(); } func Mutate(change values: SmallList[i32, 1]): i32 { values.Add(42) catch { _ => Ignore(), }; return 0 + 0; } export func Main(): i32 { var values = SmallList[i32, 1].Create(); let first = Select(values, Mutate(change values)); if first != 0 { return 1; } if values.Count() != 1 { return 2; } return 42; }" ]
+              "module Main;  func Select(first: SmallList[i32, 1], ignored: i32): usize { return first.Count(); } func Mutate(change values: SmallList[i32, 1]): i32 { values.Add(42) catch { _ => {}, }; return 0 + 0; } export func Main(): i32 { var values = SmallList[i32, 1].Create(); let first = Select(values, Mutate(change values)); if first != 0 { return 1; } if values.Count() != 1 { return 2; } return 42; }" ]
 
         let root = Helpers.tempKernelSourcePackage sources[collection]
 
@@ -443,10 +449,10 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
     member _.``List Add evaluates its payload before reservation``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; func Probe(values: List[i32]): i32 [noalloc, no_panic, no_trap] { if values.Capacity() == 0 { return 42; } return 1; } func Ignore(failure: Rejected[i32,AllocError]) { return; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(0); values.Add(Probe(values)) catch { failure => Ignore(failure), }; return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; func Probe(values: List[i32]): i32 [noalloc, no_panic, no_trap] { if values.Capacity() == 0 { return 42; } return 1; } func Ignore(failure: Rejected[i32,AllocError]) { return; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[i32].Create(0); values.Add(Probe(values)) catch { failure => Ignore(failure), }; return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -456,7 +462,7 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
         let source =
             "module Main; func Ops(left: i32, right: i32): i32 { let added = left + right; let restored = added - right; let multiplied = restored * 2; let divided = multiplied / 2; let remainder = divided % 5; if remainder != 2 { return 0; } return divided; } func I64(left: i64, right: i64): i64 { return left + right; } func U8(left: u8, right: u8): u8 { return left + right; } func U16(left: u16, right: u16): u16 { return left + right; } func U32(left: u32, right: u32): u32 { return left + right; } func USize(left: usize, right: usize): usize { return left + right; } export func Main(): i32 { if I64(20, 22) != 42 { return 0; } if U8(20, 22) != 42 { return 0; } if U16(20, 22) != 42 { return 0; } if U32(20, 22) != 42 { return 0; } if USize(20, 22) != 42 { return 0; } return Ops(42, 2); }"
 
-        let artifact = build source
+        let artifact = buildInspected source
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
         for intrinsic in

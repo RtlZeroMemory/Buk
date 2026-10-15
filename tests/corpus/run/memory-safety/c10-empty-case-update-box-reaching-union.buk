@@ -1,0 +1,46 @@
+// corpus: run
+// deps: Std.Kernel, Std.Sync
+// expect-exit: 42
+// FR2 R2-5: an empty-case field update of a union whose payload reaches a Box. The binder admitted it
+// on the declared roots while the HIR verifier read the MoveOnlyRoot closure (HIR004 on valid code); one
+// fact, EmptyCaseUpdateEligible, now decides it for all three. Counts from 40: the Empty-to-Empty and
+// Empty-to-Ready updates run no cleanup, the second Install closes its rejected handle (+1) and the
+// Holder cleanup closes the installed handle once (+1).
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hit: Atomic[i32]; }
+@must_drop struct Handle
+{
+    F: Box[i32];
+    C: Shared[Flag];
+    @cleanup func Close(take self) { return match self { Handle { F: f, C: c } => Mark(take c), }; }
+}
+func Mark(take c: Shared[Flag]) { let v = c.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); c.Release(); }
+func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hit.Load(LoadOrder.Acquire); }
+union State { Empty, Ready(Handle) }
+struct Holder { State: State; @cleanup func Close(take self) { Drop(take self.State); return; } }
+func Noop() { return; }
+func Drop(take state: State) { return match state { .Empty => Noop(), .Ready(value) => value.Close(), }; }
+func Reset(change holder: Holder) { if holder.State is .Empty { holder.State = State.Empty; } }
+func Install(change holder: Holder, take handle: Handle)
+{
+    if holder.State is .Empty { holder.State = State.Ready(take handle); } else { handle.Close(); }
+}
+func Make(flag: Shared[Flag], in storage: Allocator): Handle
+{
+    let f = Box[i32].Create(7) catch { _ => panic, };
+    return Handle { C: flag.Retain(), F: take f };
+}
+func Run(flag: Shared[Flag], in storage: Allocator)
+{
+    use h = Holder { State: State.Empty };
+    Reset(change h);
+    Install(change h, Make(flag));
+    Install(change h, Make(flag));
+}
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(40) }) catch { _ => panic, };
+    Run(flag);
+    return Hits(flag);
+}

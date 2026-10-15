@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: A `must_drop` parameter bound by `use`: invoked on one path, cleaned up on the other; the
+// Resource it took is released exactly once either way.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+func Run(take job: must_drop func take(): i32, go: bool): i32
+{
+    use held = take job;
+    if go { return held(); }
+    return 0;
+}
+export func Main(): i32
+{
+    use first = Resource { Marker: 42 };
+    use second = Resource { Marker: 7 };
+    let ran = Run([take first] || Release(take first), true);
+    let skipped = Run([take second] || Release(take second), false);
+    return ran + skipped;
+}

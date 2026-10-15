@@ -36,7 +36,7 @@ type NativeStartupTests() =
 
             let source =
                 """module Main;
-import Std.Kernel.{Option};
+
 import Std.Platform.{Args,OsString,OsStringView};
 func First(): OsStringView [noalloc] {
     let arguments = Args.Current();
@@ -50,10 +50,10 @@ func Run(in storage: Allocator): i32 fails AllocError {
     if empty.CodeUnitCount() != 0 { return 2; }
     if first.CodeUnitCount() != 4 { return 3; }
     if first.CodeUnit(0) != 255 or first.CodeUnit(1) != 192 or first.CodeUnit(2) != 175 or first.CodeUnit(3) != 128 { return 4; }
-    let owned = OsString.ToOwned(first);
+    let owned = try OsString.ToOwned(first);
     let ownedView = owned.AsView();
     let repeated = match arguments.Get(3) { .None => panic, .Some(value) => value, };
-    let snapshot = arguments.ToOwned();
+    let snapshot = try arguments.ToOwned();
     let copied = match snapshot.Get(2) { .None => panic, .Some(value) => value, };
     if copied.CodeUnitCount() != 4 or snapshot.Count() != 4 { return 5; }
     let copiedEmpty = match snapshot.Get(1) { .None => panic, .Some(value) => value, };
@@ -142,7 +142,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 8, }; }
             run (
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    compiled.Artifact.ObjectBytes
+                    compiled.Artifact.Objects
                     []
                     (Path.Combine(root, "source-free"))
             )
@@ -279,7 +279,7 @@ path = "vendor/probe.lib"
 
             let source =
                 """module Main;
-import Std.Kernel.{Option};
+
 import Std.Platform.{Args,OsString,OsStringView};
 import Arguments.Probe.{MarkMain,MutateProbeBacking,CountFromLibrary};
 func First(): OsStringView [noalloc] {
@@ -294,9 +294,9 @@ func Run(in storage: Allocator): i32 fails AllocError {
     if empty.CodeUnitCount() != 0 { return 2; }
     if first.CodeUnitCount() != 3 { return 3; }
     if first.CodeUnit(0) != 65 or first.CodeUnit(1) != 55296 or first.CodeUnit(2) != 955 { return 4; }
-    let owned = OsString.ToOwned(first);
+    let owned = try OsString.ToOwned(first);
     let ownedView = owned.AsView();
-    let snapshot = arguments.ToOwned();
+    let snapshot = try arguments.ToOwned();
     MutateProbeBacking();
     let copied = match snapshot.Get(2) { .None => panic, .Some(value) => value, };
     if copied.CodeUnit(0) != 65 or copied.CodeUnit(1) != 55296 or copied.CodeUnit(2) != 955
@@ -395,7 +395,7 @@ path = "probe/vendor/probe.lib"
             run (
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    compiled.Artifact.ObjectBytes
+                    compiled.Artifact.Objects
                     [ nativeObject ]
                     (Path.Combine(root, "source-free"))
             )
@@ -409,7 +409,7 @@ path = "probe/vendor/probe.lib"
     member _.``startup argument views respect startup and snapshot lifetimes``(scenario: string) =
         let source =
             """module Main;
-import Std.Kernel.{Option};
+
 import Std.Platform.{Args,OsStringView};
 func First(): Option[OsStringView] [noalloc] {
     let arguments = Args.Current();
@@ -427,14 +427,14 @@ export func Main(): i32 {
             match scenario with
             | "snapshot" ->
                 """module Main;
-import Std.Kernel.{Option};
+
 import Std.Platform.{Args,OwnedArgs,OsStringView};
 func Snapshot(in storage: Allocator): OwnedArgs fails AllocError {
     let arguments = Args.Current();
-    return arguments.ToOwned();
+    return try arguments.ToOwned();
 }
 func Run(in storage: Allocator): i32 fails AllocError {
-    let snapshot = Snapshot();
+    let snapshot = try Snapshot();
     let arguments = Args.Current();
     if snapshot.Count() != arguments.Count() { return 1; }
     var argument: usize = 0;
@@ -455,11 +455,11 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 4, }; }
 """
             | "escape" ->
                 """module Main;
-import Std.Kernel.{Option};
+
 import Std.Platform.{Args,OsStringView};
 func Bad(in storage: Allocator): Option[OsStringView] fails AllocError {
     let arguments = Args.Current();
-    let snapshot = arguments.ToOwned();
+    let snapshot = try arguments.ToOwned();
     return snapshot.Get(0);
 }
 export func Main(): i32 { return 42; }

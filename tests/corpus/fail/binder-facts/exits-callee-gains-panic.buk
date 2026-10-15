@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM309
+// PERF-IDENTITY-001 T4.7 fact script (panic exits), after: only the private callee's body
+// changed (it may now panic), so the unchanged noalloc, no_panic caller is over its ceiling.
+module Main;
+
+func Helper(value: i32): i32
+{
+    if value < 0 { panic; }
+    return value;
+}
+
+func Checked(value: i32): i32 [noalloc, no_panic]
+{
+    return Helper(value);
+}
+
+export func Main(): i32 { return Checked(42); }

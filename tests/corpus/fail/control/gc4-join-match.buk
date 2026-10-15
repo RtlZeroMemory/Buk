@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM207 @ 7:12
+// A match that yields a concrete non-Copy Look parameter cannot return it (GC4).
+module Main;
+struct Holder { S: MutableSpan[i32]; }
+func Pick(a: Holder, b: Holder, flag: bool): Holder {
+    return match flag { true => a, false => b, };
+}
+export func Main(): i32 { return 42; }

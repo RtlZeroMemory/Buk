@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM153 @ 19:42
+// ERA1 A42 (ruling K63): a structured Thread Scope body that fails with its List capture. The body's failure type is
+// the Scope's `E = List[i32]`, a bare List with no owner provenance: SEM153 at the closure literal, as for a function
+// header. Before A42 this was the infrastructure error HIR049.
+module Main;
+import Std.Thread.{Scope, ThreadScopeOutcome};
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    return xs;
+}
+func Consume(take outcome: ThreadScopeOutcome[List[i32]]) { use events = outcome.IntoEvents(); return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let xs = Make();
+    Consume(take try Scope[List[i32]](0, [take xs] |scope| { fail xs; }, in: storage));
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

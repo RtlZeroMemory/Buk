@@ -1,0 +1,15 @@
+// corpus: run
+// expect-exit: 42
+// A value `if` that closes a value block is the block's tail: in a value-if
+// branch, in a match arm block and in a catch handler block.
+module Main;
+enum Problem { Bad }
+func Fail(flag: bool): i32 fails Problem { if flag { fail .Bad; } return 4; }
+func Pick(a: bool, b: bool): i32
+{
+    let v = if a { 1 } else { if b { 2 } else { 3 } };
+    let w = match a { true => { let k = 5; if b { k } else { 0 } }, false => 7, };
+    let x = Fail(true) catch { .Bad => { let base = 20; if b { base } else { base + 1 } }, };
+    return v + w + x;
+}
+export func Main(): i32 { return Pick(false, true) + Pick(true, false) - 9; }

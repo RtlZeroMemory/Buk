@@ -1,0 +1,40 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: <1>|<2>|3|<9>
+// expect-stdout:
+module Main;
+import Std.Kernel.Format.{DisplayFormat, TextWriter};
+import Std.Platform.{Output};
+@move_only struct Token { Value: i32; }
+conform Token to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        try W.Write(change writer, "<");
+        try self.Value.Display(change writer);
+        try W.Write(change writer, ">");
+    }
+}
+func Make(change sequence: i32): Token
+{
+    sequence = sequence + 1;
+    return Token { Value: sequence };
+}
+func Next(change sequence: i32): i32
+{
+    sequence = sequence + 1;
+    return sequence;
+}
+func Report[W,T](change writer: W, value: T) fails W.Error requires W: TextWriter, T: DisplayFormat
+{ try $"|{value}\n".Display(change writer); }
+export func Main(): i32
+{
+    var output = Output.Standard;
+    var sequence = 0;
+    let named = Token { Value: 9 };
+    output.WriteFormat($"{Make(change sequence)}|{Make(change sequence)}|{Next(change sequence)}") catch { _ => panic, };
+    Report(change output, named) catch { _ => panic, };
+    if sequence != 3 { return 1; }
+    return 42;
+}

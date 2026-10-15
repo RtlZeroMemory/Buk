@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM385 @ 17:12
+// PERF-IDENTITY-001 R83 (probe p3, listed defect fix): polymorphic recursion reached from an
+// ordinary requester (G) and from a private bare `fails` requester (F). A bare-`fails`
+// requester must not change the diagnostic: both files of the pair report the same SEM385.
+module Main;
+
+enum Cx { Three }
+
+struct Holder[T] { V: T; }
+
+func Deep[T](take value: T, n: i32): i32
+{
+    if n == 0 { return 0; }
+    let next = n - 1;
+    return Deep(Holder { V: value }, next);
+}
+
+func G(): i32 { return Deep(1, 3); }
+
+func F(code: i32): i32 fails
+{
+    if code < 0 { fail Cx.Three; }
+    return Deep(true, 3);
+}
+
+export func Main(): i32 { return G() + (F(1) catch { error: Cx => 0, }) + 42; }

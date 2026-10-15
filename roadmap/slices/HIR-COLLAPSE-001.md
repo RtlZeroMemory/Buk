@@ -4,11 +4,13 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C |
-| Depends on | VERIFY-CONSOLIDATE-001 |
+| Depends on | PERF-VERIFY-001 (landed; repointed from VERIFY-CONSOLIDATE-001 by FN6) |
 | Unblocks | cheaper feature slices; BINDER-SPLIT-001 |
 | Decisions | P2 |
 | Profile | stdlib-core |
 | Status | queued (design gate) |
+
+> **Final Borrow Checker plan (accepted 13 October 2026):** decision FN6 (ratified) retired VERIFY-CONSOLIDATE-001 from the lane order. This slice's dependency now points to PERF-VERIFY-001 (landed).
 
 ## Goal
 

@@ -1,5 +1,5 @@
-// expect-verdict: reject SEM356
-// G2b-1: a generic .Forwarded conformance P3b cannot derive (the member's result is Owned) is SEM356 at the member, as its non-generic twin, not MIR027.
+// expect-verdict: accept 42
+// G2b-1, revised by C06 (ERA1 integration): a generic .Forwarded conformance whose member result is Owned derives ItemRelation = .Independent, since the Owned fact refines the empty preset reading (MirSummaryScheduler.refinesContract, as the verifier's slot check admits it). It was SEM356 while P3b could not derive it. The item is read natively.
 module Main;
 
 union Option[T] { None, Some(T) }

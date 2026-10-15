@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM095 @ 29:23
+// expect-error: SEM095 @ 29:21
 // Twin of tests/borrow-matrix/g3c/loc-filter-collect.buk.
 // BF-G3 (BORROW-FIX-G3C): Filter discards each rejected Handle; SEM095 at the user's Collect call, never inside Std (BA12; main: internal MIR055).
 module Main;
@@ -26,7 +26,7 @@ func Run(using policy: HandlePolicy, in storage: Allocator): i32 fails AllocErro
 {
     var g = Gen { Remaining: 3 };
     var it = g.Filter(|h| h.Value > 1);
-    use items = await it.Collect[AllocError, HandlePolicy](in: storage);
+    use items = try it.Collect[HandlePolicy](in: storage);
     return 42;
 }
 export func Main(in storage: Allocator): i32 { let p = HandlePolicy.Active; return Run(policy: p) catch { _ => 0, }; }

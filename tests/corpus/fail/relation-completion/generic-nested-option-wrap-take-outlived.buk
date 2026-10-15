@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// FR1 B4 (wrong code on main): Option[Option[T]] around a `take` input, read through two `is` bindings,
+// keeps the input's loan (SEM202).
+module Main;
+struct Holder { S: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+func Give[T](take h: T): Option[Option[T]] { return .Some(.Some(take h)); }
+export func Main(): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var keep = Holder { S: z.AsSpan() };
+    {
+        let a: [u8; 4] = [1; 4];
+        let h = Holder { S: a.AsSpan() };
+        if Give(take h) is .Some(i) { if i is .Some(v) { keep = v; } }
+    }
+    return i32.From(Head(keep.S)) + Clob() - 7;
+}

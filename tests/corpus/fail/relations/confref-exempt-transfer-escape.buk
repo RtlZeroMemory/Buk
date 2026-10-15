@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351
+// CONFREF1 exempt transfer (FINAL-CONFREF F1, probe p7): a slot whose member returns its Take input
+// whose type holds no view states nothing (the transfer is never compared), so the G10B caller
+// default in BorrowRecovery follows the result into the scratch-backed claim it was given; the
+// claim cannot leave the scratch through the generic call.
+module Main;
+struct Counter { Value: i32; }
+interface Passer { func Pass(self, take c: Shared[Counter]): Shared[Counter]; }
+struct Plain { Value: i32; }
+conform Plain to Passer
+{
+    func Pass(self, take c: Shared[Counter]): Shared[Counter] { return take c; }
+}
+func PassThrough[S](source: S, take c: Shared[Counter]): Shared[Counter] requires S: Passer { return source.Pass(take c); }
+func Make(): Shared[Counter]
+{
+    scratch 128 as temp
+    {
+        use state = Shared[Counter].Create(Counter { Value: 42 }, in: temp) catch { _ => panic, };
+        let plain = Plain { Value: 1 };
+        use claim = PassThrough(plain, state.Retain());
+        return take claim;
+    }
+}
+export func Main(): i32 { use kept = Make(); return kept.Get().Value; }

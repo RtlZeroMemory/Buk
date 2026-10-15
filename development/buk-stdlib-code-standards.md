@@ -24,6 +24,20 @@ capabilities remain incomplete. Completing absent future APIs is separate from
 modernizing existing behavior. A compiler defect that forces avoidable source
 ceremony is a prerequisite to repair, not final clearance.
 
+## Ordinary source forms
+
+Use the authenticated Kernel prelude for `Option` and `Result`; omit an explicit
+import member when it resolves to that same identity. Keep imports of user-owned
+names. Use `_ = expression;` for an intentional discard only after handling typed
+failure and proving the result has no MustDrop obligation. Empty arm blocks are
+`{}`. A value-if supplies a value from each live arm; arm-local statements precede
+its tail expression. Statement-position match/catch blocks have statements and no
+tail expression. Prefer these forms to no-op or single-arm helper functions.
+
+Name shared literal text with `const Name: StringView = "literal";` at module or
+inherent scope. Text constants have static backing; local and associated text
+constants and computed initializers remain outside the admitted scope.
+
 ## Numeric values: named constants for domain numbers
 
 Decision D5 (24 September 2026, [decision log](decision-log.md)) replaces the
@@ -122,6 +136,12 @@ is stored outcome data, Option is absence, and Panic/Trap/cancellation remain
 separate. Ordinary suspension returns its semantic result through explicit
 await; retain Operation only for genuine split-phase completion.
 
+Failure sets follow IT4 ([failure](../language/failure.md)): an exported
+non-generic Std API spells one small nominal error; an exported generic
+signature may spell a set computed from its type parameters (for example
+`Self.Error | AllocError`). Bare `fails` stays on private helpers. Do not add a
+hand-written wrapper error where a generic set already says the same thing.
+
 Use `use` only for a semantic resource obligation. Keep meaningful Finish/Stop,
 cleanup, rejected-owner recovery, Discharge and StorageReclaim distinct. Never
 hide resource destruction in storage reclamation or discard a failure payload
@@ -208,7 +228,7 @@ by its value like every other token valued 0, 1 or 2, so the policy no longer
 depends on a typed `Range[usize]`/`RangeInclusive[usize]` Start and the binder
 records no structural zero facts. There is still no rule that an identifier
 near a mask makes a larger literal meaningful. Report identity is
-`buk.numeric-policy.v2`. Historical S08 compliance and receipts retain their
+`buk.numeric-policy.v3`. Historical S08 compliance and receipts retain their
 exact original policy scope; a policy amendment never retroactively clears debt.
 
 ## Std rewrite source profile

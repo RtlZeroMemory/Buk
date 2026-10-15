@@ -71,6 +71,8 @@ module internal BorrowExports =
     /// One function's export verification: the relation catalog and contract state it
     /// is checked against, its facts, and the caller boundary each immutable local
     /// that copies a parameter place stands for.
+    exception private ExportInferenceExhausted
+
     type private ExportContext =
         { Catalog: RelationInferenceCatalog
           ContractState: ContractState option
@@ -146,7 +148,7 @@ module internal BorrowExports =
             for _, _, instruction, _ in entries do
                 match instruction with
                 | Some(MirSnapshotLocal(local, value))
-                | Some(MirStoreLocal(local, value)) when
+                | Some((MirInitializeLocal(local, value) | MirStoreLocal(local, value))) when
                     not (mutableLocals.Contains local) && not (Map.containsKey local callerOrigins)
                     ->
                     match place [] value |> Option.bind (callerBoundaryIn catalog callerOrigins) with
@@ -216,40 +218,74 @@ module internal BorrowExports =
             authenticateCallEvents context pointId call
             checkArguments pointId call
 
+        // A MutView write lends its receiver as a call lends a Look argument (A13).
+        let checkViewWrite = BorrowArguments.viewWriteChecker origins recovery context.State
+
         for pointId, _, instruction, roots in context.Entries do
             roots
             |> List.collect values
             |> List.iter (fun value -> directCall value |> Option.iter (checkCall pointId))
 
+            for receiver, incoming in roots |> List.collect MirOperation.payloadWrites do
+                checkViewWrite pointId receiver incoming
+
+            instruction
+            |> Option.bind MirInstruction.viewPayloadStore
+            |> Option.iter (fun (local, incoming) ->
+                Map.tryFind local context.State.LocalTypes
+                |> Option.iter (fun typeId ->
+                    checkViewWrite
+                        pointId
+                        { Kind = MirLoadLocal local
+                          Type = typeId }
+                        incoming))
+
             if instruction.IsNone then
-                Map.tryFind pointId terminators
+                DenseMap.tryFind pointId terminators
                 |> Option.bind terminatorCall
                 |> Option.iter (checkCall pointId)
 
     // A body infers its contract against the admitted contracts (P6): only the
-    // returns in `live` are read, so a failing return can be named.
+    // returns in `live` are read, so a failing return can be named. Its recursive point
+    // readers charge the bounded MIR work limit; exhaustion rejects the body (MIR061)
+    // rather than publishing a partial reading.
     let private inferReturning (context: ExportContext) (live: BlockId -> bool) =
         let origins = context.Origins
         let recovery = context.Recovery
         let function' = recovery.Function
+        let work = ref 0
 
-        MirRelationInference.inferWithCatalogAndOwnerBacking
-            context.Catalog
-            recovery.Builtins
-            origins.Boundary.Calls.Definitions
-            origins.Boundary.FixedArrays
-            (inferenceCall origins)
-            (BorrowCalls.initializerStorageBacking origins)
-            false
-            { function' with
-                Blocks =
-                    function'.Blocks
-                    |> List.map (fun block ->
-                        match block.Terminator with
-                        | Some(MirReturn _) when not (live block.Id) ->
-                            { block with
-                                Terminator = Some MirUnreachable }
-                        | _ -> block) }
+        let checkWork () =
+            work.Value <- work.Value + 1
+
+            if work.Value > QueryLimits.defaults.MaxMirWork then
+                raise ExportInferenceExhausted
+
+        try
+            MirRelationInference.inferWithCatalogAndOwnerBacking
+                checkWork
+                context.Catalog
+                recovery.Builtins
+                origins.Boundary.Calls.Definitions
+                origins.Boundary.FixedArrays
+                (inferenceCall origins)
+                (BorrowCalls.initializerStorageBacking origins)
+                (Some recovery)
+                false
+                { function' with
+                    Blocks =
+                        function'.Blocks
+                        |> List.map (fun block ->
+                            match block.Terminator with
+                            | Some(MirReturn _) when not (live block.Id) ->
+                                { block with
+                                    Terminator = Some MirUnreachable }
+                            | _ -> block) }
+        with ExportInferenceExhausted ->
+            RecoveryProblem.set recovery.Problem
+            <| Some "MIR061 contract inference exceeds the bounded work limit"
+
+            Ok None
 
     // Whether inferred facts reach a source through a precise stated source that
     // lists a place above it.
@@ -305,7 +341,8 @@ module internal BorrowExports =
 
     // Strict inference resolves every return before it may prove irreducibility.
     // Missing summaries, partial origins and forged Verified contracts stay internal.
-    // A join can fail while each return normalizes; anchor the first return then.
+    // A join can fail while each return normalizes; anchor the first return then. Returns
+    // are tried in the function's point order (decision DS1).
     let private irreducibleWitness (context: ExportContext) (returns: MirBlock list) inferred =
         if
             context.ContractState = Some Unavailable
@@ -313,6 +350,13 @@ module internal BorrowExports =
         then
             match inferred with
             | Error failure ->
+                let returns =
+                    returns
+                    |> List.sortBy (fun block ->
+                        MirDiagnosticOrder.pointKey
+                            context.Recovery.Problem.Order
+                            (block.Id, block.Instructions.Length))
+
                 let witness =
                     returns
                     |> List.tryFind (fun block -> inferReturning context ((=) block.Id) |> Result.isError)
@@ -605,6 +649,7 @@ module internal BorrowExports =
         graph
         at
         (work: int ref)
+        (elementAddresses: Map<LocalId, MirValue>)
         visited
         (source: MirValue)
         : LocalId option option =
@@ -612,13 +657,13 @@ module internal BorrowExports =
         let recovery = context.Recovery
         let function' = recovery.Function
         let typeDefinitions = origins.Boundary.Calls.Definitions
-        let place = place typeDefinitions
+        let place = argumentPlace typeDefinitions origins.Blocks origins.Affine
         let resolvedCall = resolvedCall origins
         let staticBoundary = staticBoundary origins
         let canCarryBorrow = canCarryBorrow recovery
         let isLocalSource = isLocalSource function'
         let recoveryProblem = recovery.Problem
-        let scan = scanLocalBacking context graph at work
+        let scan = scanLocalBacking context graph at work elementAddresses
         work.Value <- work.Value + 1
 
         if work.Value > QueryLimits.defaults.MaxMirWork then
@@ -680,7 +725,11 @@ module internal BorrowExports =
                             match Map.tryFind local origins.Initializers with
                             | Some initializer when initializer <> origin -> scan visited initializer
                             | _ -> None
-                        | _, Some source when isLocalSource source -> Some(Some source.Root)
+                        // A place through an element-address local is the viewed array's.
+                        | _, Some source when isLocalSource source ->
+                            match Map.tryFind source.Root elementAddresses with
+                            | Some address -> scan visited address
+                            | None -> Some(Some source.Root)
                         | _, Some _ -> None
                         | _ when canCarryBorrow Set.empty origin.Type ->
                             MirValue.children origin
@@ -700,7 +749,9 @@ module internal BorrowExports =
     // counted as local backing); every step is charged to the MIR work limit.
     let private backedByLocal (context: ExportContext) graph at (source: MirValue) : LocalId option option =
         let work = ref 0
-        scanLocalBacking context graph at work Set.empty source
+        let function' = context.Recovery.Function
+        let elementAddresses = elementAddressLocals context.Origins.Blocks function'
+        scanLocalBacking context graph at work elementAddresses Set.empty source
 
     // A returned value's loans: no callee-local backing, every declared Disjoint
     // produced by distinct exclusive loans, and every carried loan authenticated
@@ -768,6 +819,7 @@ module internal BorrowExports =
                 carriers
                 |> Seq.tryFind (fun carrier ->
                     returned |> List.exists (carries carrier)
+                    && carrierReaches recovery context.State.CarrierOrigins issue carrier at.Value
                     && not (authenticatesReturnedLoan value carrier issue))
                 |> Option.map (fun carrier -> issue, carrier))
             |> Seq.toList

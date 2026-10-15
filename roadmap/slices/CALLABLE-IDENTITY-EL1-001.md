@@ -8,7 +8,7 @@
 | Unblocks | migrating redundant relation annotations away from callable types in published signatures |
 | Decisions | RE3 (amended), RE6, EL1, OG1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
 
 ## Goal
 
@@ -54,9 +54,15 @@ result paths are borrowed, so it needs the parameter and result definitions.
 
 - An unannotated callable type and its equivalent annotated spelling have one
   TypeId and one `.bki` identity, from source and source-free.
-- `List[func(A): Span[u8]]` and `List[func(a: A): Span[u8] [relation result = .SharedFrom(a)]]`
+- `List[func(A): Span[u8]]` and `List[func(a: A): Span[u8] [relation result = .SharedFrom(self, a)]]`
   are the same type. The pinning test added by RELATION-ANY-SOURCE-001 changes
-  deliberately.
+  deliberately. `List[func(a: A): Span[u8] [relation result = .SharedFrom(a)]]`
+  stays a distinct, narrower type in that invariant position, while the ordinary
+  coercion between the two spellings outside invariant positions works as RE3
+  states.
+  - Erratum (8 October 2026, coordinator ruling in PR69): this example first read
+    `.SharedFrom(a)`. EL1 counts a Look callable's environment as a source, so the
+    implied reading is `.SharedFrom(self, a)`.
 - `struct S { cb: func(S): Span[u8] }` binds without a cycle diagnostic, and its
   field's callable type carries the reading.
 - `func(x: T, s: Span[u8]): Span[u8]` substituted with `T = Span[u8]` is the same
@@ -71,3 +77,16 @@ result paths are borrowed, so it needs the parameter and result definitions.
 ## After the borrow story (BORROW-CLOSEOUT-001)
 
 Still open on `3ebacc43` and on `f6db3b2d` (after story 2): `fail/relations/el1-callable-identity-invariant-position` and `el1-callable-mutable-local-not-adopted` still pin spelling-based identity. BORROW-OWNERS-001 (S1a) moved relation production to MIR but did not change callable identity. See the [borrow backlog](../assessments/borrow-backlog-2026-09.md).
+
+## Delivered with BORROW-PRECISION-CLOSEOUT-001 (PR69, 8 October 2026)
+
+Every interning funnel keys a callable type by its completed reading; a
+not-yet-viewed nominal interns provisionally and is reconciled after its SCC, and a
+provisional identity that survives reconciliation or the binding seal is a compiler
+invariant failure (coordinator ruling K4). Each acceptance item above maps to its
+corpus case and F# test in the
+[completion matrix](../assessments/borrow-precision-closeout-001/completion-matrix.md#el1-callable-identity-el1-001),
+which also lists the entry points that PR70 adopts. Evidence includes
+`Category=CallableIdentity` (both declaration orders, one and two modules, by
+value, alias pair and Box cycle, from source and source-free) and the el1-* corpus.
+The two pinning cases named above moved to `run/relations` as planned.

@@ -1,7 +1,7 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM202
-// A Change MutView parameter reassigned from a Look holder cannot be written through.
+// expect-error: SEM351
+// A Change MutView parameter reassigned from a Look holder: DS1 reports the reassignment first.
 module Main;
 struct P { X: u8; }
 view struct HV { Slot: MutView[P]; }

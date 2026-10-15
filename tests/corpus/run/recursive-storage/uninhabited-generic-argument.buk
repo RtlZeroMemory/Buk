@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS3, BA12): an application is never rechecked, so Tree[Never] named as a type is no SEM417.
+module Main;
+
+struct Tree[T] { Value: T; Kids: List[Tree[T]]; }
+
+func Accepts(tree: Option[Tree[Never]]): i32
+{
+    return match tree { .None => 42, .Some(_) => 1, };
+}
+
+export func Main(): i32
+{
+    return Accepts(.None);
+}

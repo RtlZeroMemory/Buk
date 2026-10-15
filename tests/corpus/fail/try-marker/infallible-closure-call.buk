@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM127 @ 10:52
+// FR1 S1: a closure passed where an infallible callable is expected has no failure
+// contract of its own, so its unmarked failing call is SEM127 even inside a failing
+// function (TryMarkerTests checks that no CAN019 is offered).
+module Main;
+enum ReadError { Bad }
+func Read(): i32 fails ReadError { fail ReadError.Bad; }
+func Apply(func action(): i32): i32 { return action(); }
+func Work(): i32 fails ReadError { return Apply(|| Read()); } export func Main(): i32 { return 1; }

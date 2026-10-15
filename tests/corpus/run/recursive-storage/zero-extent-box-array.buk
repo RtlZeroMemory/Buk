@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS1, RS3): a zero-extent array of Box[Pair] is an edge, so Pair is storage-recursive, and
+// inhabited because [T; 0] always is; it is built, read and reclaimed through the routine (previously LLVM003).
+module Main;
+
+struct Pair { Items: [Box[Pair]; 0]; V: i32; }
+
+export func Main(in storage: Allocator): i32
+{
+    let pair = Pair { Items: [], V: 42 };
+    let boxed = Box[Pair].Create(take pair) catch { _ => panic, };
+    return boxed.Get().V;
+}

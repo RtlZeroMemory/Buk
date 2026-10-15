@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM299 @ 10:17
+// CALLABLE-ENV-DROP-001: A closure literal at a plain type-parameter target has no expected callable type (rule 8:
+// no generic closure-typing route).
+module Main;
+func Hold[W](take w: W): i32 { return 0; }
+export func Main(): i32
+{
+    return Hold(|| 42);
+}

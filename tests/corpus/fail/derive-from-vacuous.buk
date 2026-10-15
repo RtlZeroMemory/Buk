@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM382 @ 7:2
+module Main;
+import Std.Kernel.{From};
+
+@derive(From)
+union EmptyConversions { Tag, Pair(i32, bool) }
+export func Main(): i32 { return 42; }

@@ -2,7 +2,7 @@
 // expect-verdict: accept 40
 // review probe (backlog g11c): a view struct with an owned List field, returned by a call, passed by Look in a non-last argument
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 view struct VW { S: MutableSpan[u8]; P: List[i32]; }
 func Make(take s: MutableSpan[u8], in storage: Allocator): VW
 {

@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM202 @ 11:152
+// PERF-VERIFY-001 T3.2: the holder field is reassigned before a `continue` while the deferred alias
+// write is pending; the defer runs on the loop's back edge, at the continue.
+module Main;
+@move_only struct Token { Value: i32; }
+@move_only struct Big { X: i32; Y: i32; }
+union U { A(Token), B(Big) }
+struct UH { S: U; }
+func Read(h: UH): i32 { return match h.S { .A(t) => t.Value, .B(b) => b.X, }; }
+export func Main(): i32 { var h = UH { S: .A(Token { Value: 0 }) }; var i: i32 = 0; while i < 3 { i = i + 1; if h.S is .A(t) { defer { t.Value = 14; } h.S = .B(Big { X: 7, Y: 7 }); continue; } } return Read(h); }

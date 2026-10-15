@@ -1,10 +1,14 @@
 // What this file is:
-// Shared compiler limits, source coordinates, content hashes and distinct identity types.
+// Shared compiler limits, source coordinates, content hashes, distinct identity types and absolute
+// path normalization.
 // What it does:
 // Gives compiler stages a common vocabulary without importing syntax or semantic owners.
 // Why and how:
 // IDs wrap integers but allocate no storage: the owning table determines their lifetime.
-// Content hashes identify bytes, while source ranges use offsets into decoded text.
+// Content hashes identify bytes, while source ranges use offsets into decoded text. Paths below
+// the request entry are absolute (BuildRequest resolves arguments against the request directory);
+// AbsolutePath normalizes one without ever reading the process directory, which in a compile host
+// is not the client's.
 
 namespace Buk.Base
 
@@ -230,3 +234,14 @@ module InterfaceId =
 module ConformanceId =
     let create value = ConformanceId value
     let value (ConformanceId value) = value
+
+// AbsolutePath normalizes paths that are already absolute. A relative path here would resolve
+// against the process directory, which a compile host does not share with its clients: it fails.
+[<RequireQualifiedAccess>]
+module AbsolutePath =
+    /// `path` normalized (`.`/`..` segments and separators); fails unless it is fully qualified.
+    let normalize (path: string) =
+        if isNull path || not (System.IO.Path.IsPathFullyQualified path) then
+            invalidArg (nameof path) $"'{path}' is not a fully qualified path"
+
+        System.IO.Path.GetFullPath(path, System.IO.Path.GetPathRoot path)

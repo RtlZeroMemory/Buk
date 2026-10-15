@@ -3,7 +3,7 @@
 // expect-error: SEM201 @ 8:1
 // A stated retention may not name a Look write token as its source.
 module Main;
-import Std.Kernel.{Rejected, Option};
+import Std.Kernel.{Rejected};
 struct Holder { Last: Option[Span[u8]]; }
 func TokenSource(change l: List[Span[u8]], w: MutableSpan[u8]) [backed_by(l, w)] { }
 export func Main(): i32 { return 42; }

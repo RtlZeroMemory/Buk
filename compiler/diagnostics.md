@@ -56,6 +56,62 @@ The binder owns these codes; each names one distinct error.
 | `SEM394` | An interface-qualified call whose receiver type has no conformance to the interface, at the receiver |
 | `SEM395` | An interface-qualified call without a receiver: the member is receiverless, or no receiver argument is written or typed |
 | `SEM396` | An interface-qualified call naming a member the interface does not declare |
+| `SEM398` | A `break` or `continue` written in a `while` condition (inside a value block there) that would leave an enclosing loop; nested loops and closures in the condition keep their own exits (decision SE-W1) |
+
+### Recursive types
+
+The binder owns these codes ([recursive types](../language/types.md#recursive-types)).
+Every report is ordered by the package source path of its file, then source
+offset, like every other binder diagnostic.
+
+| Code | Error | Location and multiplicity |
+| --- | --- | --- |
+| `SEM044` | An inline-only cycle: a type contains itself through fields, case payloads, tuples, opaque representations, or fixed-array and SmallList elements of any extent, zero included. The message names the inline member and suggests storing it through Box, List or OwnedArray | each member declaration of the inline-recursive component in the current package; applications and types that only reach the component get no report |
+| `SEM150` | A storage-recursive component that carries a cleanup obligation root: "type 'Node' owns storage recursively and carries a cleanup obligation through field 'File' (Handle); recursive storage must be obligation-free". The root is a cleanup obligation (a `must_drop` callable member included), a Shared or Weak claim, an erased interface owner, or an obligation the walk cannot prove absent | each declaration whose own member introduces the root; each source syntax that requests an obligation-carrying concrete application or a type containing one (written or inferred, inherited by consequence applications, never the template's copied origin); in a function or conformance template with a MustDrop-permitted parameter, each collection payload syntax, owner construction site and suspension point that would reclaim such an application implicitly, the suspension form naming every held value |
+| `SEM417` | A storage-recursive component without a finite value; the message names the members and suggests `Option[Box[...]]` or a collection | once per component, at its first member declaration |
+
+Precedence: SEM044 suppresses SEM150 and SEM417 for the same component; SEM150
+and SEM417 are independent. At a suspension point, SEM150 (amendment K42)
+suppresses the cancellation exit's SEM170 for that suspension (decision
+EI-CANCEL-MUSTDROP: a MustDrop owner live at a suspension and not registered),
+because `use` cannot register recursive storage without an exact cleanup; the
+binder's cancellation reports are emitted after the K42 check. A NoSuspend value
+(a lock guard) held at a suspension is MIR's SEM349 there, never the binder's
+SEM170. GR1's SEM080 suppresses SEM044 for a growing
+application, because no inline cycle is materialized for it. The backend keeps
+two fail-closed backstops that no admitted program reaches:
+`LLVM003 inline recursive cleanup graph` (plan time) and
+`LLVM003 obligation-carrying recursive cleanup graph` (at the reclaim cut).
+
+### Callable environments
+
+The binder owns these codes ([callables](../language/callables.md#the-obligation-permission-must_drop),
+[CALLABLE-ENV-DROP-001](../roadmap/slices/CALLABLE-ENV-DROP-001.md)).
+
+| Code | Error |
+| --- | --- |
+| `SEM418` | A closure environment with an obligation-class Take capture (classified by the captured type) converted to an unmarked callable type, at the first such capture: the capture-list entry, or an inferred capture's first consuming `take` in the body. The message names the capture, its type, the obligation path ("through field 'File' (Handle)", "through callable 'job' (...)") and the expected callable type; a related span marks the expected type's origin where the binder has one in the same file (a `let`/`use` annotation, a declared result, the callee's parameter for an argument, or the struct field for a field initializer; an imported callee or field has none, and an alias or type-parameter origin is not emitted because callable type identities are structural); the help suggests declaring the type `must_drop`, invoking the closure there, or keeping the value outside the closure. Variant: an obligation-class capture with no canonical cleanup the binding package can see ("which has no canonical cleanup, so no callable type can hold it") is rejected for every callable type, with the help to consume it first or pass it as an argument |
+| `SEM419` | `must_drop` on a `func` or `func change` type, at the `must_drop` token: a repeatable callable cannot take ownership of its environment |
+
+An existing `must_drop` value coerced to an unmarked callable type keeps the
+site's mismatch code (`SEM019` for an argument or store, `SEM025` for an
+assignment) with the note "a must_drop callable may carry cleanup obligations;
+'<type>' admits only obligation-free environments"; an unmarked value at a
+`must_drop` outer `change` slot gets the invariant-slot note. For a closure
+literal, the order is SEM299, SEM227, the escaping-contract rejection, SEM418,
+then SEM351, and only the first applies. Holders of `must_drop` callables use
+the existing MustDrop codes (SEM166, SEM170, SEM149, SEM203, SEM174, SEM095,
+SEM144, SEM306). The HIR closure verification (`HIR079`) rejects a closed thunk
+typed as an unmarked callable with an obligation-class capture, an invariant
+that source cannot reach.
+
+`SEM321` is retired (CALLABLE-ENV-DROP-001, CE1). It rejected an
+ownership-bearing closure bound by `let` unless the next statement invoked it,
+and K37 A20 extended it to every store into an aggregate or storage owner. An
+unmarked callable's environment is now obligation-free by its type and is
+reclaimed as storage wherever its holder dies, so storing or dropping one is
+admitted; an obligation-carrying environment needs a `must_drop` type (SEM418),
+whose holders follow the MustDrop codes above. The code is not reused.
 
 ### MIR rejection classification
 
@@ -71,6 +127,7 @@ user diagnostic (exit code 1), whether or not its producer has witness spans.
 | A value held across a suspension without NoSuspend freedom, a retained backing or the required resume context | Boundary borrow solver; async frame planner (`MirAsync`) | User | `SEM349` at the statement that suspends; the value's declaration is labelled |
 | A crossing requirement without proof of the crossing fact | Boundary borrow solver | User | `SEM350` at the crossing statement |
 | A borrowed value escaping into storage, a result or a failure without an authenticated relation, or a borrowed call result kept in storage that is not direct immutable storage | Boundary export and store checks (`MirBorrow`) | User | `SEM351` at the escaping statement or exit |
+| A scratch region ending while a loan of its scratch backing is still held (a scope-end access of the scratch allocator's backing loan), or an exit from inside a scratch block while an owner outside it still holds storage allocated in the region | Boundary borrow solver (`MirBorrow`, a `ScopeEndAccess` conflict on a scratch backing loan); scratch exit check (`BorrowIssue`, `ScratchRegionExitHolder`, PR69 review A3) | User | `SEM329` at the region end or at the exit; the binder's lexical-region check reports the same code for direct escapes it sees first |
 | An owner taken by a fallible call still live on its failure edge | Flow verifier (`MirFlowVerification`) | User | `SEM352` at the failing exit |
 | A call's invalidation of a parameter that the enclosing body-bearing contract does not declare: invalidation events are not inferred yet | Boundary event authentication (`BorrowExports`) | User, Unsupported category | `SEM353` at the call, suggesting `invalidated_by(...)` |
 | A borrowed result of a computed argument has no caller-owned place to keep it alive | MIR boundary loan recovery or fixed-array span binding | User | `SEM354` at the call, suggesting that the argument be bound to a local first |
@@ -99,6 +156,30 @@ source. A diagnostic without witness spans names its function and notes that the
 precise spans are not yet reported. An invariant is reported as an internal
 compiler error: the CLI prints the verifier's text and a note that the failure is
 a compiler bug to report, and exits with code 5.
+
+MIR selection is canonical (decision DS1, `MirDiagnosticOrder`). MIR verification
+rejects a program with one function's violation: of the failing functions (source
+violations before invariants) it reports the first in canonical source order, the
+start of the declaration in the package source space (members are placed in ordinal
+relative-path order, so this is file path, then offset; a generic application takes
+its template's position), then the function's stable key. Within one function, an
+analysis that holds several candidate problems (the solver's errors and witnesses,
+the recovery's rules, the shared-write scan, the irreducible-return witness, the
+flow post-passes) takes the least in point order: the block's source position (its
+first instruction with a source range, else the function's start), the instruction
+index, the rule (conflicts at the point, write authority, borrow, argument and
+access, precede crossings, escapes and relation or contract problems), then the
+block; the solver's errors
+at one point follow their explicit key (the error kind, then the function-local loan
+numbers). The flow fixpoint, the cleanup drain and the MIR055 edge check stop at their first problem in worklist order, which is a function of
+the function's own MIR alone. Instantiation-limit reports (SEM080, SEM385) follow
+canonical request order: requesting bodies in declaration-phase order (bare-`fails`
+inference rounds, free functions, type members, interface defaults, conformances;
+closures inside their body), then syntax order within a body, breadth first, one
+report per growth cycle. Dense IDs, list order and scheduling never select a
+diagnostic. Functions with one source origin (generic instances and closures of
+one declaration) are ordered by their canonical FunctionKeys stable key. SEM150
+applications with equal displayed text still keep type order.
 
 Lexer, parser, project, semantics, HIR, MIR, borrowing, projection, ABI/layout,
 and backend own their diagnostics. Later stages may attach context but cannot

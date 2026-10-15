@@ -5,11 +5,11 @@ module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};
 import Std.Thread.{ScopedSpawn};
-func Ignore() { return; }
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Handle(take spawn: ScopedSpawn[i32]) {
     match spawn {
-        .Started => Ignore(),
+        .Started => {},
         .NotStarted(failure) => Discard(take failure.Work),
         .Capacity(failure) => Discard(take failure.Work),
     };
@@ -18,7 +18,7 @@ func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoE
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var other = 0;
-    Consume(take Scope[i32](1, |scope| {
+    Consume(take try Scope[i32](1, |scope| {
         Handle(take scope.Spawn(|| { other = 41; return; }));
     }, in: storage));
     return other + 1;

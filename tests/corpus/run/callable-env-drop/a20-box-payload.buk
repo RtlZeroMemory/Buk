@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001 (moved from the K37 A20 cells, SEM321 there): a closure that owns a Box
+// capture is a storage owner; as a Box payload it is reclaimed with the Box (a leak exits 103).
+module Main;
+type Work = func take(): i32;
+func Read(take b: Box[i32]): i32 { return b.IntoInner(); }
+
+export func Main(in storage: Allocator): i32
+{
+    let b = Box[i32].Create(5) catch { _ => trap, };
+    let boxed = Box[Work].Create([take b] || Read(take b)) catch { _ => trap, };
+    return 42;
+}

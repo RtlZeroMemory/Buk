@@ -238,6 +238,27 @@ module InferredBorrowOrigin =
                             |> Result.map (Option.map (fun added -> added @ accumulated))))
                 (Ok(Some []))
 
+/// Machine float operations are total IEEE operations. Representation conversions
+/// have explicit domains; ordinary arithmetic never inherits integer Panic edges.
+type FloatOperation =
+    | FloatNegate
+    | FloatAdd
+    | FloatSubtract
+    | FloatMultiply
+    | FloatDivide
+    | FloatRemainder
+    | FloatAbs
+    | FloatSqrt
+    | FloatRound
+    | FloatFloor
+    | FloatCeil
+    | FloatTrunc
+    | FloatMulAdd
+    | FloatToBits
+    | FloatFromBits
+    | FloatConvert
+    | FloatIntegralConvert
+
 type BoundUnaryOperator =
     | BoundNegate
     | BoundNot
@@ -247,6 +268,7 @@ type BoundUnaryOperator =
     | BoundPointerNullable
     | BoundPointerIsNotNull
     | BoundViewRead
+    | BoundBorrowPlace
     | BoundPointerRead
     | BoundPointerTake
     | BoundOwnedArrayAsPointer
@@ -466,9 +488,101 @@ module IntegerConversion =
     let name builtins typeId =
         identity builtins typeId |> Option.map BuiltinTypeIdentity.name
 
+[<RequireQualifiedAccess>]
+module FloatOperation =
+    let all =
+        [ FloatNegate, "negate"
+          FloatAdd, "add"
+          FloatSubtract, "subtract"
+          FloatMultiply, "multiply"
+          FloatDivide, "divide"
+          FloatRemainder, "remainder"
+          FloatAbs, "abs"
+          FloatSqrt, "sqrt"
+          FloatRound, "round"
+          FloatFloor, "floor"
+          FloatCeil, "ceil"
+          FloatTrunc, "trunc"
+          FloatMulAdd, "mul-add"
+          FloatToBits, "to-bits"
+          FloatFromBits, "from-bits"
+          FloatConvert, "convert"
+          FloatIntegralConvert, "integral-convert" ]
+
+    let name operation =
+        all |> List.find (fst >> (=) operation) |> snd
+
+    let tryParse name =
+        all
+        |> List.tryPick (fun (operation, spelling) -> if spelling = name then Some operation else None)
+
+    let isFloat (builtins: BuiltinTypes) typeId =
+        typeId = builtins.F32 || typeId = builtins.F64
+
+    let bitsType (builtins: BuiltinTypes) typeId =
+        if typeId = builtins.F32 then builtins.U32 else builtins.U64
+
+    let constantFits (builtins: BuiltinTypes) typeId bits =
+        typeId = builtins.F64
+        || (typeId = builtins.F32 && bits <= uint64 System.UInt32.MaxValue)
+
+    let cBridgeSource (builtins: BuiltinTypes) typeId =
+        if typeId = builtins.CFloat then Some builtins.F32
+        elif typeId = builtins.CDouble then Some builtins.F64
+        else None
+
+    let exactConversion (builtins: BuiltinTypes) source target =
+        (source = builtins.F32 && target = builtins.F64)
+        || (cBridgeSource builtins source = Some target)
+        || (cBridgeSource builtins target = Some source)
+        || (isFloat builtins target
+            && (IntegerConversion.admitted builtins source
+                |> Option.exists (fun (width, signed) ->
+                    width - (if signed then 1 else 0) <= (if target = builtins.F32 then 24 else 53))))
+
+    let receiverOperation =
+        function
+        | "Abs" -> Some(FloatAbs, 0)
+        | "Sqrt" -> Some(FloatSqrt, 0)
+        | "Round" -> Some(FloatRound, 0)
+        | "Floor" -> Some(FloatFloor, 0)
+        | "Ceil" -> Some(FloatCeil, 0)
+        | "Trunc" -> Some(FloatTrunc, 0)
+        | "MulAdd" -> Some(FloatMulAdd, 2)
+        | "ToBits" -> Some(FloatToBits, 0)
+        | _ -> None
+
+    let valid (builtins: BuiltinTypes) operation result operands =
+        match operation, operands with
+        | FloatToBits, [ source ] -> isFloat builtins source && result = bitsType builtins source
+        | FloatFromBits, [ source ] -> isFloat builtins result && source = bitsType builtins result
+        | FloatConvert, [ source ] ->
+            (isFloat builtins result
+             && (isFloat builtins source || (IntegerConversion.admitted builtins source).IsSome))
+            || cBridgeSource builtins source = Some result
+            || cBridgeSource builtins result = Some source
+        | FloatIntegralConvert, [ source ] ->
+            isFloat builtins source && (IntegerConversion.admitted builtins result).IsSome
+        | (FloatAdd | FloatSubtract | FloatMultiply | FloatDivide | FloatRemainder), [ left; right ] ->
+            isFloat builtins result && left = result && right = result
+        | FloatMulAdd, [ first; second; third ] ->
+            isFloat builtins result && first = result && second = result && third = result
+        | (FloatNegate | FloatAbs | FloatSqrt | FloatRound | FloatFloor | FloatCeil | FloatTrunc), [ source ] ->
+            isFloat builtins result && source = result
+        | _ -> false
+
 type BoundFailureConversion =
     | BoundFailureIdentity
     | BoundFailureFrom of FunctionId
+    | BoundFailureSet of source: TypeId * target: TypeId * members: (TypeId * FunctionId option) list
+
+[<RequireQualifiedAccess>]
+module BoundFailureConversion =
+    let targets =
+        function
+        | BoundFailureIdentity -> []
+        | BoundFailureFrom target -> [ target ]
+        | BoundFailureSet(_, _, members) -> members |> List.choose snd
 
 type BoundCallFailure =
     | BoundPropagate of BoundFailureConversion
@@ -525,7 +639,10 @@ type BoundBinaryOperator =
     | BoundMutableSpanGetMutChecked
     | BoundFixedArrayGetChecked
     | BoundFixedArrayGetMutChecked
+    /// The checked element place of a fixed array or of a MutableSpan.
     | BoundFixedArrayIndex
+    | BoundViewSet
+    | BoundViewReplace
     | BoundFixedArrayIntoIter
     | BoundListGetChecked
     | BoundListAddReserved
@@ -708,24 +825,37 @@ module ScalarPattern =
 
 type BoundPattern =
     | BoundWildcard
-    | BoundBinding of LocalId * bool
+    | BoundBinding of LocalId * bool * TextRange
     /// An inclusive scalar interval `lower..=upper` over the named integer or Rune type;
     /// a literal is the interval with lower = upper.
     | BoundScalarPattern of TypeId * ScalarPatternValue * ScalarPatternValue
     | BoundBooleanPattern of bool
     | BoundCasePattern of TypeId * CaseId * BoundPattern list
     | BoundProductPattern of TypeId * (FieldId * BoundPattern) list
+    | BoundAlternativePattern of BoundPattern list
+
+type CleanupTarget =
+    | StaticCleanupTarget of FunctionId
+    | CallableEnvironmentCleanupTarget of TypeId
 
 type BoundMatchArm =
-    { Pattern: BoundPattern
-      Condition: BoundExpression option
-      Value: BoundExpression
-      Origin: TextRange }
+    {
+        Pattern: BoundPattern
+        /// The member a source type-ascribed arm selects (`error: ParseError =>`), kept as
+        /// written so an instantiation that normalizes two selections to one member is
+        /// diagnosed (ERROR-COMPOSE-001). Generated and ordinary arms have None.
+        Selection: TypeId option
+        Condition: BoundExpression option
+        Value: BoundExpression
+        Origin: TextRange
+    }
 
 and BoundExpressionKind =
     | BoundConstantParameter of TypeId
     | BoundAssociatedConstant of AssociatedConstantSelection
     | BoundInt32Constant of int32
+    /// Raw IEEE bits; the selected f32/f64 type determines their width.
+    | BoundFloatConstant of uint64
     | BoundInt64Constant of int64
     | BoundUnsignedConstant of uint64
     | BoundStringConstant of ImmutableBytes
@@ -777,9 +907,11 @@ and BoundExpressionKind =
     | BoundFixedArray of BoundExpression list
     | BoundFixedArrayRepeat of BoundExpression * ConstantExtent
     | BoundIntegerNamed of IntegerNamedOperation * BoundExpression list
+    | BoundFloatOperation of FloatOperation * BoundExpression list
     | BoundField of BoundExpression * FieldId
     | BoundSumCase of TypeId * CaseId * BoundExpression list
     | BoundMatch of BoundExpression * LocalId * BoundMatchArm list * LocalId
+    | BoundBlockValue of BoundStatement list * BoundExpression
     | BoundIs of BoundExpression * LocalId * BoundPattern * LocalId * bool
     | BoundFail of LocalId * BoundExpression * TypeId * BoundCallFailure
     | BoundCatch of BoundExpression * LocalId * BoundExpression * LocalId
@@ -794,6 +926,141 @@ and BoundExpression =
     { Kind: BoundExpressionKind
       Type: TypeId
       Origin: TextRange }
+
+and BoundStatement =
+    | BoundLocalDeclaration of LocalId * bool * BoundExpression * TextRange
+    | BoundAssignment of LocalId * BoundExpression * TextRange
+    | BoundFieldAssignment of BoundExpression * BoundExpression * TextRange
+    | BoundExpressionStatement of BoundExpression * TextRange
+    | BoundReturn of LocalId * BoundExpression * TextRange
+    | BoundIf of BoundExpression * BoundStatement list * BoundStatement list * TextRange
+    | BoundWhile of BoundExpression * BoundStatement list * TextRange
+    | BoundLoop of BoundStatement list * TextRange
+    | BoundBreak of TextRange
+    | BoundContinue of TextRange
+    | BoundDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
+    | BoundUse of CleanupId * LocalId * CleanupTarget * BoundExpression * TextRange
+    | BoundAwaitFor of BoundStatement list * TextRange
+    | BoundBlock of BoundStatement list * TextRange
+
+/// One immediate structural part of a bound node: an operand expression or, for a
+/// value block and a compound statement, a nested statement.
+[<RequireQualifiedAccess>]
+type BoundPart =
+    | Expression of BoundExpression
+    | Statement of BoundStatement
+
+// The one structural child view of bound bodies (BM1: one definition, many
+// checkers). `expressionChildren` is the expression-only view: every nested operand
+// once, statement facts dropped. `expressionParts`/`statementParts` keep a value
+// block's statements as statements, so walkers that own statement facts route them.
+[<RequireQualifiedAccess>]
+module BoundParts =
+    // Structural statement roots for type demands. Expression children remain
+    // owned by expressionChildren, including closure and nested control operands.
+    let rec statementExpressions statement =
+        match statement with
+        | BoundLocalDeclaration(_, _, value, _)
+        | BoundAssignment(_, value, _)
+        | BoundExpressionStatement(value, _)
+        | BoundReturn(_, value, _)
+        | BoundUse(_, _, _, value, _) -> [ value ]
+        | BoundFieldAssignment(target, value, _) -> [ target; value ]
+        | BoundIf(condition, yes, no, _) ->
+            condition
+            :: (List.collect statementExpressions yes @ List.collect statementExpressions no)
+        | BoundWhile(condition, body, _) -> condition :: List.collect statementExpressions body
+        | BoundLoop(body, _)
+        | BoundAwaitFor(body, _)
+        | BoundBlock(body, _) -> List.collect statementExpressions body
+        | BoundBreak _
+        | BoundContinue _
+        | BoundDefer _ -> []
+
+    // The structural child view of a bound expression: immediate operands in
+    // source/operation order, without interpreting calls, ownership or effects.
+    // Collectors that must see every nested expression recurse through it, so a
+    // new expression form cannot silently hide its operands from them.
+    let expressionChildren (expression: BoundExpression) =
+        match expression.Kind with
+        | BoundBlockValue(statements, tail) -> List.collect statementExpressions statements @ [ tail ]
+        | BoundTransfer(_, _, value)
+        | BoundPass(_, _, _, _, value)
+        | BoundOpaquePack(_, value)
+        | BoundErasedPack(_, _, value)
+        | BoundUnary(_, value)
+        | BoundFixedArrayRepeat(value, _)
+        | BoundField(value, _)
+        | BoundIs(value, _, _, _, _)
+        | BoundFail(_, value, _, _)
+        | BoundAttempt(value, _, _, _, _)
+        | BoundTryResult(value, _, _, _, _, _, _, _)
+        | BoundAwait(_, value) -> [ value ]
+        | BoundCall(_, _, _, values)
+        | BoundStructuredCallbackScope(_, values)
+        | BoundBoxCreate(_, _, values)
+        | BoundInterfaceCall(_, _, _, _, _, values, _)
+        | BoundAtomicOperation(_, _, values)
+        | BoundFloatOperation(_, values)
+        | BoundIntegerNamed(_, values)
+        | BoundFixedArray values
+        | BoundSumCase(_, _, values) -> values
+        | BoundCallableCall(callable, _, _, values) -> callable :: values
+        | BoundMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) -> [ left; right ]
+        | BoundClosedThunk(_, fields, _, _)
+        | BoundProduct(_, fields) -> fields |> List.map snd
+        | BoundListReserve(left, right, _)
+        | BoundBinary(left, _, right) -> [ left; right ]
+        | BoundListAdd(_, first, second, _, _, _, _) -> [ first; second ]
+        | BoundSmallListSet(first, second, third, _, _, _, _) -> [ first; second; third ]
+        | BoundMatch(subject, _, arms, _) ->
+            subject
+            :: (arms |> List.collect (fun arm -> Option.toList arm.Condition @ [ arm.Value ]))
+        | BoundCatch(value, _, handler, _) -> [ value; handler ]
+        | BoundConstantParameter _
+        | BoundAssociatedConstant _
+        | BoundFloatConstant _
+        | BoundInt32Constant _
+        | BoundInt64Constant _
+        | BoundUnsignedConstant _
+        | BoundStringConstant _
+        | BoundBooleanConstant _
+        | BoundUnitConstant
+        | BoundLocal _
+        | BoundFunctionAddress _
+        | BoundInterfaceMethodAddress _
+        | BoundScratchAllocator _
+        | BoundPanic
+        | BoundTrap -> []
+
+    /// The immediate parts of a statement, shallow: its operand expressions and
+    /// its directly nested statements, in source order.
+    let statementParts statement =
+        match statement with
+        | BoundLocalDeclaration(_, _, value, _)
+        | BoundAssignment(_, value, _)
+        | BoundExpressionStatement(value, _)
+        | BoundReturn(_, value, _)
+        | BoundUse(_, _, _, value, _) -> [ BoundPart.Expression value ]
+        | BoundFieldAssignment(target, value, _) -> [ BoundPart.Expression target; BoundPart.Expression value ]
+        | BoundIf(condition, yes, no, _) -> BoundPart.Expression condition :: List.map BoundPart.Statement (yes @ no)
+        | BoundWhile(condition, body, _) -> BoundPart.Expression condition :: List.map BoundPart.Statement body
+        | BoundLoop(body, _)
+        | BoundAwaitFor(body, _)
+        | BoundBlock(body, _) -> List.map BoundPart.Statement body
+        | BoundBreak _
+        | BoundContinue _
+        | BoundDefer _ -> []
+
+    /// The immediate parts of an expression. A value block yields its statements as
+    /// statements and then its tail, so a walker that owns statement facts
+    /// (declarations, writes, defers, uses, exits) routes them through its own
+    /// statement case. `expressionChildren` is the expression-only view.
+    let expressionParts (expression: BoundExpression) =
+        match expression.Kind with
+        | BoundBlockValue(statements, tail) -> List.map BoundPart.Statement statements @ [ BoundPart.Expression tail ]
+        | _ -> expressionChildren expression |> List.map BoundPart.Expression
+
 
 // Which receiver an operator changes (BoundOperation.binaryReceiverChange).
 [<RequireQualifiedAccess>]
@@ -817,6 +1084,7 @@ module BoundOperation =
         | BoundPointerNullable
         | BoundPointerIsNotNull
         | BoundViewRead
+        | BoundBorrowPlace
         | BoundPointerRead
         | BoundPointerTake
         | BoundOwnedArrayAsPointer
@@ -891,6 +1159,8 @@ module BoundOperation =
         | BoundLessEqual
         | BoundGreater
         | BoundGreaterEqual
+        | BoundViewReplace
+        | BoundViewSet
         | BoundPointerWrite
         | BoundPointerOffset
         | BoundStringGetByteChecked
@@ -952,6 +1222,7 @@ module BoundOperation =
         | BoundPointerNullable
         | BoundPointerIsNotNull
         | BoundViewRead
+        | BoundBorrowPlace
         | BoundPointerRead
         | BoundPointerTake
         | BoundPointerReinterpret
@@ -1013,6 +1284,8 @@ module BoundOperation =
         | BoundMutableSpanFromRaw _
         | BoundSmallListRemove
         | BoundSmallListDrain
+        | BoundViewSet
+        | BoundViewReplace
         | BoundListAddReserved
         | BoundScopeSpawn _
         | BoundStructuredChildStart _ -> ReceiverChange.Changed
@@ -1053,9 +1326,12 @@ module BoundOperation =
 
     /// The primitive effect of an expression's own operation, or None for a form that is not a
     /// primitive operation (calls, callable calls, panic and trap have their own contracts).
-    let expressionEffect (kind: BoundExpressionKind) =
+    let expressionEffect (arrayLength: TypeId -> uint64 option) (kind: BoundExpressionKind) =
         match kind with
+        | BoundFloatOperation _ -> Some PrimitiveEffect.Total
         | BoundUnary(operation, _) -> Some(unaryEffect operation)
+        | BoundBinary(left, BoundFixedArrayIndex, { Kind = BoundUnsignedConstant index }) ->
+            Some(PrimitiveEffect.checkedIndex (arrayLength left.Type) (Some index))
         | BoundBinary(_, operation, _) -> Some(binaryEffect operation)
         | BoundListAdd(false, _, _, _, _, _, _) -> Some PrimitiveEffect.CheckedCapacity
         | BoundScratchAllocator _ -> Some PrimitiveEffect.ScratchExhaustion
@@ -1067,6 +1343,7 @@ module BoundOperation =
 // TypeId domain, while ValueType is the actual scalar type checked by ConstKind.
 type ScalarConstantValue =
     | ScalarInt32 of int32
+    | ScalarFloatBits of uint64
     | ScalarInt64 of int64
     | ScalarUnsigned of uint64
     | ScalarBoolean of bool
@@ -1086,10 +1363,6 @@ type SemanticConstantArgument =
     { TypeId: TypeId
       Term: ScalarConstantTerm }
 
-type CleanupTarget =
-    | StaticCleanupTarget of FunctionId
-    | CallableEnvironmentCleanupTarget of TypeId
-
 // CleanupTarget separates a named cleanup function from a callable environment
 // type. Its optional projections let consumers handle each case without inventing
 // a function identity for environment-owned cleanup.
@@ -1104,22 +1377,6 @@ module CleanupTarget =
         function
         | StaticCleanupTarget _ -> None
         | CallableEnvironmentCleanupTarget typeId -> Some typeId
-
-type BoundStatement =
-    | BoundLocalDeclaration of LocalId * bool * BoundExpression * TextRange
-    | BoundAssignment of LocalId * BoundExpression * TextRange
-    | BoundFieldAssignment of BoundExpression * BoundExpression * TextRange
-    | BoundExpressionStatement of BoundExpression * TextRange
-    | BoundReturn of LocalId * BoundExpression * TextRange
-    | BoundIf of BoundExpression * BoundStatement list * BoundStatement list * TextRange
-    | BoundWhile of BoundExpression * BoundStatement list * TextRange
-    | BoundLoop of BoundStatement list * TextRange
-    | BoundBreak of TextRange
-    | BoundContinue of TextRange
-    | BoundDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
-    | BoundUse of CleanupId * LocalId * CleanupTarget * BoundExpression * TextRange
-    | BoundAwaitFor of BoundStatement list * TextRange
-    | BoundBlock of BoundStatement list * TextRange
 
 type BoundParameter =
     { LocalId: LocalId
@@ -1186,6 +1443,11 @@ type BoundFunction =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      // Transitively infallible, no Panic and no Trap: published by FunctionSummaries.finalizeFunction
+      // from the summaries the binder solved; HIR checks them (PERF-VERIFY-001 T3.9).
+      Infallible: bool
+      NoPanic: bool
+      NoTrap: bool
       Effects: Set<EffectDomain>
       Blocking: BlockingPolicy
       CompilerPrimitive: CompilerPrimitive option
@@ -1262,44 +1524,54 @@ and OpaqueAccess =
       Operations: Set<TypeId * FieldId * OpaqueReceiverMode * BoundaryAccessKind> }
 
 type CallableContract =
-    { UnsafeCallerObligation: bool
-      Scoped: bool
-      Escaping: bool
-      NoAlloc: bool
-      NonBlocking: bool
-      Effects: Set<EffectDomain>
-      Blocking: BlockingPolicy
-      NoPanic: bool
-      NoTrap: bool
-      Invocation: PassingMode
-      ParameterModes: PassingMode list
-      ParameterTypes: TypeId list
-      ResultType: TypeId
-      FailureType: TypeId option
-      Execution: ExecutionKind
-      EntersRuntimeHost: bool
-      // Callable identity carries the same normalized boundary facts as a function.
-      // Empty relations mean that no result contract was supplied or inferred; they
-      // are not an independence proof at a consuming boundary.
-      Relations: RelationDescriptor
-      AccessSummary: AccessSummary }
+    {
+        UnsafeCallerObligation: bool
+        Scoped: bool
+        Escaping: bool
+        /// The obligation permission (CE2): a `must_drop func take` value may own an
+        /// environment that carries cleanup obligations, and the type is a MustDrop
+        /// root. An unmarked callable admits only obligation-free environments.
+        MustDrop: bool
+        NoAlloc: bool
+        NonBlocking: bool
+        Effects: Set<EffectDomain>
+        Blocking: BlockingPolicy
+        NoPanic: bool
+        NoTrap: bool
+        Invocation: PassingMode
+        ParameterModes: PassingMode list
+        ParameterTypes: TypeId list
+        ResultType: TypeId
+        FailureType: TypeId option
+        Execution: ExecutionKind
+        EntersRuntimeHost: bool
+        // Callable identity carries the same normalized boundary facts as a function.
+        // Empty relations mean that no result contract was supplied or inferred; they
+        // are not an independence proof at a consuming boundary.
+        Relations: RelationDescriptor
+        AccessSummary: AccessSummary
+    }
 
 /// How one layer's type catalog classifies types for the EL1 reading: the borrow
 /// shape of a result, whether a value of a type can back a borrow (None while the
 /// type is not known yet, such as a generic parameter), and whether it is a
 /// directly held write token (MutView or MutableSpan), and whether a value of a type
 /// can hold no view at all (so it carries no loan but its allocation backing).
-type BorrowClassifier =
+/// Generic over the type identity: layers classify TypeIds, and callable identity
+/// classifies virtual types (a type read under a substitution, VirtualType).
+type BorrowClassifierOf<'Type> =
     {
-        BorrowShape: TypeId -> BorrowShape<TypeId>
-        Lends: TypeId -> bool option
-        WriteToken: TypeId -> bool
-        HoldsNoView: TypeId -> bool
+        BorrowShape: 'Type -> BorrowShape<'Type>
+        Lends: 'Type -> bool option
+        WriteToken: 'Type -> bool
+        HoldsNoView: 'Type -> bool
         /// Whether a moved value of the type carries a borrow (Some(Some writable)),
         /// carries none (Some None), or is not known yet (None): its borrowed paths, or
         /// those of what it holds (a Box's payload, a list's elements).
-        Carries: TypeId -> bool option option
+        Carries: 'Type -> bool option option
     }
+
+type BorrowClassifier = BorrowClassifierOf<TypeId>
 
 /// A layer-neutral view of one type for the EL1 classifier: a borrowed leaf (and
 /// whether it can write), a composite with named fields and sum cases (whether it
@@ -1323,6 +1595,44 @@ type BorrowTypeView<'Type> =
     | BorrowLender of held: 'Type list option
     | BorrowPlain of held: 'Type list option
 
+/// A type read under a substitution of generic parameters, without interning the
+/// substituted type (CALLABLE-IDENTITY-EL1-001, the virtual-substitution adapter): an
+/// application whose own view is not materialized yet reads through its template's
+/// view with the template's parameters bound to the (virtual) arguments. `Depth`
+/// counts nested template substitutions and is bounded by the classifier's budget.
+[<CustomEquality; CustomComparison>]
+type VirtualType =
+    { Type: TypeId
+      Substitution: Map<TypeId, VirtualType>
+      Depth: int }
+
+    member private this.Key = this.Type, this.Substitution
+
+    override this.Equals other =
+        match other with
+        | :? VirtualType as other -> this.Key = other.Key
+        | _ -> false
+
+    override this.GetHashCode() = hash this.Key
+
+    interface System.IComparable with
+        member this.CompareTo other =
+            match other with
+            | :? VirtualType as other -> compare this.Key other.Key
+            | _ -> invalidArg "other" "not a virtual type"
+
+/// One layer's type facts for the virtual-substitution adapter: its materialized
+/// views (`Describe`, None for a scalar or a type not known yet), the application and
+/// declared template behind a type without a view, its fixed arrays, and whether a
+/// type with none of these is a generic parameter (not known before substitution).
+type VirtualBorrowCatalog =
+    { StringView: TypeId
+      IsParameter: TypeId -> bool
+      FixedArrayElement: TypeId -> (TypeId * bool) option
+      Describe: TypeId -> BorrowTypeView<TypeId> option
+      Application: TypeId -> (TypeId * TypeId list) option
+      Template: TypeId -> (TypeId list * BorrowTypeView<TypeId>) option }
+
 // The layer-neutral type classifier supplies result paths, carried authority and
 // lending capability from one type view. Copy admission remains its caller's
 // concern. Each carried walk owns fresh per-root graph state; hidden captures
@@ -1332,9 +1642,15 @@ module BorrowClassifier =
     // Carried authority is a property of all reachable payloads, including an
     // owner's unnamed payload and nonempty array elements. Walk the type graph
     // once per root; a borrowed field must not stop a writable sibling's walk.
-    let private carriedOver stringView isParameter fixedArrayElement describe typeId =
-        let reached = System.Collections.Generic.HashSet<TypeId>()
-        let pending = System.Collections.Generic.Stack<TypeId>([ typeId ])
+    let private carriedOver
+        (isStringView: 'Type -> bool)
+        (isParameter: 'Type -> bool)
+        (fixedArrayElement: 'Type -> ('Type * bool) option)
+        (describe: 'Type -> BorrowTypeView<'Type> option)
+        (typeId: 'Type)
+        =
+        let reached = System.Collections.Generic.HashSet<'Type>(HashIdentity.Structural)
+        let pending = System.Collections.Generic.Stack<'Type>([ typeId ])
         let mutable unknown = false
         let mutable carried = false
         let mutable writable = false
@@ -1343,7 +1659,7 @@ module BorrowClassifier =
             let current = pending.Pop()
 
             if reached.Add current then
-                if current = stringView then
+                if isStringView current then
                     carried <- true
                 elif isParameter current then
                     unknown <- true
@@ -1416,13 +1732,13 @@ module BorrowClassifier =
     /// every contract the same way. `describe` is None for a type without a
     /// definition (a scalar); `isParameter` marks a generic parameter, whose borrows
     /// are not known before substitution.
-    let create
-        (stringView: TypeId)
-        (isParameter: TypeId -> bool)
-        (fixedArrayElement: TypeId -> (TypeId * bool) option)
-        (describe: TypeId -> BorrowTypeView<TypeId> option)
-        =
-        let carries = carriedOver stringView isParameter fixedArrayElement describe
+    let createOver
+        (isStringView: 'Type -> bool)
+        (isParameter: 'Type -> bool)
+        (fixedArrayElement: 'Type -> ('Type * bool) option)
+        (describe: 'Type -> BorrowTypeView<'Type> option)
+        : BorrowClassifierOf<'Type> =
+        let carries = carriedOver isStringView isParameter fixedArrayElement describe
 
         let carriedShape typeId =
             match carries typeId with
@@ -1432,7 +1748,7 @@ module BorrowClassifier =
             | Some(Some true) -> WritableBorrow
 
         let rec shape typeId =
-            if typeId = stringView then
+            if isStringView typeId then
                 ReadOnlyBorrow
             else
                 match fixedArrayElement typeId with
@@ -1476,7 +1792,7 @@ module BorrowClassifier =
         let lends typeId =
             if isParameter typeId then
                 None
-            elif typeId = stringView || fixedArrayElement typeId |> Option.isSome then
+            elif isStringView typeId || fixedArrayElement typeId |> Option.isSome then
                 Some true
             else
                 match describe typeId with
@@ -1497,13 +1813,109 @@ module BorrowClassifier =
             && describe typeId = Some(BorrowLeaf true)
 
         let mayHoldView =
-            mayHoldViewOver ((=) stringView) isParameter fixedArrayElement describe
+            mayHoldViewOver isStringView isParameter fixedArrayElement describe
 
         { BorrowShape = shape
           Lends = lends
           WriteToken = writeToken
           HoldsNoView = mayHoldView >> not
           Carries = carries }
+
+    let create
+        (stringView: TypeId)
+        (isParameter: TypeId -> bool)
+        (fixedArrayElement: TypeId -> (TypeId * bool) option)
+        (describe: TypeId -> BorrowTypeView<TypeId> option)
+        : BorrowClassifier =
+        createOver ((=) stringView) isParameter fixedArrayElement describe
+
+    /// The nested template substitutions one virtual walk may enter. A polymorphically
+    /// recursive application (`G[T]` holding `G[Box[T]]`) spends it and reads as not
+    /// known yet, never as independence, so the walk terminates.
+    [<Literal>]
+    let VirtualSubstitutionBudget = 16
+
+    let private mapView (map: 'A -> 'B) (view: BorrowTypeView<'A>) : BorrowTypeView<'B> =
+        let fields values =
+            values |> List.map (fun (name, value) -> name, map value)
+
+        match view with
+        | BorrowLeaf writable -> BorrowLeaf writable
+        | BorrowComposite(isView, lendsWhenEmpty, values, cases, held) ->
+            BorrowComposite(
+                isView,
+                lendsWhenEmpty,
+                fields values,
+                cases |> List.map (fun (name, values) -> name, fields values),
+                List.map map held
+            )
+        | BorrowLender held -> BorrowLender(Option.map (List.map map) held)
+        | BorrowPlain held -> BorrowPlain(Option.map (List.map map) held)
+
+    /// A type without substitution, as the virtual classifier reads it.
+    let virtualRoot typeId =
+        { Type = typeId
+          Substitution = Map.empty
+          Depth = 0 }
+
+    /// The virtual-substitution adapter: the one classifier over a layer's facts that
+    /// reads an unmaterialized application through its template's view, binding the
+    /// template's parameters to the virtual arguments. It interns nothing and forces no
+    /// declaration; past VirtualSubstitutionBudget a type reads as not known yet.
+    let createVirtual (catalog: VirtualBorrowCatalog) : BorrowClassifierOf<VirtualType> =
+        let rec resolve (value: VirtualType) =
+            match Map.tryFind value.Type value.Substitution with
+            | Some bound -> resolve bound
+            | None -> value
+
+        let lift (value: VirtualType) typeId =
+            { Type = typeId
+              Substitution = value.Substitution
+              Depth = value.Depth }
+
+        let describe (value: VirtualType) =
+            let value = resolve value
+
+            match catalog.Describe value.Type with
+            | Some view -> Some(mapView (lift value) view)
+            | None ->
+                match catalog.Application value.Type with
+                | Some(template, arguments) when value.Depth < VirtualSubstitutionBudget ->
+                    match catalog.Template template with
+                    | Some(parameters, view) when parameters.Length = arguments.Length ->
+                        let bound =
+                            List.zip parameters (arguments |> List.map (lift value >> resolve))
+                            |> Map.ofList
+
+                        let depth =
+                            1
+                            + (bound
+                               |> Map.fold (fun depth _ (argument: VirtualType) -> max depth argument.Depth) value.Depth)
+
+                        view
+                        |> mapView (fun typeId ->
+                            { Type = typeId
+                              Substitution = bound
+                              Depth = depth })
+                        |> Some
+                    | _ -> None
+                | _ -> None
+
+        let fixedArrayElement (value: VirtualType) =
+            let value = resolve value
+
+            catalog.FixedArrayElement value.Type
+            |> Option.map (fun (element, empty) -> lift value element, empty)
+
+        let isParameter (value: VirtualType) =
+            let value = resolve value
+
+            catalog.FixedArrayElement value.Type |> Option.isNone
+            && describe value |> Option.isNone
+            && (catalog.IsParameter value.Type
+                || catalog.Application value.Type |> Option.isSome)
+
+        createOver (fun value -> (resolve value).Type = catalog.StringView) isParameter fixedArrayElement describe
 
     /// Whether an input root of a signature holds no view: no value of its type
     /// (`parameterTypes`, receiver at zero) can hold one, so a value supplied for it
@@ -1519,7 +1931,7 @@ module BorrowClassifier =
     /// input is a transfer source when its value can carry a borrow (BA1): its
     /// storage dies with the callee, so only the dependencies it carries count,
     /// including those of what it holds (a moved Box's payload).
-    let authority (classifier: BorrowClassifier) mode typeId =
+    let authority (classifier: BorrowClassifierOf<'Type>) mode (typeId: 'Type) =
         match mode with
         | Take -> classifier.Carries typeId |> Option.map (Option.map TransferSource)
         | Look when classifier.WriteToken typeId -> Some(Some WriteTokenSource)
@@ -1533,7 +1945,12 @@ module BorrowClassifier =
     /// The EL1 sources among a boundary's inputs (the receiver first when there is
     /// one): every input whose mode and type can back a result path. None while an
     /// input's type is not known yet.
-    let parameterSources classifier hasReceiver (modes: PassingMode list) (types: TypeId list) =
+    let parameterSources
+        (classifier: BorrowClassifierOf<'Type>)
+        hasReceiver
+        (modes: PassingMode list)
+        (types: 'Type list)
+        =
         List.zip modes types
         |> List.indexed
         |> List.fold
@@ -1575,6 +1992,21 @@ module BorrowClassifier =
 
 [<RequireQualifiedAccess>]
 module CallableContract =
+    /// The ownership roots of a callable type (CE2, CE3), one rule for every layer's
+    /// catalog: a `func take` value owns its environment, so it is MoveOnly; a
+    /// `must_drop` value may carry cleanup obligations, so it is also a MustDrop root.
+    let moveOnlyRoot (contract: CallableContract) =
+        contract.Invocation = Take || contract.MustDrop
+
+    let mustDropRoot (contract: CallableContract) = contract.MustDrop
+
+    /// Whether a callable type is a storage owner (CE1): an unmarked `func take` value owns an
+    /// obligation-free environment, which every end of its ownership other than invocation
+    /// reclaims through the descriptor's cleanup word. A repeatable value is borrow-only; a
+    /// `must_drop` one is disposed of explicitly.
+    let storageRoot (contract: CallableContract) =
+        contract.Invocation = Take && not contract.MustDrop
+
     let hasResultFact (contract: CallableContract) =
         RelationDescriptor.relations contract.Relations
         |> List.exists (function
@@ -1590,7 +2022,11 @@ module CallableContract =
     /// A consumed environment is not read as a transfer source by default: a caller
     /// cannot yet follow a closure's Take captures into the result, so such a result
     /// needs stated facts (SEM357), which stays sound.
-    let sources (classifier: BorrowClassifier) (contract: CallableContract) =
+    let private sourcesOver
+        (classifier: BorrowClassifierOf<'Type>)
+        (lift: TypeId -> 'Type)
+        (contract: CallableContract)
+        =
         let environment =
             match contract.Invocation with
             | Look ->
@@ -1606,22 +2042,26 @@ module CallableContract =
         Option.map2
             (@)
             environment
-            (BorrowClassifier.parameterSources classifier false contract.ParameterModes contract.ParameterTypes)
+            (BorrowClassifier.parameterSources
+                classifier
+                false
+                contract.ParameterModes
+                (List.map lift contract.ParameterTypes))
 
-    /// The EL1 reading of a callable contract's undescribed result paths.
-    let reading (classifier: BorrowClassifier) (contract: CallableContract) =
+    let sources (classifier: BorrowClassifier) (contract: CallableContract) = sourcesOver classifier id contract
+
+    let private readingOver (classifier: BorrowClassifierOf<'Type>) lift (contract: CallableContract) =
         BodylessReading.read
             classifier.BorrowShape
-            (sources classifier contract)
+            (sourcesOver classifier lift contract)
             (RelationDescriptor.relations contract.Relations)
-            contract.ResultType
+            (lift contract.ResultType)
 
-    /// The contract with its EL1 reading stored (decision RE3), so an implied reading
-    /// and the equivalent explicit annotation are one callable identity. A contract
-    /// whose reading is undetermined or missing is returned unchanged; its use reads
-    /// or rejects it.
-    let completed (classifier: BorrowClassifier) (contract: CallableContract) =
-        match reading classifier contract with
+    /// The EL1 reading of a callable contract's undescribed result paths.
+    let reading (classifier: BorrowClassifier) (contract: CallableContract) = readingOver classifier id contract
+
+    let private completedOver (classifier: BorrowClassifierOf<'Type>) lift (contract: CallableContract) =
+        match readingOver classifier lift contract with
         | ReadingAdds(_ :: _ as added) ->
             { contract with
                 Relations =
@@ -1631,6 +2071,24 @@ module CallableContract =
         | ReadingAdds []
         | ReadingUndetermined
         | ReadingMissing _ -> contract
+
+    /// The contract with its EL1 reading stored (decision RE3), so an implied reading
+    /// and the equivalent explicit annotation are one callable identity. A contract
+    /// whose reading is undetermined or missing is returned unchanged; its use reads
+    /// or rejects it.
+    let completed (classifier: BorrowClassifier) (contract: CallableContract) = completedOver classifier id contract
+
+    /// The callable identity key (CALLABLE-IDENTITY-EL1-001): the contract completed
+    /// over the virtual-substitution classifier, so every interning funnel of every
+    /// layer keys equal readings alike, whatever has been materialized so far.
+    let identity (classifier: BorrowClassifierOf<VirtualType>) (contract: CallableContract) =
+        completedOver classifier BorrowClassifier.virtualRoot contract
+
+    /// Whether a contract's identity reading is not determined yet: over a generic
+    /// parameter, or over a nominal whose view is not known yet (a provisional identity
+    /// that reconciliation settles once the nominal completes).
+    let identityPending (classifier: BorrowClassifierOf<VirtualType>) (contract: CallableContract) =
+        readingOver classifier BorrowClassifier.virtualRoot contract = ReadingUndetermined
 
     /// Whether a callable value whose relations are `actualRelations` may stand where
     /// `required` is expected, comparing completed EL1 readings (RE3). A required
@@ -1720,6 +2178,9 @@ module CallableContract =
             required.UnsafeCallerObligation = actual.UnsafeCallerObligation
             && (required.Scoped || not actual.Scoped)
             && (not required.Escaping || actual.Escaping)
+            // CE2: an unmarked (obligation-free) value widens into a `must_drop`
+            // requirement; a `must_drop` value never satisfies an unmarked one.
+            && (required.MustDrop || not actual.MustDrop)
             && (not required.NoAlloc || actual.NoAlloc)
             && (not required.NonBlocking || actual.NonBlocking)
             && EffectFacts.within
@@ -1760,6 +2221,7 @@ type SemanticTypeKind =
     | EnumType
     | FlagsEnumType
     | UnionType
+    | FailureSetType of TypeId list
     | TupleType of TypeId list
     | OpaqueType of TypeId
     | ErasedInterfaceType of InterfaceId
@@ -1778,6 +2240,14 @@ type SemanticTypeKind =
     | RawPointerType of CPointerKind * TypeId
     | CFunctionPointerType of CCallingConvention * TypeId list * TypeId
     | CallableType of CallableContract
+
+[<RequireQualifiedAccess>]
+module SemanticTypeKind =
+    let isUnion =
+        function
+        | UnionType
+        | FailureSetType _ -> true
+        | _ -> false
 
 type FiniteScalarKind =
     | RepresentedEnum
@@ -2023,10 +2493,11 @@ type SemanticConstraint =
       Arguments: TypeId list }
 
 /// The type parameters a `requires T: Copy` in scope proves Copy (decision GC4), as the one
-/// required bound argument of every Copy query (BA4). Only the admission owners build it:
+/// required bound argument of every Copy query (BA4). Only the admission owners prove it:
 /// GenericBounds from constraint rows, and the projection verifiers from their key rows;
 /// `concrete` states a monomorphic context, where no type parameter is in scope.
-/// OwnershipDefinitionGateTests keeps both constructors to their allowlisted call sites.
+/// Identity transport maps the complete admitted set injectively; it cannot add proof.
+/// OwnershipDefinitionGateTests keeps constructors and transport at exact owning call sites.
 type CopyBounds<'typeId when 'typeId: comparison> = private CopyBounds of Set<'typeId>
 
 
@@ -2038,6 +2509,16 @@ module CopyBounds =
     let proven (subjects: Set<'typeId>) = CopyBounds subjects
 
     let proves typeId (CopyBounds subjects) = subjects.Contains typeId
+
+    /// Identity transport preserves the complete admitted set; it grants no new Copy proof.
+    /// The caller supplies a total validated mapping. Collapsing distinct subjects refuses.
+    let map mapping (CopyBounds subjects) =
+        let mapped = subjects |> Seq.map mapping |> Set.ofSeq
+
+        if mapped.Count <> subjects.Count then
+            invalidOp "Copy bound identity transport is not injective"
+
+        CopyBounds mapped
 
 // GenericBounds reads the builtin predicate rows of a constraint list (decision GC4). A
 // `requires T: Copy` row makes T proven-Copy wherever that list is in scope; every Copy check
@@ -2127,6 +2608,23 @@ type SemanticFunctionTemplate =
       Parameters: SemanticGenericParameter list
       GenerativeParameter: TypeId option
       Constraints: SemanticConstraint list }
+
+[<RequireQualifiedAccess>]
+type ExecutionCall =
+    | Ordinary of FunctionId
+    | Interface of TypeId * InterfaceId * TypeId list * FunctionId
+
+// A structural dependency view of an admitted body. Imports derive it from the
+// existing authenticated generic capsule; it carries no selected implementation
+// or trusted execution result. Declaration completion resolves the same demands
+// as a source body and the independent HIR owner checks the completed graph.
+type ExecutionBodyDependencies =
+    { Calls: ExecutionCall list
+      Demands: ExecutionCall list
+      CallableTypes: TypeId list
+      Types: TypeId list
+      Intrinsic: ExecutionKind
+      EntersRuntimeHost: bool }
 
 type SemanticFunctionApplication =
     { FunctionId: FunctionId
@@ -2261,10 +2759,25 @@ type ExpressionInferenceFact =
       Substitutions: (string * TypeId) list
       Evidence: (string * TextRange) list }
 
+// One step of a generated function's identity below the declaration whose body holds it
+// (decision ID1): a closure or a defer, numbered from zero per kind in depth-first source order
+// within its innermost enclosing closure, defer or declaration body.
+type GeneratedStep =
+    | ClosureStep of int
+    | DeferStep of int
+
+// Where a closure or defer thunk, or a closure's environment type, comes from: the declaration
+// whose body holds it and the steps from that body down to it. A pure function of the
+// declaration's syntax, so an edit elsewhere never changes it.
+type GeneratedOrigin =
+    { Declaration: FunctionId
+      Steps: GeneratedStep list }
+
 // The declaring module of every source declaration of a bound package, recorded once by the
 // binder from the member module extents (PackageModules). Conformance members take their
-// conformance's module, inherent members their owner type's, interface default templates their
-// interface's and generative domains the module of the function whose body allocates them.
+// conformance's module, inherent members their owner type's and interface default templates their
+// interface's; generated functions, closure environments and generative domains are recorded by
+// their origin (decision ID1).
 // Consumers read this record; a missing entry is an invariant failure.
 type DeclarationModuleTable =
     { // Every member module of the package after target selection, whether or not it declares
@@ -2278,7 +2791,16 @@ type DeclarationModuleTable =
       // modules may declare the same name.
       Aliases: Map<TextRange, string>
       Constants: Map<TextRange, string>
-      GenerativeDomains: Map<TypeId, string> }
+      // The origin of every closure and defer thunk, and of every closure environment type
+      // (decision ID1); their stable keys and names derive from it, never from an offset or an ID.
+      GeneratedFunctions: Map<FunctionId, GeneratedOrigin>
+      // Explicit ordinary source-body spans from the binder's existing lexical owner.
+      // Unknown, imported and header-affecting bodies have no representable entry here.
+      SourceBodies: Map<FunctionId, int * int>
+      ClosureEnvironments: Map<TypeId, GeneratedOrigin>
+      // Each generative domain's allocating declaration and call site; a domain is keyed by its
+      // declaration and its site's order among that declaration's sites.
+      GenerativeSites: Map<TypeId, FunctionId * TextRange> }
 
 // The projected declaration keys of imported nominal types and interfaces, as the import catalog
 // resolved them. Projection and target layout pair an imported declaration by this key, never by
@@ -2296,10 +2818,35 @@ module ImportedDeclarationKeys =
           Interfaces = Map.empty
           TypePackages = Map.empty }
 
+// Startup selects ordinary private reporting bodies; executable admission checks
+// missing graph facilities. The maps preserve semantic identities through lowering.
+type EntryFailureReport =
+    { TypeName: string
+      Cleanup: FunctionId option
+      Reporter: FunctionId option
+      MissingFormattingSink: bool
+      Formatted: bool }
+
+[<RequireQualifiedAccess>]
+module EntryFailureReport =
+    // The generated reporting bodies. Source cannot spell a `$` name, so a reporter
+    // body with the expected name is the generated one (HIR006).
+    let formattedReporterName = "$MainReportTake"
+    let dischargeReporterName = "$MainFailureDischarge"
+
+    let reporterName (plan: EntryFailureReport) =
+        if plan.Formatted then
+            formattedReporterName
+        else
+            dischargeReporterName
+
 type BoundModule =
     { ModuleId: ModuleId
       Context: SemanticContext
       Name: string
+      // The package segment of every source stable key the binder spells (the package name, or
+      // `buk.source` for a standalone compilation); function keys read it (FunctionKeys).
+      IdentityPackage: string
       Modules: DeclarationModuleTable
       ImportedKeys: ImportedDeclarationKeys
       // The primary (entry) module's `module` path, the anchor of package-level entry problems.
@@ -2311,6 +2858,7 @@ type BoundModule =
       NativeDependencies: string list
       UnsafeOperations: UnsafeOperation list
       Types: SemanticTypeDefinition list
+      StableTypeKeys: Map<TypeId, string>
       TypeTemplates: SemanticTypeTemplate list
       TypeApplications: SemanticTypeApplication list
       TypeConstructors: SemanticTypeConstructor list
@@ -2330,7 +2878,8 @@ type BoundModule =
       ClosureAuthorityFacts: ClosureAuthorityFact list
       ExpressionInferenceFacts: ExpressionInferenceFact list
       CanonicalFixCandidates: CanonicalFixCandidate list
-      CanonicalDisjointFunctionId: FunctionId option }
+      CanonicalDisjointFunctionId: FunctionId option
+      EntryFailureReports: Map<FunctionId, EntryFailureReport> }
 
 // Executable entry selection is separate from general module binding. Library
 // and non-entry workflows can carry the same BoundModule without a chosen Main.
@@ -2415,6 +2964,84 @@ module CompilerPrimitiveContract =
 /// The semantic catalog's EL1 type view, shared by the binder's readings.
 [<RequireQualifiedAccess>]
 module SemanticBorrowTypes =
+    // A builtin application's borrowed view does not depend on materialized
+    // members. Keep its template reading with the same semantic kind owner so
+    // structural interning can read an authenticated application before layout.
+    let tryBuiltinView identity arguments =
+        match identity, arguments with
+        | (BuiltinTypeIdentity.View | BuiltinTypeIdentity.Span | BuiltinTypeIdentity.Ptr | BuiltinTypeIdentity.MutPtr | BuiltinTypeIdentity.NullablePtr | BuiltinTypeIdentity.NullableMutPtr),
+          [ _ ] -> Some(BorrowLeaf false)
+        | (BuiltinTypeIdentity.MutView | BuiltinTypeIdentity.MutableSpan), [ _ ] -> Some(BorrowLeaf true)
+        | (BuiltinTypeIdentity.Box | BuiltinTypeIdentity.List | BuiltinTypeIdentity.SmallList | BuiltinTypeIdentity.SmallListIterator | BuiltinTypeIdentity.OwnedArray | BuiltinTypeIdentity.Atomic | BuiltinTypeIdentity.Shared),
+          payload :: _ -> Some(BorrowLender(Some [ payload ]))
+        | BuiltinTypeIdentity.Weak, [ payload ] -> Some(BorrowPlain(Some [ payload ]))
+        | (BuiltinTypeIdentity.Out | BuiltinTypeIdentity.OutPtr | BuiltinTypeIdentity.Uninit), [ _ ] ->
+            Some(BorrowPlain(Some []))
+        | _ -> None
+
+    /// One layer's facts as the virtual-substitution catalog behind callable identity
+    /// (CALLABLE-IDENTITY-EL1-001), so the binder, HIR, MIR and projection read every
+    /// contract alike: a type's own view, else an application of a builtin template
+    /// through its builtin view; an application of a declared template without a view
+    /// through that template's view and parameters; and a type with none of these that
+    /// is no builtin is not known yet (a generic parameter, or a nominal still being
+    /// completed), never a field-less scalar.
+    let virtualCatalog
+        (builtins: BuiltinTypes)
+        (isDeclaredParameter: TypeId -> bool)
+        (describe: TypeId -> BorrowTypeView<TypeId> option)
+        (fixedArrayElement: TypeId -> (TypeId * bool) option)
+        (application: TypeId -> (TypeId * TypeId list) option)
+        (template: TypeId -> (TypeId list * BorrowTypeView<TypeId>) option)
+        : VirtualBorrowCatalog =
+        { StringView = builtins.StringView
+          IsParameter =
+            fun typeId ->
+                isDeclaredParameter typeId
+                || BuiltinTypes.tryIdentity builtins typeId |> Option.isNone
+          FixedArrayElement = fixedArrayElement
+          Describe =
+            fun typeId ->
+                describe typeId
+                |> Option.orElseWith (fun () ->
+                    application typeId
+                    |> Option.bind (fun (template, arguments) ->
+                        BuiltinTypes.tryIdentity builtins template
+                        |> Option.bind (fun identity -> tryBuiltinView identity arguments)))
+          Application =
+            fun typeId ->
+                application typeId
+                |> Option.filter (fun (template, _) -> BuiltinTypes.tryIdentity builtins template |> Option.isNone)
+          Template = template }
+
+    let private builtinKind =
+        function
+        | ViewType value -> Some(BuiltinTypeIdentity.View, [ value ])
+        | SpanType value -> Some(BuiltinTypeIdentity.Span, [ value ])
+        | MutViewType value -> Some(BuiltinTypeIdentity.MutView, [ value ])
+        | MutableSpanType value -> Some(BuiltinTypeIdentity.MutableSpan, [ value ])
+        | BoxType value -> Some(BuiltinTypeIdentity.Box, [ value ])
+        | ListType value -> Some(BuiltinTypeIdentity.List, [ value ])
+        | SmallListType(value, storage, _) -> Some(BuiltinTypeIdentity.SmallList, [ value; storage ])
+        | SmallListIteratorType value -> Some(BuiltinTypeIdentity.SmallListIterator, [ value ])
+        | OwnedArrayType value -> Some(BuiltinTypeIdentity.OwnedArray, [ value ])
+        | AtomicType value -> Some(BuiltinTypeIdentity.Atomic, [ value ])
+        | SharedType value -> Some(BuiltinTypeIdentity.Shared, [ value ])
+        | WeakType value -> Some(BuiltinTypeIdentity.Weak, [ value ])
+        | RawPointerType(kind, value) ->
+            let identity =
+                match kind with
+                | ReadPointer -> BuiltinTypeIdentity.Ptr
+                | MutablePointer -> BuiltinTypeIdentity.MutPtr
+                | NullableReadPointer -> BuiltinTypeIdentity.NullablePtr
+                | NullableMutablePointer -> BuiltinTypeIdentity.NullableMutPtr
+                | OutValue -> BuiltinTypeIdentity.Out
+                | OutPointer -> BuiltinTypeIdentity.OutPtr
+                | Uninitialized -> BuiltinTypeIdentity.Uninit
+
+            Some(identity, [ value ])
+        | _ -> None
+
     let describe (definition: SemanticTypeDefinition) =
         let fields (values: SemanticField list) =
             values |> List.map (fun field -> field.Name, field.Type)
@@ -2422,33 +3049,38 @@ module SemanticBorrowTypes =
         let cases () =
             definition.Cases |> List.map (fun case -> case.Name, fields case.Fields)
 
-        match definition.Kind with
-        | ViewType _
-        | SpanType _ -> BorrowLeaf false
-        | MutViewType _
-        | MutableSpanType _ -> BorrowLeaf true
-        | RawPointerType((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer), _) ->
-            BorrowLeaf false
-        | ViewStructType -> BorrowComposite(true, false, fields definition.Fields, cases (), [])
-        | StructType
-        | UnionType
-        | EnumType -> BorrowComposite(false, false, fields definition.Fields, cases (), [])
-        | TupleType elements -> BorrowComposite(false, false, fields definition.Fields, cases (), elements)
-        | OpaqueType representation ->
-            BorrowComposite(false, true, fields definition.Fields, cases (), [ representation ])
-        | BoxType payload
-        | ListType payload
-        | SmallListType(payload, _, _)
-        | SmallListIteratorType payload
-        | OwnedArrayType payload
-        | AtomicType payload
-        | SharedType payload -> BorrowLender(Some [ payload ])
-        | CallableType _ -> BorrowLender None
-        | WeakType payload -> BorrowPlain(Some [ payload ])
-        | ErasedInterfaceType _ -> BorrowPlain None
-        | FlagsEnumType
-        | RawPointerType _
-        | CFunctionPointerType _ -> BorrowPlain(Some [])
+        match
+            builtinKind definition.Kind
+            |> Option.bind (fun (identity, values) -> tryBuiltinView identity values)
+        with
+        | Some view -> view
+        | None ->
+            match definition.Kind with
+            | ViewStructType -> BorrowComposite(true, false, fields definition.Fields, cases (), [])
+            | StructType
+            | UnionType
+            | FailureSetType _
+            | EnumType -> BorrowComposite(false, false, fields definition.Fields, cases (), [])
+            | TupleType elements -> BorrowComposite(false, false, fields definition.Fields, cases (), elements)
+            | OpaqueType representation ->
+                BorrowComposite(false, true, fields definition.Fields, cases (), [ representation ])
+            | CallableType _ -> BorrowLender None
+            | ErasedInterfaceType _ -> BorrowPlain None
+            | FlagsEnumType
+            | CFunctionPointerType _ -> BorrowPlain(Some [])
+            | ViewType _
+            | SpanType _
+            | MutViewType _
+            | MutableSpanType _
+            | BoxType _
+            | ListType _
+            | SmallListType _
+            | SmallListIteratorType _
+            | OwnedArrayType _
+            | AtomicType _
+            | SharedType _
+            | WeakType _
+            | RawPointerType _ -> invalidOp "builtin kind has no semantic borrowed view"
 
     /// The binder's one write-token test: a directly held MutView or MutableSpan, which
     /// lends exclusive referent authority when passed by Look (OD2b).

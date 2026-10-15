@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 20:9
+// The same through a fallible call result moved by catch (SEM202; the checkpoint accepted it, exit 43).
+// (BORROW-PRECISION-CLOSEOUT-001 matrix reconciliation.)
+module Main;
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "x" { return StringView.FromTrustedUtf8(bytes); }
+}
+func Mk(s: Span[u8], in storage: Allocator): OwnedArray[Span[u8]] fails u8 { let n: u8 = match s.GetChecked(0) { .None => 0, .Some(v) => v, }; if n == 0 { fail 1; } return OwnedArray[Span[u8]].Create(2, |index| s, in: storage) catch { _ => trap, }; }
+export func Main(): i32
+{
+    var bytes: [u8; 2] = [40, 2];
+    var other: [u8; 2] = [40, 2];
+    scratch 128 as storage
+    {
+        let values = Mk(bytes.AsSpan(), in: storage) catch { _ => trap, };
+        let o = values.GetChecked(1);
+        bytes[1] = 3;
+        let seen = match o { .None => "", .Some(value) => Text(value), };
+        let b: u8 = match seen.AsBytes().GetChecked(1) { .None => 0, .Some(value) => value, };
+        return i32.From(b) + 40;
+    }
+}

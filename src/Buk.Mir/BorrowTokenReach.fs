@@ -132,6 +132,7 @@ module internal BorrowTokenReach =
             |> ReachStep.Join
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -145,6 +146,7 @@ module internal BorrowTokenReach =
         | MirClosedThunk _
         | MirInterfaceCall _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirCaseTest _
@@ -327,8 +329,10 @@ module internal BorrowTokenReach =
             match use'.Classification.ExclusiveUse with
             | ExclusiveLoanUse
             | ExclusivePartitionUse -> [ TokenUse.Write use'.Operand ]
-            // An in-place mutation's receiver is an owner or an iterator, never a
-            // write token: its write is the receiver access BorrowAccesses records.
+            // A write-token receiver mutates its referent; other receiver mutations
+            // use the owner or iterator access BorrowAccesses records.
+            | ReceiverMutationUse when MirParameterPassing.writeToken typeDefinitions use'.Operand.Type ->
+                [ TokenUse.Write use'.Operand ]
             | ReceiverMutationUse
             | NoExclusiveUse -> [])
 
@@ -359,9 +363,11 @@ module internal BorrowTokenReach =
                 classifiedWriteUses typeDefinitions value
         | _ -> classifiedWriteUses typeDefinitions value
 
-    /// The first use in block order that needs write authority from a downgraded token:
-    /// its location, the local it reads and the shared access it was reached through.
+    /// The first use in the function's point order (decision DS1) that needs write authority
+    /// from a downgraded token: its location, the local it reads and the shared access it was
+    /// reached through.
     let firstSharedWrite
+        (order: MirPointOrder)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         isCopy
         aggregateProjectionStores
@@ -472,15 +478,23 @@ module internal BorrowTokenReach =
             | Some(MirFail value) when not (isCopy value.Type) -> handingOff value
             | _ -> None
 
-        function'.Blocks
-        |> List.tryPick (fun block ->
-            block.Instructions
-            |> List.indexed
-            |> List.tryPick (fun (index, instruction) ->
-                storeUse instruction
-                |> Option.orElseWith (fun () -> valueUse (MirInstruction.values instruction))
-                |> Option.map (fun (local, source) -> (block.Id, index), local, source))
-            |> Option.orElseWith (fun () ->
-                terminatorUse block.Terminator
-                |> Option.orElseWith (fun () -> valueUse (MirTerminator.blockValues block.Terminator))
-                |> Option.map (fun (local, source) -> (block.Id, block.Instructions.Length), local, source)))
+        // Each block's first use; of several blocks, the least point.
+        match
+            function'.Blocks
+            |> List.choose (fun block ->
+                block.Instructions
+                |> List.indexed
+                |> List.tryPick (fun (index, instruction) ->
+                    storeUse instruction
+                    |> Option.orElseWith (fun () -> valueUse (MirInstruction.values instruction))
+                    |> Option.map (fun (local, source) -> (block.Id, index), local, source))
+                |> Option.orElseWith (fun () ->
+                    terminatorUse block.Terminator
+                    |> Option.orElseWith (fun () -> valueUse (MirTerminator.blockValues block.Terminator))
+                    |> Option.map (fun (local, source) -> (block.Id, block.Instructions.Length), local, source)))
+        with
+        | [] -> None
+        | uses ->
+            uses
+            |> List.minBy (fun (location, _, _) -> MirDiagnosticOrder.pointKey order location)
+            |> Some

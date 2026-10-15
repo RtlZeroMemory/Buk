@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The binder's static specifier encoding uses the Kernel's public field values: the
+// float styles, maximum precision, radixes and alignments of FormatSpecValue.
+module Main;
+import Std.Kernel.FloatText.{FixedStyle, GeneralStyle, ScientificStyle, ShortestStyle, MaximumFloatPrecision};
+export func Main(): i32
+{
+    let fixed = $"{1.5:.3}";
+    let scientific = $"{1.5:.2e}";
+    let general = $"{1.5:g}";
+    let maximum = $"{1.5:.324}";
+    let unsigned: u32 = 42;
+    let hex = $"{unsigned:>4x}";
+    let binary = $"{unsigned:^4b}";
+    let plain = $"{unsigned:<4}";
+    if fixed.Second.Style != FixedStyle or fixed.Second.Precision != 3 { return 1; }
+    if scientific.Second.Style != ScientificStyle or scientific.Second.Precision != 2 { return 2; }
+    if general.Second.Style != GeneralStyle or general.Second.Precision != 6 { return 3; }
+    if maximum.Second.Precision != MaximumFloatPrecision { return 4; }
+    if hex.Second.Radix != 16 or hex.Second.Alignment != 1 or hex.Second.Style != ShortestStyle { return 5; }
+    if binary.Second.Radix != 2 or binary.Second.Alignment != 2 { return 6; }
+    if plain.Second.Radix != 10 or plain.Second.Alignment != 0 or plain.Second.Width != 4 { return 7; }
+    return 42;
+}

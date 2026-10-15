@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// ERROR-COMPOSE-001 (C04): a generic set member is inferred from a callable argument
+// by set shape, independent of member order; an empty remainder infers Never.
+module Main;
+enum A { One }
+enum B { Two }
+func ReadAB(): i32 fails A | B { fail B.Two; }
+func ReadBA(): i32 fails B | A { fail A.One; }
+func ReadA(): i32 fails A { fail A.One; }
+func Run[E](func read(): i32 fails E | A): i32 {
+    return read() catch { error: A => 1, error: E => 2, };
+}
+export func Main(): i32 {
+    return Run(ReadAB) * 20 + Run(ReadBA) + Run(ReadA);
+}

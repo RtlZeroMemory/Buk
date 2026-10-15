@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM168 @ 9:31
+// A defer inside a value block is checked against the cleanup/defer ceiling.
+module Main;
+func Risky() { panic; }
+export func Main(): i32
+{
+    let flag = true;
+    let v = if flag { defer { Risky(); } 1 } else { 0 };
+    return v + 41;
+}

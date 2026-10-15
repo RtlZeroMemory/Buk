@@ -1,0 +1,66 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS5, Step 9): small-node current behaviour, not normative. RS5's guarantee (amendment
+// K49b) is 150 levels for nodes of up to 128 bytes, pinned by derive-mutual-depth-150-padded. Over the small mutual
+// Forest/Tree pair nested 800 levels, equal values are == and Equal, a difference at the deepest label orders by
+// it, and a 799-level prefix is Less; an 800-node HTree chain hashes to completion. The derived methods recurse
+// once per level: on the 1 MiB main thread this pair passes 890 levels and overflows at 900 (RECURSIVE-TRAVERSAL-001
+// owns non-recursive derived traversal and the 1,000-level cell).
+module Main;
+import Std.Kernel.{Eq, Hash, HashState, Ord, Ordering};
+
+@derive(Eq, Ord) struct Forest { Trees: List[Tree]; }
+@derive(Eq, Ord) struct Tree { Label: i32; Sub: Option[Box[Forest]]; }
+@derive(Ord) enum Tag { A, B }
+@derive(Eq, Hash, Ord) struct HTree { Label: Tag; Children: List[HTree]; }
+
+func Nest(levels: i32, deepest: i32, in storage: Allocator): Forest
+{
+    var sub: Option[Box[Forest]] = .None;
+    var i = 0;
+    var label = deepest;
+    while i < levels
+    {
+        var forest = Forest { Trees: List[Tree].Create(1) catch { _ => panic, } };
+        forest.Trees.AddReserved(Tree { Label: label, Sub: take sub });
+        if i == levels - 1 { return forest; }
+        let boxed = Box[Forest].Create(take forest) catch { _ => panic, };
+        sub = .Some(take boxed);
+        label = 1;
+        i = i + 1;
+    }
+    return Forest { Trees: List[Tree].Create(0) catch { _ => panic, } };
+}
+
+func Chain(levels: i32, in storage: Allocator): HTree
+{
+    var node = HTree { Label: Tag.B, Children: List[HTree].Create(0) catch { _ => panic, } };
+    var i = 1;
+    while i < levels
+    {
+        var parent = HTree { Label: Tag.A, Children: List[HTree].Create(1) catch { _ => panic, } };
+        parent.Children.AddReserved(take node);
+        node = parent;
+        i = i + 1;
+    }
+    return node;
+}
+
+func Rank(order: Ordering): i32 { return match order { .Less => 1, .Equal => 2, .Greater => 3, }; }
+
+export func Main(in storage: Allocator): i32
+{
+    let left = Nest(800, 5);
+    let same = Nest(800, 5);
+    let higher = Nest(800, 6);
+    if not (left == same) { return 1; }
+    if Rank(left.Compare(same)) != 2 { return 2; }
+    if left == higher { return 3; }
+    if Rank(higher.Compare(left)) != 3 { return 4; }
+    let prefix = Nest(799, 1);
+    if not (prefix < left) { return 5; }
+    let chain = Chain(800);
+    _ = chain.Hash(HashState.Seed(1));
+    return 42;
+}

@@ -62,6 +62,7 @@ type SummaryProductionTests() =
 
         let application template instance concrete : MirFunctionApplication =
             { FunctionId = fid instance
+              StableKey = prototype.StableKey
               BodyId = BodyId.create (100000 + instance)
               TemplateFunctionId = fid template
               ConcurrencyPrimitive = None
@@ -121,7 +122,7 @@ type SummaryProductionTests() =
                      else
                          MirInvoke(fid (index + 1), [], BlockId.create 1, BlockId.create 2)))
 
-        let functions, slots = MirCallContracts.panicSummary rows [] [] []
+        let functions, slots = MirCallContracts.panicSummary Map.empty rows [] [] []
         Assert.Equal<Set<FunctionId>>(Set.ofList [ for index in 0 .. count - 1 -> fid index ], functions)
         Assert.Empty slots
 
@@ -143,7 +144,7 @@ type SummaryProductionTests() =
         let applications = [ application 10 11 false; application 11 12 true ]
 
         let firstFunctions, firstSlots =
-            MirCallContracts.panicSummary rows [] applications [ conformance [ binding 10 0 ] ]
+            MirCallContracts.panicSummary Map.empty rows [] applications [ conformance [ binding 10 0 ] ]
 
         Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 0; fid 1; fid 2 ], firstFunctions)
         Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 10; fid 11 ], firstSlots)
@@ -152,7 +153,12 @@ type SummaryProductionTests() =
             rows @ [ row 4 (MirInvoke(fid 0, [], BlockId.create 1, BlockId.create 2)) ]
 
         let functions, slots =
-            MirCallContracts.panicSummary extended [] applications [ conformance [ binding 10 0; binding 11 4 ] ]
+            MirCallContracts.panicSummary
+                Map.empty
+                extended
+                []
+                applications
+                [ conformance [ binding 10 0; binding 11 4 ] ]
 
         Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 0; fid 1; fid 2; fid 3; fid 4 ], functions)
         Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 10; fid 11; fid 12 ], slots)
@@ -173,7 +179,7 @@ type SummaryProductionTests() =
                 Kind = ExplicitFulfillment } ]
 
         let functions, slots =
-            MirCallContracts.panicSummary rows [] applications [ conformance bindings ]
+            MirCallContracts.panicSummary Map.empty rows [] applications [ conformance bindings ]
 
         Assert.Equal<Set<FunctionId>>(Set.singleton (fid 2), functions)
         Assert.Empty slots
@@ -182,7 +188,7 @@ type SummaryProductionTests() =
             rows @ [ row 1 (MirInvoke(fid 2, [], BlockId.create 1, BlockId.create 2)) ]
 
         let functions, slots =
-            MirCallContracts.panicSummary withCaller [] applications [ conformance bindings ]
+            MirCallContracts.panicSummary Map.empty withCaller [] applications [ conformance bindings ]
 
         Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 1; fid 2; fid 3 ], functions)
         Assert.Equal<Set<FunctionId>>(Set.singleton (fid 10), slots)
@@ -257,7 +263,7 @@ type SummaryProductionTests() =
               [ imported false; imported true; falseOnly ] ] do
             for applications in [ applications; List.rev applications ] do
                 let functions, slots =
-                    MirCallContracts.panicSummary rows imports applications conformances
+                    MirCallContracts.panicSummary Map.empty rows imports applications conformances
 
                 Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 1; fid 2; fid 3; fid 20 ], functions)
                 Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 10; fid 11 ], slots)
@@ -348,7 +354,7 @@ type SummaryProductionTests() =
               Kind = ExplicitFulfillment }
 
         let functions, slots =
-            MirCallContracts.panicSummary rows [] [] [ conformance [ binding ] ]
+            MirCallContracts.panicSummary Map.empty rows [] [] [ conformance [ binding ] ]
 
         Assert.Equal<Set<FunctionId>>(
             Set.ofList [ for index in [ 0; 1; 2; 3; 5; 6; 7; 8; 9; 10; 14; 15; 18; 21 ] -> fid index ],
@@ -361,7 +367,7 @@ type SummaryProductionTests() =
             [ row 30 (MirInvoke(fid 31, [], success, failure))
               row 31 (MirInvoke(fid 30, [], success, failure)) ]
 
-        let functions, slots = MirCallContracts.panicSummary cyclic [] [] []
+        let functions, slots = MirCallContracts.panicSummary Map.empty cyclic [] [] []
         Assert.Empty functions
         Assert.Empty slots
 
@@ -377,13 +383,14 @@ type SummaryProductionTests() =
 
         Assert.Equal<Set<FunctionId>>(
             Set.ofList [ fid 30; fid 31 ],
-            MirCallContracts.panicSummary seeded [] [] [] |> fst
+            MirCallContracts.panicSummary Map.empty seeded [] [] [] |> fst
         )
 
         for duplicates in [ [ row 0 MirTrap; row 0 MirPanic ]; [ row 0 MirPanic; row 0 MirTrap ] ] do
             Assert.Equal<Set<FunctionId>>(
                 Set.ofList [ fid 0; fid 1 ],
-                MirCallContracts.panicSummary (duplicates @ [ rows[1] ]) [] [] [] |> fst
+                MirCallContracts.panicSummary Map.empty (duplicates @ [ rows[1] ]) [] [] []
+                |> fst
             )
 
     [<Fact; Trait("Category", "MIR")>]
@@ -421,6 +428,11 @@ type SummaryProductionTests() =
 
         let application index template concrete : MirFunctionApplication =
             { FunctionId = fid index
+              StableKey =
+                Buk.Semantics.FunctionKeys.declared (
+                    Buk.Semantics.StableKey.create $"test/main/function/application{index}"
+                    |> Result.defaultWith failwith
+                )
               BodyId = BodyId.create (100000 + index)
               TemplateFunctionId = fid template
               ConcurrencyPrimitive = None
@@ -506,11 +518,10 @@ type SummaryProductionTests() =
                     QueryKey.create<UncheckedMir> "codegen-retirement",
                     token,
                     (fun () ->
-                        Ok(
-                            MirTransforms.codegenReadyWithWork
-                                (fun () -> queries.CheckWork(token, "mir-work", maximum))
-                                body
-                        )),
+                        MirPhaseChain.apply
+                            (MirWork.unmetered (fun () -> queries.CheckWork(token, "mir-work", maximum)) ignore)
+                            MirPhaseChain.ready.Head
+                            body),
                     StructuralFingerprint.ofValue
                 )
 
@@ -554,6 +565,49 @@ type SummaryProductionTests() =
         Assert.Equal(Verified, walk.RelationState)
         Assert.Equal<Set<BoundaryRoot>>(Set.ofList [ ParameterRoot 0 ], borrowedSources walk)
 
+    // Contract inference's recursive point readers charge the owner's work budget (the
+    // session's mir-work limit in production). A recursive payload and allocation graph
+    // spends it; a budget that runs out fails the request closed instead of publishing
+    // an empty or partial fact, and an ample budget gives the unbudgeted contracts.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``recursive contract inference charges the owner budget and fails closed on exhaustion``() =
+        let builtins, hir =
+            verified
+                "module Main; struct Pair { A: Span[u8]; B: Span[u8]; } func Walk(p: Pair, n: i32, in storage: Allocator): Pair { if n <= 0 { return p; } let boxed = Box[Pair].Create(p) catch { _ => trap, }; let inner = boxed.Get(); return Walk(Pair { A: inner.B, B: inner.A }, n - 1); } export func Main(): i32 { return 42; }"
+
+        let walk = functionId hir "Walk"
+        let mutable charges = 0
+
+        let counted =
+            MirSummaryScheduler.produceWithWork
+                (fun () -> charges <- charges + 1)
+                builtins
+                (MirLowering.lower builtins hir)
+
+        Assert.True(charges > 0, "contract inference charged no work")
+
+        let unbudgeted =
+            MirSummaryScheduler.produceWithWork ignore builtins (MirLowering.lower builtins hir)
+
+        Assert.Equal(unbudgeted.States[walk], counted.States[walk])
+
+        let exhausted = charges / 2
+        let mutable spent = 0
+
+        let failure =
+            Assert.Throws<System.InvalidOperationException>(fun () ->
+                MirSummaryScheduler.produceWithWork
+                    (fun () ->
+                        spent <- spent + 1
+
+                        if spent > exhausted then
+                            raise (System.InvalidOperationException "work budget exhausted"))
+                    builtins
+                    (MirLowering.lower builtins hir)
+                |> ignore)
+
+        Assert.Equal("work budget exhausted", failure.Message)
+
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``an exhausted pass budget gives the conservative ceiling as an Explicit contract``() =
         let builtins, hir = verified pickOther
@@ -561,7 +615,7 @@ type SummaryProductionTests() =
 
         let produced =
             MirLowering.lower builtins hir
-            |> MirSummaryScheduler.produceWithBudget (fun _ -> 0) builtins
+            |> MirSummaryScheduler.produceWithBudgetAndWork (MirWork.unmetered ignore ignore) (fun _ -> 0) builtins
 
         Assert.Equal(Explicit, produced.States[pick].RelationState)
 
@@ -578,7 +632,9 @@ type SummaryProductionTests() =
         // The ordinary budget reaches the fixed point instead.
         Assert.Equal(
             Verified,
-            (MirSummaryScheduler.produce builtins (MirLowering.lower builtins hir)).States[pick].RelationState
+            (MirSummaryScheduler.produceWithWork ignore builtins (MirLowering.lower builtins hir))
+                .States[pick]
+                .RelationState
         )
 
     [<Fact; Trait("Category", "BorrowCore")>]
@@ -669,7 +725,7 @@ type SummaryProductionTests() =
                 "module Main; view struct TestView { Value: i32; } func Keep[T](value: T): T requires T: Copy { return value; } func First(value: i32): i32 { return Keep[i32](value); } func Second(value: i32): i32 { return First(value); } export func Main(): i32 { let v = Keep[TestView](TestView { Value: 42 }); return Second(v.Value); }"
 
         let seed = MirLowering.lower builtins hir
-        let baseline = MirSummaryScheduler.produce builtins seed
+        let baseline = MirSummaryScheduler.produceWithWork ignore builtins seed
         let recipe = TypeId.create 90000
 
         // A dependent extent elsewhere disables the coarse constant-free catalog
@@ -687,7 +743,7 @@ type SummaryProductionTests() =
                         ElementTypeId = builtins.I32
                         Length = DependentExtent recipe } ] }
 
-        let produced = MirSummaryScheduler.produce builtins body
+        let produced = MirSummaryScheduler.produceWithWork ignore builtins body
         Assert.True((baseline.States = produced.States))
         Assert.True((baseline.Body.Functions = produced.Body.Functions))
         Assert.True((baseline.Body.FunctionTemplates = produced.Body.FunctionTemplates))
@@ -695,8 +751,54 @@ type SummaryProductionTests() =
         Assert.Equal(2, produced.Body.FunctionApplications.Length)
         Assert.True((Map.ofList produced.Counts)["summary-application-elisions"] > 0L)
 
-        MirSummaryScheduler.verifyVerified builtins produced.States produced.Body
+        MirSummaryScheduler.verifyContractStatesWithWork ignore builtins produced.States produced.Body
+        |> Result.bind (fun () ->
+            MirSummaryScheduler.verifyRederivationWithWork ignore builtins produced.States produced.Body)
         |> Helpers.get
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``a component classifies an Unavailable member from its final pass``() =
+        let builtins, hir =
+            verified
+                "module Main; func Pick(left: [u8; 4], right: [u8; 4], n: i32): Span[u8] { if n > 0 { let skipped = Other(left, right, n - 1); } return left.AsSpan(); } func Other(left: [u8; 4], right: [u8; 4], n: i32): Span[u8] { let next = Pick(left, right, n - 1); if n <= 0 { return right.AsSpan(); } return next; } export func Main(): i32 { return 42; }"
+
+        let seed = MirLowering.lower builtins hir
+        let pick = functionId hir "Pick"
+        let other = functionId hir "Other"
+
+        // Other keeps its call of Pick but returns the result of a function the program
+        // does not have, so inference cannot describe its result in any pass
+        // (Unavailable), while Pick, in the same component, returns only its own
+        // parameter's view and is Verified. The states are those the former confirming
+        // pass produced (PERF-REDUNDANT-001 T1.2).
+        let unknown = FunctionId.create 987654
+
+        let body =
+            { seed with
+                Functions =
+                    seed.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId = other then
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        match block.Terminator with
+                                        | Some(MirReturn value) ->
+                                            { block with
+                                                Terminator =
+                                                    Some(
+                                                        MirReturn
+                                                            { value with
+                                                                Kind = MirCall(unknown, []) }
+                                                    ) }
+                                        | _ -> block) }
+                        else
+                            function') }
+
+        let produced = MirSummaryScheduler.produceWithWork ignore builtins body
+        Assert.Equal(Verified, produced.States[pick].RelationState)
+        Assert.Equal(Unavailable, produced.States[other].RelationState)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``constant-sensitive applications retain visits after nonforwarding components``() =
@@ -816,6 +918,7 @@ type SummaryProductionTests() =
             MirSummaryScheduler.applicationRelations
                 classifier
                 definitions
+                (MirRelationCatalog.catalogWithWork ignore builtins definitions arrays)
                 substitute
                 template
                 calibration.FunctionApplications.Head
@@ -828,7 +931,7 @@ type SummaryProductionTests() =
         Assert.False(Meta.trySpendConstantWork catalog.ConstantBudget 1)
 
         for count, completed in [ 218, 218; 219, 216 ] do
-            let produced = MirSummaryScheduler.produce builtins (body count)
+            let produced = MirSummaryScheduler.produceWithWork ignore builtins (body count)
             Assert.Empty produced.Body.Conformances
             Assert.Equal(Explicit, produced.States[keep].RelationState)
             Assert.Equal(Explicit, produced.States[independent.FunctionId].RelationState)
@@ -864,7 +967,8 @@ type SummaryProductionTests() =
             |> Helpers.get
 
         for budget in [ (fun _ -> 0); (fun paths -> paths * paths + 1) ] do
-            let produced = MirSummaryScheduler.produceWithBudget budget builtins body
+            let produced =
+                MirSummaryScheduler.produceWithBudgetAndWork (MirWork.unmetered ignore ignore) budget builtins body
 
             Assert.Equal(2, produced.Body.FunctionTemplates.Length)
 
@@ -930,7 +1034,9 @@ type SummaryProductionTests() =
                               BackedBy(result, [ parameter 0; parameter 1 ]) ]
                         |> Helpers.get
 
-                let produced = MirSummaryScheduler.produceWithBudget budget builtins body
+                let produced =
+                    MirSummaryScheduler.produceWithBudgetAndWork (MirWork.unmetered ignore ignore) budget builtins body
+
                 Assert.Equal(2, produced.Body.FunctionTemplates.Length)
 
                 for template in produced.Body.FunctionTemplates do
@@ -1013,10 +1119,15 @@ type SummaryProductionTests() =
                 "module Main; struct State { Count: u8; Other: u8; func Step(change self) { self.Count = self.Count + 1; } } export func Main(): i32 { return 42; }"
 
         let step = functionId hir "Step"
-        let produced = MirSummaryScheduler.produce builtins (MirLowering.lower builtins hir)
+
+        let produced =
+            MirSummaryScheduler.produceWithWork ignore builtins (MirLowering.lower builtins hir)
+
         Assert.Equal(Verified, produced.States[step].AccessState)
 
-        MirSummaryScheduler.verifyVerified builtins produced.States produced.Body
+        MirSummaryScheduler.verifyContractStatesWithWork ignore builtins produced.States produced.Body
+        |> Result.bind (fun () ->
+            MirSummaryScheduler.verifyRederivationWithWork ignore builtins produced.States produced.Body)
         |> Helpers.get
 
         // Omitted, Change-as-Look, wider and another field: none is the body's.
@@ -1043,7 +1154,7 @@ type SummaryProductionTests() =
                             else
                                 function') }
 
-            match MirSummaryScheduler.verifyVerified builtins produced.States forged with
+            match MirSummaryScheduler.verifyRederivationWithWork ignore builtins produced.States forged with
             | Error problem -> Assert.StartsWith("MIR062 verified access contract", problem)
             | Ok() -> failwith $"a Verified access summary {accesses} that differs from inference was admitted"
 
@@ -1177,7 +1288,7 @@ type SummaryProductionTests() =
             let value = FunctionId.value node
             if value + 1 < depth then [ id (value + 1) ] else []
 
-        let ordered = MirSummaryScheduler.components nodes chain
+        let ordered = GraphComponents.components nodes chain
         Assert.Equal(depth, ordered.Length)
         Assert.Equal<FunctionId list>([ id (depth - 1) ], ordered.Head)
         Assert.Equal<FunctionId list>([ id 0 ], List.last ordered)
@@ -1192,7 +1303,7 @@ type SummaryProductionTests() =
 
         Assert.Equal<FunctionId list list>(
             [ [ id 3 ]; [ id 1; id 2 ]; [ id 0 ] ],
-            MirSummaryScheduler.components [ id 0; id 1; id 2; id 3 ] mutual
+            GraphComponents.components [ id 0; id 1; id 2; id 3 ] mutual
         )
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Projection")>]

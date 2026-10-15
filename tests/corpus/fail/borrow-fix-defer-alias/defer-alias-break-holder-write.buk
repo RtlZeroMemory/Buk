@@ -1,0 +1,20 @@
+// corpus: fail
+// expect-error: SEM202 @ 17:51
+// PERF-VERIFY-001 T3.2: the holder is reassigned before a `break` while the deferred alias write is pending;
+// the defer runs at the break.
+module Main;
+@move_only struct Token { Value: i32; }
+@move_only struct Big { X: i32; Y: i32; }
+union U { A(Token), B(Big) }
+struct UH { S: U; }
+func Read(h: UH): i32 { return match h.S { .A(t) => t.Value, .B(b) => b.X, }; }
+func See(t: Token): i32 { return t.Value; }
+export func Main(): i32
+{
+    var h = UH { S: .A(Token { Value: 0 }) };
+    while true
+    {
+        if h.S is .A(t) { defer { t.Value = 14; } h.S = .B(Big { X: 7, Y: 7 }); break; }
+    }
+    return Read(h);
+}

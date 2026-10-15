@@ -76,6 +76,35 @@ type SourceSyntaxTests() =
 
         Assert.Empty identity.Diagnostics
 
+    // D15, FR1 S6: an empty product nested in an array or repeat literal, an unsafe value
+    // body or a field value is inside its own delimiters, so a control header admits it (one
+    // grammar-context owner); empty braces at the header's outer level stay the control
+    // body (the corpus twin fail/control/empty-product-header-brace.buk).
+    [<Theory; Trait("Category", "SourceSyntax")>]
+    [<InlineData("if [Empty {}][0] == x { }", 1)>]
+    [<InlineData("while [Empty {}; 2][1] == x { }", 1)>]
+    [<InlineData("for item in [Empty {}, Empty {}] { }", 2)>]
+    [<InlineData("if unsafe \"probe\" { Empty {} } == x { }", 1)>]
+    [<InlineData("match [Wrap { Inner: Empty {} }][0] { _ => { }, };", 1)>]
+    member _.``empty products nested in delimiters parse inside a control header``(statement: string, count: int) =
+        let tree = Helpers.parse $"module Main; func Probe(x: Empty) {{ {statement} }}"
+
+        Assert.Empty tree.Diagnostics
+
+        let rec emptyProducts part =
+            match part with
+            | SyntaxPart.Expression value ->
+                let own =
+                    match value with
+                    | ProductExpression(NameExpression name, [], _) when name.Text = "Empty" -> 1
+                    | _ -> 0
+
+                own + (SyntaxParts.expression value |> List.sumBy emptyProducts)
+            | SyntaxPart.Statement value -> SyntaxParts.statement value |> List.sumBy emptyProducts
+
+        let statement = Assert.Single tree.Functions.Head.Body
+        Assert.Equal(count, emptyProducts (SyntaxPart.Statement statement))
+
     [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``negated is and empty else remain explicit in syntax``() =
         let parse body =
@@ -139,6 +168,30 @@ type SourceSyntaxTests() =
         let parsed, actual = Parser.parseExpressionTokens tree.FileId tokens
         Assert.Empty parsed.Diagnostics
         Assert.Equal(extent.Value, actual)
+
+    // A number after a member dot is a positional member, never a float; a float
+    // literal elsewhere keeps its fraction. A Unicode escape's brace stays inside
+    // interpolation text and does not open a hole.
+    [<Theory;
+      InlineData("t.0.1", "Identifier Dot Integer Dot Integer");
+      InlineData("t.0.1 + 1.5", "Identifier Dot Integer Dot Integer Plus Floating");
+      InlineData("t . 12.3", "Identifier Dot Integer Dot Integer");
+      InlineData("0.1 + t.2", "Floating Plus Identifier Dot Integer");
+      InlineData("$\"\\u{7B}{x}\"",
+                 "InterpolationStart InterpolationText InterpolationHoleStart Identifier InterpolationHoleEnd InterpolationEnd");
+      InlineData("\"\\u{7B}\"", "String")>]
+    member _.``member positions and Unicode escapes keep their token kinds``(text: string, kinds: string) =
+        let lexemes, diagnostics = Lexer.lex (Helpers.source text)
+        Assert.Empty diagnostics
+
+        let actual =
+            lexemes
+            |> Array.choose (function
+                | Token token when token.Kind <> EndOfFile -> Some(string token.Kind)
+                | _ -> None)
+            |> String.concat " "
+
+        Assert.Equal(kinds, actual)
 
     [<Theory; InlineData(""); InlineData("Capacity Capacity"); InlineData("Capacity +")>]
     member _.``expression token entry rejects missing and trailing syntax``(expression: string) =

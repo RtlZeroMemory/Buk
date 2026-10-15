@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 101
+// RECURSIVE-STORAGE-001 (RS7): AddReserved past capacity on a List of storage-owning elements panics (101);
+// the rejected payload's backing is reclaimed on the Panic edge, so the teardown balance check passes (a leak
+// would trap instead). Leak detection only; the exactly-once claim is the oracle row of the same name.
+module Main;
+
+export func Main(in storage: Allocator): i32
+{
+    var outer = List[List[u8]].Create(1) catch { _ => panic, };
+    outer.AddReserved(List[u8].Create(4) catch { _ => panic, });
+    outer.AddReserved(List[u8].Create(8) catch { _ => panic, });
+    return 42;
+}

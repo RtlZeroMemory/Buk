@@ -1,0 +1,30 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM150 @ 26:5
+// RECURSIVE-STORAGE-001 (RS2, amendment K42): every step of an `await for` loop is a suspension point, so a
+// Tree[T] parameter still available across the loop is rejected there, naming it.
+module Main;
+import Std.Kernel.{Iterator};
+
+struct Empty
+{
+    Unused: i32;
+    func Next(change self): Option[i32] [noalloc, no_panic] { return .None; }
+}
+conform Empty to Iterator;
+
+union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) }
+
+func Consume[T](take tree: Tree[T]): T requires T: MustDrop
+{
+    return match tree { .Leaf(take value) => value, .Branch(take inner) => Consume(inner.IntoInner()), };
+}
+
+func Walk[T](take tree: Tree[T]): T requires T: MustDrop
+{
+    var items = Empty { Unused: 0 };
+    await for value in items { }
+    return Consume(take tree);
+}
+
+export func Main(): i32 { return 42; }

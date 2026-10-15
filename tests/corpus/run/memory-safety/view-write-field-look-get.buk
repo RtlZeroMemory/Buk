@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Get through a MutView field of a Look holder reads the referent, not the token bytes.
+module Main;
+
+
+
+view struct Holder { Slot: MutView[u8]; }
+
+func Read(holder: Holder): u8 { return holder.Slot.Get(); }
+
+export func Main(): i32
+{
+    var bytes: [u8; 1] = [42; 1];
+    let slot = match bytes.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+    let holder = Holder { Slot: slot };
+    return i32.From(Read(holder));
+}

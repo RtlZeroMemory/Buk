@@ -9,6 +9,12 @@
 // lazy relation reads keep their own charged route.
 // A bounded successful wire receipt skips repeated pure closure/merge solving;
 // every hit replays the original section loads against current consumer handles.
+// Each admission's selection index (BundleSelectionIndex: its declarations, representations,
+// applications and fixed arrays by key, and the identity facts every closure round re-read: its
+// symbolic claims, occupied identities, generic parameter keys and capsule-bearing declarations)
+// is shared across the compiles of a process through the memo's import-facts role, keyed by
+// admission identity and compiler build (selectionIndex). Each round verifies its conformances
+// against one verification context, and a closure computes each capsule's public keys once.
 namespace Buk.Compiler
 
 open System
@@ -25,7 +31,6 @@ open Buk.Mir
 open Buk.Project
 open Buk.Semantics
 open Buk.SourceSyntax
-
 
 module internal SourceFreeDependencies =
     open CompilationHost
@@ -121,8 +126,7 @@ module internal SourceFreeDependencies =
         declarations
         |> List.collect (fun declaration ->
             match declaration.Shape with
-            | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, _, _, _, _, _, relations, _) } ->
-                relations
+            | TypeDeclaration { Kind = CallableTypeContract { Relations = relations } } -> relations
             | _ -> [])
 
     let nestedIdentityKey owner category name =
@@ -278,9 +282,8 @@ module internal SourceFreeDependencies =
                 let contractsByKey =
                     contracts |> List.map (fun row -> row.DeclarationKey, row) |> Map.ofList
 
-                conformances
-                |> List.tryPick (fun conformance ->
-                    Projection.verifyConformanceSemanticsIndexed
+                let context =
+                    Projection.conformanceVerificationContext
                         (fun hash -> Map.tryFind hash descriptors)
                         contractsByKey
                         typeApplications
@@ -288,10 +291,12 @@ module internal SourceFreeDependencies =
                         definitionMap
                         applications
                         conformances
-                        conformance
-                    |> function
-                        | Ok() -> None
-                        | Error problem -> Some problem)
+
+                conformances
+                |> List.tryPick (fun conformance ->
+                    match Projection.verifyConformanceInContext context conformance with
+                    | Ok() -> None
+                    | Error problem -> Some problem)
 
         let claims =
             [ for key in builtinKeys do
@@ -632,7 +637,7 @@ module internal SourceFreeDependencies =
         else
             Ok()
 
-    let loadLibraryDependency work trustKey package cohort bundlePath context =
+    let loadLibraryDependency (work: CompilationWork) trustKey package cohort bundlePath context =
         work.Cancellation.ThrowIfCancellationRequested()
 
         ImportAdmission.admit work.Imports work.Queries (importCharge work) trustKey package cohort bundlePath
@@ -640,54 +645,106 @@ module internal SourceFreeDependencies =
 
     // The same session admission for an image the caller already holds, so the bytes it
     // retains are exactly the bytes admitted.
-    let loadLibraryImage work trustKey package cohort image context =
+    let loadLibraryImage (work: CompilationWork) trustKey package cohort image context =
         work.Cancellation.ThrowIfCancellationRequested()
 
         ImportAdmission.admitImage work.Imports work.Queries (importCharge work) trustKey package cohort image
         |> Result.map (rehydrateSourceFreeDependency context cohort)
 
-    // `reached` holds every identity the consumer's selected closures reach across all
-    // dependencies (decision CP1). A capsule dispatches through the conformances of the
-    // types and interfaces it reaches, and a member call reaches any conformance whose member
-    // it names (decisions MR5, MR6), so this bundle contributes, through its conformance index,
-    // each conformance whose head is reached and whose interface is reached or whose member
-    // the consumer's `demand` names, whether or not the consumer imported them.
-    // A capsule is shared by its owner (decision CP2): a reached generic declaration this
-    // package owns is loaded from this bundle, never from a dependent's copy.
-    let private selectSourceFree
-        recording
-        ordinal
-        (demand: MemberDemand)
-        (reached: Set<StableKey>)
-        requiredDeclarations
-        dependency
-        =
-        let package = Projection.package dependency.Bundle
+    /// The per-bundle selection indexes of one admission: functions of its admitted declarations,
+    /// opaque representations, type applications and fixed arrays only, so every consumer and
+    /// every closure round of every consumer selects through the same maps. Declarations carry
+    /// their opaque representation where the bundle has one, in the bundle's order.
+    [<NoComparison>]
+    type BundleSelectionIndex =
+        { Templates: Map<StableKey, StableKey>
+          Representations: Map<StableKey, DeclarationContract>
+          Declarations: DeclarationContract list
+          ApplicationsByKey: Map<StableKey, TypeApplicationContract>
+          ApplicationsByTemplate: Map<StableKey, StableKey list>
+          MembersByOwner: Map<string, StableKey list>
+          CleanupByOwner: Map<StableKey, StableKey list>
+          FixedArraysByKey: Map<StableKey, FixedArrayContract>
+          // The admitted declarations by key, as the bundle lists them (the first of a key).
+          AdmittedByKey: Map<StableKey, DeclarationContract>
+          // `Declarations` by key (the first of a key).
+          DeclarationsByKey: Map<StableKey, DeclarationContract>
+          // Each capsule-bearing declaration of `Declarations` by its key text, with its position.
+          CapsuleDeclarations: Map<string, int * StableKey>
+          // Every symbolic identity `Declarations` claim: its position among the claimed keys and
+          // the owners of its claims in claim order.
+          SymbolicClaims: Map<StableKey, int * StableKey list>
+          // The keys whose `Declarations` claims already name more than one owner.
+          SymbolicConflicts: StableKey list
+          // The identities the bundle's declarations, type applications, fixed arrays and
+          // conformances occupy.
+          OccupiedIdentities: Set<StableKey>
+          // The generic parameter keys of the admitted declarations.
+          GenericParameterKeys: Set<StableKey> }
 
-        let templates =
-            Projection.typeApplications dependency.Bundle
-            |> List.map (fun application -> application.TypeKey, application.TemplateKey)
-            |> Map.ofList
+    /// Content key of one admission's selection indexes: its admission identity and the compiler
+    /// build, the only inputs the indexes read.
+    let selectionIndexKey (compiler: string) admission =
+        let text = StringBuilder()
 
-        let templateOf key = Map.tryFind key templates
+        for field in [ "buk.import-selection-index.v1"; compiler; ContentHash.value admission ] do
+            text.Append(field.Length).Append(':').Append(field).Append('\n') |> ignore
 
-        let requiredDeclarations =
-            let explicit = Set.ofList requiredDeclarations
+        ContentHash.ofString (text.ToString())
 
-            let ownerDemands =
-                reached
-                |> Set.filter (fun key ->
-                    not (explicit.Contains key)
-                    && Projection.declarationOwnedByPackage templateOf package key
-                    && ImportedTypeCatalog.contains key dependency.Catalog
-                    && (Projection.findDeclaration key dependency.Bundle
-                        |> Option.exists _.GenericCapsule.IsSome))
-                |> Set.toList
+    // The first declaration of each key, as `List.tryFind` over the list finds it.
+    let firstByKey (declarations: DeclarationContract list) =
+        declarations
+        |> List.rev
+        |> List.map (fun declaration -> declaration.DeclarationKey, declaration)
+        |> Map.ofList
 
-            requiredDeclarations @ ownerDemands
+    // A declaration's symbolic identity claims: (claimed key, owner), in claim order.
+    let private symbolicIdentityClaims declaration =
+        declarationIdentityClaims declaration
+        |> List.choose (function
+            | key, SymbolicTypeIdentity owner -> Some(key, owner)
+            | _ -> None)
 
+    // Adds symbolic claims to `claims` in order: a new key takes the next position (the order
+    // `List.groupBy` gives the claims of a list), an existing key appends the owner.
+    let private symbolicClaims (claims: Map<StableKey, int * StableKey list>) (added: (StableKey * StableKey) list) =
+        added
+        |> List.fold
+            (fun (claims: Map<StableKey, int * StableKey list>) (key, owner) ->
+                match Map.tryFind key claims with
+                | Some(position, owners) -> Map.add key (position, owners @ [ owner ]) claims
+                | None -> Map.add key (claims.Count, [ owner ]) claims)
+            claims
+
+    // Each capsule-bearing declaration by its key text, with its position in `declarations`
+    // (the first of a key).
+    let capsuleDeclarations (declarations: DeclarationContract list) =
+        declarations
+        |> List.indexed
+        |> List.filter (fun (_, declaration) -> declaration.GenericCapsule.IsSome)
+        |> List.rev
+        |> List.map (fun (position, declaration) ->
+            StableKey.value declaration.DeclarationKey, (position, declaration.DeclarationKey))
+        |> Map.ofList
+
+    // The generic parameter keys a declaration introduces (source-free materialization's roots).
+    let private genericParameterKeys (contract: DeclarationContract) =
+        match contract.Shape with
+        | ConstantDeclaration _ -> []
+        | TypeDeclaration type' -> type'.GenericParameters |> List.map snd
+        | TypeAliasDeclaration alias -> alias.GenericParameters |> List.map snd
+        | FunctionDeclaration function' -> function'.GenericParameters |> List.map snd
+        | InterfaceDeclaration interface' ->
+            interface'.SelfTypeKey
+            :: ((interface'.GenericParameters |> List.map snd)
+                @ (interface'.AssociatedTypes |> List.map (fun (_, key, _) -> key))
+                @ (interface'.Methods
+                   |> List.collect (fun method' -> method'.GenericParameters |> List.map snd)))
+
+    let private computeSelectionIndex bundle =
         let representations =
-            Projection.opaqueRepresentations dependency.Bundle
+            Projection.opaqueRepresentations bundle
             |> List.map (fun declaration -> declaration.DeclarationKey, declaration)
             |> Map.ofList
 
@@ -695,22 +752,30 @@ module internal SourceFreeDependencies =
             Map.tryFind declaration.DeclarationKey representations
             |> Option.defaultValue declaration
 
-        let declarations =
-            Projection.declarations dependency.Bundle |> List.map withRepresentation
+        let declarations = Projection.declarations bundle |> List.map withRepresentation
 
         let applicationsByKey =
-            Projection.typeApplications dependency.Bundle
+            Projection.typeApplications bundle
             |> List.map (fun application -> application.TypeKey, application)
             |> Map.ofList
 
-        let applicationsByTemplate =
+        let symbolicClaims =
+            symbolicClaims Map.empty (declarations |> List.collect symbolicIdentityClaims)
+
+        { Templates =
+            Projection.typeApplications bundle
+            |> List.map (fun application -> application.TypeKey, application.TemplateKey)
+            |> Map.ofList
+          Representations = representations
+          Declarations = declarations
+          ApplicationsByKey = applicationsByKey
+          ApplicationsByTemplate =
             applicationsByKey
             |> Map.values
             |> Seq.groupBy _.TemplateKey
             |> Seq.map (fun (template, applications) -> template, applications |> Seq.map _.TypeKey |> Seq.toList)
             |> Map.ofSeq
-
-        let membersByOwner =
+          MembersByOwner =
             declarations
             |> List.choose (fun candidate ->
                 match candidate.Shape with
@@ -727,8 +792,7 @@ module internal SourceFreeDependencies =
             |> List.groupBy fst
             |> List.map (fun (owner, members) -> owner, members |> List.map snd)
             |> Map.ofList
-
-        let cleanupByOwner =
+          CleanupByOwner =
             declarations
             |> List.choose (fun contract ->
                 match contract.Shape with
@@ -746,11 +810,210 @@ module internal SourceFreeDependencies =
             |> List.groupBy fst
             |> List.map (fun (owner, values) -> owner, values |> List.map snd)
             |> Map.ofList
+          FixedArraysByKey =
+            Projection.fixedArrays bundle
+            |> List.map (fun array -> array.TypeKey, array)
+            |> Map.ofList
+          AdmittedByKey = firstByKey (Projection.declarations bundle)
+          DeclarationsByKey = firstByKey declarations
+          CapsuleDeclarations = capsuleDeclarations declarations
+          SymbolicClaims = symbolicClaims
+          SymbolicConflicts =
+            symbolicClaims
+            |> Map.toList
+            |> List.filter (fun (_, (_, owners)) -> (owners |> List.distinct).Length > 1)
+            |> List.map fst
+          OccupiedIdentities =
+            Set.unionMany
+                [ Projection.declarations bundle
+                  |> List.collect declarationIdentityKeys
+                  |> Set.ofList
+                  Projection.typeApplications bundle |> List.map _.TypeKey |> Set.ofList
+                  Projection.fixedArrays bundle |> List.map _.TypeKey |> Set.ofList
+                  Projection.conformances bundle
+                  |> List.collect conformanceIdentityKeys
+                  |> Set.ofList ]
+          GenericParameterKeys =
+            Projection.declarations bundle
+            |> List.collect genericParameterKeys
+            |> Set.ofList }
+
+    /// Where selection obtains a bundle's indexes: the import-facts role's table of this process
+    /// (shared by every consumer of an admission made by admit) or a computation per call.
+    [<NoEquality; NoComparison>]
+    type SelectionIndexes =
+        { Table: (SingleFlightLru.Table<BundleSelectionIndex> * WorkerBudget) option
+          Cancellation: Threading.CancellationToken }
+
+    /// Selection that computes every bundle's indexes per call.
+    let computedSelectionIndexes =
+        { Table = None
+          Cancellation = Threading.CancellationToken.None }
+
+    let private selectionIndex (indexes: SelectionIndexes) (queries: QueryExecutor option) dependency =
+        let admitted = Projection.admission dependency.Bundle
+
+        let compute () =
+            Ok(computeSelectionIndex dependency.Bundle)
+
+        let measure name compute =
+            match queries with
+            | Some queries -> queries.Measure(name, compute)
+            | None -> compute ()
+
+        match indexes.Table, Projection.admittedIdentity admitted with
+        | Some(table, workers), Some identity ->
+            SingleFlightLru.obtain
+                table
+                indexes.Cancellation
+                (fun wait -> measure "import-index-wait" (fun () -> workers.Await(indexes.Cancellation, wait)))
+                (selectionIndexKey CompilerBuildIdentity.value.Value identity)
+                (fun index -> measure "import-index-hit" (fun () -> Ok index))
+                (fun () -> measure "import-index-miss" compute)
+        | _ -> compute ()
+        |> function
+            | Ok index -> index
+            | Error() -> invalidOp "selection indexes are total"
+
+    // The first capsule-bearing declaration of `capsules` (`capsuleDeclarations`, in the bundle's
+    // order) whose key followed by `/application/` begins `target`: each such key ends where
+    // `target` has `/application/`.
+    let capsuleApplicationOwner (capsules: Map<string, int * StableKey>) (target: string) =
+        let marker = "/application/"
+
+        let rec candidates from found =
+            match target.IndexOf(marker, from, StringComparison.Ordinal) with
+            | -1 -> found
+            | at ->
+                let found =
+                    match Map.tryFind (target.Substring(0, at)) capsules with
+                    | Some candidate -> candidate :: found
+                    | None -> found
+
+                candidates (at + 1) found
+
+        match candidates 0 [] with
+        | [] -> None
+        | found -> found |> List.minBy fst |> snd |> Some
+
+    // The public keys one capsule names (its private closure, its definitions' signatures,
+    // constraints and bodies, and its private applications, arrays and conformances): a function of
+    // the capsule's content, so one closure computes them once per capsule hash.
+    let private capsulePublicKeys (cache: Dictionary<ContentHash, Set<StableKey>>) (capsule: GenericCapsule) =
+        match cache.TryGetValue capsule.Hash with
+        | true, keys -> keys
+        | false, _ ->
+            let rec nodeKeys nodes =
+                nodes
+                |> List.collect (fun node -> node.NodeTypeKey :: node.Keys @ nodeKeys node.Children)
+
+            let keys =
+                [ yield! capsule.PrivateClosure
+                  yield!
+                      capsule.Definitions
+                      |> List.collect (fun definition ->
+                          definition.GenericParameters
+                          @ (definition.Parameters |> List.map _.TypeKey)
+                          @ [ definition.ResultType ]
+                          @ (definition.FailureType |> Option.toList)
+                          @ (definition.Constraints
+                             |> List.collect (fun constraint' ->
+                                 constraint'.SubjectTypeKey
+                                 :: constraint'.InterfaceKey
+                                 :: constraint'.ArgumentTypeKeys))
+                          @ (definition.Body |> nodeKeys)
+                          @ (definition.TakeFailureDispositions
+                             |> List.collect (fun (_, dispositions) ->
+                                 dispositions
+                                 |> List.choose (function
+                                     | DischargedContract key
+                                     | EnvironmentDischargedContract key
+                                     | CommittedContract key -> Some key
+                                     | ReturnedContract
+                                     | TransferredContract _
+                                     | InvokedContract _ -> None))))
+                  for application in capsule.PrivateTypeApplications do
+                      yield application.TypeKey
+                      yield application.TemplateKey
+                      yield! application.ArgumentKeys
+                  for array in capsule.PrivateFixedArrays do
+                      yield array.TypeKey
+                      yield array.ElementTypeKey
+                      yield! Projection.extentDependencies array.Length
+                  for conformance in capsule.PrivateConformances do
+                      yield conformance.ConformanceKey
+                      yield conformance.TargetTypeKey
+                      yield conformance.InterfaceKey
+                      yield! conformance.GenericParameters
+                      yield! conformance.InterfaceArguments
+
+                      yield!
+                          conformance.MemberBindings
+                          |> List.collect (fun { Slot = slot; Target = bound } -> [ slot; bound ])
+
+                      yield!
+                          conformance.AssociatedItems
+                          |> List.collect (function
+                              | _, AssociatedTypeContract key
+                              | _, AssociatedConstructorContract(_, key) -> [ key ]
+                              | _, AssociatedRelationContract _ -> []
+                              | _, AssociatedConstContract value -> Projection.constantDependencies value) ]
+                |> Set.ofList
+
+            cache[capsule.Hash] <- keys
+            keys
+
+    // `reached` holds every identity the consumer's selected closures reach across all
+    // dependencies (decision CP1). A capsule dispatches through the conformances of the
+    // types and interfaces it reaches, and a member call reaches any conformance whose member
+    // it names (decisions MR5, MR6), so this bundle contributes, through its conformance index,
+    // each conformance whose head is reached and whose interface is reached or whose member
+    // the consumer's `demand` names, whether or not the consumer imported them.
+    // A capsule is shared by its owner (decision CP2): a reached generic declaration this
+    // package owns is loaded from this bundle, never from a dependent's copy.
+    let private selectSourceFree
+        (capsuleKeys: Dictionary<ContentHash, Set<StableKey>>)
+        (index: BundleSelectionIndex)
+        recording
+        ordinal
+        (demand: MemberDemand)
+        (reached: Set<StableKey>)
+        requiredDeclarations
+        dependency
+        =
+        let package = Projection.package dependency.Bundle
+        let templates = index.Templates
+
+        let templateOf key = Map.tryFind key templates
+
+        let requiredDeclarations =
+            let explicit = Set.ofList requiredDeclarations
+
+            let ownerDemands =
+                reached
+                |> Set.filter (fun key ->
+                    not (explicit.Contains key)
+                    && Projection.declarationOwnedByPackage templateOf package key
+                    && ImportedTypeCatalog.contains key dependency.Catalog
+                    && (Map.tryFind key index.AdmittedByKey |> Option.exists _.GenericCapsule.IsSome))
+                |> Set.toList
+
+            requiredDeclarations @ ownerDemands
+
+        let representations = index.Representations
+
+        let withRepresentation (declaration: DeclarationContract) : DeclarationContract =
+            Map.tryFind declaration.DeclarationKey representations
+            |> Option.defaultValue declaration
+
+        let declarations = index.Declarations
+        let applicationsByKey = index.ApplicationsByKey
+        let applicationsByTemplate = index.ApplicationsByTemplate
+        let membersByOwner = index.MembersByOwner
+        let cleanupByOwner = index.CleanupByOwner
 
         let require key =
-            match
-                ImportedTypeCatalog.contains key dependency.Catalog, Projection.findDeclaration key dependency.Bundle
-            with
+            match ImportedTypeCatalog.contains key dependency.Catalog, Map.tryFind key index.AdmittedByKey with
             | true, Some declaration -> Ok(withRepresentation declaration)
             | _ -> Error(MissingSection $"declaration/{StableKey.value key}")
 
@@ -769,10 +1032,7 @@ module internal SourceFreeDependencies =
             |> List.distinct
             |> requireAll
 
-        let fixedArraysByKey =
-            Projection.fixedArrays dependency.Bundle
-            |> List.map (fun array -> array.TypeKey, array)
-            |> Map.ofList
+        let fixedArraysByKey = index.FixedArraysByKey
 
         // One dependency demand shares this cumulative bound and completed-key cache.
         // The explicit stack detects active cycles; only completed closures are cached.
@@ -983,15 +1243,7 @@ module internal SourceFreeDependencies =
                    |> List.map (fun { Target = target } ->
                        Map.tryFind target inheritedTemplates
                        |> Option.orElseWith (fun () ->
-                           declarations
-                           |> List.tryFind (fun declaration ->
-                               declaration.GenericCapsule.IsSome
-                               && (StableKey.value target)
-                                   .StartsWith(
-                                       StableKey.value declaration.DeclarationKey + "/application/",
-                                       StringComparison.Ordinal
-                                   ))
-                           |> Option.map _.DeclarationKey)
+                           capsuleApplicationOwner index.CapsuleDeclarations (StableKey.value target))
                        |> Option.defaultValue target)))
             |> List.distinct
             |> closeInterfaces required
@@ -1044,6 +1296,7 @@ module internal SourceFreeDependencies =
                     let invalidConformance =
                         match loadedGenerics.Value with
                         | Error problem -> Some problem
+                        | Ok _ when conformances.IsEmpty -> None
                         | Ok(_, generics) ->
                             // One verification context serves every selected conformance.
                             let definitions =
@@ -1060,9 +1313,8 @@ module internal SourceFreeDependencies =
                             let byKey =
                                 contracts |> List.map (fun value -> value.DeclarationKey, value) |> Map.ofList
 
-                            conformances
-                            |> List.tryPick (fun conformance ->
-                                Projection.verifyConformanceSemanticsIndexed
+                            let context =
+                                Projection.conformanceVerificationContext
                                     (fun hash -> Map.tryFind hash descriptors)
                                     byKey
                                     (Projection.typeApplications dependency.Bundle)
@@ -1070,10 +1322,12 @@ module internal SourceFreeDependencies =
                                     definitions
                                     applications
                                     conformances
-                                    conformance
-                                |> function
-                                    | Ok() -> None
-                                    | Error problem -> Some problem)
+
+                            conformances
+                            |> List.tryPick (fun conformance ->
+                                match Projection.verifyConformanceInContext context conformance with
+                                | Ok() -> None
+                                | Error problem -> Some problem)
 
                     // A directly held write token lends exclusive referent authority by Look.
                     let writeToken key =
@@ -1121,66 +1375,8 @@ module internal SourceFreeDependencies =
                             let generics = List.rev generics
                             let privateContracts = generics |> List.collect _.PrivateDeclarations
 
-                            let rec nodeKeys nodes =
-                                nodes
-                                |> List.collect (fun node -> node.NodeTypeKey :: node.Keys @ nodeKeys node.Children)
-
                             let genericPublicKeys =
-                                generics
-                                |> List.collect (fun capsule ->
-                                    [ yield! capsule.PrivateClosure
-                                      yield!
-                                          capsule.Definitions
-                                          |> List.collect (fun definition ->
-                                              definition.GenericParameters
-                                              @ (definition.Parameters |> List.map _.TypeKey)
-                                              @ [ definition.ResultType ]
-                                              @ (definition.FailureType |> Option.toList)
-                                              @ (definition.Constraints
-                                                 |> List.collect (fun constraint' ->
-                                                     constraint'.SubjectTypeKey
-                                                     :: constraint'.InterfaceKey
-                                                     :: constraint'.ArgumentTypeKeys))
-                                              @ (definition.Body |> nodeKeys)
-                                              @ (definition.TakeFailureDispositions
-                                                 |> List.collect (fun (_, dispositions) ->
-                                                     dispositions
-                                                     |> List.choose (function
-                                                         | DischargedContract key
-                                                         | EnvironmentDischargedContract key
-                                                         | CommittedContract key -> Some key
-                                                         | ReturnedContract
-                                                         | TransferredContract _
-                                                         | InvokedContract _ -> None))))
-                                      for application in capsule.PrivateTypeApplications do
-                                          yield application.TypeKey
-                                          yield application.TemplateKey
-                                          yield! application.ArgumentKeys
-                                      for array in capsule.PrivateFixedArrays do
-                                          yield array.TypeKey
-                                          yield array.ElementTypeKey
-                                          yield! Projection.extentDependencies array.Length
-                                      for conformance in capsule.PrivateConformances do
-                                          yield conformance.ConformanceKey
-                                          yield conformance.TargetTypeKey
-                                          yield conformance.InterfaceKey
-                                          yield! conformance.GenericParameters
-                                          yield! conformance.InterfaceArguments
-
-                                          yield!
-                                              conformance.MemberBindings
-                                              |> List.collect (fun { Slot = slot; Target = bound } ->
-                                                  [ slot; bound ])
-
-                                          yield!
-                                              conformance.AssociatedItems
-                                              |> List.collect (function
-                                                  | _, AssociatedTypeContract key
-                                                  | _, AssociatedConstructorContract(_, key) -> [ key ]
-                                                  | _, AssociatedRelationContract _ -> []
-                                                  | _, AssociatedConstContract value ->
-                                                      Projection.constantDependencies value) ])
-                                |> Set.ofList
+                                generics |> List.map (capsulePublicKeys capsuleKeys) |> Set.unionMany
 
                             let allTypeApplications =
                                 Projection.typeApplications dependency.Bundle
@@ -1190,28 +1386,33 @@ module internal SourceFreeDependencies =
                                 Projection.fixedArrays dependency.Bundle
                                 @ (generics |> List.collect _.PrivateFixedArrays)
 
-                            let availableDeclarations = declarations @ privateContracts
-
+                            // The symbolic claims of the bundle's declarations, then of the
+                            // selected capsules' private declarations, in claim order.
                             let symbolicOwnerGroups =
-                                availableDeclarations
-                                |> List.collect (fun declaration ->
-                                    declarationIdentityClaims declaration
-                                    |> List.choose (function
-                                        | key, SymbolicTypeIdentity owner -> Some(key, owner)
-                                        | _ -> None))
-                                |> List.groupBy fst
+                                privateContracts
+                                |> List.collect symbolicIdentityClaims
+                                |> symbolicClaims index.SymbolicClaims
 
+                            // Only a key the bundle already disagrees on or a private claim
+                            // touches can disagree; the first in claim order is reported.
                             let conflictingSymbolicOwner =
-                                symbolicOwnerGroups
-                                |> List.tryPick (fun (key, claims) ->
-                                    let owners = claims |> List.map snd |> List.distinct
+                                index.SymbolicConflicts
+                                @ (privateContracts |> List.collect symbolicIdentityClaims |> List.map fst)
+                                |> List.distinct
+                                |> List.choose (fun key ->
+                                    let position, owners = symbolicOwnerGroups[key]
+                                    let owners = owners |> List.distinct
 
-                                    if owners.Length = 1 then None else Some(key, owners))
+                                    if owners.Length = 1 then
+                                        None
+                                    else
+                                        Some(position, (key, owners)))
+                                |> function
+                                    | [] -> None
+                                    | conflicts -> conflicts |> List.minBy fst |> snd |> Some
 
-                            let symbolicOwners =
-                                symbolicOwnerGroups
-                                |> List.map (fun (key, claims) -> key, claims.Head |> snd)
-                                |> Map.ofList
+                            let symbolicOwner key =
+                                Map.tryFind key symbolicOwnerGroups |> Option.map (snd >> List.head)
 
                             let canonical key values =
                                 values
@@ -1239,13 +1440,18 @@ module internal SourceFreeDependencies =
 
                             let aggregateOccupiedIdentities =
                                 Set.unionMany
-                                    [ (Projection.declarations dependency.Bundle @ privateContracts)
-                                      |> List.collect declarationIdentityKeys
+                                    [ index.OccupiedIdentities
+                                      privateContracts |> List.collect declarationIdentityKeys |> Set.ofList
+                                      generics
+                                      |> List.collect _.PrivateTypeApplications
+                                      |> List.map _.TypeKey
                                       |> Set.ofList
-                                      allTypeApplications |> List.map _.TypeKey |> Set.ofList
-                                      allFixedArrays |> List.map _.TypeKey |> Set.ofList
-                                      (Projection.conformances dependency.Bundle
-                                       @ (generics |> List.collect _.PrivateConformances))
+                                      generics
+                                      |> List.collect _.PrivateFixedArrays
+                                      |> List.map _.TypeKey
+                                      |> Set.ofList
+                                      generics
+                                      |> List.collect _.PrivateConformances
                                       |> List.collect conformanceIdentityKeys
                                       |> Set.ofList
                                       generics
@@ -1304,7 +1510,7 @@ module internal SourceFreeDependencies =
                                           yield array.ElementTypeKey
                                           yield! Projection.extentDependencies array.Length
                                       | None -> ()
-                                      yield! Map.tryFind key symbolicOwners |> Option.toList ])
+                                      yield! symbolicOwner key |> Option.toList ])
 
                             let genericPublicContracts =
                                 declarations
@@ -1329,11 +1535,17 @@ module internal SourceFreeDependencies =
                                 let typeRoots = Collections.Generic.HashSet<StableKey>()
                                 let addType key = typeRoots.Add key |> ignore
 
+                                // The first declaration of each key: the bundle's, then the
+                                // selected capsules' private ones.
                                 let availableDeclarationsByKey =
-                                    availableDeclarations
-                                    |> List.distinctBy _.DeclarationKey
-                                    |> List.map (fun declaration -> declaration.DeclarationKey, declaration)
-                                    |> Map.ofList
+                                    privateContracts
+                                    |> List.fold
+                                        (fun (available: Map<StableKey, DeclarationContract>) declaration ->
+                                            if available.ContainsKey declaration.DeclarationKey then
+                                                available
+                                            else
+                                                Map.add declaration.DeclarationKey declaration available)
+                                        index.DeclarationsByKey
 
                                 let selectedDeclarations =
                                     Collections.Generic.Dictionary<StableKey, DeclarationContract>()
@@ -1354,22 +1566,9 @@ module internal SourceFreeDependencies =
                                           | CFunctionPointerContract(_, parameters, result) ->
                                               yield result
                                               yield! parameters
-                                          | CallableTypeContract(_,
-                                                                 _,
-                                                                 _,
-                                                                 _,
-                                                                 _,
-                                                                 _,
-                                                                 _,
-                                                                 _,
-                                                                 _,
-                                                                 parameters,
-                                                                 result,
-                                                                 failure,
-                                                                 _,
-                                                                 _,
-                                                                 _,
-                                                                 _) ->
+                                          | CallableTypeContract { ParameterKeys = parameters
+                                                                   ResultKey = result
+                                                                   FailureKey = failure } ->
                                               yield result
                                               yield! failure |> Option.toList
                                               yield! parameters
@@ -1445,27 +1644,15 @@ module internal SourceFreeDependencies =
                                     allFixedArrays |> List.map (fun array -> array.TypeKey, array) |> Map.ofList
 
                                 let genericTypeKeys =
-                                    (Projection.declarations dependency.Bundle @ contracts @ privateContracts)
-                                    |> List.collect (fun contract ->
-                                        match contract.Shape with
-                                        | ConstantDeclaration _ -> []
-                                        | TypeDeclaration type' -> type'.GenericParameters |> List.map snd
-                                        | TypeAliasDeclaration alias -> alias.GenericParameters |> List.map snd
-                                        | FunctionDeclaration function' ->
-                                            function'.GenericParameters |> List.map snd
-                                        | InterfaceDeclaration interface' ->
-                                            interface'.SelfTypeKey
-                                            :: ((interface'.GenericParameters |> List.map snd)
-                                                @ (interface'.AssociatedTypes |> List.map (fun (_, key, _) -> key))
-                                                @ (interface'.Methods
-                                                   |> List.collect (fun method' ->
-                                                       method'.GenericParameters |> List.map snd))))
+                                    (contracts @ privateContracts)
+                                    |> List.collect genericParameterKeys
                                     |> fun keys ->
                                         keys
                                         @ (generics
                                            |> List.collect (fun capsule ->
                                                capsule.Definitions |> List.collect _.GenericParameters))
                                     |> Set.ofList
+                                    |> Set.union index.GenericParameterKeys
 
                                 let symbolicDependents = Dictionary<StableKey, ResizeArray<StableKey>>()
 
@@ -1577,7 +1764,7 @@ module internal SourceFreeDependencies =
                                               yield array.ElementTypeKey
                                               yield! Projection.extentDependencies array.Length
                                           | None -> ()
-                                          yield! Map.tryFind key symbolicOwners |> Option.toList ])
+                                          yield! symbolicOwner key |> Option.toList ])
 
                                 materializationExceeded <- materializationExceeded || typeClosureExceeded
                                 typeClosure |> Seq.iter (typeRoots.Add >> ignore)
@@ -1647,14 +1834,30 @@ module internal SourceFreeDependencies =
     // the identities the previous round reached; the reach only grows, so the rounds stop at
     // the first one that reaches nothing new. Results keep the dependencies' order.
     let private compileSourceFreeClosureCore
+        indexes
+        queries
         recording
         demand
         (dependencies: (StableKey list * SourceFreeDependency) list)
         =
+        let bundleIndexes =
+            dependencies |> List.map (snd >> selectionIndex indexes queries) |> List.toArray
+
+        // Every round of the closure reads the public keys of the capsules it selects.
+        let capsuleKeys = Dictionary<ContentHash, Set<StableKey>>()
+
         let compileRound reached =
             dependencies
             |> List.mapi (fun ordinal (required, dependency) ->
-                selectSourceFree recording ordinal demand reached required dependency)
+                selectSourceFree
+                    capsuleKeys
+                    bundleIndexes[ordinal]
+                    recording
+                    ordinal
+                    demand
+                    reached
+                    required
+                    dependency)
             |> List.fold
                 (fun state value ->
                     state
@@ -1716,7 +1919,7 @@ module internal SourceFreeDependencies =
         closeReach Set.empty |> Result.bind requireOwners
 
     let compileSourceFreeClosure demand dependencies =
-        compileSourceFreeClosureCore None demand dependencies
+        compileSourceFreeClosureCore computedSelectionIndexes None None demand dependencies
 
     let private wireInput demand dependencies =
         { Demand = demand
@@ -1832,7 +2035,7 @@ module internal SourceFreeDependencies =
 
     /// Reuses only a completed stable closure/merge. Overlay admission, request work,
     /// current authority, names and semantic rehydration remain with their callers.
-    let prepareWireCompilation memo (queries: QueryExecutor) demand dependencies =
+    let prepareWireCompilation memo indexes (queries: QueryExecutor) demand dependencies =
         let input = memo |> Option.map (fun _ -> wireInput demand dependencies)
 
         let receipt =
@@ -1857,7 +2060,10 @@ module internal SourceFreeDependencies =
                       Authorities = Dictionary(HashIdentity.Reference)
                       Exceeded = false })
 
-            queries.Measure("import-wire-closure", fun () -> compileSourceFreeClosureCore recording demand dependencies)
+            queries.Measure(
+                "import-wire-closure",
+                fun () -> compileSourceFreeClosureCore indexes (Some queries) recording demand dependencies
+            )
             |> Result.map List.rev
             |> Result.bind (fun compilations ->
                 queries.Measure("import-wire-merge", fun () -> combineSourceFreeCompilations compilations))
@@ -1892,7 +2098,10 @@ module internal SourceFreeDependencies =
 
     let dependencyHover declaration dependency =
         let synthesize contract =
-            Projection.synthesizeDeclaration (Projection.fixedArrays dependency.Bundle) contract
+            Projection.synthesizeDeclaration
+                (Projection.fixedArrays dependency.Bundle)
+                (Projection.declarations dependency.Bundle)
+                contract
 
         Projection.findDeclaration declaration dependency.Bundle
         |> Option.bind (fun contract ->
@@ -1918,7 +2127,10 @@ module internal SourceFreeDependencies =
 
     let dependencyDefinition declaration toolingHash dependency =
         let synthesize contract =
-            Projection.synthesizeDeclaration (Projection.fixedArrays dependency.Bundle) contract
+            Projection.synthesizeDeclaration
+                (Projection.fixedArrays dependency.Bundle)
+                (Projection.declarations dependency.Bundle)
+                contract
 
         Projection.findDeclaration declaration dependency.Bundle
         |> Option.map (fun contract ->

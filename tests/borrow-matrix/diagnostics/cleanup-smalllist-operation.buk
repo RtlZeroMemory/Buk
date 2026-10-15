@@ -2,6 +2,6 @@
 // deps: Std.Kernel
 module Main;
 import Std.Kernel.{Rejected, CapacityError};
-func Ignore() [noalloc, no_panic, no_trap] { return; }
-@must_drop struct Resource { Value: i32; @cleanup func Close(take self) { var xs = SmallList[i32, 1].Create(); xs.Add(1) catch { _ => Ignore(), }; return; } }
+
+@must_drop struct Resource { Value: i32; @cleanup func Close(take self) { var xs = SmallList[i32, 1].Create(); xs.Add(1) catch { _ => {}, }; return; } }
 export func Main(): i32 { use r = Resource { Value: 42 }; return 42; }

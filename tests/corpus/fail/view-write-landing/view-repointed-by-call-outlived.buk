@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// FR1 B1 (found while fixing s5-F1): `Repoint(change v, take w)` retains `w` into `v`, so a later
+// write through `v` lands on what `w` views (BorrowIssue.tokenRetentions).
+module Main;
+struct Holder { S: Span[u8]; }
+func Read(arr: [Holder; 1]): u8 { return match arr[0].S.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+func Repoint(change v: MutView[Holder], take w: MutView[Holder]) { v = w; }
+export func Main(): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var arr: [Holder; 1] = [Holder { S: z.AsSpan() }];
+    var other: [Holder; 1] = [Holder { S: z.AsSpan() }];
+    {
+        let a: [u8; 4] = [1; 4];
+        var m = arr.AsMutableSpan();
+        var n = other.AsMutableSpan();
+        var v = match n.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        Repoint(change v, take w);
+        v.Set(take Holder { S: a.AsSpan() });
+    }
+    let c = Clob();
+    return i32.From(Read(arr)) + c - 7;
+}

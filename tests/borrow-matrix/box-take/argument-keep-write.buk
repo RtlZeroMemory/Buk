@@ -1,5 +1,6 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: reject SEM354
+// expect-verdict: reject SEM202
+// Oracle (BORROW-PRECISION-CLOSEOUT-001): the IntoInner Span carries the loan of a, so the write conflicts (fail/box-take/argument-keep-write, completion matrix).
 // BOX-TAKE-PAYLOAD-001: The IntoInner result passed straight to a call whose result borrows it is a computed argument the result outlives (SEM354); the write to the source is never reached.
 module Main;
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

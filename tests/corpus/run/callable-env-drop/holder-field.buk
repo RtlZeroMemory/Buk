@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: P12: `Keep` stores the closure in a struct field; dropping the Holder reclaims the
+// environment (exit 103 before).
+module Main;
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func Pass(take w: Work): Work { return w; }
+struct Holder { W: Work; Id: i32; }
+func Keep(take w: Work): Holder { return Holder { W: w, Id: 1 }; }
+export func Main(in storage: Allocator): i32
+{
+    let xs = Make();
+    let h = Keep([take xs] || Sum(take xs));
+    return h.Id + 41;
+}

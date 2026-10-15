@@ -38,6 +38,10 @@ width or signedness varies by target. [Types](types.md) owns the conversion
 rules. A C argument or return narrower than 32 bits follows the target ABI's
 integer-extension rule; the C AbiPlan records it.
 
+f32 and f64 have exact bidirectional From bridges with C.Float and C.Double.
+These bridges preserve representation bits. Foreign calls retain the target's
+floating-register classification; a bridge does not change calling convention.
+
 ```buk
 export extern unsafe func SomeCApi(value: C.Long): C.Int;
 ```

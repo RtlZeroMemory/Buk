@@ -416,32 +416,6 @@ module internal MemberBinding =
         List.zip method'.GenericParameters supplied
         |> List.fold (fun state (parameter, argument) -> Map.add parameter.TypeId argument state) interfaceSubstitution
 
-    // Enumerate lazily: each selected implementation is requested before the
-    // next conformance is examined, preserving live header visibility.
-    let interfaceImplementationRequests
-        (conformances: ConformanceDeclarations.State)
-        (headers: seq<FunctionHeader>)
-        interfaceId
-        methodName
-        supplied
-        =
-        seq {
-            for conformance in ConformanceDeclarations.drafts conformances do
-                if conformance.Interface.InterfaceId = interfaceId then
-                    match
-                        headers
-                        |> Seq.tryFind (fun candidate ->
-                            candidate.ConformanceId = Some conformance.ConformanceId
-                            && candidate.Name = methodName)
-                    with
-                    | None -> ()
-                    | Some candidate ->
-                        let arguments = (conformance.Parameters |> List.map _.TypeId) @ supplied
-
-                        if candidate.GenericParameters.Length = arguments.Length then
-                            yield candidate, arguments
-        }
-
     // How a call supplies an interface method's own generic arguments.
     // NoMethodArguments selects only non-generic methods. InferMethodArguments
     // also selects a generic method unapplied: its method parameters stay in

@@ -2,7 +2,7 @@
 // deps: Std.Kernel
 // expect-exit: 42
 module Main;
-import Std.Kernel.{Option};
+
 view struct Holder { Value: Span[u8]; }
 func Call[T](f: scoped func(): T): T { return f(); }
 func Id(s: Span[u8]): Span[u8] { return s; }

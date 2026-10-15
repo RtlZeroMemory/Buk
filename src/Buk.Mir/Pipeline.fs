@@ -16,10 +16,13 @@ module Pipeline =
     let infer = MirRelationInference.infer
     let inferWithWork = MirRelationInference.inferWithWork
     let lower = MirAdmission.lower
-    let lowerWithReuse = MirAdmission.lowerWithReuse
+    let lowerWithWork = MirAdmission.lowerWithWork
+    let lowerUnderPolicy = MirAdmission.lowerUnderPolicy
     let contracts = MirAdmission.contracts
     let verifiedContracts = MirAdmission.verifiedContracts
     let checkedContracts = MirAdmission.checkedContracts
+    // The policy-less transitions are Paranoid conveniences for tests and tools; every src/ caller
+    // uses the explicit-policy `...WithWork` forms (ruling R26, enforced by an architecture test).
     let instantiate = MirAdmission.instantiate
     let instantiateWithWork = MirAdmission.instantiateWithWork
     let specialize = MirAdmission.specialize
@@ -28,20 +31,24 @@ module Pipeline =
     let primitiveWithWork = MirAdmission.primitiveWithWork
     let codegenReady = MirAdmission.codegenReady
     let codegenReadyWithWork = MirAdmission.codegenReadyWithWork
+    let codegenReadyWithChain = MirAdmission.codegenReadyWithChain
     let value = MirAdmission.value
     let builtins = MirAdmission.builtins
     let nativeThreadTemplates = MirAdmission.nativeThreadTemplates
 
     /// The capture parameters of each closure body that only closure thunks call.
     let closureCaptureParameters (body: UncheckedMir) =
-        MirFacts.closureCaptureParameters ignore body body.Functions
+        MirFacts.closureCaptureParameters ignore (fun _ _ -> ()) body body.Functions
 
     let fingerprint = MirAdmission.fingerprint
     let verifiedFingerprint = MirAdmission.verifiedFingerprint
+    let verifiedDeclarationFingerprint = MirAdmission.verifiedDeclarationFingerprint
     let reuseCounts = MirAdmission.reuseCounts
+    let workTrace = MirAdmission.workTrace
+    let verifiedWorkTrace = MirAdmission.verifiedWorkTrace
     let verifiedReuseCounts = MirAdmission.verifiedReuseCounts
-    let reuseFacts = MirAdmission.reuseFacts
-    let verifiedReuseFacts = MirAdmission.verifiedReuseFacts
+    let shadowRejections = MirAdmission.shadowRejections
+    let verifiedShadowRejections = MirAdmission.verifiedShadowRejections
     let borrowConflictsWithWork = MirAdmission.borrowConflictsWithWork
     let borrowRelationExplanations = MirAdmission.borrowRelationExplanations
     let suspensionConflictsWithWork = MirAdmission.suspensionConflictsWithWork
@@ -49,6 +56,8 @@ module Pipeline =
     let tryAdmitUnchecked = MirAdmission.tryAdmitUnchecked
     let tryAdmitSemanticGenericUnchecked = MirAdmission.tryAdmitSemanticGenericUnchecked
     let tryAdmitInstantiatedUnchecked = MirAdmission.tryAdmitInstantiatedUnchecked
+    let tryAdmitSpecializedUnchecked = MirAdmission.tryAdmitSpecializedUnchecked
+    let tryAdmitPrimitiveUnchecked = MirAdmission.tryAdmitPrimitiveUnchecked
     let tryAdmitCodegenReadyUnchecked = MirAdmission.tryAdmitCodegenReadyUnchecked
 
     let dump admitted =

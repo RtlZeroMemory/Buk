@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 B4 valid twin of fail/relation-completion/generic-struct-wrap-take-outlived.
+module Main;
+struct Holder { S: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+struct W[T] { X: T; }
+func Give[T](take h: T): W[T] { return W[T] { X: take h }; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [35; 4];
+    let z: [u8; 1] = [42; 1];
+    var keep = Holder { S: z.AsSpan() };
+    {
+        let h = Holder { S: a.AsSpan() };
+        let w = Give(take h); keep = match w { W { X: v } => v, };
+    }
+    return i32.From(Head(keep.S)) + Clob();
+}

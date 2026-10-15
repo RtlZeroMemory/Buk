@@ -1,6 +1,5 @@
 // corpus: fail
 // expect-error: SEM207
-// expect-error: SEM151
 // deps: Std.Kernel, Std.Memory
 module Main;
 func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

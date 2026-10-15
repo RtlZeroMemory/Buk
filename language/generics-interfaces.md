@@ -34,9 +34,13 @@ use site that re-enters itself through its own instantiations with strictly
 larger arguments (polymorphic recursion, directly, mutually, through an
 interface bound or through a conformance member; a constant argument counts
 its magnitude) is rejected at that use site; re-entering with the same
-arguments reuses the instantiation. A generic type whose fields instantiate
-the type itself with growing arguments has no finite layout and is rejected
-the same way. There is no numeric depth limit. The rule is structural and
+arguments reuses the instantiation. A generic type whose members instantiate
+the type itself with growing arguments has no finite instantiation and is
+rejected the same way (SEM080), whether the growth runs through inline fields or
+through storage owners such as `Box` and `List`, directly or through a mutually
+recursive template (`A[T]` holding `B[Holder[T]]`, which holds `A[T]`). The
+check covers type applications as well as function instances, and it applies
+to templates that are declared but never instantiated. There is no numeric depth limit. The rule is structural and
 deliberately conservative: a chain that would end only because a more
 specific conformance is selected at a larger type, or a constant argument that
 grows before it cycles, is rejected too.
@@ -87,8 +91,47 @@ bounded `T` is a MustDrop root with unknown cleanup (see
 [ownership](ownership.md)). Generic structs and unions are not
 restricted: a type literal disposes of nothing, and an instance carries its
 arguments' obligations structurally, so the functions that dispose of it are
-the ones checked. `Shared[X]` and `Weak[X]` are MustDrop ownership claims, so an
-unbounded parameter rejects them too.
+the ones checked. One exception: a concrete application of a
+storage-recursive template whose cycle carries a cleanup obligation is
+rejected at the syntax that requests it (SEM150). No admitted reclaim plan
+exists for it, just as GR1's SEM080 rejects an application without a finite
+instantiation ([recursive types](types.md#recursive-types)). `Shared[X]` and
+`Weak[X]` are MustDrop ownership claims, so an unbounded parameter rejects them
+too, and so is a `must_drop` callable
+([callables](callables.md#the-obligation-permission-must_drop)). Inside a
+template, a closure that took a MustDrop-permitted `T` is obligation-carrying,
+so converting it to an unmarked callable type is SEM418 at the template, and an
+unbounded `T` capture carries no obligation. A closure literal at a
+type-parameter target has no expected callable type (SEM299); an explicit type
+argument (`Hold[Job](...)`) gives it one. No binding surface types closure
+literals by a type parameter today (CALLABLE-ENV-DROP-001, amendment K44).
+
+Recursive storage is obligation-free, so a function or conformance template
+with a MustDrop-permitted parameter `T` may not leave a storage-recursive
+application over `T` (`Tree[T]`, or a type that holds one) to an implicit
+reclaim. SEM150 is reported at each such position:
+- type syntax that names a `List`, `OwnedArray` or `SmallList` whose payload
+  reaches the application, directly (`List[Tree[T]]`) or through further
+  containment (`List[Wrapper[T]]`, `List[Box[Tree[T]]]`): in a template these
+  containers are not MustDrop owners, so their reclaim is implicit;
+- each `Box.Create`, `List.Create`, `OwnedArray.Create` or `SmallList.Create`
+  whose payload reaches the application, because its failure path discharges
+  the payload;
+- each suspension point (an `await`, and every step of an `await for`) at
+  which an owned binding, an argument of the awaited call or the `await for`
+  iterator holds such an application: a cancellation would reclaim it with the
+  frame. One report per suspension names every held value; a value consumed
+  before the suspension is admitted.
+
+Every other position is admitted: a local or parameter of type `Tree[T]` is a
+MustDrop root that the ordinary rules make the body dispose of explicitly, a
+`Box[Tree[T]]` may be received and dismantled with `IntoInner`, and derived
+conformances, which only observe, are unaffected. A Panic edge needs no
+position of its own: an unregistered MustDrop owner cannot cross one, and `use`
+needs an exact `@cleanup`, which a storage-recursive application over `T` never
+has. Templates over unbounded parameters are always admitted, because their
+arguments carry no obligation, and generic type declarations are checked at
+their concrete applications.
 
 Two scope rules complete the bound (coordinator rulings within BF-G3,
 2026-10-03):
@@ -214,7 +257,9 @@ borrows `self` without an annotation, a read-only result is shared from every
 source, and only a writable result with two or more exclusive-capable sources
 (or a result nothing could back) needs stated facts (SEM355, with the fixes as
 hints). The slot stores its reading, so the implied and the annotated spelling
-are one contract, and a conformance member must refine it (SEM356). A member
+are one contract, and a conformance member must refine it, allocation backing
+included (SEM356, decision CONFREF1; see
+[borrowing](borrowing.md#refinement-and-joins)). A member
 with a default body reads its slot the same way and its default body refines the
 completed slot (except a result type built over `Self`, which keeps its stated
 facts; see [borrowing](borrowing.md#boundary-relation-algebra)). Ordinary
@@ -373,10 +418,9 @@ pin behavior; matching callable contracts do not justify removing that choice.
 `From[Source]` consumes its source under [failure](failure.md). It is the sole
 implicit typed-failure conversion edge: one visible selected safe Direct,
 pure/noalloc/infallible/no_panic/no_trap edge. Ordinary assignments, arguments
-and constructor applications gain no implicit conversion. Unannotated iterator
-merging and Collect retain their strict contracts; the explicit per-operation
-error-target experiment in [iteration](iteration.md) requires its separate
-admission gate and never authorizes common-error search.
+and constructor applications gain no implicit conversion. Iterator adapters and
+Collect compose errors as failure sets ([iteration](iteration.md)); there is no
+common-error search.
 Adding a public From conformance is a semantic API addition that can make
 previously invalid source valid; removal or weakened eligibility is breaking.
 An exported nongeneric body need not project an internally selected From edge,
@@ -455,7 +499,15 @@ outermost nominal head constructor. A local argument inside a foreign head is
 not ownership of that head; a type alias does not change ownership. A local
 opaque wrapper is a new owned nominal head. Structural heads have no local
 nominal constructor, so only the interface owner or the existing compiler-known
-intrinsic owner may supply their conformances. Blanket bare-parameter heads
+intrinsic owner may supply their conformances. A builtin head (a scalar, a
+builtin template application such as `Box[T]` or `List[T]`, a tuple, callable
+or fixed array) has no package owner either; besides the interface owner, the
+package that owns the outermost nominal head of an interface argument may
+declare it for that instantiation (`conform u64 to From[Meters]` in the package
+of `Meters`, not `From[List[Meters]]`), as proposed in
+[BH1](../development/decision-log.md#2026-10-07-builtin-head-conformance-ownership-through-an-interface-argument-bh1).
+Any other declaration is rejected (SEM414), and projection publishes by the same
+rule. Blanket bare-parameter heads
 remain absent. Derives follow the same rules as handwritten declarations.
 
 Legal ownership is necessary but does not prove uniqueness. Reject duplicate

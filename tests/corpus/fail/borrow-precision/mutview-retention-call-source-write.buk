@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// A view retained through a MutView Change argument (`SetSlot(change slot, ...)`) keeps its source borrowed while the slot is read: the write to `b` conflicts (the PR69 checkpoint lost the loan on the match-bound token).
+module Main;
+func SetSlot(change slot: MutView[Span[u8]], take incoming: Span[u8]) { slot.Set(take incoming); }
+func SwapSlot(change slot: MutView[Span[u8]], take incoming: Span[u8]): Span[u8] { return slot.Replace(take incoming); }
+export func Main(): i32
+{
+    var a: [u8; 1] = [20];
+    var b: [u8; 1] = [22];
+    var holders: [Span[u8]; 1] = [a.AsSpan()];
+    var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    SetSlot(change slot, b.AsSpan());
+    b[0] = 0;
+    return i32.From(slot[0]);
+}

@@ -79,8 +79,10 @@ dependencies, native-thread ABI facts, physical ABI planning, executable runtime
 program construction, independent runtime-program verification, and runtime-plan
 assembly. `Codegen.fsi`/`Codegen.fs` expose `Abi.plan`, exact-plan verification and
 opaque `VerifiedCodegenUnit` admission. LLVM's public adapter admits the raw unit;
-`LlvmLowering` composes the native workers and `LlvmModule` owns native module and
-object-emission lifetimes. Module/type tables, function state and helper caches
+`EmissionPlan` seals native partition membership and checks the complete object
+set's cleanup work, and `NativeObjects` holds the immutable ordered object set.
+`LlvmLowering` composes the native workers for one partition and `LlvmModule`
+owns native module and object-emission lifetimes. Module/type tables, function state and helper caches
 remain distinct records in `LlvmState`.
 
 `LinkPlanModel.fs` owns resolved link-input and runtime-package records. The raw
@@ -137,3 +139,47 @@ receipts; C native calls/exports still converge on the same MIR, plans, and LLVM
 Every durable boundary has an adversarial verifier. Unsupported shapes fail
 closed. Retained products are complete-identity keyed, atomically published,
 and backed by reclaimable generations.
+
+## Sprint 4 implementation boundary
+
+CompilationDriver is the one phase driver for sessions, roots, source-free
+consumers and libraries. File-relative parse, stable declaration/function keys,
+canonical diagnostic order, function-local MIR identities, content-addressed
+Body products and the MirLowered/Contracts/Verified families are implemented.
+The query executor owns both fresh accounting and retained replay, including
+nested repair candidates; no certificate or alternate lowering route remains.
+
+The [Sprint 4 record](../roadmap/assessments/perf-identity-001/README.md) names
+executed scope and priced carries. HIR remains package-wide; Body dependencies
+bind the complete declaration environment; MIR dense/range shifts miss safely;
+shared-catalog verification is transient; frozen import-bottom-layer wiring and
+per-instance reuse remain later work. MirPhaseChain registers endomorphic passes;
+specialize/primitive remain typed phase transitions. Execution was serial.
+These limits do not relax authentication, authority, work/capacity or admission.
+
+## Sprint 5 implementation boundary
+
+PERF-PARALLEL-001 makes execution parallel while keeping one route per phase
+for every job count; jobs 1 runs the same code.
+
+- `Buk.Base.WorkerBudget` is the single worker owner: one process-wide counting
+  ceiling, request widths under it, ordered `Map` dispatch and permit-surrendering
+  waits. No other pool, `Parallel.*` dispatch or backend lock exists; the old
+  `nativeEmissionGate` is deleted.
+- `Buk.Semantics.QueryWorkRecorder` is the single work collector for the query
+  executor and every worker. The `QueryExecutor` remains single-threaded and the
+  only replay owner.
+- Body binding (`BinderNodes.ordinaryBodies`) binds on private forks of the
+  frozen declaration layer and merges in header order. MIR dispatches through
+  `MirWork.mapCanonical` and hit-only `MirWorkSpeculation.map`; MirPhaseChain
+  remains the one registration point for an optimization pass (R73).
+- `HirIdentityCatalog` and `HirIdentityRewrite` (Buk.Semantics) are the immutable
+  stable-reference boundary and the sole typed raw-HIR identity walker; MIR
+  identity transport extends `MirIdentityRename`.
+- Native code is emitted per sealed `EmissionPlan` partition in parallel, cached
+  per partition and linked as an ordered object set.
+
+The [sprint record](../roadmap/assessments/perf-parallel-001/README.md) holds
+executed evidence, gate results and the priced remainders: package-wide HIR,
+complete-layer Body validity, contract/verification translation, substitution
+and per-instance products, keyed receipts and compile-host heap retention.

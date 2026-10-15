@@ -159,6 +159,7 @@ module internal ProjectionRehydration =
             | "pointer-nullable" -> Some HirPointerNullable
             | "pointer-is-not-null" -> Some HirPointerIsNotNull
             | "view-read" -> Some HirViewRead
+            | "borrow-place" -> Some HirBorrowPlace
             | "pointer-read" -> Some HirPointerRead
             | "pointer-take" -> Some HirPointerTake
             | "owned-array-pointer" -> Some HirOwnedArrayAsPointer
@@ -261,6 +262,8 @@ module internal ProjectionRehydration =
             | "fixed-array-get-checked" -> Some HirFixedArrayGetChecked
             | "fixed-array-get-mut-checked" -> Some HirFixedArrayGetMutChecked
             | "fixed-array-index" -> Some HirFixedArrayIndex
+            | "view-set" -> Some HirViewSet
+            | "view-replace" -> Some HirViewReplace
             | "fixed-array-into-iter" -> Some HirFixedArrayIntoIter
             | "list-get-checked" -> Some HirListGetChecked
             | "list-add-reserved" -> Some HirListAddReserved
@@ -276,7 +279,7 @@ module internal ProjectionRehydration =
             match node.Kind, node.Keys, node.Numbers, node.Flags, node.Texts, node.Children with
             | "pattern.wildcard", [], [], [], [], [] -> Ok HirWildcard
             | "pattern.binding", [], [ index ], [ take ], [], [] ->
-                local index |> Result.map (fun local -> HirBinding(local, take))
+                local index |> Result.map (fun local -> HirBinding(local, take, origin))
             | "pattern.scalar-signed", [ typeKey ], [ lower; upper ], [], [], [] ->
                 required resolveType "type" typeKey
                 |> Result.map (fun typeId ->
@@ -301,6 +304,8 @@ module internal ProjectionRehydration =
                         HirScalarPattern(typeId, UnsignedPatternValue lower, UnsignedPatternValue upper))
                 | _ -> Error(VerificationFailed "BKI229 malformed generic scalar pattern bound")
             | "pattern.bool", [], [], [ value ], [], [] -> Ok(HirBooleanPattern value)
+            | "pattern.alternative", [], [], [], [], (_ :: _ :: _ as children) ->
+                children |> List.map pattern |> collect |> Result.map HirAlternativePattern
             | "pattern.case", [ typeKey; caseKey ], [], [], [], children ->
                 required resolveType "type" typeKey
                 |> Result.bind (fun typeId ->
@@ -331,6 +336,31 @@ module internal ProjectionRehydration =
             | "failure.from", [ key ], [], [], [], [] ->
                 required resolveFunction "function" key
                 |> Result.map (HirFailureFrom >> HirPropagate)
+            | "failure.set", [ source; target ], [], [], [], members when not members.IsEmpty ->
+                required resolveType "failure source" source
+                |> Result.bind (fun source ->
+                    required resolveType "failure target" target
+                    |> Result.bind (fun target ->
+                        members
+                        |> List.map (fun member' ->
+                            match
+                                member'.Kind,
+                                member'.Keys,
+                                member'.Numbers,
+                                member'.Flags,
+                                member'.Texts,
+                                member'.Children
+                            with
+                            | "failure.member", conversions, [], [], [], [] when conversions.Length <= 1 ->
+                                required resolveType "failure member" member'.NodeTypeKey
+                                |> Result.bind (fun typeId ->
+                                    conversions
+                                    |> List.map (required resolveFunction "failure conversion")
+                                    |> collect
+                                    |> Result.map (fun conversions -> typeId, List.tryHead conversions))
+                            | _ -> Error(VerificationFailed "BKI229 malformed generic HIR failure-set member"))
+                        |> collect
+                        |> Result.map (fun members -> HirPropagate(HirFailureSetConversion(source, target, members)))))
             | _ -> Error(VerificationFailed "BKI229 malformed generic HIR failure")
 
         and expression node =
@@ -370,6 +400,16 @@ module internal ProjectionRehydration =
                 | "i32", [], [ value ], [], [], [] when value >= int64 Int32.MinValue && value <= int64 Int32.MaxValue ->
                     finish (HirInt32Constant(int32 value))
                 | "i64", [], [ value ], [], [], [] -> finish (HirInt64Constant value)
+                | "float-bits", [], [], [], [ bits ], [] ->
+                    match
+                        UInt64.TryParse(
+                            bits,
+                            System.Globalization.NumberStyles.None,
+                            System.Globalization.CultureInfo.InvariantCulture
+                        )
+                    with
+                    | true, bits -> finish (HirFloatConstant bits)
+                    | _ -> Error(VerificationFailed "BKI229 malformed generic float bits")
                 | "unsigned", [], [], [], [ value ], [] ->
                     match UInt64.TryParse value with
                     | true, value -> finish (HirUnsignedConstant value)
@@ -691,6 +731,14 @@ module internal ProjectionRehydration =
                         |> collect
                         |> Result.bind (fun operands -> finish (HirIntegerNamed(operation, operands)))
                     | None -> Error(VerificationFailed "BKI229 malformed generic HIR named integer operation")
+                | "float-operation", [], [], [], [ operation ], operands ->
+                    match FloatOperation.tryParse operation with
+                    | Some operation ->
+                        operands
+                        |> List.map expression
+                        |> collect
+                        |> Result.bind (fun operands -> finish (HirFloatOperation(operation, operands)))
+                    | None -> Error(VerificationFailed "BKI229 malformed generic HIR float operation")
                 | "structured-callback-scope", [ targetKey ], [], [], [], operands ->
                     required resolveFunction "structured callback scope primitive" targetKey
                     |> Result.bind (fun target ->
@@ -890,27 +938,40 @@ module internal ProjectionRehydration =
                             |> Result.bind (fun subject ->
                                 arms
                                 |> List.map (fun arm ->
-                                    match arm.Kind, arm.Keys, arm.Numbers, arm.Flags, arm.Texts, arm.Children with
-                                    | "match-arm", [], [], [ false ], [], [ patternNode; value ] ->
-                                        pattern patternNode
-                                        |> Result.bind (fun pattern ->
-                                            expression value
-                                            |> Result.map (fun value ->
-                                                { Pattern = pattern
-                                                  Condition = None
-                                                  Value = value
-                                                  Origin = origin }))
-                                    | "match-arm", [], [], [ true ], [], [ patternNode; condition; value ] ->
-                                        pattern patternNode
-                                        |> Result.bind (fun pattern ->
-                                            expression condition
-                                            |> Result.bind (fun condition ->
+                                    let selection =
+                                        match arm.Keys with
+                                        | [] -> Ok None
+                                        | [ selection ] ->
+                                            required resolveType "arm selection" selection |> Result.map Some
+                                        | _ -> Error(VerificationFailed "BKI229 malformed generic HIR match arm")
+
+                                    match arm.Kind, arm.Numbers, arm.Flags, arm.Texts, arm.Children with
+                                    | "match-arm", [], [ false ], [], [ patternNode; value ] ->
+                                        selection
+                                        |> Result.bind (fun selection ->
+                                            pattern patternNode
+                                            |> Result.bind (fun pattern ->
                                                 expression value
                                                 |> Result.map (fun value ->
                                                     { Pattern = pattern
-                                                      Condition = Some condition
+                                                      Selection = selection
+                                                      Condition = None
                                                       Value = value
                                                       Origin = origin })))
+                                    | "match-arm", [], [ true ], [], [ patternNode; condition; value ] ->
+                                        selection
+                                        |> Result.bind (fun selection ->
+                                            pattern patternNode
+                                            |> Result.bind (fun pattern ->
+                                                expression condition
+                                                |> Result.bind (fun condition ->
+                                                    expression value
+                                                    |> Result.map (fun value ->
+                                                        { Pattern = pattern
+                                                          Selection = selection
+                                                          Condition = Some condition
+                                                          Value = value
+                                                          Origin = origin }))))
                                     | _ -> Error(VerificationFailed "BKI229 malformed generic HIR match arm"))
                                 |> collect
                                 |> Result.bind (fun arms ->
@@ -1001,11 +1062,19 @@ module internal ProjectionRehydration =
                     |> Result.bind (fun target ->
                         expression value
                         |> Result.bind (fun value -> finish (HirAwait(AwaitForProtocol target, value))))
+                | "block.value", [], [], [], [], children when not children.IsEmpty ->
+                    children
+                    |> List.take (children.Length - 1)
+                    |> List.map statement
+                    |> collect
+                    |> Result.bind (fun statements ->
+                        expression (List.last children)
+                        |> Result.bind (fun tail -> finish (HirBlockValue(statements, tail))))
                 | "panic", [], [], [], [], [] -> finish HirPanic
                 | "trap", [], [], [], [], [] -> finish HirTrap
                 | _ -> Error(VerificationFailed $"BKI229 unsupported generic HIR expression '{node.Kind}'"))
 
-        let rec statement node =
+        and statement node =
             match node.Kind, node.Keys, node.Numbers, node.Flags, node.Texts, node.Children with
             | "statement.return", [], [ returnLocal ], [], [], [ value ] ->
                 local returnLocal

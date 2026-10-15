@@ -1,0 +1,37 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+
+import Std.Kernel.{NumericConversionError, Ordering};
+import Std.Kernel.Float.{FloatValue, TotalCompare};
+
+func Rejects(value: f64): bool
+{
+    return (attempt i32.TryFrom(value)) is .Err(NumericConversionError.OutOfRange);
+}
+
+export func Main(): i32
+{
+    let positiveZero = 0.0;
+    let negativeZero = -0.0;
+    let nan = f64.FromBits(0x7ff8000000000001);
+    let signaling = f64.FromBits(0x7ff0000000000001);
+    let negativeNan = f64.FromBits(0xfff8000000000001);
+    if not nan.IsNaN() or nan.IsFinite() or nan.IsInfinite() { return 1; }
+    if (1.0 / 0.0).IsFinite() or not (1.0 / 0.0).IsInfinite() { return 2; }
+    if positiveZero.Min(negativeZero).ToBits() != negativeZero.ToBits() { return 3; }
+    if negativeZero.Max(positiveZero).ToBits() != positiveZero.ToBits() { return 4; }
+    if nan.Min(2.0) != 2.0 or nan.Max(2.0) != 2.0 { return 5; }
+    if TotalCompare(negativeZero, positiveZero) != Ordering.Less { return 6; }
+    if TotalCompare(signaling, nan) != Ordering.Less { return 7; }
+    if TotalCompare(negativeNan, negativeZero) != Ordering.Less { return 8; }
+    if f64.From(2_147_483_647) != 2_147_483_647.0 { return 9; }
+    if f32.RoundFrom(16_777_217) != 16_777_216.0 { return 10; }
+    let exact = i32.TryFrom(-2_147_483_648.0) catch { _ => panic, };
+    if exact != -2_147_483_648 { return 11; }
+    if not (Rejects(2_147_483_648.0) and Rejects(nan) and Rejects(1.25) and Rejects(1.0 / 0.0)) { return 12; }
+    if f32.RoundFrom(negativeZero).ToBits() != 0x80000000 { return 13; }
+    if f64.From(f32.RoundFrom(negativeZero)).ToBits() != negativeZero.ToBits() { return 14; }
+    return 42;
+}

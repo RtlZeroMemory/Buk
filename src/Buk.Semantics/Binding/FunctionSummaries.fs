@@ -84,18 +84,23 @@ module internal FunctionSummaries =
                     | _ -> None
 
                 match behavior with
-                | Some(BoundPropagate(BoundFailureFrom target)) ->
-                    calls.Add target |> ignore
-                    conversions.Add(target, expression.Origin)
+                | Some(BoundPropagate conversion) ->
+                    for target in BoundFailureConversion.targets conversion do
+                        calls.Add target |> ignore
+                        conversions.Add(target, expression.Origin)
                 | _ -> ()
 
                 match expression.Kind with
+                | BoundBlockValue(statements, tail) ->
+                    pushStatements statements
+                    expressions.Push tail
                 | BoundCall(target, _, _, arguments) ->
                     calls.Add target |> ignore
                     pushExpressions arguments
                 | BoundInterfaceCall(_, _, _, _, _, arguments, _)
                 | BoundBoxCreate(_, _, arguments)
                 | BoundAtomicOperation(_, _, arguments)
+                | BoundFloatOperation(_, arguments)
                 | BoundIntegerNamed(_, arguments)
                 | BoundSumCase(_, _, arguments)
                 | BoundFixedArray arguments -> pushExpressions arguments
@@ -247,9 +252,11 @@ module internal FunctionSummaries =
                     let many values = values |> List.forall expressionSafe
 
                     match expression.Kind with
+                    | BoundBlockValue(statements, tail) -> List.forall statementSafe statements && expressionSafe tail
                     | BoundFail _ -> false
                     | BoundInterfaceCall(_, _, _, failure, _, arguments, _) -> many arguments && failure.IsNone
                     | BoundAtomicOperation(_, _, arguments)
+                    | BoundFloatOperation(_, arguments)
                     | BoundIntegerNamed(_, arguments)
                     | BoundBoxCreate(_, _, arguments) -> many arguments
                     | BoundCall(target, _, _, arguments) -> many arguments && infallible state visiting target
@@ -278,7 +285,7 @@ module internal FunctionSummaries =
                     | BoundAwait(_, value) -> expressionSafe value
                     | _ -> true
 
-                let rec statementSafe (statement: BoundStatement) =
+                and statementSafe (statement: BoundStatement) =
                     match statement with
                     | BoundLocalDeclaration(_, _, value, _)
                     | BoundAssignment(_, value, _)
@@ -355,7 +362,13 @@ module internal FunctionSummaries =
 
                 // A primitive operation's panic and trap come from the canonical table (BA4).
                 let primitiveSafe kind =
-                    match BoundOperation.expressionEffect kind with
+                    match
+                        BoundOperation.expressionEffect
+                            (fun typeId ->
+                                SemanticTypeCatalog.tryFixedArray state.Catalog typeId
+                                |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                            kind
+                    with
                     | Some effect ->
                         (not requireNoPanic || not (PrimitiveEffect.mayPanic effect))
                         && (not requireNoTrap || not (PrimitiveEffect.mayTrap effect))
@@ -365,6 +378,7 @@ module internal FunctionSummaries =
                     let many values = values |> List.forall expressionSafe
 
                     match expression.Kind with
+                    | BoundBlockValue(statements, tail) -> List.forall statementSafe statements && expressionSafe tail
                     | BoundPanic -> not requireNoPanic
                     | BoundTrap -> not requireNoTrap
                     | BoundCall(target, _, _, arguments) ->
@@ -376,6 +390,7 @@ module internal FunctionSummaries =
                             |> Option.exists (fun method' ->
                                 (not requireNoPanic || method'.NoPanic) && (not requireNoTrap || method'.NoTrap)))
                     | BoundAtomicOperation(_, _, arguments)
+                    | BoundFloatOperation(_, arguments)
                     | BoundIntegerNamed(_, arguments) -> many arguments
                     | BoundCallableCall(callable, _, _, arguments) ->
                         many (callable :: arguments)
@@ -415,7 +430,7 @@ module internal FunctionSummaries =
                     | BoundCatch(value, _, handler, _) -> expressionSafe value && expressionSafe handler
                     | _ -> true
 
-                let rec statementSafe =
+                and statementSafe =
                     function
                     | BoundLocalDeclaration(_, _, value, _)
                     | BoundAssignment(_, value, _)
@@ -487,6 +502,8 @@ module internal FunctionSummaries =
                         values |> List.map expressionFacts |> many
 
                     match expression.Kind with
+                    | BoundBlockValue(statements, tail) ->
+                        many ((statements |> List.map statementFacts) @ [ expressionFacts tail ])
                     | BoundCall(target, _, _, arguments) ->
                         EffectFacts.join (nested arguments) (publishedEffectFacts state visiting target)
                     | BoundInterfaceCall(_, _, slot, _, _, arguments, _) ->
@@ -517,6 +534,7 @@ module internal FunctionSummaries =
                         EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
                     | BoundAtomicOperation(_, _, arguments) ->
                         EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
+                    | BoundFloatOperation(_, arguments)
                     | BoundIntegerNamed(_, arguments) -> nested arguments
                     | BoundUnary((BoundListDischargeRemaining | BoundSmallListDischargeRemaining | BoundSharedRelease | BoundWeakRelease),
                                  value) ->
@@ -552,7 +570,7 @@ module internal FunctionSummaries =
                         |> nested
                     | _ -> EffectFacts.none
 
-                let rec statementFacts =
+                and statementFacts =
                     function
                     | BoundLocalDeclaration(_, _, value, _)
                     | BoundAssignment(_, value, _)
@@ -635,7 +653,9 @@ module internal FunctionSummaries =
                     let many values = values |> List.forall expressionSafe
 
                     match expression.Kind with
+                    | BoundBlockValue(statements, tail) -> List.forall statementSafe statements && expressionSafe tail
                     | BoundAtomicOperation(_, _, arguments) -> many arguments && not requirePure
+                    | BoundFloatOperation(_, arguments)
                     | BoundIntegerNamed(_, arguments) -> many arguments
                     | BoundBoxCreate _
                     | BoundListReserve _
@@ -678,7 +698,7 @@ module internal FunctionSummaries =
                     | BoundCatch(value, _, handler, _) -> expressionSafe value && expressionSafe handler
                     | _ -> true
 
-                let rec statementSafe =
+                and statementSafe =
                     function
                     | BoundLocalDeclaration(_, _, value, _)
                     | BoundAssignment(_, value, _)
@@ -887,7 +907,11 @@ module internal FunctionSummaries =
         | BoundListReserve _ -> Some("List reservation", [ "may allocate" ])
         | BoundListAdd(inlineStorage, _, _, _, _, _, _) ->
             let panics =
-                BoundOperation.expressionEffect expression.Kind
+                BoundOperation.expressionEffect
+                    (fun typeId ->
+                        SemanticTypeCatalog.tryFixedArray state.Catalog typeId
+                        |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                    expression.Kind
                 |> Option.exists PrimitiveEffect.mayPanic
 
             let operation, allocation =
@@ -903,6 +927,7 @@ module internal FunctionSummaries =
         | BoundTrap -> Some("trap", [ "may trap" ])
         | BoundConstantParameter _
         | BoundAssociatedConstant _
+        | BoundFloatConstant _
         | BoundInt32Constant _
         | BoundInt64Constant _
         | BoundUnsignedConstant _
@@ -925,17 +950,23 @@ module internal FunctionSummaries =
         | BoundProduct _
         | BoundFixedArray _
         | BoundFixedArrayRepeat _
+        | BoundFloatOperation _
         | BoundIntegerNamed _
         | BoundField _
         | BoundSumCase _
         | BoundMatch _
+        | BoundBlockValue _
         | BoundIs _
         | BoundCatch _
         | BoundAttempt _
         | BoundTryResult _
         | BoundAwait _
         | BoundScratchAllocator _ ->
-            BoundOperation.expressionEffect expression.Kind
+            BoundOperation.expressionEffect
+                (fun typeId ->
+                    SemanticTypeCatalog.tryFixedArray state.Catalog typeId
+                    |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                expression.Kind
             |> Option.map (fun effect ->
                 PrimitiveEffect.operationName effect,
                 effects true (not (PrimitiveEffect.mayPanic effect)) (not (PrimitiveEffect.mayTrap effect)) true)
@@ -1271,6 +1302,9 @@ module internal FunctionSummaries =
                 function'.NoAlloc
                 || effectSafe inputs.Effects false Set.empty function'.FunctionId
             NonBlocking = publishedBlocking = BlockingPolicy.NonBlocking
+            Infallible = infallible inputs.Effects.Cleanup Set.empty function'.FunctionId
+            NoPanic = bodyExitSafe inputs.Effects true false Set.empty function'.FunctionId
+            NoTrap = bodyExitSafe inputs.Effects false true Set.empty function'.FunctionId
             Effects = publishedEffects
             Blocking = publishedBlocking
             TakeFailureDispositions = dispositions }
@@ -1451,6 +1485,28 @@ module internal FunctionSummaries =
                 (function'.Parameters
                  |> List.findIndex (fun value -> value.LocalId = parameter.LocalId))
 
+            // A path that moves the owner into a local (`let x = p;`, or `_ = p;` whose hidden
+            // local reclaims it) leaves that path without a verified disposition, and an
+            // incomplete disposition rejects whatever another path publishes (ERA1 FR2 R2-4;
+            // `Reclaimed` is FALLIBLE-TAKE-RECLAIM-001). The walk is the total structural one.
+            let rec movesIntoLocal part =
+                match part with
+                | BoundPart.Statement(BoundLocalDeclaration(_, _, { Kind = BoundLocal local }, _))
+                | BoundPart.Statement(BoundLocalDeclaration(_,
+                                                            _,
+                                                            { Kind = BoundTransfer(_, _, { Kind = BoundLocal local }) },
+                                                            _))
+                | BoundPart.Statement(BoundLocalDeclaration(_,
+                                                            _,
+                                                            { Kind = BoundPass(_,
+                                                                               Take,
+                                                                               _,
+                                                                               _,
+                                                                               { Kind = BoundLocal local }) },
+                                                            _)) when local = parameter.LocalId -> true
+                | BoundPart.Statement statement -> BoundParts.statementParts statement |> List.exists movesIntoLocal
+                | BoundPart.Expression expression -> BoundParts.expressionParts expression |> List.exists movesIntoLocal
+
             let rec analyzeExpression inFailurePayload (value: BoundExpression) =
                 let many values =
                     values
@@ -1493,6 +1549,10 @@ module internal FunctionSummaries =
                         nested
 
                 match value.Kind with
+                | BoundBlockValue(statements, tail) ->
+                    let dispositions, dependencies = sequence statements
+                    let tailDispositions, tailDependencies = analyzeExpression inFailurePayload tail
+                    Set.union dispositions tailDispositions, Set.union dependencies tailDependencies
                 | BoundTransfer(true, _, { Kind = BoundLocal local }) when local = parameter.LocalId ->
                     if inFailurePayload then
                         Set.singleton Returned, Set.empty
@@ -1586,7 +1646,7 @@ module internal FunctionSummaries =
                 | BoundAwait(_, nested) -> analyzeExpression inFailurePayload nested
                 | _ -> Set.empty, Set.empty
 
-            let rec statement =
+            and statement =
                 function
                 | BoundLocalDeclaration(_, _, value, _)
                 | BoundAssignment(_, value, _)
@@ -1623,7 +1683,16 @@ module internal FunctionSummaries =
                         | BoundUnary(BoundBoxIntoInner, { Kind = BoundTransfer(true, _, { Kind = BoundLocal local }) }) when
                             local = parameter.LocalId
                             ->
-                            Set.add (Transferred value.Type) dispositions, dependencies
+                            // The original storage is consumed, and the payload's
+                            // registered static cleanup covers every later failure.
+                            // Environment discharge describes a taken callable itself;
+                            // it cannot certify an extracted container payload.
+                            let disposition =
+                                match target with
+                                | StaticCleanupTarget cleanup -> Discharged cleanup
+                                | CallableEnvironmentCleanupTarget _ -> Transferred value.Type
+
+                            Set.add disposition dispositions, dependencies
                         | _ -> dispositions, dependencies
                 | BoundDefer(_, target, captures, _) when
                     captures
@@ -1640,7 +1709,10 @@ module internal FunctionSummaries =
                         Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
                     (Set.empty, Set.empty)
 
-            sequence function'.Body.Statements
+            if function'.Body.Statements |> List.exists (BoundPart.Statement >> movesIntoLocal) then
+                Set.empty, Set.empty
+            else
+                sequence function'.Body.Statements
 
         let requiredParameters =
             requiredParameters declarationState.Builtins definitionsById fixedArrays copyBound

@@ -8,7 +8,7 @@
 | Unblocks | readable failure paths; failure-site tooling becomes optional polish |
 | Decisions | D1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed (PR70, bundle ERROR-COMPOSE-001, with the [ERA1 integration](ERA1-INTEGRATION-001.md)) |
 
 ## Goal
 
@@ -35,6 +35,11 @@ source. Buk already marks mutation (`change`), transfer (`take`) and suspension
     raised inside the catch arms propagates;
   - `try await op` awaits and then propagates;
   - `await try` is rejected as meaningless.
+- A `for` loop whose iterator's `Next` can fail is marked `try for`
+  (`try await for` for the async form). The marker covers only the loop's own
+  `Next` edges, not its body. CAN019 inserts it, and CAN020 removes it over a
+  `Next` proven `fails Never` (decision EI-TRY-FOR, decided by the owner on
+  8 October 2026, during ERA1-INTEGRATION-001).
 - Edge rules stated in `language/failure.md` (decision D12, ratified by the
   owner):
   - `try f()` where `f(): Result[A, E1] fails E2` covers the call's failure
@@ -55,6 +60,14 @@ source. Buk already marks mutation (`change`), transfer (`take`) and suspension
     over a call whose failure type is a generic parameter is never redundant).
 
 ## Scope
+
+Design gate settled by D-2026-10-07-13: explicit fail marks its originating edge,
+including in catch arms, while calls computing its operand obey the ordinary
+marker rule. A selected contract proven fails Never at body checking needs no
+try. Judge redundancy on the visible selected contract at body/template checking;
+an unresolved generic failure parameter stays potentially failing and later
+Never substitution introduces no new warning. D12's re-entry and closure rules
+remain unchanged.
 
 Parser, binder rule and diagnostic with a fix-it, `bukc fix` (or the existing
 canonical-fix service) applying fixes to a package. Migrate all first-party Buk:
@@ -114,8 +127,10 @@ warning mode).
 - `language/constitution.md` (visible failure edges);
 - `language/syntax.md`, `language/grammar.md`;
 - `AI.md`, `language/normal-buk.md`, `development/buk-code-standards.md`;
-- `status/language-capabilities.json`: add a new row `lang.visible-failure-propagation`
-  (state `implemented` with evidence tests when this slice lands). The language
+- `status/language-capabilities.json`: add a new row (state `implemented` with
+  evidence tests when this slice lands). It landed as `lang.try-marker`; this spec
+  called it `lang.visible-failure-propagation` at design time (ERA1 final review
+  s4-F6). The language
   documents switch from "current source propagates without the marker" to the
   marked form when this row is implemented.
 

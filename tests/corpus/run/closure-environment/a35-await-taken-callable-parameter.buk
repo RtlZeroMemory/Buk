@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// ERA1 A35 (K56): awaiting a suspending Take callable parameter (was internal error MIR052).
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+type Work = func take(): i32 suspends;
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Await(take w: Work): i32 { return await w(); }
+func Serve[C](runtime: Runtime[C], k: i32): i32
+{
+    let w: Work = [copy k, runtime] || { await runtime.Yield(); return k; };
+    return await Await(take w) + 2;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime, 40), in: storage) catch { _ => 0, };
+}

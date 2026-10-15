@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM173 @ 8:66
+// ERA1 A29: a Take invocation consumes its callee, which must follow every argument that
+// can exit, like `Apply(take job, x + 1)` (an infrastructure HIR048 before). The run
+// control is run/memory-safety/k38-comparison-owned-operands-sequenced.
+module Main;
+func Run(take job: func take(v: i32): i32, x: i32): i32 { return job(x + 1); }
+export func Main(): i32 { return Run(|v| v + 1, 40); }

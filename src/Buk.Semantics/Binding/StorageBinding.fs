@@ -196,6 +196,9 @@ module internal StorageBinding =
               Pure = false
               NoAlloc = true
               NonBlocking = false
+              Infallible = false
+              NoPanic = false
+              NoTrap = false
               Effects = Set.empty
               Blocking = BlockingUnknown
               ActualExecution = Direct
@@ -291,7 +294,8 @@ module internal StorageBinding =
             | ViewStructType
             | EnumType
             | FlagsEnumType
-            | UnionType ->
+            | UnionType
+            | FailureSetType _ ->
                 definition.Fields.IsEmpty
                 && (definition.Cases |> List.forall (fun case -> case.Fields.IsEmpty))
             | _ -> false)
@@ -412,9 +416,9 @@ module internal StorageBinding =
             deferGuarded BoundSmallListIntoIter (AppliedResult(BuiltinSmallListIterator, definition.Value.TypeId)) true
         | _ -> None
 
-    // Box.IntoInner takes an owned Box binding (tryLocalTransfer). A view borrows the
-    // Box it reads and a temporary has no binding to retire, so both are a located
-    // SEM207 rather than a missing member.
+    // Box.IntoInner consumes ownership. Local receivers retire through
+    // tryLocalTransfer; computed owners use the same transfer in the driver.
+    // A view lends its Box and cannot transfer ownership.
     let boxIntoInnerProblem tree range (tryOwnerDefinition: TypeId -> SemanticTypeDefinition option) kind name =
         let isBox owner =
             match tryOwnerDefinition owner |> Option.map _.Kind with
@@ -422,14 +426,6 @@ module internal StorageBinding =
             | _ -> false
 
         match kind, name with
-        | Some(BoxType _), "IntoInner" ->
-            Some(
-                diagnostic
-                    "SEM207"
-                    tree
-                    range
-                    "Box.IntoInner takes an owned Box binding; bind the Box to a local or Take parameter first"
-            )
         | Some(ViewType owner | MutViewType owner), "IntoInner" when isBox owner ->
             Some(diagnostic "SEM207" tree range "Box.IntoInner cannot take a Box through a view")
         | _ -> None
@@ -765,6 +761,10 @@ module internal StorageBinding =
     // source classification and payload ownership facts. Direct places avoid a
     // temporary owner; other sources are evaluated once into a hidden binding.
     // The ordinary driver binds this syntax, including all cleanup/use admission.
+    // A `try for` loop's marker covers exactly the desugared Next call: it becomes
+    // an ordinary `try` over that call, located at the statement's leading `try`,
+    // so coverage, conversion and the CAN020 redundancy proof stay the one `try`
+    // owner's. The body is bound outside it and keeps its own markers.
     let forStatements
         (locals: System.Collections.Generic.IReadOnlyDictionary<string, LocalBinding>)
         alreadyIterator
@@ -772,6 +772,7 @@ module internal StorageBinding =
         pattern
         source
         body
+        tryMarked
         range
         =
         let token kind text =
@@ -840,6 +841,8 @@ module internal StorageBinding =
                 range
             )
 
+        let next = if tryMarked then TryExpression(next, range) else next
+
         let condition =
             IsExpression(next, false, CasePattern(None, Some(token Identifier "Some"), [ pattern ], range), range)
 
@@ -848,13 +851,13 @@ module internal StorageBinding =
                 [ WhileStatement(condition, body, range) ]
             elif consumingIterable then
                 [ (if consumingMustDrop then
-                       UseStatement(Some iteratorName, iterator, range)
+                       UseStatement(Some iteratorName, None, iterator, range)
                    else
                        BindingStatement(Mutable, Some iteratorName, None, iterator, range))
                   WhileStatement(condition, body, range) ]
             elif alreadyIterator then
                 [ (if consumingIterator then
-                       UseStatement(Some iteratorName, source, range)
+                       UseStatement(Some iteratorName, None, source, range)
                    else
                        BindingStatement(Mutable, Some iteratorName, None, source, range))
                   WhileStatement(condition, body, range) ]

@@ -987,22 +987,9 @@ module internal ProjectionClosure =
                                                     | OpaqueInlineContract -> []
                                                     | CFunctionPointerContract(_, parameters, result) ->
                                                         result :: parameters
-                                                    | CallableTypeContract(_,
-                                                                           _,
-                                                                           _,
-                                                                           _,
-                                                                           _,
-                                                                           _,
-                                                                           _,
-                                                                           _,
-                                                                           _,
-                                                                           parameters,
-                                                                           result,
-                                                                           failure,
-                                                                           _,
-                                                                           _,
-                                                                           _,
-                                                                           _) ->
+                                                    | CallableTypeContract { ParameterKeys = parameters
+                                                                             ResultKey = result
+                                                                             FailureKey = failure } ->
                                                         result :: Option.toList failure @ parameters
                                                     | _ -> []
 
@@ -1118,6 +1105,20 @@ module internal ProjectionClosure =
 
                                         owners
 
+                                    // Applications of a builtin head (`Box[T]`, `List[T]`) have no package
+                                    // owner; like a builtin scalar head, only the package of the interface
+                                    // or of a nominal interface argument may declare (SEM414) and
+                                    // therefore publish them.
+                                    let builtinHeadApplications =
+                                        typeApplications
+                                        |> List.filter (fun application ->
+                                            BuiltinTypeIdentity.tryParseStableKey (
+                                                StableKey.value application.TemplateKey
+                                            )
+                                            |> Option.isSome)
+                                        |> List.map _.TypeKey
+                                        |> Set.ofList
+
                                     // A package publishes only the conformances it declares.
                                     // An imported conformance (for example the producer's
                                     // `conform i32 to Show`) stays owned by its producer's
@@ -1130,20 +1131,43 @@ module internal ProjectionClosure =
                                             |> Option.bind (stable >> Result.toOption))
                                         |> Set.ofList
 
+                                    // A builtin application has the same public head owner
+                                    // as its builtin template, even without a source type
+                                    // declaration. Keep its exact application in the public
+                                    // conformance closure so the index normalizes the head.
+                                    let builtinApplications =
+                                        typeApplications
+                                        |> List.filter (fun application ->
+                                            BuiltinTypeIdentity.tryParseStableKey (
+                                                StableKey.value application.TemplateKey
+                                            )
+                                            |> Option.isSome)
+                                        |> List.map _.TypeKey
+                                        |> Set.ofList
+
                                     let publicConformances =
                                         conformances
                                         |> List.filter (fun conformance ->
                                             not (importedConformanceKeys.Contains conformance.ConformanceKey))
                                         |> List.filter (fun conformance ->
                                             (exportedTypeOwners.Contains conformance.TargetTypeKey
+                                             || builtinApplications.Contains conformance.TargetTypeKey
                                              || (foreignTypeOwners.Contains conformance.TargetTypeKey
                                                  && ProjectionIdentity.ownedByPackage
                                                      package
                                                      conformance.InterfaceKey)
-                                             || (BuiltinTypeIdentity.tryParseStableKey (
-                                                     StableKey.value conformance.TargetTypeKey
-                                                 )
-                                                 |> Option.isSome))
+                                             || ((BuiltinTypeIdentity.tryParseStableKey (
+                                                      StableKey.value conformance.TargetTypeKey
+                                                  )
+                                                  |> Option.isSome
+                                                  || builtinHeadApplications.Contains conformance.TargetTypeKey)
+                                                 && (ProjectionIdentity.ownedByPackage
+                                                         package
+                                                         conformance.InterfaceKey
+                                                     || conformance.InterfaceArguments
+                                                        |> List.exists (
+                                                            ProjectionIdentity.ownedByPackage package
+                                                        ))))
                                             && (exportedKeys.Contains conformance.InterfaceKey
                                                 || externalDeclarations
                                                    |> List.exists (fun declaration ->
@@ -1185,25 +1209,17 @@ module internal ProjectionClosure =
                                              | OpaqueInlineContract -> []
                                              | CFunctionPointerContract(_, parameters, result) ->
                                                  result :: parameters
-                                             | CallableTypeContract(_,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    parameters,
-                                                                    result,
-                                                                    failure,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _) ->
+                                             | CallableTypeContract { ParameterKeys = parameters
+                                                                      ResultKey = result
+                                                                      FailureKey = failure } ->
                                                  result :: (failure |> Option.toList) @ parameters
                                              | _ -> [])
                                             @ (shape.GenericParameters |> List.map snd)
+                                            @ (shape.Constraints
+                                               |> List.collect (fun constraint' ->
+                                                   constraint'.SubjectTypeKey
+                                                   :: constraint'.InterfaceKey
+                                                   :: constraint'.ArgumentTypeKeys))
                                             @ (shape.Fields |> List.map _.TypeKey)
                                             @ (shape.Cases
                                                |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey))
@@ -1990,22 +2006,9 @@ module internal ProjectionClosure =
                                                     match declaration.Shape with
                                                     | TypeDeclaration shape ->
                                                         match shape.Kind with
-                                                        | CallableTypeContract(_,
-                                                                               _,
-                                                                               _,
-                                                                               _,
-                                                                               _,
-                                                                               _,
-                                                                               _,
-                                                                               _,
-                                                                               _,
-                                                                               parameters,
-                                                                               result,
-                                                                               failure,
-                                                                               _,
-                                                                               _,
-                                                                               _,
-                                                                               _) ->
+                                                        | CallableTypeContract { ParameterKeys = parameters
+                                                                                 ResultKey = result
+                                                                                 FailureKey = failure } ->
                                                             result :: (failure |> Option.toList) @ parameters
                                                             |> List.choose (fun key ->
                                                                 Map.tryFind key genericParameterHashes)

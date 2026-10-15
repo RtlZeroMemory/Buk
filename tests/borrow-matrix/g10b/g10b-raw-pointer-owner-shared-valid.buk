@@ -6,7 +6,7 @@
 // Compile-only: Main does not call the generic Make, whose body the borrow checker still checks.
 module Main;
 
-import Std.Kernel.{Discharge, Option};
+import Std.Kernel.{Discharge};
 
 struct Slot[T]
 {
@@ -26,12 +26,12 @@ func CloseValue[T](take value: Option[T], func discharge(take T) [noalloc, no_pa
 {
     return match value
     {
-        .None => Nothing(),
+        .None => {},
         .Some(item) => discharge(take item),
     };
 }
 
-func Nothing() { }
+
 
 enum SlotDischarge[T] { Value }
 
@@ -88,7 +88,7 @@ func Make[T,D](capacity: usize, using messageDischarge: D, in storage: Allocator
 {
     let discharge = SlotDischarge[T].Value;
     let dischargeValue: noalloc no_panic no_trap func(take T) = |take value| D.Discharge(take value);
-    var slots = OwnedArray[Slot[T]].Create(
+    var slots = try OwnedArray[Slot[T]].Create(
         capacity,
         |index| Slot[T] {
             Value: Option[T].None,
@@ -101,7 +101,7 @@ func Make[T,D](capacity: usize, using messageDischarge: D, in storage: Allocator
         slots.StablePointer()
     };
     use control = Control[T] { Slots: pointer, Storage: take slots, Capacity: capacity, Discharge: dischargeValue };
-    use a = Shared[Control[T]].Create(take control);
+    use a = try Shared[Control[T]].Create(take control);
     use b = a.Retain();
     return Ends[T] { A: take a, B: take b };
 }

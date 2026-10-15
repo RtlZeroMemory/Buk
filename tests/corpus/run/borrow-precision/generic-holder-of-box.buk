@@ -1,0 +1,4 @@
+// corpus: run
+// expect-exit: 42
+// A generic holder of a Box is ordinary owning storage (SEM150 Box-as-type-argument retired with nested storage reclamation, EDGE-RECLAIM-001 in PR69).
+module Main; struct Holder[T] { Item: T; } struct Broken { Value: Holder[Box[i32]]; } func Run(in storage: Allocator): i32 fails AllocError { let b = Broken { Value: Holder[Box[i32]] { Item: try Box[i32].Create(42) } }; return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }

@@ -7,6 +7,6 @@ export func Main(): i32
 {
     let value: i8 = 1;
     let count: u32 = 8;
-    let ignored = value << count;
+    _ = value << count;
     return 0;
 }

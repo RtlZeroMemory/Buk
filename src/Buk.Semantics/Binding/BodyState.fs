@@ -30,10 +30,17 @@ type internal LocalBinding =
       // somewhere in this body", which the whole-body borrowed-binding rule needs.
       mutable Transferred: bool
       mutable NoopEvidence: BoundExpression option
-      mutable CallableEnvironmentObligation: bool
       // Where the source introduced the binding, for diagnostics located at it;
       // closure-frame shadows carry none.
       Origin: TextRange option }
+
+/// One Take capture of a closed closure environment, as the environment check reads it
+/// (CE4, CE8): the captured binding's name and type, and its witness, which is the
+/// capture-list entry or, for an inferred capture, its first consuming `take` use.
+type internal ClosureTakeCapture =
+    { Name: string
+      Type: TypeId
+      Witness: TextRange }
 
 // Per-body mutable facts share one capture across the recursive ordinary binder.
 type internal BodyBindingState =
@@ -41,8 +48,14 @@ type internal BodyBindingState =
       mutable BodyResultType: TypeId
       mutable InferredReturnTypes: ResizeArray<TypeId> option
       mutable BodyIsCleanup: bool
+      // The statements being bound are a defer's actions, which share the cleanup ceiling
+      // (SEM168) with an `@cleanup` body.
+      mutable InDeferActions: bool
       mutable Context: SemanticContext
       mutable CaptureFailure: bool
+      mutable HandlingFailure: bool
+      mutable PropagationAllowed: bool
+      mutable PropagationEdges: int
       mutable ExpectedType: TypeId option
       mutable ExpectedOrigin: TextRange option
       mutable ResultOrigin: TextRange option
@@ -53,17 +66,32 @@ type internal BodyBindingState =
       mutable CapturedPatternOwners: Set<LocalId>
       mutable RepresentedPatternSubjects: Set<LocalId>
       mutable LoopOuterLocals: Set<LocalId> list
+      // Outer bindings unavailable at a `continue` or `break` of each enclosing loop, innermost
+      // first. Those edges bypass the body's end, so its restoring assignments do not cover them.
+      mutable LoopContinueRetired: System.Collections.Generic.HashSet<string> list
       mutable ArmedUses: Map<LocalId, CleanupId>
+      // Every `use` binding of the body, armed or moved out: a `use` owner is never
+      // replaced (SEM171), so a later store into a moved-out one is no restore (FR1 C3).
+      UseOwners: HashSet<LocalId>
       mutable CapturedStates: ResizeArray<Map<string, bool> * Map<LocalId, CleanupId>> option
       mutable OwnerScopeDepth: int
       mutable ActiveUnsafeReason: string option
       mutable ActiveScratch: Set<LocalId>
       ScratchBackings: Dictionary<LocalId, LocalId>
+      ScratchRegions: Dictionary<LocalId, Set<LocalId>>
       mutable BodyParameters: BoundParameter list
       mutable LookParameters: Set<LocalId>
+      // Bindings of the frames enclosing the closure body being bound. They stay visible
+      // to capture inference, but a suspension inside the closure holds none of them.
+      mutable EnclosingFrameLocals: Set<LocalId>
+      // Written only through BodyState, which keeps LexicalScope current with every write.
       Locals: Dictionary<string, LocalBinding>
       LocalConstants: Dictionary<string, BoundExpression>
       InheritedConstants: Map<string, BoundExpression option>
+      // The constant scope a name resolves in: inherited constants, overlaid by this
+      // body's local constants (Some) and its runtime locals (None, they shadow).
+      // Maintained per written name, so reading it never copies the whole scope.
+      mutable LexicalScope: Map<string, BoundExpression option>
       ConstantBudget: ConstantEvaluationBudget
       Errors: ResizeArray<Diagnostic>
       // Names claimed by let/var/use/tuple bindings that were rejected after their
@@ -76,6 +104,11 @@ type internal BodyBindingState =
       mutable IncompleteFlow: bool
       DeferredThunks: ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>
       NestedTargets: HashSet<FunctionId>
+      // The Take captures of each closed thunk this body created, in capture order,
+      // for the environment check where the thunk receives its callable type (SEM418).
+      ClosureTakeCaptures: Dictionary<FunctionId, ClosureTakeCapture list>
+      // The origins of the declaration body's closures and defers (decision ID1).
+      GeneratedOrigins: GeneratedNames.BodyOrigins
       // BA10 exclusive aliases: pattern bindings out of a field of a var or Change holder.
       // Each is stored as a MutView of the payload (the field's exclusive loan) and named
       // in source as the payload place itself.
@@ -86,13 +119,17 @@ type internal BodyBindingState =
 module internal BodyState =
     open BindingModel
 
-    let create (header: FunctionHeader) initialContext inheritedConstants : BodyBindingState =
+    let create (header: FunctionHeader) initialContext inheritedConstants generatedOrigins : BodyBindingState =
         { AmbientFailureType = header.FailureType
           BodyResultType = header.ResultType
           InferredReturnTypes = None
           BodyIsCleanup = header.IsCleanup
+          InDeferActions = false
           Context = initialContext
           CaptureFailure = false
+          HandlingFailure = false
+          PropagationAllowed = false
+          PropagationEdges = 0
           ExpectedType = None
           ExpectedOrigin = None
           ResultOrigin = header.Syntax.ReturnType |> Option.map _.Range
@@ -103,17 +140,22 @@ module internal BodyState =
           CapturedPatternOwners = Set.empty
           RepresentedPatternSubjects = Set.empty
           LoopOuterLocals = []
+          LoopContinueRetired = []
           ArmedUses = Map.empty
+          UseOwners = HashSet<LocalId>()
           CapturedStates = None
           OwnerScopeDepth = 0
           ActiveUnsafeReason = None
           ActiveScratch = Set.empty
           ScratchBackings = Dictionary<LocalId, LocalId>()
+          ScratchRegions = Dictionary<LocalId, Set<LocalId>>()
           BodyParameters = []
           LookParameters = Set.empty
+          EnclosingFrameLocals = Set.empty
           Locals = Dictionary<string, LocalBinding>(StringComparer.Ordinal)
           LocalConstants = Dictionary<string, BoundExpression>(StringComparer.Ordinal)
           InheritedConstants = inheritedConstants
+          LexicalScope = inheritedConstants
           ConstantBudget = Meta.constantBudget ()
           Errors = ResizeArray<Diagnostic>()
           PoisonedLocals = HashSet<string>(StringComparer.Ordinal)
@@ -121,15 +163,43 @@ module internal BodyState =
           IncompleteFlow = false
           DeferredThunks = ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>()
           NestedTargets = HashSet<FunctionId>()
+          ClosureTakeCaptures = Dictionary<FunctionId, ClosureTakeCapture list>()
+          GeneratedOrigins = generatedOrigins
           FieldAliases = HashSet<LocalId>() }
 
-    let constantScope (bodyState: BodyBindingState) =
-        let constants =
-            bodyState.LocalConstants
-            |> Seq.fold (fun scope pair -> Map.add pair.Key (Some pair.Value) scope) bodyState.InheritedConstants
+    // Recomputes the lexical-scope entry of one name after a write to Locals or
+    // LocalConstants: a runtime local shadows a local constant, which shadows an
+    // inherited one.
+    let private refreshScope (bodyState: BodyBindingState) name =
+        bodyState.LexicalScope <-
+            if bodyState.Locals.ContainsKey name then
+                Map.add name None bodyState.LexicalScope
+            else
+                match bodyState.LocalConstants.TryGetValue name with
+                | true, value -> Map.add name (Some value) bodyState.LexicalScope
+                | _ ->
+                    match Map.tryFind name bodyState.InheritedConstants with
+                    | Some inherited -> Map.add name inherited bodyState.LexicalScope
+                    | None -> Map.remove name bodyState.LexicalScope
 
-        bodyState.Locals
-        |> Seq.fold (fun scope pair -> Map.add pair.Key None scope) constants
+    // Every write to the local and constant tables goes through these helpers.
+    let insertLocal (bodyState: BodyBindingState) name binding =
+        bodyState.Locals.Add(name, binding)
+        refreshScope bodyState name
+
+    let setLocal (bodyState: BodyBindingState) name binding =
+        bodyState.Locals[name] <- binding
+        refreshScope bodyState name
+
+    let removeLocal (bodyState: BodyBindingState) name =
+        bodyState.Locals.Remove name |> ignore
+        refreshScope bodyState name
+
+    let addConstant (bodyState: BodyBindingState) name value =
+        bodyState.LocalConstants.Add(name, value)
+        refreshScope bodyState name
+
+    let constantScope (bodyState: BodyBindingState) = bodyState.LexicalScope
 
     let unshadowedName (bodyState: BodyBindingState) (name: Token) =
         not (bodyState.Locals.ContainsKey name.Text)
@@ -192,9 +262,11 @@ module internal BodyState =
         else
             let localId, next = SemanticContext.addLocal bodyState.Context
             bodyState.Context <- next
+            bodyState.ScratchRegions[localId] <- bodyState.ActiveScratch
 
-            bodyState.Locals.Add(
-                name,
+            insertLocal
+                bodyState
+                name
                 { Id = localId
                   Type = type'
                   Mutable = mutable'
@@ -203,9 +275,7 @@ module internal BodyState =
                   Retirements = 0
                   Transferred = false
                   NoopEvidence = None
-                  CallableEnvironmentObligation = false
                   Origin = Some range }
-            )
 
             Some localId
 
@@ -242,7 +312,7 @@ module internal BodyState =
         bodyState.Locals.Keys
         |> Seq.filter (before.Contains >> not)
         |> Seq.toList
-        |> List.iter (bodyState.Locals.Remove >> ignore)
+        |> List.iter (removeLocal bodyState)
 
     let armedLocals (bodyState: BodyBindingState) locals =
         locals |> List.filter bodyState.ArmedUses.ContainsKey |> Set.ofList
@@ -253,6 +323,7 @@ module internal BodyState =
     type CaptureScope =
         private
             { PreviousFailure: bool
+              PreviousHandling: bool
               PreviousStates: ResizeArray<Map<string, bool> * Map<LocalId, CleanupId>> option
               PreviousOwners: Set<LocalId>
               States: ResizeArray<Map<string, bool> * Map<LocalId, CleanupId>> }
@@ -263,16 +334,20 @@ module internal BodyState =
         let previousOwners = bodyState.CapturedPatternOwners
         let states = ResizeArray()
         bodyState.CaptureFailure <- true
+        let previousHandling = bodyState.HandlingFailure
+        bodyState.HandlingFailure <- true
         bodyState.CapturedStates <- Some states
         bodyState.CapturedPatternOwners <- bodyState.PatternOwners
 
         { PreviousFailure = previous
+          PreviousHandling = previousHandling
           PreviousStates = previousStates
           PreviousOwners = previousOwners
           States = states }
 
     let leaveCaptured (bodyState: BodyBindingState) scope =
         bodyState.CaptureFailure <- scope.PreviousFailure
+        bodyState.HandlingFailure <- scope.PreviousHandling
         bodyState.CapturedStates <- scope.PreviousStates
         bodyState.CapturedPatternOwners <- scope.PreviousOwners
         Seq.toList scope.States
@@ -287,8 +362,9 @@ module internal BodyState =
     let addCatchLocal (state: BodyBindingState) range errorLocal failureType =
         let name = $"$catch{LocalId.value errorLocal}"
 
-        state.Locals.Add(
-            name,
+        insertLocal
+            state
+            name
             { Id = errorLocal
               Type = failureType
               Mutable = false
@@ -297,9 +373,7 @@ module internal BodyState =
               Retirements = 0
               Transferred = false
               NoopEvidence = None
-              CallableEnvironmentObligation = false
               Origin = Some range }
-        )
 
         name,
         { Kind = Identifier
@@ -390,7 +464,9 @@ module internal BodyState =
     // Their IDs were allocated by the driver; ordinary duplicate admission does
     // not apply, and frame restoration later reinstates the outer bindings.
     let shadowClosureLocal (state: BodyBindingState) name localId typeId mutable' =
-        state.Locals[name] <-
+        setLocal
+            state
+            name
             { Id = localId
               Type = typeId
               Mutable = mutable'
@@ -399,7 +475,6 @@ module internal BodyState =
               Retirements = 0
               Transferred = false
               NoopEvidence = None
-              CallableEnvironmentObligation = false
               Origin = None }
 
     // A closure temporarily replaces these context fields, not the semantic
@@ -409,6 +484,9 @@ module internal BodyState =
         { AmbientFailureType: TypeId option
           CapturedStates: ResizeArray<Map<string, bool> * Map<LocalId, CleanupId>> option
           CaptureFailure: bool
+          HandlingFailure: bool
+          PropagationAllowed: bool
+          PropagationEdges: int
           ExpectedType: TypeId option
           ExpectedOrigin: TextRange option
           ResultOrigin: TextRange option
@@ -416,12 +494,15 @@ module internal BodyState =
           InferredReturnTypes: ResizeArray<TypeId> option
           BodyParameters: BoundParameter list
           LookParameters: Set<LocalId>
+          EnclosingFrameLocals: Set<LocalId>
           BodyIsCleanup: bool
+          InDeferActions: bool
           DeferredLocals: Set<LocalId>
           PatternOwners: Set<LocalId>
           CapturedPatternOwners: Set<LocalId>
           RepresentedPatternSubjects: Set<LocalId>
           LoopOuterLocals: Set<LocalId> list
+          LoopContinueRetired: System.Collections.Generic.HashSet<string> list
           OwnerScopeDepth: int
           ArmedUses: Map<LocalId, CleanupId> }
 
@@ -429,6 +510,9 @@ module internal BodyState =
         { AmbientFailureType = state.AmbientFailureType
           CapturedStates = state.CapturedStates
           CaptureFailure = state.CaptureFailure
+          HandlingFailure = state.HandlingFailure
+          PropagationAllowed = state.PropagationAllowed
+          PropagationEdges = state.PropagationEdges
           ExpectedType = state.ExpectedType
           ExpectedOrigin = state.ExpectedOrigin
           ResultOrigin = state.ResultOrigin
@@ -436,12 +520,15 @@ module internal BodyState =
           InferredReturnTypes = state.InferredReturnTypes
           BodyParameters = state.BodyParameters
           LookParameters = state.LookParameters
+          EnclosingFrameLocals = state.EnclosingFrameLocals
           BodyIsCleanup = state.BodyIsCleanup
+          InDeferActions = state.InDeferActions
           DeferredLocals = state.DeferredLocals
           PatternOwners = state.PatternOwners
           CapturedPatternOwners = state.CapturedPatternOwners
           RepresentedPatternSubjects = state.RepresentedPatternSubjects
           LoopOuterLocals = state.LoopOuterLocals
+          LoopContinueRetired = state.LoopContinueRetired
           OwnerScopeDepth = state.OwnerScopeDepth
           ArmedUses = state.ArmedUses }
 
@@ -452,20 +539,26 @@ module internal BodyState =
         state.CapturedStates <- None
         state.AmbientFailureType <- failureType
         state.CaptureFailure <- inferFailure
+        state.HandlingFailure <- false
+        state.PropagationAllowed <- false
+        state.PropagationEdges <- 0
         state.BodyResultType <- resultType
         state.ResultOrigin <- None
         state.ExpectedOrigin <- None
         state.InferredReturnTypes <- None
         state.BodyIsCleanup <- false
+        state.InDeferActions <- false
         state.BodyParameters <- parameters
 
-    let enterClosureOwnership (state: BodyBindingState) borrowed =
+    let enterClosureOwnership (state: BodyBindingState) borrowed enclosing =
         state.LookParameters <- Set.union state.LookParameters borrowed
+        state.EnclosingFrameLocals <- Set.union state.EnclosingFrameLocals enclosing
         state.DeferredLocals <- Set.empty
         state.PatternOwners <- Set.empty
         state.CapturedPatternOwners <- Set.empty
         state.RepresentedPatternSubjects <- Set.empty
         state.LoopOuterLocals <- []
+        state.LoopContinueRetired <- []
         state.OwnerScopeDepth <- 0
         // Caller cleanups transfer at construction, never inside the generated body.
         state.ArmedUses <- Map.empty
@@ -474,6 +567,9 @@ module internal BodyState =
         state.AmbientFailureType <- saved.AmbientFailureType
         state.CapturedStates <- saved.CapturedStates
         state.CaptureFailure <- saved.CaptureFailure
+        state.HandlingFailure <- saved.HandlingFailure
+        state.PropagationAllowed <- saved.PropagationAllowed
+        state.PropagationEdges <- saved.PropagationEdges
         state.ExpectedType <- saved.ExpectedType
         state.ExpectedOrigin <- saved.ExpectedOrigin
         state.ResultOrigin <- saved.ResultOrigin
@@ -481,12 +577,15 @@ module internal BodyState =
         state.InferredReturnTypes <- saved.InferredReturnTypes
         state.BodyParameters <- saved.BodyParameters
         state.LookParameters <- saved.LookParameters
+        state.EnclosingFrameLocals <- saved.EnclosingFrameLocals
         state.BodyIsCleanup <- saved.BodyIsCleanup
+        state.InDeferActions <- saved.InDeferActions
         state.DeferredLocals <- saved.DeferredLocals
         state.PatternOwners <- saved.PatternOwners
         state.CapturedPatternOwners <- saved.CapturedPatternOwners
         state.RepresentedPatternSubjects <- saved.RepresentedPatternSubjects
         state.LoopOuterLocals <- saved.LoopOuterLocals
+        state.LoopContinueRetired <- saved.LoopContinueRetired
         state.OwnerScopeDepth <- saved.OwnerScopeDepth
         state.ArmedUses <- saved.ArmedUses
 
@@ -509,8 +608,11 @@ module internal BodyState =
                 binding.Available <- available
                 binding.Retirements <- retirements)
 
+        let replaced = state.Locals.Keys |> Seq.toList
         state.Locals.Clear()
         outer |> List.iter state.Locals.Add
+        replaced |> List.iter (refreshScope state)
+        outer |> List.iter (fst >> refreshScope state)
 
     // Check every selected capture before changing any restored outer binding.
     // Successful retirement and cleanup disarm retain capture traversal order.
@@ -541,7 +643,9 @@ module internal BodyState =
         state.LocalConstants.Keys
         |> Seq.filter (before.Contains >> not)
         |> Seq.toList
-        |> List.iter (state.LocalConstants.Remove >> ignore)
+        |> List.iter (fun name ->
+            state.LocalConstants.Remove name |> ignore
+            refreshScope state name)
 
     // Nested blocks retain outer cleanup membership, including a disarm that
     // happened inside the block. Restoration filters current uses, never replaces
@@ -731,6 +835,7 @@ module internal BodyState =
             let cleanupId, next = SemanticContext.addCleanup state.Context
             state.Context <- next
             state.ArmedUses <- Map.add local cleanupId state.ArmedUses
+            state.UseOwners.Add local |> ignore
 
             let target =
                 cleanup
@@ -789,7 +894,7 @@ module internal BodyState =
         then
             state.Errors.Add(diagnostic "SEM123" tree range "loop condition cannot retire a binding")
 
-    // Both loop forms reject retirement before cleanup consumption, then remove
+    // Both loop forms reject an unrestored retirement before cleanup consumption, then remove
     // body locals and intersect outer availability with its incoming snapshot.
     // While supplies post-condition retirement counts, but pre-condition cleanup
     // and availability snapshots, so condition and body effects stay distinct.
@@ -803,10 +908,13 @@ module internal BodyState =
         beforeRetirements
         (afterRetirements: Map<string, int>)
         (afterBody: Map<string, bool>)
+        (continued: System.Collections.Generic.HashSet<string>)
         =
         if
             beforeRetirements
-            |> Map.exists (fun name count -> afterRetirements[name] > count)
+            |> Map.exists (fun name count ->
+                afterRetirements[name] > count
+                && (not afterBody[name] || continued.Contains name))
         then
             state.Errors.Add(diagnostic "SEM123" tree range "loop body cannot retire an outer binding")
 
@@ -818,6 +926,16 @@ module internal BodyState =
 
         initial
         |> Map.iter (fun name available -> state.Locals[name].Available <- available && afterBody[name])
+
+    // A `continue` carries the current availability to the innermost loop's backedge
+    // and a `break` to the code after it; neither edge is restored at the body's end.
+    let recordLoopExit (state: BodyBindingState) =
+        match state.LoopContinueRetired, state.LoopOuterLocals with
+        | continued :: _, outer :: _ ->
+            for KeyValue(name, local) in state.Locals do
+                if outer.Contains local.Id && not local.Available then
+                    continued.Add name |> ignore
+        | _ -> ()
 
     // Qualified constant names are admitted only through an unshadowed root.
     // This is lexical classification, with no type or initializer demand.
@@ -891,6 +1009,9 @@ module internal BodyState =
                   Pure = header.Pure
                   NoAlloc = header.NoAlloc
                   NonBlocking = (SignatureBinding.bindEffectNames header.Syntax.Effects).Contains "nonblocking"
+                  Infallible = false
+                  NoPanic = false
+                  NoTrap = false
                   Effects = header.DeclaredEffects.Domains
                   Blocking = header.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown
                   ActualExecution = Direct

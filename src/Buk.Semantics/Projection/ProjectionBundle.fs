@@ -76,7 +76,11 @@ type AdmittedBundle =
           ConformanceIndex: ConformanceIndexEntry list
           PublicComparisons: ProjectionIndexVerify.PublicConformanceComparisons
           PublicCapsuleFacts: Lazy<ProjectionGenericVerify.PublicCapsuleFacts>
-          AdmissionSections: string list }
+          // A pure function of the admitted image, computed on first demand.
+          Vector: Lazy<InterfaceVector>
+          AdmissionSections: string list
+          // admissionIdentity of the inputs admit read; None for a bundle verified outside admit.
+          Identity: ContentHash option }
 
 // One consumer's handle on an admission. Loaded is this consumer's own record of the sections
 // it observed; it is never shared with another consumer of the same admission.
@@ -84,6 +88,14 @@ type VerifiedBundle =
     private
         { Admitted: AdmittedBundle
           Loaded: HashSet<string> }
+
+// The sections one handle observed, bound to the admission identity of its admission. Only
+// observation makes one, and replay accepts it only into a handle of an admission with the same
+// identity, so a handle's record holds nothing its own image's directory could not have produced.
+type SectionObservation =
+    private
+        { Admission: ContentHash option
+          Sections: string array }
 
 // These handles retain the admitted graph and its original public/reference association.
 type VerifiedGenericCapsule =
@@ -231,7 +243,7 @@ module internal ProjectionBundle =
                             |> List.tryFind (fun application ->
                                 application.ApplicationKey = target
                                 && application.TemplateKey = declaration.DeclarationKey
-                                && genericFunctionApplicationKey application.TemplateKey application.ArgumentKeys = target
+                                && FunctionKeys.applicationKey application.TemplateKey application.ArgumentKeys = target
                                 && (capsule.Definitions
                                     |> List.exists (fun definition ->
                                         definition.DefinitionKey = application.TemplateKey
@@ -250,7 +262,7 @@ module internal ProjectionBundle =
         |> List.map (fun (declaration: DeclarationContract) ->
             Map.tryFind declaration.DeclarationKey byKey |> Option.defaultValue declaration)
 
-    let emit (signer: ProjectionSigner) (path: string) (input: ProjectionInput) =
+    let private emitAdmitted (signer: ProjectionSigner) (path: string) (input: ProjectionInput) =
         let targetTypes =
             tryPublicAbiTypeKeys input.Declarations input.TypeApplications input.FixedArrays
 
@@ -442,6 +454,13 @@ module internal ProjectionBundle =
     // Reads one archive into a private image in a single bounded read. A file that is missing,
     // oversized or changes length while it is read is rejected; the image and its identity are
     // then the only bytes any later step of this bundle's admission observes.
+
+    // Raw scalar recipes are admitted under their whole-recipe budget before any
+    // type index walks them (the index helpers assume admitted graphs).
+    let emit (signer: ProjectionSigner) (path: string) (input: ProjectionInput) =
+        scalarDeclarationBudget input.Declarations
+        |> Result.bind (fun _ -> emitAdmitted signer path input)
+
     let readImage (path: string) =
         try
             let info = FileInfo path
@@ -563,6 +582,54 @@ module internal ProjectionBundle =
         | :? InvalidDataException as problem -> Error(Malformed problem.Message)
 
     let openBundle (path: string) = readImage path |> Result.bind openImage
+
+    // The channel hashes of one opened image (decision ECUT1). Each hashes the actual bytes of
+    // its sections with their names, lengths and expected hashes, in directory order; Implementation
+    // also covers the manifest without its Authority and Signature, so re-signing changes no
+    // channel. Hashing observes no lazy section and verifies none, so a dormant malformed section
+    // keeps its ordinary demand-time behavior. Companion holds relation and native companions,
+    // Codegen the per-target overlays and Tooling the tooling companion; v1 consumers bind all.
+    let private vectorOf (manifest: BundleManifest) (directory: BundleDirectory) =
+        let digest (header: string) (selected: string -> bool) =
+            use hash = IncrementalHash.CreateHash HashAlgorithmName.SHA256
+            hash.AppendData(utf8.GetBytes header)
+
+            for KeyValue(name, entry) in directory.Entries do
+                if name <> "manifest" && selected name then
+                    hash.AppendData(
+                        utf8.GetBytes $"{name.Length}:{name}:{entry.Length}:{ContentHash.value entry.Hash}\n"
+                    )
+
+                    hash.AppendData(directory.Image, int entry.Offset, entry.Length)
+
+            ContentHash.tryParse (Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant())
+            |> Option.get
+
+        let unsigned =
+            { manifest with
+                Authority = ContentHash.ofString ""
+                Signature = "" }
+
+        let prefixed (prefixes: string list) (name: string) =
+            prefixes
+            |> List.exists (fun prefix -> name.StartsWith(prefix, StringComparison.Ordinal))
+
+        { PublicContract = manifest.PublicContract
+          Implementation =
+            digest
+                ("buk.bki-physical-content.v1\n"
+                 + ContentHash.value (StructuralFingerprint.ofValue unsigned))
+                (fun _ -> true)
+          Companion = digest "buk.bki-channel-companion.v1\n" (prefixed [ "relations/"; "native/" ])
+          Tooling = digest "buk.bki-channel-tooling.v1\n" (prefixed [ "tooling/" ])
+          Codegen = digest "buk.bki-channel-codegen.v1\n" (prefixed [ "targets/" ]) }
+
+    /// The interface vector of image bytes that an earlier admission in this process already
+    /// admitted (the library memo's retained images). It authenticates and verifies nothing; it
+    /// only opens the archive structure.
+    let imageInterfaceVector (image: BundleImage) =
+        openImage image
+        |> Result.map (fun parsed -> vectorOf parsed.Manifest parsed.Directory)
 
     // An image from bytes already held in memory: the same size bound as a file read, over a
     // private copy, so a caller that later changes its array cannot change the image.
@@ -978,8 +1045,11 @@ module internal ProjectionBundle =
                                                                         typeApplications
                                                                         fixedArrays
                                                                         conformances)
+                                                              Vector =
+                                                                lazy (vectorOf parsed.Manifest parsed.Directory)
                                                               AdmissionSections =
-                                                                parsed.Loaded |> Seq.sort |> Seq.toList }
+                                                                parsed.Loaded |> Seq.sort |> Seq.toList
+                                                              Identity = None }
                                                           Loaded = parsed.Loaded })))))))
 
     /// The immutable admission behind a consumer handle.
@@ -1022,7 +1092,31 @@ module internal ProjectionBundle =
         openImage inputs.Image
         |> Result.bind (authenticate inputs.Trust inputs.Package inputs.Cohort)
         |> Result.bind verify
-        |> Result.map admission
+        |> Result.map (fun verified ->
+            { admission verified with
+                Identity = Some(admissionIdentity inputs) })
+
+    /// The admission identity of an admission made by admit (None for one verified outside it).
+    let admittedIdentity (admitted: AdmittedBundle) = admitted.Identity
+
+    /// The sections this handle has observed so far, bound to its admission identity.
+    let observation (verified: VerifiedBundle) =
+        { Admission = verified.Admitted.Identity
+          Sections = Seq.toArray verified.Loaded }
+
+    /// Records in a consumer handle the sections another handle of an admission with the same
+    /// admission identity observed (the same image, so the same directory), so a consumer that
+    /// reuses that handle's per-bundle facts observes exactly what computing them would have. The
+    /// identity check is O(1); an observation of another or an unidentified admission is a caller
+    /// defect. Observations are a record of reads only: they authorize and verify nothing.
+    let replay (observation: SectionObservation) (verified: VerifiedBundle) =
+        if
+            observation.Admission.IsNone
+            || observation.Admission <> verified.Admitted.Identity
+        then
+            invalidOp "a section observation replays only into a handle of the same identified admission"
+
+        verified.Loaded.UnionWith observation.Sections
 
     let declarations (verified: VerifiedBundle) = verified.Admitted.Declarations
     let modules (verified: VerifiedBundle) = verified.Admitted.Modules
@@ -1035,40 +1129,9 @@ module internal ProjectionBundle =
     let publicContract (verified: VerifiedBundle) =
         verified.Admitted.Manifest.PublicContract
 
-    // A physical receipt may replace preparation only for these exact admitted contents.
-    // Re-signing changes neither meaning nor payload; all other manifest fields, expected
-    // section hashes and actual bytes participate. Hashing observes no lazy section and
-    // verifies none: a dormant malformed section keeps its ordinary demand-time behavior.
-    let physicalContentIdentity (cancellation: Threading.CancellationToken) (verified: VerifiedBundle) =
-        cancellation.ThrowIfCancellationRequested()
-        let admitted = verified.Admitted
-
-        let manifest =
-            { admitted.Manifest with
-                Authority = ContentHash.ofString ""
-                Signature = "" }
-
-        use hash = IncrementalHash.CreateHash HashAlgorithmName.SHA256
-        hash.AppendData(utf8.GetBytes "buk.bki-physical-content.v1\n")
-        hash.AppendData(utf8.GetBytes(ContentHash.value (StructuralFingerprint.ofValue manifest)))
-
-        for KeyValue(name, entry) in admitted.Directory.Entries do
-            if name <> "manifest" then
-                cancellation.ThrowIfCancellationRequested()
-                hash.AppendData(utf8.GetBytes $"{name.Length}:{name}:{entry.Length}:{ContentHash.value entry.Hash}\n")
-                let mutable offset = int entry.Offset
-                let finish = offset + entry.Length
-
-                while offset < finish do
-                    cancellation.ThrowIfCancellationRequested()
-                    let count = min 65536 (finish - offset)
-                    hash.AppendData(admitted.Directory.Image, offset, count)
-                    offset <- offset + count
-
-        cancellation.ThrowIfCancellationRequested()
-
-        ContentHash.tryParse (Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant())
-        |> Option.get
+    /// The admitted image's interface vector, computed once per admission. Executable keys bind
+    /// it, so a physical receipt replaces preparation only for these exact admitted contents.
+    let interfaceVector (verified: VerifiedBundle) = verified.Admitted.Vector.Value
 
     let package (verified: VerifiedBundle) = verified.Admitted.Manifest.Package
 
@@ -1214,22 +1277,20 @@ module internal ProjectionBundle =
                 else
                     decodeTarget hash bytes)
             |> Result.bind (fun overlay ->
-                let realizedArrays =
-                    realizedFixedArrayKeys
-                        verified.Admitted.Declarations
-                        verified.Admitted.TypeApplications
-                        verified.Admitted.FixedArrays
+                if overlay.Triple <> triple then
+                    Error(WrongTarget $"BKI501 target overlay is for '{overlay.Triple}'")
+                else
+                    // Realization and the ABI type keys only check the overlay of this triple.
+                    let realizedArrays =
+                        realizedFixedArrayKeys
+                            verified.Admitted.Declarations
+                            verified.Admitted.TypeApplications
+                            verified.Admitted.FixedArrays
 
-                let targetTypes =
                     tryPublicAbiTypeKeys
                         verified.Admitted.Declarations
                         verified.Admitted.TypeApplications
                         verified.Admitted.FixedArrays
-
-                if overlay.Triple <> triple then
-                    Error(WrongTarget $"BKI501 target overlay is for '{overlay.Triple}'")
-                else
-                    targetTypes
                     |> Result.bind (fun targetTypes ->
                         if overlay.Layouts |> List.map fst |> Set.ofList <> targetTypes then
                             Error(

@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:5
+// After the callback's view of b is replaced by a view of c, chosen borrows c: writing c
+// while chosen is live is SEM202 (BORROW-PRECISION-CLOSEOUT-001).
+module Main;
+
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var a: [i32; 2] = [11; 2];
+    var b: [i32; 2] = [23; 2];
+    var c: [i32; 2] = [42; 2];
+    var chosen = a.AsSpan();
+    var pick: scoped func change() = [change chosen, b] || { chosen = b.AsSpan(); };
+    pick();
+    chosen = c.AsSpan();
+    c[0] = 5;
+    return Head(chosen);
+}

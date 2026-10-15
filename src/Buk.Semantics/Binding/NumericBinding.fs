@@ -22,6 +22,94 @@ type internal NumericBinaryBinding =
     | SameTypeOperation of BoundBinaryOperator * BoundExpression * BoundExpression
 
 module internal NumericBinding =
+    // Static format syntax selects an ordinary source presentation. The result
+    // carries only typed configuration, never a runtime format string.
+    let formatSpecifier (builtins: BuiltinTypes) typeId tree (token: Token) =
+        let unsupported message =
+            Error(diagnostic "SEM344" tree token.Range message)
+
+        let matched =
+            System.Text.RegularExpressions.Regex.Match(
+                token.Text,
+                "^:(?:([<>^])([0-9](?:_?[0-9])*))?(?:\\.([0-9](?:_?[0-9])*))?([A-Za-z_][A-Za-z0-9_]*)?$",
+                System.Text.RegularExpressions.RegexOptions.NonBacktracking
+            )
+
+        let integer (group: int) =
+            let text = matched.Groups[group].Value.Replace("_", "")
+
+            if text = "" then
+                Some 0UL
+            else
+                match UInt64.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture) with
+                | true, value -> Some value
+                | _ -> None
+
+        let floating = typeId = builtins.F32 || typeId = builtins.F64
+
+        let unsigned =
+            [ builtins.U8; builtins.U16; builtins.U32; builtins.U64; builtins.USize ]
+            |> List.contains typeId
+
+        let scalar =
+            floating
+            || unsigned
+            || ([ builtins.I8
+                  builtins.I16
+                  builtins.I32
+                  builtins.I64
+                  builtins.ISize
+                  builtins.Bool
+                  builtins.Rune
+                  builtins.StringView ]
+                |> List.contains typeId)
+
+        if not matched.Success || not scalar then
+            unsupported "this type does not support a static presentation"
+        else
+            let kind = matched.Groups[4].Value
+            let hasPrecision = matched.Groups[3].Success
+
+            let floatPresentation =
+                floating
+                && (kind = "f" || kind = "e" || kind = "g" || (kind = "" && hasPrecision))
+
+            let radix =
+                if kind = "x" then 16UL
+                elif kind = "b" then 2UL
+                else 10UL
+
+            let style =
+                if kind = "e" then 2UL
+                elif kind = "g" then 3UL
+                elif floatPresentation then 1UL
+                else 0UL
+
+            let supported =
+                (kind = "" && not hasPrecision)
+                || floatPresentation
+                || (unsigned && not hasPrecision && (kind = "x" || kind = "b"))
+
+            match integer 2, integer 3 with
+            | Some width, Some writtenPrecision when supported ->
+                let precision =
+                    if hasPrecision then writtenPrecision
+                    elif floatPresentation then 6UL
+                    else 0UL
+
+                if precision > 324UL then
+                    unsupported "float precision exceeds 324 digits"
+                else
+                    let precision = if kind = "g" && precision = 0UL then 1UL else precision
+
+                    let alignment =
+                        if matched.Groups[1].Value = ">" then 1UL
+                        elif matched.Groups[1].Value = "^" then 2UL
+                        else 0UL
+
+                    Ok(width, alignment, style, precision, radix)
+            | _ -> unsupported "unsupported format specifier or out-of-range width/precision"
+
     // The one escape set shared by string, Rune and byte literals: \" \' \\ \n \r \t \0
     // and \u{hex} naming one Unicode scalar value. `text[index]` is the backslash; the
     // result is the scalar value and the escape's length.
@@ -100,6 +188,41 @@ module internal NumericBinding =
         |> Option.filter (fun typeId -> (IntegerConversion.admitted builtins typeId).IsSome)
         |> Option.defaultValue builtins.I32
 
+    let isFloat = FloatOperation.isFloat
+
+    let isNumeric builtins typeId =
+        isFloat builtins typeId || (IntegerConversion.admitted builtins typeId).IsSome
+
+    let floatLiteral (builtins: BuiltinTypes) tree expected (token: Token) =
+        let typeId =
+            expected |> Option.filter (isFloat builtins) |> Option.defaultValue builtins.F64
+
+        let text = token.Text.Replace("_", "")
+
+        // FB6: a finite decimal literal whose correctly rounded value is infinite at its
+        // type is rejected; rounding down to a subnormal or zero is ordinary IEEE rounding.
+        let overflows width =
+            Error(diagnostic "SEM006" tree token.Range $"{width} literal overflows to infinity")
+
+        if typeId = builtins.F32 then
+            match Single.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture) with
+            | true, value when Single.IsInfinity value -> overflows "f32"
+            | true, value ->
+                Ok
+                    { Kind = BoundFloatConstant(uint64 (BitConverter.SingleToUInt32Bits value))
+                      Type = typeId
+                      Origin = token.Range }
+            | _ -> Error(diagnostic "SEM006" tree token.Range "invalid f32 literal")
+        else
+            match Double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture) with
+            | true, value when Double.IsInfinity value -> overflows "f64"
+            | true, value ->
+                Ok
+                    { Kind = BoundFloatConstant(BitConverter.DoubleToUInt64Bits value)
+                      Type = typeId
+                      Origin = token.Range }
+            | _ -> Error(diagnostic "SEM006" tree token.Range "invalid f64 literal")
+
     // i32 values keep their own constant form; every other signed width carries its
     // value in an i64 constant and every unsigned width in a u64 constant. The type
     // selects the width, and phase verifiers check the value against its range.
@@ -164,9 +287,15 @@ module internal NumericBinding =
         | Ok [ _ ] -> problem "byte literal must be one ASCII character without a Unicode escape"
         | Ok _ -> problem "character literal must contain exactly one Unicode scalar value"
 
-    let stringLiteral (builtins: BuiltinTypes) tree expectedType (token: Token) =
+    let stringLiteral (builtins: BuiltinTypes) describe tree expectedType (token: Token) =
         if expectedType |> Option.exists (fun typeId -> typeId <> builtins.StringView) then
-            Error(diagnostic "SEM210" tree token.Range "text literal requires StringView")
+            Error(
+                diagnostic
+                    "SEM210"
+                    tree
+                    token.Range
+                    $"text literal requires StringView: {TypeDisplay.mismatch describe expectedType.Value builtins.StringView}"
+            )
         else
             decodeString tree token
             |> Result.map (fun value ->
@@ -198,7 +327,12 @@ module internal NumericBinding =
                 { Kind = BoundUnary(BoundNegate, operand)
                   Type = operand.Type
                   Origin = range }
-        | _ -> Error(diagnostic "SEM016" tree range "negation requires a signed integer")
+        | _ when isFloat builtins operand.Type ->
+            Ok
+                { Kind = BoundFloatOperation(FloatNegate, [ operand ])
+                  Type = operand.Type
+                  Origin = range }
+        | _ -> Error(diagnostic "SEM016" tree range "negation requires a signed integer or float")
 
     let isInteger (builtins: BuiltinTypes) typeId =
         (IntegerConversion.admitted builtins typeId).IsSome
@@ -232,6 +366,20 @@ module internal NumericBinding =
         | PassingExpression(_, operand, _)
         | LabeledExpression(_, operand, _) -> isIntegerSyntax operand
         | _ -> false
+
+    let rec isFloatSyntax syntax =
+        match syntax with
+        | FloatExpression _ -> true
+        | UnaryExpression(Negate, operand, _)
+        | GroupedExpression(operand, _)
+        | PassingExpression(_, operand, _)
+        | LabeledExpression(_, operand, _) -> isFloatSyntax operand
+        | BinaryExpression(left, (Add | Subtract | Multiply | Divide | Remainder), right, _) ->
+            isFloatSyntax left && isFloatSyntax right
+        | _ -> false
+
+    let isNumericSyntax syntax =
+        isIntegerSyntax syntax || isFloatSyntax syntax
 
     // Retag divergent operands left-first, then preserve the original left-biased
     // error selection. Primitive Bool comparisons never request a nominal protocol.
@@ -296,6 +444,25 @@ module internal NumericBinding =
                 | _ -> None
 
             match arithmetic, comparison with
+            | Some operation, _ when isFloat builtins left.Type ->
+                let floatOperation =
+                    match operation with
+                    | BoundAdd -> Some FloatAdd
+                    | BoundSubtract -> Some FloatSubtract
+                    | BoundMultiply -> Some FloatMultiply
+                    | BoundDivide -> Some FloatDivide
+                    | BoundRemainder -> Some FloatRemainder
+                    | _ -> None
+
+                match floatOperation with
+                | Some operation ->
+                    Ok(
+                        CompletedBinary
+                            { Kind = BoundFloatOperation(operation, [ left; right ])
+                              Type = left.Type
+                              Origin = range }
+                    )
+                | None -> Error(diagnostic "SEM013" tree range "bitwise operators require integer operands")
             | Some operation, _ when isInteger builtins left.Type ->
                 Ok(
                     CompletedBinary
@@ -307,6 +474,7 @@ module internal NumericBinding =
                 Ok(SameTypeOperation(operation, left, right))
             | _, Some operation when
                 isInteger builtins left.Type
+                || isFloat builtins left.Type
                 || left.Type = builtins.Bool
                 || left.Type = builtins.Rune
                 ->
@@ -441,7 +609,15 @@ module internal NumericBinding =
             test
 
     let convert (builtins: BuiltinTypes) tree range mode target (value: BoundExpression) =
-        if IntegerConversion.admits builtins mode value.Type target then
+        if
+            mode = ExactIntegerConversion
+            && FloatOperation.exactConversion builtins value.Type target
+        then
+            Ok
+                { Kind = BoundFloatOperation(FloatConvert, [ value ])
+                  Type = target
+                  Origin = range }
+        elif IntegerConversion.admits builtins mode value.Type target then
             Ok
                 { Kind = BoundUnary(BoundIntegerConvert mode, value)
                   Type = target
@@ -452,7 +628,7 @@ module internal NumericBinding =
                 | ExactIntegerConversion -> "From"
                 | TruncatingIntegerConversion -> "Truncate"
 
-            Error(diagnostic "SEM205" tree range $"{operation} has no conversion for these integer types")
+            Error(diagnostic "SEM205" tree range $"{operation} has no conversion for these numeric types")
 
     let convertWithFacts
         (builtins: BuiltinTypes)

@@ -1,0 +1,25 @@
+// corpus: run
+// expect-exit: 42
+// T1.7 (FB4): a call to a method-generic interface slot requests the slot; the binder's post-pass
+// requests the one implementation that conformance selection chooses. Measure[T, S] calls
+// T.Visit[S] for an unknown T, so each instantiation selects its conformance's Visit only there;
+// the direct call on Small selects Small's and never Large's.
+module Main;
+interface Sink { func Put(change self, value: i32); }
+interface Visit { func Visit[S](self, change sink: S) requires S: Sink; }
+struct Total { Value: i32; }
+conform Total to Sink { func Put(change self, value: i32) { self.Value = self.Value + value; } }
+struct Small { Value: i32; }
+struct Large { Value: i32; }
+conform Small to Visit { func Visit[S](self, change sink: S) requires S: Sink { S.Put(change sink, self.Value); } }
+conform Large to Visit { func Visit[S](self, change sink: S) requires S: Sink { S.Put(change sink, self.Value * 10); } }
+func Measure[T, S](value: T, change sink: S) requires T: Visit, S: Sink { value.Visit(change sink); }
+export func Main(): i32
+{
+    var total = Total { Value: 0 };
+    Measure(Small { Value: 1 }, change total);
+    Measure(Large { Value: 4 }, change total);
+    let direct = Small { Value: 1 };
+    direct.Visit(change total);
+    return total.Value;
+}

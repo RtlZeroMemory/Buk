@@ -10,7 +10,7 @@ func Drain(take events: List[ThreadScopeEvent[Span[u8]]]) { use owned = take eve
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var a: [u8; 4] = [42; 4];
-    use events = Events(take Scope[Span[u8]](1, |scope| { fail a.AsSpan(); }, in: storage));
+    use events = Events(take try Scope[Span[u8]](1, |scope| { fail a.AsSpan(); }, in: storage));
     a[0] = 7;
     Drain(take events);
     return 0;

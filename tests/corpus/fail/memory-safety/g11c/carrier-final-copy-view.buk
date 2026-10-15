@@ -4,7 +4,7 @@
 // expect-error: SEM202 @ 37:38
 // G11C: a Copy view of a as the final operand meets the taken carrier holding the exclusive subslice of a (matrix twin tests/borrow-matrix/g11c/carrier-final-copy-view.buk).
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
 func Peek(a: [u8; 4]): u8 { return a[1] - 42; }
 func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }

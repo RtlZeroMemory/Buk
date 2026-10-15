@@ -4,7 +4,7 @@
 // matrix: C=fnview K=generic W=change X=catch U=before
 // Audit expectation: accept:42
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 struct B
 {
     Bytes: [u8; 4];

@@ -9,11 +9,10 @@ a Boolean condition. Buk has no standalone guard statement.
 ## Conditional expressions and value blocks
 
 Ratified change ([decision D3](../development/decision-log.md#language-decisions)):
-the rules in this section are ratified design. Until the language capability
-ledger records them as implemented, production source keeps statement `if` and
-value-producing `match`.
+the compiler implements these rules through ordinary match joins and lexical
+cleanup. The capability ledger records the executed scope and publication evidence.
 
-```buk designed
+```buk
 let label = if equal { "equal" } else { "different" };
 let limit = if small { 16 } else if medium { 64 } else { 256 };
 let more = match candidate
@@ -49,10 +48,29 @@ The rules:
    outer `catch` after its final brace apply to the whole chain; a catch inside
    a branch remains local. Parentheses remain optional grouping.
 7. Lower through existing joins with source origins; add no MIR execution family.
-8. `_ = expression;` evaluates and discards a value. It is rejected unless the
-   value's type is proven free of MustDrop obligations; a generic `T` whose
-   MustDrop status is unknown at the declaration is rejected. `{}` is a valid
-   Unit arm body in `match` and `catch`.
+8. `_ = expression;` evaluates and discards a value. It is rejected (SEM167)
+   for a concrete MustDrop value and for a `requires T: MustDrop` parameter. An
+   unbounded generic `T` admits only arguments without cleanup obligations
+   (decision BF-G3), so it may be discarded; a Look `T` stays borrowed and
+   cannot be given away (GC4). Discarding a named binding (`_ = name;`) depends
+   on what the name holds (ERA1 ruling FR1 C1): an owned binding (a `let`/`var`
+   local, a Take parameter, a pattern owner) moves into the discard and is
+   reclaimed where the statement ends, so a later use is SEM117; a borrowed
+   binding (a Look or Change parameter, a Look `T`, a borrowed local) is a
+   no-op that reads it and gives nothing away. A fallible function that discards
+   a Take owner has no verified disposition for it (SEM174, until
+   FALLIBLE-TAKE-RECLAIM-001). `{}` is a valid Unit arm body in `match` and
+   `catch`.
+9. Statement-position match and catch arm blocks contain ordinary statements
+   and no tail expression. Normal fallthrough yields Unit; absence of a normal
+   successor yields Never. Return and fail leave the enclosing function;
+   break/continue target the enclosing loop and retain ordinary cleanup. Catch
+   still joins the successful operand with its handlers: a Unit handler cannot
+   discard a non-Unit success or any MustDrop/error obligation.
+10. A `break` or `continue` inside a `while` condition (for example in a value
+   `if` block there) is rejected (SEM398, decision SE-W1): the condition is
+   neither inside nor outside the loop body. Loops and closures nested in the
+   condition keep their own exits.
 
 Acceptance covers selected-branch traces, Never, expected types, direct From,
 Take/partial cleanup, escaping loans, await, else-if postfix/catch scope,
@@ -140,9 +158,8 @@ the payload in the subject.
 
 The implemented pattern subset is wildcard, binding leaves (with `take`),
 Boolean and scalar literals, scalar ranges, cases, tuples and products with
-one rest. Alternatives (`|`) and `name @ pattern` are specified below but not
-yet implemented; until they are, a class of several ranges takes one arm per
-range. A `let` or `var` binding admits a name or a tuple of names;
+one rest, and left-associative alternatives (`|`) at every refutable-pattern
+position. `name @ pattern` remains designed and unimplemented. A `let` or `var` binding admits a name or a tuple of names;
 any other pattern there (a literal, a case, a nested tuple or a product) is one
 syntax error located at that pattern.
 
@@ -228,7 +245,9 @@ expressions. Whole-subject transfer is `match take subject`. An unmarked name
 follows the scrutinee's ordinary Look/Copy disposition. `name @ pattern` binds
 the whole matched value with subject-derived authority and never implicitly
 takes it. Alternatives introduce identical names, binding modes, and compatible
-types.
+types. A guarded alternative arm binds from its first matching member, runs its
+guard once, and on guard failure continues with the next arm; a later matching
+member is not retried (decision PA-G1, proposed).
 
     match take message
     {

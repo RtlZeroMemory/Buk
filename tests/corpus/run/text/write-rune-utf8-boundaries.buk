@@ -9,7 +9,7 @@
 // before the surrogate block and U+10FFFF.
 module Main;
 
-import Std.Kernel.{Option};
+
 import Std.Kernel.Format.{DisplayFormat, Hex, TextWriter, WriteRune};
 import Std.Platform.{ConsoleError, Output};
 
@@ -25,13 +25,13 @@ conform ByteDump to TextWriter
         var index: usize = 0;
         while index < text.ByteLength()
         {
-            if index != 0 { WriteRune(change target, ','); }
+            if index != 0 { try WriteRune(change target, ','); }
             let byte = match text.GetByteChecked(index)
             {
                 .None => panic,
                 .Some(value) => value,
             };
-            Hex(byte).Display(change target);
+            try Hex(byte).Display(change target);
             index = index + 1;
         }
         self.Writes = self.Writes + 1;
@@ -46,21 +46,21 @@ func Run(): i32 fails ConsoleError
     var index: usize = 0;
     while index < runes.Count()
     {
-        if index != 0 { WriteRune(change output, ' '); }
+        if index != 0 { try WriteRune(change output, ' '); }
         let rune: Rune = runes[index];
-        WriteRune(change dump, rune);
+        try WriteRune(change dump, rune);
         index = index + 1;
     }
     if dump.Writes != 9 { return 2; }
-    WriteRune(change output, '\n');
-    WriteRune(change output, 'A');
-    WriteRune(change output, ' ');
-    WriteRune(change output, 'é');
-    WriteRune(change output, ' ');
-    WriteRune(change output, '€');
-    WriteRune(change output, ' ');
-    WriteRune(change output, '😀');
-    WriteRune(change output, '\n');
+    try WriteRune(change output, '\n');
+    try WriteRune(change output, 'A');
+    try WriteRune(change output, ' ');
+    try WriteRune(change output, 'é');
+    try WriteRune(change output, ' ');
+    try WriteRune(change output, '€');
+    try WriteRune(change output, ' ');
+    try WriteRune(change output, '😀');
+    try WriteRune(change output, '\n');
     return 42;
 }
 

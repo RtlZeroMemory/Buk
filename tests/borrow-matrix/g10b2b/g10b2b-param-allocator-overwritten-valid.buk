@@ -1,8 +1,9 @@
 // deps: Std.Kernel
-// expect-verdict: accept 42
-// known-failure: false-rejection SEM202 a call retention's loan is not ended when its target is overwritten (RetainedInto carriers have no kill), so `outer` replaced inside the block still keeps the scratch allocator; the Put twin (take a scratch result, then overwrite) is SEM202 on base b739891d too (G10B2B backlog: flow-sensitive retention carriers)
-// Valid neighbour of g10b2b-param-allocator-read-after-escapes (G10B2B): `outer` is replaced
-// inside the block, so nothing allocated in the scratch block is read after it.
+// expect-verdict: reject SEM329
+// Formerly the valid neighbour of g10b2b-param-allocator-read-after-escapes (G10B2B). A3 (PR69
+// review, ruling REJECT): the replacement's allocation can Panic inside the scratch block while
+// `outer` still holds the scratch-allocated list, whose drop would then use the freed scratch
+// allocator. Corpus twin: fail/borrow-precision/g10b2b-g10b2b-param-allocator-overwritten-valid.
 module Main;
 func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Clobber(): u32 { var z: [u32; 64] = [7; 64]; var i: usize = 0; var s: u32 = 0; while i < 64 { z[i] = 7; s = s + z[i]; i = i + 1; } return s; }

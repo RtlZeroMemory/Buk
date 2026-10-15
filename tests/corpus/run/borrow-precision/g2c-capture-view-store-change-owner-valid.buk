@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Valid twin of fail/borrow-precision/g2c-capture-view-store-change-owner-conflict: chosen
+// views a after the call (42, not other's 1), and its last use precedes the write to a.
+module Main;
+
+func First(sp: Span[u8]): i32 { let v: u8 = match sp.GetChecked(0) { .None => 9, .Some(value) => value, }; return i32.From(v); }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let other: [u8; 2] = [1; 2];
+    var chosen = other.AsSpan();
+    var pick: scoped func change() = [change chosen, change a] || { chosen = a.AsSpan(); };
+    pick();
+    let r = First(chosen);
+    a[0] = 7;
+    return r;
+}

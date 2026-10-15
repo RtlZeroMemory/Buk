@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM065 @ 9:12
+// ERROR-COMPOSE-001: member arms over Result[T, A | B] are checked for exhaustiveness.
+module Main;
+enum A { One }
+enum B { Two }
+func Classify(outcome: Result[i32, A | B]): i32 {
+    return match outcome {
+        .Ok(value) => value,
+        .Err(error: A) => 10,
+    };
+}
+export func Main(): i32 { return 42; }

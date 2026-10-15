@@ -1,0 +1,40 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: B4: an owned callable local in a zero-iteration loop, and one left by `break` before its
+// first invocation, are reclaimed exactly once.
+module Main;
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func Pass(take w: Work): Work { return w; }
+func Zero(in storage: Allocator): i32
+{
+    var i = 0;
+    while i < 0
+    {
+        let xs = Make();
+        let w: Work = [take xs] || Sum(take xs);
+        i = i + 1;
+    }
+    return i;
+}
+func Broken(in storage: Allocator): i32
+{
+    var i = 0;
+    while i < 3
+    {
+        let xs = Make();
+        let w: Work = [take xs] || Sum(take xs);
+        if i == 0 { break; }
+        i = i + w();
+    }
+    return i;
+}
+export func Main(in storage: Allocator): i32 { return Zero() + Broken() + 42; }

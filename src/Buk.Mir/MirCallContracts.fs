@@ -19,11 +19,16 @@ module internal MirCallContracts =
         | InterfacePanic of FunctionId
 
     let panicSummary
+        (fixedArrays: Map<TypeId, MirFixedArray>)
         (effectiveFunctions: MirFunction list)
         (imports: MirImportedFunction list)
         (applications: MirFunctionApplication list)
         (conformances: MirConformance list)
         =
+        let arrayLength typeId =
+            Map.tryFind typeId fixedArrays
+            |> Option.bind (fun array -> ConstantExtent.tryValue array.Length)
+
         let directParents = Dictionary<FunctionId, ResizeArray<FunctionId>>()
         let interfaceParents = Dictionary<FunctionId, ResizeArray<FunctionId>>()
         let applicationsByTemplate = Dictionary<FunctionId, ResizeArray<FunctionId>>()
@@ -78,18 +83,22 @@ module internal MirCallContracts =
                 visit slotsByTarget target activateBaseSlot
 
         for function' in effectiveFunctions do
+            // A published Panic exit is the function's ABI (A27), whatever its body proves.
             if
-                function'.Blocks
-                |> List.exists (fun block ->
-                    (block.Instructions
-                     |> List.exists (function
-                         | MirStoreLocal(_, { Kind = MirScratchAllocator _ }) -> true
-                         | _ -> false))
-                    || (match block.Terminator with
-                        | Some MirPanic
-                        | Some(MirCheckedBinary _) -> true
-                        | Some(MirCheckedRefCount _) -> true
-                        | _ -> blockHasCheckedIndex block))
+                function'.PublishedPanic
+                || function'.Blocks
+                   |> List.exists (fun block ->
+                       (block.Instructions
+                        |> List.exists (function
+                            | (MirInitializeLocal(_, { Kind = MirScratchAllocator _ }) | MirStoreLocal(_,
+                                                                                                       { Kind = MirScratchAllocator _ })) ->
+                                true
+                            | _ -> false))
+                       || (match block.Terminator with
+                           | Some MirPanic
+                           | Some(MirCheckedBinary _) -> true
+                           | Some(MirCheckedRefCount _) -> true
+                           | _ -> blockHasCheckedIndex arrayLength block))
             then
                 markFunction function'.FunctionId
 
@@ -312,6 +321,17 @@ module internal MirCallContracts =
                             directTakeDisposition target = Some(Discharged target)
                             ->
                             [ local, Discharged target ]
+                        // An expanded callable registration (MirTransforms: a retiring
+                        // MirCallableDischarge) discharges the environment exactly as the
+                        // registration did, so a `use`-bound Take callable keeps its
+                        // EnvironmentDischarged disposition after expansion.
+                        | MirEvaluate { Kind = MirUnary(MirCallableDischarge,
+                                                        ({ Kind = MirTransfer(true, _, { Kind = MirLoadLocal local }) } as owner)) } when
+                            (match Map.tryFind owner.Type typeDefinitions with
+                             | Some { Kind = MirCallable contract } -> contract.Invocation = Take
+                             | _ -> false)
+                            ->
+                            [ local, EnvironmentDischarged owner.Type ]
                         // An expanded intrinsic cleanup (MirTransforms) discharges exactly as
                         // its owner type's cleanup function does (WC-18).
                         | MirEvaluate { Kind = MirUnary(operation,
@@ -478,7 +498,7 @@ module internal MirCallContracts =
             let instruction failurePayloadLocal =
                 function
                 | MirSnapshotLocal(local, value)
-                | MirStoreLocal(local, value) ->
+                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                     match value.Kind with
                     | MirTransfer(true, _, { Kind = MirLoadLocal source }) when source = parameterLocal ->
                         match Map.tryFind local cleanupDispositionsByLocal with
@@ -486,10 +506,20 @@ module internal MirCallContracts =
                         | None -> analyzeValue (failurePayloadLocal = Some local) value
                     | MirUnary(MirOwnedArrayFromList,
                                { Kind = MirPass(_, Take, true, _, { Kind = MirLoadLocal source }) })
-                    | MirUnary(MirBoxIntoInner, { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) when
+                    | MirUnary((MirBoxIntoInner | MirFailureSetCast),
+                               { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) when
                         source = parameterLocal
                         ->
-                        Set.singleton (Transferred value.Type), Set.empty
+                        // Match the authenticated cleanup of the transferred payload.
+                        // A destination without static cleanup still only transfers it.
+                        let disposition =
+                            match Map.tryFind local cleanupDispositionsByLocal with
+                            | Some(Discharged _ as cleanup) -> cleanup
+                            | Some(EnvironmentDischarged _)
+                            | None -> Transferred value.Type
+                            | Some _ -> Transferred value.Type
+
+                        Set.singleton disposition, Set.empty
                     | _ -> analyzeValue (failurePayloadLocal = Some local) value
                 | MirStoreField(_, _, value) -> analyzeValue false value
                 | MirEvaluate value -> analyzeValue false value
@@ -613,7 +643,11 @@ module internal MirCallContracts =
                         failurePropagatingBlocks.Contains failure
                         && (block.Instructions
                             |> Seq.exists (function
-                                | MirStoreLocal(local, { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) ->
+                                | (MirInitializeLocal(local,
+                                                      { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) | MirStoreLocal(local,
+                                                                                                                                       { Kind = MirTransfer(true,
+                                                                                                                                                            _,
+                                                                                                                                                            { Kind = MirLoadLocal source }) })) ->
                                     local = resultLocal && source = parameterLocal
                                 | _ -> false))
                         ->
@@ -772,6 +806,7 @@ module internal MirCallContracts =
                     pushValues arguments
                 | MirInterfaceCall(_, _, _, arguments, _)
                 | MirAtomicOperation(_, _, arguments)
+                | MirFloatOperation(_, arguments)
                 | MirIntegerNamed(_, arguments)
                 | MirFixedArrayValue arguments
                 | MirSumCase(_, _, arguments) -> pushValues arguments
@@ -794,7 +829,7 @@ module internal MirCallContracts =
             let instruction =
                 function
                 | MirSnapshotLocal(_, value)
-                | MirStoreLocal(_, value)
+                | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                 | MirStoreField(_, _, value)
                 | MirEvaluate value -> values.Push value
                 | MirRegisterCleanup(_, MirDeferredThunk(target, _))
@@ -880,6 +915,7 @@ module internal MirCallContracts =
                         match value.Kind with
                         | MirCall(target, arguments) -> many arguments && cleanupFunctionSafe visiting target
                         | MirAtomicOperation(_, _, arguments) -> many arguments
+                        | MirFloatOperation(_, arguments)
                         | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall(_, _, _, arguments, _) -> many arguments
                         | MirCallableCall(callable, arguments) -> many (callable :: arguments)
@@ -900,7 +936,7 @@ module internal MirCallContracts =
                     let instructionSafe =
                         function
                         | MirSnapshotLocal(_, value)
-                        | MirStoreLocal(_, value)
+                        | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                         | MirStoreField(_, _, value)
                         | MirEvaluate value -> valueSafe value
                         | MirRegisterCleanup(_, MirDeferredThunk(target, _)) -> cleanupFunctionSafe visiting target
@@ -962,7 +998,13 @@ module internal MirCallContracts =
 
                     // A primitive operation's panic and trap come from the canonical table (BA4).
                     let primitiveSafe kind =
-                        match MirOperation.valueEffect kind with
+                        match
+                            MirOperation.valueEffect
+                                (fun typeId ->
+                                    Map.tryFind typeId fixedArrays
+                                    |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                                kind
+                        with
                         | Some effect ->
                             (not requireNoPanic || not (PrimitiveEffect.mayPanic effect))
                             && (not requireNoTrap || not (PrimitiveEffect.mayTrap effect))
@@ -975,6 +1017,7 @@ module internal MirCallContracts =
                         | MirCall(target, arguments) ->
                             many arguments && functionExitSafe requireNoPanic requireNoTrap visiting target
                         | MirAtomicOperation(_, _, arguments) -> many arguments
+                        | MirFloatOperation(_, arguments)
                         | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall(_, _, slot, arguments, _) -> many arguments && interfaceSafe slot
                         | MirCallableCall(callable, arguments) ->
@@ -999,7 +1042,7 @@ module internal MirCallContracts =
                     let instructionSafe =
                         function
                         | MirSnapshotLocal(_, value)
-                        | MirStoreLocal(_, value)
+                        | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                         | MirStoreField(_, _, value)
                         | MirEvaluate value -> valueSafe value
                         | MirRegisterCleanup(_, MirDeferredThunk(target, _))
@@ -1084,6 +1127,7 @@ module internal MirCallContracts =
                         match value.Kind with
                         | MirCall(target, arguments) -> many arguments && effectFunctionSafe requirePure visiting target
                         | MirAtomicOperation(_, _, arguments) -> many arguments && not requirePure
+                        | MirFloatOperation(_, arguments)
                         | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall(_, _, slot, arguments, _) ->
                             many arguments
@@ -1111,7 +1155,7 @@ module internal MirCallContracts =
                     let instructionSafe =
                         function
                         | MirSnapshotLocal(_, value)
-                        | MirStoreLocal(_, value)
+                        | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                         | MirStoreField(_, _, value)
                         | MirEvaluate value -> valueSafe value
                         | MirRegisterCleanup(_, MirDeferredThunk(target, _)) ->
@@ -1182,6 +1226,7 @@ module internal MirCallContracts =
                         match value.Kind with
                         | MirCall(target, arguments) -> many arguments && functionNonBlocking visiting target
                         | MirAtomicOperation _ -> false
+                        | MirFloatOperation(_, arguments)
                         | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall(_, _, slot, arguments, _) ->
                             many arguments
@@ -1216,7 +1261,7 @@ module internal MirCallContracts =
                     let instructionSafe =
                         function
                         | MirSnapshotLocal(_, value)
-                        | MirStoreLocal(_, value)
+                        | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                         | MirStoreField(_, _, value)
                         | MirEvaluate value -> valueSafe value
                         | MirRegisterCleanup(_, MirDeferredThunk(target, _)) -> functionNonBlocking visiting target
@@ -1338,7 +1383,12 @@ module internal MirCallContracts =
             |> Map.ofList
 
         let panicFunctions, panicInterfaceMethods =
-            panicSummary effectiveFunctions body.ImportedFunctions body.FunctionApplications body.Conformances
+            panicSummary
+                fixedArrays
+                effectiveFunctions
+                body.ImportedFunctions
+                body.FunctionApplications
+                body.Conformances
 
         let nonPanicSignatures =
             signatures

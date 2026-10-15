@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// ERA1 FR2 R2-1: `change arr[j].X` and `change arr[j].O` with a variable index pass the
+// element's Box and Option[Box] fields as places through the checked element view (it was
+// the infrastructure error CMP001: the view was decomposed as a fresh product). Each Bump
+// replaces the field's Box, so the old Box is reclaimed once per call; the system
+// allocator's exit check rejects a leak, and a double free would crash.
+module Main;
+struct B { X: Box[i32]; O: Option[Box[i32]]; }
+func Mk(v: i32, in storage: Allocator): B { return B { X: Box[i32].Create(v) catch { _ => trap, }, O: .None }; }
+func Bump(change b: Box[i32], k: i32, in storage: Allocator) { b = Box[i32].Create(k) catch { _ => trap, }; }
+func BumpO(change o: Option[Box[i32]], k: i32, in storage: Allocator) { o = .Some(Box[i32].Create(k) catch { _ => trap, }); }
+func Payload(o: Option[Box[i32]]): i32 { if o is .Some(b) { return b.Get(); } return 0; }
+func Go(change arr: [B; 2], j: usize, in storage: Allocator): i32
+{
+    var k: i32 = 0;
+    while k < 3 { Bump(change arr[j].X, k + 38); BumpO(change arr[j].O, k); k = k + 1; }
+    let payload = Payload(arr[j].O);
+    return arr[j].X.Get() + payload + arr[0].X.Get() - 1;
+}
+export func Main(in storage: Allocator): i32
+{
+    let b0 = Mk(1);
+    let b1 = Mk(1);
+    var arr: [B; 2] = [take b0, take b1];
+    return Go(change arr, 1);
+}
