@@ -46,8 +46,11 @@ site.
   (`AbiPlan` `FunctionExits`: `PanicTag`, `TagBits`; the `buk_exit_<id>`
   structs of `LlvmTypes.declareExitTypes`). Suspending completions carry a byte
   code (`AsyncCompletionPlan.Panic`).
-- **Startup is silent.** `LlvmStartup.emit` maps Main's Panic tag to
-  `PanicExitCode = 101` and writes nothing.
+- **Startup is silent on Panic.** `LlvmStartup.emit` maps Main's Panic tag to
+  `PanicExitCode = 101` and writes nothing. Startup already owns one stderr
+  route: `StartupFailurePlan` (`reportTypeName`, `StartupFailurePlan.Sink` =
+  `WindowsErrorSink`/`PosixErrorSink`) writes fallible Main's `error: <type>`
+  line through GetStdHandle/WriteFile and write(2) (`language/modules-packages.md`).
 - **Reports are placeholders.**
   - `PanicReport` is `export opaque PanicReport: i32 { }` in
     `lib/Std.Kernel/src/kernel.buk`.
@@ -132,10 +135,13 @@ decides them at the pre-implementation review, and the result is recorded in
   - `<line>` and `<column>` are 1-based, exactly as the compiler's diagnostics
     report the position (`Text.lineAndColumn`).
   - The reason is written as is.
-- **Output path.** Startup writes the line with one unbuffered write to
-  standard error, then exits 101.
-  - Windows: `GetStdHandle(STD_ERROR_HANDLE)` and `WriteFile`. Linux: `write(2)`,
-    retried only on EINTR.
+- **Output path.** The panic line extends the existing `StartupFailurePlan`
+  sink: one stderr route for both the failure report and the panic line, with
+  the same EINTR retry rule. No second sink is added. Startup writes the line
+  with one unbuffered write to standard error through that sink, then exits
+  101.
+  - The sink is `WindowsErrorSink` (`GetStdHandle(STD_ERROR_HANDLE)` and
+    `WriteFile`) or `PosixErrorSink` (`write(2)`, retried only on EINTR).
   - The line is assembled in a fixed frame buffer, `PanicMessageCapacity` =
     1,024 bytes. That is below the 4 KiB stack-probe threshold, so no
     `__chkstk` is needed.
@@ -372,6 +378,7 @@ mismatch is rejected with a BKI code.
 | T10 | UNIT | Acceptance 10, if the runner case falls to this slice | both |
 | T11 | UNIT (F#) | Acceptance 11 and the claim-count descriptor of acceptance 2 | both |
 | T12 | UNIT (F#) | `expect-stderr` header rules in `CorpusHeaderTests` | Windows |
+| T13 | STR | startup declares the stderr sink symbols once, and both the fallible-Main failure report and the panic print use them (no second sink) | both |
 
 Each new F# test file gets its `development/test-affinity.json` rule.
 

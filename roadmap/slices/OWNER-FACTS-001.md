@@ -81,6 +81,11 @@ its builtin containers today:
   #21). OPAQUE-BOUNDS-001 places the permission at type level; this slice
   relies on it.
 
+**One candidate with ALLOC-PROTOCOL-001** (coordinator ruling BP-R70). This
+slice and ALLOC-PROTOCOL-001 land as one candidate inside the readiness bundle
+(c), so no state of origin/main admits user allocator providers without the
+provider backing loan and the `ShareRequired` crossing demand of Scope 4.
+
 ## Design gate
 
 The three choices below fix public semantics, so they wait for explicit owner
@@ -396,6 +401,10 @@ and `using` keep SEM148 under both options.
     existing corpus passes. The review report lists every program the slice
     newly rejects, with the reason; the expected ones are crossings of
     scratch-backed values.
+13. **Combined with ALLOC-PROTOCOL-001** (one candidate). A List backed by a
+    user provider escaping the provider's scope is rejected, and a List whose
+    provider is not Share crossing into a thread is rejected (two COR fail
+    cases, also ALLOC-PROTOCOL-001's acceptance 7).
 
 ## Tests
 

@@ -75,7 +75,7 @@ Normalize((change scores)[2..]);     // MutableSpan through the owner
 - A user-definable Index protocol, and map or set indexing (SR36).
 - Deque, which is not contiguous. It keeps `Get(index)`.
 - The `GetChecked` → `Get` rename of the views and fixed arrays. DECL-VIEWS-001
-  and STD-CORE-001 M5 own it.
+  owns it (its Scope 6a).
 
 ## Acceptance
 

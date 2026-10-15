@@ -65,6 +65,12 @@ churn (SB11 phase 1).
 6. **Free text helpers become methods**: `TextEquals` → `==` through Eq,
    `TextContains` → `Contains`, `TextStartsWith` → `StartsWith`. Migrate every
    first-party use in the same slice (SB7).
+6a. **Checked access renames** (SR36; this slice owns it, coordinator ruling
+   BP-R70). The views' and fixed arrays' `GetChecked` and `GetMutChecked`
+   become `Get` and `GetMut`, declared once in the member table (fixed arrays
+   keep their compiler-owned surface, renamed). A `bukc fix` canonical fix
+   rewrites every caller, and every first-party use in `lib/`, `dogfood/` and
+   `tests/` migrates in this slice through it (SB7). No old spelling remains.
 7. **The fixed-array surface stays compiler-owned.** `[T; N]` is not declared
    (`language/arrays.md`); only its iteration result types change in
    STD-CORE-001 M5.
@@ -120,6 +126,10 @@ churn (SB11 phase 1).
    grant; an explicit dependency on the same Kernel is admitted; a Kernel of
    another identity is a project diagnostic and gets no trust; `lib/Std.IO`
    builds with no manifest change.
+9. `GetChecked` and `GetMutChecked` are gone from the views and fixed arrays:
+   the old spellings are unknown members with the canonical fix to `Get` and
+   `GetMut`, and a structural search of `lib/`, `dogfood/` and `tests/` finds
+   none.
 
 ## Tests
 

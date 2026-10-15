@@ -58,8 +58,10 @@ it with adapter thunks.
    compiler generates C-ABI adapter thunks and one provider table. The table is
    extended: Allocate and Resize report usable bytes through an out-parameter
    and return an error code; Reclaim cannot fail. A Panic or Trap cannot cross
-   a thunk: `Allocate` and `Resize` are declared `no_panic`/`no_trap` in the
-   interface, and the conformance is checked against that.
+   a thunk: `Allocate`, `Resize` and `Reclaim` are declared `no_panic`/`no_trap`
+   in the interface, and the conformance is checked against that. `Reclaim`
+   also runs inside StorageReclaim and OWNER-FACTS-001's release, whose contract
+   is no_panic and no_trap.
 3. **Unforgeability.** The capability's data word and table are minted only by
    capability construction (and by startup and `bukc test` for System, SR12).
    HIR, MIR and projection verifiers reject a forged capability.
@@ -70,8 +72,7 @@ it with adapter thunks.
      AllocError` (`TooLarge` on overflow) and `Create(bytes, alignment)`, which
      panics on an alignment that is not a power of two (a caller bug).
    - `Allocation` is a MoveOnly owner of an address, its layout and its usable
-     byte count. Dropping it without `Reclaim` is a finding the design settles:
-     linear (`@must_drop` with no cleanup) is the recommended default.
+     byte count. Its drop rule is design gate G1 below.
 5. **Provider state.** `Allocate`, `Resize` and `Reclaim` take a Look `self`.
    A provider mutates its state only through RawCell (RAWCELL-001) or atomics,
    never by writing through `self`.
@@ -79,6 +80,20 @@ it with adapter thunks.
 
 Inline `Uninit`, `RawStorage` and the provider families themselves are
 STD-MEMORY-001 M1–M3.
+
+**Design gate.**
+
+| # | Choice | Options | Recommended default |
+| --- | --- | --- | --- |
+| G1 | Dropping an `Allocation` without `Reclaim` | (a) linear: `@must_drop` with no cleanup, so every path must reach `Reclaim` and a drop is rejected; (b) a `@cleanup` that reclaims through a stored capability | (a). An Allocation does not know which provider produced it without storing the capability, and a silent reclaim through a stored capability would hide a leak path behind cleanup. (b) is recorded as the alternative. |
+
+**One candidate with OWNER-FACTS-001** (coordinator ruling BP-R70). This slice
+and OWNER-FACTS-001 land as one candidate inside the readiness bundle (c). No
+state of origin/main may admit user allocator providers without the provider
+backing loan and the `ShareRequired` crossing demand that OWNER-FACTS-001
+Scope 4 adds: without them a List built from a local provider could outlive it,
+and a List whose provider is not Share could cross into a thread and allocate
+concurrently.
 
 ## Scope
 
@@ -111,8 +126,8 @@ STD-MEMORY-001 M1–M3.
    and reports the user type's `AllocError` cases.
 2. Usable bytes reported by a provider reach the caller; `TooLarge` and
    `Exhausted` both propagate.
-3. A conformance whose `Allocate` may panic or trap is rejected with a located
-   diagnostic.
+3. A conformance whose `Allocate`, `Resize` or `Reclaim` may panic or trap is
+   rejected with a located diagnostic.
 4. A capability cannot be forged in HIR, MIR or projection (hostile cases),
    and a source-free consumer builds the same capability from an imported
    conformance.
@@ -120,6 +135,12 @@ STD-MEMORY-001 M1–M3.
    behave identically; their call sites use the extended table.
 6. `AllocError`'s layout is unchanged: an FFI-facing `fails AllocError` keeps
    its ABI.
+7. Combined with OWNER-FACTS-001 (one candidate): a List backed by a user
+   provider that escapes the provider's scope is rejected (COR fail case), and
+   a List whose provider is not Share crossing into a thread is rejected (COR
+   fail case).
+8. Gate G1's chosen rule holds: under (a), dropping an `Allocation` without
+   `Reclaim` is rejected (COR fail case).
 
 ## Tests
 

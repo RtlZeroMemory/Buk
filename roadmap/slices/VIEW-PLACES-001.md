@@ -98,6 +98,10 @@ try members.Add(member);                        // List's Add through the token 
      `T` has no member of that name.
    - A token member that a referent member shadows is reached through the
      type-qualified form `MutView.Set(token, value)` (MR4).
+   - The rule resolves over DECL-VIEWS-001's declaration-keyed member table,
+     which this slice depends on: the view's own members are the table's
+     entries for the view declaration, and the referent's are its MR3 members.
+     Building it on the deleted binder spelling arms is not an option.
    - This replaces the binder's whitelist of owner members forwarded through
      views (`BodyBinding.fs`, "every other member keeps the view as its
      receiver"). It follows the lesson of Rust's `Rc::strong_count`: a wrapper's
@@ -169,6 +173,12 @@ try members.Add(member);                        // List's Add through the token 
    - a member that exists on neither is the usual missing-member diagnostic.
 10. Source-free: a consumer of a package whose function returns `MutView[u32]`
     gets the same acceptance from the `.bki` alone.
+11. A referent member that takes `change self` called through a `View[T]` is
+    rejected with the Look-authority diagnostic (the view's authority applies,
+    not the referent's).
+12. Source-free: referent-first lookup through a `View` and a `MutView`
+    (including a shadowed `Set` and `MutView.Set(token, value)`) resolves the
+    same against `.bki`-only dependencies.
 
 ## Tests
 
@@ -178,7 +188,8 @@ try members.Add(member);                        // List's Add through the token 
 | T2 | COR fail | acceptance 3–5, 7 | both |
 | T3 | STR | one read and one write per compound assignment (1, 2, 8) | both |
 | T4 | UNIT | binder diagnostics and pattern authority (4–7) | both |
-| T5 | SF | acceptance 10 | both |
+| T5 | SF | acceptance 10 and 12 | both |
+| T6 | COR fail | acceptance 11 | both |
 
 Each new F# test file gets its `development/test-affinity.json` rule.
 

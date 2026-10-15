@@ -91,7 +91,7 @@ not.
 
       ```buk
       @builtin_representation(raw_cell)
-      export opaque RawCell[T]
+      export opaque RawCell[T] requires T: MustDrop
       {
           export func Create(take value: T): RawCell[T] [noalloc];
           export func GetMut(change self): MutView[T] [noalloc, borrows(result, self)];
@@ -279,7 +279,7 @@ not.
    {
        export func Create(): CacheCell[T] [noalloc];
        export func Get(self): Option[View[T]] [backed_by(result, self)];
-       export func GetOrInit[E](self, func take init(): T fails E): View[T] fails E
+       export func GetOrInit[E](self, must_drop func take init(): T fails E): View[T] fails E
            [backed_by(result, self)];
        export func IntoInner(take self): Option[T];
    }
@@ -337,6 +337,9 @@ not.
    - `RawCell[T]` is MoveOnly, and a struct that holds one is not Copy.
    - RawCell in an extern signature is ABI012.
    - `RawCell[File]` must be consumed, by `IntoInner` or by its holder.
+   - `RawCell[T]` is declared `requires T: MustDrop` (BF-G3), so a MustDrop
+     payload reaches `Create`, `GetMut` and `IntoInner`; CacheCell stays
+     unbounded on purpose (its adoption entry).
 6. **Crossing** (gate default).
    - `RawCell[u32]` moves into a thread.
    - A Look of a RawCell holder cannot enter a scoped child (SEM350).
@@ -366,7 +369,9 @@ not.
     - CacheCell is write-once and failure-atomic: typed failure and Panic leave
       it Empty and a retry succeeds.
     - Recursion panics with its reason.
-    - When Ready, `init` is cleaned up without being invoked.
+    - When Ready, `init` is cleaned up without being invoked, including an
+      `init` closure that captures a `@must_drop` value (CE7: the parameter is
+      `must_drop func take`).
 12. `MutCell` of a non-Copy T and `CacheCell` of a MustDrop T are SEM095 at the
     application.
 13. Existing atomic, Std.Sync and Std.Runtime tests pass unchanged.
@@ -384,6 +389,8 @@ not.
 | T7 | UNIT (xUnit) + COR | synchronized-owner positives on a canonical-named fixture package with a test grant; every rejection of acceptance 8 | both |
 | T8 | SF | passing and crossing parity for `.bki`-only consumers; a hostile `.bki` that forges a role or clears address sensitivity | both |
 | T9 | UNIT (xUnit) | grant rows for type keys; schema validation of the grant image | both |
+| T10 | COR run, COR fail | `RawCell[File]` through `Create`, `GetMut` and `IntoInner`; the same program against a RawCell declared without `requires T: MustDrop` is SEM095 (a fixture twin) | both |
+| T11 | COR run | a Ready CacheCell cleans up an obligation-carrying `init` closure without invoking it | both |
 
 ## Std use
 
