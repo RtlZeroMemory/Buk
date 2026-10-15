@@ -1,0 +1,169 @@
+BUILD reuse
+  R2R reuse 0; crossgen 11
+  Buk.Compiler -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\.buk\compiler\e7e53122cc651bc2399d5953d1efab9fb07730b40e42adc66257c4a1df2a33ca-b3592c52c9004cf2aed2f836943b22e9\
+TIMING dotnet publish (ReadyToRun publish): 6.4s, exit 0
+  Generating native code
+  Buk.Client -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\.buk\compiler\client-df0abe147eb64a08a9a2ce303ab2da41\
+TIMING dotnet publish (NativeAOT client publish): 5.4s, exit 0
+R2R published: 11 crossgen assemblies in 6.4s
+Test run for C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:09.20]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/conditional-reborrow-ended.buk") [FAIL]
+  Failed Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/conditional-reborrow-ended.buk") [5 s]
+  Error Message:
+   System.Exception : run/borrow-baseline/conditional-reborrow-ended.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:12:59: expected pattern
+  SYN019 @ src/main.buk:12:68: expected expression
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+[xUnit.net 00:00:09.28]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "fail/borrow-baseline/conditional-reborrow-loop-car"···) [FAIL]
+[xUnit.net 00:00:09.33]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "fail/borrow-baseline/conditional-reborrow-live.buk") [FAIL]
+[xUnit.net 00:00:09.39]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "fail/borrow-baseline/get-or-insert-live-view-write"···) [FAIL]
+[xUnit.net 00:00:09.45]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/conditional-reborrow-loop-ende"···) [FAIL]
+[xUnit.net 00:00:09.51]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/conditional-reborrow-disjoint."···) [FAIL]
+[xUnit.net 00:00:09.58]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/get-or-insert-option-join.buk") [FAIL]
+[xUnit.net 00:00:09.63]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/get-or-insert-found.buk") [FAIL]
+  Failed Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "fail/borrow-baseline/conditional-reborrow-loop-car"···) [79 ms]
+  Error Message:
+   System.Exception : fail/borrow-baseline/conditional-reborrow-loop-carried.buk: diagnostics differ from the header
+  SEM202: expected 1, found 0
+  SYN019: expected 0, found 1
+  SYN035: expected 0, found 1
+expected:
+  SEM202
+actual:
+  SYN035 @ src/main.buk:15:51: expected pattern
+  SYN019 @ src/main.buk:15:60: expected expression
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.CorpusCase.run@513.Invoke(String root) in /_//tests/Buk.Tests/CorpusTests.fs:line 580
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "fail/borrow-baseline/conditional-reborrow-live.buk") [50 ms]
+  Error Message:
+   System.Exception : fail/borrow-baseline/conditional-reborrow-live.buk: diagnostics differ from the header
+  SEM202: expected 1, found 0
+  SYN019: expected 0, found 1
+  SYN035: expected 0, found 1
+expected:
+  SEM202
+actual:
+  SYN035 @ src/main.buk:12:59: expected pattern
+  SYN019 @ src/main.buk:12:68: expected expression
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.CorpusCase.run@513.Invoke(String root) in /_//tests/Buk.Tests/CorpusTests.fs:line 580
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "fail/borrow-baseline/get-or-insert-live-view-write"···) [55 ms]
+  Error Message:
+   System.Exception : fail/borrow-baseline/get-or-insert-live-view-write.buk: diagnostics differ from the header
+  SEM202: expected 1, found 0
+  SYN019: expected 0, found 1
+  SYN035: expected 0, found 1
+expected:
+  SEM202
+actual:
+  SYN035 @ src/main.buk:16:32: expected pattern
+  SYN019 @ src/main.buk:16:41: expected expression
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.CorpusCase.run@513.Invoke(String root) in /_//tests/Buk.Tests/CorpusTests.fs:line 580
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/conditional-reborrow-loop-ende"···) [59 ms]
+  Error Message:
+   System.Exception : run/borrow-baseline/conditional-reborrow-loop-ended.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:16:43: expected pattern
+  SYN019 @ src/main.buk:16:52: expected expression
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/conditional-reborrow-disjoint."···) [63 ms]
+  Error Message:
+   System.Exception : run/borrow-baseline/conditional-reborrow-disjoint.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:12:62: expected pattern
+  SYN019 @ src/main.buk:12:71: expected expression
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/get-or-insert-option-join.buk") [67 ms]
+  Error Message:
+   System.Exception : run/borrow-baseline/get-or-insert-option-join.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:16:15: expected pattern
+  SYN019 @ src/main.buk:16:33: expected expression
+  SYN035 @ src/main.buk:20:56: expected pattern
+  SYN019 @ src/main.buk:20:65: expected expression
+  SYN035 @ src/main.buk:27:9: expected pattern
+  SYN019 @ src/main.buk:28:5: expected expression
+  SYN019 @ src/main.buk:28:14: expected expression
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/get-or-insert-found.buk") [51 ms]
+  Error Message:
+   System.Exception : run/borrow-baseline/get-or-insert-found.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:8:61: expected pattern
+  SYN019 @ src/main.buk:8:70: expected expression
+  SYN035 @ src/main.buk:10:48: expected pattern
+  SYN019 @ src/main.buk:10:57: expected expression
+  SYN035 @ src/main.buk:15:9: expected pattern
+  SYN019 @ src/main.buk:16:5: expected expression
+  SYN019 @ src/main.buk:16:14: expected expression
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:09.69]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/get-or-insert-missing.buk") [FAIL]
+  Failed Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/get-or-insert-missing.buk") [57 ms]
+  Error Message:
+   System.Exception : run/borrow-baseline/get-or-insert-missing.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:8:61: expected pattern
+  SYN019 @ src/main.buk:8:70: expected expression
+  SYN035 @ src/main.buk:10:48: expected pattern
+  SYN019 @ src/main.buk:10:57: expected expression
+  SYN035 @ src/main.buk:15:9: expected pattern
+  SYN019 @ src/main.buk:16:5: expected expression
+  SYN019 @ src/main.buk:16:14: expected expression
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\.buk\test-results\e5d4dd2e383b493b9b5d0e78d94c5192\k3nig_NULLPTRXDE_2026-10-13_18_54_18_net10.0.trx
+
+Failed!  - Failed:     9, Passed:    20, Skipped:     0, Total:    29, Duration: 2 m 14 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 139.7s, exit 1
+buk test failed: dotnet test failed

@@ -1,0 +1,15 @@
+{
+  "executable": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-544a85772cff42bb866cd45df60ed5bd\\App\\out\\test.exe",
+  "executableSha256": "1c7ab26f293b39aa18128dbeb229f8f6060aefb04039428255dfcbd2afe5cc80",
+  "instrumentation": "none",
+  "objects": [
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-544a85772cff42bb866cd45df60ed5bd\\App\\out\\test.obj",
+      "sha256": "d395f4abd6a9ec301d57adc32bc49176949d45e8c0de9651bf4afc08e12688af"
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-544a85772cff42bb866cd45df60ed5bd\\App\\out\\Buk.Std.Kernel.obj",
+      "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423"
+    }
+  ]
+}

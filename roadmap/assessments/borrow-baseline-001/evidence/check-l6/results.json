@@ -1,0 +1,43 @@
+{
+  "phase": "provisional",
+  "command": "pwsh ./tools/buk.ps1 check",
+  "sourceCommit": "0334f80163c8bef9a9deeefbd648a1e18c5ed3a0",
+  "tree": "bc872584908474086338302ac4c8dd17b893dea9",
+  "compilerSha256": "c8e09af20074c48403f8ba3714eae141e3396532f999ccd49772e5ad991a257c",
+  "assemblySha256": "4aecf15bfe93ec3a84c2c54b8642fb6bc2a1f13a40612fd45cee6d5f24407a3a",
+  "replayDriverSha256": "6fce7c00b70473a6091e727c6c83a6bb38189c5cd2e0b6f6025f0e0c67aea17a",
+  "verificationSetting": null,
+  "route": "structural-harness-check; not the failed source/native replay",
+  "beforeAfterIdentical": true,
+  "passed": true,
+  "resultCounts": {
+    "attempted": 33,
+    "passed": 33,
+    "failed": 0,
+    "skipped": 0
+  },
+  "trackedLocks": 10,
+  "sourceNativeReplayPassed": false,
+  "artifacts": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/check-l6/after.json",
+      "sha256": "1faa16f6b1cf7696dc7f92fbced82d06e16e87ce4ffc18c084854634d2f605de",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/check-l6/before.json",
+      "sha256": "1faa16f6b1cf7696dc7f92fbced82d06e16e87ce4ffc18c084854634d2f605de",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/check-l6/check.log",
+      "sha256": "c17163b08543a5bc6a108541a2f44e4978f440720537e9ad7f8b9d2de65dd090",
+      "bytes": 2807
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/check-l6/check.trx",
+      "sha256": "0ae6dba2b7e7d2c8b8705bad3488783f735aa89938f8fb997eedb68ddc8a8fe3",
+      "bytes": 50911
+    }
+  ]
+}

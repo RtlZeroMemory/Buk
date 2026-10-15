@@ -6,6 +6,18 @@ or development process. It is the single place where a session looks up
 development documents) carry the resulting normative text; this file records the
 decision, its rationale and its implementation slice.
 
+## 2026-10-14: ordinary builds declare their runtime instrumentation (INSTRUMENTATION-ANCHOR1)
+
+Decided by the coordinator under the owner's delegation, BORROW-BASELINE-001 ruling BP-R8. Every
+native build declares its instrumentation mode positively, including ordinary builds: the startup
+owner defines `@__buk_runtime_instrumentation_none` (or the selected mode's anchor) and every library
+support partition requires it, so the linker refuses an object set that mixes modes. Absence must
+not mean "ordinary": a fail-closed mixed-mode refusal needs a positive declaration of each mode.
+`CodegenPolicy.identity` carries `Instrumentation`, so cache keys and the support helper symbols
+keyed by the policy identity differ per mode. This is a decided output change of ordinary builds,
+not a verdict change; the PERF parity goldens were re-captured for exactly these rows
+([attribution](../roadmap/assessments/borrow-baseline-integration-001/parity-recapture-bp-r8.md)).
+
 ## 2026-10-14: demand-free parallel workers (PARALLEL-DEMAND1)
 
 Decided by the coordinator under the owner's delegation, PERF-PARALLEL-001 S5-R113, recording
@@ -173,6 +185,62 @@ original assertion and failed TRXs94ca3449/01fcfcfe/9bca1e05. The corrected
 delay-unresolved-module row checks exact refusal, callback0, sticky current after
 restoration and fresh ordered bytes. Original14/all69 assertions stay controlling;
 the genuine non-success delay-loader status branch remains open and unexecuted.
+
+## 2026-10-13: Sprint 1 ownership proposals (BORROW-BASELINE-001)
+
+These are exactly the three proposals required by
+[BORROW-BASELINE-001 T1.10](../roadmap/slices/BORROW-BASELINE-001.md#t110-prepare-the-sprint-4-owner-decisions).
+Each fixes public semantics or a published contract schema and **requires
+explicit owner ratification; none auto-ratifies after 48 hours**. Publication
+as proposed changes no current language rule or compiler verdict. The
+[integration reconciliation](../roadmap/assessments/borrow-baseline-integration-001/truth-reconciliation.md#t110-proposal-provenance)
+preserves the member inputs and canonical basis. If a proposal is still
+unratified when Sprint 4 integrates, its OWNERSHIP member is ejected under OR5;
+its programme-owned census rows stay open and re-entry follows plan §8.
+
+| ID | Recommended default | Status | Member |
+| --- | --- | --- | --- |
+| BB1 | Add exact `Reclaimed of TypeId` only for an explicit statement-end `_ = parameter;` that retires a genuine storage owner without a MustDrop root before every later failure edge on that path. A named-local move is not disposal. Binder FunctionSummaries and independent HirCallContracts must derive the same complete disposition; substitution, `.bki` codec/cohort, imports and source-free consumers preserve it. Until ratification, retain the existing vocabulary and conservative rejection. | proposed — explicit owner ratification required; never auto-ratifies | [FALLIBLE-TAKE-RECLAIM-001](../roadmap/slices/FALLIBLE-TAKE-RECLAIM-001.md) |
+| BB2 | Permit field and nested-projection moves from a taken obligation-free storage aggregate only with path-sensitive partially-moved state and exact field-wise reclaim of its remaining storage on each applicable controlled exit. Reject moved-field/whole-owner reuse and duplicate moves; never run whole-owner cleanup over missing fields. Keep whole-owner movement outside that proof; custom/MustDrop cleanup and general partially initialized/restored owners are outside this proposal. | proposed — explicit owner ratification required; never auto-ratifies | [PARTIAL-MOVE-RECLAIM-001](../roadmap/slices/PARTIAL-MOVE-RECLAIM-001.md) |
+| BB3 | Reconcile the generic-Panic member with existing BF-G3 option (b): use `requires T: MustDrop` as the existing permission, with no new bound spelling or body-inferred public requirement. Obligation-bearing arguments to unbounded T retain signature-level SEM095 regardless of a panic-free body; a permitted unknown-cleanup root is checked at the definition on every edge under MP1. A panic-free explicit disposition/transfer positive requires that permission. Preserve source/capsule/source-free checking and reject unproved generic overwrites. | proposed — explicit owner ratification required; never auto-ratifies | [GENERIC-PANIC-EDGE-001](../roadmap/slices/GENERIC-PANIC-EDGE-001.md#design-gate) |
+
+BB1's alternatives are to retain rejection and an ordinary explicit consuming
+policy, or to reuse Transferred/Discharged/Committed. The latter is rejected as
+a recommendation: compiler reclaim neither leaves the owner alive nor proves
+the independently verified consuming policy those dispositions name. The
+proposal extends [ownership's every-failure-edge law](../language/ownership.md)
+and K58/CE1's explicit storage discard; it does not weaken them. Failure, Panic,
+cancellation and Trap remain distinct under [failure](../language/failure.md).
+Historical mixed-path Join(a) remains suspected: a confirmed existing-contract
+inexact publication is an independent REPAIR that pre-empts the programme,
+without waiting for this NEW schema. Keep the sibling rows and source-free
+twins, and require generative-carrier destroyed classification and forged-HIR
+negative coverage before implementation qualifies.
+
+BB2's alternatives are today's whole-owner destructure or immediate extension
+to semantic cleanup and arbitrary partial initialization. Recommend the narrow
+remainder rule; the broader alternative lacks a settled exact-cleanup proof.
+The new state must survive Take-parameter, match/is, nested projection and join
+paths, with exactly one remaining-field reclaim on success, no-match, failure,
+Panic and cancellation where applicable. Trap requires no cleanup. Preserve
+[ownership](../language/ownership.md)'s transfer/restoration and storage versus
+MustDrop distinction and [control-patterns](../language/control-patterns.md)'s
+consuming rules. The member's NEW verdict and current SEM207/SEM124 boundary
+remain until ratification and implementation evidence.
+
+BB3's alternatives are universal possibly-MustDrop definition rejection or a
+located instantiation-time rejection. Neither is recommended: BF-G3 already
+excludes obligation-bearing unbounded arguments, while GC4/BA12 require public
+requirements and ordinary type errors to be checked before monomorphization.
+The member's historical acceptance that a panic-free unbounded generic admits
+MustDrop arguments conflicts with [ownership](../language/ownership.md)
+and [generics](../language/generics-interfaces.md)'s settled permission. It stays
+an explicit owner-only reconciliation; this proposal neither amends BF-G3 nor
+silently ratifies that acceptance. Generic Set/span/place overwrite remains
+rejected unless the old value is proven obligation-free; use Replace returning
+the old owner or a settled explicit disposition. Historical Pass/Drop pins and
+the permitted positive/Panic negative, unbounded-call negative and source-free
+twins still need actual replay; no current verdict is inferred from the stub.
 
 ## 2026-10-09: compiler performance plan (COMPILER-PERF-PLAN-001)
 

@@ -1,0 +1,24 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// BP-R44 C06 cohort extension (field store): the C06 reviewer's f1 (rev-liveness) is accepted on the
+// base and its oracle run reads freed memory (0xDDDDDDDD). Owner COINCIDENT-USE-LIVENESS-001; open in
+// Sprint 1 exactly like l4. The contract rejects the reallocating Add while the span is live.
+module Main;
+import Std.Kernel.{Rejected};
+struct Holder { S: Span[i32]; }
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Pass(values: Span[i32]): Span[i32] { return values; }
+func Either(first: bool, a: Span[i32], b: Span[i32]): Span[i32] { if first { return a; } return b; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var other: [i32; 1] = [5; 1];
+    var h = Holder { S: other.AsSpan() };
+    var n = 0;
+    while n < 3 {
+        list.Add(7) catch { _ => trap, };
+        h.S = Either(n == 0, list.AsSpan(), h.S);
+        n = n + 1;
+    }
+    return Head(h.S);
+}

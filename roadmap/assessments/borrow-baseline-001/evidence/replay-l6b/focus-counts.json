@@ -1,0 +1,34 @@
+{
+  "filter": "FullyQualifiedName~BorrowBaselineReplayConsumerTests|FullyQualifiedName~all twenty five assessment source outcomes are retained before replay assertions",
+  "assembly": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+  "executed": 18,
+  "passed": 18,
+  "failed": 0,
+  "skipped": 0,
+  "reports": [
+    {
+      "path": ".buk/test-results/22f0b75f7d4847f695b4c3e7cd9c8cea/k3nig_NULLPTRXDE_2026-10-13_20_55_16_net10.0.trx",
+      "sha256": "157761d2f389e0fcd6b099ba18c0477e6cca97b018cc8129e1704807c813b351",
+      "passedTests": [
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.actual collection refuses loss class drift identity drift and forbidden marks(fault: \"dropped\", expected: \"collection discovery\")",
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.actual collection refuses loss class drift identity drift and forbidden marks(fault: \"mark\", expected: \"collection forbidden mark\")",
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.raw failed cases stay open with absent optional tags and accept programme ejection",
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.actual collection refuses loss class drift identity drift and forbidden marks(fault: \"altered-class\", expected: \"collection canonical judge\")",
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.actual collection refuses loss class drift identity drift and forbidden marks(fault: \"identity\", expected: \"collection execution identity drift\")",
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"counts-substituted\", expected: \"collection harness counts \")",
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"run-pin-deleted\", expected: \"collection anchored evidence \")",
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"outcome-swapped\", expected: \"observation raw outcome \")",
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.actual complete fault collection enters the ledger with failed replay rows still open",
+        "Buk.Tests.BorrowBaselineReplayTests.all twenty five assessment source outcomes are retained before replay assertions",
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"class-swapped\", expected: \"observation raw oracleClass \")",
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"exit-swapped\", expected: \"observation raw exitCode \")",
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.actual collection refuses loss class drift identity drift and forbidden marks(fault: \"duplicated\", expected: \"collection discovery\")",
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.actual collection refuses loss class drift identity drift and forbidden marks(fault: \"input\", expected: \"collection input drift\")",
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"diagnostics-dropped\", expected: \"observation raw diagnosticIds \")",
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"replay-deleted\", expected: \"failed replay closure \")",
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.original failed harness counts are measured without entering the strict publication gate",
+        "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"replay-passed\", expected: \"observation raw replayResult \")"
+      ]
+    }
+  ]
+}

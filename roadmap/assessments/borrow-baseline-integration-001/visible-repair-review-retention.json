@@ -1,0 +1,69 @@
+{
+  "phase": "compiler-free verbatim independent preliminary reports retention; no new execution or final-review credit",
+  "custodyBaseCommit": "fc9b2f17bb06133ad6ce79b66898b0c68ae4b37c",
+  "custodyBaseTree": "7ccb8a571742d0be1ed513271e5c754dfba9d36c",
+  "artifacts": [
+    {
+      "originalPath": "C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/visible-solver-e1885a6f-consultation-original.md",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-solver-e1885a6f-consultation-original.md",
+      "sha256": "aa60277b7d523f92324ef00ccba92cf652376448dbe02a0750e6f70b3b05fcf7",
+      "rawBlob": "c8599e7d2cf9c77c66050bc52fc9fa70a74d722f",
+      "bytes": 41366,
+      "reviewerChatId": "01a13785-7d53-7f51-abe3-ec89ef2e43ac",
+      "model": "gpt-6.1-sol",
+      "effort": "xhigh",
+      "scope": "Preliminary SSR1–3 source/A2 capture consultation of B2e188; no ordinary/check execution credit at that source checkpoint",
+      "terminalBytesHex": "772e0a0a",
+      "originalCopyHashLengthRawBlobEqual": true
+    },
+    {
+      "originalPath": "C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/visible-solver-cc986362-result-reconciliation-original.md",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-solver-cc986362-result-reconciliation-original.md",
+      "sha256": "8b001fecf94b5901a51b4d8daaf08056fc7639cf6f57432a4083c5d33ffc3f76",
+      "rawBlob": "488fd85a2d6f0fa8a34a15d5e39c146cae5cc180",
+      "bytes": 34039,
+      "reviewerChatId": "01a13785-7d53-7f51-abe3-ec89ef2e43ac",
+      "model": "gpt-6.1-sol",
+      "effort": "xhigh",
+      "scope": "Same visible reviewer authentic ordinary21/check33/10locks/72+7rawentries reconciliation at cc986, with actual A2/B2 execution identities",
+      "terminalBytesHex": "742e0a0a",
+      "originalCopyHashLengthRawBlobEqual": true
+    },
+    {
+      "originalPath": "C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/visible-tooling-msr5-and-upload-provenance-original.md",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-tooling-msr5-and-upload-provenance-original.md",
+      "sha256": "7204e6cf28cfe0c9384814d74b4f7e1f86217b4e36342841c78237ae4c8fe6aa",
+      "rawBlob": "14d882c696d7ad4e92328fc8e06806cb73ad3bfc",
+      "bytes": 16060,
+      "reviewerChatId": "01a1376a-8801-7bc3-b635-e8b4abb880bd",
+      "model": "gpt-6.1-sol",
+      "effort": "xhigh",
+      "scope": "New independently reassigned narrow complete MSR5 and actual upload provenance review at cc986; distinct from original MSR author01a136d8",
+      "terminalBytesHex": "63652e0a",
+      "originalCopyHashLengthRawBlobEqual": true
+    }
+  ],
+  "artifactCount": 3,
+  "reviewedRetentionCommit": "cc986362c3497fb75d055ffc65e9059917313a9e",
+  "reviewedRetentionTree": "949f3b1f0842d5c2c9cca644dce63628b899bda3",
+  "captureSourceCommit": "258f7b1d40ca08f4df380023de741c42d88e293a",
+  "captureSourceTree": "358dc8c2dfe273b755060bbe4aa3241d7aed0a79",
+  "ordinaryCheckSourceCommit": "e1885a6fb2cd98452d498a9584b1e01bd38412e9",
+  "ordinaryCheckSourceTree": "e723e7ecbbfba232b2e7e2d9b7a8fb36119cbd32",
+  "ssrDisposition": "No confirmed bounded SSR1–3 source/result defect; actual1/21/33/10locks authenticated by same visible source/result reviewer01a13785",
+  "msr5Disposition": "No confirmed defect in complete narrow metadata repair, independently reassigned to visible01a1376a, distinct from original01a136d8; no same-original-author credit",
+  "limits": [
+    "Observer reconstructs scheduled condition/forces inspection solve and omits facade firstSharedWrite; not universal authenticated production trace.",
+    "Finite identity-shifted five-point witnesses are not fuzz/reference/soak qualification.",
+    "No new runtime/source-free/C05global/C20cancellation/Join(a)/C33 closure.",
+    "No final TierC/round/personal census/benchmark/postPERF/S3/readyPR credit.",
+    "Storage choice/Oracle adoption/PR and actualPERF landing remain pending.",
+    "Physical131 test-directory inventory is byte custody, not independent dynamic instrumentation of every loaded assembly."
+  ],
+  "priorCopyAttempt": "An incorrect placeholder path in first compiler-free copy command failed before creating any copy; exact source paths were corrected. No original/report/source or historical byte was altered.",
+  "attributesChanged": true,
+  "meaning": "All original author/chat/model/source/runtime identities and full bytes remain unchanged; retainedPath provides portable access. Both SOLVER original terminal0A0A bytes preserved, no preemptive normalization or evidence/source whitespace relaxation. Report any actual Git whitespace finding separately before treatment.",
+  "whitespaceInspection": "visible-review-whitespace-inspection.json",
+  "whitespaceDisposition": "BR35 exact two evidence-path cr-at-eol,-blank-at-eof allowances applied; reportbytes/hashes/rawblobs/length/committedblobs unchanged and normaltextdiff retained. Exactrange Git metadata whitespace inspection now0; original finding stays immutable.",
+  "whitespaceTreatment": "visible-review-whitespace-treatment.json"
+}

@@ -1,0 +1,84 @@
+{
+  "phase": "provisional",
+  "status": "check-passed-retained",
+  "command": "pwsh ./tools/buk.ps1 check",
+  "sourceCommit": "c35ca0eb40e9d3e26b44714b365f3bd7416e2fb0",
+  "tree": "60afa573fe3fc4d59818242a51452271db0593ec",
+  "identityStable": true,
+  "nativeAssetsStable": true,
+  "checkExitCode": 0,
+  "architectureActualTrx": {
+    "attempted": 33,
+    "passed": 33,
+    "failed": 0,
+    "skipped": 0
+  },
+  "actualGateEvidence": "authentic check.log, no guessed lock/gate numbers",
+  "executionInputsEquivalent": true,
+  "lexicalSource": "be5a7650f1bc109a9cee0b86b046eb8264556005",
+  "lexicalTree": "5f46e6dea5ccbf1c98b2e8801e785921ef290f88",
+  "logicalSource": "dc67a3374d429ed02a71482d58489ebe4f4d8be8",
+  "logicalTree": "980e19b1402502e8545722a082c471504d0e1b15",
+  "originalPinnedPackets": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-003/index.json",
+      "sha256": "17f95f59abbd16fba2a8255dd596620a16744a862926600e4d026c938dee780b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-003/index.json",
+      "sha256": "fb4cbbfe365c50c314a1226be52a7b1d01328f5b4a51da8d9c42a53e603b3d2a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-003/run.json",
+      "sha256": "a6b9bd3fd486e5fbc2dc017e0f36b7587fe9db87785f5bce57b0f57fbe73f73c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-003/check.json",
+      "sha256": "5e1601d57717197c9d32dec9c6c18fd299c7cb7ac094732ad5183e3beebba3e9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-001/index.json",
+      "sha256": "a8b6ceaf5a90cb1cce9fb9c2d21ee749846d9dedf45f6f36157842cbdcb55ca6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-build-003-001/implementation.patch",
+      "sha256": "e924be80e39b6ce90ef06123e7e415ed672a3bfc1797cbe69341d50b21da53c2"
+    }
+  ],
+  "runtimeReplayed": false,
+  "authenticFiles": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-check-004/architecture.trx",
+      "sha256": "977ab9c41b09f9356654e503d0953a214a01e7f6cb96fb8c4535c4b66317cce0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-check-004/check.json",
+      "sha256": "c3b4fa67921cba6b213449ca30c11d10fd4eaf63920411684b7018f53426e8e9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-check-004/check.log",
+      "sha256": "da2d9922ca87bd928815b6f9ea108b18a2aaab54e07edd1078437fe3049ed551"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-check-004/identity-after.json",
+      "sha256": "0418a7e81c2469d0892d30c4625c51945ef12127d9809d508f4115f5855a1cc9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-check-004/identity-before.json",
+      "sha256": "0418a7e81c2469d0892d30c4625c51945ef12127d9809d508f4115f5855a1cc9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-check-004/preparation.json",
+      "sha256": "2174ee081fc7874d3d9eca5eb89aaa8e9ecf4cda631c02905f37702171c6ebff"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-check-004/retain.ps1",
+      "sha256": "aeebcfedacf43fc8df5aa3632c825672034654a5516f97b529c7941281de7f65"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-check-004/run-check.ps1",
+      "sha256": "0a54c4f0e2bdbad23b17f9e2167f03af0c3451ae8fdfaa5afe2d1657cdbbb0bc"
+    }
+  ],
+  "qualification": "Fresh check only at the genuinely new assessment/attribute source tuple. All compiler/test/Std/tools/config execution inputs and actual original compiler/test/driver/tool/native object/executable images remain unchanged. Lexical3/six observations remain be5 tuple; logical3/five observations remain dc67. Previous build/check/source refusals stay immutable; no runtime reanchor or synthetic6/6 current-source claim. Independent reviewer reconciliation and final INT/performance/S3 qualification remain separate."
+}

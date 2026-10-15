@@ -1,0 +1,20 @@
+{
+  "phase": "BR42 DG1-DG4 source repair only; UNEXECUTED",
+  "files": [
+    {
+      "path": "tests/Buk.Tests/RuntimeOracleTests.fs",
+      "beforeSha256": "f36e2dc47b6bb2a4c59fa595224cb3f2727fdc97e852afec55738814f42995bf",
+      "afterSha256": "ca02222515e46bb9aaae24ed549732dc805230720ae6252e8f82ee2c45292674"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowMatrixToolTests.fs",
+      "beforeSha256": "0116fe92aeb3b5d25d9705f80c2fc61833e84db154bde719ba039aac74187246",
+      "afterSha256": "6d4c6a7c230dcceab2f83f8d59ad1bb13c6bb73c6a2383ce6983ef52d0ae1ea0"
+    }
+  ],
+  "newTests": 0,
+  "selectionWidened": false,
+  "productionMechanismChanged": false,
+  "oldJsonChanged": false,
+  "parserOrRunnerOrCleanupChanged": false
+}

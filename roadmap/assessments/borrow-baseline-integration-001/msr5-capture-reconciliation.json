@@ -1,0 +1,29 @@
+{
+  "phase": "compiler-free metadata clarification; no new execution",
+  "originalProvenance": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/i4b-repair-provenance-original-234ebd34-946dd4bb.json",
+    "sha256": "946dd4bb526d9611ec019decdd9777699589dd1705abc08f8a9094caecdc8f0b"
+  },
+  "historicalPreparationMeaning": "Existing identity capture adapted to I4b namespace; not executed, no runner/count parser/classifier",
+  "actualCaptureWrapper": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/capture-identity.ps1",
+    "sha256": "d48b064f52930ba0891e47eae6a4d64c198ef3b55a1dacca74ad01c2a707e241"
+  },
+  "actualBefore": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/before.json",
+    "sha256": "7714b02f7153b4663556da2f4ed3f5b1676fe267aadd0e8f21e30e0ec2b338fa"
+  },
+  "actualAfter": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/after-check.json",
+    "sha256": "1968dd33853d8ee5c591455f782af5cf9bf282038b7d9671ca5c98870b1f8873"
+  },
+  "actualResults": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/i4b-results.json",
+    "sha256": "b2fec2f04581417a95b32e555bd969d2ead4a4a031a5c7cd35829a4a50449761"
+  },
+  "originalReview": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/measurements-i4b-234ebd34-result-reconciliation-original.md",
+    "sha256": "4d71033fa8a134c554dd26ab283a12541c9f7804fc83091a6da75003bc3aaf68"
+  },
+  "meaning": "Preparation preceded the actual I4b capture use on 04a69c42989b53fb5f4c82f5e723fa85f53bba7f/tree0bf75f6a7eb55440f4032a3e2e75614d356cf6cf. Only the active explanatory meaning is clarified. Original provenance, captures, capture script, results, failed attempts, image/source identities and review report remain unchanged. MSR5 requires the same reviewer's metadata recheck, without a heavy rerun."
+}

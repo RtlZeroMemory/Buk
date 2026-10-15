@@ -1,0 +1,42 @@
+{
+  "phase": "provisional",
+  "status": "scoped-failed-window-git-retention-repair",
+  "noProgramExecuted": true,
+  "failedAudit": {
+    "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/retention-audit-001/index.json",
+    "sha256": "c71be09e0752a1689f08f41c6ec7b91f5104882d6ca5c37649166524296b668b"
+  },
+  "originalWindowStillFailed": true,
+  "actualRepairedFiles": 4,
+  "authenticFiles": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/artifacts/control/index.json",
+      "sha256": "b638ed20c0affe776eb14335eecd1ec89ef5fb62f8ea4ce73ef7270bebc01396"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/artifacts/normal/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/artifacts/normal/h08-rejections.json",
+      "sha256": "1705e99f6bf2e9f499f484ae8fc532074c2b8c5e2c100b7b46b20b892a64f5bb"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/artifacts/normal/main.executed.buk",
+      "sha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/retention-audit-001/evidence.gitattributes",
+      "sha256": "a93b8a756543f51d325c3223ed1389de2af1c62b22b7fd3c4241daeb713c8fbe"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/retention-audit-001/index.json",
+      "sha256": "c71be09e0752a1689f08f41c6ec7b91f5104882d6ca5c37649166524296b668b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/retention-audit-001/run.ps1",
+      "sha256": "8b7219026ec00c6f410a08aabccb3f3425c1aaccd6c9d2a21cb9216cfa81fb6c"
+    }
+  ],
+  "qualification": "The all-packet raw-blob audit established exactlyfour additional omissions under the same artifacts/ ignore rule, in immutable failed H08-window-001. Workingbytes match original index declarations. Scoped force-add after RELEASE repairs only Git portability; no control commit/build/native was added, raw failure flags and normal restoration audit stay unchanged. The failed retention audit is preserved at its genuine7cb9deed tree; a fresh audit follows."
+}

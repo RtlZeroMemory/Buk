@@ -1,0 +1,38 @@
+{
+  "phase": "BR42 DG1-DG4 coherent SOURCE ONLY; UNEXECUTED",
+  "baseHead": "954027f41d575215bad4fc37817a40efd6f80d0c",
+  "originalReport": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/source-consultations-001/visible-tooling-consumer-8fb123b3-source-delta-original.md",
+    "sha256": "3eabcda4561d82942947c81933778128fd0533409438805a987a5c3a9362321a",
+    "bytes": 37095,
+    "rawGitBlob": "92939bad2a1f29313e96fc044b5e37164a170af5",
+    "reviewedSource": "8fb123b38cd98defbea31c937a36d58f76042247",
+    "meaning": "preliminary frozen source delta consultation; no final/round/native/receipt credit"
+  },
+  "sourceFiles": [
+    {
+      "path": "tests/Buk.Tests/BorrowMatrixToolTests.fs",
+      "sha256": "1bbedbc232461981775010aafa12a54ebfc70ade91c1a91cc674ee86974c2fac"
+    },
+    {
+      "path": "tests/Buk.Tests/RuntimeOracleTests.fs",
+      "sha256": "ca02222515e46bb9aaae24ed549732dc805230720ae6252e8f82ee2c45292674"
+    }
+  ],
+  "DG1": "current17 public fields and supplied nested system/current collections; old nested/order/result/callback/isolation assertions kept",
+  "DG2": "paired engine label/supported args: absent Bukc versus explicit current Helpers.compilerPath; plan/chunk branch kept",
+  "DG3": "canonical accept42 verdict; no parser accommodation",
+  "DG4": "both retained witness path/hash entries equal authenticated recorded/current source SHA before and after; accepted42 and successful pkg/out/deployed cleanup asserted; no after-cleanup read or new hashing algorithm",
+  "newTests": 0,
+  "selectionWidened": false,
+  "currentExpectedRows": 95,
+  "productionRunnerVerifierParserCleanupChanged": false,
+  "historicalJsonChanged": false,
+  "original973RequestSha256": "973f1708debca4a8236db12778249a5543a1f23ce73991fe6e8a775fda937cbd",
+  "censusSha256": "b08c806d04f2c7a1fec8c98a5a51519003a76a6d693797d812d96612d1d35698",
+  "formatter": false,
+  "compiler": false,
+  "harness": false,
+  "native": false,
+  "unrelatedHostProcessTouched": false
+}

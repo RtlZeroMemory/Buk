@@ -1,0 +1,624 @@
+{
+  "phase": "provisional",
+  "scope": "CENSUS L6b exact collection/consumer provenance and existing harness TRX-owner revalidation",
+  "schemaContract": "roadmap/assessments/borrow-baseline-001/census-contract.md",
+  "originalPinnedRunManifest": {
+    "path": "roadmap/assessments/borrow-baseline-001/replay-results.json",
+    "sha256": "7308e3f5b2570384a037d67819d2c11e28f0731cf5a83021cd6bb5fc3225dc8d",
+    "immutable": true,
+    "committedBlobSha1": "dd0d25ebaa38f7690946a3fba21f9847253089b9",
+    "workingNoFilterBlobSha1": "3a3606f0a26cf19713ff5b0de95bec40d74bc5fa",
+    "portabilityDebt": "BR28: normal-text original manifest has different working/committed bytes; immutable raw copy and live reference repair pending L6c"
+  },
+  "sourceInventoryCounts": {
+    "rows": 513,
+    "canonicalCases": 229,
+    "applicableOpenSourceRows": 349,
+    "explicitNonCensusRows": 164
+  },
+  "runs": [
+    {
+      "id": "replay-l6b",
+      "phase": "provisional",
+      "command": "pwsh ./tools/buk.ps1 test -Filter 'FullyQualifiedName~BorrowBaselineReplayConsumerTests|FullyQualifiedName~all twenty five assessment source outcomes are retained before replay assertions'",
+      "sourceCommit": "3373f8b61e7397c69838cee9927aba09964622ab",
+      "tree": "90543955c19baebacf952841b2bfc098fcd51daa",
+      "compilerSha256": "c8e09af20074c48403f8ba3714eae141e3396532f999ccd49772e5ad991a257c",
+      "assemblySha256": "2b7a3efe870cba94d52799d6d5fa93ac585a67018bcdd9a4cee74039c0fd671a",
+      "driverSha256": "4104860671460fc95fd7eb6068443acb15f3911c5395a832a25c098b11443357",
+      "verificationPolicy": "production",
+      "route": "source",
+      "identityBefore": {
+        "sourceCommit": "3373f8b61e7397c69838cee9927aba09964622ab",
+        "tree": "90543955c19baebacf952841b2bfc098fcd51daa",
+        "compilerSha256": "c8e09af20074c48403f8ba3714eae141e3396532f999ccd49772e5ad991a257c",
+        "assemblySha256": "2b7a3efe870cba94d52799d6d5fa93ac585a67018bcdd9a4cee74039c0fd671a",
+        "driverSha256": "4104860671460fc95fd7eb6068443acb15f3911c5395a832a25c098b11443357",
+        "verificationPolicy": "production",
+        "route": "source"
+      },
+      "identityAfter": {
+        "sourceCommit": "3373f8b61e7397c69838cee9927aba09964622ab",
+        "tree": "90543955c19baebacf952841b2bfc098fcd51daa",
+        "compilerSha256": "c8e09af20074c48403f8ba3714eae141e3396532f999ccd49772e5ad991a257c",
+        "assemblySha256": "2b7a3efe870cba94d52799d6d5fa93ac585a67018bcdd9a4cee74039c0fd671a",
+        "driverSha256": "4104860671460fc95fd7eb6068443acb15f3911c5395a832a25c098b11443357",
+        "verificationPolicy": "production",
+        "route": "source"
+      },
+      "evidencePath": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/replay-evidence.json",
+      "evidenceSha256": "15030277580461506026c37bc1ad006713c185d54f0e24d73208253fcb165def",
+      "resultCounts": {
+        "attempted": 18,
+        "passed": 18,
+        "failed": 0,
+        "skipped": 0
+      },
+      "caseResultCounts": {
+        "attempted": 25,
+        "passed": 9,
+        "failed": 16
+      },
+      "caseClassCounts": {
+        "false-rejection": 1,
+        "internal-error": 7,
+        "ok": 9,
+        "wrong-code": 7,
+        "wrong-diagnostic": 1
+      },
+      "collectionResult": "passed",
+      "replayResult": "failed",
+      "sourceNativeVerdictPassed": false,
+      "validationFailures": [],
+      "replayFailures": [
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-assign.buk: wrong-code; snapshot route stage=package; diagnostics=; native exit=42",
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-let.buk: wrong-diagnostic; snapshot route stage=package; diagnostics=SEM149,SEM174; native exit=null",
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-letty.buk: wrong-code; snapshot route stage=package; diagnostics=; native exit=42",
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-match.buk: wrong-code; snapshot route stage=package; diagnostics=; native exit=42",
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-nested.buk: wrong-code; snapshot route stage=package; diagnostics=; native exit=42",
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-struct.buk: wrong-code; snapshot route stage=package; diagnostics=; native exit=42",
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-tuple.buk: wrong-code; snapshot route stage=package; diagnostics=; native exit=42",
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-var.buk: wrong-code; snapshot route stage=package; diagnostics=; native exit=42",
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-c-r4.buk: false-rejection; snapshot route stage=package; diagnostics=SEM174; native exit=null",
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-d-r6.buk: internal-error; snapshot route stage=package; diagnostics=; native exit=null",
+        "roadmap/assessments/borrow-baseline-001/internal-probes/async-two-closures.buk: internal-error; snapshot route stage=package; diagnostics=; native exit=null",
+        "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-opposite-order.buk: internal-error; snapshot route stage=package; diagnostics=; native exit=null",
+        "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-same-order.buk: internal-error; snapshot route stage=package; diagnostics=; native exit=null",
+        "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-q1.buk: internal-error; snapshot route stage=package; diagnostics=; native exit=null",
+        "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-q1d.buk: internal-error; snapshot route stage=package; diagnostics=; native exit=null",
+        "roadmap/assessments/borrow-baseline-001/internal-probes/span-index-shared-field.buk: internal-error; snapshot route stage=package; diagnostics=; native exit=null"
+      ],
+      "harnessEvidencePath": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/tests.trx",
+      "harnessEvidenceSha256": "157761d2f389e0fcd6b099ba18c0477e6cca97b018cc8129e1704807c813b351",
+      "harnessCountsOwner": "tools/harness-state.ps1:Read-TestRunEvidence",
+      "outerScope": "17 authentic collection-consumer tests plus one fixed25 native collection",
+      "stageMeaning": "snapshot stage=package is the source build route; actual compiler phase is unresolved unless owning evidence establishes it",
+      "artifacts": [
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/build-coherent-after.json",
+          "sha256": "8724fc257e502c1cd15b12a01e5598ddba9082109e1d4582a0b4098205c4a264",
+          "bytes": 2874
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/build-coherent-before-capture.log",
+          "sha256": "2332aca82af2251c0a889b6088ed17a205188ff4bbd6637f94657823af7ca0be",
+          "bytes": 504
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/build-coherent.log",
+          "sha256": "c8d348282ec0def7fd46189cbcc89bb81e9dde80eaab1ebc13be0091d1b4e6c9",
+          "bytes": 2004
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/build-first-after-capture.log",
+          "sha256": "2332aca82af2251c0a889b6088ed17a205188ff4bbd6637f94657823af7ca0be",
+          "bytes": 504
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/build-first-after-unavailable.json",
+          "sha256": "dd3db736926847a859813614d132fae8110c10b63f47ca92d0253780c8dc8032",
+          "bytes": 677
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/build-first-before.json",
+          "sha256": "54f2c01601f9beedc905235e97a3675e0eddec27deaca9e32660169175cedf3e",
+          "bytes": 2874
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/build-first.log",
+          "sha256": "0b62e751defd65cc5fe7f3b68260e98df37b93561ba54730a26a98e93f14897b",
+          "bytes": 13993
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/build-parser-repair.log",
+          "sha256": "6014f2f8bb5e175f7a3e9273906f2fb37ec04c1407d6d1a3080d25863d704f2d",
+          "bytes": 16725
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/focus-after.json",
+          "sha256": "8724fc257e502c1cd15b12a01e5598ddba9082109e1d4582a0b4098205c4a264",
+          "bytes": 2874
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/focus-before.json",
+          "sha256": "8724fc257e502c1cd15b12a01e5598ddba9082109e1d4582a0b4098205c4a264",
+          "bytes": 2874
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/focus-counts.json",
+          "sha256": "5ddcd20361729cad7678352a075c60d9e172fdc0856063e9947119f254bbc679",
+          "bytes": 4022
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/focus-drivers-after.json",
+          "sha256": "a195e09599f259be3c0791ad034b490560da0dde5ee568ad90b7f1425a57aec2",
+          "bytes": 396
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/focus-drivers-before.json",
+          "sha256": "a195e09599f259be3c0791ad034b490560da0dde5ee568ad90b7f1425a57aec2",
+          "bytes": 396
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/focus-first.log",
+          "sha256": "914b56f28673faf735a964e2c470544a5347868ee2b534b16994fbc37df51768",
+          "bytes": 1117
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/format-first.log",
+          "sha256": "b907095c9560256a68976450d48bf1962021c5d2770ccb468799674c3282b570",
+          "bytes": 911
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/format-indentation-repair.log",
+          "sha256": "f2fef2270e5e9970c6d30ea8fc03137af875c536d176bcab6ed6cfe0b7572266",
+          "bytes": 682
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/format-repair.log",
+          "sha256": "94883802d5f955a60160bffb1eaf519065d9b2bf33e40d34c09087fe47e5113c",
+          "bytes": 911
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/harness-after.json",
+          "sha256": "8724fc257e502c1cd15b12a01e5598ddba9082109e1d4582a0b4098205c4a264",
+          "bytes": 2874
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/harness-before.json",
+          "sha256": "8724fc257e502c1cd15b12a01e5598ddba9082109e1d4582a0b4098205c4a264",
+          "bytes": 2874
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/harness-repair-after.json",
+          "sha256": "ae8baf990e31c481d04c0db10aeffb8660220bb618571bf25258fc12c4d09884",
+          "bytes": 2874
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/harness-repair-before.json",
+          "sha256": "ae8baf990e31c481d04c0db10aeffb8660220bb618571bf25258fc12c4d09884",
+          "bytes": 2874
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/harness-repair.log",
+          "sha256": "eacde07bd3f5310daac0f62ef87231f2fbb89b4d592aac2b497959d7d2475b04",
+          "bytes": 44993
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/harness-test.log",
+          "sha256": "427552b0b172baae4f0abc47427cf760e11cddbb0f365a4fc6520dc81e5776b5",
+          "bytes": 2809
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/additional-scope.json",
+          "sha256": "396714783db4d4a3fede4b03dc6c252bdc0acddc60e7ff6f786cac9491a039e4",
+          "bytes": 59
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/after.json",
+          "sha256": "30b25aabad69509c5255e4996f36e5b7abeae43e0a3d903eaf837c9102d99941",
+          "bytes": 1098
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/before.json",
+          "sha256": "38ee1a8b2440d24b916d39b12383b927bf6959999fedb4c028adeef476c249e4",
+          "bytes": 1099
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/compare.log",
+          "sha256": "d08d2e18539880d1fba472befd3e498d29b67d55116258959d4e637942fa7a17",
+          "bytes": 197
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/comparison.json",
+          "sha256": "135cffa852dff4dc3df292a66e8133527a7263717f69c4ea1e5b5dbe81f213c5",
+          "bytes": 409
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/engine.json",
+          "sha256": "521dc5415d2a9745bc0435dc5a9fd8dfd2cb5b27a04ce3558561c6afa1d1a1d2",
+          "bytes": 171
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/engine.log",
+          "sha256": "bead5571cba93687114703c3b2371875d5ad3b307a51fb7dcfd4c92996e47d64",
+          "bytes": 584
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/execution-identity.json",
+          "sha256": "82d17fd5b97c8535956d7555b0311f9047cd2fe5c98d2246c34255d1e0e13f34",
+          "bytes": 1956
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/inputs.json",
+          "sha256": "c552cae2942f17faecd90144317b9e8c30d5211196fe69c01fa3ab0a49c57d30",
+          "bytes": 5702
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/judged-snapshot.json",
+          "sha256": "61af23559c2d6b862cd69321ca875654e62b9e3762abb2bf429f32288eda409c",
+          "bytes": 17274
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/metadata-after.json",
+          "sha256": "88f2adf442be1216ec79e1d1c4f5c3889e8f8bef337777fe38265300bba4eb94",
+          "bytes": 20869
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/metadata-after.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/metadata-before.json",
+          "sha256": "88f2adf442be1216ec79e1d1c4f5c3889e8f8bef337777fe38265300bba4eb94",
+          "bytes": 20869
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/metadata-before.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-assign.buk.json",
+          "sha256": "15d31d87ab5e4f002032efc5d44af02f1ab192f8918d770f38e69bfa35868166",
+          "bytes": 118
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-let.buk.json",
+          "sha256": "dd03b07be79e551fbc9b48b4aa6b9c5f13a013be0ba97a8ab06f9cc4bcf0df43",
+          "bytes": 644
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-letty.buk.json",
+          "sha256": "15d31d87ab5e4f002032efc5d44af02f1ab192f8918d770f38e69bfa35868166",
+          "bytes": 118
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-match.buk.json",
+          "sha256": "15d31d87ab5e4f002032efc5d44af02f1ab192f8918d770f38e69bfa35868166",
+          "bytes": 118
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-nested.buk.json",
+          "sha256": "15d31d87ab5e4f002032efc5d44af02f1ab192f8918d770f38e69bfa35868166",
+          "bytes": 118
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-struct.buk.json",
+          "sha256": "15d31d87ab5e4f002032efc5d44af02f1ab192f8918d770f38e69bfa35868166",
+          "bytes": 118
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-tuple.buk.json",
+          "sha256": "15d31d87ab5e4f002032efc5d44af02f1ab192f8918d770f38e69bfa35868166",
+          "bytes": 118
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-var.buk.json",
+          "sha256": "15d31d87ab5e4f002032efc5d44af02f1ab192f8918d770f38e69bfa35868166",
+          "bytes": 118
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk2.buk.json",
+          "sha256": "47f61251cea9145e0fb3d5aeba4ddc16c761de806f8befa6ffceeff05efb1adf",
+          "bytes": 343
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk3.buk.json",
+          "sha256": "6b86a47c6f1b4b195eed5f8169e039b14aaf513d0ffc89b281933c2ab821d21f",
+          "bytes": 343
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk5.buk.json",
+          "sha256": "47f61251cea9145e0fb3d5aeba4ddc16c761de806f8befa6ffceeff05efb1adf",
+          "bytes": 343
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk6.buk.json",
+          "sha256": "47f61251cea9145e0fb3d5aeba4ddc16c761de806f8befa6ffceeff05efb1adf",
+          "bytes": 343
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk7.buk.json",
+          "sha256": "47f61251cea9145e0fb3d5aeba4ddc16c761de806f8befa6ffceeff05efb1adf",
+          "bytes": 343
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk8.buk.json",
+          "sha256": "47f61251cea9145e0fb3d5aeba4ddc16c761de806f8befa6ffceeff05efb1adf",
+          "bytes": 343
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.fallible-probes.join-c-r4.buk.json",
+          "sha256": "ceadebf37670a7682345deb239496708270a09a0a08c0eb0244ca8a2eb622bcd",
+          "bytes": 344
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.fallible-probes.join-d-r6.buk.json",
+          "sha256": "6a8580972c3524f5231167f94fec296effc39bdbb553c3fc7c554cc217831d11",
+          "bytes": 183
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.internal-probes.async-two-closures.buk.json",
+          "sha256": "f3f2d506c961d946e8a25adc3dc6f7045cf94f5527503291e670414bdb7b17f4",
+          "bytes": 192
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.internal-probes.cleanup-opposite-order.buk.json",
+          "sha256": "5f0f3af4c6f4805c0d9d569c9885ac9bb76671ef72341a1a24f80c8b5b79f696",
+          "bytes": 238
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.internal-probes.cleanup-same-order.buk.json",
+          "sha256": "e34ed7a4617adf22aa82ce7d723cf23b2ba544c4a1846062fd837fbcd3fe9980",
+          "bytes": 236
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.internal-probes.cleanup-single-branch.buk.json",
+          "sha256": "0010a05752b4388e0d8832c098b1dd239d47fe8e296f1e2e324c79a6a6932745",
+          "bytes": 118
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.internal-probes.forwarded-live-after-write.buk.json",
+          "sha256": "4095e79a9ba8185924bed67e643405d46e76e2b0219093ee0d5acc94d98f850c",
+          "bytes": 749
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.internal-probes.forwarded-q1.buk.json",
+          "sha256": "328a8fd66cf46bf161da04614de44dfc5737a11423947079af2aafa7b6541f25",
+          "bytes": 217
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.internal-probes.forwarded-q1d.buk.json",
+          "sha256": "328a8fd66cf46bf161da04614de44dfc5737a11423947079af2aafa7b6541f25",
+          "bytes": 217
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.internal-probes.returned-match-take.buk.json",
+          "sha256": "f44143429a88f656f01de4632accc6d24689174ac6df98e3403fc080225b9037",
+          "bytes": 118
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/outcomes/roadmap.assessments.borrow-baseline-001.internal-probes.span-index-shared-field.buk.json",
+          "sha256": "d874ba85166386d41ee37941b76022e80d627c71ce62540f333c29f9d7f1f5fa",
+          "bytes": 219
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/plan.json",
+          "sha256": "adbdf81f65cb844e7f565d6ebf7ec996fac926de5562171ba8bc8efa74b02fce",
+          "bytes": 26492
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/replay-evidence.json",
+          "sha256": "15030277580461506026c37bc1ad006713c185d54f0e24d73208253fcb165def",
+          "bytes": 19811
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/snapshot.json",
+          "sha256": "5a631817fa31bd2b928c5a4df30ca3914aedddf7cac1e04efd6c4c1885551175",
+          "bytes": 24760
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/snapshot.log",
+          "sha256": "739d634d43abc71286a4ba95814efff21423a349f3c943df4da7b138d7fd4393",
+          "bytes": 430
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/tests.trx",
+          "sha256": "157761d2f389e0fcd6b099ba18c0477e6cca97b018cc8129e1704807c813b351",
+          "bytes": 67089
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/source-before-format.json",
+          "sha256": "4a70abcc4d07555b20b5f6b2ba1a175a1ef4560e31f87911f2e60536c9ace100",
+          "bytes": 18771
+        }
+      ]
+    }
+  ],
+  "attempts": [
+    {
+      "step": "format-first",
+      "command": "pwsh ./tools/buk.ps1 format",
+      "exitCode": 1,
+      "sourceCommit": "767c1c407ce33cb7914fa62d44e3427c126f5d2c",
+      "tree": "5549ebe8dd4d880e466b339d93a07977441df462",
+      "afterSourceCommit": "4ea735df95f4cbad034bd771e9ead6e67d7cdadf",
+      "afterTree": "c52f86b606a011348e23559b8719fbce71b5dc10",
+      "log": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/format-first.log",
+      "result": "partial format retained; ledger parse failed; not qualifying replay"
+    },
+    {
+      "step": "build-first",
+      "command": "pwsh ./tools/buk.ps1 build",
+      "exitCode": 1,
+      "sourceCommit": "4ea735df95f4cbad034bd771e9ead6e67d7cdadf",
+      "tree": "c52f86b606a011348e23559b8719fbce71b5dc10",
+      "errors": 13,
+      "warnings": 0,
+      "before": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/build-first-before.json",
+      "after": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/build-first-after-unavailable.json",
+      "log": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/build-first.log",
+      "result": "F# initialization/parser failure; test image removed; not a source/native verdict"
+    },
+    {
+      "step": "format-argument-hypothesis",
+      "command": "pwsh ./tools/buk.ps1 format",
+      "exitCode": 1,
+      "sourceCommit": "4ea735df95f4cbad034bd771e9ead6e67d7cdadf",
+      "headTree": "c52f86b606a011348e23559b8719fbce71b5dc10",
+      "workingTreeMatchesCommit": "42c6ab447645b8600eb665b67ea4aaf1705628c6",
+      "tree": "90de11a85c536922cea5798df33141b4a6dd05ff",
+      "log": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/format-repair.log",
+      "result": "binding argument separately did not fix strict multiline-call indentation"
+    },
+    {
+      "step": "build-argument-hypothesis",
+      "command": "pwsh ./tools/buk.ps1 build",
+      "exitCode": 1,
+      "sourceCommit": "42c6ab447645b8600eb665b67ea4aaf1705628c6",
+      "tree": "90de11a85c536922cea5798df33141b4a6dd05ff",
+      "errors": 14,
+      "warnings": 0,
+      "identityBeforeAvailable": false,
+      "identityAfterAvailable": false,
+      "identityReason": "failed-stamp ordinary initialization; test assembly absent before and after; never reconstructed from later images",
+      "log": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/build-parser-repair.log",
+      "result": "exact cascading offside diagnostics changed the hypothesis to surrounding multiline File.WriteAllText call"
+    },
+    {
+      "step": "format-coherent",
+      "command": "pwsh ./tools/buk.ps1 format",
+      "exitCode": 0,
+      "headCommit": "42c6ab447645b8600eb665b67ea4aaf1705628c6",
+      "formattedSourceCommit": "3373f8b61e7397c69838cee9927aba09964622ab",
+      "formattedTree": "90543955c19baebacf952841b2bfc098fcd51daa",
+      "log": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/format-indentation-repair.log",
+      "result": "existing multiline helper call shape; no string-body, compiler or oracle change"
+    },
+    {
+      "step": "build-coherent",
+      "command": "pwsh ./tools/buk.ps1 build",
+      "exitCode": 0,
+      "sourceCommit": "3373f8b61e7397c69838cee9927aba09964622ab",
+      "tree": "90543955c19baebacf952841b2bfc098fcd51daa",
+      "errors": 0,
+      "warnings": 0,
+      "beforeAvailable": false,
+      "beforeFailureLog": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/build-coherent-before-capture.log",
+      "after": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/build-coherent-after.json",
+      "log": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/build-coherent.log",
+      "result": "ordinary build automatically initialized after failed stamp; no explicit Full/caps"
+    },
+    {
+      "step": "harness-first",
+      "command": "pwsh ./tools/buk.ps1 harness-test",
+      "exitCode": 1,
+      "sourceCommit": "3373f8b61e7397c69838cee9927aba09964622ab",
+      "tree": "90543955c19baebacf952841b2bfc098fcd51daa",
+      "before": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/harness-before.json",
+      "after": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/harness-after.json",
+      "log": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/harness-test.log",
+      "cause": "optional canonical-document member affinity conflicted with canonical documentation noTests; infrastructure paths themselves retained noTests/harness-test; initial broad-path shorthand superseded"
+    },
+    {
+      "step": "harness-repair",
+      "command": "pwsh ./tools/buk.ps1 harness-test",
+      "exitCode": 0,
+      "sourceCommit": "222220524b992096c606489843fc81319c2d87d9",
+      "tree": "e1c441c38264c6cb115de519d516410be1e1a52c",
+      "before": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/harness-repair-before.json",
+      "after": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/harness-repair-after.json",
+      "log": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/harness-repair.log",
+      "route": "compiler-free isolated harness fixtures; without WithCompiler",
+      "architectureRejectionCases": 71,
+      "fileSymlinkFixtureSkipped": true,
+      "skipReason": "existing fixture: Administrator privilege unavailable",
+      "result": "PASS harness-self-test including raw TRX count/provenance and unchanged strict publication adapter",
+      "repair": "remove only overreaching optional document rule; selection owner/fixture and required census/test/tool/probe rules unchanged"
+    }
+  ],
+  "joinAFacts": {
+    "status": "suspected; oracle wrong-code classification is a failed replay, not proof of inexact published Committed(Eat)",
+    "actualProducerSummaryCaptured": false,
+    "actualExportedPublicationCaptured": false,
+    "everyFailurePathFactsCaptured": false,
+    "explanation": "These source/native file builds captured verdict/native42, not owning-summary or failure-edge dumps. Matrix plan Explain is false outside memory-safety. Save is private in each reconstruction; no source-free export/import experiment ran.",
+    "canonicalOwners": [
+      "language/ownership.md#fallible-take",
+      "roadmap/slices/FALLIBLE-TAKE-RECLAIM-001.md#join-completeness-follow-up-from-the-era1-final-review",
+      "src/Buk.Semantics/Binding/FunctionSummaries.fs:analyzeParameter",
+      "src/Buk.Semantics/OwnershipObligations.fs:resolveTakeFailureDispositions",
+      "src/Buk.Semantics/Hir/HirCallContracts.fs",
+      "src/Buk.Mir/MirCallContracts.fs",
+      "src/Buk.Semantics/Projection/ProjectionContracts.fs",
+      "src/Buk.Semantics/Projection/ProjectionEncoding.fs"
+    ],
+    "openGaps": [
+      "actual producer summary for each Join(a) case",
+      "owning every-failure-path disposition facts",
+      "exported/source-free publication evidence",
+      "actual compiler phase for emitted internal error IDs"
+    ],
+    "candidateSemanticOracle": "SEM174 rejection candidate for the existing every-failure-edge law; not an adjudicated exact diagnostic oracle or published-summary proof",
+    "pLetOracleDebt": {
+      "caseId": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-let.buk",
+      "retainedHeaderRejectIds": [
+        "SEM174"
+      ],
+      "actualEmittedIds": [
+        "SEM149",
+        "SEM174"
+      ],
+      "rawOracleClass": "wrong-diagnostic",
+      "owner": "roadmap/slices/FALLIBLE-TAKE-RECLAIM-001.md:plain-local case and join-completeness",
+      "disposition": "unadjudicated candidate/historical SEM174-only oracle debt; no body/header/class/receipt change"
+    }
+  },
+  "check": {
+    "status": "passed",
+    "command": "pwsh ./tools/buk.ps1 check",
+    "exitCode": 0,
+    "sourceCommit": "1a7d4d0ec1e35efb26b7f32d0f73f88e6ef2b10d",
+    "tree": "5ed05018f2e80ca901167631897e7fe255c4be8b",
+    "before": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/check/before.json",
+    "after": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/check/after.json",
+    "resultCounts": {
+      "attempted": 33,
+      "passed": 33,
+      "failed": 0,
+      "skipped": 0
+    },
+    "locks": 10,
+    "artifacts": [
+      {
+        "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/check/after.json",
+        "sha256": "b03a5adc19f372bb862a0099e8a3c58e86d695cd2ff9faadd9291ff9b848b8a4",
+        "bytes": 2874
+      },
+      {
+        "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/check/before.json",
+        "sha256": "b03a5adc19f372bb862a0099e8a3c58e86d695cd2ff9faadd9291ff9b848b8a4",
+        "bytes": 2874
+      },
+      {
+        "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/check/check.log",
+        "sha256": "d40711f6c1adb8a02f1294dd8fffa545b03fb85491bc7aa0956627988496972b",
+        "bytes": 2807
+      },
+      {
+        "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/check/check.trx",
+        "sha256": "76ae6bc2336fc5a538b0726a739006f7f6b5e03ef7a2d601e2ea3f3fd55a7a81",
+        "bytes": 50911
+      },
+      {
+        "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/check/counts.json",
+        "sha256": "d137d41c8a1334f22a612303418bb3a47a077f7a930fee1e4e66deb748b93dd2",
+        "bytes": 4602
+      }
+    ],
+    "noFocusRepeat": true
+  },
+  "qualification": "collection integrity passes; actual replay remains failed/open; no final baseline, review, S3 or publication clearance"
+}

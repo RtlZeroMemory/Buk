@@ -1,0 +1,31 @@
+{
+  "schemaVersion": "buk.borrow-baseline-replay-preparation.v1",
+  "phase": "provisional",
+  "analysisOnly": true,
+  "command": "pwsh -NoProfile -NonInteractive -File ./tools/borrow-matrix.ps1 census -Path roadmap/assessments/borrow-baseline-001/fallible-probes -CensusPaths .buk/borrow-baseline-census-001/replay-additional-scope.json -Output .buk/borrow-baseline-census-001/replay-scope.json",
+  "scopes": [
+    "roadmap/assessments/borrow-baseline-001/fallible-probes",
+    "roadmap/assessments/borrow-baseline-001/internal-probes"
+  ],
+  "sourceInspection": {
+    "observedHeadCommit": "204c3af05c5926023e5afcbf112efbd18388d23d",
+    "observedHeadTree": "59b2a5c80f86b3925155523a2f45a4083b500300",
+    "executionTree": null,
+    "sourceChanges": true,
+    "note": "Compiler-free discovery ran during uncommitted wrapper/workflow edits. These25 source bodies and headers are unchanged from observed HEAD; no new wrapper bytes are claimed on that HEAD/tree."
+  },
+  "cases": 25,
+  "uniqueIds": 25,
+  "knownFailureMarks": 0,
+  "canonicalHashDrift": [],
+  "libraryInputSha256": "5187444e92a22e70413249413b12aea926e0b05a5afef123329b2ffc5b96af3a",
+  "projectionPath": "roadmap/assessments/borrow-baseline-001/evidence/replay-preparation/source-projection.json",
+  "projectionSha256": "8970a123854ad3c84a91cccce44ebb7f2ffcd8c471410a9fc061d25f51ded51c",
+  "scopeManifestPath": "roadmap/assessments/borrow-baseline-001/evidence/replay-preparation/additional-scope.json",
+  "scopeManifestSha256": "396714783db4d4a3fede4b03dc6c252bdc0acddc60e7ff6f786cac9491a039e4",
+  "runnerSha256": "b4784a0d01e5a1ead63609d172b9228bf1d7ab424acb470263a0034bb73abe3a",
+  "launchedCompilerBuildTestGrantProcess": false,
+  "wroteSourceOrLocks": false,
+  "measuredSourceNativeVerdicts": false,
+  "wrapperStatus": "implemented-registered-uncompiled-unexecuted-waiting-L6"
+}

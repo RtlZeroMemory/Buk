@@ -1,0 +1,43 @@
+PASS truth: status ledgers, profiles, agent guides and Markdown links (structure only; review and executed evidence establish sufficiency)
+Tool 'fantomas' (version '7.0.6') was restored. Available commands: fantomas
+
+Restore was successful.
+TIMING dotnet tool (tool restore): 0.7s, exit 0
+TIMING dotnet tool (fantomas src): 4.2s, exit 0
+TIMING dotnet tool (fantomas tests/Buk.Tests): 2.4s, exit 0
+BUILD reuse
+PASS architecture
+BUILD reuse
+R2R reuse (zero crossgen)
+Test run for C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\.buk\test-results\ce84bb72e0a44b7097a169e3bd380750\k3nig_NULLPTRXDE_2026-10-14_01_14_52_net10.0.trx
+
+Passed!  - Failed:     0, Passed:    33, Skipped:     0, Total:    33, Duration: 1 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 5.7s, exit 0
+PASS test-evidence: 33 executed, 33 passed, 0 skipped
+BUILD reuse
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\dogfood\Rift\buk.lock
+BUILD reuse
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\dogfood\Weave\buk.lock
+BUILD reuse
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\dogfood\bsum\buk.lock
+BUILD reuse
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\fixtures\native-spine\basic\buk.lock
+BUILD reuse
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\fixtures\native-spine\s18-o2\add-into-alias\buk.lock
+BUILD reuse
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\fixtures\native-spine\s18-o2\file-read\buk.lock
+BUILD reuse
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\fixtures\native-spine\s18-o2\iterator-filter-map-fold\buk.lock
+BUILD reuse
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\fixtures\native-spine\s18-o2\package-consumer\App\buk.lock
+BUILD reuse
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\fixtures\native-spine\s18-o2\span-sum\buk.lock
+BUILD reuse
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\fixtures\native-spine\s18-o2\typed-failure-cleanup\buk.lock
+PASS lock-check: 10 tracked lock(s) current
+PASS scalars: lib/Std.Kernel/src/scalars.buk is current
+PASS diff-check
+PASS check (only the architecture-gate tests are included; run test -Affected)

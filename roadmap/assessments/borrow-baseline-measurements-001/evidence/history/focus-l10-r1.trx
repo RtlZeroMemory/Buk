@@ -1,0 +1,1303 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="13a748f8-78eb-4ee9-b395-f522ddfaa811" name="k3nig@NULLPTRXDE 2026-10-13 22:13:43" runUser="nullptrxde\k3nig" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-10-13T22:13:43.1677501+04:00" queuing="2026-10-13T22:13:43.1677511+04:00" start="2026-10-13T22:13:38.7811255+04:00" finish="2026-10-13T22:13:45.7824353+04:00" />
+  <TestSettings name="default" id="6e8b910c-e195-414c-a620-88cb4f151970">
+    <Deployment runDeploymentRoot="k3nig_NULLPTRXDE_2026-10-13_22_13_43" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="22d9e6ef-3109-489b-91b0-1f5ff138fdec" testId="a6748028-0007-2b9a-c5ba-3d1b71702136" testName="Buk.Tests.SummaryProductionTests.components order a deep call chain and a mutual component without recursion" computerName="NULLPTRXDE" duration="00:00:00.0160964" startTime="2026-10-13T22:13:45.5994049+04:00" endTime="2026-10-13T22:13:45.6139861+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="22d9e6ef-3109-489b-91b0-1f5ff138fdec" />
+    <UnitTestResult executionId="eaff3e99-0c6c-4531-94ba-13ec28260a4d" testId="c44ed296-97e7-14be-ad39-96a509631ae3" testName="Buk.Tests.SummaryProductionTests.a conformance member without stated relations adopts its slot's contract" computerName="NULLPTRXDE" duration="00:00:00.1140718" startTime="2026-10-13T22:13:44.9177454+04:00" endTime="2026-10-13T22:13:45.0305774+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="eaff3e99-0c6c-4531-94ba-13ec28260a4d" />
+    <UnitTestResult executionId="c5d30931-25d7-4126-91e1-1686fbdb64de" testId="49b6652f-6dac-4140-3882-6cd84e4d6186" testName="Buk.Tests.SummaryProductionTests.panic imports and duplicate application rows preserve every raw binding target" computerName="NULLPTRXDE" duration="00:00:00.0068775" startTime="2026-10-13T22:13:44.7825544+04:00" endTime="2026-10-13T22:13:44.7882339+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c5d30931-25d7-4126-91e1-1686fbdb64de" />
+    <UnitTestResult executionId="ebcd427d-5b7b-4988-8d5d-775b88145019" testId="32788525-044b-8786-65f7-82c8fe5a2d1f" testName="Buk.Tests.SummaryProductionTests.recursive generic applications follow final contracts with tight pass budgets" computerName="NULLPTRXDE" duration="00:00:00.1287510" startTime="2026-10-13T22:13:45.1058510+04:00" endTime="2026-10-13T22:13:45.2335705+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ebcd427d-5b7b-4988-8d5d-775b88145019" />
+    <UnitTestResult executionId="b13cd2ea-cab9-42c0-a666-e9062812e4f1" testId="ec4906e3-06de-4723-82e2-87819d7d4e72" testName="Buk.Tests.BorrowBaselineProductionTests.measurement loan fixture rejects a write while its borrowed result is live" computerName="NULLPTRXDE" duration="00:00:00.0140769" startTime="2026-10-13T22:13:43.3439658+04:00" endTime="2026-10-13T22:13:43.3562344+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b13cd2ea-cab9-42c0-a666-e9062812e4f1">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Contains() Failure: Filter not matched in collection&#xD;
+Collection: [{ Id = "SEM041"
+  Category = Semantic
+  Stage = "binding"
+  FileId = Some (SourceFileId 1)
+  Range = Some { Start = 42
+                 Length = 4 }
+  Message = "reserved type 'View'"
+  Related = []
+  Notes = [] }]</Message>
+          <StackTrace>   at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement loan fixture rejects a write while its borrowed result is live@491.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 494&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64&#xD;
+   at Buk.Tests.BorrowBaselineProductionTests.measurement loan fixture rejects a write while its borrowed result is live() in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 491&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="82f1c855-d7e4-4f8a-a2db-1bd4fd21d1f3" testId="ae48aad7-1a88-a30e-a780-6b3716b6c879" testName="Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: &quot;summary-chain&quot;, count: 8)" computerName="NULLPTRXDE" duration="00:00:00.0015543" startTime="2026-10-13T22:13:43.0783884+04:00" endTime="2026-10-13T22:13:43.0784665+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="82f1c855-d7e4-4f8a-a2db-1bd4fd21d1f3">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.SummaryProductionTests.verified(String source) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 39&#xD;
+   at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 585&#xD;
+   at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="58719682-b175-47bd-8203-7f1d2c882021" testId="9f999ea9-0a1c-e3e9-2f21-e5bb6ecfed0d" testName="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-disjoint&quot;, count: 8)" computerName="NULLPTRXDE" duration="00:00:00.0096612" startTime="2026-10-13T22:13:43.2303549+04:00" endTime="2026-10-13T22:13:43.2374805+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="58719682-b175-47bd-8203-7f1d2c882021">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64&#xD;
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390&#xD;
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="0a8f4c9c-8326-49a7-855e-c92a64b98870" testId="6587dbfe-4314-b242-f867-cc9e9a3e5133" testName="Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: &quot;summary-chain&quot;, count: 1)" computerName="NULLPTRXDE" duration="00:00:00.2048254" startTime="2026-10-13T22:13:42.8508870+04:00" endTime="2026-10-13T22:13:43.0463888+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0a8f4c9c-8326-49a7-855e-c92a64b98870">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.SummaryProductionTests.verified(String source) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 39&#xD;
+   at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 585&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="137be50f-111b-42eb-aa30-3f9664d31bd8" testId="31ac4085-e267-afec-f4ba-971a65c88ea4" testName="Buk.Tests.SummaryProductionTests.a stated access ceiling stays Explicit and a body outside it is SEM201 at the access" computerName="NULLPTRXDE" duration="00:00:00.0337411" startTime="2026-10-13T22:13:45.0322725+04:00" endTime="2026-10-13T22:13:45.0644159+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="137be50f-111b-42eb-aa30-3f9664d31bd8" />
+    <UnitTestResult executionId="5a7add4a-58c1-497c-acdf-41166b9199df" testId="115ddb88-6422-60cd-0bae-8375a02daa22" testName="Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: &quot;summary-ring&quot;, count: 32)" computerName="NULLPTRXDE" duration="00:00:00.0032452" startTime="2026-10-13T22:13:43.0694594+04:00" endTime="2026-10-13T22:13:43.0695581+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5a7add4a-58c1-497c-acdf-41166b9199df">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.SummaryProductionTests.verified(String source) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 39&#xD;
+   at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 585&#xD;
+   at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="f1bcc69d-8d21-4b16-8321-99a5ba0e223d" testId="b5f41db3-eddf-a8c0-b933-84162483ade6" testName="Buk.Tests.SummaryProductionTests.constant-sensitive applications retain visits after nonforwarding components" computerName="NULLPTRXDE" duration="00:00:00.1262998" startTime="2026-10-13T22:13:45.4728209+04:00" endTime="2026-10-13T22:13:45.5978107+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f1bcc69d-8d21-4b16-8321-99a5ba0e223d" />
+    <UnitTestResult executionId="1cac32b1-f8ee-466c-971c-4ffdcf205d5e" testId="21653209-25ca-e873-fb5f-3cc66027091b" testName="Buk.Tests.SummaryProductionTests.projection accepts only contracts covering exactly the verified bodies" computerName="NULLPTRXDE" duration="00:00:00.1583626" startTime="2026-10-13T22:13:43.9200846+04:00" endTime="2026-10-13T22:13:44.0755575+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1cac32b1-f8ee-466c-971c-4ffdcf205d5e" />
+    <UnitTestResult executionId="452c20dd-248e-4198-be19-8aaa5cfa027e" testId="3d2b3c30-b2a4-6550-9029-85930ad4e260" testName="Buk.Tests.SummaryProductionTests.panic closure propagates a reverse ten thousand function chain" computerName="NULLPTRXDE" duration="00:00:00.0379126" startTime="2026-10-13T22:13:45.2707385+04:00" endTime="2026-10-13T22:13:45.3072889+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="452c20dd-248e-4198-be19-8aaa5cfa027e" />
+    <UnitTestResult executionId="32e0f871-48f9-420d-9304-d6105735933d" testId="98395178-66d2-441d-0668-d32422b38fbf" testName="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-sequential&quot;, count: 8)" computerName="NULLPTRXDE" duration="00:00:00.3456375" startTime="2026-10-13T22:13:42.8497253+04:00" endTime="2026-10-13T22:13:43.1485509+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="32e0f871-48f9-420d-9304-d6105735933d">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64&#xD;
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="88006fd0-8348-4667-ab71-70c7a75aa686" testId="9ced0842-f6b2-616e-5ecc-cb0a1887b382" testName="Buk.Tests.SummaryProductionTests.panic slot applications expand one level until independently activated" computerName="NULLPTRXDE" duration="00:00:00.0022634" startTime="2026-10-13T22:13:45.1032060+04:00" endTime="2026-10-13T22:13:45.1047104+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="88006fd0-8348-4667-ab71-70c7a75aa686" />
+    <UnitTestResult executionId="22419e7f-640c-4958-8377-097eb0800cde" testId="1543768b-45b7-268a-9923-6b547e439cf3" testName="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-live&quot;, count: 0)" computerName="NULLPTRXDE" duration="00:00:00.0119233" startTime="2026-10-13T22:13:43.3096442+04:00" endTime="2026-10-13T22:13:43.3192310+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="22419e7f-640c-4958-8377-097eb0800cde">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64&#xD;
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390&#xD;
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="9ede6a93-33f9-4873-9b50-3768548f0e9e" testId="40832ad8-8ecc-80e7-424c-857c63dd0fac" testName="Buk.Tests.SummaryProductionTests.an exhausted pass budget gives the conservative ceiling as an Explicit contract" computerName="NULLPTRXDE" duration="00:00:00.0163209" startTime="2026-10-13T22:13:44.9015819+04:00" endTime="2026-10-13T22:13:44.9163787+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9ede6a93-33f9-4873-9b50-3768548f0e9e" />
+    <UnitTestResult executionId="73f01905-d9bb-44e3-a9ce-5d9713aecc2d" testId="def051ec-7029-e84d-056b-c336988f83ce" testName="Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: &quot;summary-ring&quot;, count: 2)" computerName="NULLPTRXDE" duration="00:00:00.0011111" startTime="2026-10-13T22:13:43.0729142+04:00" endTime="2026-10-13T22:13:43.0729723+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="73f01905-d9bb-44e3-a9ce-5d9713aecc2d">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.SummaryProductionTests.verified(String source) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 39&#xD;
+   at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 585&#xD;
+   at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="da263b5f-3348-43f6-8cd4-9f3a9e989f76" testId="b4264f7e-e141-a5f1-5373-789797347621" testName="Buk.Tests.SummaryProductionTests.unrelated dependent extents retain exact ordinary application memo scheduling" computerName="NULLPTRXDE" duration="00:00:00.0083462" startTime="2026-10-13T22:13:45.6270291+04:00" endTime="2026-10-13T22:13:45.6341142+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="da263b5f-3348-43f6-8cd4-9f3a9e989f76" />
+    <UnitTestResult executionId="88c39be3-8e85-4492-8f98-eb2540391d99" testId="982a2fa4-35c0-8f41-31b1-811fc7def249" testName="Buk.Tests.SummaryProductionTests.re-verification rejects a Verified contract that differs from its body" computerName="NULLPTRXDE" duration="00:00:00.6354838" startTime="2026-10-13T22:13:44.0777441+04:00" endTime="2026-10-13T22:13:44.7111205+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="88c39be3-8e85-4492-8f98-eb2540391d99" />
+    <UnitTestResult executionId="297af05f-feaf-48cd-bb17-09f2b4c90dba" testId="f395d6c1-e117-49d1-bc08-233bf14dec47" testName="Buk.Tests.SummaryProductionTests.a component classifies an Unavailable member from its final pass" computerName="NULLPTRXDE" duration="00:00:00.0076597" startTime="2026-10-13T22:13:45.6188636+04:00" endTime="2026-10-13T22:13:45.6257460+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="297af05f-feaf-48cd-bb17-09f2b4c90dba" />
+    <UnitTestResult executionId="7ce4f350-4c9e-48cb-bd1a-89c8ce2a8f46" testId="7e59e673-ac0f-4cfa-491c-0d7a7f640fa7" testName="Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: &quot;summary-chain&quot;, count: 32)" computerName="NULLPTRXDE" duration="00:00:00.0044198" startTime="2026-10-13T22:13:43.0665807+04:00" endTime="2026-10-13T22:13:43.0666639+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7ce4f350-4c9e-48cb-bd1a-89c8ce2a8f46">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.SummaryProductionTests.verified(String source) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 39&#xD;
+   at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 585&#xD;
+   at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="7489bff2-04f5-4abc-a6d4-a4d8dc56dba6" testId="5c3070a7-016a-a834-c619-c0dec468b2f2" testName="Buk.Tests.SummaryProductionTests.panic analysis keeps raw seeds call variants initializers duplicate rows and unreachable blocks" computerName="NULLPTRXDE" duration="00:00:00.0039122" startTime="2026-10-13T22:13:45.6156263+04:00" endTime="2026-10-13T22:13:45.6179679+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7489bff2-04f5-4abc-a6d4-a4d8dc56dba6" />
+    <UnitTestResult executionId="a8b1a530-8c93-4572-8649-6aae8cdeb6f1" testId="4f176265-7561-1ad5-b294-831d05e3ec24" testName="Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: &quot;summary-chain&quot;, count: 2)" computerName="NULLPTRXDE" duration="00:00:00.0012401" startTime="2026-10-13T22:13:43.0765049+04:00" endTime="2026-10-13T22:13:43.0765623+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a8b1a530-8c93-4572-8649-6aae8cdeb6f1">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.SummaryProductionTests.verified(String source) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 39&#xD;
+   at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 585&#xD;
+   at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="f0404392-add2-47bc-a4c8-102331f1f78e" testId="65c97818-795d-c1d2-6227-3e7a488ddc98" testName="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-live&quot;, count: 32)" computerName="NULLPTRXDE" duration="00:00:00.0200323" startTime="2026-10-13T22:13:43.1787286+04:00" endTime="2026-10-13T22:13:43.1956847+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f0404392-add2-47bc-a4c8-102331f1f78e">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64&#xD;
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390&#xD;
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="79ec44eb-dcb7-414c-b6ab-de2aaa3e31bd" testId="0cc06e0d-e1ce-65ad-17b1-9b94b157a5f8" testName="Buk.Tests.SummaryProductionTests.an element store into a Change array retains the stored input" computerName="NULLPTRXDE" duration="00:00:00.8559126" startTime="2026-10-13T22:13:43.0813526+04:00" endTime="2026-10-13T22:13:43.9173679+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="79ec44eb-dcb7-414c-b6ab-de2aaa3e31bd" />
+    <UnitTestResult executionId="90bc3834-7056-40f4-8caf-6732e1bbe33a" testId="505bac6a-7d11-cb31-313f-5e5ecef2ff51" testName="Buk.Tests.SummaryProductionTests.recursive applications invalidate bottom and ceiling template contracts" computerName="NULLPTRXDE" duration="00:00:00.0355996" startTime="2026-10-13T22:13:45.2347933+04:00" endTime="2026-10-13T22:13:45.2692949+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="90bc3834-7056-40f4-8caf-6732e1bbe33a" />
+    <UnitTestResult executionId="6ef58faa-207d-4d42-a072-1124c3de4dbb" testId="a55cdc43-d97f-224f-c026-164178c5d93b" testName="Buk.Tests.SummaryProductionTests.panic application parents activate only after an actual function event" computerName="NULLPTRXDE" duration="00:00:00.0026090" startTime="2026-10-13T22:13:45.1008864+04:00" endTime="2026-10-13T22:13:45.1023627+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6ef58faa-207d-4d42-a072-1124c3de4dbb" />
+    <UnitTestResult executionId="9aa9d69f-0984-4d88-90cb-df92600ced49" testId="7e567872-8ccd-4ef8-af7e-77169dac6b62" testName="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-sequential&quot;, count: 1)" computerName="NULLPTRXDE" duration="00:00:00.0114458" startTime="2026-10-13T22:13:43.1658422+04:00" endTime="2026-10-13T22:13:43.1754490+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9aa9d69f-0984-4d88-90cb-df92600ced49">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64&#xD;
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390&#xD;
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="9a855fe5-7022-46d9-a195-bf11d5fde43a" testId="61ab7e43-b164-4f02-8812-f6e776d9ab48" testName="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-disjoint&quot;, count: 0)" computerName="NULLPTRXDE" duration="00:00:00.0101394" startTime="2026-10-13T22:13:43.2198812+04:00" endTime="2026-10-13T22:13:43.2276996+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9a855fe5-7022-46d9-a195-bf11d5fde43a">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64&#xD;
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390&#xD;
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="56c5587a-1302-4c50-896a-810027f7bc3d" testId="dbf2afe0-f877-495c-07aa-1ae74b8a7573" testName="Buk.Tests.SummaryProductionTests.an interface-only projection publishes only contracts that pass P6" computerName="NULLPTRXDE" duration="00:00:00.0289523" startTime="2026-10-13T22:13:45.0717976+04:00" endTime="2026-10-13T22:13:45.0997079+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="56c5587a-1302-4c50-896a-810027f7bc3d" />
+    <UnitTestResult executionId="eff42d98-5cbc-4035-96e4-7aa578081468" testId="752a3027-b694-edf6-337f-c315364e84a5" testName="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-disjoint&quot;, count: 32)" computerName="NULLPTRXDE" duration="00:00:00.0149732" startTime="2026-10-13T22:13:43.2806669+04:00" endTime="2026-10-13T22:13:43.2916956+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="eff42d98-5cbc-4035-96e4-7aa578081468">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64&#xD;
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390&#xD;
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="f59a5b61-8b74-47f7-bb90-42d3b28a60b5" testId="3f64ba76-cf5b-b371-39c5-d548b39246e7" testName="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-sequential&quot;, count: 64)" computerName="NULLPTRXDE" duration="00:00:00.0139525" startTime="2026-10-13T22:13:43.2642991+04:00" endTime="2026-10-13T22:13:43.2765619+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f59a5b61-8b74-47f7-bb90-42d3b28a60b5">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64&#xD;
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390&#xD;
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="58229c6d-e555-409e-b468-7e6f38917e20" testId="60e7d387-5cf3-21d4-86de-da3c5a9db734" testName="Buk.Tests.SummaryProductionTests.P5 infers the binder's mode-based access summary on MIR" computerName="NULLPTRXDE" duration="00:00:00.0515071" startTime="2026-10-13T22:13:44.7896182+04:00" endTime="2026-10-13T22:13:44.8398449+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="58229c6d-e555-409e-b468-7e6f38917e20" />
+    <UnitTestResult executionId="af8d2b20-f904-439c-a88f-f7812b48d2c7" testId="c94bbe7b-5f16-d2b8-9796-ba1d675d1afe" testName="Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: &quot;summary-ring&quot;, count: 1)" computerName="NULLPTRXDE" duration="00:00:00.0012599" startTime="2026-10-13T22:13:43.0747422+04:00" endTime="2026-10-13T22:13:43.0747950+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="af8d2b20-f904-439c-a88f-f7812b48d2c7">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.SummaryProductionTests.verified(String source) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 39&#xD;
+   at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 585&#xD;
+   at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="fcf3a959-0ecb-4583-9b24-503eabe824b9" testId="857bc136-b20b-7905-1233-8859ff4f3d11" testName="Buk.Tests.SummaryProductionTests.re-verification rejects a Verified access summary that differs from its body" computerName="NULLPTRXDE" duration="00:00:00.0048121" startTime="2026-10-13T22:13:45.3300496+04:00" endTime="2026-10-13T22:13:45.3327546+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="fcf3a959-0ecb-4583-9b24-503eabe824b9" />
+    <UnitTestResult executionId="fb63bf89-add5-4cd8-b47c-30d712a7aea0" testId="63950650-3188-761d-c10f-c3556a61fa9a" testName="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-disjoint&quot;, count: 64)" computerName="NULLPTRXDE" duration="00:00:00.0216136" startTime="2026-10-13T22:13:43.1982821+04:00" endTime="2026-10-13T22:13:43.2174487+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="fb63bf89-add5-4cd8-b47c-30d712a7aea0">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64&#xD;
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390&#xD;
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="e7a874a9-9a13-48d5-b96d-d3b42de90740" testId="df344fa9-50c5-0f11-c6c3-0497af78dd19" testName="Buk.Tests.SummaryProductionTests.a self-recursive path adds nothing to the least fixed point" computerName="NULLPTRXDE" duration="00:00:00.0042038" startTime="2026-10-13T22:13:45.0665887+04:00" endTime="2026-10-13T22:13:45.0686834+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e7a874a9-9a13-48d5-b96d-d3b42de90740" />
+    <UnitTestResult executionId="e38fab04-2833-478c-a7aa-9147280dc0e1" testId="92ef9e10-8802-e9f9-fe09-7d257ea34ec6" testName="Buk.Tests.SummaryProductionTests.an application reads its template's contract at its substitution" computerName="NULLPTRXDE" duration="00:00:00.0623291" startTime="2026-10-13T22:13:45.6350987+04:00" endTime="2026-10-13T22:13:45.6965352+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e38fab04-2833-478c-a7aa-9147280dc0e1" />
+    <UnitTestResult executionId="e8663248-b6c5-4e05-b21c-e28fef3933d3" testId="a7100cc1-c9a1-40e2-ca7c-acc3882fdad7" testName="Buk.Tests.SummaryProductionTests.a stated contract wider than its body stays Explicit and is admitted" computerName="NULLPTRXDE" duration="00:00:00.0514991" startTime="2026-10-13T22:13:44.8501814+04:00" endTime="2026-10-13T22:13:44.8999923+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e8663248-b6c5-4e05-b21c-e28fef3933d3" />
+    <UnitTestResult executionId="72d0882d-60ae-45a5-934b-376782e97341" testId="867074ed-25cf-0726-cebf-66e0ac776403" testName="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-live&quot;, count: 1)" computerName="NULLPTRXDE" duration="00:00:00.0103205" startTime="2026-10-13T22:13:43.3216012+04:00" endTime="2026-10-13T22:13:43.3296756+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="72d0882d-60ae-45a5-934b-376782e97341">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64&#xD;
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390&#xD;
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="63795dc4-cc89-41f4-b22b-97e700779dd1" testId="e91866f0-af02-3a5a-6eb9-393fe9b5cd72" testName="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-live&quot;, count: 64)" computerName="NULLPTRXDE" duration="00:00:00.0116849" startTime="2026-10-13T22:13:43.3318920+04:00" endTime="2026-10-13T22:13:43.3416278+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="63795dc4-cc89-41f4-b22b-97e700779dd1">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64&#xD;
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390&#xD;
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="8ea0a97a-0b57-4ee0-94e9-079c540cd078" testId="aab1922d-7c62-ecda-12ed-1e4033153e67" testName="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-live&quot;, count: 8)" computerName="NULLPTRXDE" duration="00:00:00.0116370" startTime="2026-10-13T22:13:43.2526324+04:00" endTime="2026-10-13T22:13:43.2624544+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8ea0a97a-0b57-4ee0-94e9-079c540cd078">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64&#xD;
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390&#xD;
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="62e3f5f0-d928-4bba-9d0c-27e20bc5e5b1" testId="0b5e3067-4193-085c-0c4d-4287662a6b18" testName="Buk.Tests.SummaryProductionTests.recursive contract inference charges the owner budget and fails closed on exhaustion" computerName="NULLPTRXDE" duration="00:00:00.1384950" startTime="2026-10-13T22:13:45.3339034+04:00" endTime="2026-10-13T22:13:45.4713737+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="62e3f5f0-d928-4bba-9d0c-27e20bc5e5b1" />
+    <UnitTestResult executionId="c0faf373-15a0-4849-84c0-7ed824b31893" testId="5623ecd3-b9ac-c228-a7ca-5e2212140b8b" testName="Buk.Tests.SummaryProductionTests.a recursive component converges from the bottom to every terminating path" computerName="NULLPTRXDE" duration="00:00:00.0084742" startTime="2026-10-13T22:13:44.8413715+04:00" endTime="2026-10-13T22:13:44.8483751+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c0faf373-15a0-4849-84c0-7ed824b31893" />
+    <UnitTestResult executionId="570ee3eb-8864-461b-a0ce-d5a4169ce78c" testId="73755d91-f088-690b-ad19-ee09a4536977" testName="Buk.Tests.SummaryProductionTests.codegen retirement preserves unchanged function facts and exact work(retire: False)" computerName="NULLPTRXDE" duration="00:00:00.0661057" startTime="2026-10-13T22:13:44.7151547+04:00" endTime="2026-10-13T22:13:44.7773062+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="570ee3eb-8864-461b-a0ce-d5a4169ce78c" />
+    <UnitTestResult executionId="61d20572-79ea-4448-a5e4-ad07c0cb31c8" testId="d1459e55-8239-50b3-b32b-4eca6271e314" testName="Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: &quot;summary-ring&quot;, count: 8)" computerName="NULLPTRXDE" duration="00:00:00.0011486" startTime="2026-10-13T22:13:43.0713260+04:00" endTime="2026-10-13T22:13:43.0713664+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="61d20572-79ea-4448-a5e4-ad07c0cb31c8">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.SummaryProductionTests.verified(String source) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 39&#xD;
+   at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 585&#xD;
+   at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="c5aa4164-054a-48ab-a762-5b21861a8d71" testId="6635c27c-186f-c640-8ddd-185297b345cf" testName="Buk.Tests.SummaryProductionTests.interface contract index preserves first rows missing recipes and one step fallback" computerName="NULLPTRXDE" duration="00:00:00.0204989" startTime="2026-10-13T22:13:45.3089723+04:00" endTime="2026-10-13T22:13:45.3278679+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c5aa4164-054a-48ab-a762-5b21861a8d71" />
+    <UnitTestResult executionId="d9215807-d278-4aac-b2ac-ea48b2cbc41c" testId="ae8a6a53-5baa-4047-ae67-c31ff6a3ebff" testName="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-disjoint&quot;, count: 1)" computerName="NULLPTRXDE" duration="00:00:00.0153348" startTime="2026-10-13T22:13:43.2942602+04:00" endTime="2026-10-13T22:13:43.3071971+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d9215807-d278-4aac-b2ac-ea48b2cbc41c">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64&#xD;
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390&#xD;
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="e4984350-8d80-4631-8f5f-9752aceece2f" testId="854bfbbd-429a-ad67-ac53-30f3ec3e7204" testName="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-sequential&quot;, count: 0)" computerName="NULLPTRXDE" duration="00:00:00.0151309" startTime="2026-10-13T22:13:43.1565695+04:00" endTime="2026-10-13T22:13:43.1638031+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e4984350-8d80-4631-8f5f-9752aceece2f">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64&#xD;
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390&#xD;
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="304ee226-967f-4c77-8b73-38b097d6d963" testId="35d239d8-3b22-9be6-aa5e-9693f5815ce2" testName="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-sequential&quot;, count: 32)" computerName="NULLPTRXDE" duration="00:00:00.0131048" startTime="2026-10-13T22:13:43.2405135+04:00" endTime="2026-10-13T22:13:43.2506985+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="304ee226-967f-4c77-8b73-38b097d6d963">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64&#xD;
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390&#xD;
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="b3a9380f-3f9f-40b8-93b5-a17cc0126128" testId="36744a44-f505-7f22-d97e-d7c49f58b6d6" testName="Buk.Tests.SummaryProductionTests.HIR holds no inferred relation contract" computerName="NULLPTRXDE" duration="00:00:00.0019265" startTime="2026-10-13T22:13:45.0699676+04:00" endTime="2026-10-13T22:13:45.0706712+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b3a9380f-3f9f-40b8-93b5-a17cc0126128" />
+    <UnitTestResult executionId="b0dae335-e70f-4a8a-9164-6440a5be059b" testId="39298c97-5e43-87d6-648d-32231c983a85" testName="Buk.Tests.SummaryProductionTests.codegen retirement preserves unchanged function facts and exact work(retire: True)" computerName="NULLPTRXDE" duration="00:00:00.0039347" startTime="2026-10-13T22:13:44.7792082+04:00" endTime="2026-10-13T22:13:44.7812773+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b0dae335-e70f-4a8a-9164-6440a5be059b" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.recursive applications invalidate bottom and ceiling template contracts" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="505bac6a-7d11-cb31-313f-5e5ecef2ff51">
+      <Execution id="90bc3834-7056-40f4-8caf-6732e1bbe33a" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="recursive applications invalidate bottom and ceiling template contracts" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-live&quot;, count: 0)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="1543768b-45b7-268a-9923-6b547e439cf3">
+      <Execution id="22419e7f-640c-4958-8377-097eb0800cde" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="measurement fixtures count materialized production loans and live width" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.measurement loan fixture rejects a write while its borrowed result is live" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="ec4906e3-06de-4723-82e2-87819d7d4e72">
+      <Execution id="b13cd2ea-cab9-42c0-a666-e9062812e4f1" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="measurement loan fixture rejects a write while its borrowed result is live" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.a conformance member without stated relations adopts its slot's contract" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="c44ed296-97e7-14be-ad39-96a509631ae3">
+      <Execution id="eaff3e99-0c6c-4531-94ba-13ec28260a4d" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="a conformance member without stated relations adopts its slot's contract" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-sequential&quot;, count: 1)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="7e567872-8ccd-4ef8-af7e-77169dac6b62">
+      <Execution id="9aa9d69f-0984-4d88-90cb-df92600ced49" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="measurement fixtures count materialized production loans and live width" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.panic analysis keeps raw seeds call variants initializers duplicate rows and unreachable blocks" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="5c3070a7-016a-a834-c619-c0dec468b2f2">
+      <Execution id="7489bff2-04f5-4abc-a6d4-a4d8dc56dba6" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="panic analysis keeps raw seeds call variants initializers duplicate rows and unreachable blocks" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.HIR holds no inferred relation contract" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="36744a44-f505-7f22-d97e-d7c49f58b6d6">
+      <Execution id="b3a9380f-3f9f-40b8-93b5-a17cc0126128" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="HIR holds no inferred relation contract" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.projection accepts only contracts covering exactly the verified bodies" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="21653209-25ca-e873-fb5f-3cc66027091b">
+      <Execution id="1cac32b1-f8ee-466c-971c-4ffdcf205d5e" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="projection accepts only contracts covering exactly the verified bodies" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-sequential&quot;, count: 0)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="854bfbbd-429a-ad67-ac53-30f3ec3e7204">
+      <Execution id="e4984350-8d80-4631-8f5f-9752aceece2f" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="measurement fixtures count materialized production loans and live width" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-disjoint&quot;, count: 1)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="ae8a6a53-5baa-4047-ae67-c31ff6a3ebff">
+      <Execution id="d9215807-d278-4aac-b2ac-ea48b2cbc41c" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="measurement fixtures count materialized production loans and live width" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.recursive generic applications follow final contracts with tight pass budgets" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="32788525-044b-8786-65f7-82c8fe5a2d1f">
+      <Execution id="ebcd427d-5b7b-4988-8d5d-775b88145019" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="recursive generic applications follow final contracts with tight pass budgets" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: &quot;summary-ring&quot;, count: 1)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="c94bbe7b-5f16-d2b8-9796-ba1d675d1afe">
+      <Execution id="af8d2b20-f904-439c-a88f-f7812b48d2c7" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="measurement summary counters distinguish real SCCs from call chains" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-live&quot;, count: 8)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="aab1922d-7c62-ecda-12ed-1e4033153e67">
+      <Execution id="8ea0a97a-0b57-4ee0-94e9-079c540cd078" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="measurement fixtures count materialized production loans and live width" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-disjoint&quot;, count: 8)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="9f999ea9-0a1c-e3e9-2f21-e5bb6ecfed0d">
+      <Execution id="58719682-b175-47bd-8203-7f1d2c882021" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="measurement fixtures count materialized production loans and live width" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-sequential&quot;, count: 8)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="98395178-66d2-441d-0668-d32422b38fbf">
+      <Execution id="32e0f871-48f9-420d-9304-d6105735933d" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="measurement fixtures count materialized production loans and live width" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: &quot;summary-ring&quot;, count: 8)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="d1459e55-8239-50b3-b32b-4eca6271e314">
+      <Execution id="61d20572-79ea-4448-a5e4-ad07c0cb31c8" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="measurement summary counters distinguish real SCCs from call chains" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.a component classifies an Unavailable member from its final pass" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="f395d6c1-e117-49d1-bc08-233bf14dec47">
+      <Execution id="297af05f-feaf-48cd-bb17-09f2b4c90dba" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="a component classifies an Unavailable member from its final pass" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-disjoint&quot;, count: 0)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="61ab7e43-b164-4f02-8812-f6e776d9ab48">
+      <Execution id="9a855fe5-7022-46d9-a195-bf11d5fde43a" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="measurement fixtures count materialized production loans and live width" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.P5 infers the binder's mode-based access summary on MIR" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="60e7d387-5cf3-21d4-86de-da3c5a9db734">
+      <Execution id="58229c6d-e555-409e-b468-7e6f38917e20" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="P5 infers the binder's mode-based access summary on MIR" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.a self-recursive path adds nothing to the least fixed point" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="df344fa9-50c5-0f11-c6c3-0497af78dd19">
+      <Execution id="e7a874a9-9a13-48d5-b96d-d3b42de90740" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="a self-recursive path adds nothing to the least fixed point" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.an interface-only projection publishes only contracts that pass P6" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="dbf2afe0-f877-495c-07aa-1ae74b8a7573">
+      <Execution id="56c5587a-1302-4c50-896a-810027f7bc3d" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="an interface-only projection publishes only contracts that pass P6" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.codegen retirement preserves unchanged function facts and exact work(retire: True)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="39298c97-5e43-87d6-648d-32231c983a85">
+      <Execution id="b0dae335-e70f-4a8a-9164-6440a5be059b" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="codegen retirement preserves unchanged function facts and exact work" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.an element store into a Change array retains the stored input" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="0cc06e0d-e1ce-65ad-17b1-9b94b157a5f8">
+      <Execution id="79ec44eb-dcb7-414c-b6ab-de2aaa3e31bd" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="an element store into a Change array retains the stored input" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.panic closure propagates a reverse ten thousand function chain" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="3d2b3c30-b2a4-6550-9029-85930ad4e260">
+      <Execution id="452c20dd-248e-4198-be19-8aaa5cfa027e" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="panic closure propagates a reverse ten thousand function chain" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.a stated contract wider than its body stays Explicit and is admitted" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="a7100cc1-c9a1-40e2-ca7c-acc3882fdad7">
+      <Execution id="e8663248-b6c5-4e05-b21c-e28fef3933d3" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="a stated contract wider than its body stays Explicit and is admitted" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-live&quot;, count: 32)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="65c97818-795d-c1d2-6227-3e7a488ddc98">
+      <Execution id="f0404392-add2-47bc-a4c8-102331f1f78e" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="measurement fixtures count materialized production loans and live width" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.components order a deep call chain and a mutual component without recursion" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="a6748028-0007-2b9a-c5ba-3d1b71702136">
+      <Execution id="22d9e6ef-3109-489b-91b0-1f5ff138fdec" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="components order a deep call chain and a mutual component without recursion" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-disjoint&quot;, count: 64)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="63950650-3188-761d-c10f-c3556a61fa9a">
+      <Execution id="fb63bf89-add5-4cd8-b47c-30d712a7aea0" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="measurement fixtures count materialized production loans and live width" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.codegen retirement preserves unchanged function facts and exact work(retire: False)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="73755d91-f088-690b-ad19-ee09a4536977">
+      <Execution id="570ee3eb-8864-461b-a0ce-d5a4169ce78c" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="codegen retirement preserves unchanged function facts and exact work" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: &quot;summary-chain&quot;, count: 2)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="4f176265-7561-1ad5-b294-831d05e3ec24">
+      <Execution id="a8b1a530-8c93-4572-8649-6aae8cdeb6f1" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="measurement summary counters distinguish real SCCs from call chains" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.re-verification rejects a Verified access summary that differs from its body" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="857bc136-b20b-7905-1233-8859ff4f3d11">
+      <Execution id="fcf3a959-0ecb-4583-9b24-503eabe824b9" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="re-verification rejects a Verified access summary that differs from its body" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: &quot;summary-ring&quot;, count: 32)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="115ddb88-6422-60cd-0bae-8375a02daa22">
+      <Execution id="5a7add4a-58c1-497c-acdf-41166b9199df" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="measurement summary counters distinguish real SCCs from call chains" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.recursive contract inference charges the owner budget and fails closed on exhaustion" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="0b5e3067-4193-085c-0c4d-4287662a6b18">
+      <Execution id="62e3f5f0-d928-4bba-9d0c-27e20bc5e5b1" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="recursive contract inference charges the owner budget and fails closed on exhaustion" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.constant-sensitive applications retain visits after nonforwarding components" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="b5f41db3-eddf-a8c0-b933-84162483ade6">
+      <Execution id="f1bcc69d-8d21-4b16-8321-99a5ba0e223d" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="constant-sensitive applications retain visits after nonforwarding components" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.unrelated dependent extents retain exact ordinary application memo scheduling" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="b4264f7e-e141-a5f1-5373-789797347621">
+      <Execution id="da263b5f-3348-43f6-8cd4-9f3a9e989f76" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="unrelated dependent extents retain exact ordinary application memo scheduling" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.panic imports and duplicate application rows preserve every raw binding target" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="49b6652f-6dac-4140-3882-6cd84e4d6186">
+      <Execution id="c5d30931-25d7-4126-91e1-1686fbdb64de" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="panic imports and duplicate application rows preserve every raw binding target" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-sequential&quot;, count: 32)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="35d239d8-3b22-9be6-aa5e-9693f5815ce2">
+      <Execution id="304ee226-967f-4c77-8b73-38b097d6d963" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="measurement fixtures count materialized production loans and live width" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-live&quot;, count: 1)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="867074ed-25cf-0726-cebf-66e0ac776403">
+      <Execution id="72d0882d-60ae-45a5-934b-376782e97341" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="measurement fixtures count materialized production loans and live width" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.interface contract index preserves first rows missing recipes and one step fallback" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="6635c27c-186f-c640-8ddd-185297b345cf">
+      <Execution id="c5aa4164-054a-48ab-a762-5b21861a8d71" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="interface contract index preserves first rows missing recipes and one step fallback" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.panic application parents activate only after an actual function event" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="a55cdc43-d97f-224f-c026-164178c5d93b">
+      <Execution id="6ef58faa-207d-4d42-a072-1124c3de4dbb" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="panic application parents activate only after an actual function event" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-live&quot;, count: 64)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="e91866f0-af02-3a5a-6eb9-393fe9b5cd72">
+      <Execution id="63795dc4-cc89-41f4-b22b-97e700779dd1" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="measurement fixtures count materialized production loans and live width" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.re-verification rejects a Verified contract that differs from its body" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="982a2fa4-35c0-8f41-31b1-811fc7def249">
+      <Execution id="88c39be3-8e85-4492-8f98-eb2540391d99" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="re-verification rejects a Verified contract that differs from its body" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.panic slot applications expand one level until independently activated" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="9ced0842-f6b2-616e-5ecc-cb0a1887b382">
+      <Execution id="88006fd0-8348-4667-ab71-70c7a75aa686" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="panic slot applications expand one level until independently activated" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: &quot;summary-chain&quot;, count: 32)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="7e59e673-ac0f-4cfa-491c-0d7a7f640fa7">
+      <Execution id="7ce4f350-4c9e-48cb-bd1a-89c8ce2a8f46" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="measurement summary counters distinguish real SCCs from call chains" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.a recursive component converges from the bottom to every terminating path" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="5623ecd3-b9ac-c228-a7ca-5e2212140b8b">
+      <Execution id="c0faf373-15a0-4849-84c0-7ed824b31893" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="a recursive component converges from the bottom to every terminating path" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.an application reads its template's contract at its substitution" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="92ef9e10-8802-e9f9-fe09-7d257ea34ec6">
+      <Execution id="e38fab04-2833-478c-a7aa-9147280dc0e1" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="an application reads its template's contract at its substitution" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: &quot;summary-ring&quot;, count: 2)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="def051ec-7029-e84d-056b-c336988f83ce">
+      <Execution id="73f01905-d9bb-44e3-a9ce-5d9713aecc2d" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="measurement summary counters distinguish real SCCs from call chains" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.a stated access ceiling stays Explicit and a body outside it is SEM201 at the access" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="31ac4085-e267-afec-f4ba-971a65c88ea4">
+      <Execution id="137be50f-111b-42eb-aa30-3f9664d31bd8" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="a stated access ceiling stays Explicit and a body outside it is SEM201 at the access" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.an exhausted pass budget gives the conservative ceiling as an Explicit contract" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="40832ad8-8ecc-80e7-424c-857c63dd0fac">
+      <Execution id="9ede6a93-33f9-4873-9b50-3768548f0e9e" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="an exhausted pass budget gives the conservative ceiling as an Explicit contract" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-disjoint&quot;, count: 32)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="752a3027-b694-edf6-337f-c315364e84a5">
+      <Execution id="eff42d98-5cbc-4035-96e4-7aa578081468" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="measurement fixtures count materialized production loans and live width" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: &quot;loans-sequential&quot;, count: 64)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="3f64ba76-cf5b-b371-39c5-d548b39246e7">
+      <Execution id="f59a5b61-8b74-47f7-bb90-42d3b28a60b5" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="measurement fixtures count materialized production loans and live width" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: &quot;summary-chain&quot;, count: 1)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="6587dbfe-4314-b242-f867-cc9e9a3e5133">
+      <Execution id="0a8f4c9c-8326-49a7-855e-c92a64b98870" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="measurement summary counters distinguish real SCCs from call chains" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: &quot;summary-chain&quot;, count: 8)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-measurements-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="ae48aad7-1a88-a30e-a780-6b3716b6c879">
+      <Execution id="82f1c855-d7e4-4f8a-a2db-1bd4fd21d1f3" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.SummaryProductionTests" name="measurement summary counters distinguish real SCCs from call chains" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="a6748028-0007-2b9a-c5ba-3d1b71702136" executionId="22d9e6ef-3109-489b-91b0-1f5ff138fdec" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c44ed296-97e7-14be-ad39-96a509631ae3" executionId="eaff3e99-0c6c-4531-94ba-13ec28260a4d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="49b6652f-6dac-4140-3882-6cd84e4d6186" executionId="c5d30931-25d7-4126-91e1-1686fbdb64de" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="32788525-044b-8786-65f7-82c8fe5a2d1f" executionId="ebcd427d-5b7b-4988-8d5d-775b88145019" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ec4906e3-06de-4723-82e2-87819d7d4e72" executionId="b13cd2ea-cab9-42c0-a666-e9062812e4f1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ae48aad7-1a88-a30e-a780-6b3716b6c879" executionId="82f1c855-d7e4-4f8a-a2db-1bd4fd21d1f3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9f999ea9-0a1c-e3e9-2f21-e5bb6ecfed0d" executionId="58719682-b175-47bd-8203-7f1d2c882021" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6587dbfe-4314-b242-f867-cc9e9a3e5133" executionId="0a8f4c9c-8326-49a7-855e-c92a64b98870" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="31ac4085-e267-afec-f4ba-971a65c88ea4" executionId="137be50f-111b-42eb-aa30-3f9664d31bd8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="115ddb88-6422-60cd-0bae-8375a02daa22" executionId="5a7add4a-58c1-497c-acdf-41166b9199df" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b5f41db3-eddf-a8c0-b933-84162483ade6" executionId="f1bcc69d-8d21-4b16-8321-99a5ba0e223d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="21653209-25ca-e873-fb5f-3cc66027091b" executionId="1cac32b1-f8ee-466c-971c-4ffdcf205d5e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3d2b3c30-b2a4-6550-9029-85930ad4e260" executionId="452c20dd-248e-4198-be19-8aaa5cfa027e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="98395178-66d2-441d-0668-d32422b38fbf" executionId="32e0f871-48f9-420d-9304-d6105735933d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9ced0842-f6b2-616e-5ecc-cb0a1887b382" executionId="88006fd0-8348-4667-ab71-70c7a75aa686" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1543768b-45b7-268a-9923-6b547e439cf3" executionId="22419e7f-640c-4958-8377-097eb0800cde" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="40832ad8-8ecc-80e7-424c-857c63dd0fac" executionId="9ede6a93-33f9-4873-9b50-3768548f0e9e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="def051ec-7029-e84d-056b-c336988f83ce" executionId="73f01905-d9bb-44e3-a9ce-5d9713aecc2d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b4264f7e-e141-a5f1-5373-789797347621" executionId="da263b5f-3348-43f6-8cd4-9f3a9e989f76" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="982a2fa4-35c0-8f41-31b1-811fc7def249" executionId="88c39be3-8e85-4492-8f98-eb2540391d99" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f395d6c1-e117-49d1-bc08-233bf14dec47" executionId="297af05f-feaf-48cd-bb17-09f2b4c90dba" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7e59e673-ac0f-4cfa-491c-0d7a7f640fa7" executionId="7ce4f350-4c9e-48cb-bd1a-89c8ce2a8f46" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5c3070a7-016a-a834-c619-c0dec468b2f2" executionId="7489bff2-04f5-4abc-a6d4-a4d8dc56dba6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4f176265-7561-1ad5-b294-831d05e3ec24" executionId="a8b1a530-8c93-4572-8649-6aae8cdeb6f1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="65c97818-795d-c1d2-6227-3e7a488ddc98" executionId="f0404392-add2-47bc-a4c8-102331f1f78e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0cc06e0d-e1ce-65ad-17b1-9b94b157a5f8" executionId="79ec44eb-dcb7-414c-b6ab-de2aaa3e31bd" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="505bac6a-7d11-cb31-313f-5e5ecef2ff51" executionId="90bc3834-7056-40f4-8caf-6732e1bbe33a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a55cdc43-d97f-224f-c026-164178c5d93b" executionId="6ef58faa-207d-4d42-a072-1124c3de4dbb" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7e567872-8ccd-4ef8-af7e-77169dac6b62" executionId="9aa9d69f-0984-4d88-90cb-df92600ced49" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="61ab7e43-b164-4f02-8812-f6e776d9ab48" executionId="9a855fe5-7022-46d9-a195-bf11d5fde43a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="dbf2afe0-f877-495c-07aa-1ae74b8a7573" executionId="56c5587a-1302-4c50-896a-810027f7bc3d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="752a3027-b694-edf6-337f-c315364e84a5" executionId="eff42d98-5cbc-4035-96e4-7aa578081468" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3f64ba76-cf5b-b371-39c5-d548b39246e7" executionId="f59a5b61-8b74-47f7-bb90-42d3b28a60b5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="60e7d387-5cf3-21d4-86de-da3c5a9db734" executionId="58229c6d-e555-409e-b468-7e6f38917e20" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c94bbe7b-5f16-d2b8-9796-ba1d675d1afe" executionId="af8d2b20-f904-439c-a88f-f7812b48d2c7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="857bc136-b20b-7905-1233-8859ff4f3d11" executionId="fcf3a959-0ecb-4583-9b24-503eabe824b9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="63950650-3188-761d-c10f-c3556a61fa9a" executionId="fb63bf89-add5-4cd8-b47c-30d712a7aea0" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="df344fa9-50c5-0f11-c6c3-0497af78dd19" executionId="e7a874a9-9a13-48d5-b96d-d3b42de90740" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="92ef9e10-8802-e9f9-fe09-7d257ea34ec6" executionId="e38fab04-2833-478c-a7aa-9147280dc0e1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a7100cc1-c9a1-40e2-ca7c-acc3882fdad7" executionId="e8663248-b6c5-4e05-b21c-e28fef3933d3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="867074ed-25cf-0726-cebf-66e0ac776403" executionId="72d0882d-60ae-45a5-934b-376782e97341" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e91866f0-af02-3a5a-6eb9-393fe9b5cd72" executionId="63795dc4-cc89-41f4-b22b-97e700779dd1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="aab1922d-7c62-ecda-12ed-1e4033153e67" executionId="8ea0a97a-0b57-4ee0-94e9-079c540cd078" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0b5e3067-4193-085c-0c4d-4287662a6b18" executionId="62e3f5f0-d928-4bba-9d0c-27e20bc5e5b1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5623ecd3-b9ac-c228-a7ca-5e2212140b8b" executionId="c0faf373-15a0-4849-84c0-7ed824b31893" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="73755d91-f088-690b-ad19-ee09a4536977" executionId="570ee3eb-8864-461b-a0ce-d5a4169ce78c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d1459e55-8239-50b3-b32b-4eca6271e314" executionId="61d20572-79ea-4448-a5e4-ad07c0cb31c8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6635c27c-186f-c640-8ddd-185297b345cf" executionId="c5aa4164-054a-48ab-a762-5b21861a8d71" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ae8a6a53-5baa-4047-ae67-c31ff6a3ebff" executionId="d9215807-d278-4aac-b2ac-ea48b2cbc41c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="854bfbbd-429a-ad67-ac53-30f3ec3e7204" executionId="e4984350-8d80-4631-8f5f-9752aceece2f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="35d239d8-3b22-9be6-aa5e-9693f5815ce2" executionId="304ee226-967f-4c77-8b73-38b097d6d963" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="36744a44-f505-7f22-d97e-d7c49f58b6d6" executionId="b3a9380f-3f9f-40b8-93b5-a17cc0126128" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="39298c97-5e43-87d6-648d-32231c983a85" executionId="b0dae335-e70f-4a8a-9164-6440a5be059b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="53" executed="53" passed="29" failed="24" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.12)&#xD;
+[xUnit.net 00:00:00.17]   Discovering: Buk.Tests&#xD;
+[xUnit.net 00:00:03.39]   Discovered:  Buk.Tests&#xD;
+[xUnit.net 00:00:03.43]   Starting:    Buk.Tests&#xD;
+[xUnit.net 00:00:03.70]       System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.70]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.70]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.70]         /_//tests/Buk.Tests/SummaryProductionTests.fs(39,0): at Buk.Tests.SummaryProductionTests.verified(String source)&#xD;
+[xUnit.net 00:00:03.70]         /_//tests/Buk.Tests/SummaryProductionTests.fs(585,0): at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.70]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:03.70]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:03.72]       System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.72]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.72]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.72]         /_//tests/Buk.Tests/SummaryProductionTests.fs(39,0): at Buk.Tests.SummaryProductionTests.verified(String source)&#xD;
+[xUnit.net 00:00:03.72]         /_//tests/Buk.Tests/SummaryProductionTests.fs(585,0): at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.72]            at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.72]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.72]       System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.72]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.72]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.72]         /_//tests/Buk.Tests/SummaryProductionTests.fs(39,0): at Buk.Tests.SummaryProductionTests.verified(String source)&#xD;
+[xUnit.net 00:00:03.72]         /_//tests/Buk.Tests/SummaryProductionTests.fs(585,0): at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.72]            at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.72]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.72]       System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.72]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.72]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.72]         /_//tests/Buk.Tests/SummaryProductionTests.fs(39,0): at Buk.Tests.SummaryProductionTests.verified(String source)&#xD;
+[xUnit.net 00:00:03.72]         /_//tests/Buk.Tests/SummaryProductionTests.fs(585,0): at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.72]            at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.72]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.73]       System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.73]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.73]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.73]         /_//tests/Buk.Tests/SummaryProductionTests.fs(39,0): at Buk.Tests.SummaryProductionTests.verified(String source)&#xD;
+[xUnit.net 00:00:03.73]         /_//tests/Buk.Tests/SummaryProductionTests.fs(585,0): at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.73]            at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.73]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.73]       System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.73]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.73]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.73]         /_//tests/Buk.Tests/SummaryProductionTests.fs(39,0): at Buk.Tests.SummaryProductionTests.verified(String source)&#xD;
+[xUnit.net 00:00:03.73]         /_//tests/Buk.Tests/SummaryProductionTests.fs(585,0): at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.73]            at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.73]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.73]       System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.73]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.73]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.73]         /_//tests/Buk.Tests/SummaryProductionTests.fs(39,0): at Buk.Tests.SummaryProductionTests.verified(String source)&#xD;
+[xUnit.net 00:00:03.73]         /_//tests/Buk.Tests/SummaryProductionTests.fs(585,0): at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.73]            at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.73]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.73]       System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.73]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.73]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.73]         /_//tests/Buk.Tests/SummaryProductionTests.fs(39,0): at Buk.Tests.SummaryProductionTests.verified(String source)&#xD;
+[xUnit.net 00:00:03.73]         /_//tests/Buk.Tests/SummaryProductionTests.fs(585,0): at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.73]            at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.73]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.80]       System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.80]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.80]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.80]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(391,0): at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session)&#xD;
+[xUnit.net 00:00:03.80]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.80]         /_//tests/Buk.Tests/PrimitiveParityTests.fs(64,0): at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.80]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(390,0): at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.80]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:03.80]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:03.82]       System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.82]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.82]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.82]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(391,0): at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session)&#xD;
+[xUnit.net 00:00:03.82]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.82]         /_//tests/Buk.Tests/PrimitiveParityTests.fs(64,0): at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.82]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(390,0): at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.82]            at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.82]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.83]       System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.83]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.83]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.83]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(391,0): at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session)&#xD;
+[xUnit.net 00:00:03.83]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.83]         /_//tests/Buk.Tests/PrimitiveParityTests.fs(64,0): at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.83]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(390,0): at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.83]            at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.83]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.85]       System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.85]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.85]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.85]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(391,0): at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session)&#xD;
+[xUnit.net 00:00:03.85]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.85]         /_//tests/Buk.Tests/PrimitiveParityTests.fs(64,0): at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.85]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(390,0): at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.85]            at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.85]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.87]       System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.87]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.87]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.87]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(391,0): at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session)&#xD;
+[xUnit.net 00:00:03.87]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.87]         /_//tests/Buk.Tests/PrimitiveParityTests.fs(64,0): at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.87]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(390,0): at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.87]            at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.87]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.88]       System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.88]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.88]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.88]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(391,0): at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session)&#xD;
+[xUnit.net 00:00:03.88]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.88]         /_//tests/Buk.Tests/PrimitiveParityTests.fs(64,0): at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.88]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(390,0): at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.88]            at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.88]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.89]       System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.89]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.89]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.89]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(391,0): at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session)&#xD;
+[xUnit.net 00:00:03.89]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.89]         /_//tests/Buk.Tests/PrimitiveParityTests.fs(64,0): at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.89]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(390,0): at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.89]            at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.89]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.90]       System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.90]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.90]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.90]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(391,0): at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session)&#xD;
+[xUnit.net 00:00:03.90]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.90]         /_//tests/Buk.Tests/PrimitiveParityTests.fs(64,0): at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.90]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(390,0): at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.90]            at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.90]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.91]       System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.91]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.91]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.92]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(391,0): at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session)&#xD;
+[xUnit.net 00:00:03.92]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.92]         /_//tests/Buk.Tests/PrimitiveParityTests.fs(64,0): at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.92]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(390,0): at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.92]            at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.92]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.93]       System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.93]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.93]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.93]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(391,0): at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session)&#xD;
+[xUnit.net 00:00:03.93]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.93]         /_//tests/Buk.Tests/PrimitiveParityTests.fs(64,0): at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.93]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(390,0): at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.93]            at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.93]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.94]       System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.94]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.94]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.94]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(391,0): at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session)&#xD;
+[xUnit.net 00:00:03.94]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.94]         /_//tests/Buk.Tests/PrimitiveParityTests.fs(64,0): at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.94]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(390,0): at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.94]            at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.94]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.96]       System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.96]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.96]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.96]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(391,0): at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session)&#xD;
+[xUnit.net 00:00:03.96]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.96]         /_//tests/Buk.Tests/PrimitiveParityTests.fs(64,0): at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.96]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(390,0): at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.96]            at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.96]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.97]       System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.97]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.97]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.97]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(391,0): at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session)&#xD;
+[xUnit.net 00:00:03.97]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.97]         /_//tests/Buk.Tests/PrimitiveParityTests.fs(64,0): at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.97]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(390,0): at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.97]            at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.97]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.98]       System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.98]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.98]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.98]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(391,0): at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session)&#xD;
+[xUnit.net 00:00:03.98]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.98]         /_//tests/Buk.Tests/PrimitiveParityTests.fs(64,0): at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.98]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(390,0): at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.98]            at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.98]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.99]       System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:03.99]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.99]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:03.99]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(391,0): at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session)&#xD;
+[xUnit.net 00:00:03.99]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.99]         /_//tests/Buk.Tests/PrimitiveParityTests.fs(64,0): at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:03.99]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(390,0): at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count)&#xD;
+[xUnit.net 00:00:03.99]            at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.99]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:04.01]       Assert.Contains() Failure: Filter not matched in collection&#xD;
+[xUnit.net 00:00:04.01]       Collection: [{ Id = "SEM041"
+  Category = Semantic
+  Stage = "binding"
+  FileId = Some (SourceFileId 1)
+  Range = Some { Start = 42
+                 Length = 4 }
+  Message = "reserved type 'View'"
+  Related = []
+  Notes = [] }]&#xD;
+[xUnit.net 00:00:04.01]       Stack Trace:&#xD;
+[xUnit.net 00:00:04.01]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(494,0): at &lt;StartupCode$Buk-Tests&gt;.$BorrowBaselineProductionTests.measurement loan fixture rejects a write while its borrowed result is live@491.Invoke(CompilerSession session)&#xD;
+[xUnit.net 00:00:04.01]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:04.01]         /_//tests/Buk.Tests/PrimitiveParityTests.fs(64,0): at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:04.01]         /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs(491,0): at Buk.Tests.BorrowBaselineProductionTests.measurement loan fixture rejects a write while its borrowed result is live()&#xD;
+[xUnit.net 00:00:04.01]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:04.01]            at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:06.35]   Finished:    Buk.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.0491769+04:00">
+        <Text>[xUnit.net 00:00:03.70]     Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-chain", count: 1) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.0669005+04:00">
+        <Text>[xUnit.net 00:00:03.72]     Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-chain", count: 32) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.0697574+04:00">
+        <Text>[xUnit.net 00:00:03.72]     Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-ring", count: 32) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.0715132+04:00">
+        <Text>[xUnit.net 00:00:03.72]     Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-ring", count: 8) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.0731413+04:00">
+        <Text>[xUnit.net 00:00:03.73]     Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-ring", count: 2) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.0749413+04:00">
+        <Text>[xUnit.net 00:00:03.73]     Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-ring", count: 1) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.0767344+04:00">
+        <Text>[xUnit.net 00:00:03.73]     Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-chain", count: 2) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.0786424+04:00">
+        <Text>[xUnit.net 00:00:03.73]     Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-chain", count: 8) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.1489684+04:00">
+        <Text>[xUnit.net 00:00:03.80]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-sequential", count: 8) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.1729393+04:00">
+        <Text>[xUnit.net 00:00:03.82]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-sequential", count: 0) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.1756742+04:00">
+        <Text>[xUnit.net 00:00:03.83]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-sequential", count: 1) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.1960412+04:00">
+        <Text>[xUnit.net 00:00:03.85]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-live", count: 32) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.2177932+04:00">
+        <Text>[xUnit.net 00:00:03.87]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-disjoint", count: 64) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.2279178+04:00">
+        <Text>[xUnit.net 00:00:03.88]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-disjoint", count: 0) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.2376780+04:00">
+        <Text>[xUnit.net 00:00:03.89]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-disjoint", count: 8) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.2508976+04:00">
+        <Text>[xUnit.net 00:00:03.90]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-sequential", count: 32) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.2626679+04:00">
+        <Text>[xUnit.net 00:00:03.91]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-live", count: 8) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.2769678+04:00">
+        <Text>[xUnit.net 00:00:03.93]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-sequential", count: 64) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.2919525+04:00">
+        <Text>[xUnit.net 00:00:03.94]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-disjoint", count: 32) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.3075209+04:00">
+        <Text>[xUnit.net 00:00:03.96]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-disjoint", count: 1) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.3194465+04:00">
+        <Text>[xUnit.net 00:00:03.97]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-live", count: 0) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.3299136+04:00">
+        <Text>[xUnit.net 00:00:03.98]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-live", count: 1) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.3418892+04:00">
+        <Text>[xUnit.net 00:00:03.99]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-live", count: 64) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T22:13:43.3566461+04:00">
+        <Text>[xUnit.net 00:00:04.01]     Buk.Tests.BorrowBaselineProductionTests.measurement loan fixture rejects a write while its borrowed result is live [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Warning" timestamp="2026-10-13T22:13:45.7511300+04:00">
+        <Text>Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

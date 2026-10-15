@@ -1,0 +1,23 @@
+{
+  "sourceStable": true,
+  "imagesStable": true,
+  "selectedCliStable": false,
+  "inputsStable": true,
+  "powerShellStable": true,
+  "canonicalMetadataStable": true,
+  "loadedOutputImages": 131,
+  "selectedCliImages": 38,
+  "inputFiles": 431,
+  "automaticTestPreparation": "Existing test harness materialized11 R2R images and NativeAOT client before dotnet test, changing selected CLI catalogue/directory/dependency inventory. Principal compiler/host hashes remain equal, which does not make the whole CLI tuple stable. Current loaded IL/test/source/input boundaries stable; no explicit UserCompiler command or currentCLI report telemetry claim.",
+  "selectedCliPreparation": {
+    "beforeDirectory": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec",
+    "afterDirectory": ".buk/compiler/6cc39b0567a5cf00a7bbb92670b67403ded917553a7a6ad30c7932d358df3376-4eb2bf9a2f7d41538c2fbd679cbb50da",
+    "beforeInputIdentity": "d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15",
+    "afterInputIdentity": "6cc39b0567a5cf00a7bbb92670b67403ded917553a7a6ad30c7932d358df3376",
+    "beforeManifestSha256": "514f8f1dcfb4c98faf94859ad7acf2aafb4e1cc7f4e1a77442ee53b30496c550",
+    "afterManifestSha256": "bd4535a4d158352d569197793a39ce37f819673429173449952625859b016be5",
+    "compilerPrincipalHashEqual": true,
+    "hostPrincipalHashEqual": true,
+    "meaning": "Actual preparatory transition recorded as such; not whole-oldCLI stability."
+  }
+}

@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C28 safe backedge twin: the write to `a` precedes the re-borrow, so the carried span reads the
+// new value in the next round (2 + 7 + 33).
+module Main;
+export func Main(): i32
+{
+    var a: [i32; 1] = [1];
+    var b: [i32; 1] = [2];
+    var held = b.AsMutableSpan();
+    var round: i32 = 0;
+    var seen: i32 = 0;
+    while round < 2
+    {
+        seen = seen + held[0];
+        a[0] = 7;
+        held = a.AsMutableSpan();
+        round = round + 1;
+    }
+    return seen + 33;
+}

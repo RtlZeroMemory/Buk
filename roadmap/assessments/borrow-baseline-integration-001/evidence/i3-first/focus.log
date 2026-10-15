@@ -1,0 +1,283 @@
+BUILD reuse
+R2R reuse (zero crossgen)
+Test run for C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:08.90]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "compilerSha256") [FAIL]
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "compilerSha256") [5 s]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1382
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+[xUnit.net 00:00:09.14]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "evidenceSha256") [FAIL]
+[xUnit.net 00:00:09.31]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "evidencePath") [FAIL]
+[xUnit.net 00:00:09.50]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "unrelated-case") [FAIL]
+[xUnit.net 00:00:09.68]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "tree") [FAIL]
+[xUnit.net 00:00:09.89]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "route") [FAIL]
+[xUnit.net 00:00:09.92]     Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: "exit-swapped", expected: "observation raw exitCode ") [FAIL]
+[xUnit.net 00:00:10.11]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "identityAfter") [FAIL]
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "evidenceSha256") [244 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1382
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "evidencePath") [166 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1382
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "unrelated-case") [194 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1382
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "tree") [175 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1382
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "route") [205 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1382
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: "exit-swapped", expected: "observation raw exitCode ") [3 s]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(String fault, String expected) in /_//tests/Buk.Tests/BorrowBaselineReplayTests.fs:line 454
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "identityAfter") [227 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1382
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:10.30]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "verificationPolicy") [FAIL]
+[xUnit.net 00:00:10.51]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "sourceCommit") [FAIL]
+[xUnit.net 00:00:10.68]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "assemblySha256") [FAIL]
+[xUnit.net 00:00:10.88]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "driverSha256") [FAIL]
+[xUnit.net 00:00:11.06]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "resultCounts") [FAIL]
+[xUnit.net 00:00:11.23]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "command") [FAIL]
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "verificationPolicy") [188 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1382
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "sourceCommit") [207 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1382
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "assemblySha256") [173 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1382
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "driverSha256") [198 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1382
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "resultCounts") [174 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1382
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "command") [170 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1382
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:11.81]     Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: "stale-observation") [FAIL]
+[xUnit.net 00:00:11.84]     Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: "outcome-swapped", expected: "observation raw outcome ") [FAIL]
+  Failed Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: "stale-observation") [234 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1333
+   at InvokeStub_BorrowBaselineLedgerTests.injected reconciliation faults are refused(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: "outcome-swapped", expected: "observation raw outcome ") [1 s]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(String fault, String expected) in /_//tests/Buk.Tests/BorrowBaselineReplayTests.fs:line 454
+   at InvokeStub_BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:13.73]     Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: "run-pin-deleted", expected: "collection anchored evidence ") [FAIL]
+  Failed Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: "run-pin-deleted", expected: "collection anchored evidence ") [1 s]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(String fault, String expected) in /_//tests/Buk.Tests/BorrowBaselineReplayTests.fs:line 454
+   at InvokeStub_BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:13.86]     Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: "unproducible-without-evidence") [FAIL]
+[xUnit.net 00:00:14.73]     Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: "missing-ICE-id") [FAIL]
+  Failed Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: "unproducible-without-evidence") [154 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1333
+   at InvokeStub_BorrowBaselineLedgerTests.injected reconciliation faults are refused(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: "missing-ICE-id") [199 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1333
+   at InvokeStub_BorrowBaselineLedgerTests.injected reconciliation faults are refused(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:15.59]     Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: "counts-substituted", expected: "collection harness counts ") [FAIL]
+  Failed Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: "counts-substituted", expected: "collection harness counts ") [1 s]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(String fault, String expected) in /_//tests/Buk.Tests/BorrowBaselineReplayTests.fs:line 454
+   at InvokeStub_BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:17.10]     Buk.Tests.BorrowBaselineLedgerTests.ordinal permutation preserves counts and empty inventory loses obligations [FAIL]
+[xUnit.net 00:00:17.52]     Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: "replay-deleted", expected: "failed replay closure ") [FAIL]
+  Failed Buk.Tests.BorrowBaselineLedgerTests.ordinal permutation preserves counts and empty inventory loses obligations [129 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.ordinal permutation preserves counts and empty inventory loses obligations() in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1428
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: "replay-deleted", expected: "failed replay closure ") [1 s]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(String fault, String expected) in /_//tests/Buk.Tests/BorrowBaselineReplayTests.fs:line 454
+   at InvokeStub_BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:19.40]     Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: "class-swapped", expected: "observation raw oracleClass ") [FAIL]
+[xUnit.net 00:00:19.97]     Buk.Tests.BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile [FAIL]
+  Failed Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: "class-swapped", expected: "observation raw oracleClass ") [1 s]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(String fault, String expected) in /_//tests/Buk.Tests/BorrowBaselineReplayTests.fs:line 454
+   at InvokeStub_BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile [119 ms]
+  Error Message:
+   collection anchored evidence contracts-l4-cli-source: '<' is an invalid start of a value. LineNumber: 0 | BytePositionInLine: 0.
+collection anchored evidence contracts-l4-service-source: '<' is an invalid start of a value. LineNumber: 0 | BytePositionInLine: 0.
+collection anchored evidence contracts-l4-native: '<' is an invalid start of a value. LineNumber: 0 | BytePositionInLine: 0.
+collection anchored evidence contracts-l4-source-free: '<' is an invalid start of a value. LineNumber: 0 | BytePositionInLine: 0.
+collection anchored evidence contracts-l4-raw-contract: '<' is an invalid start of a value. LineNumber: 0 | BytePositionInLine: 0.
+collection anchored evidence contracts-l7-cli-source: '<' is an invalid start of a value. LineNumber: 0 | BytePositionInLine: 0.
+collection anchored evidence contracts-l7-service-source: '<' is an invalid start of a value. LineNumber: 0 | BytePositionInLine: 0.
+collection anchored evidence contracts-l7-native: '<' is an invalid start of a value. LineNumber: 0 | BytePositionInLine: 0.
+collection anchored evidence contracts-l7-raw-contract: '<' is an invalid start of a value. LineNumber: 0 | BytePositionInLine: 0.
+collection anchored evidence contracts-l7-delta-cli-source: '<' is an invalid start of a value. LineNumber: 0 | BytePositionInLine: 0.
+collection anchored evidence contracts-l7-delta-service-source: '<' is an invalid start of a value. LineNumber: 0 | BytePositionInLine: 0.
+case route solver-evidence/production/c05-live-self
+case route solver-evidence/production/c05-kill-at-write
+case route solver-evidence/production/c05-divergent-kill
+case route solver-evidence/production/c05-overlap-control
+case route solver-evidence/production/c20-static-field
+case route solver-evidence/production/c20-whole-local
+case route solver-evidence/production/c20-deferred-thunk
+case route solver-evidence/production/c20-take-callable-field
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile() in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1215
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:21.14]     Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: "diagnostics-dropped", expected: "observation raw diagnosticIds ") [FAIL]
+  Failed Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: "diagnostics-dropped", expected: "observation raw diagnosticIds ") [1 s]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(String fault, String expected) in /_//tests/Buk.Tests/BorrowBaselineReplayTests.fs:line 454
+   at InvokeStub_BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:22.95]     Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: "replay-passed", expected: "observation raw replayResult ") [FAIL]
+  Failed Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: "replay-passed", expected: "observation raw replayResult ") [1 s]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(String fault, String expected) in /_//tests/Buk.Tests/BorrowBaselineReplayTests.fs:line 454
+   at InvokeStub_BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:24.82]     Buk.Tests.BorrowBaselineReplayConsumerTests.actual complete fault collection enters the ledger with failed replay rows still open [FAIL]
+  Failed Buk.Tests.BorrowBaselineReplayConsumerTests.actual complete fault collection enters the ledger with failed replay rows still open [1 s]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineReplayConsumerTests.actual complete fault collection enters the ledger with failed replay rows still open() in /_//tests/Buk.Tests/BorrowBaselineReplayTests.fs:line 377
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:26.65]     Buk.Tests.BorrowBaselineReplayConsumerTests.raw failed cases stay open with absent optional tags and accept programme ejection [FAIL]
+  Failed Buk.Tests.BorrowBaselineReplayConsumerTests.raw failed cases stay open with absent optional tags and accept programme ejection [1 s]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["collection anchored evidence contracts-l4-cli-sour"···, "collection anchored evidence contracts-l4-service-"···, "collection anchored evidence contracts-l4-native: "···, "collection anchored evidence contracts-l4-source-f"···, "collection anchored evidence contracts-l4-raw-cont"···, ···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineReplayConsumerTests.raw failed cases stay open with absent optional tags and accept programme ejection() in /_//tests/Buk.Tests/BorrowBaselineReplayTests.fs:line 423
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\.buk\test-results\3ebb6567ecdf4d36a2a5224cce9ad925\k3nig_NULLPTRXDE_2026-10-13_22_59_06_net10.0.trx
+
+Failed!  - Failed:    28, Passed:    69, Skipped:     0, Total:    97, Duration: 1 m 31 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 95.7s, exit 1
+buk test failed: dotnet test failed

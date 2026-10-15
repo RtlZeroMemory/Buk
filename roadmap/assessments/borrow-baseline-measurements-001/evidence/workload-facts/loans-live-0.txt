@@ -1,0 +1,123 @@
+Points count=20
+PointId 0
+PointId 1
+PointId 2
+PointId 3
+PointId 4
+PointId 5
+PointId 6
+PointId 7
+PointId 8
+PointId 9
+PointId 10
+PointId 11
+PointId 12
+PointId 13
+PointId 14
+PointId 15
+PointId 16
+PointId 17
+PointId 18
+PointId 19
+
+Edges count=14
+(PointId 0, PointId 1)
+(PointId 1, PointId 2)
+(PointId 2, PointId 3)
+(PointId 3, PointId 4)
+(PointId 4, PointId 5)
+(PointId 5, PointId 6)
+(PointId 6, PointId 8)
+(PointId 6, PointId 12)
+(PointId 8, PointId 9)
+(PointId 9, PointId 10)
+(PointId 10, PointId 14)
+(PointId 10, PointId 18)
+(PointId 14, PointId 15)
+(PointId 15, PointId 16)
+
+Loans count=0
+
+LoanUses count=0
+
+LoanKills count=0
+
+ChangeReservations count=0
+
+Accesses count=4
+{ Point = PointId 5
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 6
+  Place = { Root = LocalId 4
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 10
+  Place = { Root = LocalId 5
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 16
+  Place = { Root = LocalId 3
+            Projections = [] }
+  Kind = ReadAccess }
+
+DisjointPlaces count=0
+
+AffineFacts count=0
+
+DisjointLoans count=0
+
+SameAuthorityLoans count=0
+
+SharedStrongClaims count=0
+
+SharedLoanBackings count=0
+
+SharedBackingReleases count=0
+
+LoanCarriers count=0
+
+CrossingEvidence count=0
+
+CrossingDemands count=0
+
+SuspensionResumePolicy
+SameExecutionContextSameNativeThread
+
+SuspensionDemands count=0
+
+Backings count=0
+
+PlaceBackings count=0
+
+Invalidations count=0
+
+RegionChildren count=0
+
+Marks count=0
+
+BackingsAfterMarks count=0
+
+Rewinds count=0
+
+SyntheticPoints count=0
+
+LiveLoans count=0
+
+ReservedChanges count=0
+
+ActiveChanges count=0
+
+ConflictWitnesses count=0
+
+Errors count=0
+
+Telemetry
+{ RelationCount = 4
+  EdgeSensitiveFallbackCount = 0
+  DisjointnessQueries = 0
+  AffineProofQueries = 0
+  ProofDepth = 0
+  WorklistOperations = 40
+  CutoffCount = 0 }

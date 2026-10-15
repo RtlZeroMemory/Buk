@@ -1,0 +1,39 @@
+"""Preserve the actual raw Git diff EOF and finish pass custody; no source/format rerun."""
+from pathlib import Path
+import hashlib,json,os,subprocess
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'l11-prep-002-format'
+ASSESS=Path('roadmap/assessments/borrow-baseline-integration-001')
+ENV=dict(os.environ,GIT_OPTIONAL_LOCKS='0')
+for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE'):ENV.pop(key,None)
+def git(*args):
+    run=subprocess.run(['git','-C',str(ROOT),*args],capture_output=True,env=ENV)
+    if run.returncode:raise RuntimeError(run.stdout.decode()+run.stderr.decode())
+    return run.stdout
+def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+if git('rev-parse','HEAD').decode().strip()!='ee81cb5a1b6fd8400c4337eec2db16871992a432':raise RuntimeError('retention base changed')
+diagnostic=(OUT/'retention-whitespace.log').read_bytes()
+if b'l11-prep-002-format/formatter-working-delta.diff.log:926: new blank line at EOF.' not in diagnostic:raise RuntimeError('specific separately observed raw EOF finding required')
+evidence=ROOT/ASSESS/'evidence/l11-prep-002-format'
+original=OUT/'formatter-working-delta.diff.log';public=evidence/original.name
+if original.read_bytes()!=public.read_bytes():raise RuntimeError('raw Git output copy drift')
+attributes=ROOT/ASSESS/'evidence/.gitattributes'
+line='l11-prep-002-format/formatter-working-delta.diff.log whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof'
+text=attributes.read_text(encoding='utf-8-sig')
+if line in text:raise RuntimeError('fresh literal rule required')
+attributes.write_text(text.rstrip()+'\n'+line+'\n',encoding='utf-8',newline='\n')
+(evidence/'retention-whitespace-original.log').write_bytes(diagnostic)
+(evidence/(Path(__file__).name+'.snapshot')).write_bytes(Path(__file__).read_bytes())
+(evidence/'first-retention-command-original.log').write_bytes((OUT.parent/'l11-prep-002-retain-source.log').read_bytes())
+report_path=ROOT/ASSESS/'l11-prep-002-format-and-current-pins.json'
+report=json.loads(report_path.read_text(encoding='utf-8'))
+report['rawDiffCustody']=dict(path=public.relative_to(ROOT).as_posix(),sha256=sha(public),bytes=public.stat().st_size,metadataInspectionExit=2,diagnosticPath=(evidence/'retention-whitespace-original.log').relative_to(ROOT).as_posix(),diagnosticSha256=sha(evidence/'retention-whitespace-original.log'),literalRule=line,meaning='authentic unified-diff blank context lines and separately observed final blank line; inherited -text/reviewable diff kept; no source/schema/docs waiver or normalization',formatterExit=0,formatterRerun=False,sourceModifiedAfterFormatter=False)
+report_path.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8',newline='\n')
+git('add','--',ASSESS.as_posix())
+git('diff','--cached','--check')
+git('commit','-m','Retain successful single formatter and exact current-pin evidence')
+head=git('rev-parse','HEAD').decode().strip();tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if git('status','--porcelain'):raise RuntimeError('formatted source checkpoint must be clean')
+record=dict(phase='formatted SOURCE READY; request/input/wrapper refresh pending',sourceCommit=head,sourceTree=tree,parent='ee81cb5a1b6fd8400c4337eec2db16871992a432',formatterRuns=1,formatterExit=0,changedSourceFiles=report['changedSourceFiles'],currentPinChanges=len(report['currentPinChanges']),censusSha256=report['census']['currentSha256'],formatReportSha256=sha(report_path),rawDiffSha256=sha(public),compilerOrHarnessOrNative=False)
+(OUT/'formatted-source-checkpoint.json').write_text(json.dumps(record,indent=2)+'\n',encoding='utf-8')
+print(json.dumps(record))

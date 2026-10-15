@@ -1,0 +1,127 @@
+BUILD reuse
+R2R reuse (zero crossgen)
+Test run for C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:03.10]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "compilerSha256") [FAIL]
+[xUnit.net 00:00:03.12]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "evidenceSha256") [FAIL]
+[xUnit.net 00:00:03.12]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "evidencePath") [FAIL]
+[xUnit.net 00:00:03.13]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "unrelated-case") [FAIL]
+[xUnit.net 00:00:03.17]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "tree") [FAIL]
+[xUnit.net 00:00:03.18]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "route") [FAIL]
+[xUnit.net 00:00:03.19]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "identityAfter") [FAIL]
+[xUnit.net 00:00:03.21]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "verificationPolicy") [FAIL]
+[xUnit.net 00:00:03.23]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "sourceCommit") [FAIL]
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "compilerSha256") [23 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "evidenceSha256") [13 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "evidencePath") [12 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+[xUnit.net 00:00:03.24]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "assemblySha256") [FAIL]
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:03.25]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "driverSha256") [FAIL]
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "unrelated-case") [11 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "tree") [35 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "route") [12 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "identityAfter") [11 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "verificationPolicy") [14 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "sourceCommit") [25 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:03.26]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "resultCounts") [FAIL]
+[xUnit.net 00:00:03.28]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "command") [FAIL]
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "assemblySha256") [9 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "driverSha256") [10 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "resultCounts") [11 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "command") [16 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\.buk\test-results\82ef85c94a8f42b4979b83ebdfbad502\k3nig_NULLPTRXDE_2026-10-13_18_28_59_net10.0.trx
+
+Failed!  - Failed:    13, Passed:    42, Skipped:     0, Total:    55, Duration: 12 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 17.6s, exit 1
+buk test failed: dotnet test failed

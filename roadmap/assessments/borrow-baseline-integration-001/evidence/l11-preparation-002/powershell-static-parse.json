@@ -1,0 +1,23 @@
+[
+  {
+    "file": "capture-identity.ps1",
+    "sha256": "aa43fa7f5ef4c9f98e138f0034ec2ce9001f857e380e610e497bb5157d04d54b",
+    "staticParserErrors": [],
+    "errorCount": 0,
+    "executed": false
+  },
+  {
+    "file": "read-run-evidence.ps1",
+    "sha256": "a6668e4b55471960ed68e3934a576d6d6c13df29fcbea2e92b8632d19a29d954",
+    "staticParserErrors": [],
+    "errorCount": 0,
+    "executed": false
+  },
+  {
+    "file": "execute-l11.ps1",
+    "sha256": "b4d6fae4002a8eaa2873d8b486a9809f947be98f2b8fd7675ec3d600f705551c",
+    "staticParserErrors": [],
+    "errorCount": 0,
+    "executed": false
+  }
+]

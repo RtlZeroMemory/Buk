@@ -1,0 +1,12 @@
+{
+  "executionSourceCommit": "4ea735df95f4cbad034bd771e9ead6e67d7cdadf",
+  "executionTree": "c52f86b606a011348e23559b8719fbce71b5dc10",
+  "captureSourceCommit": "4ea735df95f4cbad034bd771e9ead6e67d7cdadf",
+  "captureWorkingSourceTree": "90de11a85c536922cea5798df33141b4a6dd05ff",
+  "captureWorkingSourceMatchesLaterCommit": "42c6ab447645b8600eb665b67ea4aaf1705628c6",
+  "sourceEditedAfterBuildFailure": true,
+  "captureExitCode": 1,
+  "identityAvailable": false,
+  "reason": "failed build removed test assembly; capture was retried after argument-binding edit and remained unavailable; no later rebuilt bytes substituted",
+  "log": "build-first-after-capture.log"
+}

@@ -1,0 +1,5 @@
+[package]
+name = "test"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"

@@ -1,0 +1,145 @@
+{
+  "Schema": "buk.resolved-authority.v5",
+  "Root": "corpus",
+  "Scope": {
+    "RootLocation": "C:\\USERS\\K3NIG\\.CODEX\\WORKTREES\\AE84\\BUK-WORKTREES\\BORROW-BASELINE-INTEGRATION-001\\.BUK\\TEST-ARTIFACTS\\BORROW-BASELINE-PROBE-GET-OR-INSERT-LIVE-VIEW-WRITE-E4B0E3B23D974A87BA4432434D99303B\\SOURCE\\BUK.TOML",
+    "Target": {
+      "Triple": "x86_64-pc-windows-msvc",
+      "DataLayout": "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+      "LinkerKind": "lld-link"
+    },
+    "ToolchainIdentity": "dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+    "CompilerBuildIdentity": "Buk.Base=15aa750c2f7f25b1f604b7b9bc7fa7b5,Buk.SourceSyntax=4a9b608bd75abd3f4f9b683896508e80,Buk.Project=8bea44d0c30e16a7f25093583dc43166,Buk.Semantics=9b3a1d3318b603d1494dd2359d2432f3,Buk.Mir=bb7fd8292ddbabbadbfaf6f840ec7b9d,Buk.Codegen=73f6799594c81c529017e17019179b41,Buk.Backend.Llvm=f9fd9bf4af34820baad84f865caa22e9,bukc-host=31dd542f151bb08ffcf949b7456be745,deps=b113b3db6bc66d02e4dd3c056dad1a190980fca401f4e330cff939cd24f442f4",
+    "Packages": [
+      {
+        "Location": "C:\\USERS\\K3NIG\\.CODEX\\WORKTREES\\AE84\\BUK-WORKTREES\\BORROW-BASELINE-INTEGRATION-001\\.BUK\\TEST-ARTIFACTS\\BORROW-BASELINE-PROBE-GET-OR-INSERT-LIVE-VIEW-WRITE-E4B0E3B23D974A87BA4432434D99303B\\SOURCE\\BUK.TOML",
+        "Package": "corpus",
+        "Version": "0.0.0",
+        "SourceKind": "path",
+        "ManifestSha256": "0f8c1179731cca1bb183cf7abf66ad90f1e6fdff8390ce4e9422afbc57664306",
+        "RequestsAuthority": false,
+        "SourceBound": false,
+        "SourceIdentity": "",
+        "NativeIdentity": "00f19d4a2f634e02f3f9065a1c9f3f0714cf58c825fe3fe6b1a1547818097611",
+        "Target": {
+          "Triple": "x86_64-pc-windows-msvc",
+          "DataLayout": "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+          "LinkerKind": "lld-link"
+        },
+        "ToolchainIdentity": "dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+        "Dependencies": [
+          {
+            "Item1": "std_kernel",
+            "Item2": "C:\\USERS\\K3NIG\\.CODEX\\WORKTREES\\AE84\\BUK-WORKTREES\\BORROW-BASELINE-INTEGRATION-001\\LIB\\STD.KERNEL\\BUK.TOML"
+          }
+        ],
+        "Identity": "7b01231da66d4fea71321bf0f19b031bb6c6796d8476e5a0dc3ee586b0a7078a"
+      },
+      {
+        "Location": "C:\\USERS\\K3NIG\\.CODEX\\WORKTREES\\AE84\\BUK-WORKTREES\\BORROW-BASELINE-INTEGRATION-001\\LIB\\STD.KERNEL\\BUK.TOML",
+        "Package": "Buk.Std.Kernel",
+        "Version": "0.1.0",
+        "SourceKind": "path",
+        "ManifestSha256": "03adb7ba47342ef5a7a69147a3819654e26ec99eccec5b2406de782781caac83",
+        "RequestsAuthority": true,
+        "SourceBound": true,
+        "SourceIdentity": "46219b70f892b9c70baf66c977fbdfa6596bc6901cd5afdd11d075129fb7134c",
+        "NativeIdentity": "00f19d4a2f634e02f3f9065a1c9f3f0714cf58c825fe3fe6b1a1547818097611",
+        "Target": {
+          "Triple": "x86_64-pc-windows-msvc",
+          "DataLayout": "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+          "LinkerKind": "lld-link"
+        },
+        "ToolchainIdentity": "dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+        "Dependencies": [],
+        "Identity": "2b72f0f0a6db7e3a8fc8717d7b69b385a2e9f443d88834fbbe81e88897cc8395"
+      }
+    ],
+    "Identity": "c4bd93cf384cc118d904e0cce3fe29ce4c5929ca2b89d528830c3f5edb4027c2"
+  },
+  "Requests": [
+    {
+      "Package": "Buk.Std.Kernel",
+      "ManifestSha256": "03adb7ba47342ef5a7a69147a3819654e26ec99eccec5b2406de782781caac83",
+      "Identity": "2b72f0f0a6db7e3a8fc8717d7b69b385a2e9f443d88834fbbe81e88897cc8395",
+      "RawFfiModules": [],
+      "CanonicalSemantics": [
+        "Buk.Std.Kernel/Std.Kernel.Format/interface/DisplayFormat",
+        "Buk.Std.Kernel/Std.Kernel.Format/interface/TextWriter",
+        "Buk.Std.Kernel/Std.Kernel.Format/type/FormatPair",
+        "Buk.Std.Kernel/Std.Kernel.Format/type/FormatSpecValue",
+        "Buk.Std.Kernel/Std.Kernel.Format/type/FormatValue",
+        "Buk.Std.Kernel/Std.Kernel/function/GetDisjointMut",
+        "Buk.Std.Kernel/Std.Kernel/interface/Discharge",
+        "Buk.Std.Kernel/Std.Kernel/interface/Eq",
+        "Buk.Std.Kernel/Std.Kernel/interface/From",
+        "Buk.Std.Kernel/Std.Kernel/interface/Hash",
+        "Buk.Std.Kernel/Std.Kernel/interface/Iterator",
+        "Buk.Std.Kernel/Std.Kernel/interface/Ord",
+        "Buk.Std.Kernel/Std.Kernel/interface/TryFrom",
+        "Buk.Std.Kernel/Std.Kernel/type/CapacityError",
+        "Buk.Std.Kernel/Std.Kernel/type/DisjointIndexError",
+        "Buk.Std.Kernel/Std.Kernel/type/HashState",
+        "Buk.Std.Kernel/Std.Kernel/type/Never",
+        "Buk.Std.Kernel/Std.Kernel/type/NumericConversionError",
+        "Buk.Std.Kernel/Std.Kernel/type/Option",
+        "Buk.Std.Kernel/Std.Kernel/type/Ordering",
+        "Buk.Std.Kernel/Std.Kernel/type/Range",
+        "Buk.Std.Kernel/Std.Kernel/type/RangeInclusive",
+        "Buk.Std.Kernel/Std.Kernel/type/RangeIter",
+        "Buk.Std.Kernel/Std.Kernel/type/Rejected",
+        "Buk.Std.Kernel/Std.Kernel/type/Result",
+        "buk.protocol/From",
+        "buk.protocol/Iterator",
+        "buk.protocol/Never",
+        "buk.protocol/Option",
+        "buk.protocol/Rejected",
+        "buk.protocol/Result"
+      ],
+      "TrustedPrimitives": []
+    }
+  ],
+  "Packages": [
+    {
+      "Package": "Buk.Std.Kernel",
+      "ManifestSha256": "03adb7ba47342ef5a7a69147a3819654e26ec99eccec5b2406de782781caac83",
+      "Identity": "2b72f0f0a6db7e3a8fc8717d7b69b385a2e9f443d88834fbbe81e88897cc8395",
+      "RawFfiModules": [],
+      "CanonicalSemantics": [
+        "Buk.Std.Kernel/Std.Kernel.Format/interface/DisplayFormat",
+        "Buk.Std.Kernel/Std.Kernel.Format/interface/TextWriter",
+        "Buk.Std.Kernel/Std.Kernel.Format/type/FormatPair",
+        "Buk.Std.Kernel/Std.Kernel.Format/type/FormatSpecValue",
+        "Buk.Std.Kernel/Std.Kernel.Format/type/FormatValue",
+        "Buk.Std.Kernel/Std.Kernel/function/GetDisjointMut",
+        "Buk.Std.Kernel/Std.Kernel/interface/Discharge",
+        "Buk.Std.Kernel/Std.Kernel/interface/Eq",
+        "Buk.Std.Kernel/Std.Kernel/interface/From",
+        "Buk.Std.Kernel/Std.Kernel/interface/Hash",
+        "Buk.Std.Kernel/Std.Kernel/interface/Iterator",
+        "Buk.Std.Kernel/Std.Kernel/interface/Ord",
+        "Buk.Std.Kernel/Std.Kernel/interface/TryFrom",
+        "Buk.Std.Kernel/Std.Kernel/type/CapacityError",
+        "Buk.Std.Kernel/Std.Kernel/type/DisjointIndexError",
+        "Buk.Std.Kernel/Std.Kernel/type/HashState",
+        "Buk.Std.Kernel/Std.Kernel/type/Never",
+        "Buk.Std.Kernel/Std.Kernel/type/NumericConversionError",
+        "Buk.Std.Kernel/Std.Kernel/type/Option",
+        "Buk.Std.Kernel/Std.Kernel/type/Ordering",
+        "Buk.Std.Kernel/Std.Kernel/type/Range",
+        "Buk.Std.Kernel/Std.Kernel/type/RangeInclusive",
+        "Buk.Std.Kernel/Std.Kernel/type/RangeIter",
+        "Buk.Std.Kernel/Std.Kernel/type/Rejected",
+        "Buk.Std.Kernel/Std.Kernel/type/Result",
+        "buk.protocol/From",
+        "buk.protocol/Iterator",
+        "buk.protocol/Never",
+        "buk.protocol/Option",
+        "buk.protocol/Rejected",
+        "buk.protocol/Result"
+      ],
+      "TrustedPrimitives": []
+    }
+  ],
+  "Signature": "dpapi:AQAAANCMnd8BFdERjHoAwE/Cl\u002BsBAAAASFmwC3PeKESC9ruA0/s\u002BUgAAAAACAAAAAAAQZgAAAAEAACAAAAD1un8reJ9Sm3C4RcefxKBfLtSKNWu\u002Bkm4875BMzmjFFAAAAAAOgAAAAAIAACAAAAC\u002BAzK4R1fTkHue4EWWrD7AX/j6fEpdzArmpRfz/qsRu1AAAAAE8T7ftylmMt\u002BHqy2T1u7a6Yrkls84hg5VPtn362laODRizna7g8st2WYzlKW0u2BqXjhHib6ny4ZLkF9ZRfGQrgPpOf0Aom8/LmECo9sWm0AAAACDmPCvG0bahzCjWTAE8XSChQjajrh1FEWdZpDYw5DmxLEtIvNk3kTGUDxQjmvsf\u002B65B/AIEjzqw2UOdFrfHN33"
+}

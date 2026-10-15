@@ -1,0 +1,149 @@
+"""BR40 authentic consultation/source custody and unexecuted wrapper preparation."""
+from pathlib import Path
+import hashlib,json,os,subprocess
+from datetime import datetime,timezone
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'br40-consumer-repairs-001'
+ASSESS=Path('roadmap/assessments/borrow-baseline-integration-001')
+ENV=dict(os.environ,GIT_OPTIONAL_LOCKS='0')
+for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE'):ENV.pop(key,None)
+def git(*args):
+    run=subprocess.run(['git','-C',str(ROOT),*args],capture_output=True,env=ENV)
+    if run.returncode:raise RuntimeError(run.stderr.decode())
+    return run.stdout
+def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+def save(path,value):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8',newline='\n')
+base=git('rev-parse','HEAD').decode().strip()
+if base!='de88c48d180c46d8a771693ed6a2e94e80780a6a':raise RuntimeError('expected BR39 base')
+changed=git('diff','--name-only').decode().splitlines()
+expected=['src/Buk.Compiler/NativeBuild.fs','tests/Buk.Tests/BorrowMatrixToolTests.fs','tests/Buk.Tests/LinkReceiptTests.fs','tests/Buk.Tests/NativeSupport.fs','tests/Buk.Tests/RuntimeOracleTests.fs','tools/borrow-matrix.ps1']
+if sorted(changed)!=sorted(expected):raise RuntimeError('unexpected source delta: '+str(changed))
+
+# Routine syntax/unused-binding cleanup only; no formatter/F# compiler is run.
+path=ROOT/'tests/Buk.Tests/LinkReceiptTests.fs'
+source=path.read_text(encoding='utf-8-sig')
+source=source.replace('{ environment root with WorkingDirectory = root }','{ (environment root) with WorkingDirectory = root }')
+path.write_text(source,encoding='utf-8',newline='\n')
+
+consultation=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/visible-tooling-consumer-0cb5a27f-source-consultation-original.md')
+raw=consultation.read_bytes()
+if len(raw)!=39628 or hashlib.sha256(raw).hexdigest()!='8d4392c99e7795f5d4b10e3c219941c5dae25819967d240aeeadcdf424f16145' or not raw.endswith(b'\n') or raw.endswith(b'\n\n'):raise RuntimeError('original consultation bytes changed')
+original=ROOT/ASSESS/'evidence/source-consultations-001'/consultation.name
+if original.exists():raise RuntimeError('original public report already exists')
+original.parent.mkdir(parents=True,exist_ok=True)
+original.write_bytes(raw)
+if git('hash-object','--no-filters',str(original)).decode().strip()!='4248edb56e933b6fd2347d270a064515d1b91af1':raise RuntimeError('original raw blob drift')
+
+evidence=ROOT/ASSESS/'evidence/br40-consumer-repairs-001'
+evidence.mkdir(exist_ok=False)
+old_request=ROOT/ASSESS/'consumer-repairs-001-request.json'
+if sha(old_request)!='b4a516e3d7cc0ee3936316753bc26cb643422e1bb38dbb2d99b2f2f7d0b096ce':raise RuntimeError('BR39 request drift')
+(evidence/'consumer-repairs-001-request-b4-original.snapshot').write_bytes(old_request.read_bytes())
+old_inventory=ROOT/ASSESS/'consumer-repairs-001-source-inventory.json'
+(evidence/'consumer-repairs-001-source-inventory-6f-original.snapshot').write_bytes(old_inventory.read_bytes())
+prepared=OUT/'prepared-wrappers'
+prepared.mkdir(exist_ok=False)
+old_wrapper_folder=ROOT/ASSESS/'evidence/l11-preparation-002'
+for name in ('capture-identity.ps1','execute-l11.ps1','read-run-evidence.ps1'):
+    text=(old_wrapper_folder/name).read_text(encoding='utf-8-sig')
+    if name=='execute-l11.ps1':
+        text=text.replace('$request.expectedHarnessRows -ne 78','$request.expectedHarnessRows -ne 94')
+        text=text.replace('$counts.executed -ne 78','$counts.executed -ne 94')
+        text=text.replace('authorized78','authorized94')
+    if name=='capture-identity.ps1':
+        text=text.replace('evidence/l11-preparation-002/','evidence/br40-consumer-repairs-001/')
+        text=text.replace("    'roadmap/assessments/borrow-baseline-integration-001/l11-preparation-002-current-pins.json',", "    'roadmap/assessments/borrow-baseline-integration-001/l11-preparation-002-current-pins.json',\n    'roadmap/assessments/borrow-baseline-integration-001/consumer-repairs-002-input-inventory.json',\n    'roadmap/assessments/borrow-baseline-integration-001/consumer-repairs-002-source-inventory.json',\n    'roadmap/assessments/borrow-baseline-integration-001/consumer-repairs-002.md',")
+    (prepared/name).write_text(text,encoding='utf-8',newline='\n')
+    (evidence/name).write_bytes((prepared/name).read_bytes())
+
+retained=[]
+for artifact in sorted(OUT.iterdir()):
+    if not artifact.is_file() or artifact.name=='source-checkpoint.json':continue
+    destination=evidence/artifact.name
+    destination.write_bytes(artifact.read_bytes())
+    retained.append(dict(path=destination.relative_to(ROOT).as_posix(),bytes=destination.stat().st_size,sha256=sha(destination)))
+for script in sorted(OUT.parent.glob('br40-*.py')):
+    destination=evidence/(script.name+'.snapshot')
+    destination.write_bytes(script.read_bytes())
+    retained.append(dict(path=destination.relative_to(ROOT).as_posix(),bytes=destination.stat().st_size,sha256=sha(destination)))
+for log in sorted(OUT.parent.glob('br40-*.log')):
+    if log.name=='br40-freeze-source.log':continue
+    destination=evidence/log.name
+    destination.write_bytes(log.read_bytes())
+    retained.append(dict(path=destination.relative_to(ROOT).as_posix(),bytes=destination.stat().st_size,sha256=sha(destination)))
+ledger=ROOT/'roadmap/assessments/borrow-baseline-001/census.json'
+if sha(ledger)!='b08c806d04f2c7a1fec8c98a5a51519003a76a6d693797d812d96612d1d35698':raise RuntimeError('immutable current census changed')
+goldens=['tests/fixtures/perf-parity/t3-7.json','tests/fixtures/perf-parity/t4-4.json','tests/fixtures/perf-parity/borrow-baseline-live.json','tests/Buk.Tests/DenseParityTests.fs']
+if git('diff',base,'--',*goldens):raise RuntimeError('golden/encoder drift')
+manifest=dict(phase='BR40 coherent SOURCE ONLY; UNEXECUTED',baseHead=base,consultation=dict(path=original.relative_to(ROOT).as_posix(),bytes=len(raw),sha256=sha(original),rawGitBlob='4248edb56e933b6fd2347d270a064515d1b91af1',reviewedSource='0cb5a27f30b714a1b35730d8c1a401c5bc088303',meaning='original frozen preliminary source consultation only; no final/round/native/personal/receipt credit'),findings=dict(F1='existing one-byte93bc closure kept',F2='obsolete list-valued witness call removed; observe remains owner',F3='single actual canonical DTO now includes ordered system files, SDK occurrences and payload source/identity/deployed path; same consumers verify authenticated deployment and complete preposts',F4='typed normalization/collision/IO; original action error/exception and scope retained; no evidence write on missing/incomplete failed snapshot'),currentSchema=dict(topFields=17,objects=4,nativeInputs=6,nativeOrder=2,systemLibraries=3,sdkOccurrences=6,runtimePayloads=8,completionBeforeDeployment=True,receiptReuseIsNotLaunch=True),sourceFiles=[dict(path=path,sha256=sha(ROOT/path)) for path in expected],originalRequest=dict(path=(evidence/'consumer-repairs-001-request-b4-original.snapshot').relative_to(ROOT).as_posix(),sha256=sha(old_request),originalSource='93bc66c43dbb3a4be4d72f039d4a4e7bd9b78b9f'),oldWrappers=[dict(path=(old_wrapper_folder/name).relative_to(ROOT).as_posix(),sha256=sha(old_wrapper_folder/name),executed=False) for name in ('capture-identity.ps1','execute-l11.ps1','read-run-evidence.ps1')],newWrappers=[dict(path=(evidence/name).relative_to(ROOT).as_posix(),sha256=sha(evidence/name),executed=False) for name in ('capture-identity.ps1','execute-l11.ps1','read-run-evidence.ps1')],retainedPreparationArtifacts=retained,censusSha256=sha(ledger),historicalRows=549,currentCases=279,historicalObservationsChanged=False,originalReportsChanged=False,formatter=False,compiler=False,harness=False,native=False,benchmark=False,qualification=False,observedUtc=datetime.now(timezone.utc).isoformat())
+save(ROOT/ASSESS/'consumer-repairs-002-retention.json',manifest)
+note='''# BR40 consumer-owner repair
+
+Status: coherent SOURCE ONLY, UNEXECUTED. The original frozen0cb consultation is
+retained verbatim in evidence/source-consultations-001 with SHA256
+8d4392c99e7795f5d4b10e3c219941c5dae25819967d240aeeadcdf424f16145,
+39628bytes and raw Git blob4248edb56e933b6fd2347d270a064515d1b91af1.
+It supplies four preliminary findings and no final review or execution credit.
+
+The prior one-byte source-free closure repair is kept. The obsolete list-valued
+recordRuntimeInstrumentation call is deleted; the actual shared observe retains
+the sole paired witness. NativeBuild now transports one public immutable DTO from
+actual LinkPlan facts: ordered system paths and recorded/current hashes; SDK
+occurrence/index, logical input/name and selected path/identity; runtime payload
+source, recorded identity, destination and deployed path/observed bytes. Native
+order and opaque domains stay canonical. No argv or directory reconstruction,
+second planner, classifier, verification path or primitive was added.
+
+The existing portable projection now returns that public DTO directly. Source-free
+retention still uses the canonical native/runtime plan before source deletion and
+the held verification lease at launch. Completion is recorded before ordinary
+payload copying; reuse observes completed deployed bytes without a new launch.
+Both existing native witness consumers verify copied destinations against their
+authenticated source before running, retain source/SDK/destination identities and
+recheck after. Payload/SDK/FFI files never receive emitted-Buk anchor requirements.
+The current shape is17 top fields,4object/6native/2order/3system/6SDK/8payload fields.
+Every historical14-field JSON/report/source/image/native/golden identity is kept.
+
+Evidence path normalization, collision and file IO now return typed failures at
+the existing owner. Action errors retain precedence; action exceptions propagate
+unchanged with finally scope restoration. A failed action with no complete snapshot
+does no evidence write, preventing an unknown protected file from being overwritten.
+The CLI remains the existing typed renderer/request-relative resolver.
+
+Regressions reuse LinkReceipt's existing packaged kernel32 import/payload fixture,
+the canonical plan/observer/ChildProcess and both real matrix snapshot engines.
+They cover real cold link/reuse and DTO roundtrips, payload source/destination
+mutation, six directService collision domains, CLI executable/object collisions,
+JSON/request-relative paths and unwritable output, real duplicate-symbol linker
+failure plus collision/IO precedence, scope/exception restoration, canonical SDK
+occurrences and producer-private source-free runtime/native byte retention.
+The SDK mutation fixture isolates a byte-identical copy of the actual selected SDK
+file and is explicitly a structural negative; it is never a native execution or
+installed SDK mutation claim. The separate positive/collision/dual-engine cases
+use actual selected SDK files. Existing payload relink coverage is included in
+the next request because it shares the lifted identical fixture.
+
+The finite current request and full tracked source/fixture/helper/driver inventory
+are refreshed separately at the actual clean source tuple. Corpus current consumer
+hashes replace the stale c00 current label; c00 remains original lineage. Original
+ec3 and b4 unexecuted requests and wrappers remain byte-exact and unexecuted.
+PowerShell lexical parsing and Git metadata inspection supply no F# or runtime proof.
+No formatter, F#/build/test/check/harness/native/benchmark/grants/S3/remote command
+was run. Fresh ROOT review/formatter/execution GO is required. PR78/PERF integration,
+authoritative measurement, final-Affected, five independent final surfaces,
+stdlib-core S3, readiness and Sprint2 remain pending.
+'''
+(ROOT/ASSESS/'consumer-repairs-002.md').write_text(note,encoding='utf-8',newline='\n')
+with (ROOT/ASSESS/'journal.md').open('a',encoding='utf-8',newline='\n') as stream:stream.write('\n| INT-E42 | 2026-10-14 local | BR40 original8d4392c9/39628/raw4248edb5 retained verbatim. Kept F1 closure; F2 obsolete call removed; F3 single canonical DTO completes payload/system/SDK occurrence facts and both native witness consumers/protection; F4 typed path/collision/IO and original action/scope precedence. Existing receipt payload and real engine fixtures carry finite new regressions, explicitly unexecuted. Current schema17 and private-copy SDK negative documented; no installed SDK write, duplicate planner/runner/verifier/classifier, public semantics or golden/census/history mutation. Current input/request hashes refreshed next; no format/compiler/harness/native/bench/S3/remote. |\n')
+git('diff','--check')
+git('add','--',*expected,ASSESS.as_posix())
+git('diff','--cached','--check')
+git('commit','-m','Complete canonical native evidence files and typed failure transport')
+head=git('rev-parse','HEAD').decode().strip()
+tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if git('status','--porcelain'):raise RuntimeError('source checkpoint must be clean')
+record=dict(phase='BR40 SOURCE READY; UNEXECUTED',sourceCommit=head,sourceTree=tree,parent=base,sourceFiles=expected,consultationSha256=sha(original),retentionManifestSha256=sha(ROOT/ASSESS/'consumer-repairs-002-retention.json'),newWrappers=manifest['newWrappers'],formatterOrCompilerOrHarnessOrNative=False)
+save(OUT/'source-checkpoint.json',record)
+print(json.dumps(record))

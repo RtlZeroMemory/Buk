@@ -1,0 +1,41 @@
+BUILD full
+Tool 'fantomas' (version '7.0.6') was restored. Available commands: fantomas
+
+Restore was successful.
+TIMING dotnet tool (tool restore): 0.8s, exit 0
+  Determining projects to restore...
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Client\Buk.Client.fsproj (in 1.31 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Base\Buk.Base.fsproj (in 1.3 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.SourceSyntax\Buk.SourceSyntax.fsproj (in 1.31 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Project\Buk.Project.fsproj (in 1.31 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Mir\Buk.Mir.fsproj (in 1.31 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Semantics\Buk.Semantics.fsproj (in 1.31 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\Buk.Backend.Llvm.fsproj (in 1.31 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Codegen\Buk.Codegen.fsproj (in 1.31 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\Buk.Tests.fsproj (in 1.34 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Compiler\Buk.Compiler.fsproj (in 1.35 sec).
+TIMING dotnet restore (package restore): 3.1s, exit 0
+  Buk.Client -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Client\bin\Release\net10.0\win-x64\bukc.dll
+  Buk.Base -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Base\bin\Release\net10.0\win-x64\Buk.Base.dll
+  Buk.SourceSyntax -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.SourceSyntax\bin\Release\net10.0\win-x64\Buk.SourceSyntax.dll
+  Buk.Project -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Project\bin\Release\net10.0\win-x64\Buk.Project.dll
+  Buk.Semantics -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Semantics\bin\Release\net10.0\win-x64\Buk.Semantics.dll
+  Buk.Mir -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Mir\bin\Release\net10.0\win-x64\Buk.Mir.dll
+  Buk.Codegen -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Codegen\bin\Release\net10.0\win-x64\Buk.Codegen.dll
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\LlvmStorage.fs(134,28): error FS0041: A unique overload for method 'GetNamedFunction' could not be determined based on type information prior to this program point. A type annotation may be needed.Known type of argument: 'aCandidates: - LLVMModuleRef.GetNamedFunction(Name: ReadOnlySpan<char>) : LLVMValueRef - LLVMModuleRef.GetNamedFunction(Name: string) : LLVMValueRef [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\Buk.Backend.Llvm.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\LlvmStorage.fs(136,16): error FS0072: The type of this expression could not be inferred before accessing its members. Add a type annotation, e.g. (expr: SomeType), to constrain the type before this point. [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\Buk.Backend.Llvm.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\LlvmStorage.fs(137,17): error FS0041: A unique overload for method 'AddFunction' could not be determined based on type information prior to this program point. A type annotation may be needed.Known types of arguments: 'a * 'bCandidates: - LLVMModuleRef.AddFunction(Name: ReadOnlySpan<char>, FunctionTy: LLVMTypeRef) : LLVMValueRef - LLVMModuleRef.AddFunction(Name: string, FunctionTy: LLVMTypeRef) : LLVMValueRef [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\Buk.Backend.Llvm.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\LlvmStorage.fs(267,24): error FS0041: A unique overload for method 'AppendBasicBlock' could not be determined based on type information prior to this program point. A type annotation may be needed.Known types of arguments: LLVMValueRef * 'aCandidates: - LLVMContextRef.AppendBasicBlock(Fn: LLVMValueRef, Name: ReadOnlySpan<char>) : LLVMBasicBlockRef - LLVMContextRef.AppendBasicBlock(Fn: LLVMValueRef, Name: string) : LLVMBasicBlockRef [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\Buk.Backend.Llvm.fsproj]
+
+Build FAILED.
+
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\LlvmStorage.fs(134,28): error FS0041: A unique overload for method 'GetNamedFunction' could not be determined based on type information prior to this program point. A type annotation may be needed.Known type of argument: 'aCandidates: - LLVMModuleRef.GetNamedFunction(Name: ReadOnlySpan<char>) : LLVMValueRef - LLVMModuleRef.GetNamedFunction(Name: string) : LLVMValueRef [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\Buk.Backend.Llvm.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\LlvmStorage.fs(136,16): error FS0072: The type of this expression could not be inferred before accessing its members. Add a type annotation, e.g. (expr: SomeType), to constrain the type before this point. [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\Buk.Backend.Llvm.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\LlvmStorage.fs(137,17): error FS0041: A unique overload for method 'AddFunction' could not be determined based on type information prior to this program point. A type annotation may be needed.Known types of arguments: 'a * 'bCandidates: - LLVMModuleRef.AddFunction(Name: ReadOnlySpan<char>, FunctionTy: LLVMTypeRef) : LLVMValueRef - LLVMModuleRef.AddFunction(Name: string, FunctionTy: LLVMTypeRef) : LLVMValueRef [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\Buk.Backend.Llvm.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\LlvmStorage.fs(267,24): error FS0041: A unique overload for method 'AppendBasicBlock' could not be determined based on type information prior to this program point. A type annotation may be needed.Known types of arguments: LLVMValueRef * 'aCandidates: - LLVMContextRef.AppendBasicBlock(Fn: LLVMValueRef, Name: ReadOnlySpan<char>) : LLVMBasicBlockRef - LLVMContextRef.AppendBasicBlock(Fn: LLVMValueRef, Name: string) : LLVMBasicBlockRef [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\Buk.Backend.Llvm.fsproj]
+    0 Warning(s)
+    4 Error(s)
+
+Time Elapsed 00:00:59.41
+TIMING dotnet build (full Release rebuild): 59.8s, exit 1
+buk build failed: Release rebuild failed; no build stamp was issued

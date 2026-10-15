@@ -1,0 +1,48 @@
+{
+  "phase": "BR44 coherent custody/pre-execution plan only; UNEXECUTED/PENDING GO",
+  "baseHead": "990eba2f7b0c798276ebf75b2b62770314c70a97",
+  "baseTree": "edbd1b93f91b36d85954ea90ec734018fa4f590c",
+  "original13bf": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/source-consultations-001/visible-tooling-consumer-d9bff83b-dg-recheck-original.md",
+    "sha256": "13bf2aeed75111fb6d042c537a0b6133321e18e94a7192f847f5baebdfdd306d",
+    "bytes": 19729,
+    "rawGitBlob": "832180ec8d41dcd22174bba408b85d5df08e8e51"
+  },
+  "expectedRows": 95,
+  "filterUnchanged": true,
+  "newTests": 0,
+  "productionSourceOrVerdictOrGoldenOrRuntimePolicyChanged": false,
+  "sourceInventory": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/consumer-repairs-005-source-inventory.json",
+    "sha256": "b4d95ee7eeb7e1beafef1f5dc6b4c5d8992622c40ae61a1c603db3d1898795b1"
+  },
+  "inputInventory": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/consumer-repairs-005-input-inventory.json",
+    "sha256": "aa33d08797fc2154da749bfe790c743a1beadd7e1a49afbb13b2b692e7440a18",
+    "files": 8799,
+    "fullUnchangedByteAuditReplayed": false
+  },
+  "nextFormatterWrapperSha256": "72dc5f1cd8c7cc46575890a1ec47aec6e29d91d5db2bc04611b2651e94c83b2e",
+  "nextFormatterPlanSha256": "48eb7d6a4be8728118ce456751cb6f454cb4716cb695b3a6398773e44f792d0f",
+  "nextGoGranted": false,
+  "nextFormatterExecuted": false,
+  "preparedExecutionWrappers": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br44-pre-execution-001/capture-identity.ps1",
+      "sha256": "6b534cd3cc5ff5bd7decd3d5d0f56a05ec60917ca46521c595428c0e00927615",
+      "executed": false
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br44-pre-execution-001/execute-l11.ps1",
+      "sha256": "317b19f5e92b391aacde45fe02e6ed439ef54b773e4f8f8293ce8b60bf3fd6ee",
+      "executed": false
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br44-pre-execution-001/read-run-evidence.ps1",
+      "sha256": "a6668e4b55471960ed68e3934a576d6d6c13df29fcbea2e92b8632d19a29d954",
+      "executed": false
+    }
+  ],
+  "foreignPerformanceProcessesTouched": false,
+  "oldAuthenticReportsAndPacketsChanged": false
+}

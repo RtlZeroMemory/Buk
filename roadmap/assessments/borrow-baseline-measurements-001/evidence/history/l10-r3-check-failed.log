@@ -1,0 +1,29 @@
+PASS truth: status ledgers, profiles, agent guides and Markdown links (structure only; review and executed evidence establish sufficiency)
+Tool 'fantomas' (version '7.0.6') was restored. Available commands: fantomas
+
+Restore was successful.
+TIMING dotnet tool (tool restore): 0.6s, exit 0
+TIMING dotnet tool (fantomas src): 3.5s, exit 0
+TIMING dotnet tool (fantomas tests/Buk.Tests): 2.2s, exit 0
+BUILD reuse
+PASS architecture
+BUILD reuse
+R2R reuse (zero crossgen)
+Test run for C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:04.47]     Buk.Tests.FactProducerGateTests.borrow functions stay within the size ceiling [FAIL]
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+  Failed Buk.Tests.FactProducerGateTests.borrow functions stay within the size ceiling [363 ms]
+  Error Message:
+   functions over 150/60 lines in the other fact producers:
+src/Buk.Mir/MirSummaryScheduler.fs produceWithBudgetAndWork/solve: 1 sites, not allowlisted
+  Stack Trace:
+     at Buk.Tests.FactProducerGateTests.ratchet(String rule, FSharpList`1 observed, FSharpList`1 allowed) in /_//tests/Buk.Tests/FactProducerGateTests.fs:line 453
+   at Buk.Tests.FactProducerGateTests.borrow functions stay within the size ceiling() in /_//tests/Buk.Tests/FactProducerGateTests.fs:line 622
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Results File: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\.buk\test-results\44f67d4a5cfd4887912dcf9df09234a2\k3nig_NULLPTRXDE_2026-10-13_22_30_28_net10.0.trx
+
+Failed!  - Failed:     1, Passed:    32, Skipped:     0, Total:    33, Duration: 1 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 6.2s, exit 1
+buk check failed: dotnet test failed

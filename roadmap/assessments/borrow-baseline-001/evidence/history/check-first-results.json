@@ -1,0 +1,41 @@
+{
+  "phase": "provisional",
+  "command": "pwsh ./tools/buk.ps1 check",
+  "sourceCommit": "fee2af2e370672f8140bdad01fdae033bcf19b15",
+  "tree": "1855b2c0d55af784798bafc37a0593d089da708b",
+  "compilerSha256": "c8e09af20074c48403f8ba3714eae141e3396532f999ccd49772e5ad991a257c",
+  "assemblySha256": "3f8ef58225ec15ad4379efc549da817c594dcb17da1a2f647b8dd0aec7c6e6eb",
+  "driverSha256": "6cf3ecf70dd753f84ee0bc464f204f00b221d2bd70ee8f5f612034f3f81bc7a3",
+  "beforeAfterIdentical": true,
+  "passed": false,
+  "architectureTests": {
+    "total": 33,
+    "passed": 33,
+    "failed": 0,
+    "skipped": 0
+  },
+  "trackedLocks": 10,
+  "failure": "git diff --check reported CRLF and formatter padding as trailing whitespace in exact retained evidence bytes; source gates passed.",
+  "artifacts": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/check-first-after.json",
+      "sha256": "8609f5e00dbf2cfc912e1a4892561d0094d38276623306e3b622fa69b51fc22d",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/check-first-before.json",
+      "sha256": "8609f5e00dbf2cfc912e1a4892561d0094d38276623306e3b622fa69b51fc22d",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/check-first.log",
+      "sha256": "4d1b6d2e3455ad32e72a194b8d5401c350dd43c78e16aedbb099378f713cee79",
+      "bytes": 535913
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/check-first.trx",
+      "sha256": "6f6a3de5e6081945aa17d05049d7907f7b879092aef2c2c3593c0bf3146cec18",
+      "bytes": 50911
+    }
+  ]
+}
