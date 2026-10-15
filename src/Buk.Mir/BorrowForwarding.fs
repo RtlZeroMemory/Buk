@@ -581,7 +581,8 @@ module internal BorrowForwarding =
         for retention in context.Retentions do
             match retention.Keeps with
             // Another token input: the allocation backing that the places it views carry
-            // (its referent's contents), never its own loans (OD2b, ruling BP-R75).
+            // (its referent's container's and contents'), never its own loans (OD2b, rulings
+            // BP-R75, BP-R82).
             | RetainedDependencies.ReferentBacking ->
                 match place context.Origins.Boundary.Calls.Definitions [] retention.Value with
                 | Some token ->

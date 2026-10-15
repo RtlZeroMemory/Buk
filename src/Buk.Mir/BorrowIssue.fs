@@ -657,9 +657,10 @@ module internal BorrowIssue =
     // it can hold an allocation-backed owner, a callable or an allocator. A referent whose
     // type can hold a type parameter or an erased interface can hold anything (fail
     // closed), and one that can hold neither keeps nothing (`MutableSpan[u8]`). Another
-    // token input keeps no loan of its own there (OD2b); the backing its referent's
-    // contents carry, which the callee may move or claim through it, is retained when the
-    // referent can hold backing (ruling BP-R75). A token this body cannot name as a place
+    // token input keeps no loan of its own there (OD2b); the allocation backing its
+    // referent place carries (its container's and its contents'), which the callee may move
+    // or claim through it, is retained when both referents can hold backing (rulings BP-R75,
+    // BP-R79; a loan does not tell the container's own buffer from its contents, BP-R82). A token this body cannot name as a place
     // keeps that dependency unseen, so the call is rejected (fail closed).
     let private writeTokenRetentions
         (origins: BorrowOriginFacts)
@@ -693,7 +694,12 @@ module internal BorrowIssue =
 
         let keeps (views, backing) (value: MirValue) =
             if holdsWriteToken origins value.Type then
-                if backing then
+                // The source token's own referent must be able to hold allocation backing
+                // (ruling BP-R79), by the same capacity test; a holder of a token, whose
+                // referent type this body does not read here, holds everything (fail closed).
+                let sourceBacking = capacity value |> Option.map snd |> Option.defaultValue true
+
+                if backing && sourceBacking then
                     Some RetainedDependencies.ReferentBacking
                 else
                     None
