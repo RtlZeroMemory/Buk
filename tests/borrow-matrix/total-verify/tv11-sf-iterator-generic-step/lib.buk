@@ -1,12 +1,9 @@
 module Lib;
 import Std.Kernel.{Iterator};
 
-export func StepG[I](change iterator: I, change items: List[I.Item]): bool fails I.Error
+export func StepG[I](change iterator: I, items: List[I.Item]): Option[I.Item] fails I.Error
     requires I: Iterator + MustDrop
 {
-    return try match (await I.Next(change iterator))
-    {
-        .None => false,
-        .Some(item) => { items.AddReserved(take item); true },
-    };
+    if items.Count() > 2 { return .None; }
+    return try await I.Next(change iterator);
 }

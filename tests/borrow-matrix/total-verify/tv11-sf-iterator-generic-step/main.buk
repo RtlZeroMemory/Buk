@@ -1,7 +1,8 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// TV-11 (BP-R28): the valid twin of the C33 n1 probe (no scratch); the library's generic StepG
-// over a consumer Iterator with MustDrop items, published and instantiated by the consumer.
+// TV-11 (BP-R28): a library generic over an imported Iterator with MustDrop items (`List[I.Item]`,
+// `Option[I.Item]`), published and instantiated by the consumer; the caller stores each item
+// (BP-R73: independent of the CB1 Change-to-Change store the n1 valid twin needs).
 module Main;
 import Lib.{StepG};
 import Std.Kernel.{Discharge, Iterator};
@@ -61,7 +62,11 @@ func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fa
         while more
         {
             try items.Reserve(1);
-            more = try StepG[Resources](change source, change items);
+            match try StepG[Resources](change source, items)
+            {
+                .None => { more = false; },
+                .Some(item) => { items.AddReserved(take item); },
+            };
         }
         return take items;
     }
