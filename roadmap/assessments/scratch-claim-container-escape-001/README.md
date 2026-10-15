@@ -94,6 +94,8 @@ row belongs to Sprint 1's integration.
 | `residual/CB1/claim-change-to-change-store` | false-rejection | residual | NEW | same (the rule's intended pin: ran 42 on `63c0cb476`, sound, now SEM351) | same | none (user helper) |
 | `precision/v11-call-result-backing-loan` | false-rejection | programme-owned | REPAIR | caller-side backing loan of a non-transfer `BackedBy` source loans the source place, not its allocation backing: `return source.One()` with a local `source` (claim in outer storage) is SEM351 "outlives 'source'"; a Change-parameter `source` is accepted | BORROW-PRECISION-001 (CB1 narrowing) | none |
 | `internal-error/v6-holder-mir062` | internal-error | programme-owned | REPAIR | MIR062 "relation contract of function was not produced" for a must_drop holder of a call result returned from scratch | TOTAL-VERIFY (TV-10) | none |
+| `residual/token-allocator-or-look-claim-retained` | false-rejection | residual | NEW | a token referent that can hold allocation backing retains a scratch allocator or a scratch-backed Look argument the callee never stores (q4, q5; unsafe twins u4b, u5b ran oracle 125 on `6d694f7a4`); needs a callee store fact for token referents, which OD2b leaves unstatable | OD2b follow-up, BORROW-PRECISION-001 | none (user helpers) |
+| `diagnostic/scope-end-first-carrier-name` | wrong-diagnostic text | programme-owned | REPAIR | a scope-end conflict names the loan's first carrier (`BorrowSolve.addConflict`, `Seq.tryHead`), not the holder live at the witness use: u1 (`scratch-claim-container-token-two-token-swap`) names the inner list `xs` where the outer `ys` holds the owner; pre-existing | Sprint 3 BORROW-WITNESS-001 | none |
 
 ## Located diagnostics in dependency generics (ruling BP-R24)
 
@@ -101,8 +103,7 @@ Before, a rule broken inside a dependency's generic body (Std.Kernel's `CollectS
 `Iterator.Collect`) was reported with no span ("in a closure"): the applications a capsule body
 demands for an already-existing key never inherited the consumer call that started the chain.
 `ImportedGenericHir` now records each application's first demander (new or existing) and gives an
-application without its own anchor the nearest anchored ancestor's call (round 1's A2 removed the
-`MirMaterialization` stamp: no case needed it). `BorrowDiagnostics` names a
+application without its own anchor the nearest anchored ancestor's call. `BorrowDiagnostics` names a
 dependency template by its declaration key and `MirSourceDiagnostics` adds the note "the operation
 is in the body of 'Std.Kernel.CollectStep', instantiated by this call".
 
@@ -281,10 +282,140 @@ filter did not select the test. The two copies of each link reach the same steps
 `visiting` sets, so the origin recovery (the borrow recovery and the backing recovery share its
 loop) now takes a step met again (same value, carrier, selection, point and fallback) once in a
 body whose flow has no cycle, where `visiting` never cuts a path (`BorrowRecovery.flowAcyclic`).
-A cyclic body keeps the FR-14 walk unchanged. The test passes again (15/15). Two t3-7 rows and their t4-5 decided
+In every body, cyclic ones included, a load already expanded for the same carrier, selection and
+fallback is not expanded again (`Expanded` in `recoverLoadedLocal`). That is sound: the first
+expansion pushed every reaching definition and mutation of the load, and a step that expansion
+later cut by `visiting` is an ancestor on its path whose own expansion pushed all of its
+definitions, so nothing reachable from the load is left out (the FR-14 revisit argument); only a
+real expansion is recorded, so a load cut by `visiting` or a growth cycle is still expanded on a
+later path. Round 3 confirmed it is needed: without it the cyclic form (FfiTests
+`alias-diamond-loop`, added in round 3) ran 104 s and failed MIR061. The test passes again (15/15). Two t3-7 rows and their t4-5 decided
 forms move by loan numbering only (`#c33-round2`: a match with two identical arms issued its
 origin twice); admission, diagnostics, conflict kinds, points, places and work are equal (texts
 compared on both compilers).
+
+## Round 3: type-directed token retention (rulings BP-R74, BP-R75)
+
+**BP-R74, BA8's reachable-storage law.** Round 2 retained every other argument into a token's
+referent, whatever the referent could hold. So `q2` (`Fill2(slot: MutView[Resource], data:
+Span[i32])`, then `buf[0] = 2` while `xs` is live) was SEM202, although a `Resource` has no field
+that can hold a `Span[i32]` loan. `BorrowIssue.writeTokenRetentions`, the one owner of the rule,
+now keeps per argument only what the referent's type can hold (`CallRetention.Keeps`):
+- the argument's view loans (a callable's capture loans included) when the referent type can hold
+  a view or a callable (`canCarryView`, `CallableTypes`);
+- its allocation backing when the referent type can hold an allocation-backed owner, a callable
+  or an Allocator (`AllocationBackedTypes`, `CallableTypes`, `MirFacts.typesHoldingAny {Allocator}`);
+- everything when the referent type can hold a type parameter or an erased interface
+  (`MirFacts.typesHoldingAny`, fail closed);
+- nothing when it can hold neither. Round 2's `MutableSpan[u8]` skip is this case, and its
+  token-holding-source skip is the next paragraph's rule; neither survives as a separate filter.
+
+The classifiers are the catalog's own transitive sets (`MirRelationCatalog`). The one new helper,
+`typesHoldingAny`, reuses `MirFacts.typesHolding`. `issueStoredLoans` issues a retention's view
+loans and its scratch backing separately, and `forwardRetentions` forwards only the kept loans.
+MIR061 for an unnamed token is unchanged.
+
+**BP-R75, what HIR054 and HIR004 masked.** `wt-two-token-fn` (`Move(slot: MutView[Resource],
+source: MutableSpan[Resource])` builds `Resource { State: r.State.Retain() }` from an element
+read through `source.GetChecked(0)` and stores it through `slot`) stopped at HIR054 on this tree.
+With TOTAL-VERIFY's TV-1 (`6a2e6038b`) it was accepted, oracle exit 125. Round 2's caller skipped
+token-holding sources (OD2b), and its callee rule followed only entry origins, while the claim's
+origin is a view read inside the callee. The caller now owns the check:
+- Another token input keeps none of its own loans in the target referent. OD2b holds: a token is
+  no retention source of view loans.
+- The target referent does retain the allocation backing that the other token's referent contents
+  carry, whenever the target referent can hold backing (`RetainedDependencies.ReferentBacking`,
+  forwarded from the places that token views). A claim of one token's referent, or an owner moved
+  out of it, stored through another token is therefore checked where both referents are known:
+  BA8's caller-side check.
+- The callee admits such a store. A callable that the other token leads to has capture loans that
+  are not referent backing, so it stays a callee escape, also when it is read through the token
+  (`incomingDependencies` `tokenInput`).
+- The closure form (`wt-two-token-closure`) is covered by the same environment retention.
+
+The siblings of these shapes were hunted on a trial tree: the HIR004 shape `use old =
+slot.Replace(Resource { State: s.Retain() })` (TV-13) in a function, a closure, a loop and with
+a Change source, the HIR054 shape through a helper `Claim`, iteration and a struct literal. Every
+unsafe sibling is SEM351 at the caller, and every valid twin is accepted. One sibling,
+`sib-nested-call` (the claim made in a helper `Claim(r)` from an element read through `source`),
+needs neither TV-1 nor TV-13. It is accepted with oracle exit 125 on the INT base `6d694f7a4` and
+on round 2's `2b50f778e`, and this round rejects it (SEM351, pinned as
+`scratch-claim-container-token-claim-call`). It is wrong code on main that this slice fixes.
+
+**The trial tree.** `F:/Buk-worktrees/c33fix3-trial` is round 2's `2b50f778e` plus this round's
+`src` diff, plus two TOTAL-VERIFY changes staged there only, never committed here: TV-1 (cherry-pick of
+`6a2e6038b`) and TV-13's `HirExpressionVerification` hunk of `9ddc93069`. Every row was executed:
+under the T1.4 oracle (borrow-matrix), and each accepted case also natively without the oracle (exit 42).
+
+| Probe | `2b50f778e` | this tree | trial tree |
+| --- | --- | --- | --- |
+| `wt-two-token-fn`, `wt-two-token-closure` (wt9) | HIR054 | HIR054 | SEM351 at the caller; twins exit 42 |
+| `h1` Replace literal, two tokens | HIR054 | HIR054 | SEM351; twin 42 |
+| `h2` Replace literal in a closure, `h3` in a loop, `h4` with a Change source | HIR004 | HIR004 | SEM351; twins 42 |
+| `sib-iter`, `sib-literal` | HIR054 | HIR054 | SEM351; twins 42 |
+| `sib-nested-call` | accepted, oracle 125 | SEM351 | SEM351; twin 42 |
+| `wt-look` and the round-2 `wt-*` family | SEM351 | SEM351 | SEM351; twins 42 |
+| q2 (view beside a `Resource` referent) | SEM202 | accepted 42 | accepted 42 |
+| q1 (heap owner moved between two outer token referents) | SEM351 in the callee | accepted 42 | accepted 42 |
+| u1 (q1's unsafe twin: the moved owner's Shared in `temp`) | SEM351 in Swap, 19:17 | SEM329 at the scratch block | SEM329 |
+| u4b (q4's unsafe twin), u5b (q5's) | SEM329 | SEM329 | SEM329 |
+| q4, q5 | SEM329 | SEM329 | SEM329 (census row below) |
+| sound reviewer's skip-2 probes t6, t6b, t16, t17 | SEM351 | SEM351 (t6b and t16 now at the caller) | SEM351 |
+| t18, t19 (SEM165), t9 (SEM169), t24 (SEM125), u2 (SEM105) | same | same | same: front-end or argument-authority rejections before borrow retention, identical on all three |
+| `sib-generic-move` and its twin | SEM165 | SEM165 | SEM165: the probe is not expressible (`use` of a generic `T`) |
+
+**u1 is SEM329, not SEM351.** The rule that rejects u1 is G10B2's drop-after-region: an owner
+declared outside a scratch block that holds storage allocated in the region at the block's end is
+SEM329 at the block, as in `g10b2-helper-store-outer-local-escapes`. u1's outer list is a local of
+`Run`, not a returned value, so that is the rule that applies. When the same store reaches a
+returned list (`wt-two-token-fn`), the verdict is SEM351. The verdict is deterministic and its
+location (the scratch block) is right. The text names the wrong local: "'xs', which borrows from
+it, is still live", where `ys` holds the owner. The solver adapter names a loan's first carrier
+(`BorrowSolve.addConflict`, `Seq.tryHead`), and the retention forwarded the loan to `ys` later.
+That naming predates this slice and is census row `diagnostic/scope-end-first-carrier-name`
+(coordinator ruling).
+
+Diagnostics (round-2 N2, N4, P2-1 message):
+- A scratch backing that reached a returned owner through a token retention is
+  `RetainedPastScratchRegion(token, call)`. It has the `PastScratchRegion` text, plus the related
+  notes "'slot' is declared here" and "the value is retained through write token 'slot' here" at
+  the storing call (`BorrowExports` matches the retention that issued the loan on the referent, or
+  forwarded it there). The new `BorrowDiagnosticTests` fact pins this on
+  `scratch-claim-container-token-claim-call`.
+- `token-callee-region` reads `PastScratchRegion` and names the region 'mine'. It is pinned in
+  "allocation-backing escapes name their inputs or region".
+- N2 (a token target named "Change input"): since BP-R75, a store through a token parameter is
+  never `IntoChangeInput`. The callee admits every input's allocation backing there, and what it
+  rejects is a callable, which is a frame or borrowed-result escape. The caller reports the
+  escape, so N2's text no longer arises. The rule kept its round-2 name, and a token-target variant
+  would be dead code.
+
+Verdict changes of the round, each executed on both compilers (BP-R38; base `2b50f778e` built in
+`F:/Buk-worktrees/c33fix3-base`, INT base `6d694f7a4` in `F:/Buk-worktrees/c33fix3-int`):
+
+| Case | INT `6d694f7a4` | `2b50f778e` | Round 3 | Note |
+| --- | --- | --- | --- | --- |
+| `run/memory-safety/scratch-claim-container-token-view-plain-referent-valid` (q2) | 42 | SEM202 | 42 (native and oracle) | precision restored (BP-R74) |
+| `run/.../scratch-claim-container-token-two-token-move-valid` (q1) | 42 | SEM351 | 42 | precision restored (BP-R75 callee admission) |
+| `run/.../scratch-claim-container-token-two-token-swap-valid` (u1 twin) | 42 | SEM351 | 42 | same |
+| `fail/.../scratch-claim-container-token-two-token-swap` (u1) | oracle 125 | SEM351 in Swap (19:17 of the probe) | SEM329 at the scratch block | moved from the callee to the caller (BP-R75); G10B2 rule |
+| `fail/.../scratch-claim-container-token-scratch-allocator` (u4b) | oracle 125 | SEM329 | SEM329 | unchanged |
+| `fail/.../scratch-claim-container-token-look-claim` (u5b) | oracle 125 | SEM329 | SEM329 | unchanged |
+| `fail/.../scratch-claim-container-token-{allocator,look}-unstored` (q4, q5) | 42 | SEM329 | SEM329 | sound, newly rejected against INT since round 2: census row `residual/token-allocator-or-look-claim-retained` |
+| `fail/.../scratch-claim-container-token-claim-call` (sib-nested-call) | oracle 125 | oracle 125 | SEM351 | wrong code fixed (BP-R75) |
+| their `-valid` twins | 42 | 42 | 42 | unchanged |
+| sound t6b, t16 | — | SEM351 in the callee or closure | SEM351 at the caller | location only |
+
+MATRIX-STORE-LINE
+
+**Census.** q4 and q5 stay rejected: they are the fail-closed cost of OD2b together with BP-R46 (B).
+In q4, `Count(slot, in: temp)` is given a scratch allocator it never stores. In q5, `Peek(slot, r)`
+is given a scratch-backed Look `Resource` it only reads. Neither stores anything, but their unsafe
+twins u4b and u5b (a fresh owner allocated in `temp`, a claim of `r`, stored through `slot`) were
+accepted with oracle exit 125 on the INT base. Telling the two apart needs a callee store fact for
+token referents, which no contract can state today (OD2b). q1 is accepted now, so the planned row
+`residual/token-to-token-move` is dropped. The precision review's P2-1 class (a view or Copy
+argument beside a referent that cannot hold it) is resolved by BP-R74.
 
 ## Evidence (interim builds, BP-R19)
 
