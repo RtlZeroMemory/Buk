@@ -65,6 +65,9 @@ its finished milestones at the previous boundary (W4).
 | M1 | TEST-POINTS-001 | test points, the `runtime-test` build option, pause/resume, counters and result injection at a seam |
 | M3 | ASYNC-PROTOCOL-001 M2–M5 | the model explorer, its relaxed (RC11) mode and the AT4 probe |
 | M3 | EXIT-CLEANUP-001 | a `@cleanup` body observes the compiler-supplied `CleanupExit`; an explicit call is the Normal edge |
+| M3 | VIEW-PLACES-001 | guard tokens as places: `count += 1` through a write token |
+| M3 | CLOSURE-ASSIGN-001 | assignment as a closure expression body: `WithLock(\|count\| count += 1)` |
+| M4 | DEFAULT-PARAM-001 | the `stackBytes` and `name` defaults of `Spawn` and `ThreadScope.Spawn` |
 
 **Entry probes.** Each runs on the base before the milestone's production
 edits. A failing probe stops its milestone and names its owner.
@@ -87,6 +90,18 @@ edits. A failing probe stops its milestone and names its owner.
 packages; Platform's and Runtime's temporal declarations; the
 `facts concurrency` output of the lock-order cases (the M3 DIF baseline); the
 projected crossing facts of every Std.Runtime export (the M1 SF baseline).
+
+**Borrow outcomes** (plan §4, borrow-programme dependencies). E0 lands every
+borrow sprint before this sprint starts. A row can still be missing at E0: a
+member its sprint ejected, an owner-only decision not ratified, or a facility
+outside the qualified scope. A milestone that meets a missing row follows its
+rule and records it. This sprint uses them in: `WithLock` and the other token-taking lock members (C).
+
+| Borrow outcome | Owning borrow sprint | If it is missing at E0 |
+| --- | --- | --- |
+| Write-token retention at calls: each MutView argument's referent conservatively retains every other argument | BORROW-CORE-001 (its C33 work, SCRATCH-CLAIM-CONTAINER-ESCAPE-001) | The rule is conservative and sound: a scratch-backed value is never written through a token into longer-lived storage. `slot.Replace(take next)` with heap values stays valid. |
+| The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
+| The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
 
 ## Milestones and technical design
 
@@ -1363,6 +1378,13 @@ The sprint also records, before and after each milestone: bsum warm compile
 time, Std cold compile time, suite time and the numeric-policy session imports
 (SB15; above 85% of the limit stops the sprint).
 
+**`mirWork` gate** (plan §7.5; performance plan risk K5, decision MW1).
+Each landing runs the strict numeric policy three times, and `mirWork` must
+be equal in all three. The per-package own and replayed `mirWork` table is a
+landing artifact, recorded beside the receipt with its change against the
+sprint's base. A landing above 85% of `MaxMirWork` stops the sprint until the
+owner decides; the budget is never raised to pass.
+
 ## Flagship use
 
 bsum summarizes its file inputs in parallel with `Std.Thread.Scope` (lands
@@ -1420,6 +1442,9 @@ lock callbacks and `func init` (AT4); the seven bootstrap-temporary lock roles.
   - test hooks never ship in a production build;
   - a platform contradiction becomes a typed failure plus a decision entry,
     never a silent difference (SB4).
+- **`mirWork`.** A landing whose `mirWork` (strict numeric policy, three equal
+  runs) exceeds 85% of `MaxMirWork` stops the sprint until the owner decides;
+  the budget is never raised (plan §7.5, MW1).
 
 ## Documents and ledgers to update
 

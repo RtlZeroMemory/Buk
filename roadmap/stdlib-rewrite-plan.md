@@ -113,9 +113,14 @@ of the plan, not its shape:
     (§13).
   - [CALLABLE-ENV-DROP-001](slices/CALLABLE-ENV-DROP-001.md) landed callable
     environment reclaim and the `must_drop` callable contract component (CE2).
-    Std one-shot callback parameters are `must_drop func take` (CE7, which
-    amends AT4 and is flagged for owner ratification); every sprint spec
-    writes them that way.
+    Every Std one-shot (`func take`) callback parameter is
+    `must_drop func take` (CE7, which amends AT4 and is flagged for owner
+    ratification). `must_drop` concerns the environment's obligations (CE2),
+    not how often the callback runs: a callee that may skip it (Option and
+    Result combinators, `GetOrInsertWith`, `Once.GetOrInit`,
+    `CacheCell.GetOrInit`) still cleans it up. Every sprint and readiness spec
+    writes them that way; repeatable callbacks (`func`, `func change`) stay
+    unmarked.
   - Container-only defects found in ERA1 are superseded by this rewrite under
     the owner's applicability rule of 9 October 2026, and the rewrite carries
     them as must-pass regressions (§7.4).
@@ -381,12 +386,12 @@ own rows (the "Needed by" column above).
 | Sprint | Readiness rows before M1 | Rows before later milestones | Borrow outcomes it relies on (owning borrow sprint) |
 | --- | --- | --- | --- |
 | 1 STD-CORE-001 | TEXT-DEBUG-001, MODULE-ALIAS-001 and the other M1 rows of its spec | M2: STD-LINT-001, DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001, DECL-VIEWS-001. M3: OPAQUE-BOUNDS-001, SEALED-INTERFACE-001, PANIC-REPORT-001, DEFAULT-PARAM-001. M4: DEFAULT-WITNESS-IDENTITY-001 → IFACE-GENERIC-DEFAULT-001, GENERIC-EFFECT-001, GENERIC-PANIC-EDGE-001, INLINE-CAPSULE-001, CONST-TABLE-001, RELATION-SOURCE-001, STD-HARNESS-001. M5: VIEW-PLACES-001, DERIVE-002 | DisjointLoans (1, 2); scratch backing and CB1 for `Collect` (2); RR15, FN2, field-store loans and the survivors (4) |
-| 2 STD-MEMORY-001 | ALLOC-PROTOCOL-001, RAWCELL-001, ABI-INTEXT-001, FFI-SYMBOL-LINK-001, OWNER-FACTS-001 | M4: OWNER-INDEX-001, REJECTED-PROPAGATION-001. M7: GENERIC-SEND-BOUND-001 | Scratch backing and the disposition join (2); BB1 and the survivors (4) |
-| 3 STD-SYSTEM-001 | FFI-VARIADIC-001, TEST-POINTS-001 | M3: EXIT-CLEANUP-001, CLOSURE-ASSIGN-001, VIEW-PLACES-001, ASYNC-PROTOCOL-001 M2–M5 | Write-token retention (2) |
-| 4 STD-TEXT-001 | PLACE-LOAN-001 (or M1 lands at its fallback) | M3: INTERP-002 and DERIVE-002's Debug derive. M4: CONST-TABLE-001 | Write-token retention (2); field-store loans and RR15 (4) |
+| 2 STD-MEMORY-001 | ALLOC-PROTOCOL-001, RAWCELL-001, ABI-INTEXT-001, FFI-SYMBOL-LINK-001, OWNER-FACTS-001 | M4: OWNER-INDEX-001, REJECTED-PROPAGATION-001, DEFAULT-PARAM-001. M7: GENERIC-SEND-BOUND-001 | Scratch backing and the disposition join (2); BB1, FN2 and the survivors (4) |
+| 3 STD-SYSTEM-001 | FFI-VARIADIC-001, TEST-POINTS-001 | M3: EXIT-CLEANUP-001, CLOSURE-ASSIGN-001, VIEW-PLACES-001, ASYNC-PROTOCOL-001 M2–M5. M4: DEFAULT-PARAM-001 | Write-token retention (2) |
+| 4 STD-TEXT-001 | PLACE-LOAN-001 (or M1 lands at its fallback); OWNER-INDEX-001 | M2: CONST-TABLE-001. M3: INTERP-002 and DERIVE-002's Debug derive. M4: CONST-TABLE-001 | Write-token retention (2); field-store loans and RR15 (4) |
 | 5 STD-COLLECTIONS-001 | DERIVE-002, DEFAULT-PARAM-001, VIEW-PLACES-001 | — | Scratch backing and CB1 (2); BB1, RR15 and PARTIAL-MOVE-RECLAIM-001 (4) |
-| 6 STD-PLATFORM-002 | STD-HARNESS-001 (lanes), MODULE-ALIAS-001 | — | BB1 for fallible handle construction (4) |
-| 7 STD-DATA-001 | MODULE-ALIAS-001 | — | Field-store loans (4) |
+| 6 STD-PLATFORM-002 | STD-HARNESS-001 (lanes) | M3: MODULE-ALIAS-001 | The disposition join (2); BB1 for fallible handle construction (4) |
+| 7 STD-DATA-001 | PLACE-LOAN-001 | M2: MODULE-ALIAS-001 | Field-store loans (4) |
 | 8 STD-QUALIFY-001 | FORMAT-001 → DOC-LINT-001 | — | The whole qualified scope (5) |
 
 **Schedule.** One machine runs at most two writers. Each row of the table below
@@ -489,9 +494,9 @@ Rules:
 - **LeafLock.** ASYNC-FRAMES-001's LeafLock stays as accepted (SRW on Windows,
   a nonrecursive pthread mutex on Linux), built on `Std.Sys.NativeLock`.
   Std.Sync's futex locks are a separate payload-owner mechanism.
-- **One-shot callbacks.** Std one-shot callback parameters are
-  `must_drop func take` (CE2, CE7; CE7 amends AT4 and is flagged for owner
-  ratification). Runtime `Scope.Spawn` stays unmarked until
+- **One-shot callbacks.** Every Std one-shot (`func take`) callback parameter
+  is `must_drop func take` (CE2, CE7; CE7 amends AT4 and is flagged for owner
+  ratification); repeatable callbacks stay unmarked. Runtime `Scope.Spawn` stays unmarked until
   ASYNC-SCOPES-001's `ChildWork[T, E]` (K44).
 - **Sys declarations.** The async backends add their own Sys declarations
   (doorbells, IOCP, epoll, io_uring) under SR6's rules.

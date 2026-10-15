@@ -77,6 +77,20 @@ probe stops that milestone with the exact blocker recorded (plan §7.1).
 | M4 | FLOAT-001 with the bit conversions (landed); CONST-TABLE-001; `MultiplyWide`; the Windows `_fltused` provider (SR10) | required |
 | M4 | The glibc version on the Linux lane (≥ 2.34, SR24) and the Windows build (≥ 19041, Windows 10 2004) | recorded; the DIF rows against the C library assert them |
 
+**Borrow outcomes** (plan §4, borrow-programme dependencies). E0 lands every
+borrow sprint before this sprint starts. A row can still be missing at E0: a
+member its sprint ejected, an owner-only decision not ratified, or a facility
+outside the qualified scope. A milestone that meets a missing row follows its
+rule and records it. This sprint uses them in: M1 Utf8Writer and the builders (C); text and Unicode iterators (F, H).
+
+| Borrow outcome | Owning borrow sprint | If it is missing at E0 |
+| --- | --- | --- |
+| Write-token retention at calls: each MutView argument's referent conservatively retains every other argument | BORROW-CORE-001 (its C33 work, SCRATCH-CLAIM-CONTAINER-ESCAPE-001) | The rule is conservative and sound: a scratch-backed value is never written through a token into longer-lived storage. `slot.Replace(take next)` with heap values stays valid. |
+| Generic forwarding of associated item relations (RR15) | BORROW-PRECISION-001 T4.2 (REPAIR or NEW) | Adapters and iterators over borrowed items stay within the qualified scope; NEW rows keep their design gate. |
+| Field-store loans (FIELD-STORE-LOAN-001) | BORROW-PRECISION-001 | A view-holding struct, iterator or cursor is built whole, never by storing a view into a field of a local holder. |
+| The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
+| The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
+
 ## Milestones and technical design
 
 ### M1. Owned text, bytes and the sink vocabulary
@@ -1377,6 +1391,13 @@ read by the owner, never a gate):
   limit stops the sprint (plan §13).
 - table bytes of Std.Unicode and `Std.Kernel.FloatTables`.
 
+**`mirWork` gate** (plan §7.5; performance plan risk K5, decision MW1).
+Each landing runs the strict numeric policy three times, and `mirWork` must
+be equal in all three. The per-package own and replayed `mirWork` table is a
+landing artifact, recorded beside the receipt with its change against the
+sprint's base. A landing above 85% of `MaxMirWork` stops the sprint until the
+owner decides; the budget is never raised to pass.
+
 ## Flagship use
 
 Each landing carries its bsum change (P3):
@@ -1476,6 +1497,9 @@ adds no second shape.
   change the hypothesis (plan §7.11).
 - **Capacity.** Session imports above 85% of the limit stop the sprint (plan
   §13).
+- **`mirWork`.** A landing whose `mirWork` (strict numeric policy, three equal
+  runs) exceeds 85% of `MaxMirWork` stops the sprint until the owner decides;
+  the budget is never raised (plan §7.5, MW1).
 
 ## Documents and ledgers to update
 

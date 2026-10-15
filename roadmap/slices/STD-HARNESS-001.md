@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | H |
 | Minimum review tier | C. The Linux lane and its image are validation inputs: `Invoke-LinuxTest`, `Invoke-LinuxLane`, `tools/docker/linux-x64.Dockerfile`. The new `buk.ps1` command and parameters and the `Get-ReviewTier` edit are also C. After this slice, bench edits classify A (Scope 16). |
-| Depends on | [ASYNC-PROTOCOL-001](ASYNC-PROTOCOL-001.md) M1 (E6): container grants through `grants`, the seccomp profile, and the lane evidence (kernel release, io_uring, image identity) that this slice extends. It lands solo, because it edits `tools/`. |
+| Depends on | E0 of the [Std rewrite plan](../stdlib-rewrite-plan.md) (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001); [ASYNC-PROTOCOL-001](ASYNC-PROTOCOL-001.md) M1 (E6): container grants through `grants`, the seccomp profile, and the lane evidence (kernel release, io_uring, image identity) that this slice extends. It lands solo, because it edits `tools/`. |
 | Unblocks | STD-CORE-001 M4 (benchmarks); STD-PLATFORM-002 M1 (lanes: non-root user, lane facts, IPv6 and ConPTY fixtures); every later sprint's MEAS rows; MIGRATE-HEAP-001's parity infrastructure, instead of NIGHTLY-001 (plan §11) |
 | Decisions | SR3; SR24; P6 as SR3 refines it; RT1; HG4 |
 | Profile | advanced-concurrency (its `linux-native` step runs the changed lane) |

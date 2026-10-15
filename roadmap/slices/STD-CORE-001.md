@@ -6,8 +6,8 @@
 | Sprint | 1 of 8 in the [Std rewrite plan](../stdlib-rewrite-plan.md) |
 | Minimum review tier | C |
 | Pre-review | required after M1 |
-| Depends on | Entry gate E0 (BORROW-QUALIFY-001), E0b (STD-REWRITE-OWNERS-001) and E1–E6 (plan §4). Readiness rows by milestone: **M1** TEXT-DEBUG-001; MODULE-ALIAS-001 (the paved `import Std.Testing;` spelling); PATTERN-ALTERNATIVE-001 (landed). **M2** STD-LINT-001; DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001; DECL-VIEWS-001. **M3** SEALED-INTERFACE-001; OPAQUE-BOUNDS-001 (RangeIter); PANIC-REPORT-001; ERROR-COMPOSE-001 (landed); DEFAULT-PARAM-001 (default parameter values and named union payloads, which E2 did not deliver). **M4** DEFAULT-WITNESS-IDENTITY-001 → IFACE-GENERIC-DEFAULT-001; GENERIC-EFFECT-001; GENERIC-PANIC-EDGE-001; INLINE-CAPSULE-001; CONST-TABLE-001; RELATION-SOURCE-001; STD-HARNESS-001 (benchmarks); EXEC-ERGO-001 if not in E2. **M5** DERIVE-002 (DERIVE-001's Eq, Hash and Ord landed in ERA1); VIEW-PLACES-001 (destructuring through views). |
-| Unblocks | STD-MEMORY-001 (Sprint 2). ASYNC-FRAMES-001 after M3 (`FetchSub` and the Kernel atomics; SR28). ASYNC-SCOPES-001 (Kernel iterators and failure sets; plan §6). The `@test` suites of every later sprint after M1. STD-COLLECTIONS-001 takes `Key` from M3 through Sprint 2. TEST-POINTS-001 after M1 (`bukc test`). INTERP-001 after M4 (the TextWriter defaults and integer text). |
+| Depends on | Entry gate E0 (BORROW-QUALIFY-001), E0b (STD-REWRITE-OWNERS-001) and E1–E6 (plan §4). Readiness rows by milestone: **M1** TEXT-DEBUG-001; MODULE-ALIAS-001 (the paved `import Std.Testing;` spelling); PATTERN-ALTERNATIVE-001 (landed). **M2** STD-LINT-001; DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001; DECL-VIEWS-001. **M3** SEALED-INTERFACE-001; OPAQUE-BOUNDS-001 (RangeIter); PANIC-REPORT-001; ERROR-COMPOSE-001 (landed); DEFAULT-PARAM-001 (default parameter values and named union payloads, which E2 did not deliver). **M4** DEFAULT-WITNESS-IDENTITY-001 → IFACE-GENERIC-DEFAULT-001; GENERIC-EFFECT-001; GENERIC-PANIC-EDGE-001; INLINE-CAPSULE-001; CONST-TABLE-001; RELATION-SOURCE-001; STD-HARNESS-001 (benchmarks); EXEC-ERGO-001 (landed, PR70). **M5** DERIVE-002 (DERIVE-001's Eq, Hash and Ord landed in ERA1); VIEW-PLACES-001 (destructuring through views). |
+| Unblocks | STD-MEMORY-001 (Sprint 2). ASYNC-FRAMES-001 after M3 (`FetchSub` and the Kernel atomics; SR28). ASYNC-SCOPES-001 (Kernel iterators and failure sets; plan §6). The `@test` suites of every later sprint after M1. STD-COLLECTIONS-001 takes `Key` from M3 through Sprint 2. TEST-POINTS-001 after M1 (`bukc test`). INTERP-002 after M4 (the TextWriter defaults and integer text). |
 | Decisions | SR1, SR2, SR3, SR4, SR8, SR10, SR13, SR14, SR15, SR16, SR17, SR19, SR25, SR26, SR27, SR32, SR33, SR34; SB1, SB2, SB5, SB7, SB8, SB9, SB15; SK2; IT1–IT10; OD6, OD7, OD8; M10; GC4; BF-G3; MS-VW1; D5; P3; W4 |
 | Profile | advanced-concurrency |
 | Status | proposed |
@@ -53,7 +53,7 @@ finished milestones at the previous boundary (plan §4).
 | M1 | TEXT-DEBUG-001 [S]; PATTERN-ALTERNATIVE-001 [L2] (landed) | `Debug` and OD7 escaping for failure rendering and Expect messages; pattern alternatives, part of the final idiom that the sprint's first Buk code must use (SR26) |
 | M2 | STD-LINT-001 [H]; DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001 [G]; DECL-VIEWS-001 [G] | the lint ratchet with Kernel and Testing exemption lists and `bukc fix`; opaque results on members of generic types; `@builtin_representation`, the declaration-keyed projected member table, the five view declarations carrying today's members, and compiler identities for literals and slices |
 | M3 | SEALED-INTERFACE-001 [L2]; PANIC-REPORT-001 [C]; ERROR-COMPOSE-001 [L2] (landed); DEFAULT-PARAM-001 [L1] | exported sealed interfaces and generator-emitted head specializations; `panic "reason"`, `StaticText`, `SourceLocation` and descriptors; failure sets; named payloads of the compare-exchange results |
-| M4 | DEFAULT-WITNESS-IDENTITY-001 → IFACE-GENERIC-DEFAULT-001 [G]; GENERIC-EFFECT-001 [G]; GENERIC-PANIC-EDGE-001 [C]; INLINE-CAPSULE-001 [G]; CONST-TABLE-001 [L1] (digit-pair and prefilter rank tables); RELATION-SOURCE-001 [C]; STD-HARNESS-001 [H]; EXEC-ERGO-001 [L1] if not in E2 | Kernel-owned and method-generic default members; `noalloc` through generic writers; safe generic element writes; inlinable small Kernel functions in `.bki`; relation facts stated in source; `bench/std` with pinned baselines; Direct iterator calls without `await` |
+| M4 | DEFAULT-WITNESS-IDENTITY-001 → IFACE-GENERIC-DEFAULT-001 [G]; GENERIC-EFFECT-001 [G]; GENERIC-PANIC-EDGE-001 [C]; INLINE-CAPSULE-001 [G]; CONST-TABLE-001 [L1] (digit-pair and prefilter rank tables); RELATION-SOURCE-001 [C]; STD-HARNESS-001 [H]; EXEC-ERGO-001 [L1] (landed, PR70) | Kernel-owned and method-generic default members; `noalloc` through generic writers; safe generic element writes; inlinable small Kernel functions in `.bki`; relation facts stated in source; `bench/std` with pinned baselines; Direct iterator calls without `await` |
 | M5 | DERIVE-002 [L2] (Eq, Hash and Ord through the landed DERIVE-001) | derived Debug, beside the landed Eq, Hash and Ord, for Kernel unions and test fixtures |
 
 **Entry probes.** Each probe runs on the base before its milestone's first
@@ -82,6 +82,24 @@ recorded (plan §7.1); the other milestones proceed if they do not need it.
 | P18 | M4 | An interface default member with a `requires` clause on the interface's type parameter (`SpanSource[T].Sort requires T: Ord`) is admitted and dispatches. |
 | P19 | M5 | `opaque PeekableIterator[Item = T, Error = E]`, a sub-interface constraining its parent's associated items, is admitted as a result (OPAQUE-RESULT-001); a default member constrained by `requires Self: Iterator[Item = View[T]]` (as `Copied` is) is admitted and dispatches. |
 | P20 | M5 | A `change self` member call on a fresh temporary iterator (`values.Iter().Any(...)`) is admitted. |
+
+**Borrow outcomes** (plan §4, borrow-programme dependencies). E0 lands every
+borrow sprint before this sprint starts. A row can still be missing at E0: a
+member its sprint ejected, an owner-only decision not ratified, or a facility
+outside the qualified scope. A milestone that meets a missing row follows its
+rule and records it. This sprint uses them in: M5 `Collect` and the adapters (A, B, F); the view and span members (G, J); view-holding iterators and cursors (H); Option and Result combinators and generic element writes (I).
+
+| Borrow outcome | Owning borrow sprint | If it is missing at E0 |
+| --- | --- | --- |
+| DisjointLoans facts (FN7); coincident-use liveness; call-result origins in loops | BORROW-BASELINE-001, BORROW-CORE-001 | Not optional. |
+| Scratch and allocation backing cannot escape through Change inputs (BA8; C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001; SEM351, SEM356) | BORROW-CORE-001 | Not optional (soundness). `Collect` over a claim-retaining iterator stays rejected; such an iterator declares a non-independent ItemRelation. |
+| The proposed Change-input retention source for allocation backing | owner row pending in the borrow programme; its implementing slice is named when decided | Row A's rule applies, and the consuming milestone records the exclusion in its acceptance. |
+| Generic forwarding of associated item relations (RR15) | BORROW-PRECISION-001 T4.2 (REPAIR or NEW) | Adapters and iterators over borrowed items stay within the qualified scope; NEW rows keep their design gate. |
+| `prior_backed_by(result, slot)` for Replace (FN2, REPLACE-RESULT-BACKING-001) | BORROW-PRECISION-001 | The Replace result keeps today's conservative backing. |
+| Field-store loans (FIELD-STORE-LOAN-001) | BORROW-PRECISION-001 | A view-holding struct, iterator or cursor is built whole, never by storing a view into a field of a local holder. |
+| BORROW-PRECISION-SURVIVORS-001, EMPTY-CASE-EVIDENCE-001, PARTIAL-MOVE-RECLAIM-001, GENERIC-PANIC-EDGE-001 | BORROW-PRECISION-001 | The milestone uses the qualified shapes and records the blocker; never a Std workaround (plan §13). |
+| The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
+| The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
 
 ## Milestones and technical design
 
@@ -166,7 +184,7 @@ export struct Expect  // carrier of the paved spelling Expect.* (SR33); no field
     export func Fail(message: StringView): Never fails TestError;
     // Runs body inside the test-containment primitive (test overlays only, SR25);
     // returns its PanicReport, or fails when body returns normally.
-    export func Panics(func take body()): PanicReport fails TestError;
+    export func Panics(must_drop func take body()): PanicReport fails TestError;
 }
 
 export opaque TestError   // inline text of TestMessageCapacity bytes
@@ -644,10 +662,10 @@ module Std.Kernel;   // root: authenticated declarations stay here (SK2, SR4)
     Some(T),
     export func IsSome(self): bool;
     export func IsNone(self): bool;
-    export func Map[U, E](take self, func take transform(take T): U fails E): Option[U] fails E;
-    export func AndThen[U, E](take self, func take next(take T): Option[U] fails E): Option[U] fails E;
+    export func Map[U, E](take self, must_drop func take transform(take T): U fails E): Option[U] fails E;
+    export func AndThen[U, E](take self, must_drop func take next(take T): Option[U] fails E): Option[U] fails E;
     export func UnwrapOr(self, fallback: T): T requires T: Copy;
-    export func UnwrapOrElse[E](take self, func take fallback(): T fails E): T fails E;
+    export func UnwrapOrElse[E](take self, must_drop func take fallback(): T fails E): T fails E;
     export func Expect(take self, reason: StaticText): T;
     export func Take(change self): Option[T];
 }
@@ -658,8 +676,8 @@ module Std.Kernel;   // root: authenticated declarations stay here (SK2, SR4)
     Err(E),
     export func IsOk(self): bool;
     export func IsErr(self): bool;
-    export func Map[U, F](take self, func take transform(take T): U fails F): Result[U, E] fails F;
-    export func MapError[G, F](take self, func take transform(take E): G fails F): Result[T, G] fails F;
+    export func Map[U, F](take self, must_drop func take transform(take T): U fails F): Result[U, E] fails F;
+    export func MapError[G, F](take self, must_drop func take transform(take E): G fails F): Result[T, G] fails F;
     export func Expect(take self, reason: StaticText): T;
 }
 
@@ -968,13 +986,15 @@ let digest = HashSeed.Fixed(TestSeed).HashOf(("ab", 3));
      `K.HashLookup(q, change h)` write the same sequence, and that
      `k.CompareLookup(q)` agrees with `Compare` on the corresponding keys.
 10. **Derive synthesizers.** DERIVE-001 landed in ERA1, so its `Hash` derive
-    targets today's `HashState` surface. Unless DERIVE-002 has already moved
-    it, M3 moves that synthesizer to
-    `Hash[H]` (F22) and adds `@derive(Key)`. It sets `Lookup = Self` and
-    implements `EqualsLookup` through `Eq`; it also gives `HashKey` (through
-    `Hash`) when the type has Hash and `OrderedKey` (through `Ord`) when it has
-    Ord (SR27). If DERIVE-002 lands before M3, it makes this move and adds this
-    derive itself; one synthesizer remains either way.
+    targets today's `HashState` surface. Moving it to `Hash[H]` (F22) and
+    adding `@derive(Key)` belong to whichever of M3 and DERIVE-002 lands
+    second (DERIVE-002's rule), because the Hasher protocol does not exist
+    before M3. Under the R1 schedule DERIVE-002 lands first, so M3 is the
+    effective owner: it moves that synthesizer and adds `@derive(Key)`. The
+    derive sets `Lookup = Self` and implements `EqualsLookup` through `Eq`; it
+    also gives `HashKey` (through `Hash`) when the type has Hash and
+    `OrderedKey` (through `Ord`) when it has Ord (SR27). One synthesizer
+    remains either way.
 
 **Compiler work.**
 - `Builtins.fs`:
@@ -1564,6 +1584,12 @@ for (index, line) in text.Lines().Enumerate() { try Report(index, line); }
      and Scan compose their callback's result relation. Enumerate and Zip pair
      their items. FlatMap rejects an inner iterator that borrows a movable outer
      item (`language/iteration.md`).
+   - Forwarding a source's associated item relation through a generic adapter
+     is RR15, owned by BORROW-PRECISION-001 T4.2. If BORROW-QUALIFY-001's
+     assessment does not qualify it, adapters over borrowed items are limited
+     to the qualified shapes, each excluded shape is an open census row with
+     its design gate, and no adapter-specific relation is written in Std
+     (plan §4).
    - `Peekable` buffers at most one item. `Peek` lends it until the next change
      of the iterator.
    - `Copied` turns `View[T]` items into `T` for `T: Copy`, so
@@ -1821,7 +1847,8 @@ Absorbed acceptance maps as follows; it is input and never lowers this list
     to `Key` and `HashKey` (and `OrderedKey` where ordered). The Hash law across
     `K` and `K.Lookup` holds (PROP). `@derive(Key)` synthesizes Key, plus
     HashKey and OrderedKey where the type has Hash or Ord, and rejects a type
-    without Eq (M3's derive, unless DERIVE-002 added it first).
+    without Eq (the derive of whichever of M3 and DERIVE-002 lands second;
+    M3 under the R1 schedule).
 27. [M3] Every Kernel panic site listed in M3 design item 2 prints its static
     reason (corpus `test` outcomes `panic "<reason>"`).
 28. [M3] Tuples of arity 2 to 4 have Eq, Ord, Hash, Key, HashKey and OrderedKey when
@@ -1913,6 +1940,12 @@ Absorbed acceptance maps as follows; it is input and never lowers this list
 47. [all] The stale-reference searches of the Greenfield section find nothing.
 48. [all] Each milestone's bsum change lands with identical outputs on the bsum
     native tests.
+49. [M5] `Collect` over a claim-retaining iterator (its items keep a Change
+    input's allocation backing, BA8) is rejected (SEM351 or SEM356) unless the
+    iterator declares a non-independent ItemRelation. The proposed Change-input
+    retention source for allocation backing (owner row pending in the borrow
+    programme) would re-admit it; until it lands this exclusion is part of the
+    contract, documented on `Collect` (plan §4).
 
 ## Test plan
 
@@ -1965,6 +1998,7 @@ Absorbed acceptance maps as follows; it is input and never lowers this list
 | T45 | LINT, DOC | [all] Std lint on Kernel and Testing with exemptions removed; numeric policy (D5); every export's doc test | both |
 | T46 | MEAS | [M4 on] the rows of Performance evidence | Windows, Linux |
 | T47 | COR, SF | [M5] Collect hole targets: `List[_]`, `HashMap[_, _]`, partial `HashMap[String, _]`; mismatch fail cases; source-free (42) | both |
+| T48 | COR | [M5] Collect over a claim-retaining iterator: the fail case, and the run case with a non-independent ItemRelation (49) | both |
 
 UNIT and DOC rows live in `lib/Std.Kernel/test/` and `lib/Std.Testing/test/`
 and run through `StdPackageTests`. COR rows live under
@@ -2155,6 +2189,15 @@ time, and numeric-policy session imports before and after (plan §7.5, §13).
 M1 adds `StdPackageTests` and M2 makes every corpus case load Kernel, so both
 report their suite-time change.
 
+**`mirWork` gate** (plan §7.5; performance plan risk K5, decision MW1).
+Each landing runs the strict numeric policy three times, and `mirWork` must
+be equal in all three. The per-package own and replayed `mirWork` table is a
+landing artifact, recorded beside the receipt with its change against the
+sprint's base. A landing above 85% of `MaxMirWork` stops the sprint until the
+owner decides; the budget is never raised to pass. The gate is mandatory at every
+milestone landing of this sprint: it rewrites Std.Kernel, which was 84.4% of
+the baseline `mirWork`.
+
 ## Flagship use
 
 Each milestone lands one `dogfood/bsum` change, with identical outputs on the
@@ -2235,6 +2278,9 @@ text (STD-PLATFORM-002 M2; PAIN-POINTS #5 and #11).
     trace the facts and change the hypothesis.
   - **Migrations.** A migration that cannot be mechanical splits its
     milestone (plan §13).
+- **`mirWork`.** A landing whose `mirWork` (strict numeric policy, three equal
+  runs) exceeds 85% of `MaxMirWork` stops the sprint until the owner decides;
+  the budget is never raised (plan §7.5, MW1).
 
 ## Documents and ledgers to update
 

@@ -58,6 +58,17 @@ The rewrite is proven, documented and closed. This sprint adds no Std feature.
 | I5 | every platform-tagged native test and corpus case on both lanes, and the platform-neutral corpus | `tests/` |
 | I6 | the substrate counts at `4972dbcc` (M5 item 3) | the M5 script |
 
+**Borrow outcomes** (plan §4, borrow-programme dependencies). E0 lands every
+borrow sprint before this sprint starts. A row can still be missing at E0: a
+member its sprint ejected, an owner-only decision not ratified, or a facility
+outside the qualified scope. A milestone that meets a missing row follows its
+rule and records it. This sprint uses them in: the whole qualified scope, audited in M5 (K).
+
+| Borrow outcome | Owning borrow sprint | If it is missing at E0 |
+| --- | --- | --- |
+| The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
+| The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
+
 ## Milestones and technical design
 
 No milestone adds or changes public Std API, so no milestone has a signature
@@ -448,6 +459,9 @@ The `validated` promotions of item 1 wait for M4.
     rule, and none is open. The roadmap, finishing map, README, CONTEXT and
     project state agree, and `truth` passes.
 20. [M5] The closeout assessment exists.
+21. [M5] The audit finds all four must-pass regressions of plan §7.4 (C6, the
+    C6 twin, C8 and n9) as corpus cases with their stated outcomes, each
+    naming the program it was ported from.
 
 ## Test plan
 
@@ -467,6 +481,7 @@ The `validated` promotions of item 1 wait for M4.
 | T12 | UNIT | the substrate script at two commits, rerun by a reviewer (Acc 16) | Windows |
 | T13 | LINT | the adoption, stand-in and greenfield searches; each seeded stale reference is found (Acc 17–18) | Windows |
 | T14 | LINT | `truth` over the roadmap, finishing map, CONTEXT, README and project state (Acc 19) | Windows |
+| T15 | LINT | the must-pass regression audit: four corpus cases with their outcomes (21) | Windows |
 
 ## Review surfaces
 
@@ -523,6 +538,13 @@ The `validated` promotions of item 1 wait for M4.
 - **Records.** Compile time (bsum warm and cold, Std cold), suite time and
   session imports for the final graph, with the per-sprint histories.
 
+**`mirWork` gate** (plan §7.5; performance plan risk K5, decision MW1).
+Each landing runs the strict numeric policy three times, and `mirWork` must
+be equal in all three. The per-package own and replayed `mirWork` table is a
+landing artifact, recorded beside the receipt with its change against the
+sprint's base. A landing above 85% of `MaxMirWork` stops the sprint until the
+owner decides; the budget is never raised to pass.
+
 ## Flagship use
 
 This sprint completes the Era 1 flagship criteria on the final Std (M1). It
@@ -551,6 +573,9 @@ pain-point closures, the README stage table and the build-time log row.
   - A performance gap does not stop the sprint; it gets a follow-up spec.
   - After two similar failures, trace the facts and change the hypothesis
     (plan §7).
+- **`mirWork`.** A landing whose `mirWork` (strict numeric policy, three equal
+  runs) exceeds 85% of `MaxMirWork` stops the sprint until the owner decides;
+  the budget is never raised (plan §7.5, MW1).
 
 ## Documents and ledgers to update
 

@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | H |
 | Minimum review tier | C (`tools/`, compiler command line) |
-| Depends on | none; the idiom gate uses the canonical fixes that `bukc facts` reports |
+| Depends on | E0 of the [Std rewrite plan](../stdlib-rewrite-plan.md) (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001); nothing else. The idiom gate uses the canonical fixes that `bukc facts` reports |
 | Unblocks | STD-CORE-001 M2 and every later slice of the [Std rewrite plan](../stdlib-rewrite-plan.md); enforcement of SB3, SB5, SB6, SB7 and SB15 without reviewer attention |
 | Decisions | SB9, SB3, SB5, SB6, SB7, SB15, P6; SR3 (the lint starts as a ratchet); SR26; SR33 |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3), stdlib-core before |

@@ -5,7 +5,7 @@
 | Lane | L1 |
 | Minimum review tier | C (declaration and call syntax; projection of defaults into `.bki`) |
 | Depends on | E0 of the [Std rewrite plan](../stdlib-rewrite-plan.md) (BORROW-QUALIFY-001); none across lanes otherwise |
-| Unblocks | STD-CORE-001 M3 (compare-exchange results with named payloads); STD-COLLECTIONS-001 M1 (`HashMap.Create(seed: HashSeed = HashSeed.Fresh(), …)`) |
+| Unblocks | STD-CORE-001 M3 (compare-exchange results with named payloads); STD-MEMORY-001 M4 (P4.2: default parameter values in the owners' signatures); STD-SYSTEM-001 M4 (`Spawn`'s `stackBytes` and `name` defaults); STD-COLLECTIONS-001 M1 (`HashMap.Create(seed: HashSeed = HashSeed.Fresh(), …)`) |
 | Decisions | SR2 (the E2 items the rewrite requires) |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3), stdlib-core before |
 | Status | queued (stub; readiness slice of the Std rewrite plan, filed because ERA1's SYNTAX-ERGO-001 bundle did not deliver these E2 items; design gate open) |

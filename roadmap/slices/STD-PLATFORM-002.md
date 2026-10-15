@@ -6,7 +6,7 @@
 | Sprint | 6 of 8 in the [Std rewrite plan](../stdlib-rewrite-plan.md) |
 | Minimum review tier | C |
 | Pre-review | required after M1 |
-| Depends on | STD-SYSTEM-001; STD-TEXT-001; STD-HARNESS-001 (lanes: non-root Linux user, digest-pinned image, IPv6 probe, ConPTY fixture), before M1 |
+| Depends on | STD-SYSTEM-001; STD-TEXT-001; STD-HARNESS-001 (lanes: non-root Linux user, digest-pinned image, IPv6 probe, ConPTY fixture), before M1; MODULE-ALIAS-001 (M3: `import Std.Files;` binds `Files`) |
 | Unblocks | STD-DATA-001 (after M6); ASYNC-WORKERS-001 (Platform files, after M3); ASYNC-WINDOWS-001 and ASYNC-LINUX-001 (Platform sockets and `AsNativeHandle`, after M6) |
 | Decisions | SR3, SR5, SR6, SR10, SR11, SR14, SR17, SR18, SR19, SR21, SR22, SR23, SR24, SR26, SR27, SR31, SR32, SR33, SR34; SB3, SB4, SB6, SB8, SB14, SB15; SI1, SI2, SI3, SI3b, SI4, SI5, OC8; IT4, IT9; OD7; D5; D9; MD2; P3; W4 |
 | Profile | advanced-concurrency |
@@ -99,6 +99,19 @@ The host surface is shared Buk over one host Sys layer.
      startup-memory cell.
    - M5: the ConPTY fixture runs a Buk program.
    - M6: the receipt carries the lane's IPv6 probe result.
+
+**Borrow outcomes** (plan §4, borrow-programme dependencies). E0 lands every
+borrow sprint before this sprint starts. A row can still be missing at E0: a
+member its sprint ejected, an owner-only decision not ratified, or a facility
+outside the qualified scope. A milestone that meets a missing row follows its
+rule and records it. This sprint uses them in: fallible construction of handles, buffered readers and writers, and Commands (D, E).
+
+| Borrow outcome | Owning borrow sprint | If it is missing at E0 |
+| --- | --- | --- |
+| One total disposition join for fallible Take | BORROW-CORE-001 (its fallible-join disposition work) | Not optional (it removes false Committed facts). |
+| Sound fallible-Take shapes re-admitted by FALLIBLE-TAKE-RECLAIM-001's `Reclaimed` disposition | BORROW-PRECISION-001 (its owner row prepared by BORROW-BASELINE-001 T1.10) | Std code avoids ThenCommit, FailViaLocal, ChangeParam, UseCleanup, StoreThenReturn, Keep hand-back, ChangeLocalConsume, ThunkIntoResultCallee and mutable-alias retention. A milestone that cannot avoid one is blocked on FALLIBLE-TAKE-RECLAIM-001 and records it. |
+| The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
+| The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
 
 ## Milestones and technical design
 
@@ -2083,6 +2096,13 @@ pinned baselines, read by the owner, never gates):
 Each landing also records compile time (bsum warm, Std cold) and suite time,
 before and after.
 
+**`mirWork` gate** (plan §7.5; performance plan risk K5, decision MW1).
+Each landing runs the strict numeric policy three times, and `mirWork` must
+be equal in all three. The per-package own and replayed `mirWork` table is a
+landing artifact, recorded beside the receipt with its change against the
+sprint's base. A landing above 85% of `MaxMirWork` stops the sprint until the
+owner decides; the budget is never raised to pass.
+
 ## Flagship use
 
 `dogfood/bsum` changes in the same publication as each milestone (P3):
@@ -2154,6 +2174,9 @@ Rift migrates with M2, M3 and M5 (Args, Entries, Join, console values).
     is breaking).
   - After two similar failures, trace the facts and change the hypothesis. A
     compiler gap is repaired at its owner, never shimmed in Std (plan §7.11).
+- **`mirWork`.** A landing whose `mirWork` (strict numeric policy, three equal
+  runs) exceeds 85% of `MaxMirWork` stops the sprint until the owner decides;
+  the budget is never raised (plan §7.5, MW1).
 
 ## Documents and ledgers to update
 

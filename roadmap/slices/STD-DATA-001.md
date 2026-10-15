@@ -6,7 +6,7 @@
 | Sprint | 7 of 8 in the [Std rewrite plan](../stdlib-rewrite-plan.md) |
 | Minimum review tier | C |
 | Pre-review | required after M1 |
-| Depends on | STD-TEXT-001, STD-COLLECTIONS-001 and STD-PLATFORM-002, each landed in full (plan §5: Sprints 4, 5 and 6); STD-SYSTEM-001 transitively, for the Std.Time core of its M2. No readiness row of plan §4 gates a milestone of this sprint beyond PLACE-LOAN-001 (M2's JSON writer value), which lands before STD-TEXT-001 M1. |
+| Depends on | STD-TEXT-001, STD-COLLECTIONS-001 and STD-PLATFORM-002, each landed in full (plan §5: Sprints 4, 5 and 6); STD-SYSTEM-001 transitively, for the Std.Time core of its M2. Readiness rows of plan §4: MODULE-ALIAS-001 (M2: `import Std.Json;` binds `Json`) and PLACE-LOAN-001 (M2's JSON writer value), both landed before STD-TEXT-001 M1. |
 | Unblocks | STD-QUALIFY-001 (plan §5). Outside the program, META-JSON-001's JSON-001 prerequisite (Era 2). No async sprint waits for this sprint (plan §6). |
 | Decisions | SR3, SR5, SR13, SR16, SR17, SR19, SR21, SR25, SR26, SR30, SR31, SR32, SR33, SR34; SB7, SB8, SB15; BF-G3; P3, P6; D5. Naming of `Json.Write`, `Json.Serialize` and `Json.Deserialize`: [serialization](../../std/serialization-json.md). |
 | Profile | advanced-concurrency |
@@ -66,6 +66,18 @@ META-JSON-001's derives (Era 2), with no API change.
 | P7 | M4 | `u64.MultiplyWide`, the bound members of `IntegerRange[T]` and `Std.Sys.Entropy` work on both lanes; the entropy extern is a TEST-POINTS-001 seam |
 | P8 | M5 | STD-CORE-001 M1's Arbitrary core: generation receives `in storage: Allocator`; seeds are recorded and replayed; shrinking works on the recorded choice sequence, or, if the core chose per-strategy shrinkers, no strategy member returns an `opaque` result from a bodyless interface slot (F33). The M5 pre-review reconciles the core's final shape with the table in M5 |
 | P9 | M5 | String conforms to `FromIterator[Rune]` (STD-TEXT-001); if it does not, M5 adds that conformance in Std.Memory, the head owner |
+
+**Borrow outcomes** (plan §4, borrow-programme dependencies). E0 lands every
+borrow sprint before this sprint starts. A row can still be missing at E0: a
+member its sprint ejected, an owner-only decision not ratified, or a facility
+outside the qualified scope. A milestone that meets a missing row follows its
+rule and records it. This sprint uses them in: the JSON reader and writer cursors (H).
+
+| Borrow outcome | Owning borrow sprint | If it is missing at E0 |
+| --- | --- | --- |
+| Field-store loans (FIELD-STORE-LOAN-001) | BORROW-PRECISION-001 | A view-holding struct, iterator or cursor is built whole, never by storing a view into a field of a local holder. |
+| The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
+| The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
 
 ## Milestones and technical design
 
@@ -1510,6 +1522,13 @@ coordinator records each run as a manual qualification run by committing its
 also records compile time (bsum warm and cold, Std cold) and suite time
 through the same command.
 
+**`mirWork` gate** (plan §7.5; performance plan risk K5, decision MW1).
+Each landing runs the strict numeric policy three times, and `mirWork` must
+be equal in all three. The per-package own and replayed `mirWork` table is a
+landing artifact, recorded beside the receipt with its change against the
+sprint's base. A landing above 85% of `MaxMirWork` stops the sprint until the
+owner decides; the budget is never raised to pass.
+
 ## Flagship use
 
 Each landing carries its bsum change (P3). The uses below are proposed to lane
@@ -1560,6 +1579,9 @@ here closes is deleted with its migration.
   - Session imports above 85% of the limit stop the sprint (plan §13).
   - After two similar failures, trace the facts and change the hypothesis
     (plan §7).
+- **`mirWork`.** A landing whose `mirWork` (strict numeric policy, three equal
+  runs) exceeds 85% of `MaxMirWork` stops the sprint until the owner decides;
+  the budget is never raised (plan §7.5, MW1).
 
 ## Documents and ledgers to update
 

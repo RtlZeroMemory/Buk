@@ -6,7 +6,7 @@
 | Sprint | 5 of 8 in the [Std rewrite plan](../stdlib-rewrite-plan.md) |
 | Minimum review tier | C (unsafe Std cores; crossing roles) |
 | Pre-review | required after M1 |
-| Depends on | STD-MEMORY-001 (Sprint 2: List, String, RawStorage, the test allocators, the leak-check build, and the ProcessSeed and FreshIdentity cells of its M3, which gate M1; through it STD-CORE-001's Key, OrderedKey, Hasher, HashSeed, Bound, Reversed, Debug, forwarding interfaces and FromIterator builder); DERIVE-002 (gates M1: the Debug derive; DERIVE-001's Eq, Hash and Ord derives landed in ERA1, and `@derive(Key)` for user keys comes from STD-CORE-001 M3 or DERIVE-002, whichever lands first). No readiness row of plan §4 has a milestone of this sprint as its first consumer. |
+| Depends on | STD-MEMORY-001 (Sprint 2: List, String, RawStorage, the test allocators, the leak-check build, and the ProcessSeed and FreshIdentity cells of its M3, which gate M1; through it STD-CORE-001's Key, OrderedKey, Hasher, HashSeed, Bound, Reversed, Debug, forwarding interfaces and FromIterator builder); DERIVE-002 (gates M1: the Debug derive; DERIVE-001's Eq, Hash and Ord derives landed in ERA1, and `@derive(Key)` for user keys comes from whichever of STD-CORE-001 M3 and DERIVE-002 lands second, M3 under the R1 schedule). Readiness rows of plan §4: DEFAULT-PARAM-001 (M1: the `seed` default of `HashMap.Create`) and VIEW-PLACES-001 (M1: compound assignment and destructuring through views). |
 | Unblocks | STD-DATA-001 (needs M1 and M2: JSON object maps and the collection serialization conformances); STD-QUALIFY-001; the Era 1 criterion "groups with a HashMap". No async sprint depends on this sprint (plan §6). |
 | Decisions | SR1, SR3, SR8, SR11, SR12, SR13, SR14, SR15, SR18, SR21, SR26, SR27, SR29, SR31, SR32, SR33, SR34; SB8, SB11, SB15; BF-G3, BA8, OD6; D5; P3, P5, P6; W4 |
 | Profile | advanced-concurrency |
@@ -46,7 +46,7 @@ HashMap, which meets the Era 1 criterion.
 
 | # | Probe | Gates | Owner if it fails |
 | --- | --- | --- | --- |
-| P1 | Kernel `Key` has `type Lookup` and `EqualsLookup`; `HashKey` adds `HashLookup[H]`; `OrderedKey` adds `CompareLookup` (SR27). Generated conformances exist for every integer width, `bool` and `Rune`, and tag-only enums get synthesized ones. `@derive(Eq, Hash, Key)` on a struct that holds a String gives `Lookup = Self`. | M1 (OrderedKey: M2) | STD-CORE-001 M3; DERIVE-001 |
+| P1 | Kernel `Key` has `type Lookup` and `EqualsLookup`; `HashKey` adds `HashLookup[H]`; `OrderedKey` adds `CompareLookup` (SR27). Generated conformances exist for every integer width, `bool` and `Rune`, and tag-only enums get synthesized ones. `@derive(Eq, Hash, Key)` on a struct that holds a String gives `Lookup = Self`. | M1 (OrderedKey: M2) | STD-CORE-001 M3 (the Key derive, under DERIVE-002's second-lander rule); DERIVE-001 (Eq, Hash) |
 | P2 | `Hasher`, `Hash.Hash[H]`, `DefaultHasher`, `HashSeed.Fixed`, `Fold` and `MultiplyWide` exist; the Kernel cells `ProcessSeed()` and `FreshIdentity()` return values | M1 | STD-CORE-001 M3; STD-MEMORY-001 M3 |
 | P3 | A defaulted parameter whose default is a call is evaluated at every call that omits it; named union payloads construct and match | M1 | the E2 readiness row of plan §4 |
 | P4 | A failure set that names a method generic parameter (`fails AllocError \| E`) binds and propagates | M1 | ERROR-COMPOSE-001 or E2 |
@@ -61,6 +61,22 @@ HashMap, which meets the Era 1 criterion.
 | P13 | A dependent extent `[T; C + 1]` under a const generic parameter `C` | M2 | the typed const owner (S01). Fallback: the B-tree core takes a second const parameter `Edges` and asserts `Edges == C + 1`. |
 | P14 | `MutableSpanSource[T]` and its default members (SR32) | M3 | STD-CORE-001 M4 |
 | P15 | STD-CORE-001 M5's FromIterator builder passes SizeHint's lower bound to the destination's construction member and calls `ReserveNext` before every `Next`, including the one that ends the source; inside a generic conformance, an unbounded type parameter `K` gets the synthesized no-op `Discharge[K]` | M4 | STD-CORE-001 M5; STD-COLLECT-001 |
+
+**Borrow outcomes** (plan §4, borrow-programme dependencies). E0 lands every
+borrow sprint before this sprint starts. A row can still be missing at E0: a
+member its sprint ejected, an owner-only decision not ratified, or a facility
+outside the qualified scope. A milestone that meets a missing row follows its
+rule and records it. This sprint uses them in: M4 Collect targets (A, B); fallible insertion (E); map and set iterators (F); OrderedMap node code (I: PARTIAL-MOVE-RECLAIM-001).
+
+| Borrow outcome | Owning borrow sprint | If it is missing at E0 |
+| --- | --- | --- |
+| Scratch and allocation backing cannot escape through Change inputs (BA8; C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001; SEM351, SEM356) | BORROW-CORE-001 | Not optional (soundness). `Collect` over a claim-retaining iterator stays rejected; such an iterator declares a non-independent ItemRelation. |
+| The proposed Change-input retention source for allocation backing | owner row pending in the borrow programme; its implementing slice is named when decided | Row A's rule applies, and the consuming milestone records the exclusion in its acceptance. |
+| Sound fallible-Take shapes re-admitted by FALLIBLE-TAKE-RECLAIM-001's `Reclaimed` disposition | BORROW-PRECISION-001 (its owner row prepared by BORROW-BASELINE-001 T1.10) | Std code avoids ThenCommit, FailViaLocal, ChangeParam, UseCleanup, StoreThenReturn, Keep hand-back, ChangeLocalConsume, ThunkIntoResultCallee and mutable-alias retention. A milestone that cannot avoid one is blocked on FALLIBLE-TAKE-RECLAIM-001 and records it. |
+| Generic forwarding of associated item relations (RR15) | BORROW-PRECISION-001 T4.2 (REPAIR or NEW) | Adapters and iterators over borrowed items stay within the qualified scope; NEW rows keep their design gate. |
+| BORROW-PRECISION-SURVIVORS-001, EMPTY-CASE-EVIDENCE-001, PARTIAL-MOVE-RECLAIM-001, GENERIC-PANIC-EDGE-001 | BORROW-PRECISION-001 | The milestone uses the qualified shapes and records the blocker; never a Std workaround (plan §13). |
+| The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
+| The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
 
 ## Milestones and technical design
 
@@ -214,12 +230,12 @@ export opaque HashMap[K, V] requires K: HashKey + MustDrop, V: MustDrop
     export func GetOrInsertWith[E](
         change self,
         key: K.Lookup,
-        func take create(): (K, V) fails E,
+        must_drop func take create(): (K, V) fails E,
     ): MutView[V] fails AllocError | E;                        // a borrowed probe; the owned key is made on a miss
 
     export func Remove(change self, key: K.Lookup): Option[V];
     export func RemoveEntry(change self, key: K.Lookup): Option[(K, V)];
-    export func RemoveWhere(change self, func change remove(key: View[K], value: View[V]): bool);
+    export func RemoveWhere(change self, func remove(key: View[K], value: View[V]): bool);
     export func Drain(change self, func change consumer(take key: K, take value: V) [no_panic, no_trap]);
 
     export func Iter(self): opaque Iterator[Item = (View[K], View[V])];
@@ -266,7 +282,7 @@ export opaque HashSet[T] requires T: HashKey + MustDrop
     export func Contains(self, value: T.Lookup): bool;
     export func Get(self, value: T.Lookup): Option[View[T]];
     export func Remove(change self, value: T.Lookup): Option[T];
-    export func RemoveWhere(change self, func change remove(value: View[T]): bool);
+    export func RemoveWhere(change self, func remove(value: View[T]): bool);
     export func Drain(change self, func change consumer(take value: T) [no_panic, no_trap]);
 
     export func Iter(self): opaque Iterator[Item = View[T]];
@@ -642,7 +658,7 @@ export opaque OrderedMap[K, V] requires K: OrderedKey + MustDrop, V: MustDrop
     export func GetOrInsertWith[E](
         change self,
         key: K.Lookup,
-        func take create(): (K, V) fails E,
+        must_drop func take create(): (K, V) fails E,
     ): MutView[V] fails AllocError | E;
 
     export func Remove(change self, key: K.Lookup): Option[V];
@@ -651,7 +667,7 @@ export opaque OrderedMap[K, V] requires K: OrderedKey + MustDrop, V: MustDrop
     export func Last(self): Option[(View[K], View[V])];
     export func PopFirst(change self): Option[(K, V)];
     export func PopLast(change self): Option[(K, V)];
-    export func RemoveWhere(change self, func change remove(key: View[K], value: View[V]): bool);
+    export func RemoveWhere(change self, func remove(key: View[K], value: View[V]): bool);
     export func Drain(change self, func change consumer(take key: K, take value: V) [no_panic, no_trap]);
 
     export func Range(self, lower: Bound[K.Lookup], upper: Bound[K.Lookup])
@@ -685,7 +701,7 @@ export opaque OrderedSet[T] requires T: OrderedKey + MustDrop
     export func Last(self): Option[View[T]];
     export func PopFirst(change self): Option[T];
     export func PopLast(change self): Option[T];
-    export func RemoveWhere(change self, func change remove(value: View[T]): bool);
+    export func RemoveWhere(change self, func remove(value: View[T]): bool);
     export func Drain(change self, func change consumer(take value: T) [no_panic, no_trap]);
 
     export func Range(self, lower: Bound[T.Lookup], upper: Bound[T.Lookup])
@@ -1307,6 +1323,11 @@ one reservation owner, the builder.
     literal other than 0, 1 and 2 is a named constant.
 39. [M1–M4] Every corpus run case and native test of this sprint passes under the
     SR12 leak-check build.
+40. [M4] `Collect` and `Extend` into every collection of this sprint over a
+    claim-retaining iterator are rejected (SEM351 or SEM356) unless the
+    iterator declares a non-independent ItemRelation; the exclusion is
+    documented on each target until the proposed Change-input retention
+    source for allocation backing lands (plan §4).
 
 ## Test plan
 
@@ -1355,6 +1376,7 @@ gets its `development/test-affinity.json` rule.
 | T34 | UNIT | IteratorLaws over every iterator member (37) | both |
 | T35 | DOC + LINT | doc examples, the lint ratchet, unsafe placement, named constants (38) | both |
 | T36 | MEAS | the Performance evidence rows; recorded, never a gate | Windows, Linux |
+| T37 | COR | [M4] Collect and Extend over a claim-retaining iterator into HashMap, HashSet, OrderedMap, OrderedSet, Deque and PriorityQueue: fail cases, and the non-independent ItemRelation run case (40) | both |
 
 All runs of T3–T34 use the leak-check build (acceptance 39). S3 runs every row
 except T22's full sweep and T36.
@@ -1473,6 +1495,13 @@ HashMap u64 lookups at 10^5 entries more than 25% slower than hashbrown is a
 finding that the sprint report explains, not a gate. A SWAR group is expected to
 trail hashbrown's SSE2 groups until SIMD lands (tech #66).
 
+**`mirWork` gate** (plan §7.5; performance plan risk K5, decision MW1).
+Each landing runs the strict numeric policy three times, and `mirWork` must
+be equal in all three. The per-package own and replayed `mirWork` table is a
+landing artifact, recorded beside the receipt with its change against the
+sprint's base. A landing above 85% of `MaxMirWork` stops the sprint until the
+owner decides; the budget is never raised to pass.
+
 ## Flagship use
 
 bsum gains `--count-by=<n>`, the Era 1 "groups with a HashMap" criterion
@@ -1539,6 +1568,9 @@ bsum gains `--count-by=<n>`, the Era 1 "groups with a HashMap" criterion
   - Numeric-policy session imports above 85% of the limit stop the sprint (plan
     §13).
   - After two similar failures, trace the facts and change the hypothesis.
+- **`mirWork`.** A landing whose `mirWork` (strict numeric policy, three equal
+  runs) exceeds 85% of `MaxMirWork` stops the sprint until the owner decides;
+  the budget is never raised (plan §7.5, MW1).
 
 ## Documents and ledgers to update
 

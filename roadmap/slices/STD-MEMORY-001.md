@@ -6,7 +6,7 @@
 | Sprint | 2 of 8 in the [Std rewrite plan](../stdlib-rewrite-plan.md) |
 | Minimum review tier | C |
 | Pre-review | required after M1 |
-| Depends on | STD-CORE-001; readiness rows ALLOC-PROTOCOL-001, RAWCELL-001, ABI-INTEXT-001 and FFI-SYMBOL-LINK-001 (M1); OWNER-FACTS-001 (M1 capability fields, M2 carriers); REJECTED-PROPAGATION-001 (M4); OWNER-INDEX-001 (M4: owners index as their span); GENERIC-SEND-BOUND-001 (M7); default parameter values (M4), through the plan's new L1 readiness slice unless E2 delivers them |
+| Depends on | STD-CORE-001; readiness rows ALLOC-PROTOCOL-001, RAWCELL-001, ABI-INTEXT-001 and FFI-SYMBOL-LINK-001 (M1); OWNER-FACTS-001 (M1 capability fields, M2 carriers); REJECTED-PROPAGATION-001 (M4); OWNER-INDEX-001 (M4: owners index as their span); GENERIC-SEND-BOUND-001 (M7); DEFAULT-PARAM-001 (M4: default parameter values) |
 | Unblocks | STD-SYSTEM-001, STD-TEXT-001, STD-COLLECTIONS-001; ASYNC-FRAMES-001 (allocators and RawStorage); ASYNC-SCOPES-001 (containers) |
 | Absorbs | SYSTEM-ALLOC-001 and STD-SYS-001's ABI base, memory, entropy and errors (M1); RAWSTORAGE-001 (M2); ARENA-001 (M3); MIGRATE-HEAP-001 (M4–M5) and MIGRATE-HEAP-002 (M6–M7), with parity on deterministic proxies and STD-HARNESS-001, not NIGHTLY-001; DECL-CONTAINERS-001 (M4–M7: each family is declared and implemented in one milestone, and the separate declare-first step is dropped) |
 | Decisions | SR1, SR3, SR6, SR8, SR9, SR11, SR12, SR13, SR14, SR16, SR18, SR21, SR25, SR26, SR27, SR29, SR31, SR32, SR33, SR34; SB1, SB2, SB3, SB4, SB7, SB8, SB11, SB12, SB13, SB14, SB15; P3, P5, P6; D5, D9; BF-G3, MP1; MD2, MD5, SC5; M10, OD8; W4 |
@@ -62,6 +62,8 @@ can run without its row never waits for it (plan §4).
 | FFI-SYMBOL-LINK-001 [C] | M1 | local and imported extern agreement (SEM372 across packages) while the old Sys packages import from the base |
 | OWNER-FACTS-001 [C] | M2 | payload carriers, conditional `@cleanup` and the release of raw owners, capability fields and backing, the `unique-owner` and `shared-refcount` roles |
 | REJECTED-PROPAGATION-001 [L2] | M4 | `try` converts an obligation-free `Rejected[T, E]` to `E` (SR31) |
+| OWNER-INDEX-001 [G] | M4 | owners index and slice as their span: `x[i]`, `x[a..b]` and their writes (SR36) |
+| DEFAULT-PARAM-001 [L1] | M4 | default parameter values in the owners' signatures |
 | GENERIC-SEND-BOUND-001 [G] | M7 | `requires T: Send` for Shared's crossing in generic code |
 
 **Entry probes.** Each passes on the base before the milestone's first
@@ -85,6 +87,22 @@ symbol, the routes it deletes (Greenfield).
 | P6.1 | M6 | a raw owner whose release is declared without the MustDrop permission is linear for an obligation-carrying payload (it must be consumed; abandoning it rejects) |
 | P7.1 | M7 | GENERIC-SEND-BOUND-001: `requires T: Send` is admitted and checked at calls |
 | PB.n | M4–M7 | the family's parity baseline on the builtins: corpus outcomes, the O2 IR of its named loops, allocation counts through the leak-check wrapper, MEAS rows |
+
+**Borrow outcomes** (plan §4, borrow-programme dependencies). E0 lands every
+borrow sprint before this sprint starts. A row can still be missing at E0: a
+member its sprint ejected, an owner-only decision not ratified, or a facility
+outside the qualified scope. A milestone that meets a missing row follows its
+rule and records it. This sprint uses them in: Arena- and Scratch-backed values and builders (A); `Box.Create`, `Shared.Create` and List insertion failing `Rejected[T, AllocError]` (D, E); `Replace(index, take value)` on owners (G); container accessors (I).
+
+| Borrow outcome | Owning borrow sprint | If it is missing at E0 |
+| --- | --- | --- |
+| Scratch and allocation backing cannot escape through Change inputs (BA8; C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001; SEM351, SEM356) | BORROW-CORE-001 | Not optional (soundness). `Collect` over a claim-retaining iterator stays rejected; such an iterator declares a non-independent ItemRelation. |
+| One total disposition join for fallible Take | BORROW-CORE-001 (its fallible-join disposition work) | Not optional (it removes false Committed facts). |
+| Sound fallible-Take shapes re-admitted by FALLIBLE-TAKE-RECLAIM-001's `Reclaimed` disposition | BORROW-PRECISION-001 (its owner row prepared by BORROW-BASELINE-001 T1.10) | Std code avoids ThenCommit, FailViaLocal, ChangeParam, UseCleanup, StoreThenReturn, Keep hand-back, ChangeLocalConsume, ThunkIntoResultCallee and mutable-alias retention. A milestone that cannot avoid one is blocked on FALLIBLE-TAKE-RECLAIM-001 and records it. |
+| `prior_backed_by(result, slot)` for Replace (FN2, REPLACE-RESULT-BACKING-001) | BORROW-PRECISION-001 | The Replace result keeps today's conservative backing. |
+| BORROW-PRECISION-SURVIVORS-001, EMPTY-CASE-EVIDENCE-001, PARTIAL-MOVE-RECLAIM-001, GENERIC-PANIC-EDGE-001 | BORROW-PRECISION-001 | The milestone uses the qualified shapes and records the blocker; never a Std workaround (plan §13). |
+| The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
+| The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
 
 ## Milestones and technical design
 
@@ -1111,7 +1129,7 @@ Reverse and the other span algorithms (SR32), under the M4 rule.
      order. `Truncate(count)` with count at or past Count does nothing.
    - `RemoveWhere` compacts in place, preserving order. Removed elements are
      discharged through the policy. A `BackshiftGuard` (Rust's
-     `BackshiftOnDrop`) closes the gap if `keep` panics, so every element stays
+     `BackshiftOnDrop`) closes the gap if `remove` panics, so every element stays
      owned exactly once.
    - `Drain` hands every element to `consumer` in order. Capacity is kept.
    - `IntoIter` moves the storage into an internal raw-owner iterator with an
@@ -1609,6 +1627,26 @@ scope (CORE-ERASURE-001).
     modules.
 44. [all] Session imports stay below 85% of the limit. Compile time and suite
     time are recorded at each landing.
+45. [M5] The must-pass regressions of plan §7.4 for List are corpus cases with
+    their stated outcomes. Each is ported to this sprint's API, and the port
+    keeps the defect's shape:
+    - C6 (`c6-list-field-span.buk`): `Elem(arr, i)` returns
+      `arr[i].L.AsSpan()` with `L: List[i32]`, the list built by
+      `WithCapacity` and `AddReserved`; builds and runs, exit 42.
+    - The C6 soundness twin (`c6-list-field-span-mutated.buk`): the same span
+      kept live while `Push(change arr[0].L, k)` grows the list; SEM202.
+    - n9 (`n9-list-token-for-take.buk`): a MutView token stored with
+      `List.AddReserved` and consumed by `for x in take xs`, written with a
+      span of a local that dies first; `GetMutChecked` becomes `GetMut`;
+      SEM202. BORROW-CORE-001 owns n9 if the soundness integration's triage
+      still reproduces it (ruling of 15 October; borrow plan §7); this sprint
+      carries it as a must-pass regression either way.
+46. [M6] The C8 must-pass regression (`c8-smalllist-set-call-result.buk`) is
+    a corpus case ported to the new API with its shape kept: a fallible store
+    of a call-result owner into a `SmallList[List[u8], 4]`,
+    `try s.Add(Mk(7))` in a function failing `Rejected[List[u8], CapacityError]`
+    (`SmallList.Set` and its `BoundsError` are deleted, plan §11), reaching
+    both the stored and the rejected path; builds and runs, exit 42.
 
 ## Test plan
 
@@ -1661,6 +1699,8 @@ scope (CORE-ERASURE-001).
 | T45 | UNIT | the stale-reference search per milestone; inventory and architecture agreement (Acc 42) | Windows |
 | T46 | DOC + LINT | doc examples of every export; Std lint; numeric policy; unsafe placement (Acc 43) | both |
 | T47 | MEAS | the rows of Performance evidence; compile time, suite time and session imports (Acc 44) | Windows, Linux |
+| T48 | COR | [M5] must-pass regressions C6 (run 42), C6 twin (SEM202) and n9 (SEM202), ported from `roadmap/assessments/era1-integration-001/std-rewrite-regressions/` (45) | both |
+| T49 | COR | [M6] must-pass regression C8 ported to `SmallList.Add` (run 42) (46) | both |
 
 Each new F# test file gets its `development/test-affinity.json` rule. Corpus
 cases live under `tests/corpus/{run,fail,check,test}/std/memory/<topic>-*.buk`.
@@ -1824,6 +1864,15 @@ baselines at O2 on both lanes; read by the owner, never gates):
 | Box, OwnedArray, SmallList, Pool | the recorded builtin (no external baseline; Pool alone) |
 | compile time (bsum warm, Std cold), suite time, session imports | the previous landing |
 
+**`mirWork` gate** (plan §7.5; performance plan risk K5, decision MW1).
+Each landing runs the strict numeric policy three times, and `mirWork` must
+be equal in all three. The per-package own and replayed `mirWork` table is a
+landing artifact, recorded beside the receipt with its change against the
+sprint's base. A landing above 85% of `MaxMirWork` stops the sprint until the
+owner decides; the budget is never raised to pass. The gate is mandatory at every
+milestone landing of this sprint: owned storage moves from compiler intrinsics
+into generic Buk code that every later package instantiates.
+
 ## Flagship use
 
 - **M1.** bsum declares `Buk.Std.Memory` (its Main takes storage, SR8), and its
@@ -1891,6 +1940,9 @@ baselines at O2 on both lanes; read by the owner, never gates):
   - Session imports above 85% of the limit stop the sprint (SB15).
   - After two similar failures, the facts are traced and the hypothesis
     changes.
+- **`mirWork`.** A landing whose `mirWork` (strict numeric policy, three equal
+  runs) exceeds 85% of `MaxMirWork` stops the sprint until the owner decides;
+  the budget is never raised (plan §7.5, MW1).
 
 ## Documents and ledgers to update
 
