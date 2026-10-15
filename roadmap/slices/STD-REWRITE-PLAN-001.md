@@ -21,7 +21,7 @@ The plan is reconciled with everything that landed since its 7 October draft:
 ERA1, the compiler performance programme and the Final Borrow Checker plan.
 No implementation starts before BORROW-QUALIFY-001 has landed (owner, 15
 October 2026). Applying the SR text to the design owners, the standards, the
-review policy, the lane tables, the async specs, the ledgers and the skills is
+review policy, the remaining lane tables, the async specs, the ledgers and the skills is
 [STD-REWRITE-OWNERS-001](STD-REWRITE-OWNERS-001.md), the first slice at the
 rewrite's start (ruling BP-R67).
 
@@ -47,7 +47,8 @@ rewrite's start (ruling BP-R67).
      STD-HARNESS-001, RAWCELL-001, OWNER-FACTS-001, REJECTED-PROPAGATION-001,
      FFI-VARIADIC-001, TEST-POINTS-001, EXIT-CLEANUP-001 and PLACE-LOAN-001;
      the readiness specs split from landed slices, DERIVE-002 and INTERP-002;
-     the E2 fallback stubs DEFAULT-PARAM-001 and CLOSURE-ASSIGN-001; and the
+     the E2 fallback stubs DEFAULT-PARAM-001, NAMED-PAYLOAD-001 and
+     CLOSURE-ASSIGN-001; the stub CORE-CLONE-BACKING-001; and the
      stub STD-REWRITE-OWNERS-001.
    - The staged [source profile](../std-rewrite-source-profile.md) (SR26).
 3. **Existing readiness specs.** Each one's scope, header rows and consumers
@@ -75,10 +76,14 @@ rewrite's start (ruling BP-R67).
    - Every other readiness spec in plan §4 gets its Unblocks and Depends-on
      rows updated to name the consuming milestone, and its Profile row says
      advanced-concurrency once E6 has landed (SR3).
-4. **Roadmap and CONTEXT.** The roadmap's Std rewrite row and lane S head, and
-   the CONTEXT pointer, name the cemented plan and its start condition. The
-   borrow programme's rows do not change. The lane tables, the finishing map
-   and the absorbed specs' header lines are STD-REWRITE-OWNERS-001's.
+4. **Roadmap and CONTEXT.** The roadmap's Std rewrite row and lane S row, and
+   the CONTEXT pointer, name the cemented plan and its start condition; the
+   lane G row is re-ordered now to plan §4 (entry items E4 and E5, then the
+   readiness members after E0 and E0b, with DECL-CONTAINERS-001 removed as
+   absorbed), keeping its head (coordinator ruling BP-R70). The borrow
+   programme's rows do not change. The lane heads that need a `status/` edit,
+   the other lane tables, the finishing map and the absorbed specs' header
+   lines are STD-REWRITE-OWNERS-001's.
 5. **Text that names the cementing slice.** Specs that said "the cementing
    slice" for work now in STD-REWRITE-OWNERS-001 name that slice.
 

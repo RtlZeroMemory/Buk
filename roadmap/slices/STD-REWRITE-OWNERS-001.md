@@ -62,9 +62,10 @@ could drift.
    from async sprints to every planned sprint (SR1).
 
 4. **Roadmap and absorbed specs.**
-   - The lane tables move the absorbed specs, record the readiness rows in
-     their lanes, and move the rewrite's lane M paths to lane S for the
-     program (plan §4).
+   - The lane tables (lane G was re-ordered by STD-REWRITE-PLAN-001) move the
+     absorbed specs, record the readiness rows in their lanes, move the lane S
+     head to this plan with its `status/` nextGoal edit, and move the rewrite's
+     lane M paths to lane S for the program (plan §4).
    - `roadmap/finishing-map.md` records the era moves of plan §11.
    - `roadmap/slices/README.md` and `CONTEXT.md` (the lanes table) follow.
    - Each absorbed spec gets a header line naming its owning sprint and

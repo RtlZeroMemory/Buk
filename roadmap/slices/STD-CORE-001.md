@@ -2211,6 +2211,12 @@ owner decides; the budget is never raised to pass. The gate is mandatory at ever
 milestone landing of this sprint: it rewrites Std.Kernel, which was 84.4% of
 the baseline `mirWork`.
 
+**`mirWork` forecast** (plan §7.5, ruling BP-R70). M1 records a per-package
+`mirWork` projection for the eight sprints, from the M1 measurement and each
+sprint's planned packages and instantiations, as a landing artifact. A measured
+or projected total above 75% of `MaxMirWork` triggers the lane C performance
+follow-ups early; the 85% stop rule is unchanged.
+
 ## Flagship use
 
 Each milestone lands one `dogfood/bsum` change, with identical outputs on the
