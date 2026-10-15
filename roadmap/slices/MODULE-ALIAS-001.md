@@ -61,10 +61,16 @@ Wildcard imports, re-exports (SB3) and nested module aliasing.
    diagnostics.
 3. `import X.Json as Json;` and `import X.Json;` in one module report one
    collision.
+4. `import P.M;` is rejected with a located diagnostic when `M` is not an
+   exported module of `P`, and when `P` is not a direct dependency of the
+   importing package.
+5. A module alias that has the same name as a prelude name (for example a
+   module `Std.Result` imported as `Result`) is a located collision, not a
+   silent shadow, per Design 3.
 
 ## Tests
 
-COR run and fail cases for acceptance 1–3; one SF case.
+COR run and fail cases for acceptance 1–5; one SF case.
 
 ## Std use
 

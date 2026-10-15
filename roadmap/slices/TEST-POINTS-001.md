@@ -312,11 +312,14 @@ Each new F# test file gets its `development/test-affinity.json` rule.
   - the lost-wakeup interleavings of `Std.Sys.Wait` and the Std.Sync locks;
   - the STR row: an uncontended lock and unlock make no seam call.
 - **ASYNC-FRAMES-001 M3** marks the runtime's protocol transitions (Scope item 7).
-- **Adoption list (SB8).** The symbol-replacement fixtures in
-  `tests/Buk.Tests/ThreadNativeFixtureTests.fs` stand in for seams. STD-SYSTEM-001
-  M1 replaces them with seams and FailingAllocator rows when it rewrites the
-  thread start path they test. After that, no test replaces an OS symbol at
-  link time.
+
+## Adoption list
+
+The symbol-replacement fixtures in
+`tests/Buk.Tests/ThreadNativeFixtureTests.fs` stand in for seams.
+STD-SYSTEM-001 M1 replaces them with seams and FailingAllocator rows when it
+rewrites the thread start path they test. After that, no test replaces an OS
+symbol at link time.
 
 ## Documents and ledgers to update
 
@@ -332,15 +335,11 @@ Each new F# test file gets its `development/test-affinity.json` rule.
 - `development/testing-strategy.md`: fault injection through seams; syscall
   counts.
 - `status/compiler-primitives.json`: the `test-points` family.
-- `roadmap/slices/ASYNC-FRAMES-001.md`: Scope item 7.
-- Further async text that also says Sprint 2 builds the mechanism (outside
-  STD-REWRITE-OWNERS-001's async item today, so that slice must add it):
-  - `roadmap/async-sprint-plan.md` §4: the shared-infrastructure bullet
-    "`runtime-test` builds with transition hooks and structural counters
-    (Sprint 2)", the "Test builds" paragraph, and the FI row "Linked C fixtures
-    replacing allocator, thread, clock or OS entry points";
-  - `roadmap/slices/ASYNC-PROTOCOL-001.md` M5: the probe's "*built by Sprint 2*"
-    becomes "*built by TEST-POINTS-001*".
+- Not edited here: the async text that says Sprint 2 builds the mechanism
+  (`roadmap/slices/ASYNC-FRAMES-001.md` Scope item 7, `roadmap/async-sprint-plan.md`
+  §4's shared-infrastructure bullet, "Test builds" paragraph and FI row, and
+  ASYNC-PROTOCOL-001 M5's probe owner). STD-REWRITE-OWNERS-001's async item
+  applies those edits; this slice's Scope 7 checks them at its review.
 - `development/decision-log.md`: the gate's entry and its disposition.
 - `development/test-affinity.json`: rules for the new test files.
 

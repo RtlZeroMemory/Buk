@@ -133,11 +133,16 @@ verb, `Print`.
 9. No `WriteFormat`, `AppendFormat` or `FormatValue`-family declaration or
    caller remains (structural test), and INTERP-001's landed corpus cases pass
    after migration with unchanged expected output.
+10. A writer that fails midway through a `Print` stops at the failing write:
+    the prefix already written stays written, no later hole is displayed, the
+    writer's error propagates as `W.Error`, and every temporary owner of the
+    format value is cleaned up (IB2's sink-failure rule).
 
 ## Tests
 
 COR run cases with expected stdout; COR fail cases for every spec rule; SF
-cases for a generic user sink; STR rows for zero allocation and write shape.
+cases for a generic user sink; STR rows for zero allocation and write shape;
+a COR run case with a failing writer for acceptance 10.
 
 ## Std use
 

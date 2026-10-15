@@ -50,10 +50,17 @@ rewinds; STD-MEMORY-001 M3 decides its form).
 - A user-defined List-equivalent gets the same borrow diagnostics as `List`
   on the negative corpus (mutation while a view is live, growth invalidation).
 - `ExclusivePartition` round-trips through projection with hostile rejection.
+- `GetDisjointMut`'s disjointness written in source: two results for distinct
+  indices are written in either order and both writes are observed (a positive
+  case consistent with FN7's authenticated DisjointLoans facts), and a call
+  whose results may overlap (equal indices, or ranges that intersect) is
+  rejected at the call or panics with its reason before minting two tokens, as
+  the source fact states (a negative case).
 
 ## Tests
 
-Corpus fail cases, projection hostile cases, native cases for the user List.
+Corpus fail cases, projection hostile cases, native cases for the user List,
+and the `GetDisjointMut` positive and overlapping-result negative cases.
 
 ## Std use
 

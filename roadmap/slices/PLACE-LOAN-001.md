@@ -86,6 +86,11 @@ lives, exactly as a span narrowing does today.
    gets the same loans and diagnostics from the `.bki` alone; a hostile bundle
    that drops the relation is rejected.
 5. No allocation and no code beyond taking an address (STR).
+6. While a `View.Of(place)` shared loan is live, a write to the place or a
+   `MutView.Of(change place)` of it is SEM202; two shared loans coexist.
+7. `MutView.Of(change place)` of a `let` place is rejected (it is not a
+   `change`-able place), and lending a temporary (a call result or literal)
+   through either member is rejected with the place diagnostic.
 
 ## Tests
 
@@ -95,6 +100,7 @@ lives, exactly as a span narrowing does today.
 | T2 | SF | acceptance 4 | both |
 | T3 | STR | acceptance 5 | both |
 | T4 | UNIT | forged lends rejected by HIR and MIR verification | both |
+| T5 | COR fail | acceptance 6 and 7: the shared-loan conflict, the `let` place and the temporary | both |
 
 Each new F# test file gets its `development/test-affinity.json` rule.
 
@@ -113,7 +119,10 @@ missing step if this slice is late.
 `language/borrowing.md` (lending a whole place), `std/foundation-api.md`
 (`View.Of`, `MutView.Of`), `compiler/borrow-solver.md`,
 `compiler/projection-interface.md`, `status/language-capabilities.json`
-(evidence; no state change).
+(evidence; no state change), and `status/compiler-primitives.json`: the two
+new trusted loan-minting members, as rows of DECL-VIEWS-001's member table and
+the primitive inventory, each with its irreducible reason and the hostile
+evidence of T4.
 
 ## Flagship use
 

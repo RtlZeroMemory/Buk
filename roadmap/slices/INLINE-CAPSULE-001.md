@@ -250,7 +250,10 @@ Each new F# test file gets its `development/test-affinity.json` rule.
 - **STD-COLLECTIONS-001 M1** marks the small helpers of the SwissTable core and
   adds the STR row: the O2 lookup loop of `HashMap[u64, V]`, instantiated in a
   consumer package, contains no call to `DefaultHasher.WriteU64`'s symbol.
-- Adoption list (SB8): none. No Std stand-in exists for this feature today.
+
+## Adoption list
+
+None. No Std stand-in exists for this feature today.
 
 ## Documents and ledgers to update
 

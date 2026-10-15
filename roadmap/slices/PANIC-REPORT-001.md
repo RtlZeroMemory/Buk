@@ -397,8 +397,11 @@ Each new F# test file gets its `development/test-affinity.json` rule.
 - `development/buk-stdlib-code-standards.md` ("Failure, resources and
   storage"): a Std `panic` states its reason, and a bare `panic` in `lib/` is a
   review finding.
-- Adoption list: empty. A Std stand-in written before this lands, such as a
-  comment explaining a bare `panic`, is added here and migrated.
+
+## Adoption list
+
+Empty. A Std stand-in written before this lands, such as a comment explaining
+a bare `panic`, is added here and migrated.
 
 ## Documents and ledgers to update
 

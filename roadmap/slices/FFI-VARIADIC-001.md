@@ -223,12 +223,16 @@ nothing could justify the facts those kinds carry.
    the call.
 6. **glibc on the Linux lane.**
    - `syscall(SYS_gettid)` equals `gettid()`.
-   - `syscall(SYS_futex, word, FUTEX_WAKE_PRIVATE, 1, null, null, 0)` on a
-     word with no waiter returns 0, with every variadic argument passed as
-     `C.Long` or as a pointer.
+   - `syscall(SYS_futex, word, FUTEX_WAKE_PRIVATE, WakeOne, NoTimeout,
+     NoSecondWord, NoValue)` on a word with no waiter returns 0, with every
+     variadic argument a typed `C.Long` constant or a typed pointer (G3: no
+     bare literal in variadic position; `WakeOne: C.Long = 1`,
+     `NoValue: C.Long = 0`, and `NoTimeout` and `NoSecondWord` null pointers of
+     the declared pointer types).
    - `openat(AT_FDCWD, path, O_CREAT | O_WRONLY | O_CLOEXEC, mode)` creates a
      file whose permission bits equal `mode` masked by the process umask.
-   - `fcntl(fd, F_DUPFD_CLOEXEC, 10)` returns a descriptor of at least 10 with
+   - `fcntl(fd, F_DUPFD_CLOEXEC, MinimumDescriptor)` with
+     `MinimumDescriptor: C.Int = 10` returns a descriptor of at least 10 with
      `FD_CLOEXEC` set.
    - `ioctl(fd, TIOCGWINSZ, pointer)` on a regular file fails with `ENOTTY`.
 7. **Symbol agreement.** A variadic and a fixed declaration of one C symbol is
@@ -279,12 +283,14 @@ Each new F# test file gets its `development/test-affinity.json` rule.
   passes the mode as `C.UInt` (`mode_t`), the `TIOCGWINSZ` argument as a
   `MutPtr` to the target's window-size layout and the `F_DUPFD_CLOEXEC`
   minimum as `C.Int`.
-- **Adoption list (SB8).** `lib/Std.Sys.Files/src/linux.buk` declares
-  `open(path: Ptr[C.Char], options: i32, mode: u32): i32`, a fixed-arity
-  stand-in for this feature. This slice declares
-  `open(path: Ptr[C.Char], options: i32, ...): i32` and migrates its two call
-  sites to pass `mode` as a variadic `u32`. STD-PLATFORM-002 later deletes the
-  package, and its replacement uses `openat`.
+
+## Adoption list
+
+`lib/Std.Sys.Files/src/linux.buk` declares `open(path: Ptr[C.Char], options:
+i32, mode: u32): i32`, a fixed-arity stand-in for this feature. This slice
+declares `open(path: Ptr[C.Char], options: i32, ...): i32` and migrates its
+two call sites to pass `mode` as a variadic `u32`. STD-PLATFORM-002 later
+deletes the package, and its replacement uses `openat`.
 
 ## Documents and ledgers to update
 

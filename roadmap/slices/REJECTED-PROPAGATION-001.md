@@ -321,10 +321,12 @@ package (ALLOC-PROTOCOL-001 lands earlier in writer B's order).
     STD-COLLECTIONS-001 deletes `StringMap`;
   - Kernel's `CollectIntoList` holds MustDrop-bounded items, so its explicit
     handling stays (STD-COLLECT-001 owns it).
-- Adoption list: empty. A Std stand-in written before this slice lands, such as
-  `Reserve(1)` followed by `AddReserved`, or a forwarding catch over an
-  obligation-free `Rejected`, is added here by its writer, and this slice
-  migrates it.
+
+## Adoption list
+
+Empty. A Std stand-in written before this slice lands, such as `Reserve(1)`
+followed by `AddReserved`, or a forwarding catch over an obligation-free
+`Rejected`, is added here by its writer, and this slice migrates it.
 
 ## Documents and ledgers to update
 
