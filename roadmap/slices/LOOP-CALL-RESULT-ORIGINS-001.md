@@ -61,13 +61,17 @@ across `list.Add`.
 
 ## Scope
 
-- `BorrowIssue`: each copied descriptor is recorded with its read point (where the call read
-  its arguments: its store, the reaching definition it was recovered through, or its producing
-  terminator). After the collection pass, `issueCopiedDescriptorLoans` adds, to a fixpoint,
-  every loan whose carrier overlaps the source and whose store reaches the read point
-  (`carrierReaches`, the reaching relation that forwarding and copied captures already use).
-  Each (issue point, carrier, place, kind, allocation backing) is copied once. The copies made
-  during collection are unchanged, so no program becomes more permissive.
+- `BorrowIssue`: one copy rule, `copyReachingLoans`. A copied descriptor's carrier is issued
+  again every loan (not a carrier guard) whose carrier overlaps the source and whose store
+  reaches the call's read point (`carrierReaches`, the reaching relation that forwarding and
+  copied captures already use). The read point is where the call read its arguments: its store,
+  the reaching definition it was recovered through, or its producing terminator.
+  `forwardCopiedDescriptor` records the descriptor and applies the rule to the loans already
+  issued. `issueCopiedDescriptorLoans` applies it again after collection, to a fixpoint. Each
+  (issue point, carrier, place, kind, allocation backing) is copied once, and reach is memoized.
+  The unconditional copy of earlier loans is deleted (review F2, ruling BP-R56). Programs that
+  copy an overwritten earlier value of the source become accepted; each is a recorded precision
+  gain.
 - `compiler/borrow-solver.md`: the copied-descriptor rule among the loop rules.
 - Checked and out of scope: `retainCarriedLoans`, which carries callable and held-token guards,
   has the same ordering. Its loop form is already rejected, because overwriting the guarded
@@ -89,13 +93,20 @@ across `list.Add`.
 
 ## Tests
 
-- Corpus `fail/borrow-loop-call-result/` (9 shapes, SEM202 at the `list.Add`), each with a
-  valid twin `run/borrow-loop-call-result/<shape>-read-first.buk`.
+- Corpus `fail/borrow-loop-call-result/` (24 shapes, SEM202 at the `list.Add`, including every
+  reviewer shape the fix closes), each with a valid twin
+  `run/borrow-loop-call-result/<shape>-read-first.buk`.
+- Precision run cases `overwritten-source-before-call`, `overwritten-source-each-trip` and
+  `result-read-at-its-call` (the read point through a reaching definition).
+- `BorrowRelationNativeTests`: a cross-package callee, in the source build and in the
+  source-free consumer.
 - Boundary run cases `result-dead-before-change`, `fresh-view-each-trip`,
   `unrelated-backedge-view` and `later-store-outside-loop`.
-- Before-fix evidence: the same selection on the base sources fails on the 9 fail cases.
+- Before-fix evidence: the same selection on the base sources fails on every fail case, the
+  cross-package test and the precision run cases.
   Oracle runs of every case on the base and the fix are in the record.
-- `Slice=architecture`, the corpus, the borrow-matrix sample and `check`.
+- `Slice=architecture`, the corpus, the borrow-matrix sample, job-count parity, strict numeric
+  policy and `check`.
 
 ## Review surfaces (Tier C, final review shared with the soundness bundle)
 

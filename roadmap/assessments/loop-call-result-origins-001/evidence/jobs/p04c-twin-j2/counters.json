@@ -1,7 +1,7 @@
 {
  "outcome": "ok",
  "codegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
- "measuredObjectBytes": 6544,
+ "measuredObjectBytes": 6592,
  "measuredExecutableBytes": 80384,
  "counters": [
   {

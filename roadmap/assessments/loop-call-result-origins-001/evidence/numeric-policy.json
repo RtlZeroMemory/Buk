@@ -917,7 +917,7 @@
       "authorityInputs": [
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.IO.Buffered\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "cfc5ad6e32023e498143f8a3f85c9806ab1cd35c4e465691a37be5fc5da04166"
+          "sha256": "5fbf199dbf8f7daa581df26277a52d1881a80bac21013be389d6ba3927a96e56"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.IO.Buffered\\src\\buffered.buk.receipt.json",
@@ -1081,7 +1081,7 @@
       "authorityInputs": [
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.IO.Buffered\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "7d208be8427d58a9d75168a3e5b35cf65519e1cd24f8beeabf3327f12cda8f61"
+          "sha256": "07027413a65b10e91b20cacb918ef04705edc883f607501e16b92f72db6ca1dc"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.IO.Buffered\\src\\buffered.buk.receipt.json",
@@ -1328,7 +1328,7 @@
       "authorityInputs": [
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Json\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "232ad2f2e7b5e0980c0c586dc621aa6ae110acc1a4616b4451fae16d0e83c6c5"
+          "sha256": "b6b1f46aa04865dc3459c6a697580bfb408d5f70b1bbda2625795053e70ddd42"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Json\\src\\json.buk.receipt.json",
@@ -1467,7 +1467,7 @@
       "authorityInputs": [
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Json\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "0650139016ab96f3008a412cbf35c76d198dc0ee91cd60313f3becf351cf0050"
+          "sha256": "e39b2c37b577d003b5f520dd9474e9a435d049ef97b4243fb8c82ac817dcc662"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Json\\src\\json.buk.receipt.json",
@@ -1566,7 +1566,7 @@
       "authorityInputs": [
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Kernel\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "e44a696f67310a8ff0e65151d13c1797e05045edf3c344bd5138d86551ad6c51"
+          "sha256": "911ad8f5cda763c2c420919de9aff9b041b920f3b3ee05667813253b7496f143"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Kernel\\src\\float-text.buk.receipt.json",
@@ -1645,7 +1645,7 @@
       "authorityInputs": [
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Kernel\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "1171621fefea2e513ac39d0aa092456e7232a2f6a1359324b8ea3631bee80d15"
+          "sha256": "b1f77cd7a370ec8263fdcb6f01ce97d9bb05f82cf4fc8473861e031abaca5c18"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Kernel\\src\\float-text.buk.receipt.json",
@@ -1753,7 +1753,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Memory\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "503fb14bf438870e25caad6cd655806245587811f6609351a83b2079be9bd6a3"
+          "sha256": "439cc6d0e2fddb5e6866592ffe0d8be36a9f9d3d4bbbc867d7cc0d66ede5c6f2"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Memory\\src\\collections.buk.receipt.json",
@@ -1867,7 +1867,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Memory\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "d7fab2447967daeed989474beca969a64ae3b7447cd2a79f9d43132f9e1d54c7"
+          "sha256": "61811272dcdcc89eceab0f76428bb5350a907c35ecea91d7040fdf0720537891"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Memory\\src\\collections.buk.receipt.json",
@@ -2080,7 +2080,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Platform\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "76475beb0a3cfadf75adb59c19c7f2829a950363830f984165501a5ad34e9ab3"
+          "sha256": "5a56ae955c57e70e92d00de39498ca6bf06e313645b16dde166c7ece04e7899c"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Platform\\src\\windows.buk.receipt.json",
@@ -2359,7 +2359,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Platform\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "ceab142f52e51460ef8555c9c7862436e6034667add1b3a7ad73331195358bae"
+          "sha256": "5da8069d01ce6b1313d49eec3155f4b449041f7e233ad4cdf57dd519c5d50ef7"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Platform\\src\\linux.buk.receipt.json",
@@ -2619,7 +2619,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Runtime\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "f469ffe4efc6b09ababb289272b258838ea01cb430e9a7feac109fb86727bbe4"
+          "sha256": "31535cb33e210b7a4d55377e8b90d6ddd15080be67b7b9c728831f49ca3c153c"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Runtime\\src\\runtime.buk.receipt.json",
@@ -2873,7 +2873,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Runtime\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "7b17bf0235c62dfd7543761162960ee7ca5b1430386fcd714ca2850ccd10900f"
+          "sha256": "fb6f1b604da1fbe4836f0a5250c5fc6761d9aa5d44b61d7afbbe0f65b895544d"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Runtime\\src\\runtime.buk.receipt.json",
@@ -3082,7 +3082,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sync\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "13893dda517e789dcf00b34feb508b9e2b4a7648f527183495fbfe72fa08881d"
+          "sha256": "7fe5dc626af21f738e0ad765e4207cc1ea6aeffe5d464cbb49d03ec57126183c"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sync\\src\\sync.buk.receipt.json",
@@ -3261,7 +3261,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sync\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "d7e2b55f8865b1af5714bf5b9a19f58b27b1912b995467f5e3b1c2e4e0eced41"
+          "sha256": "b7a32f935708a61fc58d714aa4229ddba17ad8d88450c79caec591c5522a4b09"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sync\\src\\sync.buk.receipt.json",
@@ -3395,7 +3395,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Arguments\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "626cf9a25ccd17250a37577c1167e253f07d989642b9d0405ab1664bbcbdc3b9"
+          "sha256": "710aa959452a12122570d83a5bb9cd05c90d3974879f5765f2ff8f353b1d3ff2"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Arguments\\src\\windows.buk.receipt.json",
@@ -3499,7 +3499,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Arguments\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "1617e2e8697680670b8419f49bf20663f01f4551b3d2f2e08d269129df19f407"
+          "sha256": "9935057bc4e56239d24d30f88b1bc962f36c97e3d4003e5b20fde8cbf1168cf0"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Arguments\\src\\linux.buk.receipt.json",
@@ -3603,7 +3603,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Console\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "4dd3c1671a9084879453568f2b0732c0777d413e326606569ee737cb416b7725"
+          "sha256": "2f21b1cb6e51b2c7f26ed3e43425276610dfaf512768d721f11bbe1550b272d0"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Console\\src\\windows.buk.receipt.json",
@@ -3707,7 +3707,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Console\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "870bdfdba3d8118bb3b21517797b696698f9f8df804fea7032263774010809d5"
+          "sha256": "fb5e4f9e77e0baf099e27382872623194f9f8d3963ce890657882cc233ad0819"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Console\\src\\linux.buk.receipt.json",
@@ -3762,7 +3762,7 @@
       "authorityInputs": [
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Environment\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "31c61661c29e933ca40d2deba65a2e792b592194312412f54cabd1fa3277d907"
+          "sha256": "ce112ebc0b791ef46008a1debeebf7155085763abc8bce1f776e3b6d9a0ddf32"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Environment\\src\\windows.buk.receipt.json",
@@ -3811,7 +3811,7 @@
       "authorityInputs": [
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Environment\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "5c4a85bb9132d1caa964a303e86149834aaa6d54a54fb2d0bf4758ce5a68a297"
+          "sha256": "3184443581bfd69f072727bf73ee138a8a435dc4d0ecdb2c53ad928a530b7666"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Environment\\src\\linux.buk.receipt.json",
@@ -3909,7 +3909,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Files\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "23ddbdbaeb206aecf6f62608681f4a10fbd8f0387f0b6cba79b534bf932d4bcc"
+          "sha256": "64f2b7122c7052506c7855af54b042babae4fcaaf9993d528f10253fe3b8863d"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Files\\src\\windows.buk.receipt.json",
@@ -4013,7 +4013,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Files\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "a233f0ed9961fb035d5ab7acb2cbf96aa2ccab118c3a8e2b3fc280670e2a17a3"
+          "sha256": "e448dd3d166165b3727f8f14f7b83394fd1b81fdd6bb560749c819d21265c8e8"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Files\\src\\linux.buk.receipt.json",
@@ -4117,7 +4117,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Process\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "0f49e136e4137a66faf3d9ca0c4d276ca7dc6486e892cbc9420ff7293ab7e4a7"
+          "sha256": "45fe4dc68e44fb1be6a275b0e219513dd541b17aa25086d7fa4995c6471eda2a"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Process\\src\\windows.buk.receipt.json",
@@ -4221,7 +4221,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Process\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "d1893e0b7ef7d3865bdd0ce72f0f1c17269bd21292933c608330b5ab7031a83f"
+          "sha256": "c4a9b2326de21d7d2acb994addb7a730d49811759a90cd5877c0deba8f4080c5"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Process\\src\\linux.buk.receipt.json",
@@ -4276,7 +4276,7 @@
       "authorityInputs": [
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Scheduling\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "740a6fee5362b246ff3e9b73f654eb43ecebde8d47767e614b228bacf7bbe0d4"
+          "sha256": "23e48b566035aaf13d5053e162ab92786234b6c34aab8151c0fa16b50ea459a9"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Scheduling\\src\\windows.buk.receipt.json",
@@ -4325,7 +4325,7 @@
       "authorityInputs": [
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Scheduling\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "7d5aebb853b0b95c2fefeab3ab9017d1a226e27678a6aec7cedfc3a69cf8c818"
+          "sha256": "02c7c7ce81be5e2c3d225b43646bad0f57d7e369560cc2445c8f9d24f4c7c41f"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Scheduling\\src\\linux.buk.receipt.json",
@@ -4423,7 +4423,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Sync.Mutex\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "979e4bedefe50c14db1e151d93cf42ffb2494b0b2f53ab864e9d916d462301c6"
+          "sha256": "d7573eca76a41db7dea7ec98fe82184515982da13e4fccdc8d9715b5eec1cff4"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Sync.Mutex\\src\\windows.buk.receipt.json",
@@ -4527,7 +4527,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Sync.Mutex\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "f1a5725874c142b3200557498291fc4ca5c0394aa1e74686b7fb6f143df49acc"
+          "sha256": "9846d8cd6ee5fd3b77ed60c2a0a2ef909affbdd74400f9f701266a1989e3aa99"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Sync.Mutex\\src\\linux.buk.receipt.json",
@@ -4631,7 +4631,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Sync.RwLock\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "e92b290fbe2ef2dd603566fa49974cf0cd29807e379569183fce09df3e7da4d4"
+          "sha256": "856e3f646a11769b611799a40015e384a83e98d11254c52d0563831810d298af"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Sync.RwLock\\src\\windows.buk.receipt.json",
@@ -4735,7 +4735,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Sync.RwLock\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "b863cf963b8a937ae9da2e6b55a36c0a217805bb553a62096b86ede4722712cd"
+          "sha256": "a095368740cf138b8b175e608905dc52dfc960266f0ef68a1f33d90851574a59"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Sync.RwLock\\src\\linux.buk.receipt.json",
@@ -4839,7 +4839,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Threading\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "ad44b296b9a4088e806ce67e55bde072aaae00e7331b49afa1c99bbc5cda9b8e"
+          "sha256": "c447a97b0a46a0d904bdbc4215528ff444d7875f4f337b5e56a063d78b80194d"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Threading\\src\\windows.buk.receipt.json",
@@ -4943,7 +4943,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Threading\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "c233792047708a3c8cffdfe90d88b00e4a863fc22d38ffe8d40ebe76914c52b4"
+          "sha256": "d5acc40fab8cbc2ec427206da820a4c0195a1eb329f8bc089db75f3e93b9f6ac"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Threading\\src\\linux.buk.receipt.json",
@@ -4998,7 +4998,7 @@
       "authorityInputs": [
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Time\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "44fb118bf71f7f887b2521c01b6dae86ce97e128bd0aff6113cd02645fd92b73"
+          "sha256": "40f777e37eef84866ad378ac3f023ed70a4238be35e07dfc7737623a6d6df27f"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Time\\src\\windows.buk.receipt.json",
@@ -5047,7 +5047,7 @@
       "authorityInputs": [
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Time\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "9e70b8be8abe7c2d6f8f092e61356d7005aca9243f735f50d5fc33fa564baa1d"
+          "sha256": "b917245d0d4d15b667b2eed2395af7d837f5d670cd5b6d1fade3773acf4a3064"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Sys.Time\\src\\linux.buk.receipt.json",
@@ -5262,7 +5262,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Thread\\.buk\\resolved-authority.x86_64-pc-windows-msvc.grant.json",
-          "sha256": "3082f304f971aea4c5f65c9247b2ed876a0f7140d7ee79f394bc88bb0e7dca11"
+          "sha256": "61d6461d697774f86090200215403af7f9eb06612affefd3b6760d0449c46c60"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Thread\\src\\thread.buk.receipt.json",
@@ -5391,7 +5391,7 @@
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Thread\\.buk\\resolved-authority.x86_64-unknown-linux-gnu.grant.json",
-          "sha256": "af9978be3e28cfacc6b047153b072bd863ff9a621fbf620c010f879d00deadc2"
+          "sha256": "9e8c2e2373adccdc3849db3d593a17fb5441c0979846d541427577f0fc4c358f"
         },
         {
           "path": "F:\\Buk-worktrees\\loop-call-result-origins-001\\lib\\Std.Thread\\src\\thread.buk.receipt.json",
