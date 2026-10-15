@@ -1192,3 +1192,36 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
   is removed from all 548 rows: rows with records are refreshed by them, and every other row was re-derived by the
   validator on this tree. `phase` is `post-performance` (the schema's final value) and the baseline identity is the
   anchor. Every row stays open unless adjudicated. Ledger + Replay 110/110 after ingestion (TRX `1b31d95f…`).
+
+## Claude INT-B4: final fix round r3 (docs and census data only)
+
+- GATE F1 (P2, BP-R78): the borrow-program fuzz row is priced per program across both native modes, compile
+  included, from P2's observed maximum: 7.14 s x 1.5 = 10800 ms per program. Landing soak: 500 programs in the
+  unchanged 90-minute wall budget. Detection cap: 200 programs, at most 36 min. The fuzz-policy rationale now
+  states the per-case pricing. GATE-CEIL1 and the methodology quote no borrow-program number. The Sprint 2 FUZZ
+  member's staged row text (`borrow-core-fuzz-001`, `roadmap/assessments/borrow-core-001/members/fuzz.md:41`)
+  quotes neither the old numbers nor the new ones (`<n>`/`<s>` placeholders and its observed detection at case 88);
+  that branch was not edited.
+- GATE F2: the chained-generics summary row now matches the detail table (6760 ms; 21996-22910 ms).
+- METHOD P3-1: T1.9 and CM10 are done, citing `687f1f303`. METHOD P3-2: the gate table names the C11 outcome once
+  as an internal BND001 failure (exit 2, CMP001), owned by T2.6. Its ceilings are time-to-failure ceilings, and the
+  methodology, GATE-CEIL1, T1.6 and CM05 use the same wording.
+- CONTRACT N3: the census row `member-observation/CONTRACT/C28/conditional-reborrow-loop-carried` no longer
+  carries the stale "not established" or "remains unreached" clauses. It says the SEM123 case pre-empts the
+  conflict and that `conditional-reborrow-backedge-live` proves the rejection.
+- CENSUS R1: the ingest template (`bp_argument` in `.buk/int-b4/ingest.py`) now uses BP-R40's wording for
+  accepted programs ("accepted; no failure facts (the probe has no fallible Take); …", with poison read, stale
+  read, oracle marker or ordinary run). The 16 affected current observations (C06 x8, BP-R45 x6, BP-R49
+  closure-token x2) were re-derived from the retained `evidence/int-b4-final/observations.json`, with outcome,
+  exit and diagnostic fields asserted equal. Nothing was rerun. The original artifacts were overwritten by the
+  later pre-check, which reran the theory without the anchor, so the retained evidence file is the source.
+- CENSUS R2: `provisionalAccounting.meaning` now describes post-performance counters. The block keeps its schema
+  name, because renaming it would need validator code.
+- SOLVER P3: only the oracle-backed rows (BP-R32 theory and C33 records) were ingested at the final re-anchor. The
+  census tooling has no mechanical TRX-to-observation ingestion for test-method rows, and building one would be
+  code. So the SOLVER rows (`claim/C04/*`, `claim/C05/*`, `claim/C20/*`, `member-observation/SOLVER/*`) keep
+  `current-execution`, although the `int-b4-final` run executed their tests (BorrowRelation 135,
+  BorrowBaselineProduction 32, DenseParity 9, all passed). Their current-execution observations are a Sprint 2 INT
+  item.
+- MERGE N1: WORKER-BUDGET-SCHEDULER-001 names the RuntimeOracleTests rendezvous (two-way `Barrier` over thread-pool
+  `Task.Run`) and the BorrowMatrixToolTests sharded build, to move onto `Helpers.dedicated` plus `runGated`.

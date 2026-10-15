@@ -183,10 +183,10 @@ or S3), **open** (a programme row owned by a named later task; never a deferral 
 | T1.3 | done: one policy, no wrong-code/internal-error known-failure mark; the BP-R22 MIR062 probe is asserted as an internal error, never marked | Ledger 75/75; matrix sample 26/26 (`4c56ee24`) |
 | T1.4 | done: oracle on for every corpus and matrix run; BP-R20 index, BP-R23 region chains, BP-R25 trap-handler sweep, M1 per-partition proof, M4 guarded source-free link; suite-time row measured in D (5 ABBA corpus pairs, overhead median +4.6 s, ceiling 88200 ms, BP-R10(c)); control (i) re-executed (R5) | Corpus 4829/4829 (`5f6d9713`), matrix 26/26, RuntimeOracle 61/61 (`04f747c4`) + 608/608 interaction (`0ad7d75e`); D pairs 4831/4831 x10 (`evidence/int-b4-d/suite/`) |
 | T1.5 | done: solver sources byte-unchanged base→main; Sprint 1 adds only the S-F6 solve observer (`BorrowSolve.solveAccesses`/`MirBorrow.verifyBoundaryLoansSolveObserved`), behaviour-preserving: production passes an observer that never forces the input | DenseParity/BorrowRelation in focused-3 (`65226e58`); rerun in H |
-| T1.6 | done: counts through `SolveEnv.CountPass`, job-independent at BUK_JOBS 1/2/8 (M2); every workload measured N=5 ([gate table](../borrow-baseline-001/gate-table.md)); C11 refuted (4k refusal 6.76 s median, N=5) and attributed (66-74 % of on-CPU time in MirBorrow boundary-loan derivation, 0 % in `Relations.solve`, three traces) | M2 regression in 608/608; `evidence/int-b4-d/c11/` |
+| T1.6 | done: counts through `SolveEnv.CountPass`, job-independent at BUK_JOBS 1/2/8 (M2); every workload measured N=5 ([gate table](../borrow-baseline-001/gate-table.md)); C11 refuted (4k internal BND001 failure, exit 2, CMP001, in 6.76 s median, N=5) and attributed (66-74 % of on-CPU time in MirBorrow boundary-loan derivation, 0 % in `Relations.solve`, three traces) | M2 regression in 608/608; `evidence/int-b4-d/c11/` |
 | T1.7 | done: C28 eleven rows (nine member rows plus the two backedge cases of final r1 K-F6), diagnostic families | BorrowBaselineContract in focused-3 |
 | T1.8 | done (unchanged): raw C04/C05/C06/C07/C09 assertions | BorrowBaselineExperiment/Production in focused-3 |
-| T1.9 | pending-final: lane C head, CONTEXT lane table and project-state nextGoal move to BORROW-CORE-001 at landing (INT performs it in the landing candidate before S3); the truth repairs themselves re-executed on the merged tree, no capability state moved | [truth reconciliation](truth-reconciliation.md#post-performance-execution-of-the-t19-repairs-claude-int-b2), TRX `225af755`, corpus `5f6d9713` (BP-R31 F1) |
+| T1.9 | done: lane C head, CONTEXT lane table and project-state nextGoal moved to BORROW-CORE-001 in the landing candidate at `687f1f303`; the truth repairs themselves re-executed on the merged tree, no capability state moved | [truth reconciliation](truth-reconciliation.md#post-performance-execution-of-the-t19-repairs-claude-int-b2), TRX `225af755`, corpus `5f6d9713` (BP-R31 F1) |
 | T1.10 | done: BB1–BB3 stay exactly three proposed rows, owner ratification required | decision log |
 | CP01 | pending-final: base is the merged PERF main; BUILD-RUNTIME-PATCH-001 re-merge (C) still due | merge `a50af0923` |
 | CP02 | done: all 513 original source records, 36 member rows and 3 BP-R22 rows | Ledger 75/75 |
@@ -214,12 +214,12 @@ or S3), **open** (a programme row owned by a named later task; never a deferral 
 | CM02 | done: BP-R10 rule per row ([gate table](../borrow-baseline-001/gate-table.md), GATE-CEIL1) | D |
 | CM03 | done: policy budgets with rationale and termination rule (BP-R10(b)) from the N=5 calibration prices ([gate table](../borrow-baseline-001/gate-table.md)) | D calibration TRX x5 |
 | CM04 | done: paired normal/oracle corpus suite, 5 ABBA pairs, ceiling = max overhead x 1.5 = 88200 ms (BP-R10(c)); matrix sample has no oracle-free route (R-ORACLE-SOAK) | D pairs (`evidence/int-b4-d/suite/`) |
-| CM05 | done: the ~92 s refusal is refuted on this tree (6.76 s median, N=5) and attributed by trace; the refusal itself stays T2.6's exceedance with a time-to-refusal ceiling (BP-R10(a)); had neither held, T1.6 would be incomplete | D pathology + `evidence/int-b4-d/c11/` |
+| CM05 | done: the ~92 s claim is refuted on this tree (the internal BND001 failure, exit 2, CMP001, in 6.76 s median, N=5) and attributed by trace; the failure itself stays T2.6's exceedance with a time-to-failure ceiling (BP-R10(a)); had neither held, T1.6 would be incomplete | D pathology + `evidence/int-b4-d/c11/` |
 | CM06 | done (unchanged) | focused-3 |
 | CM07 | done (unchanged) | focused-3 |
 | CM08 | done (F): BA13 rows passed on the merged tree | truth reconciliation, post-performance section |
 | CM09 | done (F): aggregate evidence IDs passed on the merged tree | truth reconciliation, post-performance section |
-| CM10 | pending-final: lane C head, CONTEXT lane table and project-state nextGoal move to BORROW-CORE-001 at landing; receipt ancestry stays documentary and unchanged | truth reconciliation (BP-R31 F1) |
+| CM10 | done: lane C head, CONTEXT lane table and project-state nextGoal moved to BORROW-CORE-001 at `687f1f303`; receipt ancestry stays documentary and unchanged | truth reconciliation (BP-R31 F1) |
 | CM11 | done (F): EL1/point-liveness cases passed on the merged tree | truth reconciliation, post-performance section |
 | CM12 | done: BB1 proposed, owner-only | decision log |
 | CM13 | done: BB2 proposed, owner-only | decision log |

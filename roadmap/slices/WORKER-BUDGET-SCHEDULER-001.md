@@ -33,9 +33,22 @@ own `try` and keeps its exception only when there is no primary failure.
 Reviewer evidence: `F:/Buk-worktrees/build-runtime-patch-001/.buk/reviews/build-runtime-patch-001/harness-r3.md`
 (SHA-256 `f0c507054a7c6d2170e93348458c2f318ef5c5bf95b040afe28e7b8c19e2adcb`), section "N2".
 
+### Remaining thread-pool rendezvous in tests (merge review r3 N1, P3)
+
+The rp-1 migration missed some gate-dependent test parties:
+- **RuntimeOracleTests**, "native link observer restores nested failures and isolates concurrent siblings": its two
+  parties (around lines 903 and 926) start on thread-pool `Task.Run` and meet at a two-way `Barrier`
+  (`rendezvous.SignalAndWait`, 2-minute bound). Under a constrained pool the second party may never start, so the
+  test fails at its bound rather than testing the observer.
+- **BorrowMatrixToolTests**, "outcomes are identical for any worker count and for shards that share their
+  workers" (around line 1451): it starts its two shards with `Task.Run` in the same way.
+
+Move both onto `Helpers.dedicated`, joined by `runGated`, like the parties moved under BP-R63.
+
 ## Scope
 
 - Pick and implement the product worker scheduler. Keep the one worker budget, job-count determinism and
   cancellation semantics.
 - Regressions: gated tests pass under a forced 3-worker pool, with no dedicated-thread workaround needed on the
-  product side; a `runGated` cleanup that throws preserves the primary failure and still joins.
+  product side, including the two rendezvous tests named above; a `runGated` cleanup that throws preserves the
+  primary failure and still joins.

@@ -16,8 +16,8 @@ member's [schema table](gate-table.md) is kept as history.
   rounded up to 1 MiB. Each row names its rule.
 - Exceptions:
   - (a) A row whose current value is a defect owned by a later task takes its ceiling from the attributed
-    defect-free component, and the defect is a recorded exceedance. The C11 refusal gets a time-to-refusal ceiling;
-    the refusal is owned by T2.6.
+    defect-free component, and the defect is a recorded exceedance. The C11 internal BND001 failure (exit 2, CMP001) gets a time-to-failure ceiling;
+    the failure is owned by T2.6.
   - (b) Fuzz case, time, memory and detection budgets are labelled policy derived from fixed calibration prices
     (generators arrive in T2.14).
   - (c) The oracle suite-time row is the paired normal/oracle overhead x 1.5.
@@ -176,7 +176,7 @@ prepared-Std setup remains visible in workflow totals.
 
 ## C11 and future budgets
 
-**Outcome (15 October 2026): refuted and attributed; see the [gate table](../borrow-baseline-001/gate-table.md#c11-the-92-s-chained-generic-refusal-t16-m-f3).**
+**Outcome (15 October 2026): refuted and attributed; see the [gate table](../borrow-baseline-001/gate-table.md#c11-the-92-s-chained-generic-claim-t16-m-f3).**
 The pre-outcome method follows.
 
 C11 stays unresolved. Retain equivalent 4k/8k chained-generic sources and the

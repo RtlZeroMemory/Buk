@@ -41625,7 +41625,7 @@
       "contractArgument": {
         "path": "language/ownership.md",
         "section": "opening move and loop rules",
-        "text": "The second-iteration moving match retires outer held without restoration on a loop continuation. SEM123 binding rejects before borrow-backedge reach. The safe ended sibling returns from that path and passed native42. The intended borrow-backedge conflict remains unreached. The unsafe backedge reach itself is shown rejected (SEM202) by conditional-reborrow-backedge-live, with its safe twin conditional-reborrow-backedge-ended accepted (exit 42); this SEM123 case still pre-empts it."
+        "text": "The second-iteration moving match retires outer held without restoration on a loop continuation. SEM123 binding rejects before borrow-backedge reach, so this case pre-empts the conflict. The safe ended sibling returns from that path and passed native42. The unsafe backedge itself is proven rejected (SEM202) by conditional-reborrow-backedge-live, with its safe twin conditional-reborrow-backedge-ended accepted (exit 42)."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
@@ -41674,7 +41674,7 @@
         "censusRefs": [
           "member-observation/CONTRACT/C28/conditional-reborrow-loop-carried"
         ],
-        "reason": "Bounded C28 corpus control; general path/presence correlation and the intended unsafe backedge are not established."
+        "reason": "Bounded C28 corpus control; general path/presence correlation is not established. This SEM123 case pre-empts the borrow-backedge conflict; conditional-reborrow-backedge-live proves that rejection (SEM202)."
       },
       "integrationEvidence": {
         "path": "roadmap/assessments/borrow-baseline-integration-001/i2-results.json",
@@ -44412,7 +44412,7 @@
           "stage": "native",
           "exitCode": 42,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=none; exit=42; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=none; exit=42; accepted; no failure facts (the probe has no fallible Take); stale read, no stable golden"
         },
         {
           "phase": "post-performance",
@@ -44432,7 +44432,7 @@
           "stage": "native",
           "exitCode": -572662307,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662307; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662307; accepted; no failure facts (the probe has no fallible Take); the oracle run returns the poison word (poison read)"
         },
         {
           "phase": "post-performance",
@@ -44452,7 +44452,7 @@
           "stage": "native",
           "exitCode": 42,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=none; exit=42; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=none; exit=42; accepted; no failure facts (the probe has no fallible Take); stale read, no stable golden"
         },
         {
           "phase": "post-performance",
@@ -44472,7 +44472,7 @@
           "stage": "native",
           "exitCode": -572662307,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662307; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662307; accepted; no failure facts (the probe has no fallible Take); the oracle run returns the poison word (poison read)"
         },
         {
           "phase": "post-performance",
@@ -44492,7 +44492,7 @@
           "stage": "native",
           "exitCode": 42,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=none; exit=42; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=none; exit=42; accepted; no failure facts (the probe has no fallible Take); stale read, no stable golden"
         },
         {
           "phase": "post-performance",
@@ -44512,7 +44512,7 @@
           "stage": "native",
           "exitCode": -572662307,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662307; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662307; accepted; no failure facts (the probe has no fallible Take); the oracle run returns the poison word (poison read)"
         },
         {
           "phase": "post-performance",
@@ -44532,7 +44532,7 @@
           "stage": "native",
           "exitCode": 42,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=none; exit=42; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=none; exit=42; accepted; no failure facts (the probe has no fallible Take); stale read, no stable golden"
         },
         {
           "phase": "post-performance",
@@ -44552,7 +44552,7 @@
           "stage": "native",
           "exitCode": -572662307,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662307; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662307; accepted; no failure facts (the probe has no fallible Take); the oracle run returns the poison word (poison read)"
         }
       ],
       "shrinkage": null,
@@ -44727,7 +44727,7 @@
           "stage": "native",
           "exitCode": 42,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=none; exit=42; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=none; exit=42; accepted; no failure facts (the probe has no fallible Take); stale read, no stable golden"
         },
         {
           "phase": "post-performance",
@@ -44747,7 +44747,7 @@
           "stage": "native",
           "exitCode": -572662307,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662307; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662307; accepted; no failure facts (the probe has no fallible Take); the oracle run returns the poison word (poison read)"
         },
         {
           "phase": "post-performance",
@@ -44767,7 +44767,7 @@
           "stage": "native",
           "exitCode": 42,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=none; exit=42; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=none; exit=42; accepted; no failure facts (the probe has no fallible Take); stale read, no stable golden"
         },
         {
           "phase": "post-performance",
@@ -44787,7 +44787,7 @@
           "stage": "native",
           "exitCode": -572662307,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662307; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662307; accepted; no failure facts (the probe has no fallible Take); the oracle run returns the poison word (poison read)"
         },
         {
           "phase": "post-performance",
@@ -44807,7 +44807,7 @@
           "stage": "native",
           "exitCode": 89,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=none; exit=89; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=none; exit=89; accepted; no failure facts (the probe has no fallible Take); stale read, no stable golden"
         },
         {
           "phase": "post-performance",
@@ -44827,7 +44827,7 @@
           "stage": "native",
           "exitCode": -572662260,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662260; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662260; accepted; no failure facts (the probe has no fallible Take); the oracle run returns the poison word (poison read)"
         }
       ],
       "shrinkage": null,
@@ -44959,7 +44959,7 @@
           "stage": "native",
           "exitCode": 103,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=none; exit=103; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=none; exit=103; accepted; no failure facts (the probe has no fallible Take); ordinary run"
         },
         {
           "phase": "post-performance",
@@ -44979,7 +44979,7 @@
           "stage": "native",
           "exitCode": 125,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=125; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=125; accepted; no failure facts (the probe has no fallible Take); oracle violation marker"
         }
       ],
       "shrinkage": null,
@@ -45981,7 +45981,7 @@
   ],
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
-    "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
+    "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 567,
     "canonicalCases": 313,
     "applicableOpenSourceRows": 403,

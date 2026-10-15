@@ -21,7 +21,7 @@ names the rule; FN1 requires the row).
   inherited 10 % premise by 0.6 points, from browser activity after the last timed run; this is recorded, not waived.
   Machine: AMD Ryzen 7 9800X3D (16 logical), 62 GiB, Windows 11 Pro 10.0.26200.
 - **Ceiling rule (BP-R10, GATE-CEIL1).** Time ceiling = max(N=5) x 1.5, rounded up to 100 ms. Memory ceiling = max
-  compiler peak working set x 1.25, rounded up to 1 MiB. Exceptions (a) C11, (b) fuzz policy, (c) oracle pair.
+  compiler peak working set x 1.25, rounded up to 1 MiB. Exceptions (a) the C11 failure, (b) fuzz policy, (c) oracle pair.
   The rule column names the rule each row uses. A missing measurement is never zero; such a cell carries its
   reason instead.
 
@@ -31,12 +31,12 @@ names the rule; FN1 requires the row).
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Loan count | `scale -Workloads borrow -LoanCounts @(8,32,64) -SummaryMembers @(2,8,32) -Repeat 5 -Seed 1 -SkipRust`; loans-live/-sequential/-disjoint at 8/32/64 | N5 each; medians 1214-1365 ms, all ok | per fixture, 1900-2700 ms (BP-R10; table below) | per fixture, 213-232 MiB (BP-R10) | n/a: R-FINITE | n/a: R-FINITE | the live-write SEM202 twin and the zero/sequential/disjoint cardinality controls in `Category=BorrowBaselineMeasurement` each fail on their single execution (1 run each) |
 | Summary SCCs | same command; summary-ring/-chain at 2/8/32 | N5 each; medians 1228-1381 ms, all ok | per fixture, 1900-2400 ms (BP-R10) | per fixture, 214-238 MiB (BP-R10) | n/a: R-FINITE | n/a: R-FINITE | the self-cycle/DAG histogram and Verified-state pins in the same category fail on their single execution |
-| Chained generics | `scale -Workloads pathology -PathologyGrowth -Repeat 5 -Seed 1 -SkipRust`; chained-generic 1k/2k/4k/8k | N5 each; 1k 2540 ms, 2k 4388 ms ok; 4k 6761 ms (6333-7179) and 8k 22843 ms (21996-22911) end in the C11 refusal x5 | 1k 3900, 2k 6800 ms (BP-R10); 4k 10800, 8k 34400 ms time-to-refusal (BP-R10(a)) | 1k 345, 2k 449 MiB (BP-R10); 4k 681, 8k 1594 MiB at refusal (BP-R10(a)) | n/a: R-FINITE | n/a: R-FINITE | the same-count independent and chained controls (rows below) keep `ok`; the refusal stays CMP001/BND001, located at the `Relations.solve` budget check (5/5 runs) |
+| Chained generics | `scale -Workloads pathology -PathologyGrowth -Repeat 5 -Seed 1 -SkipRust`; chained-generic 1k/2k/4k/8k | N5 each; 1k 2540 ms, 2k 4388 ms ok; 4k 6760 ms (6333-7179) and 8k 22843 ms (21996-22910) end in the C11 failure x5 | 1k 3900, 2k 6800 ms (BP-R10); 4k 10800, 8k 34400 ms time-to-failure (BP-R10(a)) | 1k 345, 2k 449 MiB (BP-R10); 4k 681, 8k 1594 MiB at failure (BP-R10(a)) | n/a: R-FINITE | n/a: R-FINITE | the same-count independent and chained controls (rows below) keep `ok`; the failure stays CMP001/BND001, thrown at the `Relations.solve` budget check (5/5 runs) |
 | Large functions | same command; chained/independent at 1k/2k/4k/8k plus repeat-4096 | N5 each, all ok; chained-8000 7254 ms, independent-8000 3229 ms, repeat-4096 1256 ms | per fixture, 2000-11000 ms (BP-R10) | per fixture, 212-666 MiB (BP-R10) | n/a: R-FINITE | n/a: R-FINITE | each run's native exit 42 check (the scale runner's oracle) fails the sample on any other exit |
 | bsum | `scale -Workloads @('bsum','rift') -Repeat 5 -Seed 1 -OrdinaryBuilds -SkipRust [-ViaHost]`; client one-shot, candidate-direct and warmed-host routes, every existing scenario | N5 per scenario and route, all ok | per scenario and route (BP-R10); client workflow 33200 ms, host workflow 8700 ms | per scenario and route (BP-R10); inspection: n/a R-INSPECT; host rows: host lifetime high water | n/a: R-WORKFLOW | n/a: R-WORKFLOW | the runner's existing cache/work/identity/runtime oracles (Assert-ScenarioWork, edit-repeat refusal, native output check) fail the run on their first violation |
 | Rift | same command and routes | N5 per scenario and route, all ok | per scenario and route (BP-R10); client workflow 36300 ms, host workflow 8500 ms | per scenario and route (BP-R10); inspection: n/a R-INSPECT | n/a: R-WORKFLOW | n/a: R-WORKFLOW | same oracles as bsum |
 | relation fuzz (T2.14) | calibration R1 (2,000 input identities, 4,000 solves; median 23.63 s, max 24.11 s) and R2 (C05 rows, max 0.08 s) | N5, all passed | 100 ms per unique input (BP-R10(b): 12.1 ms max calibrated price x 1.5, rounded up) | 1024 MiB per fuzz process (BP-R10(b) policy; R-NOPEAK) | 100,000 unique inputs (policy) | 30 min (policy: about 20 min at the calibrated price x 1.5) | exclusive-write mutant, and the authority-liveness mutant after T2.2: first detection within 10,000 inputs and 5 min (policy) |
-| borrow-program fuzz (T2.14) | calibration P1 (200 frozen cases; median 22.34 s, max 23.02 s) and P2 (paired ordinary/oracle native controls; max 4.73 s and 7.14 s for two modes) | N5, all passed | 5400 ms per generated program, compile plus both native modes (BP-R10(b): 3.57 s max per mode x 1.5) | 1024 MiB compiler peak per program (BP-R10(b) policy; observed small-program peaks 170-190 MiB, chained-8000 533 MiB) | 1,000 unique programs (policy) | 90 min (policy: about 60 min at the calibrated price x 1.5) | required exclusive-write mutant: first detection within 200 programs and 15 min; the C05 mutant on the same cap only if T1.8 reachability holds (policy) |
+| borrow-program fuzz (T2.14) | calibration P1 (200 frozen cases; median 22.34 s, max 23.02 s) and P2 (paired ordinary/oracle native controls; max 4.73 s and 7.14 s for two modes) | N5, all passed | 10800 ms per generated program, compile plus both native modes (BP-R10(b), BP-R78: P2's observed maximum for one program across both modes, 7.14 s, x 1.5) | 1024 MiB compiler peak per program (BP-R10(b) policy; observed small-program peaks 170-190 MiB, chained-8000 533 MiB) | 500 unique programs (policy, BP-R78: the 90-minute wall budget at the 10.8 s per-program ceiling, 500 x 10.8 s = 90 min) | 90 min (policy) | required exclusive-write mutant: first detection within 200 programs and at most 36 min (200 x 10.8 s); the C05 mutant on the same cap only if T1.8 reachability holds (policy, BP-R78) |
 | bki-relation fuzz (T2.14) | calibration B1 (6 descriptor sets; max 0.05 s) and B2 (source-deleted consumer; median 4.07 s, max 5.01 s) | N5, all passed | 100 ms per mutated descriptor; 7600 ms per source-deleted consumer case (BP-R10(b)) | 1024 MiB per fuzz process (BP-R10(b) policy; R-NOPEAK) | 20,000 mutated descriptors plus 100 source-deleted consumer runs (policy) | 30 min (policy) | named structural mutant (BKI117/BKI201 class): first detection within 2,000 descriptors and 5 min (policy); FN7 producer-trusted truth is outside the guarantee |
 | Memory-error oracle suite (T1.4) | `Category=Corpus`, 4,831 tests, oracle (harness route, `poison-quarantine-v1`) vs normal (private image, `none`), 5 ABBA pairs | overhead median +4.6 s (min -58.3, max +58.8); normal median 597.9 s, oracle median 601.3 s; 4831/4831 both sides in every pair | added suite wall 88200 ms (BP-R10(c): max pair overhead 58.8 s x 1.5) | n/a: R-ORACLE-MEM | n/a: R-ORACLE-SOAK | n/a: R-ORACLE-SOAK | the three T1.4 controls, each caught on its single execution: (i) H08 control image ordinary 42 / oracle 221; (ii) raw free-then-read; (iii) c1 scratch-escape read (the P2 rows above, passed 5/5) |
 
@@ -63,20 +63,25 @@ names the rule; FN1 requires the row).
   the largest observed overhead x 1.5 as BP-R10(c) prescribes; the median overhead (+4.6 s, 0.8 %) is the central
   estimate.
 - **Fuzz policy (BP-R10(b)).** Case and time budgets come from the calibrated per-case prices x 1.5 headroom,
-  rounded to round numbers. Detection caps are about 10-20 % of the soak. Termination rule: the case budget is the
+  rounded to round numbers. Each per-case ceiling prices one whole case as the target runs it: a borrow-program case
+  is one program compiled and executed in both native modes, so its ceiling comes from P2's per-program maximum
+  (BP-R78). The borrow-program soak keeps a 90-minute wall budget and takes its case count from that ceiling,
+  because one program costs far more than one relation input or descriptor. Detection caps are about 10-20 % of the soak. Termination rule: the case budget is the
   number of completed, uniquely identified attempts the run must reach. The time budget is the wall-clock upper bound
   for reaching it. A crash, an unresolved disagreement with the reference, or reaching the time bound before the case
   count fails the soak. A detection budget caps both the first-detecting case's ordinal and its wall time. T2.14
   proves its command, its independent reference and each applicable mutant within these numbers.
 
-## C11: the ~92 s chained-generic refusal (T1.6, M-F3)
+## C11: the ~92 s chained-generic claim (T1.6, M-F3)
 
 **Refuted on this tree, and attributed.**
-- **Untraced timing.** chained-generic-4000 reaches the same CMP001 / BND001 refusal ("relation solving exceeds the
-  admitted input/fact budget", thrown at `Relations.solve`) in 6.76 s median (6.33-7.18 s, N=5, all five the same
-  refusal). chained-generic-8000 takes 22.84 s (22.00-22.91 s).
+- **The outcome.** chained-generic-4000 and -8000 end in an internal BND001 failure (exit 2, CMP001), owned by T2.6:
+  "relation solving exceeds the admitted input/fact budget", thrown at `Relations.solve`. The rest of this section
+  calls it the C11 failure.
+- **Untraced timing.** chained-generic-4000 reaches it in 6.76 s median (6.33-7.18 s, N=5, all five the same
+  failure). chained-generic-8000 takes 22.84 s (22.00-22.91 s).
 - **The historical figure.** PERF-VERIFY's 90.6 s was one indicative sample on a shared machine before the
-  PERF-IDENTITY and PERF-PARALLEL sprints. No phase of today's refusal approaches it.
+  PERF-IDENTITY and PERF-PARALLEL sprints. No phase of today's failure path approaches it.
 - **Attribution.** Three traced runs used `measure -Mode native -Trace` on the same source, with complete nettrace
   and Speedscope each time. The compiler wall was 6.64, 6.52 and 6.52 s.
   [attribute-trace.py](../borrow-baseline-integration-001/evidence/int-b4-d/attribute-trace.py) then measured on-CPU
@@ -85,14 +90,14 @@ names the rule; FN1 requires the row).
   - 66-74 % inclusive in MirBorrow boundary verification (`verifyBoundaryLoansObserved`, then
     `deriveBoundaryLoans`);
   - 27-32 % inclusive in BorrowSolve's relation-input and access collection;
-  - 0 % in `Relations.solve`, which refuses at its entry budget check;
+  - 0 % in `Relations.solve`, which throws at its entry budget check;
   - 14-16 % in parallel codegen of the other partitions.
 
-  The time to refusal is the boundary-loan access collection for the 4,000-statement body. The refusal itself
-  (refusing instead of compiling) remains T2.6's exceedance under BP-R10(a). Its time-to-refusal ceiling is 10800 ms
+  The time to failure is the boundary-loan access collection for the 4,000-statement body. The failure itself
+  (failing instead of compiling) remains T2.6's exceedance under BP-R10(a). Its time-to-failure ceiling is 10800 ms
   for 4k and 34400 ms for 8k.
 
-T1.6 is complete. T2.6's time-to-refusal half may start from these numbers.
+T1.6 is complete. T2.6's time-to-failure half may start from these numbers.
 
 ## Detail tables
 
@@ -131,8 +136,8 @@ T1.6 is complete. T2.6's time-to-refusal half may start from these numbers.
 | independent-8000 | ok x5 | 3229 | 2989-3277 | 269.9 / 276.2 | 5000 | 346 | BP-R10 |
 | chained-generic-1000 | ok x5 | 2540 | 2484-2557 | 273.9 / 275.4 | 3900 | 345 | BP-R10 |
 | chained-generic-2000 | ok x5 | 4388 | 4196-4525 | 351.8 / 358.8 | 6800 | 449 | BP-R10 |
-| chained-generic-4000 | crash x5 | 6760 | 6333-7179 | 540.6 / 544.3 | 10800 | 681 | BP-R10(a): time-to-refusal ceiling; refusal is a T2.6 exceedance |
-| chained-generic-8000 | crash x5 | 22843 | 21996-22910 | 1258.1 / 1274.7 | 34400 | 1594 | BP-R10(a): time-to-refusal ceiling; refusal is a T2.6 exceedance |
+| chained-generic-4000 | crash x5 | 6760 | 6333-7179 | 540.6 / 544.3 | 10800 | 681 | BP-R10(a): time-to-failure ceiling; the C11 failure is a T2.6 exceedance |
+| chained-generic-8000 | crash x5 | 22843 | 21996-22910 | 1258.1 / 1274.7 | 34400 | 1594 | BP-R10(a): time-to-failure ceiling; the C11 failure is a T2.6 exceedance |
 
 ### bsum and Rift, client one-shot route (and bsum candidate-direct)
 
