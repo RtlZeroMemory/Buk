@@ -1411,13 +1411,18 @@ type NativeImageTests() =
 
                 GC.GetAllocatedBytesForCurrentThread() - before
 
-            let withoutObserver = measure ()
+            // One sample can include JIT or tiering allocations on this thread; the check's own
+            // allocation is the minimum over a few samples, against the unchanged bound.
+            let sample () =
+                Seq.init 3 (fun _ -> measure ()) |> Seq.min
+
+            let withoutObserver = sample ()
             let previous = CompilerBuildIdentity.getBeforeCheckObserver ()
             CompilerBuildIdentity.setBeforeCheckObserver (Some(fun _ _ -> ()))
 
             let withObserver =
                 try
-                    measure ()
+                    sample ()
                 finally
                     CompilerBuildIdentity.setBeforeCheckObserver previous
 
