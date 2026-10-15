@@ -64,7 +64,7 @@ A loan is newly copied only when its store reaches the call's read.
 | New corpus selection (`DisplayName~borrow-loop-call-result/`) | 9 of 22 failed, every fail case accepted (`evidence/before-fix.trx`) | 22/22 |
 | Focused selection (BorrowRelation, DenseParity, BorrowBaselineProduction, new corpus) | — | 198/198 (`evidence/focused-after.trx`); DenseParity goldens unchanged |
 | `Slice=architecture` | — | 192/192 (`evidence/architecture-after.trx`) |
-| Corpus-wide (all slices, 16 shard classes) | 4831 cases on the base | 4853/4853 (TRX `881e8c15`, kept in `.buk/test-results`; the 22 new cases included) |
+| Corpus-wide (all slices, 16 shard classes) | not rerun on the base (4831 existing cases) | 4853/4853 (TRX `881e8c15`, kept in `.buk/test-results`; the 22 new cases included) |
 | Borrow-matrix sample (base seed `a7010d238`) | — | 4/4 shards (`evidence/matrix-sample-after.trx`) |
 | Std grants; bsum, Rift, Weave grant builds | — | all pass |
 
