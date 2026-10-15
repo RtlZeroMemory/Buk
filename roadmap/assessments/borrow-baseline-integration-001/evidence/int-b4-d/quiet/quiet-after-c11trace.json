@@ -1,0 +1,35 @@
+{
+  "label": "after-c11trace",
+  "at": "2026-10-15T10:55:42.0935227+04:00",
+  "machine": "NULLPTRXDE",
+  "os": "Microsoft Windows 11 Pro 10.0.26200",
+  "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor           ",
+  "logicalProcessors": 16,
+  "physicalMiB": 63131.0,
+  "freePhysicalMiB": 37027.0,
+  "freeCommitMiB": 34999.0,
+  "cpuPercentSamples": [
+    5.8,
+    2.1,
+    2.9,
+    2.3,
+    1.7,
+    3.1,
+    2.6,
+    2.6,
+    11.6,
+    2.0
+  ],
+  "cpuPercentMean": 3.7,
+  "processCount": 358,
+  "busyProcesses": [
+    {
+      "name": "pwsh",
+      "id": 27352,
+      "cpuMsIn5s": 547.0
+    }
+  ],
+  "heavyProcesses": [],
+  "dotnetSdk": "10.0.303",
+  "processorCountCap": null
+}

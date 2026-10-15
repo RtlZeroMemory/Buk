@@ -179,11 +179,11 @@ or S3), **open** (a programme row owned by a named later task; never a deferral 
 | Item | Post-PERF disposition | Evidence on the merged tree |
 | --- | --- | --- |
 | T1.1 | pending-final: ledger re-anchored (four pins), census-pin fix, BP-R22/R28/R32/R37/R44/R45/R49/R53/R55/R61 cohorts (566 rows, 312 cases, 402 open); partition counts published and recomputed (programme-owned 131, residual 0, shrinkage 0, unassigned 435); the ledger `phase` and the `post-performance-refresh` gaps move at the final re-anchor on the landing candidate (census-contract.md); every row stays open unless adjudicated | BorrowBaselineLedger 82/82 (`24c2cd7b`, after the final r1 batch; refreshed again at the final re-anchor), BorrowBaselineReplay 26/26 |
-| T1.2 | pending-D: every pre-PERF number is void as current evidence; re-measured N=5 quiet on the landing candidate | none yet (BP-R11) |
+| T1.2 | done: [gate table](../borrow-baseline-001/gate-table.md) measured N=5 in the quiet D window (heavy-exclusive, BP-R31) on `a38f31445`/tree `1aae454d`; every cell numeric or carrying a named reason (R-FINITE, R-WORKFLOW, R-INSPECT, R-NOPEAK, R-ORACLE-MEM, R-ORACLE-SOAK); ceiling rule BP-R10 written into the methodology, the table and decision GATE-CEIL1; final review recheck pending | D evidence `evidence/int-b4-d/` (gate-numbers.json, raw-manifest.json, quiet snapshots) |
 | T1.3 | done: one policy, no wrong-code/internal-error known-failure mark; the BP-R22 MIR062 probe is asserted as an internal error, never marked | Ledger 75/75; matrix sample 26/26 (`4c56ee24`) |
-| T1.4 | done for the mechanism: oracle on for every corpus and matrix run; BP-R20 index, BP-R23 region chains, BP-R25 trap-handler sweep, M1 per-partition proof, M4 guarded source-free link; suite-time row pending-D | Corpus 4829/4829 (`5f6d9713`), matrix 26/26, RuntimeOracle 61/61 (`04f747c4`) + 608/608 interaction (`0ad7d75e`) |
+| T1.4 | done: oracle on for every corpus and matrix run; BP-R20 index, BP-R23 region chains, BP-R25 trap-handler sweep, M1 per-partition proof, M4 guarded source-free link; suite-time row measured in D (5 ABBA corpus pairs, overhead median +4.6 s, ceiling 88200 ms, BP-R10(c)); control (i) re-executed (R5) | Corpus 4829/4829 (`5f6d9713`), matrix 26/26, RuntimeOracle 61/61 (`04f747c4`) + 608/608 interaction (`0ad7d75e`); D pairs 4831/4831 x10 (`evidence/int-b4-d/suite/`) |
 | T1.5 | done: solver sources byte-unchanged base→main; Sprint 1 adds only the S-F6 solve observer (`BorrowSolve.solveAccesses`/`MirBorrow.verifyBoundaryLoansSolveObserved`), behaviour-preserving: production passes an observer that never forces the input | DenseParity/BorrowRelation in focused-3 (`65226e58`); rerun in H |
-| T1.6 | done for counts: re-expressed through `SolveEnv.CountPass`, job-independent at BUK_JOBS 1/2/8 (M2); numbers pending-D | M2 regression in 608/608 |
+| T1.6 | done: counts through `SolveEnv.CountPass`, job-independent at BUK_JOBS 1/2/8 (M2); every workload measured N=5 ([gate table](../borrow-baseline-001/gate-table.md)); C11 refuted (4k refusal 6.76 s median, N=5) and attributed (66-74 % of on-CPU time in MirBorrow boundary-loan derivation, 0 % in `Relations.solve`, three traces) | M2 regression in 608/608; `evidence/int-b4-d/c11/` |
 | T1.7 | done: C28 eleven rows (nine member rows plus the two backedge cases of final r1 K-F6), diagnostic families | BorrowBaselineContract in focused-3 |
 | T1.8 | done (unchanged): raw C04/C05/C06/C07/C09 assertions | BorrowBaselineExperiment/Production in focused-3 |
 | T1.9 | pending-final: lane C head, CONTEXT lane table and project-state nextGoal move to BORROW-CORE-001 at landing (INT performs it in the landing candidate before S3); the truth repairs themselves re-executed on the merged tree, no capability state moved | [truth reconciliation](truth-reconciliation.md#post-performance-execution-of-the-t19-repairs-claude-int-b2), TRX `225af755`, corpus `5f6d9713` (BP-R31 F1) |
@@ -201,8 +201,8 @@ or S3), **open** (a programme row owned by a named later task; never a deferral 
 | R2 | done: scratch region end retires its own records (BP-R23); every runtime-controlled exit sweeps (BP-R25) | scratch corpus 175/175 (`00e7b30a`), O26 panic/trap |
 | R3 | done for same-owner regions (region end retires live descendants, then itself); no Arena owner is claimed | "same owner region end…" in RuntimeOracle |
 | R4 | done: request snapshot, mode-keyed caches, per-partition anchor, ORC002/ORC003 guard in both directions | M1 mixed-cell test, LinkReceipt 28/28 (`02e63e2c`) |
-| R5 | pending-D: controls (ii) raw free/read and (iii) c1-read run caught in every RuntimeOracle run; control (i) H08 is caught only by the separately built `BUK_ORACLE_CALL_ACCESS_CONTROL` image, last recorded in H08-window-002 at a283c1ae (before the PERF merge and BP-R20/R23/R25), so it is re-executed on the final candidate in D through a reproducible harness command (REV-BB-GATE final r1 F1) | RuntimeOracle 61/61 at `04f747c4` (63 tests on the merged candidate) covers (ii) and (iii) only |
-| R6 | done for O01–O26 behaviour; overhead pending-D (indicative paired times recorded) | RuntimeOracle 61/61; record BP-R20 |
+| R5 | done: controls (ii) raw free/read and (iii) c1-read caught in every RuntimeOracle run; control (i) H08 re-executed at `8ccccbeff` under BP-R60 (private git-archive image plus the tracked Mir DefineConstants patch, `BUK_ORACLE_CONTROL_EXPECTED=1`): 1/1 caught, ordinary 42 / oracle 221; production SEM202 1/1; inverse liveness check 1/1 failed as required | `evidence/int-b4-d/h08-*.trx`; record "Claude INT-B4" |
+| R6 | done for O01–O26 behaviour; suite overhead measured in D (gate table oracle row) | RuntimeOracle 61/61; D pairs |
 | R7 | open: C33 stays contract-unsound in Sprint 1, owned by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (lands right after Sprint 1); c1/c3 outputs retained | C33 tests in RuntimeOracle |
 | R8 | done (unchanged) | focused-3 |
 | R9 | done (unchanged): L10-002 sensitivities | focused-3 |
@@ -210,11 +210,11 @@ or S3), **open** (a programme row owned by a named later task; never a deferral 
 | R11 | done: C05 experiment pins re-anchored, outcomes and labels unchanged | focused-3 |
 | R12 | done: C20 experiments re-anchored; MIR051 stays its own member-observation row | focused-3, census |
 | R13 | done: Step 2 table; partition sets, object cache and link observation reconciled | record Step 2 |
-| CM01 | done for workloads and count parity; values pending-D | M2 |
-| CM02 | pending-D (BP-R10 rules) | — |
-| CM03 | pending-D: policy budgets with rationale (BP-R10(b), BP-R14 controls) | — |
-| CM04 | pending-D: paired normal/oracle suite rule (BP-R10(c)) | indicative deep-case pairs in record |
-| CM05 | pending-D: the ~92 s refusal is a known exceedance owned by T2.6 (BP-R10(a)) | — |
+| CM01 | done: workloads, count parity and N=5 values ([gate table](../borrow-baseline-001/gate-table.md)) | M2; D |
+| CM02 | done: BP-R10 rule per row ([gate table](../borrow-baseline-001/gate-table.md), GATE-CEIL1) | D |
+| CM03 | done: policy budgets with rationale and termination rule (BP-R10(b)) from the N=5 calibration prices ([gate table](../borrow-baseline-001/gate-table.md)) | D calibration TRX x5 |
+| CM04 | done: paired normal/oracle corpus suite, 5 ABBA pairs, ceiling = max overhead x 1.5 = 88200 ms (BP-R10(c)); matrix sample has no oracle-free route (R-ORACLE-SOAK) | D pairs (`evidence/int-b4-d/suite/`) |
+| CM05 | done: the ~92 s refusal is refuted on this tree (6.76 s median, N=5) and attributed by trace; the refusal itself stays T2.6's exceedance with a time-to-refusal ceiling (BP-R10(a)); had neither held, T1.6 would be incomplete | D pathology + `evidence/int-b4-d/c11/` |
 | CM06 | done (unchanged) | focused-3 |
 | CM07 | done (unchanged) | focused-3 |
 | CM08 | done (F): BA13 rows passed on the merged tree | truth reconciliation, post-performance section |

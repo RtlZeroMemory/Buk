@@ -1,0 +1,58 @@
+program        lines scenario    median s  lines/s alloc GB  peak MB    deps    root  imports    bind     hir     mir  codegen   link  other   jit n  jit s     gc 0/1/2 pause s
+
+pathology              tool        median s     min s     max s  outcomes
+repeat-4096            candidate       1.26      1.23      1.33  ok,ok,ok,ok,ok
+                       exclusive ms: llvm-emit=162 sf-bind=120 sf-mir-instantiate=80 link-execute=78 sf-hir-verify=76
+chained-1000           candidate       1.75      1.73      1.80  ok,ok,ok,ok,ok
+                       exclusive ms: sf-mir-instantiate=318 llvm-emit=202 sf-mir-lower=148 sf-bind=144 sf-mir-primitive=91
+chained-2000           candidate       2.46      2.43      2.49  ok,ok,ok,ok,ok
+                       exclusive ms: sf-mir-instantiate=575 llvm-emit=330 sf-mir-lower=273 sf-bind=215 sf-mir-primitive=194
+chained-4000           candidate       3.75      3.69      3.76  ok,ok,ok,ok,ok
+                       exclusive ms: sf-mir-instantiate=929 llvm-emit=634 sf-mir-lower=458 sf-mir-primitive=434 sf-bind=353
+chained-8000           candidate       7.25      7.18      7.27  ok,ok,ok,ok,ok
+                       exclusive ms: sf-mir-instantiate=1845 llvm-emit=1340 sf-mir-primitive=1273 sf-mir-lower=907 sf-bind=789
+independent-1000       candidate       1.31      1.30      1.33  ok,ok,ok,ok,ok
+                       exclusive ms: sf-mir-instantiate=152 sf-bind=114 llvm-emit=112 link-execute=80 sf-mir-lower=72
+independent-2000       candidate       1.50      1.50      1.58  ok,ok,ok,ok,ok
+                       exclusive ms: sf-mir-instantiate=229 llvm-emit=138 sf-bind=136 sf-mir-lower=122 link-execute=80
+independent-4000       candidate       1.98      1.95      2.03  ok,ok,ok,ok,ok
+                       exclusive ms: sf-mir-instantiate=463 llvm-emit=198 sf-mir-lower=186 sf-bind=166 sf-hir-verify=93
+independent-8000       candidate       3.23      2.99      3.28  ok,ok,ok,ok,ok
+                       exclusive ms: sf-mir-instantiate=1082 sf-mir-lower=331 llvm-emit=305 sf-mir-primitive=258 sf-bind=240
+chained-generic-1000   candidate       2.54      2.48      2.56  ok,ok,ok,ok,ok
+                       exclusive ms: sf-mir-instantiate=637 llvm-emit=358 sf-bind=351 sf-mir-lower=192 sf-hir-verify=113
+chained-generic-2000   candidate       4.39      4.20      4.52  ok,ok,ok,ok,ok
+                       exclusive ms: sf-mir-instantiate=1511 llvm-emit=765 sf-bind=548 sf-mir-lower=317 sf-mir-primitive=253
+chained-generic-4000   candidate       6.76      6.33      7.18  crash,crash,crash,crash,crash
+chained-generic-8000   candidate      22.84     22.00     22.91  crash,crash,crash,crash,crash
+
+growth chained candidate over 1000/2000/4000/8000: wall exponent 0.68
+  sf-mir-primitive                           1.26  (max 1273 ms)
+  llvm-emit                                  0.91  (max 1340 ms)
+  sf-mir-lower                               0.86  (max 907 ms)
+  sf-mir-instantiate                         0.83  (max 1845 ms)
+  sf-bind                                    0.81  (max 789 ms)
+  sf-mir-specialize                          0.75  (max 54 ms)
+  sf-hir-verify                              0.30  (max 145 ms)
+  source-free-abi-plan                       0.10  (max 62 ms)
+  link-execute                              -0.01  (max 83 ms)
+
+growth independent candidate over 1000/2000/4000/8000: wall exponent 0.43
+  sf-mir-primitive                           1.33  (max 258 ms)
+  sf-mir-instantiate                         0.95  (max 1082 ms)
+  sf-mir-lower                               0.72  (max 331 ms)
+  llvm-emit                                  0.48  (max 305 ms)
+  sf-bind                                    0.35  (max 240 ms)
+  sf-hir-verify                              0.25  (max 114 ms)
+  source-free-abi-plan                       0.05  (max 51 ms)
+  link-execute                              -0.01  (max 80 ms)
+
+growth chained-generic candidate over 1000/2000: wall exponent 0.79
+  sf-mir-primitive                           1.47  (max 253 ms)
+  sf-mir-instantiate                         1.25  (max 1511 ms)
+  llvm-emit                                  1.10  (max 765 ms)
+  sf-mir-lower                               0.73  (max 317 ms)
+  sf-bind                                    0.64  (max 548 ms)
+  source-free-abi-plan                       0.29  (max 64 ms)
+  sf-hir-verify                              0.13  (max 124 ms)
+  link-execute                               0.09  (max 84 ms)

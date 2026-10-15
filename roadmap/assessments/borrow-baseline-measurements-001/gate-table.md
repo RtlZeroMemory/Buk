@@ -1,4 +1,8 @@
-# Provisional gate-table contract
+# Provisional gate-table contract (history)
+
+> **Superseded.** The final, measured table is
+> [borrow-baseline-001/gate-table.md](../borrow-baseline-001/gate-table.md) (D window, 15 October 2026, BP-R10/R11,
+> decision GATE-CEIL1). This member schema is kept unchanged below as history.
 
 This member supplies the schema and method for parent T1.2. INT publishes and
 freezes `roadmap/assessments/borrow-baseline-001/gate-table.md` after actual

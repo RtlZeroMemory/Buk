@@ -1,0 +1,15 @@
+program        lines scenario    median s  lines/s alloc GB  peak MB    deps    root  imports    bind     hir     mir  codegen   link  other   jit n  jit s     gc 0/1/2 pause s
+bsum/candidate     690 cold            0.54     1268      0.3      711     0.2     0.0        -       -       -       -        -    0.1      -   35419   8.42   448/115/39    0.99
+bsum/candidate     690 dependency-warm      0.37     1862      0.2      711     0.1     0.0      0.0     0.0     0.0     0.0      0.0    0.1      -   35515   8.44   460/119/40    1.01
+bsum/candidate     690 unchanged       0.26     2611      0.2      711     0.1     0.0      0.0     0.0     0.0     0.0      0.0    0.0      -   35503   8.43   451/116/39    1.00
+bsum/candidate     690 missing-output      0.35     1947      0.2      711     0.1     0.0      0.0     0.0     0.0     0.0      0.0    0.1      -   35509   8.43   455/117/39    1.00
+bsum/candidate     690 private-edit      0.61     1122      0.7      711     0.1     0.3      0.0     0.0     0.0     0.1      0.1    0.1      -   35536   8.44   469/121/40    1.03
+bsum/candidate     690 public-dependent      3.69      187      3.9      754     3.1     0.3      0.1     0.1     0.1     0.3      1.6    0.1      -   35701   8.51   503/131/42    1.14
+bsum/candidate     690 inspection      0.38     1835        -        -       -       -        -       -       -       -        -      -      -       -      -            -       -
+rift/candidate     178 cold            0.51      352      0.2      754     0.2     0.0        -       -       -       -        -    0.1      -   35869   8.52   510/134/43    1.16
+rift/candidate     178 dependency-warm      0.32      553      0.2      754     0.1     0.0      0.0     0.0     0.0     0.0      0.0    0.1      -   35936   8.53   517/134/43    1.16
+rift/candidate     178 unchanged       0.22      796      0.1      754     0.1     0.0      0.0     0.0     0.0     0.0      0.0    0.0      -   35936   8.53   511/134/43    1.16
+rift/candidate     178 missing-output      0.31      572      0.1      754     0.1     0.0      0.0     0.0     0.0     0.0      0.0    0.1      -   35936   8.53   514/134/43    1.16
+rift/candidate     178 private-edit      1.90       94      0.5      754     0.1     1.6      0.0     0.0     0.0     0.1      1.4    0.1      -   35950   8.53   526/134/43    1.17
+rift/candidate     178 public-dependent      2.34       76      1.2      754     0.5     1.6      0.1     0.0     0.1     0.2      1.5    0.1      -   36140   8.56   543/139/44    1.21
+rift/candidate     178 inspection      0.31      583        -        -       -       -        -       -       -       -        -      -      -       -      -            -       -

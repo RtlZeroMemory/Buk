@@ -1140,3 +1140,22 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
   Full normal-corpus smoke: 4831/4831 passed, host interval 637 s (TRX `23ed232c…`, private image; untimed,
   machine not quiet). Estimated quiet window: about 2.5 h (scale groups and calibration about 40 min, three
   C11 traces about 2 min, five corpus pairs about 110 min, snapshots about 3 min).
+
+## Claude INT-B4: D (the gate table)
+
+- Window: QUIET GO 10:26, last timed run 12:38:53 (15 October 2026), `pwsh -NoProfile -File .buk/int-b4/d-run.ps1`
+  on `a38f31445` (tree `1aae454d`); every command through heavy-exclusive.ps1, no processor cap; all groups exited
+  as expected (the C11 traces exit 1 because measure propagates the compiler's refusal, exit 2). Quiet snapshots:
+  CPU 5.6 % before; 8.2, 2.1, 8.2, 7.9, 3.7 % after each group; 10.6 % at the end (browser activity, recorded as a
+  0.6-point deviation from the 10 % premise); no compiler, test or build process at either end.
+- Result: [gate table](../borrow-baseline-001/gate-table.md), every cell numeric or carrying a named reason; the
+  BP-R10/R11 rule in the measurements methodology, the table and decision-log row GATE-CEIL1 (M-F2); the member
+  schema table is marked superseded.
+- C11 (M-F3): refuted (chained-generic-4000 refusal 6.76 s median, 6.33-7.18 s, N=5, the same CMP001/BND001
+  refusal) and attributed by three traces (66-74 % of on-CPU time in MirBorrow boundary-loan derivation, 27-32 % in
+  BorrowSolve relation-input/access collection, 0 % in `Relations.solve`). T1.6 complete; CM05 rewritten.
+- Oracle suite (CM04): five ABBA corpus pairs, 4831/4831 on both sides in every pair, overhead median +4.6 s
+  (min -58.3, max +58.8; pair noise larger than the overhead), ceiling 88200 ms (BP-R10(c)).
+- Evidence: `evidence/int-b4-d/` (derived `gate-numbers.json`, scale summaries, borrow and pathology results,
+  suite pair JSONs with TRX hashes, quiet snapshots, C11 envelopes and attributions, scripts) and
+  `raw-manifest.json` (60 raw artifacts by path, size and SHA-256; kept in the writer worktree).

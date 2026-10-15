@@ -1,0 +1,50 @@
+{
+  "label": "after-oracle",
+  "at": "2026-10-15T12:39:10.8256237+04:00",
+  "machine": "NULLPTRXDE",
+  "os": "Microsoft Windows 11 Pro 10.0.26200",
+  "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor           ",
+  "logicalProcessors": 16,
+  "physicalMiB": 63131.0,
+  "freePhysicalMiB": 35087.0,
+  "freeCommitMiB": 32975.0,
+  "cpuPercentSamples": [
+    4.0,
+    1.3,
+    30.2,
+    6.9,
+    19.0,
+    4.4,
+    10.4,
+    17.3,
+    7.6,
+    5.4
+  ],
+  "cpuPercentMean": 10.6,
+  "processCount": 380,
+  "busyProcesses": [
+    {
+      "name": "brave",
+      "id": 7040,
+      "cpuMsIn5s": 828.0
+    },
+    {
+      "name": "brave",
+      "id": 26488,
+      "cpuMsIn5s": 500.0
+    },
+    {
+      "name": "brave",
+      "id": 26656,
+      "cpuMsIn5s": 391.0
+    },
+    {
+      "name": "pwsh",
+      "id": 37540,
+      "cpuMsIn5s": 344.0
+    }
+  ],
+  "heavyProcesses": [],
+  "dotnetSdk": "10.0.303",
+  "processorCountCap": null
+}
