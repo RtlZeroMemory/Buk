@@ -1442,7 +1442,7 @@ type NativeImageTests() =
 
             let workers =
                 Array.init 8 (fun _ ->
-                    Task.Run(fun () ->
+                    Helpers.dedicatedAction (fun () ->
                         for _ in 1..24 do
                             let started = Interlocked.Increment(&sequence)
                             let outcome = scope.CheckCurrent()
@@ -1558,7 +1558,7 @@ type NativeImageTests() =
         let waiterWork = newWork ()
 
         let owner =
-            Task.Run(fun () ->
+            Helpers.dedicated (fun () ->
                 let previous = CompilerBuildIdentity.getBeforeCheckObserver ()
 
                 CompilerBuildIdentity.setBeforeCheckObserver (
@@ -1577,7 +1577,7 @@ type NativeImageTests() =
             Assert.True(started.Wait(TimeSpan.FromSeconds 30.0))
 
             let waiter =
-                Task.Run(fun () ->
+                Helpers.dedicated (fun () ->
                     let restore, sites, poisoned =
                         NativeImageTests.ConsumerObserver(
                             slot,
