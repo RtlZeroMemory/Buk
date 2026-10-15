@@ -1780,6 +1780,40 @@ type BorrowBaselineLedgerTests() =
             Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"{name}: expected the C33 rejection SEM351, got %A{other}")
 
+    // Soundness integration census probes (BORROW-SOUNDNESS-INTEGRATION-001), asserted at today's outcome,
+    // never as known-failure marks:
+    // - era1 n9 (BP-R67): a MutView token stored with List.AddReserved and consumed by `for x in take`
+    //   writes a span of `a`, which dies first. Accepted, exit 1 instead of 42 (a dangling read of a
+    //   dead stack array, which the heap oracle does not track). Census row
+    //   soundness/era1-n9-list-token-for-take, owner BORROW-CORE-001 TOTAL-MIR, which must flip this to SEM202.
+    // - C06 review probe h27: ConsumerVerification HIR027 on `var kk = k` of a loop pattern binding
+    //   (fail-closed internal error, census row internal-error/c06-review-h27-loop-pattern-binding-HIR027).
+    [<Fact>]
+    member _.``soundness integration census probes retain today's outcome``() =
+        let build (path: string) =
+            let root =
+                Helpers.tempKernelSourcePackage (File.ReadAllText(Path.Combine(BorrowBaselineLedger.root, path)))
+
+            Buk.Compiler.Service.buildWithOptionsFor
+                (Buk.Compiler.BuildRequest.ofProcess ())
+                { Inspect = false }
+                "baseline"
+                (Path.Combine(root, "buk.toml"))
+                (Path.Combine(root, "out"))
+
+        match build "roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk" with
+        | Ok artifact -> Assert.Equal(1, Helpers.run artifact.ExecutablePath)
+        | other -> Assert.Fail($"n9 changed outcome; re-adjudicate its census row: %A{other}")
+
+        match
+            build
+                "roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk"
+        with
+        | Ok _ -> Assert.Fail "the h27 HIR027 probe compiled; re-adjudicate its census row"
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Fail($"the h27 HIR027 probe now reports user diagnostics: %A{diagnostics}")
+        | Error failure -> Assert.Contains("HIR027 loop body retires outer local", $"%A{failure}")
+
     [<Fact>]
     member _.``retained sources live marks stubs and pins reconcile``() =
         let failures =

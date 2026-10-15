@@ -9262,6 +9262,57 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fallible-take-use-handed-back-\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk",
+      "variant": "retained",
+      "inputSha256": "50c20ccad8bfb51bb851b764ed2b91674c06253cab0ae8f948f8544ef02f57dd",
+      "sourceSha256": "b1b258fe86d82d5986e0b7b37693e0010fa882e3ae076033034495ebc67d1ea2",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~n9-list-token-for-take\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk",
+      "variant": "retained",
+      "inputSha256": "7e6800eced42e2877f866890679f89bb294522489921ec7861482e3b2d90a19f",
+      "sourceSha256": "900a4be0175576f8c67392fa91f682ce4ef92cc099258f896b9ca7014bcc3c12",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error HIR027 (loop body retires outer local), census row internal-error/c06-review-h27-loop-pattern-binding-HIR027"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c06-review-h27-loop-pattern-bi\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -46509,6 +46560,112 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/era1-n9-list-token-for-take",
+      "sourceKey": "soundness/era1-n9-list-token-for-take",
+      "sourceRecord": {
+        "sourceKey": "soundness/era1-n9-list-token-for-take",
+        "sourcePath": "roadmap/assessments/era1-integration-001/std-rewrite-regressions/README.md",
+        "historicalDescription": "era1 Std-rewrite regression n9, triaged on the soundness-integrated tree (BP-R67).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "compiler/borrow-solver.md",
+        "section": "Baseline fixed-point semantics",
+        "text": "Reachability propagates liveness over CFG edges until a kill; subset propagates loan containment; overlap plus live active/reserved loans derives conflicts;"
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-MIR",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "era1 n9 (BP-R67): a MutView token stored with List.AddReserved and consumed by `for x in take xs` writes a span of `a`, which dies first; accepted on origin/main and on the soundness-integrated tree, native exit 1 instead of 42, poison-quarantine oracle exit 1 (a dangling read of a dead stack array; the heap oracle does not track stack storage). Expected: SEM202. Repair: AddReserved as a definition of element places, plus the for-take yield. Pinned at today's outcome by tests/Buk.Tests/BorrowBaselineLedgerTests.fs#soundness integration census probes retain today's outcome.",
+        "trigger": "BORROW-CORE-001 TOTAL-MIR (Sprint 2)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-repair-BORROW-CORE-001-TOTAL-MIR"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "62e65c837",
+        "sourceChanges": true,
+        "baseTree": "b2e6bc2717023e798152a8fd89e0e06e8eeae5cd"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/era1-n9-list-token-for-take"
+        ],
+        "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "internal-error/c06-review-h27-loop-pattern-binding-HIR027",
+      "sourceKey": "internal-error/c06-review-h27-loop-pattern-binding-HIR027",
+      "sourceRecord": {
+        "sourceKey": "internal-error/c06-review-h27-loop-pattern-binding-HIR027",
+        "sourcePath": "roadmap/assessments/borrow-soundness-integration-001/integration-record.md",
+        "historicalDescription": "C06 review r2, pre-existing internal error.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "internal-error",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-VERIFY",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "ConsumerVerification \"HIR027 loop body retires outer local\" for `var kk = k` on a pattern binding inside a loop (C06 review r2 probe h27); the same on origin/main. Fail-closed. Expected: a located user outcome. Pinned by tests/Buk.Tests/BorrowBaselineLedgerTests.fs#soundness integration census probes retain today's outcome.",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY (Sprint 2)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-mechanism-adjudication"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "62e65c837",
+        "sourceChanges": true,
+        "baseTree": "b2e6bc2717023e798152a8fd89e0e06e8eeae5cd"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal-error/c06-review-h27-loop-pattern-binding-HIR027"
+        ],
+        "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -47211,10 +47368,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 579,
-    "canonicalCases": 331,
-    "applicableOpenSourceRows": 415,
-    "linkedOpenObligationIds": 415,
+    "sourceRows": 581,
+    "canonicalCases": 333,
+    "applicableOpenSourceRows": 417,
+    "linkedOpenObligationIds": 417,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -47222,12 +47379,12 @@
       "experiment": 1,
       "false-rejection": 126,
       "historical": 164,
-      "internal-error": 65,
-      "soundness": 44,
+      "internal-error": 66,
+      "soundness": 45,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 136,
+      "programme-owned": 138,
       "residual": 8,
       "shrinkage": 0,
       "unassigned": 435

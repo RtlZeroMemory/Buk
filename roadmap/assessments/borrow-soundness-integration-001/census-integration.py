@@ -101,6 +101,8 @@ new_case_paths = [
     'tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk',
     'tests/corpus/fail/control/fallible-take-sound-false-rejections.buk',
     'tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk',
+    'roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk',
+    'roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk',
 ]
 projected_paths = sorted({case['path'] for case in census['cases']
                           if case['kind'] != 'test-method' and (case['path'] in changed or any(
@@ -336,6 +338,26 @@ new_row('false-rejection/BB1/fallible-take-use-handed-back-owner', 'false-reject
         'handed-back owner needs a call-result identity fact (BP-R51).',
         'BB1 (Sprint 4)', 'none', ['tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk'], [],
         ['owner-decision-BB1'], 'JOIN flip list (BP-R51).', JOIN_RECORD)
+
+N9 = 'roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk'
+H27 = 'roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk'
+LEDGER_PINS = "tests/Buk.Tests/BorrowBaselineLedgerTests.fs#soundness integration census probes retain today's outcome"
+new_row('soundness/era1-n9-list-token-for-take', 'soundness', 'programme-owned', 'BORROW-CORE-001 TOTAL-MIR', 'REPAIR',
+        'era1 n9 (BP-R67): a MutView token stored with List.AddReserved and consumed by `for x in take xs` writes a span '
+        'of `a`, which dies first; accepted on origin/main and on the soundness-integrated tree, native exit 1 instead of '
+        '42, poison-quarantine oracle exit 1 (a dangling read of a dead stack array; the heap oracle does not track stack '
+        'storage). Expected: SEM202. Repair: AddReserved as a definition of element places, plus the for-take yield. '
+        "Pinned at today's outcome by " + LEDGER_PINS + '.',
+        'BORROW-CORE-001 TOTAL-MIR (Sprint 2)', 'none', [N9], [], ['owning-repair-BORROW-CORE-001-TOTAL-MIR'],
+        'era1 Std-rewrite regression n9, triaged on the soundness-integrated tree (BP-R67).',
+        'roadmap/assessments/era1-integration-001/std-rewrite-regressions/README.md',
+        contract=dict(rows['integration-observation/BP-R45/loop-call-result-origins']['contractArgument']))
+new_row('internal-error/c06-review-h27-loop-pattern-binding-HIR027', 'internal-error', 'programme-owned',
+        'BORROW-CORE-001 TOTAL-VERIFY', 'REPAIR',
+        'ConsumerVerification "HIR027 loop body retires outer local" for `var kk = k` on a pattern binding inside a loop '
+        '(C06 review r2 probe h27); the same on origin/main. Fail-closed. Expected: a located user outcome. Pinned by '
+        + LEDGER_PINS + '.', 'BORROW-CORE-001 TOTAL-VERIFY (Sprint 2)', 'none', [H27], [],
+        ['owning-mechanism-adjudication'], 'C06 review r2, pre-existing internal error.', INT_RECORD)
 
 # 4. Accounting.
 accounting = census['provisionalAccounting']

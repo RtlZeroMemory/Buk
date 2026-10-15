@@ -146,3 +146,69 @@ Focused run under `BUK_VERIFY=shadow-assert`: BorrowRelationNativeTests 76, Borr
 385 executed, 382 passed, 3 failed: the Sprint 1 BP-R32 pins of the loop cohort
 (`bp-r45-loop-call-result-f9`, `-f9b`, `-f9c`), now SEM202 in both modes. LOOP is the owning repair;
 those cases assert SEM202. With that, every BP-R32 case except BP-R61 asserts its rejection.
+
+## Sprint 1 pins and the census (BP-R77, BP-R86)
+
+### Pins the repairs flip
+
+Sprint 1 pinned each confirmed defect at its accepted outcome and said the owning repair must flip
+the pin. On the merged tree:
+
+| Pin | Sprint 1 | Now | Repair |
+| --- | --- | --- | --- |
+| RuntimeOracleTests BP-R32 theory, `bp-r49-closure-token-scratch-escape` | accepted, oracle violation | SEM351, both modes | C33 |
+| same theory, `bp-r32-c06-coincident-uaf`, `bp-r44-c06-f1`/`f6`/`f8` | accepted, oracle poison | SEM202, both modes | C06 |
+| same theory, `join-a-p-assign`/`letty`/`match`/`nested`/`struct`/`tuple`/`var` | accepted, published `Committed(Eat)`, exit 42 | SEM174, no published disposition | JOIN |
+| same theory, `bp-r45-loop-call-result-f9`/`f9b`/`f9c` | accepted, oracle poison | SEM202, both modes | LOOP |
+| BorrowBaselineLedgerTests "BP-R22 census probes", `bp-r22-holder-from-scratch-mir062` | internal error MIR062 | SEM351 (the language-required located rejection; BP-R66) | C33 |
+| new theory BorrowBaselineLedgerTests "BP-R28 C33 cohort probes are rejected after the soundness bundle" (7 probes) | not pinned (gap `current-execution-in-ledger`) | SEM351 each | C33 |
+
+`join-a-p-let` (SEM149 first) and `bp-r61-mutview-retention` (open BB1 row) keep their pins.
+
+Two fault injections of "injected reconciliation faults are refused" (`c33-adjudicated-on-acceptance`,
+`join-a-shrinkage`) used `claim/C33/c1` and `fallible-join/a/p-struct` as unrepaired rows. Those
+rows now carry their reviewed repair, so the faults also remove `contractRepair` first; they still
+prove that closure without a reviewed repair is refused.
+
+### Census script
+
+[census-integration.py](census-integration.py), run once on the integrated tree against base
+`62e65c837`; a second run changes nothing. It:
+- re-pins the six drifted `sourceFiles` (the C33 spec, BorrowRelationNativeTests, ModeParityTests,
+  `language/borrowing.md`, `compiler/borrow-solver.md`, BorrowRelationTests); each is in
+  `git diff --name-only 62e65c837`;
+- re-pins 14 test-method cases with method-body identity: 9 bodies identical (C04 T1a-c, C07,
+  C09, the ModeParity and BorrowRelationNative methods), 5 changed by C06 (C05 T2/T2b/T2c, whose
+  `killAtWrite=false` branch now asserts each conflict with `Contains`, and C06 coincident/after);
+- re-projects the one changed file case (`tests/fixtures/runtime-oracle/c1-read.buk`, rewritten by
+  C33) through `tools/borrow-matrix.ps1 census`; its two Sprint 1 observations, made on the old
+  input, move to `historicalObservations`;
+- adds 18 corpus cases (projected) and 12 rows: C33's table (`residual/CB1/*` x5,
+  `precision/v11-call-result-backing-loan`, `residual/token-allocator-or-look-claim-retained`,
+  `residual/token-referent-buffer-backing`, `diagnostic/scope-end-first-carrier-name`), BP-R85's
+  `residual/token-inside-aggregate-callee-store`, and JOIN's BB1 class
+  (`false-rejection/BB1/fallible-take-sound-false-rejections`,
+  `false-rejection/BB1/fallible-take-use-handed-back-owner`). C33's `internal-error/v6-holder-mir062`
+  is the existing row `integration-observation/BP-R22/holder-from-scratch-MIR062`, so it is
+  adjudicated there instead of duplicated;
+- closes 18 soundness rows through `contractRepair` {slice, the copied member final-clear review in
+  [member-reviews/](member-reviews/) and its SHA-256, the flipped pins}: `claim/C33/c1`, `c3`,
+  `read-through-control`, the three BP-R28 C33 rows, BP-R49 closure-token, the eight
+  `fallible-join/a/*`, BP-R32 C06, `member-observation/SOLVER/raw/C06-coincident` and BP-R45. Each keeps
+  status `open` with the single gap `current-execution-in-ledger` (plus the Join rows' retained
+  historical-pin gaps), as TOTAL-VERIFY's closures do: an `adjudicated` status needs a portable
+  observation anchored to an executed compiler identity, which the final tree's S3 provides;
+- notes on the BP-R61 row that its Keep3 shape is now covered by the C33 rejection and the new
+  residual; the row stays open (BB1, Sprint 4).
+
+Counts after the script: 579 rows, 331 cases, 415 applicable open rows; partitions programme-owned
+136, residual 8, unassigned 435.
+
+Member reviews copied (never moved): C33 `sound-r4`, `precision-r4` (final `53b7f2695`) and
+`anchors-r2` (context; the anchors surface is rechecked at the bundle's final review); C06
+`liveness-r2`, which cleared `4e315243c`, before the small follow-ups up to the settled head
+`260794407`; JOIN `join-r4` (`5a3b9b371`); LOOP `loop-r2` (`2d04bbcf2`).
+
+Ledger run after the script, under `BUK_VERIFY=shadow-assert` (BorrowBaselineLedgerTests, the Replay
+classes, RuntimeOracleTests): TRX `.buk/test-results/f65fe60bc8744cc581659a0d2658329f/…_19_37_44_net10.0.trx`,
+269 executed, 269 passed.
