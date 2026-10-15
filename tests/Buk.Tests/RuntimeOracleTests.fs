@@ -2056,6 +2056,13 @@ type RuntimeOracleTests() =
             for run in runs do
                 Assert.Equal("rejected", run.outcome)
                 Assert.Contains("SEM351", run.diagnosticIds)
+        elif case.Contains("-c06-", StringComparison.Ordinal) then
+            // C06 cohort, repaired by COINCIDENT-USE-LIVENESS-001 (soundness integration): a use at a
+            // loan's own kill point keeps the loan live from its issue, so the reallocating write
+            // before it conflicts. SEM202 in both modes; nothing builds.
+            for run in runs do
+                Assert.Equal("rejected", run.outcome)
+                Assert.Contains("SEM202", run.diagnosticIds)
         else
             for run in runs do
                 Assert.Equal("accepted", run.outcome)

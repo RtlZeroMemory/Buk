@@ -15,6 +15,7 @@ corrections belong to this branch.
 | Order | Member | Settled head | Merge commit | Conflicts |
 | --- | --- | --- | --- | --- |
 | 1 | C33 SCRATCH-CLAIM-CONTAINER-ESCAPE-001 | `53b7f2695` | `a3ded82ab` | 2, docs only |
+| 2 | C06 COINCIDENT-USE-LIVENESS-001 | `260794407` | `19d02df7f` | 1 file, 2 hunks (tests) |
 
 ## Conflict resolutions
 
@@ -54,3 +55,30 @@ census keys.
   `rejected`. Sprint 1 pinned the BP-R49 closure-token escape as accepted (oracle violation) and
   wrote that the owning repair must flip it. C33 is that repair. Resolution: the case now asserts
   rejection with SEM351 in both instrumentation modes. The other C33 cohort pins already held.
+
+### C06 (merge `19d02df7f`)
+
+- `tests/Buk.Tests/BorrowRelationTests.fs`, hunk 1 (C05 raw dead-alias theory, the
+  `killAtWrite = false` branch): main asserted the exact error list
+  `[ConflictingLoans(p0, l1, l2); ConflictingAccess(p1, l1, WriteThrough)]`; C06 asserts each error
+  with `Assert.Contains`. Result: C06's side. C06's solver change makes a use at a loan's own kill
+  point keep the loan live, which can add errors to this raw input; the two conflicts the theory is
+  about are still asserted.
+- Same file, hunk 2 (C06 raw coincident theory): main's lines were Sprint 1's BP-R32 pin ("a loan
+  whose only use is at its own kill point is live nowhere ... COINCIDENT-USE-LIVENESS-001 must change
+  these lines"); C06 replaced them with the repaired expectation and added the theory "a loan used
+  at its own kill point is live from its issue through that use" and its siblings. Result: C06's
+  side; main's pin is exactly what the repair was required to change.
+- `tests/fixtures/perf-parity/t3-7.json` and `t4-4.json` merged without conflict: C06's
+  relations/4 and relations/89 hashes with their `#coincident-use-liveness` note, beside C33's
+  rounds 1-2 rows.
+
+### C06 focused run on the merged tree
+
+- Selection under `BUK_VERIFY=shadow-assert`: BorrowRelationTests 152, DenseParityTests 9,
+  BorrowBaselineProductionTests 32, RuntimeOracleTests 80 and the 14 `borrow-solver/` corpus cases.
+  TRX `.buk/test-results/97839c210ad94650a5351906e82f0f65/…_18_51_05_net10.0.trx`: 287 executed,
+  283 passed, 4 failed.
+- The four failures are the Sprint 1 BP-R32 pins of the C06 cohort (`bp-r32-c06-coincident-uaf`,
+  `bp-r44-c06-f1`, `-f6`, `-f8`): expected `accepted`, got `rejected` with SEM202 in both modes. C06
+  is the owning repair. Resolution: those cases now assert SEM202 rejection in both modes.
