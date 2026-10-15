@@ -319,7 +319,8 @@ same in liveness, in the access and loan checks and in the witness search:
 
 **Disjoint sibling authority.** A write through a carrier (`WriteThroughAccess`)
 does not conflict with a live exclusive loan when that carrier holds another
-exclusive authority, live at the write and containing the written place, that a
+exclusive authority, live at the write (a Change reservation only while active,
+never while merely reserved) and containing the written place, that a
 `DisjointLoans` fact proves disjoint from the live loan. The facts come only from
 authenticated producers, the same ones the loan-against-loan check already
 trusts (FN7): the item and the unvisited remainder of a partition cursor's

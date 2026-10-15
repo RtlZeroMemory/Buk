@@ -81,6 +81,21 @@ method-receiver and copy-carrier shapes accepted with an oracle use-after-free (
   are no errors, matching the reviewer's probe. With the issue at p0, the write at p1
   conflicts.
 
+## Round 2 follow-up (ruling BP-R52, review r2 clear)
+
+- **N1.** `disjointByCarrier` accepts a Change reservation as the authority only while it is
+  active at the write (`state`), never while it is only reserved (BORROW-CORE-001 T2.2). An
+  ordinary loan must be live there. Raw rows `reserved-only` (conflicts; the reviewer's
+  `raw2.fsx` gave `errors=[]` before) and `active-reservation` (accepted).
+- **N2.** New raw rows `shared-authority` (conflicts with both loans), `authority-place-excludes-write`
+  (authority on `a.f`, write on `a.g`: conflicts) and `authority-place-contains-write` (write on
+  `a.f`: accepted).
+- **m5, m6.** Added as run cases. On the base sources (rebuilt at `e0ab2192e`, then restored)
+  both are rejected. Now both are accepted and run 42 natively and under the oracle.
+- **Focused.** 331/332 (`evidence/focused-after.trx`, replacing round 2's 324/325). The one
+  failure is WireClosureParity T3.13, pre-existing. This includes the `borrow-solver/` corpus
+  slice. No full corpus rerun (BP-R52: the bundle integration runs the next one).
+
 ## Evidence (round 2, commit `d5a93f651` sources)
 
 Builds use `NuGetAudit=false` per command (BP-R19, disclosed). The rows marked "base" ran on
@@ -97,7 +112,7 @@ worktree at `d2ac0ef92` and restored afterwards.
 | Reviewer controls f2, f8b, f3, f4, f10, i1, i2, ch1, l4 | — | rejected (unchanged) |
 | c1 | SEM202 at 17:9 and 19:9 | same two diagnostics |
 | Before-fix selection: the new corpus cases, the two flipped run cases, the new raw theories | 6 of 22 fail (`evidence/before-fix-r2.trx`): the three fail cases, `coincident-next-remainder`, raw `disjoint`, raw `issueAtKill=false` | — |
-| Focused (BorrowRelation, DenseParity, BorrowBaselineProduction, `borrow-solver/`, the 17-case smoke) | — | 324/325 (`evidence/focused-after.trx`); the one failure is WireClosureParity T3.13, pre-existing (below) |
+| Focused (BorrowRelation, DenseParity, BorrowBaselineProduction, `borrow-solver/`, the 17-case smoke) | — | 324/325 (TRX `dc8d80a65dc7558f…`, since replaced by the follow-up's run); the one failure is WireClosureParity T3.13, pre-existing (below) |
 | DenseParity | — | all pass; no further golden moved |
 | Corpus-wide | 4834/4834 at round 1 | 4841/4841, 16 shard classes (TRX `ff879a287b0d77f5…`, `.buk/test-results/9f47ead1…`, kept locally) |
 | Borrow-matrix sample (base seed `5886b4a5c`) | — | 4/4 (`evidence/matrix-sample-after.trx`) |
@@ -153,6 +168,9 @@ change only affects kills that are also uses.
 | f6 / `fail/borrow-solver/coincident-method-self-loop` | accepted, oracle UAF | SEM202 | the defect's own shape (review F1) |
 | f8 / `fail/borrow-solver/coincident-copy-carrier-loop` | accepted, oracle UAF | SEM202 | the defect's own shape (review F1) |
 | pn2 / `run/borrow-solver/coincident-next-remainder` | rejected (SEM202) | accepted, native 42, oracle 42 | base-rejected, now accepted: the disjoint sibling rule (BP-R47) |
+
+| m5 / `run/borrow-solver/coincident-next-remainder-generic` | rejected (SEM202) | accepted, native 42, oracle 42 | recorded precision gain (BP-R52): a generic function writes through an earlier cursor item |
+| m6 / `run/borrow-solver/coincident-next-remainder-split` | rejected (SEM202 ×4) | accepted, native 42, oracle 42 | recorded precision gain (BP-R52): two split halves, each with its own cursor |
 
 f9 is not on the list: it moved to LOOP-CALL-RESULT-ORIGINS-001 (BP-R45) and is still accepted.
 
