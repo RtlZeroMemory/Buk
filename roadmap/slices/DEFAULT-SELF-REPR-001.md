@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C (binder type identity, HIR/MIR contract checks) |
-| Depends on | IFACE-GENERIC-001 (the Std rewrite plan's R1 order puts this slice first in lane G) |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; IFACE-GENERIC-001 (the Std rewrite plan's R1 order puts this slice first in lane G) |
 | Unblocks | Std default bodies that build nested `Self` projections (for example `Option[Self.Item]` values handed to siblings) |
 | Decisions | IG3 |
 | Profile | stdlib-core |

@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (syntax and failure semantics; MIR; ABI and LLVM; projection; authenticated Kernel declarations) |
-| Depends on | E3 [TEXT-CONST-001](TEXT-CONST-001.md) (text-constant operands); the `advanced-concurrency` profile as [ASYNC-PROTOCOL-001](ASYNC-PROTOCOL-001.md) M1 leaves it (E6; SR3) |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; E3 [TEXT-CONST-001](TEXT-CONST-001.md) (text-constant operands); the `advanced-concurrency` profile as [ASYNC-PROTOCOL-001](ASYNC-PROTOCOL-001.md) M1 leaves it (E6; SR3) |
 | Unblocks | STD-CORE-001 M3 (`StaticText` reasons for `Option.Expect` and `Result.Expect`; built-in reasons for checked Kernel operations); the Panic entries of STD-CORE-001 M1's test report (Scope 9); [ASYNC-FRAMES-001](ASYNC-FRAMES-001.md) (the root report on the authenticated `PanicReport`); [ASYNC-SCOPES-001](ASYNC-SCOPES-001.md) (`PanicReport.Resume` keeps the descriptor); RAWCELL-001 (CacheCell's static recursion reason); TEST-POINTS-001 (`StaticText` point names); PANIC-LOCATION-001 |
 | Decisions | SR16; SR3; F2 and OC10 (text constants); AT5 (`Resume` stays with ASYNC-SCOPES-001); SK2 (authenticated declarations in the Kernel root); BA4 (one panic-kind table); SB7; SB8; P3 |
 | Profile | advanced-concurrency |

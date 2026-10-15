@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C (builtin identity, projection identity, binder dispatch) |
-| Depends on | CAPSULE-PRIVATE-DISPATCH-001 (landed); GENERIC-IFACE-001 (entry gate E5); OPAQUE-RESULT-001 (the view iteration members return opaque iterators) |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; CAPSULE-PRIVATE-DISPATCH-001 (landed); GENERIC-IFACE-001 (entry gate E5); OPAQUE-RESULT-001 (the view iteration members return opaque iterators) |
 | Unblocks | STD-CORE-001 M2 (the Kernel view API in Buk); ALLOC-PROTOCOL-001 (`@builtin_representation(allocator)`); RAWCELL-001 (RawCell is a Kernel declaration); PLACE-LOAN-001 (the `View`/`MutView` member table) |
 | Decisions | SB1, SB11, SB13, P5; SR8, SR10 and the plan §4 row of the [Std rewrite plan](../stdlib-rewrite-plan.md) |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3), stdlib-core before |

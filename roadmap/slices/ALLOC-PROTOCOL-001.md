@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C (allocator ABI, capability representation, authenticated identities) |
-| Depends on | DECL-VIEWS-001 (`@builtin_representation`); RAWCELL-001 (provider state behind a Look `self`, and the by-address passing its counting test provider needs); readiness phase of the [Std rewrite plan](../stdlib-rewrite-plan.md) (plan §4) |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; DECL-VIEWS-001 (`@builtin_representation`); RAWCELL-001 (provider state behind a Look `self`, and the by-address passing its counting test provider needs); readiness phase of the [Std rewrite plan](../stdlib-rewrite-plan.md) (plan §4) |
 | Unblocks | STD-MEMORY-001 M1 (System, Arena, FixedStorage, Pool and the test allocators as Std conformances); OWNER-FACTS-001 (capability construction from a provider) |
 | Decisions | SR9 (settles this slice's design and RAWSTORAGE-001's gate); SR12; SB11 phase 1, SB12, SB13 (amended by SR9); P5 |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3), stdlib-core before |

@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C (projection format and verification, hostile decoding, source-free transport, LLVM linkage) |
-| Depends on | BKI-ENCODING-001 (entry gate E4: the canonical capsule encoding and hash); CAPSULE-PRIVATE-DISPATCH-001 (landed: capsule closures and owner references); GENERIC-EFFECT-001 (lane order only, the R1 writer A chain) |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; BKI-ENCODING-001 (entry gate E4: the canonical capsule encoding and hash); CAPSULE-PRIVATE-DISPATCH-001 (landed: capsule closures and owner references); GENERIC-EFFECT-001 (lane order only, the R1 writer A chain) |
 | Unblocks | STD-CORE-001 M4 (Kernel hot paths called from other packages, and their MEAS rows); STD-COLLECTIONS-001 M1 (the STR gate that the HashMap lookup loop calls no `DefaultHasher.WriteU64` symbol); every SB15 thin generic shell whose small non-generic core is called from a consumer's instantiation |
 | Decisions | SB15; CP2, CP3, CP5, CP6, OC14; MR5; SR3, SR13; LTO/PGO stay parked ([slices README](README.md), "Parked or frozen"); this slice's design gate, a `proposed` entry that adds attribute vocabulary and so waits for owner ratification |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3); stdlib-core before that |

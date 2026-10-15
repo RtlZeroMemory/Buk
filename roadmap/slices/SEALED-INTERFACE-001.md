@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | L2 |
 | Minimum review tier | C (language semantics: interface declarations and coherence; projection verification) |
-| Depends on | GENERIC-IFACE-001 (entry gate E5: generic interfaces, for the `IntegerRange[T]` shape); BKI-ENCODING-001 (entry gate E4: the encoding of the interface's new field) |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; GENERIC-IFACE-001 (entry gate E5: generic interfaces, for the `IntegerRange[T]` shape); BKI-ENCODING-001 (entry gate E4: the encoding of the interface's new field) |
 | Unblocks | STD-CORE-001 M3 (`Step`, `Integer`, `AtomicValue`, `AtomicInteger` and `IntegerRange[T]` in the Kernel root; the generated head specializations for byte-path span equality); every later bound on those interfaces, for example STD-CORE-001 M5's exported sealed `Summable` (integers; STD-TEXT-001 M4 adds f32 and f64), integer and endian text (STD-TEXT-001) and `NextInRange` (STD-DATA-001) |
 | Decisions | SR4, SR10; SK2, OC9; CP5, MR5, MR8; this slice's design gate, a `proposed` entry that fixes language semantics and so waits for owner ratification |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3); stdlib-core before that |

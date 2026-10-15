@@ -4,8 +4,8 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C (binder dispatch routes, effect facts, HIR/MIR) |
-| Depends on | IFACE-GENERIC-001, DEFAULT-SELF-REPR-001 |
-| Unblocks | ITER-ADAPT-001 specialized overrides of the `Iterator` generic defaults; user interfaces with overridable generic defaults |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; IFACE-GENERIC-001, DEFAULT-SELF-REPR-001 |
+| Unblocks | STD-CORE-001 M4 (method-generic TextWriter and forwarding defaults) and M5 (overridable Iterator defaults; ITER-ADAPT-001 is absorbed there); INTERP-002 (`Print`/`PrintLine` defaults); user interfaces with overridable generic defaults |
 | Decisions | IG4 |
 | Profile | stdlib-core |
 | Status | queued |

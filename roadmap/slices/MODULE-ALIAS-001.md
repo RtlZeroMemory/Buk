@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | L1 |
 | Minimum review tier | C (module resolution is language semantics) |
-| Depends on | MODULES-NAMESPACE-001 (landed) |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; MODULES-NAMESPACE-001 (landed) |
 | Unblocks | The paved qualified spellings of every Std sprint (`Files.ReadText`, `Json.Parse`, `Expect.Equal`, `Unicode.Graphemes`, `Environment.Get`) |
 | Decisions | SR37; SR33 (paved qualified spellings); M10 and OD8 (resolution, shadowing) |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3), stdlib-core before |

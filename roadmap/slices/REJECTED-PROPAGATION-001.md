@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | L2 |
 | Minimum review tier | C (failure semantics; binder, HIR, MIR and projection owners) |
-| Depends on | E2 [SYNTAX-ERGO-001](SYNTAX-ERGO-001.md) (`try` markers); failure sets from [ERROR-COMPOSE-001](ERROR-COMPOSE-001.md), unless E2 delivers them (plan §4); follows [ALLOC-PROTOCOL-001](ALLOC-PROTOCOL-001.md) and [OWNER-FACTS-001](OWNER-FACTS-001.md) in writer B's order (plan §4 schedule) |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; E2 [SYNTAX-ERGO-001](SYNTAX-ERGO-001.md) (`try` markers); failure sets from [ERROR-COMPOSE-001](ERROR-COMPOSE-001.md) (landed, PR70); follows [ALLOC-PROTOCOL-001](ALLOC-PROTOCOL-001.md) and [OWNER-FACTS-001](OWNER-FACTS-001.md) in writer B's order (plan §4 schedule). Borrow outcomes: the total disposition join for fallible Take (BORROW-CORE-001), which replaces the base this design read (`BoundListAdd … marks Returned`); FALLIBLE-TAKE-RECLAIM-001's `Reclaimed` disposition (BORROW-PRECISION-001) for the shapes it re-admits. It takes from BORROW-QUALIFY-001's assessment whether the fallible-Take disposition is qualified; if it is not, this slice builds it under its own Tier-C gate (plan §4). |
 | Unblocks | STD-MEMORY-001 M4, then every later fallible insertion (List, SmallList, Pool, HashMap, Deque, PriorityQueue) |
 | Decisions | SR31 (with SR27's insertion APIs); IT1–IT4; D1, D12; BF-G3; GC4, BF-G5C; BA4; SB7; SB8; P3 |
 | Profile | advanced-concurrency (SR3) |

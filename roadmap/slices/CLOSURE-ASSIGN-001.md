@@ -4,11 +4,11 @@
 | --- | --- |
 | Lane | L1 |
 | Minimum review tier | C (expression grammar of closures) |
-| Depends on | E0 of the [Std rewrite plan](../stdlib-rewrite-plan.md) (BORROW-QUALIFY-001); VIEW-PLACES-001 for compound assignment through a write token |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; VIEW-PLACES-001 for compound assignment through a write token |
 | Unblocks | STD-SYSTEM-001 M3 (`counter.WithLock(\|count\| count += 1)`) |
 | Decisions | SR2 (the E2 items the rewrite requires); SR35 (proposed: compound assignment through a write token) |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3), stdlib-core before |
-| Status | queued (stub; readiness slice of the Std rewrite plan, filed because ERA1's SYNTAX-ERGO-001 bundle did not deliver this E2 item; design gate open) |
+| Status | queued (stub; readiness slice of the Std rewrite plan, filed because ERA1's SYNTAX-ERGO-001 bundle did not deliver this E2 item; bundle (b); design gate open) |
 
 ## Goal
 

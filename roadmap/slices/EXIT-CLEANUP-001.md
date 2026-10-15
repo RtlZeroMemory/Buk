@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (language semantics of cleanup; MIR phase contracts; the ABI of cleanup functions; projection; an authenticated Kernel identity) |
-| Depends on | OWNER-FACTS-001 (lane order: this slice extends the conditional `@cleanup` and release paths it adds, and both edit `DeclarationContracts.validCleanupContract`); STD-CORE-001, landed before phase S2 (the `@test` substrate the UNIT rows use) |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; OWNER-FACTS-001 (lane order: this slice extends the conditional `@cleanup` and release paths it adds, and both edit `DeclarationContracts.validCleanupContract`); STD-CORE-001, landed before phase S2 (the `@test` substrate the UNIT rows use) |
 | Unblocks | STD-SYSTEM-001 M3 (lock guards poison on the Panic edge); ASYNC-WAITABLES-001 (the Runtime mutex poisons the same way) |
 | Decisions | SR29 (this slice); SR20 (poison and Repair keep their meaning); AT4 (one-shot callbacks); MP1; BF-G3 (cleanup templates); SR4 and SK2 (authenticated declarations stay in the Kernel root) |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3); the plan schedules this slice in phase S2 |

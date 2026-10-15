@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (borrow relations, projection) |
-| Depends on | VIEW-SELF-COPY-001 (landed; receiver relations are sound first); MEMORY-SAFETY-001 (lane order) |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; VIEW-SELF-COPY-001 (landed; receiver relations are sound first). Borrow outcomes: DisjointLoans facts (FN7; BORROW-BASELINE-001 and BORROW-CORE-001) for `GetDisjointMut`. It takes from BORROW-QUALIFY-001's assessment whether relation facts in source is qualified; if it is not, this slice builds it under its own Tier-C gate (plan §4). |
 | Unblocks | STD-CORE-001 M4 (Kernel view iterators and forwarding defaults state their facts in source); STD-MEMORY-001 M3–M7 (Std containers state the same facts as today's builtins); PLACE-LOAN-001 (`borrows(result, param)` at boundaries) |
 | Decisions | SB11, P5; the plan §4 row of the [Std rewrite plan](../stdlib-rewrite-plan.md) |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3), stdlib-core before |

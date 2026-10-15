@@ -411,11 +411,11 @@ members.
 
 | Bundle | Members (in merge order) | Lands before | Why these belong together |
 | --- | --- | --- | --- |
-| (e) language surface | TEXT-DEBUG-001, SEALED-INTERFACE-001, DEFAULT-PARAM-001, NAMED-PAYLOAD-001, CLOSURE-ASSIGN-001 | STD-CORE-001 M1 | small language and Kernel-vocabulary items with early consumers |
+| (e) language surface | TEXT-DEBUG-001, SEALED-INTERFACE-001, PANIC-REPORT-001, DEFAULT-PARAM-001, NAMED-PAYLOAD-001 | STD-CORE-001 M1 | small language and Kernel-vocabulary items with early consumers; PANIC-REPORT-001 moves here from the system bundle because STD-CORE-001 M3, RAWCELL-001 and TEST-POINTS-001 build on it |
 | (a) generics and views | DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001, DEFAULT-WITNESS-IDENTITY-001 → IFACE-GENERIC-DEFAULT-001, GENERIC-EFFECT-001, OPAQUE-BOUNDS-001, MODULE-ALIAS-001, DECL-VIEWS-001, INLINE-CAPSULE-001, CONST-TABLE-001 | STD-CORE-001 M1 (MODULE-ALIAS-001) | lane G and L1 generic and declaration machinery sharing the binder and projection owners |
-| (d) system | FFI-VARIADIC-001 → TEST-POINTS-001, PANIC-REPORT-001, EXIT-CLEANUP-001 | STD-CORE-001 M3 (PANIC-REPORT-001) | startup, test-point and cleanup-exit machinery; RAWCELL-001 and TEST-POINTS-001 build on PANIC-REPORT-001 |
-| (b) views and places | RELATION-SOURCE-001, VIEW-PLACES-001 (after DECL-VIEWS-001, so after bundle (a)), PLACE-LOAN-001 | STD-CORE-001 M4 (RELATION-SOURCE-001) | the borrow-adjacent place and relation work over the declaration-keyed member table |
+| (b) views and places | RELATION-SOURCE-001, VIEW-PLACES-001 (after DECL-VIEWS-001, so after bundle (a)), PLACE-LOAN-001, CLOSURE-ASSIGN-001 (its test bodies assign through write tokens) | STD-CORE-001 M4 (RELATION-SOURCE-001) | the borrow-adjacent place and relation work over the declaration-keyed member table |
 | (c) owner facts | RAWCELL-001, ALLOC-PROTOCOL-001 and OWNER-FACTS-001 (one candidate, see below), ABI-INTEXT-001, FFI-SYMBOL-LINK-001, REJECTED-PROPAGATION-001, GENERIC-SEND-BOUND-001, OWNER-INDEX-001 | STD-MEMORY-001 M1 | ownership, allocation and crossing facts; OWNER-INDEX-001 joins because it needs STD-CORE-001 M4 and is first used by STD-MEMORY-001 M4 |
+| (d) system | FFI-VARIADIC-001 → TEST-POINTS-001, EXIT-CLEANUP-001 | STD-SYSTEM-001 M1 | test-point, variadic-call and cleanup-exit machinery; it follows bundle (c) (FFI-VARIADIC-001 needs ABI-INTEXT-001 and FFI-SYMBOL-LINK-001, EXIT-CLEANUP-001 extends OWNER-FACTS-001) and STD-CORE-001 (TEST-POINTS-001 needs `bukc test`) |
 | (f) derives | CORE-CLONE-BACKING-001, DERIVE-002 | STD-CORE-001 M5 (Debug); DERIVE-002's Clone half waits for CORE-CLONE-BACKING-001 inside the bundle | derivation |
 
 The writer of each bundle adjusts membership where a dependency requires it
@@ -444,9 +444,9 @@ condition; one machine).
 | Phase | Writer A | Writer B |
 | --- | --- | --- |
 | R0 | STD-REWRITE-OWNERS-001 (E0b, lane S, docs and ledgers), then E4: BKI-ENCODING-001 → UNSAFE-CAPSULE-CALL-001 (lane G, one bundle), then E5: GENERIC-IFACE-001 (lane G) → STD-COLLECT-001 (lane S), one bundle | E6: ASYNC-PROTOCOL-001 M1 (lane M; it lands solo because it edits `tools/`), then bundle (e) |
-| R1 | bundle (a) | STD-LINT-001, then bundle (d), then STD-HARNESS-001 |
+| R1 | bundle (a) | STD-LINT-001, then STD-HARNESS-001 |
 | S1 | STD-CORE-001 (M1 after E4–E6, (a), (e) and STD-LINT-001; later milestones wait for their rows) | bundle (b) (before M4), then bundle (f) (before M5), then bundle (c) (after M4) |
-| S2 | STD-MEMORY-001 | INTERP-002 |
+| S2 | STD-MEMORY-001 | bundle (d), then INTERP-002 |
 | S3 | STD-SYSTEM-001 | ASYNC-PROTOCOL-001 M2–M5, if not already landed (the explorer lands before STD-SYSTEM-001 M3) |
 | S4 | STD-TEXT-001 | ASYNC-FRAMES-001 (async 2) |
 | S5 | STD-COLLECTIONS-001 | ASYNC-SCOPES-001 (async 3) |
@@ -470,8 +470,8 @@ third writer in phase S3 unless async Sprint 1's M2–M5 has already landed.
 
 **Readiness timing.** Each bundle starts once E0 and E0b and the entry items
 it depends on have landed. The E2 fallback rows (the table above:
-DEFAULT-PARAM-001, NAMED-PAYLOAD-001 and CLOSURE-ASSIGN-001) are members of
-bundle (e).
+DEFAULT-PARAM-001 and NAMED-PAYLOAD-001) are members of bundle (e);
+CLOSURE-ASSIGN-001 is a member of bundle (b).
 - For the program, the lane M paths the rewrite edits pass to lane S:
   `lib/Std.Sys*`, `lib/Std.Platform`, `lib/Std.IO*`, `lib/Std.Sync`,
   `lib/Std.Thread`, `std/platform-io.md`, `std/native-threading.md`,

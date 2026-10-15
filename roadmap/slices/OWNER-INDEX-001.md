@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C (place semantics, loans through a forwarding member, projection) |
-| Depends on | DECL-VIEWS-001 (Kernel view declarations); STD-CORE-001 M4 (`SpanSource` and `MutableSpanSource`, SR32); RELATION-SOURCE-001 (the `borrows` facts of `AsSpan`/`AsMutableSpan`) |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; DECL-VIEWS-001 (Kernel view declarations); STD-CORE-001 M4 (`SpanSource` and `MutableSpanSource`, SR32); RELATION-SOURCE-001 (the `borrows` facts of `AsSpan`/`AsMutableSpan`). Borrow outcomes: write-token retention at calls (BORROW-CORE-001), FN2 for `Replace(index, take value)` (BORROW-PRECISION-001), DisjointLoans for disjoint indexed writes (FN7). It takes from BORROW-QUALIFY-001's assessment whether owner indexing is qualified; if it is not, this slice builds it under its own Tier-C gate (plan §4). |
 | Unblocks | STD-MEMORY-001 M4 (OwnedArray, then List in M5 and SmallList in M6); STD-TEXT-001 M1 (ByteBuilder and OwnedBytes index) |
 | Decisions | SR36; SR32; `language/arrays.md` (span element places) |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3) |

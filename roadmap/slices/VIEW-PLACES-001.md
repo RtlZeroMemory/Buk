@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (place semantics, borrow facts, binder and MIR lowering) |
-| Depends on | MEMORY-SAFETY-003 (landed: view writes, `MutView.Get`/`Set`/`Replace`, the span compound-assignment rule); entry gate E1 |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; DECL-VIEWS-001 (the referent-first rule resolves over its declaration-keyed member table; bundle (a) lands before bundle (b)); MEMORY-SAFETY-003 (landed: view writes, `MutView.Get`/`Set`/`Replace`, the span compound-assignment rule); entry gate E1. Borrow outcomes: write-token retention at calls (BORROW-CORE-001), FN2 `prior_backed_by` for Replace (BORROW-PRECISION-001), DisjointLoans for disjoint destructured leaves (FN7; BORROW-BASELINE-001 and BORROW-CORE-001). It takes from BORROW-QUALIFY-001's assessment whether views as places is qualified; if it is not, this slice builds it under its own Tier-C gate (plan §4). |
 | Unblocks | STD-CORE-001 M5 (iteration with destructuring); STD-SYSTEM-001 M3 (guard tokens); STD-COLLECTIONS-001 M1 (the paved `GetOrInsert` form); every later paved example that mutates through a token or calls a member through a view |
 | Decisions | SR35; OD2b; BA10; MR3 and MR4 (member lookup); `language/arrays.md` (compound assignment evaluates its destination once); `language/generics-interfaces.md` (no textual repeated-place desugaring) |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3) |

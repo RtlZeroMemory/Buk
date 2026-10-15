@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C (language semantics, projection) |
-| Depends on | GENERIC-COPY-BOUND-001 (landed; the builtin predicate in bound position); MODULES-NAMESPACE-001 (landed; M10 prelude resolution); OWNER-FACTS-001 (lane order: role crossing provable inside generic bodies) |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; GENERIC-COPY-BOUND-001 (landed; the builtin predicate in bound position); MODULES-NAMESPACE-001 (landed; M10 prelude resolution); OWNER-FACTS-001 (lane order: role crossing provable inside generic bodies) |
 | Unblocks | generic helpers that spawn; the generic Std adapters and ChildSet of ASYNC-SCOPES-001 and ASYNC-WORKERS-001 (AT5, AT6) |
 | Decisions | BF-G1C2 (owner ruling, 2026-10-03); GC4; M10; AT5; AT6; SB7 |
 | Profile | stdlib-core |

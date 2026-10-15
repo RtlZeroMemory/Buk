@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | L1 |
 | Minimum review tier | C (declaration syntax and generic semantics; projection) |
-| Depends on | none across lanes |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; nothing else |
 | Unblocks | STD-CORE-001 M3 (`RangeIter[T] requires T: Step`); RAWCELL-001 (`MutCell[T] requires T: Copy`); OWNER-FACTS-001 (the type-level permission of every Std owner); every payload-generic Std owner of the [Std rewrite plan](../stdlib-rewrite-plan.md): containers in STD-MEMORY-001, locks and thread handles in STD-SYSTEM-001, collections in STD-COLLECTIONS-001, buffered readers and writers in STD-PLATFORM-002 |
 | Decisions | BF-G3 (the `requires T: MustDrop` permission, ratified); GC5 (an owner's `requires` rows merge into its members); SR29 as the plan amends it |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3), stdlib-core before |

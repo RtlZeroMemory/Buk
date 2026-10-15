@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | L2 |
 | Minimum review tier | C |
-| Depends on | SCALAR-001 |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; SCALAR-001 |
 | Unblocks | Linux native FFI claims (LINUX-LANE-001 evidence for narrow C scalars); FFI-VARIADIC-001 (variadic promotion reuses the integer-extension record) |
 | Decisions | SC5 |
 | Profile | stdlib-core |

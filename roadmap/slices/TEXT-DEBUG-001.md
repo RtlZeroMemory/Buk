@@ -4,8 +4,8 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | B |
-| Depends on | TEXT-001 (landed); STD-KERNEL-001 (landed) |
-| Unblocks | TEST-001 failure messages that show values unambiguously, DERIVE-001 `Debug` derive |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; TEXT-001 (landed); STD-KERNEL-001 (landed) |
+| Unblocks | STD-CORE-001 M1 (failure rendering and Expect messages; TEST-001 is absorbed there); DERIVE-002's Debug derive (DERIVE-001 landed without it) |
 | Decisions | OD7 (owner ruling, 2026-09-25, amendment 6: the Debug policy and deterministic escaping), OG1, SC3, P2, P5 |
 | Profile | stdlib-core |
 | Status | queued |
