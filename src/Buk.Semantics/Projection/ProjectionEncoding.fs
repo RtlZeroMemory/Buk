@@ -69,9 +69,7 @@ module internal ProjectionCodec =
         | :? FormatException -> Error(Malformed "BKI103 invalid base64 string")
         | :? DecoderFallbackException -> Error(Malformed "BKI104 invalid UTF-8")
 
-    let decodeRows (bytes: byte array) =
-        let value = utf8.GetString bytes
-
+    let private splitRows (value: string) =
         if value = "\n" then
             Ok []
         elif not (value.EndsWith('\n')) || value.Contains('\r') || value.Length = 0 then
@@ -85,6 +83,17 @@ module internal ProjectionCodec =
                 Error(Malformed "BKI139 oversized or empty row set")
             else
                 Ok rows
+
+    // Every row-based section is read here, during verify and lazy loads alike, outside the
+    // archive reader's own handler: invalid UTF-8 is a located BKI104, never an exception.
+    let decodeRows (bytes: byte array) =
+        let decoded =
+            try
+                Ok(utf8.GetString bytes)
+            with :? DecoderFallbackException ->
+                Error(Malformed "BKI104 invalid UTF-8")
+
+        decoded |> Result.bind splitRows
 
     let hashText (value: string) =
         ContentHash.ofBytes (utf8.GetBytes value)
