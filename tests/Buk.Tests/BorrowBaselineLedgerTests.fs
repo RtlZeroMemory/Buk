@@ -614,7 +614,9 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "integration-observation/BP-R28/failure-payload-scratch-escape"
           "integration-observation/BP-R32/c06-coincident-use-after-free"
           "integration-observation/BP-R37/export-returned-committed-BKI201"
-          "integration-observation/BP-R45/loop-call-result-origins" ]
+          "integration-observation/BP-R45/loop-call-result-origins"
+          "integration-observation/BP-R49/replace-struct-literal-HIR004"
+          "integration-observation/BP-R49/closure-token-scratch-escape" ]
 
     // Confirmed or contract-unsound soundness rows that stay open through Sprint 1 (BP-R22,
     // BP-R28, BP-R32); their repairs land in the soundness bundle after it.
@@ -623,6 +625,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "fallible-join/a/"
           "integration-observation/BP-R32/"
           "integration-observation/BP-R45/"
+          "integration-observation/BP-R49/closure-token-scratch-escape"
           "integration-observation/BP-R28/closure-capture-scratch-escape"
           "integration-observation/BP-R28/stated-contract-look-input-escape"
           "integration-observation/BP-R28/failure-payload-scratch-escape"
@@ -1675,6 +1678,13 @@ type BorrowBaselineLedgerTests() =
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
             Assert.Fail($"the BP-R44 MIR061 probe now reports user diagnostics: %A{diagnostics}")
         | Error failure -> Assert.Contains("MIR061 forwarded relation cannot weaken its source loan", $"%A{failure}")
+
+        // BP-R49: a struct-literal Replace argument through a MutView token fails consumer verification.
+        match build "bp-r49-replace-struct-literal-hir004" with
+        | Ok _ -> Assert.Fail "the BP-R49 HIR004 probe compiled; re-adjudicate its census row"
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Fail($"the BP-R49 HIR004 probe now reports user diagnostics: %A{diagnostics}")
+        | Error failure -> Assert.Contains("HIR004 malformed statement", $"%A{failure}")
 
         for name in [ "bp-r22-owned-method-result-return"; "bp-r22-plus-chain-view-recursion" ] do
             match build name with

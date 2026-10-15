@@ -1931,7 +1931,8 @@ type RuntimeOracleTests() =
     // COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 must flip these assertions.
     // BP-R44 extends the C06 cohort (field store, method reading self, copy carrier). BP-R45 adds the
     // loop-carried call-result origins (LOOP-CALL-RESULT-ORIGINS-001): `let v = Pass(s)` in a loop
-    // inherits only s's entry-value loans, so the reallocating Add before v's use is missed.
+    // inherits only s's entry-value loans, so the reallocating Add before v's use is missed. BP-R49
+    // adds the C33 closure-captured write-token escape (SCRATCH-CLAIM-CONTAINER-ESCAPE-001).
     // Each case writes one bp-r32-observation.json that the census anchors.
     [<Theory>]
     [<InlineData("bp-r32-c06-coincident-uaf")>]
@@ -1941,6 +1942,7 @@ type RuntimeOracleTests() =
     [<InlineData("bp-r45-loop-call-result-f9")>]
     [<InlineData("bp-r45-loop-call-result-f9b")>]
     [<InlineData("bp-r45-loop-call-result-f9c")>]
+    [<InlineData("bp-r49-closure-token-scratch-escape")>]
     [<InlineData("join-a-p-assign")>]
     [<InlineData("join-a-p-let")>]
     [<InlineData("join-a-p-letty")>]
@@ -2048,6 +2050,13 @@ type RuntimeOracleTests() =
                 Assert.Equal("accepted", run.outcome)
                 Assert.Equal(System.Nullable<int> 42, run.exitCode)
                 Assert.False(NativeSupport.hasRuntimeOracleViolation run.stderr, run.stderr)
+        elif case = "bp-r49-closure-token-scratch-escape" then
+            // BP-R49 C33 cohort: accepted in both modes; the oracle run reports the escaped claim.
+            for run in runs do
+                Assert.Equal("accepted", run.outcome)
+
+            let oracle = runs |> List.find (fun run -> run.mode = "poison-quarantine-v1")
+            assertViolation (oracle.exitCode.Value, oracle.stderr)
         else
             for run in runs do
                 Assert.Equal("accepted", run.outcome)

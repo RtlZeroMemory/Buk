@@ -8647,6 +8647,66 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R32 confirmed\""
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r49-replace-struct-literal-hir004.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r49-replace-struct-literal-hir004.buk",
+      "variant": "reconstructed",
+      "route": "source",
+      "execution": null,
+      "inputSha256": "b99b2720ab6778e5b6f82a3dbce2ce792494aa410bc5e51b4748feda19ebb81a",
+      "sourceSha256": "84a45fad3ae38e8f5441d8e56a3c8f8bfcdd9f3d3aa8c70252bfc4fdcbca15f3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error HIR004 (malformed statement), pinned by BP-R49"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R22 census probes\""
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r49-closure-token-scratch-escape.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r49-closure-token-scratch-escape.buk",
+      "variant": "reconstructed",
+      "route": "source",
+      "execution": null,
+      "inputSha256": "87cc2eaf94fac60412bdff097184423085f29fab054fe154aeb6e4bfc16fd264",
+      "sourceSha256": "05611235ce885580f7a13f03bc1fd62a43cbfe255c8e72b0703ae04d9c1f6886",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R32 confirmed\""
     }
   ],
   "rows": [
@@ -44480,6 +44540,118 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "integration-observation/BP-R49/replace-struct-literal-HIR004",
+      "sourceKey": "integration-observation/BP-R49/replace-struct-literal-HIR004",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/BP-R49/replace-struct-literal-HIR004",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "BP-R49: C33 writer probe wt-look line 53, reduced; pre-existing at the C33 base.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "HIR004"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r49-replace-struct-literal-hir004.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-VERIFY",
+      "mechanism": {
+        "verdict": "unresolved",
+        "reason": "`slot.Replace(Resource { State: s.Retain() })`, a struct-literal argument to Replace through a MutView token, fails with infrastructure ConsumerVerification \"HIR004 malformed statement\".",
+        "trigger": "owning sprint member adjudication",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger",
+        "owning-mechanism-adjudication",
+        "sibling-and-source-free-boundaries"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "integration-observation/BP-R49/replace-struct-literal-HIR004"
+        ],
+        "reason": "Integration observation (BP-R49); retained open until its owning member adjudicates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "integration-observation/BP-R49/closure-token-scratch-escape",
+      "sourceKey": "integration-observation/BP-R49/closure-token-scratch-escape",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/BP-R49/closure-token-scratch-escape",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "BP-R49: C33 writer probe wt3/wt-closure-token; C33 cohort.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r49-closure-token-scratch-escape.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/memory-allocation.md",
+        "section": "Buk Memory, Allocation, and Storage (scratch retention)",
+        "text": "Retention of arena/scratch-backed pointers participates in normal backing rules; scratch cannot escape and arena invalidation is blocked while retained."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "A closure capturing a MutView token plus a scratch-backed Shared replaces a longer-lived slot with a claim on the scratch state; accepted, and the oracle run reports the violation (exit 125). Contract-unsound like C33.",
+        "trigger": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001 in the soundness bundle after Sprint 1.",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "contract-unsound-in-sprint-1",
+        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+        "bp-r49-cohort-unanchored"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "integration-observation/BP-R49/closure-token-scratch-escape"
+        ],
+        "reason": "Integration observation (BP-R49, C33 cohort); open until its owning repair lands.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -45138,10 +45310,10 @@
   "baselineCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
   "provisionalAccounting": {
     "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 561,
-    "canonicalCases": 307,
-    "applicableOpenSourceRows": 397,
-    "linkedOpenObligationIds": 397,
+    "sourceRows": 563,
+    "canonicalCases": 309,
+    "applicableOpenSourceRows": 399,
+    "linkedOpenObligationIds": 399,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -45149,12 +45321,12 @@
       "experiment": 1,
       "false-rejection": 114,
       "historical": 164,
-      "internal-error": 63,
-      "soundness": 42,
+      "internal-error": 64,
+      "soundness": 43,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 126,
+      "programme-owned": 128,
       "residual": 0,
       "shrinkage": 0,
       "unassigned": 435

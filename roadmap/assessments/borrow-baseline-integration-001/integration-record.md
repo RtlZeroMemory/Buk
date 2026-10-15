@@ -1050,3 +1050,12 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
   asserted by the BP-R32 theory: accepted, oracle exit 0xDDDDDDDD (f9, f9b) and 0xDDDDDE0C (f9c, which
   sums 5 + the poisoned read + 42). Not yet anchored (gap `bp-r45-cohort-unanchored`). Census 561 rows /
   307 cases / 397 open.
+- BP-R49 (recorded only): internal-error row `integration-observation/BP-R49/replace-struct-literal-HIR004`
+  (owner TOTAL-VERIFY): a reduction of the C33 writer's wt-look line 53 (`probes/bp-r49-replace-struct-literal-hir004.buk`,
+  `use old = slot.Replace(Resource { State: s.Retain() })` through a MutView token) fails with
+  infrastructure ConsumerVerification "HIR004 malformed statement"; asserted in the BP-R22 probe test, never
+  marked. C33 cohort row `integration-observation/BP-R49/closure-token-scratch-escape` (owner
+  SCRATCH-CLAIM-CONTAINER-ESCAPE-001, open, under the Sprint 1 closure guard): a closure capturing a MutView
+  token plus a scratch Shared (`probes/bp-r49-closure-token-scratch-escape.buk`) is accepted, and the BP-R32
+  theory asserts the oracle violation (exit 125 with the marker). Not yet anchored (gap
+  `bp-r49-cohort-unanchored`). Census 563 rows / 309 cases / 399 open.
