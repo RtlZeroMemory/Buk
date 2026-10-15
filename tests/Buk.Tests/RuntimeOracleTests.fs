@@ -2032,12 +2032,14 @@ type RuntimeOracleTests() =
                 Assert.Equal("rejected", run.outcome)
                 Assert.Contains("SEM149", run.diagnosticIds)
         elif case.StartsWith("join-a-", StringComparison.Ordinal) then
-            Assert.Equal<string list>([ "Save: fallible-take-dispositions = parameter[1]=Committed(Eat)" ], facts)
+            // Join(a), repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration): a move of the
+            // Take parameter outside a recognised disposition site makes the path incomplete, so Save
+            // is SEM174 in both modes and publishes no false Committed(Eat).
+            Assert.Empty facts
 
             for run in runs do
-                Assert.Equal("accepted", run.outcome)
-                Assert.Equal(System.Nullable<int> 42, run.exitCode)
-                Assert.False(NativeSupport.hasRuntimeOracleViolation run.stderr, run.stderr)
+                Assert.Equal("rejected", run.outcome)
+                Assert.Contains("SEM174", run.diagnosticIds)
         elif case = "bp-r61-mutview-retention" then
             // BP-R61: the owner kept through a MutView in caller-local storage is published as Committed(Keep).
             Assert.Equal<string list>(
