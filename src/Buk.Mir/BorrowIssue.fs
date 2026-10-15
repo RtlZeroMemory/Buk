@@ -778,6 +778,15 @@ module internal BorrowIssue =
     /// One function's loan issue: the facts it reads and the issue-local records its
     /// source forms share (retained backings, authorities, partition ancestry, children
     /// and aliases, copied callables).
+    // One copied descriptor: a call result stored at `IssuePoint` into `Carrier` (through
+    // `StoredIn`) that copies the descriptor `Source` the call read at `ReadPoint`.
+    type private CopiedDescriptor =
+        { StoredIn: LoanCarrier
+          IssuePoint: PointId
+          ReadPoint: PointId
+          Source: Place
+          Carrier: Place }
+
     type private LoanIssueContext =
         { Origins: BorrowOriginFacts
           Recovery: BorrowRecoveryFacts
@@ -804,6 +813,12 @@ module internal BorrowIssue =
                   PointId option * MirValue * PlaceProjection list * PlaceProjection list * Place * PointId * PointId
                >
           CopiedCallables: ResizeArray<PointId * PointId option * LoanCarrier * Place>
+          // Every copied descriptor a borrowing call result takes from an argument place
+          // (forwardCopiedDescriptor), and the (issue point, carrier, place, kind, allocation
+          // backing) of each loan already issued again for one: issueCopiedDescriptorLoans
+          // completes them with the loans a later store gives the place on a loop backedge.
+          CopiedDescriptors: ResizeArray<CopiedDescriptor>
+          CopiedDescriptorLoans: HashSet<PointId * Place * Place * LoanKind * bool>
           CanonicalDisjointSource: bool
           CanonicalDisjointRelation: bool }
 
@@ -849,6 +864,8 @@ module internal BorrowIssue =
                 PointId option * MirValue * PlaceProjection list * PlaceProjection list * Place * PointId * PointId
              >()
           CopiedCallables = ResizeArray<PointId * PointId option * LoanCarrier * Place>()
+          CopiedDescriptors = ResizeArray<CopiedDescriptor>()
+          CopiedDescriptorLoans = HashSet<PointId * Place * Place * LoanKind * bool>()
           CanonicalDisjointSource = canonicalDisjointSource
           CanonicalDisjointRelation = canonicalDisjointRelation }
 
@@ -1909,39 +1926,104 @@ module internal BorrowIssue =
                    sourceType
            | _ -> false
 
+    // One loan of a copied descriptor's source issued again for its carrier at the
+    // call's point, ended where the carrier's store executes again.
+    let private issueCopiedDescriptorLoan (context: LoanIssueContext) (descriptor: CopiedDescriptor) guard =
+        let state = context.State
+        let loan = LoanId.create state.NextLoan
+        state.NextLoan <- state.NextLoan + 1
+
+        state.Issues.Add(
+            { guard with
+                Loan = loan
+                Origin = OriginId.create (LoanId.value loan)
+                Point = descriptor.IssuePoint },
+            ResizeArray [ descriptor.Carrier ]
+        )
+
+        let allocationBacking = state.AllocationBackingLoans.Contains guard.Loan
+
+        if allocationBacking then
+            state.AllocationBackingLoans.Add loan |> ignore
+
+        context.CopiedDescriptorLoans.Add(
+            (descriptor.IssuePoint, descriptor.Carrier, guard.Place, guard.Kind, allocationBacking)
+        )
+        |> ignore
+
+        LoanCarrier.kill descriptor.StoredIn
+        |> Option.iter (fun point -> state.LoanKills.Add(loan, point))
+
+    // Where a recovered call read its arguments: where it was evaluated (this store, or
+    // the reaching definition it was recovered through), at its producing terminator for
+    // a terminator call.
+    let private callReadPoint (context: LoanIssueContext) storePoint recoveredOrigin (call: MirValue) =
+        let evaluatedAt =
+            match recoveredOrigin with
+            | DefinedAt point -> point
+            | EntryOrigin
+            | RootOrigin -> storePoint
+
+        let graph =
+            graphFor context.Recovery.Boundary context.Recovery.Graphs context.Recovery.Function
+
+        valueProducerPoint graph (Some evaluatedAt) call |> Option.defaultValue evaluatedAt
+
     // The carrier of a copied descriptor carries every loan the source place carries:
     // each is issued again for the new carrier at the call's point, so a later kill of
-    // the source's carrier (`v = Rest(v)`) does not end it.
-    let private forwardCopiedDescriptor
-        (context: LoanIssueContext)
-        (storedIn: LoanCarrier)
-        point
-        (source: Place)
-        carrier
-        =
+    // the source's carrier (`v = Rest(v)`) does not end it. The loans issued before the
+    // call are copied here; issueCopiedDescriptorLoans adds those a later store gives
+    // the source when it reaches the call's read (a loop-carried value,
+    // LOOP-CALL-RESULT-ORIGINS-001).
+    let private forwardCopiedDescriptor (context: LoanIssueContext) (descriptor: CopiedDescriptor) =
         let state = context.State
+        context.CopiedDescriptors.Add descriptor
 
         for guard, guardCarriers in state.Issues |> Seq.toList do
             if
                 not (state.CarrierGuardIds.Contains guard.Loan)
-                && guardCarriers |> Seq.exists (Relations.placeOverlaps source)
+                && guardCarriers |> Seq.exists (Relations.placeOverlaps descriptor.Source)
             then
-                let loan = LoanId.create state.NextLoan
-                state.NextLoan <- state.NextLoan + 1
+                issueCopiedDescriptorLoan context descriptor guard
 
-                state.Issues.Add(
-                    { guard with
-                        Loan = loan
-                        Origin = OriginId.create (LoanId.value loan)
-                        Point = point },
-                    ResizeArray [ carrier ]
-                )
+    // Issue order is entry order, so a loan a later store gives a copied descriptor's
+    // source (the loop-carried `s = list.AsSpan()` read by `let v = Pass(s)` on the next
+    // trip) was not issued when forwardCopiedDescriptor ran. Every loan whose carrier
+    // overlaps the source and whose store reaches the call's read is copied too, to a
+    // fixpoint: one copy per (point, carrier, place, kind), as the copies of loans
+    // issued before the call already are.
+    let private issueCopiedDescriptorLoans (context: LoanIssueContext) =
+        let state = context.State
+        let mutable changed = context.CopiedDescriptors.Count > 0
 
-                if state.AllocationBackingLoans.Contains guard.Loan then
-                    state.AllocationBackingLoans.Add loan |> ignore
+        while changed do
+            changed <- false
 
-                LoanCarrier.kill storedIn
-                |> Option.iter (fun point -> state.LoanKills.Add(loan, point))
+            for descriptor in context.CopiedDescriptors do
+                for guard, guardCarriers in state.Issues |> Seq.toList do
+                    if
+                        not (state.CarrierGuardIds.Contains guard.Loan)
+                        && not (
+                            context.CopiedDescriptorLoans.Contains(
+                                (descriptor.IssuePoint,
+                                 descriptor.Carrier,
+                                 guard.Place,
+                                 guard.Kind,
+                                 state.AllocationBackingLoans.Contains guard.Loan)
+                            )
+                        )
+                        && guardCarriers
+                           |> Seq.exists (fun carrier ->
+                               Relations.placeOverlaps descriptor.Source carrier
+                               && carrierReaches
+                                   context.Recovery
+                                   state.CarrierOrigins
+                                   guard
+                                   carrier
+                                   descriptor.ReadPoint)
+                    then
+                        issueCopiedDescriptorLoan context descriptor guard
+                        changed <- true
 
     // The loans of one recovered borrowing call result, per result relation, for
     // the carrier its stored selection retains.
@@ -2066,7 +2148,13 @@ module internal BorrowIssue =
                     sources
                     |> List.iter (fun source ->
                         if copiedDescriptor context kind source carrier then
-                            forwardCopiedDescriptor context storedIn afterPoint.Value source carrier
+                            forwardCopiedDescriptor
+                                context
+                                { StoredIn = storedIn
+                                  IssuePoint = afterPoint.Value
+                                  ReadPoint = callReadPoint context pointId origin recovered
+                                  Source = source
+                                  Carrier = carrier }
                         else
                             issue source carrier)
                 | None, _ when staticBoundary signature arguments sourceBoundary -> ()
@@ -2889,6 +2977,8 @@ module internal BorrowIssue =
                 retention.Value
 
         issueCopiedCaptureLoans context
+
+        issueCopiedDescriptorLoans context
 
         issuePartitionAliases context
 
