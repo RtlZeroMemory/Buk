@@ -2050,12 +2050,12 @@ type RuntimeOracleTests() =
                 Assert.Equal(System.Nullable<int> 42, run.exitCode)
                 Assert.False(NativeSupport.hasRuntimeOracleViolation run.stderr, run.stderr)
         elif case = "bp-r49-closure-token-scratch-escape" then
-            // BP-R49 C33 cohort: accepted in both modes; the oracle run reports the escaped claim.
+            // BP-R49 C33 cohort, repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness integration):
+            // the creator retains the scratch claim's allocation backing in the captured token's
+            // referent, so the escape is SEM351 in both modes and never builds.
             for run in runs do
-                Assert.Equal("accepted", run.outcome)
-
-            let oracle = runs |> List.find (fun run -> run.mode = "poison-quarantine-v1")
-            assertViolation (oracle.exitCode.Value, oracle.stderr)
+                Assert.Equal("rejected", run.outcome)
+                Assert.Contains("SEM351", run.diagnosticIds)
         else
             for run in runs do
                 Assert.Equal("accepted", run.outcome)

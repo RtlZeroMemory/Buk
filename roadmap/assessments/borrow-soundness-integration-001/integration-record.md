@@ -1,0 +1,56 @@
+# BORROW-SOUNDNESS-INTEGRATION-001 integration record
+
+Writer: SOUND-INT-1 (Claude Opus 5.5, medium effort), sole writer of the integration worktree
+`slice/borrow-soundness-integration-001`, created at origin/main `62e65c837` (Sprint 1,
+BORROW-BASELINE-001, BUILD-RUNTIME-PATCH-001 and the Std plan docs already landed). The
+[specification](../../slices/BORROW-SOUNDNESS-INTEGRATION-001.md) names the members and the
+acceptance. Each member was reviewed and settled at Tier C on its own branch; this record owns the
+merge provenance, the conflict resolutions and the interaction evidence of the combined candidate.
+
+## Member merges
+
+Every member is merged with `git merge --no-ff`, in this order. Member branches stay frozen;
+corrections belong to this branch.
+
+| Order | Member | Settled head | Merge commit | Conflicts |
+| --- | --- | --- | --- | --- |
+| 1 | C33 SCRATCH-CLAIM-CONTAINER-ESCAPE-001 | `53b7f2695` | `a3ded82ab` | 2, docs only |
+
+## Conflict resolutions
+
+### C33 (merge `a3ded82ab`)
+
+- `development/decision-log.md`: main appended the 2026-10-15 sections (GATE-CEIL1 and the Std plan
+  rows through SR39); C33 appended its 2026-10-14 proposal section (CB1). Both are new trailing
+  sections with no shared row. Result: main's sections, then C33's section, separated by a blank
+  line. Neither side's text changed.
+- `roadmap/assessments/borrow-baseline-oracle-001/README.md`: main added the "Detection limits"
+  bullets (REV-BB-GATE final r1 F2) to the guarantees list; C33 added the dated section "control
+  (iii) after the C33 fix". Result: main's bullets close the list, C33's section follows. Neither
+  side's text changed.
+
+### The CB1 id
+
+The decision log has exactly one row with id CB1: C33's proposal row ("A Change input may be a
+retention source for allocation backing only"). COMPILE-SCALE-001's CB1 ("Linear scaling") is a
+criterion row in that slice's specification and its 2026-09-26 assessment, not a decision-log row.
+The id still collides across documents. Coordinator ruling: keep CB1 unchanged in this bundle,
+because renaming would churn diagnostic text, reviewed pins and census keys of a settled Tier C
+member.
+
+Open programme item: when the Change-input retention decision is ruled (Sprint 4, with BB1-BB3),
+that slice gives it a fresh unique id and renames every occurrence in one change: the decision-log
+row, the MirSourceDiagnostics and MirModel text, the corpus and borrow-matrix case names and the
+census keys.
+
+### C33 focused run on the merged tree
+
+- Selection under `BUK_VERIFY=shadow-assert` (C33's BP-R80 selection): PerfParity, RuntimeOracle,
+  ModeParity, BorrowDiagnosticTests, FfiTests, FactProducerGateTests, MirVerifierTests and
+  BorrowRelationTests. TRX `.buk/test-results/5a4a2000ccce4b91ad7c975fd763598b/…_18_40_19_net10.0.trx`:
+  1,223 executed, 1,222 passed, 1 failed.
+- The failure is the expected Sprint 1 pin: RuntimeOracleTests "BP-R32 confirmed soundness probes
+  retain today's outcome", case `bp-r49-closure-token-scratch-escape`, expected `accepted`, got
+  `rejected`. Sprint 1 pinned the BP-R49 closure-token escape as accepted (oracle violation) and
+  wrote that the owning repair must flip it. C33 is that repair. Resolution: the case now asserts
+  rejection with SEM351 in both instrumentation modes. The other C33 cohort pins already held.

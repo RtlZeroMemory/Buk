@@ -66,7 +66,8 @@ names the rule; FN1 requires the row).
   rounded to round numbers. Each per-case ceiling prices one whole case as the target runs it: a borrow-program case
   is one program compiled and executed in both native modes, so its ceiling comes from P2's per-program maximum
   (BP-R78). The borrow-program soak keeps a 90-minute wall budget and takes its case count from that ceiling,
-  because one program costs far more than one relation input or descriptor. Detection caps are about 10-20 % of the soak. Termination rule: the case budget is the
+  because one program costs far more than one relation input or descriptor. Detection caps are about 10-20 % of the soak, except for the borrow-program target, whose cap is 200 of 500
+  programs (40 %, BP-R78 above). Termination rule: the case budget is the
   number of completed, uniquely identified attempts the run must reach. The time budget is the wall-clock upper bound
   for reaching it. A crash, an unresolved disagreement with the reference, or reaching the time bound before the case
   count fails the soak. A detection budget caps both the first-detecting case's ordinal and its wall time. T2.14

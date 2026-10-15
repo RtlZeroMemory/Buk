@@ -1268,8 +1268,10 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
   - Each run appends both timings to a `oracle-linearity-*/samples.jsonl` test artifact, so the times are visible
     on a pass too.
 - Robustness evidence: the two tests ran 10 times in a row in each BUK_VERIFY mode (Production and shadow-assert)
-  through heavy.ps1, while a concurrent heavy load ran in the other heavy slot (13 back-to-back
-  `scale -Workloads pathology -PathologyGrowth -Repeat 1` rounds). Result: 20/20 runs passed, 2/2 tests each. The
+  through heavy.ps1, while a heavy load ran intermittently in the other heavy slot (13 back-to-back
+  `scale -Workloads pathology -PathologyGrowth -Repeat 1` rounds). The load was not continuous: the log samples
+  `load-processes=0` for 10 of the 20 runs (Production 6, shadow-assert 4), so only about half the runs overlapped
+  the load (correction, soundness integration). Result: 20/20 runs passed, 2/2 tests each. The
   smaller depth's minimum was 368-498 ms (teardown) and 402-503 ms (scratch), and the double/single ratio ranged
   0.91-1.53 (bound 3.0). The teardown that BP-R20 fixed was quadratic and exceeded the two-minute run limit at depth
   10^6, so a regression of that kind still fails these tests by a wide margin.
