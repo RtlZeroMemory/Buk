@@ -1059,8 +1059,9 @@ their compiler routes are deleted. If STR gate S3 fails, the Range part stops
 **Clone and ToOwned move into Kernel** (plan §2). Today `export interface
 Clone` and `export interface ToOwned` are declared in `Std.Memory`
 (`lib/Std.Memory/src/memory.buk`). M3 declares both in the `Std.Kernel` root
-with the same members, re-points every conformance and the Clone derive
-synthesizer (DERIVE-002) to the Kernel declarations, and deletes the
+with the same members, re-points every conformance (and DERIVE-002's Clone
+derive, if it has landed; otherwise DERIVE-002's Clone half targets the Kernel
+declaration) to the Kernel declarations, and deletes the
 `Std.Memory` declarations in the same milestone; Kernel's `AllocError` and
 `Allocator` already make them expressible there. Callers migrate through the
 M3 script (imports only). No alias stays in Std.Memory.

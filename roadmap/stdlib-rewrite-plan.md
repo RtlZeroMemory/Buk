@@ -87,8 +87,8 @@ of the plan, not its shape:
 - **ERA1 (`8c1767cb`).**
   - [DERIVE-001](slices/DERIVE-001.md) landed `@derive(From, Eq, Hash, Ord)`
     over today's `HashState` (row `lang.derive`). The Debug and Clone derives
-    and the move to the Hasher protocol are the new readiness slice
-    [DERIVE-002](slices/DERIVE-002.md).
+    are the new readiness slice [DERIVE-002](slices/DERIVE-002.md);
+    STD-CORE-001 M3 moves the Hash derive to Hasher.
   - [FLOAT-001](slices/FLOAT-001.md) landed `f32`/`f64`, including the exact
     `ToBits`/`FromBits` conversions the float-text algorithms need.
   - [INTERP-001](slices/INTERP-001.md) landed typed `$"…"` under decisions
@@ -348,7 +348,7 @@ brackets):
 | [RELATION-SOURCE-001](slices/RELATION-SOURCE-001.md) [C] | STD-CORE-001 M4 | builtin relation facts in source. Acceptance is re-scoped to a raw-pointer-backed type. |
 | [STD-HARNESS-001](slices/STD-HARNESS-001.md) (new) [H] | STD-CORE-001 M4 (benchmarks); STD-PLATFORM-002 M1 (lanes) | `bench/` with pinned Rust and C baselines; a non-root Linux lane on a digest-pinned image; ConPTY and IPv6 probes |
 | [DERIVE-002](slices/DERIVE-002.md) (new; DERIVE-001 landed From, Eq, Hash and Ord in ERA1) [L2] | STD-CORE-001 M5 | derived Debug and Clone (the Clone half after CORE-CLONE-BACKING-001). STD-CORE-001 M3 is the sole owner of moving DERIVE-001's Hash synthesizer to the Hasher protocol and of the `Key` and `OrderedKey` derives, because it deletes `HashState` (ruling BP-R71) |
-| [CORE-CLONE-BACKING-001](slices/CORE-CLONE-BACKING-001.md) (new stub) [L2] | DERIVE-002's Clone half | the Clone backing rule of `language/derivation.md`, a prerequisite of Clone derivation |
+| [CORE-CLONE-BACKING-001](slices/CORE-CLONE-BACKING-001.md) (new stub) [C] | DERIVE-002's Clone half | the Clone backing rule of `language/derivation.md`, a prerequisite of Clone derivation |
 | [ALLOC-PROTOCOL-001](slices/ALLOC-PROTOCOL-001.md) [G] | STD-MEMORY-001 M1 | `AllocatorProvider`; the capability built from adapter thunks; the extended provider table (SR9) |
 | [RAWCELL-001](slices/RAWCELL-001.md) (new) [C] | STD-MEMORY-001 M1 | RawCell; address-sensitive passing; `synchronized-owner`; MutCell and CacheCell |
 | [ABI-INTEXT-001](slices/ABI-INTEXT-001.md) [L2], [FFI-SYMBOL-LINK-001](slices/FFI-SYMBOL-LINK-001.md) [C] | STD-MEMORY-001 M1 (the first ABI-base work) | narrow-scalar extension; local and imported extern agreement |
@@ -753,7 +753,7 @@ baseline at O2 on both lanes; the deterministic proxies in §7.5 are the gates.
 | CELL-001 | absorbed by RAWCELL-001 |
 | STD-FOUNDATION-POLISH-001 (a Foundation design name with no spec file) | absorbed by STD-CORE-001 M3 (SR15); `AppendFormat`, which INTERP-001 landed, is replaced by `Print` (SR17, INTERP-002) |
 | DECL-VIEWS-001, ALLOC-PROTOCOL-001, STD-LINT-001, RELATION-SOURCE-001 | remain readiness slices, with the scope changes their rows in §4 describe |
-| DERIVE-001, FLOAT-001, INTERP-001 | landed in ERA1 with their own decisions (D-2026-10-07-13, IB1–IB3); their specs stay as landed. The v3 scope additions moved to DERIVE-002 (Debug, Clone, Hasher target) and INTERP-002 (SR17); FLOAT-001's `ToBits`/`FromBits` landed with it |
+| DERIVE-001, FLOAT-001, INTERP-001 | landed in ERA1 with their own decisions (D-2026-10-07-13, IB1–IB3); their specs stay as landed. The v3 scope additions moved to DERIVE-002 (Debug, Clone) and INTERP-002 (SR17); FLOAT-001's `ToBits`/`FromBits` landed with it |
 | TEXT-DEBUG-001, ERROR-COMPOSE-001, OPAQUE-RESULT-001, DEFAULT-WITNESS-IDENTITY-001, DEFAULT-SELF-REPR-001 (its lane-order clause after ALLOC-PROTOCOL-001 is removed), IFACE-GENERIC-DEFAULT-001, GENERIC-EFFECT-001, GENERIC-PANIC-EDGE-001, GENERIC-SEND-BOUND-001, EDGE-RECLAIM-001, ABI-INTEXT-001, FFI-SYMBOL-LINK-001, FORMAT-001, DOC-LINT-001 | readiness rows; their header rows (consumers, Profile) are updated |
 | META-JSON-001, META-DISCOVERY-001, META-DERIVE-001, CORE-GENERATOR-001, CORE-ERASURE-001 | Era 2 or later owners of the interim derive, discovery and adapter bodies and of CallableBox. There is no public API change. |
 | async specs | only the edits §6 lists (SR28) |

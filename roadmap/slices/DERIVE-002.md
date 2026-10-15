@@ -4,8 +4,8 @@
 | --- | --- |
 | Lane | L2 |
 | Minimum review tier | C |
-| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001), plan §4; DERIVE-001 (landed in ERA1: `From`, `Eq`, `Hash`, `Ord`, row `lang.derive`); TEXT-DEBUG-001 (the `Debug` interface and OD7 escaping); [CORE-CLONE-BACKING-001](CORE-CLONE-BACKING-001.md) for the Clone half only (the Debug, Hasher and Key halves do not wait) |
-| Unblocks | STD-CORE-001 M5 and every later sprint of the [Std rewrite plan](../stdlib-rewrite-plan.md) (derived Debug and Clone in Std); STD-TEXT-001 M3 (the Debug derive); STD-COLLECTIONS-001 (keys, Debug, Clone) |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001), plan §4; DERIVE-001 (landed in ERA1: `From`, `Eq`, `Hash`, `Ord`, row `lang.derive`); TEXT-DEBUG-001 (the `Debug` interface and OD7 escaping); [CORE-CLONE-BACKING-001](CORE-CLONE-BACKING-001.md) for the Clone half only (the Debug half does not wait) |
+| Unblocks | STD-CORE-001 M5 and every later sprint of the [Std rewrite plan](../stdlib-rewrite-plan.md) (derived Debug and Clone in Std); STD-TEXT-001 M3 (the Debug derive); STD-COLLECTIONS-001 (Debug, Clone) |
 | Decisions | D4 (amended by SR17: Debug and Clone join the compiler-known stage); D-2026-10-07-13 (DERIVE-001's design gate, unchanged); RS5 (structural recursion); the prerequisite rule of `language/derivation.md` (Clone backing acceptance), unamended |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3), stdlib-core before |
 | Status | queued (readiness slice of the Std rewrite plan; split from the v3 draft's extension of DERIVE-001, which landed first, coordinator ruling BP-R67) |
@@ -87,7 +87,8 @@ derive per D-2026-10-07-13), FI rows for Clone, SF cases.
 ## Std use
 
 STD-CORE-001 M5 derives Debug for Kernel unions and fixtures; STD-TEXT-001 M3
-relies on the Debug derive; STD-COLLECTIONS-001 derives keys.
+relies on the Debug derive; STD-COLLECTIONS-001 derives Debug and Clone; keys come from STD-CORE-001 M3's
+`@derive(Key)`.
 
 ## Adoption list
 

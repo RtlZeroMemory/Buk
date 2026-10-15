@@ -28,7 +28,7 @@ HashMap, which meets the Era 1 criterion.
 
 ## Entry criteria
 
-1. **Predecessors.** STD-MEMORY-001 and DERIVE-002 have landed (DERIVE-001 landed in ERA1). That is the
+1. **Predecessors.** STD-MEMORY-001 and DERIVE-002's Debug half have landed (DERIVE-001 landed in ERA1). That is the
    whole hard set (plan §5). This sprint needs nothing from STD-SYSTEM-001 or
    STD-TEXT-001:
    - entropy comes through the ProcessSeed cell of STD-MEMORY-001 M3 (SR11);
