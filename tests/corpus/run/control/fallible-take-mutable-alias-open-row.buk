@@ -4,32 +4,31 @@
 // FALLIBLE-JOIN-DISPOSITION-001 open contract row (ruling BP-R61, review join-r3 R3-1), owned by
 // FALLIBLE-TAKE-RECLAIM-001 / BB1; not a known-failure mark. Each Save* keeps the owner in caller-local
 // storage on its second path through a mutable alias the call-site rule (BP-R58) does not read: a
-// MutView passed by `look` (Keep), by `take` (Keep2) or inside a taken aggregate (Keep3), and a
-// MutableSpan passed by `look` (StashSp). Today each is accepted and publishes a false
-// `Committed(Keep*)` / `Committed(StashSp)` beside `Committed(Eat)`. It is not wrong code: the owner
+// MutView passed by `look` (Keep) or by `take` (Keep2), and a MutableSpan passed by `look` (StashSp).
+// Today each is accepted and publishes a false `Committed(Keep*)` / `Committed(StashSp)` beside
+// `Committed(Eat)`. The fourth shape, a MutView inside a taken aggregate (Keep3), moved to
+// fail/control/fallible-take-mutable-alias-aggregate-token in the soundness integration (BP-R85):
+// SCRATCH-CLAIM-CONTAINER-ESCAPE-001 rejects it fail-closed (SEM351, census
+// residual/token-inside-aggregate-callee-store). It is not wrong code: the owner
 // sits in `arr`/`hs` and is reclaimed exactly once when `try FA(v)` fails (the poison-quarantine
 // oracle runs this case). The general "where does the owner end up" analysis closes the row; this
 // case then moves to fail/ with SEM174 at each Save*.
 module Main;
 enum A { X }
 struct Holder { L: List[i32]; }
-struct VH { V: MutView[Holder]; }
 func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
 func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
 func Eat(take l: List[i32]) { return; }
 func Keep(w: MutView[Holder], take l: List[i32]) { w.Set(take Holder { L: take l }); }
 func Keep2(take w: MutView[Holder], take l: List[i32]) { w.Set(take Holder { L: take l }); }
-func Keep3(take vh: VH, take l: List[i32]) { vh.V.Set(take Holder { L: take l }); }
 func StashSp(sp: MutableSpan[Holder], take l: List[i32]) { let w = match sp.GetMutChecked(0) { .Some(x) => x, .None => trap, }; w.Set(take Holder { L: take l }); }
 func SaveView(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var arr: [Holder; 1] = [Holder { L: Make() }]; var m = arr.AsMutableSpan(); let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; Keep(w, take l); return try FA(v); }
 func SaveViewTake(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var arr: [Holder; 1] = [Holder { L: Make() }]; var m = arr.AsMutableSpan(); let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; Keep2(take w, take l); return try FA(v); }
-func SaveViewStruct(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var arr: [Holder; 1] = [Holder { L: Make() }]; var m = arr.AsMutableSpan(); let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; Keep3(take VH { V: w }, take l); return try FA(v); }
 func SaveSpan(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var hs: [Holder; 1] = [Holder { L: Make() }]; var sp = hs.AsMutableSpan(); StashSp(sp, take l); return try FA(v); }
 export func Main(in storage: Allocator): i32
 {
     let a = SaveView(1, Make()) catch { _ => 10, };
     let b = SaveViewTake(1, Make()) catch { _ => 10, };
-    let c = SaveViewStruct(1, Make()) catch { _ => 10, };
-    let d = SaveSpan(1, Make()) catch { _ => 12, };
-    return a + b + c + d;
+    let d = SaveSpan(1, Make()) catch { _ => 22, };
+    return a + b + d;
 }
