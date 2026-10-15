@@ -294,13 +294,74 @@ module internal MirBorrow =
                     locals
                     |> List.filter (fun local -> Map.tryFind local localTypes |> Option.exists (independent Set.empty))
 
+                // Whether a point suspends at all can depend on a type parameter too: an awaited
+                // call through a dependent receiver or argument, or to another template, may be
+                // Direct in one application and Suspending in another, so its demands stay with
+                // the applications. A point whose awaited value cannot be found reads as dependent.
+                let blocks =
+                    function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+                let awaitIndependent (planned: MirAwaitPoint) =
+                    let values =
+                        Map.tryFind planned.BlockId blocks
+                        |> Option.map (fun block ->
+                            match List.tryItem planned.InstructionIndex block.Instructions with
+                            | Some instruction -> MirInstruction.values instruction
+                            | None -> MirTerminator.blockValues block.Terminator)
+                        |> Option.defaultValue []
+
+                    // An awaited invocation's call is its invoke block's terminator.
+                    let rec invoked (value: MirValue) =
+                        match value.Kind with
+                        | MirInvokeSuccess block -> [ block ]
+                        | _ -> MirValue.children value |> List.collect invoked
+
+                    let terminators =
+                        Option.toList planned.InvokeBlockId @ List.collect invoked values
+                        |> List.distinct
+                        |> List.choose (fun block -> Map.tryFind block blocks |> Option.bind _.Terminator)
+
+                    let rec independentValue (value: MirValue) =
+                        independent Set.empty value.Type
+                        && (MirValue.typeOperands value |> List.forall (independent Set.empty))
+                        && (match value.Kind with
+                            | MirCall(target, _) -> not (program.Templates.Contains target)
+                            | _ -> true)
+                        && (MirValue.children value |> List.forall independentValue)
+
+                    let independentTarget terminator =
+                        match terminator with
+                        | MirInvoke(target, _, _, _)
+                        | MirInvokeNoPanic(target, _, _)
+                        | MirInvokePanic(target, _, _, _)
+                        | MirInvokeFailurePanic(target, _, _, _, _) -> not (program.Templates.Contains target)
+                        | MirInterfaceInvokeNoPanic(subject, _, _, _, _, arguments)
+                        | MirInterfaceInvoke(subject, _, _, _, _, _, arguments)
+                        | MirInterfaceInvokePanic(subject, _, _, _, _, _, arguments) ->
+                            subject :: arguments |> List.forall (independent Set.empty)
+                        | MirInterfaceInvokeFailurePanic(subject, _, _, _, _, _, _, arguments) ->
+                            subject :: arguments |> List.forall (independent Set.empty)
+                        | _ -> true
+
+                    not values.IsEmpty
+                    && values |> List.forall independentValue
+                    && terminators |> List.forall independentTarget
+                    && terminators
+                       |> List.forall (fun terminator ->
+                           MirTerminator.blockValues (Some terminator) |> List.forall independentValue)
+
                 { stripped with
                     AwaitPlan =
                         stripped.AwaitPlan
                         |> List.map (fun planned ->
-                            { planned with
-                                LiveLocals = checkedAtTemplate planned.LiveLocals
-                                PendingLiveLocals = checkedAtTemplate planned.PendingLiveLocals }) }
+                            if awaitIndependent planned then
+                                { planned with
+                                    LiveLocals = checkedAtTemplate planned.LiveLocals
+                                    PendingLiveLocals = checkedAtTemplate planned.PendingLiveLocals }
+                            else
+                                { planned with
+                                    LiveLocals = []
+                                    PendingLiveLocals = [] }) }
             else
                 stripped
 
