@@ -340,6 +340,22 @@ type RuntimeOracleTests() =
               yield watch.Elapsed.TotalMilliseconds ]
         |> List.min
 
+    // BP-R84: every linearity sample is appended to one artifact, so runs show the actual times.
+    let recordLinearity (name: string) (single: float) (double: float) =
+        let directory = Helpers.testArtifactRoot "oracle-linearity"
+        Directory.CreateDirectory directory |> ignore
+
+        File.AppendAllText(
+            Path.Combine(directory, "samples.jsonl"),
+            JsonSerializer.Serialize(
+                {| test = name
+                   single = single
+                   double = double |}
+            )
+            + "
+"
+        )
+
     let assertViolation (exit: int, stderr: string) =
         Assert.Equal(125, exit)
         Assert.True(NativeSupport.hasRuntimeOracleViolation stderr, "missing exact runtime oracle violation marker")
@@ -2186,6 +2202,10 @@ type RuntimeOracleTests() =
     // quadrupled the oracle time; the bound below leaves margin for timing noise only.
     // This is a wall-clock cost regression (a quadratic owner fails it), not a measurement:
     // gate-table timings come only from the D protocol (REV-BB-GATE final r1 F5).
+    // BP-R84: each depth's time is the minimum of three runs (oracleMilliseconds), and the smaller
+    // depth is large enough (about 180 ms on the Sprint 1 machine) that scheduler and timer noise
+    // cannot dominate; at 200000 it took 73 ms and a loaded S3 run failed the ratio. Depths stay at
+    // or below about 10^6 reservations, where the oracle's address index is constant per record.
     [<Fact>]
     member _.``oracle deep cons list teardown grows linearly with depth``() =
         let source (depth: int) =
@@ -2195,17 +2215,20 @@ type RuntimeOracleTests() =
 
         let timed depth = oracleMilliseconds (source depth)
 
-        let single = timed 200000
-        let double = timed 400000
+        let single = timed 500000
+        let double = timed 1000000
+
+        recordLinearity "teardown" single double
 
         Assert.True(
             (double < 3.0 * single),
-            $"oracle teardown is not linear: depth 200000 took %.0f{single} ms, depth 400000 took %.0f{double} ms"
+            $"oracle teardown is not linear: depth 500000 took %.0f{single} ms, depth 1000000 took %.0f{double} ms"
         )
 
     // BP-R23: a scratch exit retires only its own region's records; it no longer sweeps the
     // whole quarantine, which made many scratch exits over a large quarantine quadratic.
-    // A wall-clock cost regression like the teardown test above, never measurement evidence.
+    // A wall-clock cost regression like the teardown test above, never measurement evidence; its
+    // depths follow the same BP-R84 rule (minimum of three runs, smaller depth not noise-dominated).
     [<Fact>]
     member _.``oracle scratch exits over a growing quarantine grow linearly``() =
         let source (depth: int) =
@@ -2215,12 +2238,14 @@ type RuntimeOracleTests() =
             + string depth
             + " { return 1; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
-        let single = oracleMilliseconds (source 100000)
-        let double = oracleMilliseconds (source 200000)
+        let single = oracleMilliseconds (source 250000)
+        let double = oracleMilliseconds (source 500000)
+
+        recordLinearity "scratch" single double
 
         Assert.True(
             (double < 3.0 * single),
-            $"oracle scratch exits are not linear: depth 100000 took %.0f{single} ms, depth 200000 took %.0f{double} ms"
+            $"oracle scratch exits are not linear: depth 250000 took %.0f{single} ms, depth 500000 took %.0f{double} ms"
         )
 
     // BP-R25: abnormal exits through the runtime's own handlers verify the quarantine, so a

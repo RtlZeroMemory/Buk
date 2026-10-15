@@ -1252,3 +1252,30 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
   - `BUK_VERIFY=shadow-assert`: 235/235, TRX `144faa3b…`.
   - Each run: Ledger 84, Contract 45, RuntimeOracle 80, ReplayConsumer 21, ReplayPolicy 4, Replay 1; 19 probe tests.
 - Lesson for later sprints: a pre-check must also run under `BUK_VERIFY=shadow-assert`, as S3 does.
+
+## Claude INT-B4: S3 fix 2 (BP-R84, oracle linearity tests)
+
+- S3 attempt 2 on `f86249c3c` failed 11796/11797 (coordinator, TRX `2aac8b73…`) on RuntimeOracleTests
+  "oracle deep cons list teardown grows linearly with depth": depth 200000 took 73 ms and depth 400000 took 510 ms.
+  The machine was shared, and the same test had failed under load before and passed on a rerun. At 73 ms the
+  smaller depth is small enough for scheduler and timer noise to decide the ratio.
+- Test-only fix; the oracle is untouched.
+  - Both wall-clock linearity tests (deep cons-list teardown, scratch exits over a growing quarantine) keep the
+    minimum of three timed runs per depth (`oracleMilliseconds`, as BP-R63's allocation sample does) and the bound
+    double < 3.0 x single.
+  - Their depths rise to 500000/1000000 (teardown) and 250000/500000 (scratch), keeping the 2x relation and staying
+    at or below about 10^6 reservations, where the BP-R20 address index is constant per record.
+  - Each run appends both timings to a `oracle-linearity-*/samples.jsonl` test artifact, so the times are visible
+    on a pass too.
+- Robustness evidence: the two tests ran 10 times in a row in each BUK_VERIFY mode (Production and shadow-assert)
+  through heavy.ps1, while a concurrent heavy load ran in the other heavy slot (13 back-to-back
+  `scale -Workloads pathology -PathologyGrowth -Repeat 1` rounds). Result: 20/20 runs passed, 2/2 tests each. The
+  smaller depth's minimum was 368-498 ms (teardown) and 402-503 ms (scratch), and the double/single ratio ranged
+  0.91-1.53 (bound 3.0). The teardown that BP-R20 fixed was quadratic and exceeded the two-minute run limit at depth
+  10^6, so a regression of that kind still fails these tests by a wide margin.
+- Class runs, once per mode (RuntimeOracle, Ledger and the Replay classes):
+  - Production: 190/190, TRX `2d74c707…`.
+  - shadow-assert: 190/190, TRX `e513e9f4…`.
+  - Each run: RuntimeOracle 80, Ledger 84, ReplayConsumer 21, ReplayPolicy 4, Replay 1.
+- Evidence files: [linearity-samples.json](evidence/int-b4-s3fix/linearity-samples.json) (all 40 samples) and
+  [linearity-10x.log](evidence/int-b4-s3fix/linearity-10x.log), with the runner script beside them.
