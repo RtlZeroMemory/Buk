@@ -1,0 +1,12 @@
+// SPAN-INDEX-VIEW-COPY-001 negative twin: taking the non-Copy Shared field out of the view is the
+// user's SEM206, never a copy and never an internal error.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM206 @ 12:285
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource { State: Shared[State]; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; } }
+enum Policy { Active }
+conform Policy to Discharge[Resource] { func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; } }
+export func Main(in storage: Allocator): i32 { let policy = Policy.Active; use state = Shared[State].Create(State { Value: 42 }) catch { _ => trap, }; use items = List[Resource].Create(1, discharge: policy) catch { _ => trap, }; items.AddReserved(Resource { State: state.Retain() }); let stolen = items.AsSpan()[0].State; return 1; }

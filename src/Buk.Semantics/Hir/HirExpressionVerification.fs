@@ -2138,10 +2138,14 @@ module internal HirExpressionVerification =
                     ->
                     verifyExpression locals source
                 | _ -> Error "HIR054 invalid Box.IntoInner"
+            // Get, Retain and Downgrade observe their owner: one behind a view (the binder's
+            // `view.Get()` reads the owner through the view, a field of an indexed span element
+            // included) stays in place, as Box.Get's does; no owner value leaves the view
+            // (SPAN-INDEX-VIEW-COPY-001).
             | HirUnary(HirSharedGet, operand) ->
                 match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
                 | Some { Kind = HirShared payload }, Some { Kind = HirView viewed } when payload = viewed ->
-                    verifyExpression locals operand
+                    verifyObserved operand
                 | _ -> Error "HIR061 invalid Shared.Get address construction"
             | HirUnary((HirSharedRetain | HirSharedDowngrade as operation), operand) ->
                 match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
@@ -2149,7 +2153,7 @@ module internal HirExpressionVerification =
                     (operation = HirSharedRetain && result.Kind = HirShared payload)
                     || (operation = HirSharedDowngrade && result.Kind = HirWeak payload)
                     ->
-                    verifyExpression locals operand
+                    verifyObserved operand
                 | _ -> Error "HIR061 invalid Shared ownership operation"
             | HirUnary((HirSharedRelease | HirWeakRelease), operand) when expression.Type = builtins.Unit ->
                 match Map.tryFind operand.Type typeDefinitions with
