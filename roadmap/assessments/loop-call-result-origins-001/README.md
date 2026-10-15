@@ -63,10 +63,15 @@ A loan is newly copied only when its store reaches the call's read.
 | 13 corpus run cases, native and oracle | 42 / 42 | 42 / 42 |
 | New corpus selection (`DisplayName~borrow-loop-call-result/`) | 9 of 22 failed, every fail case accepted (`evidence/before-fix.trx`) | 22/22 |
 | Focused selection (BorrowRelation, DenseParity, BorrowBaselineProduction, new corpus) | — | 198/198 (`evidence/focused-after.trx`); DenseParity goldens unchanged |
-| `Slice=architecture` | — | 192/192 |
+| `Slice=architecture` | — | 192/192 (`evidence/architecture-after.trx`) |
+| Corpus-wide (all slices, 16 shard classes) | 4831 cases on the base | 4853/4853 (TRX `881e8c15`, kept in `.buk/test-results`; the 22 new cases included) |
+| Borrow-matrix sample (base seed `a7010d238`) | — | 4/4 shards (`evidence/matrix-sample-after.trx`) |
+| Std grants; bsum, Rift, Weave grant builds | — | all pass |
 
 ## Flip list
 
 | Program | Base | After | Disposition |
 | --- | --- | --- | --- |
 | f9, f9b, f9c and the 9 `fail/borrow-loop-call-result/` shapes | accepted, oracle UAF | SEM202 | the defect's own shape |
+
+Corpus, matrix sample, Std and dogfood: no other flip.
