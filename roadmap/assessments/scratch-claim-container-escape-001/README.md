@@ -406,7 +406,15 @@ Verdict changes of the round, each executed on both compilers (BP-R38; base `2b5
 | their `-valid` twins | 42 | 42 | 42 | unchanged |
 | sound t6b, t16 | — | SEM351 in the callee or closure | SEM351 at the caller | location only |
 
-MATRIX-STORE-LINE
+The full borrow-matrix store was snapshotted on both compilers (`2b50f778e`: 3,135 cases;
+this round: 3,147, the 12 new mirrors included) and compared. No verdict, code, position or class
+moved across the 3,135 common cases, and all 12 new mirrors are ok. Fifteen cases change text only:
+- 11 token cases gain the "retained through write token" related notes;
+- `token-callee-region`, `g10-rr11b-scratch-helper-store-change-param`,
+  `g10b-sf-helper-store-change-param` and `g10b2b-helper-own-scratch-retained-escapes` now read
+  `PastScratchRegion`, naming the region, instead of the borrowed-value template. These are callee
+  stores of the callee's own scratch backing (`BorrowForwarding` `localRegion`, round-2 sound N2
+  and anchors N4).
 
 **Census.** q4 and q5 stay rejected: they are the fail-closed cost of OD2b together with BP-R46 (B).
 In q4, `Count(slot, in: temp)` is given a scratch allocator it never stores. In q5, `Peek(slot, r)`
@@ -419,8 +427,26 @@ argument beside a referent that cannot hold it) is resolved by BP-R74.
 
 ## Evidence (interim builds, BP-R19)
 
-All runs on this branch's worktree, `NuGetAudit=false` per command; none is final evidence. Code
-candidate `306f402db` (round 2; later commits change only this record).
+All runs on this branch's worktree, `NuGetAudit=false` per command (the base predates the runtime
+patch); none is final evidence.
+
+Round 3, code candidate `f76f90dbd`:
+- Heavy run, the round-2 selection with FactProducerGateTests: TRX
+  `.buk/test-results/37ae10e7c9b54159b21e9e56b57ca03e/k3nig_NULLPTRXDE_2026-10-15_14_13_33_net10.0.trx`
+  (SHA-256 `748aef13…`), 6,000 executed, 6,000 passed. That includes 16 corpus shards (4,868),
+  FfiTests 194 (with `alias-diamond-loop`), BorrowDiagnosticTests 59, FactProducerGateTests 28,
+  RuntimeOracle 63, ModeParity 57, the four borrow-matrix sample shards and every PerfParity class.
+  No perf-parity golden moved.
+- FfiTests alone: the pointer-array theory 16/16 in 7 s (alias-diamond 0.9 s, alias-depth 2.4 s).
+  Without `Expanded`, `alias-diamond-loop` ran 104 s and failed MIR061.
+- Borrow-matrix store snapshot comparison against `2b50f778e` (above): `.buk/c33fix/snap-cand3`
+  against `F:/Buk-worktrees/c33fix3-base/.buk/snap-base`.
+- Probe runs on three trees (`2b50f778e`, `6d694f7a4`, the trial tree), with each accepted
+  twin built natively and run (exit 42).
+- Std grants pass; `grants -Manifest` builds bsum, Rift and Weave.
+- `pwsh ./tools/buk.ps1 check` passes.
+
+Round 2, code candidate `306f402db`:
 - Heavy run (corpus, borrow-matrix sample, BorrowMatrix, PerfParity, `Slice=architecture`,
   RuntimeOracle, ModeParity, MemorySafety, BorrowDiagnosticTests, FfiTests,
   FactProducerGateTests): TRX
