@@ -540,6 +540,24 @@ module internal BorrowModel =
                     | None -> mapped)
                 direct
 
+        // An application's relation contract is its template's at its substitution (P3c).
+        // When the source states the template's contract (Explicit), a body of an
+        // application outside it is the source program's violation (SEM358 at the template's
+        // return), as the template's own would be; a default body that returns through a
+        // slot an associated relation fixes is checked only in its applications
+        // (FORWARDED-LENDING-DEFAULT-ICE-001).
+        let contractStates =
+            applications
+            |> List.fold
+                (fun (states: Map<FunctionId, MirContractStates>) (application: MirApplicationLocals) ->
+                    match
+                        Map.tryFind application.FunctionId states, Map.tryFind application.TemplateFunctionId states
+                    with
+                    | None, Some template when template.RelationState = Explicit ->
+                        Map.add application.FunctionId template states
+                    | _ -> states)
+                contractStates
+
         let declaredLocals =
             let parameters =
                 functions

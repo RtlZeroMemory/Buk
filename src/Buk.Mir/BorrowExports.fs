@@ -444,11 +444,17 @@ module internal BorrowExports =
             match inferred.Value |> Result.toOption |> Option.flatten with
             // A template whose result depends on its type arguments leaves it undescribed
             // (MirSummaryScheduler): each application's body is checked against the
-            // contract its application completes (P3c).
+            // contract its application completes (P3c). So does a template that states a
+            // contract but returns through a slot whose relation an unselected associated
+            // relation fixes (`Self.R`): only an application's conformance gives that call
+            // relations (FORWARDED-LENDING-DEFAULT-ICE-001).
             | None when
                 context.Template
-                && RelationDescriptor.relations function'.Relations
-                   |> List.forall RelationDescriptor.isRetention
+                && (RelationDescriptor.relations function'.Relations
+                    |> List.forall RelationDescriptor.isRetention
+                    || BorrowCalls.callsUnselectedAssociatedRelation
+                        context.Origins.Boundary
+                        function')
                 ->
                 ()
             | None ->

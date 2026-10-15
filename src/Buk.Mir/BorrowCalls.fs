@@ -86,6 +86,55 @@ module internal BorrowCalls =
                 appliedAccessSummary false method'.AccessSummary)
         | _ -> None
 
+    // A slot whose relations apply an associated relation (`applies(Self.R, result, self)`)
+    // that no exact conformance selects: its call has no relations until a type argument
+    // fixes the conformance (effectiveInterfaceRelations reads None).
+    let private appliesUnselectedAssociated (context: BorrowBoundaryFacts) subject interfaceId interfaceArguments slot =
+        match Map.tryFind slot context.Calls.InterfaceMethods with
+        | Some(owner, _, method') when owner = interfaceId && not method'.RelationApplications.IsEmpty ->
+            match
+                selectExactConformance
+                    context.Constructors
+                    context.TypeApplications
+                    context.Calls.Definitions
+                    context.FixedArrays
+                    context.Conformances
+                    subject
+                    interfaceId
+                    interfaceArguments
+            with
+            | ExactConformance _ -> false
+            | NoExactConformance
+            | AmbiguousExactConformance -> true
+        | _ -> false
+
+    /// Whether a body calls an interface slot whose relations depend on an associated
+    /// relation no exact conformance selects (a template's `Self.R`, as in a default body
+    /// that returns `self.Get()` of a lending slot). Such a body's result relation depends on
+    /// its type arguments, so each application's body is checked against the contract its
+    /// application completes (BorrowExports.verifyResultContract,
+    /// FORWARDED-LENDING-DEFAULT-ICE-001).
+    let internal callsUnselectedAssociatedRelation (context: BorrowBoundaryFacts) (function': MirFunction) =
+        let rec valueCalls (value: MirValue) =
+            match value.Kind with
+            | MirInterfaceCall(subject, interfaceId, target, _, interfaceArguments) when
+                appliesUnselectedAssociated context subject interfaceId interfaceArguments target
+                ->
+                true
+            | _ -> MirValue.children value |> List.exists valueCalls
+
+        let terminatorCalls =
+            function
+            | Some(MirInterfaceInvoke(subject, interfaceId, target, _, _, _, interfaceArguments))
+            | Some(MirInterfaceInvokeNoPanic(subject, interfaceId, target, _, _, interfaceArguments))
+            | Some(MirInterfaceInvokePanic(subject, interfaceId, target, _, _, _, interfaceArguments))
+            | Some(MirInterfaceInvokeFailurePanic(subject, interfaceId, target, _, _, _, _, interfaceArguments)) ->
+                appliesUnselectedAssociated context subject interfaceId interfaceArguments target
+            | _ -> false
+
+        (function'.Blocks |> List.exists (fun block -> terminatorCalls block.Terminator))
+        || (MirFacts.functionValues function' |> List.exists valueCalls)
+
     // MIR lists a call's arguments in evaluation order, each pass naming its parameter
     // (an `in` destination is evaluated last wherever its parameter is declared). Every
     // boundary fact (modes, relations, access summaries, parameter roles) indexes the
