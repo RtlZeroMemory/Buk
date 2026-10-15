@@ -379,3 +379,9 @@ Not covered any more: native discharge counting of every collected resource on t
 the awaited (`await … Collect`) form, and items that hold a `Shared` claim. Sprint 4 CB1 intake:
 restore the native Collect discharge test (the original NativeConcurrencyTests program, now the
 pin above) when CB1 lands.
+
+Reruns after BP-R87/BP-R88 (NativeConcurrencyTests, IteratorTests, BorrowBaselineLedgerTests, the
+Replay classes, the corpus `control/` cases and the new Collect pin): Production (BUK_VERIFY unset)
+299/299, TRX `.buk/test-results/c2ab89c18287451294560b674f978f01/…_21_22_10_net10.0.trx`;
+shadow-assert 299/299, TRX `.buk/test-results/1d22802d1e6341d0b6c8bc4958421034/…_21_25_31_net10.0.trx`.
+The g10b mirror runs ok (`.buk/int-s1/matrix-bpr88`).

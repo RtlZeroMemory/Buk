@@ -484,7 +484,8 @@ export func Main(in storage: Allocator): i32
 
             Assert.Contains(
                 diagnostics,
-                fun diagnostic -> diagnostic.Message.Contains("'Std.Kernel.CollectStep' stores a value", StringComparison.Ordinal)
+                fun diagnostic ->
+                    diagnostic.Message.Contains("'Std.Kernel.CollectStep' stores a value", StringComparison.Ordinal)
             )
         | other -> failwithf "expected today's CB1 rejection (SEM351 in CollectStep), got %A" other
 
