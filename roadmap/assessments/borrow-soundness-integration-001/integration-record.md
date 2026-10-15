@@ -499,3 +499,21 @@ through heavy.ps1) on commit `2317ccec2` passed: TRX
 the TRX (`.buk/int-s1/trxcount.py`): the 16 corpus shards 4,956, the four borrow-matrix sample shards,
 BorrowBaselineLedgerTests 92, NativeConcurrencyTests 14 and every other class. After it, only this
 record changed (docs), then `check`.
+
+## Pre-checks 3 and 4 (after BP-R89 to BP-R91)
+
+- Pre-check 3 (`8a80b32bb`, shadow-assert, through heavy.ps1) failed: 11,625 of 11,626 passed (TRX
+  `.buk/test-results/9ee3abb5a86d4ea7ac6aedf641d84ee0/k3nig_NULLPTRXDE_2026-10-15_23_08_18_net10.0.trx`).
+  The one failure was FactProducerGateTests "borrow functions stay within the size ceiling":
+  `incomingDependencies` had grown past 150 lines. `b3c64207d` moves `destinationTokenPath` and
+  `inputRead` out as module functions (a pure move, no allowlist entry). The focused shadow-assert run
+  after it passed 396 of 396 (FactProducerGate, BorrowBaselineLedger, FfiTests, corpus
+  `scratch-claim-container*`).
+- Pre-check 4 (`b3c64207d`, `test -Affected -AllowFullSuite` under `BUK_VERIFY=shadow-assert`, through
+  heavy.ps1) passed. TRX
+  `.buk/test-results/858a3fbb122d4804ac432f0e6326fcf4/k3nig_NULLPTRXDE_2026-10-15_23_37_02_net10.0.trx`
+  (SHA-256 `1d60a3b2d5c90157…`). Counted from the TRX: 11,626 executed, 11,626 passed, 0 skipped, in 228
+  classes (`.buk/int-s2/precheck4-count.txt`).
+- Every program still builds under the fail-closed rule. Std `grants` passes. `grants -Manifest`
+  builds `dogfood/bsum`, `dogfood/Rift` and `dogfood/Weave`.
+- After pre-check 4, only this record changed (docs), then `check`.
