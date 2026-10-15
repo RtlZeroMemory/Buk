@@ -1,0 +1,74 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Valid twin (no scratch) of the C33 n1b probe (exported types); pending C33 CB1 precision (BP-R73).
+module Main;
+import Lib.{StepG};
+import Std.Kernel.{Discharge, Iterator};
+
+export struct State { Value: i32; }
+
+@must_drop export struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+export enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+@must_drop export struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Resources to Iterator;
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+        use source = Resources.Create(take state.Retain());
+        use items = try List[Resource].Create(0, discharge: policy);
+        var more = true;
+        while more
+        {
+            try items.Reserve(1);
+            more = try StepG[Resources](change source, change items);
+        }
+        return take items;
+    }
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}
