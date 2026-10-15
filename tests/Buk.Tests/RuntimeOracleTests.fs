@@ -1929,9 +1929,14 @@ type RuntimeOracleTests() =
     // run returns the poison word. Join(a) aggregate-local forms publish Committed(Eat) on the
     // failure path where Eat never ran (p-let is rejected first, SEM149). The repairs
     // COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 must flip these assertions.
+    // BP-R44 extends the C06 cohort (field store, method reading self, copy carriers).
     // Each case writes one bp-r32-observation.json that the census anchors.
     [<Theory>]
     [<InlineData("bp-r32-c06-coincident-uaf")>]
+    [<InlineData("bp-r44-c06-f1")>]
+    [<InlineData("bp-r44-c06-f6")>]
+    [<InlineData("bp-r44-c06-f8")>]
+    [<InlineData("bp-r44-c06-f9")>]
     [<InlineData("join-a-p-assign")>]
     [<InlineData("join-a-p-let")>]
     [<InlineData("join-a-p-letty")>]
@@ -1942,7 +1947,7 @@ type RuntimeOracleTests() =
     [<InlineData("join-a-p-var")>]
     member _.``BP-R32 confirmed soundness probes retain today's outcome``(case: string) =
         let caseId =
-            if case.StartsWith("bp-r32-", StringComparison.Ordinal) then
+            if case.StartsWith("bp-r", StringComparison.Ordinal) then
                 "roadmap/assessments/borrow-baseline-integration-001/probes/" + case + ".buk"
             else
                 "roadmap/assessments/borrow-baseline-001/fallible-probes/" + case + ".buk"

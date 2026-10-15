@@ -1667,6 +1667,13 @@ type BorrowBaselineLedgerTests() =
             Assert.Fail($"the BP-R22 MIR062 probe now reports user diagnostics: %A{diagnostics}")
         | Error failure -> Assert.Contains("MIR062", $"%A{failure}")
 
+        // BP-R44: the SplitAtMut cursor probe (MIR061 family, DIAG-003 item 13) keeps its internal failure.
+        match build "bp-r44-m1-splitatmut-mir061" with
+        | Ok _ -> Assert.Fail "the BP-R44 MIR061 probe compiled; re-adjudicate its census case"
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Fail($"the BP-R44 MIR061 probe now reports user diagnostics: %A{diagnostics}")
+        | Error failure -> Assert.Contains("MIR061 forwarded relation cannot weaken its source loan", $"%A{failure}")
+
         for name in [ "bp-r22-owned-method-result-return"; "bp-r22-plus-chain-view-recursion" ] do
             match build name with
             | Error(Buk.Compiler.UserDiagnostics diagnostics) ->

@@ -1032,3 +1032,14 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
   S-F6 observer; T1.7 counts eleven C28 rows; a contract test requires every fixtures.json input and
   every contracts-assessment file to select `Category=BorrowBaselineContract`; `tests/fixtures/borrow-baseline/`
   gains a narrowing affinity rule (`tests/fixtures/runtime-oracle/` has one since r1).
+- BP-R41 parity sweep: every parity golden family ran on `3520ab7f3`; only `t3-13` (17 cases) and `t2-1`
+  (27 cases) still held pre-anchor rows, which the BP-R8 capture filter had not named. Both were
+  recaptured under the BP-R8 rules (goldens-only commit `fb6e8ac95`; attribution table appended to
+  `parity-recapture-bp-r8.md`). `Category=WireClosure|Category=ImportFacts` 91/91 afterwards (TRX
+  `.buk/test-results/12ef4f2d…`).
+- BP-R44 (recorded only): the C06 reviewer's m1, a SplitAtMut cursor with a reallocation, is pinned
+  (`probes/bp-r44-m1-splitatmut-mir061.buk`) as a new case and variant of `internal/DIAG-003/item13`,
+  asserted in the BP-R22 probe test as "MIR061 forwarded relation cannot weaken its source loan", never
+  marked. The C06 cohort gains f1 (field store), f6 (method reading self), f8 and f9 (copy carriers):
+  pinned on the BP-R32 C06 row and asserted by the BP-R32 theory (accepted, oracle exit 0xDDDDDDDD).
+  They carry no anchored observation yet (gap `bp-r44-cohort-unanchored`); the final re-anchor adds it.

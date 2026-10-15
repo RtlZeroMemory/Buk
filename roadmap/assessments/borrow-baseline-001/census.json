@@ -8432,6 +8432,159 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R28 census probes\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-m1-splitatmut-mir061.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-m1-splitatmut-mir061.buk",
+      "variant": "reconstructed",
+      "route": "source",
+      "execution": null,
+      "inputSha256": "afcd543e9dc4a79f5179c8fa8fece0f9b78143cc43044042c284a041c2ec754b",
+      "sourceSha256": "86fcd94e45da292b8101d87790b55460ad4685e38e0483ebde952ca8e55f56b9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error MIR061 (forwarded relation cannot weaken its source loan), pinned by BP-R44"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R22 census probes\""
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f1.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f1.buk",
+      "variant": "reconstructed",
+      "route": "source",
+      "execution": null,
+      "inputSha256": "8db1af3e5cca918067ecff923cd58287a2c606463d5067a42d569d29b0ba3ccd",
+      "sourceSha256": "fe09cf5da1d37879a6811c9454b5d123908f52b0766985a6dff1bac386d76f7e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R32 confirmed\""
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f6.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f6.buk",
+      "variant": "reconstructed",
+      "route": "source",
+      "execution": null,
+      "inputSha256": "ba663a1642471ca8935b8cea234c7f98693a61f224b1912fef467d23503bddb0",
+      "sourceSha256": "8ce44634f670a6653f9af3e98e96d5437248263e9336caa12b1cd431a19ab223",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R32 confirmed\""
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f8.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f8.buk",
+      "variant": "reconstructed",
+      "route": "source",
+      "execution": null,
+      "inputSha256": "061e8fc69e5ad796eb8c3bfbc842470e08bb0a0de5b50daa66ee05285c90e2ec",
+      "sourceSha256": "52157da79bf1132cc5ef530c27d4140dcea41abc9e75505acedd26327f893b3c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R32 confirmed\""
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f9.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f9.buk",
+      "variant": "reconstructed",
+      "route": "source",
+      "execution": null,
+      "inputSha256": "615c6fed4bdcdb137fdb74bfcf6923f811e8fc12c68b6ced3efc74137561e627",
+      "sourceSha256": "d4719d5576ed1c69230b3a7fc57a9a028d42ba8a904c9d09159fbad188c506e2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R32 confirmed\""
     }
   ],
   "rows": [
@@ -22279,7 +22432,8 @@
       "censusKind": "internal-error",
       "rowKind": "internal-error",
       "caseRefs": [
-        "test/tests/Buk.Tests/ProjectionExecutionTests.fs#real bound package projects and compiles source-free through stable contracts"
+        "test/tests/Buk.Tests/ProjectionExecutionTests.fs#real bound package projects and compiles source-free through stable contracts",
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-m1-splitatmut-mir061.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -22347,6 +22501,14 @@
           "caseRefs": [],
           "status": "open",
           "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+        },
+        {
+          "id": "present-source-MIR061-splitatmut-cursor",
+          "caseRefs": [
+            "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-m1-splitatmut-mir061.buk"
+          ],
+          "status": "open",
+          "reason": "BP-R44: a SplitAtMut cursor over a list MutableSpan with a reallocation fails with \"MIR061 forwarded relation cannot weaken its source loan\" on the base and the candidate; asserted as today's internal failure."
         }
       ],
       "presentSourceAssertions": [
@@ -44055,7 +44217,11 @@
       "censusKind": "soundness",
       "rowKind": "production",
       "caseRefs": [
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r32-c06-coincident-uaf.buk"
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r32-c06-coincident-uaf.buk",
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f1.buk",
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f6.buk",
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f8.buk",
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f9.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -44068,14 +44234,15 @@
       "owner": "COINCIDENT-USE-LIVENESS-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Production accepts a read through a span after its list reallocated (`s = Pass(s)` after Adds): the use check orders use before kill but liveness orders kill first, so the loan is live nowhere. The oracle run returns the poison word 0xDDDDDDDD (use after free).",
+        "reason": "Production accepts a read through a span after its list reallocated (`s = Pass(s)` after Adds): the use check orders use before kill but liveness orders kill first, so the loan is live nowhere. The oracle run returns the poison word 0xDDDDDDDD (use after free). BP-R44 extends the cohort: f1 (field store), f6 (method reading self), f8 and f9 (copy carriers) are accepted on the base with the same oracle poison read.",
         "trigger": "COINCIDENT-USE-LIVENESS-001 in the soundness bundle after Sprint 1 (BP-R32).",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
       "openGaps": [
         "contract-unsound-in-sprint-1",
-        "owning-repair-COINCIDENT-USE-LIVENESS-001"
+        "owning-repair-COINCIDENT-USE-LIVENESS-001",
+        "bp-r44-cohort-unanchored"
       ],
       "observations": [
         {
@@ -44852,7 +45019,7 @@
   "provisionalAccounting": {
     "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 560,
-    "canonicalCases": 300,
+    "canonicalCases": 305,
     "applicableOpenSourceRows": 396,
     "linkedOpenObligationIds": 396,
     "nonCensusSourceRows": 164,

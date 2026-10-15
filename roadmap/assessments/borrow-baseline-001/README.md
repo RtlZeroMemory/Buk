@@ -18,7 +18,7 @@ The frozen member join checked 513 retained source rows, 229 canonical inputs,
 349 applicable open source links and 164 explicit non-census provenance rows
 (112 FR, 58 internal-error, 35 soundness); those numbers are history. The
 current `provisionalAccounting`, recomputed by the ledger test, counts 560 source
-rows, 300 cases, 396 applicable open links and 164 non-census rows (114 FR, 63
+rows, 305 cases, 396 applicable open links and 164 non-census rows (114 FR, 63
 internal-error, 41 soundness) and publishes the partition counts
 (programme-owned 125, residual 0, shrinkage 0, unassigned 435). Duplicate
 sources have not been given invented reviewed convergence, and the candidate
