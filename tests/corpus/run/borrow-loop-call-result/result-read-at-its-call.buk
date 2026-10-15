@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// LOOP-CALL-RESULT-ORIGINS-001 read point: `v = w` recovers the call `Pass(s)` through `w`'s
+// definition, and the call read `s` there, while `s` held the view of `other`. The store of
+// `list`'s view into `s` after the call does not reach that read, so `v` carries no loan of
+// `list` and the `list.Add` is accepted (the base rejected it; reading at `v`'s own store does too).
+module Main;
+import Std.Kernel.{Rejected};
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Pass(values: Span[i32]): Span[i32] { return values; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var other: [i32; 1] = [5; 1];
+    var s = other.AsSpan();
+    let w = Pass(s);
+    s = list.AsSpan();
+    let v = w;
+    list.Add(7) catch { _ => trap, };
+    return Head(v) + 37;
+}

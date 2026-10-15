@@ -219,6 +219,97 @@ export func Main(in storage: Allocator): i32 {
         | Error failure -> failwithf "unexpected artifact-only Box failure: %A" failure
         | Ok _ -> failwith "artifact-only Box payload lost its backing lifetime"
 
+    // LOOP-CALL-RESULT-ORIGINS-001 (review p18): a copied descriptor whose callee lives in
+    // another package. Its result relation comes from the library's interface, and the copy
+    // still carries the loan the backedge store gives `s`: the reallocating `list.Add` before
+    // `v`'s read is SEM202 in the source build and in the source-free consumer compile. The
+    // read-first twin builds and runs 42.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``a loop-carried copied descriptor from another package keeps its backedge loans``() =
+        let consumer readFirst =
+            let body =
+                if readFirst then
+                    "total = total + Head(v); list.Add(7) catch { _ => trap, };"
+                else
+                    "list.Add(7) catch { _ => trap, }; total = total + Head(v);"
+
+            [ "module Main;"
+              "import XLib.Api.{Pass}; import Std.Memory.{BoundsError};"
+              "func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }"
+              "export func Main(in storage: Allocator): i32 {"
+              "    var list = List[i32].Create(1) catch { _ => trap, };"
+              "    list.AddReserved(42);"
+              "    var other: [i32; 1] = [5; 1];"
+              "    var n = 0;"
+              "    var total = 0;"
+              "    var s = other.AsSpan();"
+              "    while n < 3 {"
+              "        let v = Pass(s);"
+              "        " + body
+              "        s = list.AsSpan();"
+              "        n = n + 1;"
+              "    }"
+              "    return total - 47;"
+              "}" ]
+            |> String.concat "\n"
+
+        let package readFirst =
+            let root = Helpers.tempKernelSourcePackage (consumer readFirst)
+            let library = Path.Combine(root, "xlib")
+            Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+
+            File.WriteAllText(
+                Path.Combine(library, "src", "api.buk"),
+                "module XLib.Api; export func Pass(values: Span[i32]): Span[i32] { return values; }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(library, "buk.toml"),
+                "[package]\nname = \"xlib\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+            )
+
+            let manifest = Path.Combine(root, "buk.toml")
+            File.AppendAllText(manifest, "xlib = { path = \"xlib\" }\n")
+
+            Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel"; "Buk.Std.Memory" ]
+            |> Helpers.get
+            |> ignore
+
+            root, manifest
+
+        let rejectedRoot, rejectedManifest = package false
+
+        match Service.build rejectedManifest (Path.Combine(rejectedRoot, "out")) with
+        | Error(UserDiagnostics diagnostics) -> Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
+        | Error failure -> failwithf "unexpected cross-package loop failure: %A" failure
+        | Ok _ -> failwith "a loop-carried view reached v through another package's Pass and was not borrowed"
+
+        let root, manifest = package true
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let compile source =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(source: string))
+                [ StableKey.create "xlib" |> Helpers.get, Path.Combine(output, "xlib.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true
+                  StableKey.create "Buk.Std.Memory" |> Helpers.get, Path.Combine(output, "Buk.Std.Memory.bki"), true ]
+
+        // The source package helper normalizes the consumer's imports: compile what it wrote.
+        let written root =
+            File.ReadAllText(Path.Combine(root, "src", "main.buk"))
+
+        compile (written root) |> Helpers.get |> ignore
+
+        match compile (written rejectedRoot) with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
+        | Error failure -> failwithf "unexpected source-free loop failure: %A" failure
+        | Ok _ -> failwith "the source-free consumer accepted the loop-carried copied descriptor"
+
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``MutableSpan SplitAtMut creates checked disjoint mutable halves``() =
         let source =

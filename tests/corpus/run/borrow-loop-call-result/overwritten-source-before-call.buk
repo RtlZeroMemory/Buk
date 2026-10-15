@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// LOOP-CALL-RESULT-ORIGINS-001 precision (review q07): `s` held a view of `list`, but a store
+// overwrote it with a view of `other` before `v = Pass(s)`. The copy carries only the loans
+// that reach the call's read, so the later `list.Add` is accepted (the base rejected it).
+module Main;
+import Std.Kernel.{Rejected};
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Pass(values: Span[i32]): Span[i32] { return values; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var other: [i32; 1] = [5; 1];
+    var s = list.AsSpan();
+    let first = Head(s);
+    s = other.AsSpan();
+    let v = Pass(s);
+    list.Add(7) catch { _ => trap, };
+    return first + Head(v) - 5;
+}

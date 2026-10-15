@@ -1,0 +1,94 @@
+# REV-LOOP probes on the fix (BP-R56 candidate)
+== r-p00-straight-local-copy build rc=1
+src\main.buk:15:5: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-p01-backedge-local-copy build rc=1
+src\main.buk:14:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-p02-two-trip-chain build rc=1
+src\main.buk:15:9: SEM202 [borrow] 'list' is changed here while 's', which borrows from it, is still live
+== r-p03-two-trip-call build rc=1
+src\main.buk:15:9: SEM202 [borrow] 'list' is changed here while 's', which borrows from it, is still live
+== r-p04-nested-outer-store build rc=1
+src\main.buk:17:13: SEM202 [borrow] 'list' is changed here while 's', which borrows from it, is still live
+== r-p04b-nested-inner-add build rc=1
+src\main.buk:17:13: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-p04c-nested-inner-call build rc=1
+src\main.buk:17:13: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-p05-continue-store build rc=1
+src\main.buk:14:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-p06-aggregate build rc=1
+== r-p06b-aggregate build rc=1
+src\main.buk:15:9: SEM202 [borrow] 'list' is changed here while 'h', which borrows from it, is still live
+== r-p07-closure build rc=1
+src\main.buk:14:17: SEM299 [binding] closure requires an expected callable type
+== r-p07b-closure build rc=1
+src\main.buk:16:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-p08-if-merge build rc=1
+src\main.buk:14:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-p09-match-merge build rc=1
+src\main.buk:14:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-p10-escape-outer build rc=1
+src\main.buk:19:5: SEM202 [borrow] 'list' is changed here while 'keep', which borrows from it, is still live
+== r-p11-loop-break build rc=1
+src\main.buk:14:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-p12-into-call build rc=1
+src\main.buk:15:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-p13-mutable-span build rc=1
+src\main.buk:5:65: SEM207 [binding] borrowed value ownership cannot be transferred
+== r-p13b-mutable-change build rc=1
+src\main.buk:3:38: SEM207 [binding] borrowed value ownership cannot be transferred
+== r-p15-copy-of-v-in-loop build rc=1
+src\main.buk:15:9: SEM202 [borrow] 'list' is changed here while 'w', which borrows from it, is still live
+== r-p16-two-sources build rc=1
+src\main.buk:16:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-p18-crosspkg build rc=1
+src\main.buk:14:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-p19-if-value-call build rc=1
+src\main.buk:14:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-p20-change-param build rc=1
+src\main.buk:15:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-p21-method-on-span build rc=1
+src\main.buk:13:19: SEM105 [binding] type has no constrained interface method 'Slice'
+== r-q01-break-after-store build rc=0
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+== r-q02-overwrite-before-backedge build rc=0
+native exit=0 (0x00000000)
+oracle build rc=0
+oracle exit=0 (0x00000000)
+== r-q03-return-path-store build rc=0
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+== r-q04-if-merge-read-first build rc=0
+native exit=37 (0x00000025)
+oracle build rc=0
+oracle exit=37 (0x00000025)
+== r-q05-local-copy-read-first build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=89 (0x00000059)
+== r-q06-dead-v-nested build rc=0
+native exit=178 (0x000000B2)
+oracle build rc=0
+oracle exit=178 (0x000000B2)
+== r-q07-killed-prior-loan build rc=0
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+== r-q08-loop-killed-prior build rc=0
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+== r-q09-if-value-call-read-first build rc=0
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+
+# z-read-earlier(-precise) on the fix
+== z-read-earlier build rc=1
+src\main.buk:16:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== z-read-earlier-precise build rc=0
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)

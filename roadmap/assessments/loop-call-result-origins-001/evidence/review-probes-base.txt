@@ -1,0 +1,112 @@
+# REV-LOOP probes on the base compiler (a7010d238)
+== r-p00-straight-local-copy build rc=1
+src\main.buk:15:5: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-p01-backedge-local-copy build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+== r-p02-two-trip-chain build rc=1
+src\main.buk:15:9: SEM202 [borrow] 'list' is changed here while 's', which borrows from it, is still live
+== r-p03-two-trip-call build rc=1
+src\main.buk:15:9: SEM202 [borrow] 'list' is changed here while 's', which borrows from it, is still live
+== r-p04-nested-outer-store build rc=1
+src\main.buk:17:13: SEM202 [borrow] 'list' is changed here while 's', which borrows from it, is still live
+== r-p04b-nested-inner-add build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+== r-p04c-nested-inner-call build rc=0
+native exit=215 (0x000000D7)
+oracle build rc=0
+oracle exit=-1145324483 (0xBBBBBC3D)
+== r-p05-continue-store build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+== r-p06-aggregate build rc=1
+== r-p06b-aggregate build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+== r-p07-closure build rc=1
+src\main.buk:14:17: SEM299 [binding] closure requires an expected callable type
+== r-p07b-closure build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+== r-p08-if-merge build rc=0
+native exit=52 (0x00000034)
+oracle build rc=0
+oracle exit=-572662297 (0xDDDDDDE7)
+== r-p09-match-merge build rc=0
+native exit=52 (0x00000034)
+oracle build rc=0
+oracle exit=-572662297 (0xDDDDDDE7)
+== r-p10-escape-outer build rc=0
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=-572662307 (0xDDDDDDDD)
+== r-p11-loop-break build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+== r-p12-into-call build rc=0
+native exit=15 (0x0000000F)
+oracle build rc=0
+oracle exit=15 (0x0000000F)
+== r-p13-mutable-span build rc=1
+src\main.buk:5:65: SEM207 [binding] borrowed value ownership cannot be transferred
+== r-p13b-mutable-change build rc=1
+src\main.buk:3:38: SEM207 [binding] borrowed value ownership cannot be transferred
+== r-p15-copy-of-v-in-loop build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+== r-p16-two-sources build rc=1
+src\main.buk:16:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-p18-crosspkg build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+== r-p19-if-value-call build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+== r-p20-change-param build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+== r-p21-method-on-span build rc=1
+src\main.buk:13:19: SEM105 [binding] type has no constrained interface method 'Slice'
+== r-q01-break-after-store build rc=0
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+== r-q02-overwrite-before-backedge build rc=0
+native exit=0 (0x00000000)
+oracle build rc=0
+oracle exit=0 (0x00000000)
+== r-q03-return-path-store build rc=0
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+== r-q04-if-merge-read-first build rc=0
+native exit=37 (0x00000025)
+oracle build rc=0
+oracle exit=37 (0x00000025)
+== r-q05-local-copy-read-first build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=89 (0x00000059)
+== r-q06-dead-v-nested build rc=0
+native exit=178 (0x000000B2)
+oracle build rc=0
+oracle exit=178 (0x000000B2)
+== r-q07-killed-prior-loan build rc=1
+src\main.buk:13:5: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-q08-loop-killed-prior build rc=1
+src\main.buk:16:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+== r-q09-if-value-call-read-first build rc=0
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)

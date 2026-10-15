@@ -1,0 +1,52 @@
+== tw-aggregate-result build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=89 (0x00000059)
+== tw-backedge-local-copy build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=89 (0x00000059)
+== tw-change-argument-result build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=89 (0x00000059)
+== tw-closure-reads-result build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=89 (0x00000059)
+== tw-continue-store build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=89 (0x00000059)
+== tw-copy-of-result build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=89 (0x00000059)
+== tw-escape-after-loop build rc=0
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+== tw-if-merge-store build rc=0
+native exit=52 (0x00000034)
+oracle build rc=0
+oracle exit=52 (0x00000034)
+== tw-if-value-call build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=89 (0x00000059)
+== tw-loop-break build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=89 (0x00000059)
+== tw-match-merge-store build rc=0
+native exit=52 (0x00000034)
+oracle build rc=0
+oracle exit=52 (0x00000034)
+== tw-nested-inner-call build rc=0
+native exit=215 (0x000000D7)
+oracle build rc=0
+oracle exit=215 (0x000000D7)
+== tw-nested-inner-change build rc=0
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=89 (0x00000059)
