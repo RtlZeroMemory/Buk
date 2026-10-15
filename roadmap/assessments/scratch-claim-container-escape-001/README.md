@@ -466,12 +466,45 @@ native): wt9 in both forms, h1–h4, sib-iter, sib-literal, sib-nested-call, the
 family, t6, t6b, t16 and t17 are SEM351. u1, u4b and u5b are SEM329, and every valid twin exits 42:
 the same verdicts as round 3 (78 probes). r1, r1c and r1d are accepted. r3b and r4 are SEM329.
 
-ROUND4-MOVES
+Verdict changes of the round, each executed on both compilers (BP-R38; round 3's `372d2d24d`
+built in `F:/Buk-worktrees/c33fix3-r3`):
+
+| Case | `372d2d24d` | Round 4 | Note |
+| --- | --- | --- | --- |
+| r1, `run/.../scratch-claim-container-token-int-referent-read-valid` | SEM329 | 42 (native and oracle) | precision restored (BP-R79) |
+| r3b, `fail/.../scratch-claim-container-token-buffer-unstored` | SEM329 | SEM329 | unchanged; residual (BP-R82) |
+| r4, `fail/.../scratch-claim-container-token-referent-unstored` | SEM329 | SEM329 | unchanged; residual (P3-2) |
+| r1c, r1d (controls) | 42 | 42 | unchanged |
+
+The full borrow-matrix store was snapshotted on this round and compared with round 3's snapshot
+(same code as `372d2d24d`). Of the 3,147 common cases, none changed verdict, code, position, class
+or text, and the 3 new mirrors are ok.
+
+Recorded for the anchors review (REV-C33-SOUND r3, F-b, P3): x1/x1c is a call result derived from a
+scratch-backed token referent and stored into the outer list. It is rejected at the right place,
+71:5, but with the borrowed-value text "…outlives 'storage'" instead of `PastScratchRegion` naming
+'temp'. The text move needs that path's scratch recognition (`BorrowExports`, the
+`scratchBacking` selection over a call-result loan), which is not a one-line change, so it is not
+made in this round.
 
 ## Evidence (interim builds, BP-R19)
 
 All runs on this branch's worktree, `NuGetAudit=false` per command (the base predates the runtime
 patch); none is final evidence.
+
+Round 4, code candidate `660541788`:
+- Heavy run under Production: the round-3 selection plus MirVerifierTests. TRX
+  `.buk/test-results/0d53f209ed3848b6987cf0a5703f6bd1/k3nig_NULLPTRXDE_2026-10-15_16_12_40_net10.0.trx`
+  (SHA-256 `8e5d60de…`), 6,191 executed, 6,191 passed: corpus 4,871, FfiTests 194,
+  MirVerifierTests 214, BorrowDiagnosticTests 59, FactProducerGateTests 28, RuntimeOracle 63,
+  ModeParity 57, the sample shards and every PerfParity class.
+- BP-R80 selection under `BUK_VERIFY=shadow-assert`: PerfParity, RuntimeOracle, ModeParity,
+  BorrowDiagnosticTests, FfiTests, FactProducerGateTests, MirVerifierTests and BorrowRelationTests.
+  TRX `.buk/test-results/47dc085ea8c84882a1660b4026d7a730/k3nig_NULLPTRXDE_2026-10-15_16_47_10_net10.0.trx`,
+  1,206 executed, 1,206 passed, 0 failed.
+- Borrow-matrix store against round 3 (above): `.buk/c33fix/snap-cand4` against `.buk/c33fix/snap-cand3`.
+- Trial tree: 78 probes, as listed in "Round 4".
+- `check` passes.
 
 Round 3, code candidate `f76f90dbd`:
 - Heavy run, the round-2 selection with FactProducerGateTests: TRX
