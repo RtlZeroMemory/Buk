@@ -115,24 +115,22 @@ module internal BorrowCalls =
     /// application completes (BorrowExports.verifyResultContract,
     /// FORWARDED-LENDING-DEFAULT-ICE-001).
     let internal callsUnselectedAssociatedRelation (context: BorrowBoundaryFacts) (function': MirFunction) =
+        let applies call =
+            match call with
+            | ValueCall.InterfaceCall(subject, interfaceId, target, _, interfaceArguments) ->
+                appliesUnselectedAssociated context subject interfaceId interfaceArguments target
+            | ValueCall.DirectCall _
+            | ValueCall.CallableCall _
+            | ValueCall.ScopeCall _
+            | ValueCall.InvokedCall _
+            | ValueCall.NotACall -> false
+
         let rec valueCalls (value: MirValue) =
-            match value.Kind with
-            | MirInterfaceCall(subject, interfaceId, target, _, interfaceArguments) when
-                appliesUnselectedAssociated context subject interfaceId interfaceArguments target
-                ->
-                true
-            | _ -> MirValue.children value |> List.exists valueCalls
+            applies (BorrowForms.call value)
+            || (MirValue.children value |> List.exists valueCalls)
 
-        let terminatorCalls =
-            function
-            | Some(MirInterfaceInvoke(subject, interfaceId, target, _, _, _, interfaceArguments))
-            | Some(MirInterfaceInvokeNoPanic(subject, interfaceId, target, _, _, interfaceArguments))
-            | Some(MirInterfaceInvokePanic(subject, interfaceId, target, _, _, _, interfaceArguments))
-            | Some(MirInterfaceInvokeFailurePanic(subject, interfaceId, target, _, _, _, _, interfaceArguments)) ->
-                appliesUnselectedAssociated context subject interfaceId interfaceArguments target
-            | _ -> false
-
-        (function'.Blocks |> List.exists (fun block -> terminatorCalls block.Terminator))
+        (function'.Blocks
+         |> List.exists (fun block -> block.Terminator |> Option.exists (BorrowForms.terminatorCall >> applies)))
         || (MirFacts.functionValues function' |> List.exists valueCalls)
 
     // MIR lists a call's arguments in evaluation order, each pass naming its parameter
