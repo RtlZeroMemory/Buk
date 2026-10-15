@@ -401,3 +401,31 @@ type FuzzTests() =
         | Some options ->
             FuzzBki.run options |> ignore
             FuzzTests.GenuineTwin(max 12 (options.Cases / 100), options.Seed)
+
+    // F7g: BKI117 (canonical bytes) is not a fail-closed control. Every noncanonical spelling it
+    // refuses (reordered or repeated sources, split source facts) normalizes to the descriptor of
+    // the canonical rows, so removing it would admit identical facts, which no fail-closed oracle
+    // can observe.
+    [<Fact>]
+    member _.``bki-relation BKI117 spellings normalize to the canonical descriptor``() =
+        let p index =
+            { Root = ParameterRoot index
+              Path = [] }
+
+        let o = { Root = ResultRoot; Path = [] }
+
+        let canonical =
+            RelationDescriptor.create [ ExclusiveBorrow(o, [ p 0; p 1 ]); BackedBy(o, [ p 0; p 1 ]) ]
+            |> Helpers.get
+            |> RelationDescriptor.relations
+
+        for spelling in
+            [ [ ExclusiveBorrow(o, [ p 1; p 0 ]); BackedBy(o, [ p 0; p 1 ]) ]
+              [ ExclusiveBorrow(o, [ p 0; p 0; p 1 ]); BackedBy(o, [ p 1; p 0 ]) ]
+              [ ExclusiveBorrow(o, [ p 0; p 1 ]); BackedBy(o, [ p 0 ]); BackedBy(o, [ p 1 ]) ] ] do
+            Assert.Equal<BoundaryRelation list>(
+                canonical,
+                RelationDescriptor.create spelling
+                |> Helpers.get
+                |> RelationDescriptor.relations
+            )
