@@ -58,8 +58,9 @@ store forms.
 - **Binder (owner).** `FunctionSummaries.analyzeTake` walks every move of each fallible Take
   parameter through one total classifier of bound expression forms (`ownerStep`, BA3).
   - Each move must reach a recognised disposition site:
-    - a direct `take` argument of a callee that consumes it (Committed or Discharged, or the
-      callee's own published failure dispositions);
+    - a direct `take` argument (or a taken thunk capturing it) of a callee that consumes it
+      (Committed or Discharged, or the callee's own published failure dispositions), when every
+      `change` argument of the call reaches a caller parameter (BP-R58);
     - an invocation of the owner;
     - a callback scope's environment;
     - `use` or `defer` of the bare owner;
@@ -68,13 +69,18 @@ store forms.
     - a success return.
   - Any other move makes the path incomplete, so the parameter publishes nothing (SEM174). That
     covers a store into a local or aggregate, `use` of an aggregate, a Box, a local container, an
-    aggregate call argument, and a callee that may hand the owner back.
+    aggregate call argument, a callee that may hand the owner back (directly or in a taken thunk,
+    BP-R57 N1), and a call that also passes a `change` argument rooted in a caller local, where the
+    callee may keep the owner (BP-R58: read from the call site, since the BA8 retention facts do
+    not cover owner types).
+  - A retiring `take` of a field of a single-field owner (SEM124) is a move of the owner (N5).
 - **Hand-back callees (J3).** A callee whose declared result (of the template) can hold storage is
   never the owner's disposition (BB1: compiler reclaim never justifies Committed). The binder, HIR
   (`handsBack`) and MIR (`MirCallContracts.takeHandsBack`) read the same fact, so the three
   derivations agree.
 - **HIR verifier.** `HirCallContracts.analyzeCalls` derives the same rule independently (HIR049),
-  and refuses a published `Committed` naming a hand-back callee. MIR refuses one as well (MIR057).
+  and refuses a published `Committed` naming a hand-back callee. MIR refuses one as well (MIR057),
+  and applies the hands-back, caller-local `change` and taken-field rules in its own derivation.
 - **Not in scope.** BB1's `Reclaimed`, path-sensitive dispositions and a call-result identity fact
   are not implemented here (BP-R51). Each sound program newly rejected is pinned as a
   false-rejection fail case and recorded as a census row owned by FALLIBLE-TAKE-RECLAIM-001 / BB1.
@@ -84,16 +90,21 @@ store forms.
 - Every accepting Join(a) reconstruction, and every store shape the review found, is SEM174 at the
   Take parameter:
   - the 7 Join(a) reconstructions, plus the field store and the case payload;
-  - the review's hidden stores: idcall, optid, usenoeat, listadd, boxcreate, wrapcall, genericcall.
+  - the review's hidden stores: idcall, optid, usenoeat, listadd, boxcreate, wrapcall, genericcall;
+  - round 3 (join-r2): thunkhold, thunkholdS, stash, smap, and the taken-field store fieldwrap.
   - p-let keeps SEM149 + SEM174.
 - Valid twins publish their genuine disposition and run natively under the T1.4 oracle:
   - `Committed` on every path;
   - `Returned` in an aggregate failure payload;
   - a returned aggregate, or a hand-back callee's result, after a committing failure path;
   - a consuming callee whose result holds no storage;
-  - an insertion into a `change` container, bare or inside an aggregate.
+  - an insertion into a `change` container, bare or inside an aggregate;
+  - a callee keeping the owner in a parameter-reached `change` argument (StringMap.Add into a
+    `change` map parameter, a user `Stash` into a `change` parameter);
+  - a taken field consumed by a call (`Eat(take h.L)` publishes `Committed(Eat)`).
 - A source-free consumer reads a valid twin's published fact from its `.bki`.
-- HIR049 refuses forged bodies for every store form of the theory.
+- HIR049 refuses forged bodies for every store form of the theory; MIR057 refuses an imported
+  `Committed` naming a hand-back callee.
 - Verdict parity against the merged base holds for the corpus, the borrow-matrix sample, Std
   grants and bsum/Rift/Weave. Every flip is the defect's own shape or a pinned false rejection.
 
@@ -102,13 +113,16 @@ store forms.
 - Corpus fail cases (SEM174):
   - `fallible-take-aggregate-local-mixed-paths` (Join(a));
   - `fallible-take-hidden-store-mixed-paths` (J1/J3);
+  - `fallible-take-retained-mixed-paths` (round 3: N1, N2, N5);
   - `fallible-take-sound-false-rejections` and `fallible-take-use-handed-back-owner` (pinned false
     rejections).
-- Corpus run twin: `run/control/fallible-take-aggregate-twins`.
+- Corpus run twins: `run/control/fallible-take-aggregate-twins` and
+  `run/control/fallible-take-retained-parameter-twins`.
 - `MustDropUseTests`:
-  - the SEM174 theory (13 shapes);
+  - the SEM174 theory (17 shapes);
   - exact twin dispositions;
-  - the HIR049 forged-body theory (9 store forms).
+  - the HIR049 forged-body theory (13 store forms);
+  - the MIR057 imported-disposition theory (Eat admitted; Wrap and Hold refused).
 - `CapsuleDispatchTests`: the source-free consumer.
 
 ## Review surfaces (Tier C)

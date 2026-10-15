@@ -48,6 +48,27 @@ all: a HIR body whose second path stores the owner verified with the binder's `C
   the owner into a `change` container. Insertions into a parameter-reached container are therefore
   recognised, bare or inside an aggregate.
 
+## Change (round 3, review join-r2, rulings BP-R57, BP-R58)
+
+- **Taken thunks (N1).** A taken thunk argument capturing the owner gets the same hands-back gate
+  and site rule as a direct argument (`invokedBy` beside `consumedBy` in the binder and the generated
+  HIR copy; `captureInvocations` in MIR): a callee whose result can hold storage (`Hold`, `HoldS`)
+  is not the disposition, and a payload or stored site makes the path incomplete.
+- **Retention into a caller-local `change` argument (N2, BP-R58).** The BA8 retention facts cannot
+  decide owner types (inference covers only callable-holding and generic types, and runs in MIR,
+  after the binder), so the rule reads the call site, identically in all three owners: a `take owner`
+  argument (direct, or captured by a taken thunk) beside a `change` argument (receiver or parameter)
+  that does not reach a caller parameter is a stored site, so the path is incomplete. Beside only
+  parameter-reached `change` arguments the callee's disposition stands, as for a parameter-reached
+  insertion. Foreign and runtime-link calls fall under the same rule. The binder and HIR classify
+  `change` passes as `OwnerStep.Changed`; MIR reads `MirValue.changePassRoot` (total, no catch-all).
+- **Taken field (N5).** A retiring `take h.L` (single-field owner, SEM124) is a move of `h`
+  (`OwnerStep.Projected` in the binder and HIR, the field case of `dispositionTakenLocal` in MIR), so
+  the consuming call is recorded. This also closes one more false fact: `let w = Wrap(take h.L);` on
+  a second path published only the other path's `Committed(EatH)` and ran to exit 42; it is SEM174.
+- **MIR057 import row (N4).** A synthetic imported twin publishing `Committed(Wrap)` or
+  `Committed(Hold)` is MIR057; with `Committed(Eat)` it passes the disposition validation.
+
 ## Evidence
 
 ### Before the fix
@@ -65,9 +86,29 @@ all: a HIR body whose second path stores the owner verified with the binder's `C
   published `Committed(Eat)` (wrapcall also `Committed(Wrap)`) and ran to exit 42. Review join-r1
   executed these too.
 
+- **Round 3.** The source was reverted to the round-2 candidate `9502c3cc9` and the round-3 tests
+  kept. Of 190 tests in TRX `b2efbd70`, 11 failed: the 4 new SEM174 theory rows (Hold, HoldS,
+  Stash, Push), the 4 new HIR049 rows, the twins (FieldMove published only `Committed(EatH)`), and
+  the corpus cases `fallible-take-retained-mixed-paths` and `fallible-take-sound-false-rejections`.
+  The MIR057 import theory guards the round-2 MIR clause: with `|| takeHandsBack target` removed
+  from the import validation, its Wrap and Hold rows fail (TRX `2185b88e`). The review's probes
+  thunkhold, thunkholdS, stash, smap and fieldmove2, and the new fieldwrap, published false facts
+  and ran to exit 42 on `9502c3cc9` (review join-r2 executed the first five on the base too).
+
 ### After the fix
 
-Candidate commit is given in READY.
+Round 3 (candidate given in READY):
+- Focused selection 252/252, TRX `fa328e0b`.
+- Corpus (4,808), borrow-matrix sample (4 shards), MustDropUseTests, MirVerifierTests,
+  MirBorrowTests, FactProducerGate, CapsuleDispatch, HirCallSummary, GenericCopyBound,
+  OwnershipDefinitionGate, MirLocalNumbering, CompilerPrimitiveInventory and CorpusHeader:
+  5,406/5,406, TRX `9946eb01`. No corpus or matrix verdict flipped outside this slice's own cases.
+- Std grants PASS; numeric policy compliant, mirWork 5,344,379 (unchanged). bsum, Rift and Weave
+  PASS (`grants -Manifest`). No Std or dogfood code flips under BP-R58.
+- Probes: thunkhold, thunkholdS, stash, smap and fieldwrap are SEM174; smapparam is accepted with
+  `Returned|Committed(Eat)` (exit 42); fieldmove2 publishes `Committed(Eat)|Committed(EatH)`.
+
+Round 2 (candidate `9502c3cc9`):
 - Focused selection 71/71, TRX `83a224d8`: the theories, twins, HIR049 theory, source-free
   consumer, gate tests and corpus cases.
 - Std grants: the strict numeric policy over lib is compliant and mirWork is unchanged.
@@ -87,7 +128,15 @@ Candidate commit is given in READY.
 | StoreThenReturn: the store follows the last failure edge (BP-R37) | accepted | SEM174 | sound. Same owner |
 | `run/memory-safety/generic-guard-backing-only-path`: `use lock = Keep(take incoming)`, where Keep hands its Take parameter back | accepted, `Committed(Keep)` | SEM174 | sound: `use lock` discharges the owner. Recognising it needs a call-result identity fact (BP-R51), owned by BB1 / FALLIBLE-TAKE-RECLAIM-001. Pinned as `fail/control/fallible-take-use-handed-back-owner`; the run case keeps its guard coverage with `use lock = take incoming;` |
 
-The first five sound rows are pinned in `fail/control/fallible-take-sound-false-rejections`, which
+| ClosureInvoke: `let g: func take() = [take l] \|\| Eat(take l); g();` (join-r2 N3) | accepted, `Committed(Eat)` | SEM174 | sound: the invocation consumes the owner before the failure point. Same owner |
+| FailWrap: `fail Rejected { H: Wrap(take l) };` (join-r2 N3) | accepted | SEM174 | sound: the owner leaves in the failure payload through Wrap's result. Same owner |
+| WrapThenCommit: `EatH(Wrap(take l));` (join-r2 N3) | accepted | SEM174 | sound: committed through EatH. Same owner (call-result identity, BP-R51) |
+| ChangeLocalConsume: `Count(change c, take l)`, `c` a local, Count consumes `l` (BP-R58) | accepted, `Committed(Count)` | SEM174 | sound: Count keeps nothing. A precise per-parameter owner-retention fact is owned by BB1 / FALLIBLE-TAKE-RECLAIM-001 |
+| ThunkIntoResultCallee: `Run([take l] \|\| Eat(take l))`, where Run invokes the thunk and returns fresh storage (BP-R57 N1) | accepted, `Committed(Run)` | SEM174 | sound: the result is not the thunk. Same class as BP-R51 (call-result identity), same owner |
+| fieldwrap: `let w = Wrap(take h.L);` (N5) | accepted, only the other path's `Committed(EatH)` | SEM174 | the defect's own shape (`fallible-take-retained-mixed-paths`) |
+| thunkhold, thunkholdS, stash, smap (join-r2 N1, N2) | accepted, false `Committed(Eat)` plus `Committed(Hold/HoldS/Stash)` | SEM174 | the defect's own shapes (`fallible-take-retained-mixed-paths`) |
+
+The first five sound rows, and the five round-3 sound rows, are pinned in `fail/control/fallible-take-sound-false-rejections`, which
 asserts today's SEM174. They are not known-failure marks.
 
 ## Found, pre-existing, not changed here
