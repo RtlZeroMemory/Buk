@@ -25,6 +25,7 @@ type MustDropUseTests() =
         + "struct FH { F: func take(); } func HoldS(take f: func take()): FH { return FH { F: f }; } "
         + "func Stash(change box: Holder, take l: List[i32]) { box.L = take l; } "
         + "func Push(change into: List[List[i32]], take l: List[i32]) { into.AddReserved(take l); } "
+        + "func Touch(change h: Holder, take l: List[i32]) { Eat(take l); } "
 
 
     let source consume =
@@ -1928,6 +1929,9 @@ type MustDropUseTests() =
     // in a caller local; the call-site rule, since owner types carry no retention fact.
     [<InlineData("var hh = Holder { L: Make() }; Stash(change hh, take l);")>]
     [<InlineData("var items = List[List[i32]].Create(2) catch { _ => trap, }; Push(change items, take l);")>]
+    // BP-R61: only a disposition-Copy `change` argument is exempt; a non-Copy local one stays a
+    // possible retention site even when the callee keeps nothing.
+    [<InlineData("var hh = Holder { L: Make() }; Touch(change hh, take l);")>]
     member _.``a fallible Take owner stored into an aggregate local on one path is SEM174``(stored: string) =
         let source =
             "module Main; enum A { X } struct Holder { L: List[i32]; } func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
@@ -1968,6 +1972,8 @@ type MustDropUseTests() =
             + "func HolderIntoParameter(v: i32, change into: List[Holder], take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } into.AddReserved(Holder { L: take l }); return try FA(v); } "
             + "func Stash(change box: Holder, take l: List[i32]) { box.L = take l; } func EatH(take h: Holder) { return; } "
             + "func StashIntoParameter(v: i32, change box: Holder, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } Stash(change box, take l); return try FA(v); } "
+            + "func CountI(change n: i32, take l: List[i32]) { n = n + 1; Eat(take l); } "
+            + "func CounterLocal(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var n = 0; CountI(change n, take l); return try FA(v) + n; } "
             + "func FieldMove(v: i32, take h: Holder): i32 fails A { if v == 0 { EatH(take h); return try FA(v); } Eat(take h.L); return try FA(v); } "
             + "export func Main(): i32 { return 42; }"
 
@@ -2002,6 +2008,8 @@ type MustDropUseTests() =
         // call that consumes it is recorded (BP-R57 N5, join-r2 fieldmove2).
         expect [ 2, set [ Committed eat; Committed (functionNamed "Stash").FunctionId ] ] "StashIntoParameter"
         expect [ 1, set [ Committed eat; Committed (functionNamed "EatH").FunctionId ] ] "FieldMove"
+        // A disposition-Copy local `change` argument cannot hold the owner (BP-R61).
+        expect [ 1, set [ Committed eat; Committed (functionNamed "CountI").FunctionId ] ] "CounterLocal"
         bound |> Hir.lower |> Hir.verify builtins |> Helpers.get |> ignore
 
     // MIR authenticates an imported Committed disposition against its target (BP-R57 N4): a callee

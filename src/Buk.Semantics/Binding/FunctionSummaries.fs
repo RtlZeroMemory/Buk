@@ -1542,6 +1542,8 @@ module internal FunctionSummaries =
     type private OwnerSites =
         { Direct: FunctionId -> TakeFailureDisposition option
           HandsBack: FunctionId -> bool
+          // Whether a value of a type is disposition-Copy, so it cannot hold an owner.
+          Copy: TypeId -> bool
           InterfaceTarget: TypeId -> InterfaceId -> TypeId list -> FunctionId -> FunctionId option }
 
     // One walk of one Take parameter (analyzeTake, FALLIBLE-JOIN-DISPOSITION-001): each move of the
@@ -1688,7 +1690,8 @@ module internal FunctionSummaries =
     // A call's arguments. A `take owner` argument (direct, or captured by a taken thunk) beside a
     // `change` argument the caller does not reach through a parameter may be kept in that local
     // storage by the callee (BA8 retention, read from the call site alone since owner types carry no
-    // retention fact; BP-R58), so the path is incomplete. Beside only parameter-reached `change`
+    // retention fact; BP-R58), so the path is incomplete; a disposition-Copy `change` argument
+    // cannot hold the owner (BP-R61). Beside only parameter-reached `change`
     // arguments it survives the caller's failure edges as a parameter-reached insertion does, and the
     // callee's disposition stands.
     and private ownerArguments (walk: OwnerWalk) site target values =
@@ -1696,7 +1699,7 @@ module internal FunctionSummaries =
             values
             |> List.exists (fun argument ->
                 match ownerStep argument with
-                | Changed nested -> not (reachesParameter walk nested)
+                | Changed nested -> not (walk.Sites.Copy argument.Type) && not (reachesParameter walk nested)
                 | _ -> false)
 
         for argument in values do
@@ -1918,11 +1921,12 @@ module internal FunctionSummaries =
         // insertion into a container reached through a parameter, or a success return. Any other move
         // (into a local, an aggregate, a `use` of an aggregate, a Box, a local container, an aggregate
         // call argument, or a callee that hands it back) makes that path incomplete, so the parameter
-        // publishes nothing (SEM174). HirCallContracts.analyzeCalls derives the same rule
-        // independently (HIR049).
+        // publishes nothing (SEM174). HirCallContracts.analyzeCalls mirrors the rule by hand; its
+        // HIR049 verifies lowering fidelity and forged dispositions, not the rule itself.
         let sites =
             { Direct = directDisposition
               HandsBack = handsBack
+              Copy = resultCopy
               InterfaceTarget = interfaceTarget }
 
         let analyzeParameter (function': BoundFunction) (parameter: BoundParameter) =

@@ -1,9 +1,12 @@
 // What this file is:
-// The HirCallContracts independent contract analyses.
+// The HirCallContracts contract analyses over verified HIR.
 // What it does:
 // Solves cleanup, disposition and execution summaries and checks call/application contracts;
 // the infallible, effect, non-blocking and exit summaries are HirCallSummaries' checked claims.
 // Why and how:
+// The fallible Take disposition walk (OwnerStep and its walk) is a hand-maintained mirror of the
+// binder's FunctionSummaries walk: HIR049 checks lowering fidelity and forged dispositions against
+// it, not the rule, so any rule change goes into both copies (and MirCallContracts) together.
 // The existing call graph and worklists retain their iteration order; admitted call facts expose only read-only views of the completed summary maps.
 namespace Buk.Semantics
 
@@ -190,6 +193,8 @@ module internal HirCallContracts =
     type private OwnerSites =
         { Direct: FunctionId -> TakeFailureDisposition option
           HandsBack: FunctionId -> bool
+          // Whether a value of a type is disposition-Copy, so it cannot hold an owner.
+          Copy: TypeId -> bool
           InterfaceTarget: TypeId -> InterfaceId -> TypeId list -> FunctionId -> FunctionId option }
 
     // One walk of one Take parameter (HirCallContracts.analyzeCalls, FALLIBLE-JOIN-DISPOSITION-001): each move of the
@@ -336,7 +341,8 @@ module internal HirCallContracts =
     // A call's arguments. A `take owner` argument (direct, or captured by a taken thunk) beside a
     // `change` argument the caller does not reach through a parameter may be kept in that local
     // storage by the callee (BA8 retention, read from the call site alone since owner types carry no
-    // retention fact; BP-R58), so the path is incomplete. Beside only parameter-reached `change`
+    // retention fact; BP-R58), so the path is incomplete; a disposition-Copy `change` argument
+    // cannot hold the owner (BP-R61). Beside only parameter-reached `change`
     // arguments it survives the caller's failure edges as a parameter-reached insertion does, and the
     // callee's disposition stands.
     and private ownerArguments (walk: OwnerWalk) site target values =
@@ -344,7 +350,7 @@ module internal HirCallContracts =
             values
             |> List.exists (fun argument ->
                 match ownerStep argument with
-                | Changed nested -> not (reachesParameter walk nested)
+                | Changed nested -> not (walk.Sites.Copy argument.Type) && not (reachesParameter walk nested)
                 | _ -> false)
 
         for argument in values do
@@ -825,11 +831,14 @@ module internal HirCallContracts =
 
         // The one total rule (ownership.md: "one verified disposition … on every failure edge … An
         // incomplete or merely assumed disposition rejects"; FALLIBLE-JOIN-DISPOSITION-001, BP-R43),
-        // derived independently of the binder's FunctionSummaries.analyzeTake (HIR049): every move of
-        // the owner reaches a recognised disposition site, or that path publishes nothing.
+        // mirrored by hand from the binder's FunctionSummaries.analyzeTake: every move of the owner
+        // reaches a recognised disposition site, or that path publishes nothing. HIR049 compares it
+        // with the published rows, so it verifies lowering fidelity and forged dispositions; a gap in
+        // the rule itself is shared with the binder (BP-R61).
         let sites =
             { Direct = directDisposition
               HandsBack = handsBack
+              Copy = rowDispositionCopy
               InterfaceTarget = interfaceTarget }
 
         let analyzeDisposition (body: HirBody) (parameter: HirParameter) =

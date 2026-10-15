@@ -60,7 +60,8 @@ store forms.
   - Each move must reach a recognised disposition site:
     - a direct `take` argument (or a taken thunk capturing it) of a callee that consumes it
       (Committed or Discharged, or the callee's own published failure dispositions), when every
-      `change` argument of the call reaches a caller parameter (BP-R58);
+      non-Copy `change` argument of the call reaches a caller parameter (BP-R58; a
+      disposition-Copy `change` argument cannot hold the owner, BP-R61);
     - an invocation of the owner;
     - a callback scope's environment;
     - `use` or `defer` of the bare owner;
@@ -78,12 +79,18 @@ store forms.
   never the owner's disposition (BB1: compiler reclaim never justifies Committed). The binder, HIR
   (`handsBack`) and MIR (`MirCallContracts.takeHandsBack`) read the same fact, so the three
   derivations agree.
-- **HIR verifier.** `HirCallContracts.analyzeCalls` derives the same rule independently (HIR049),
+- **HIR verifier.** `HirCallContracts.analyzeCalls` mirrors the rule by hand (HIR049 verifies lowering
+  fidelity and forged dispositions against it, not the rule itself),
   and refuses a published `Committed` naming a hand-back callee. MIR refuses one as well (MIR057),
   and applies the hands-back, caller-local `change` and taken-field rules in its own derivation.
 - **Not in scope.** BB1's `Reclaimed`, path-sensitive dispositions and a call-result identity fact
   are not implemented here (BP-R51). Each sound program newly rejected is pinned as a
   false-rejection fail case and recorded as a census row owned by FALLIBLE-TAKE-RECLAIM-001 / BB1.
+- **Not in scope (open contract class, BP-R61).** Retention of the owner in caller-local storage
+  through a mutable alias that is not a `change` argument (a `MutView` or `MutableSpan` passed by
+  `look`, by `take` or inside a taken aggregate). It publishes a false disposition under compiler
+  reclaim, not wrong code; owned by FALLIBLE-TAKE-RECLAIM-001 / BB1 and pinned in
+  `run/control/fallible-take-mutable-alias-open-row`.
 
 ## Acceptance
 
@@ -117,9 +124,10 @@ store forms.
   - `fallible-take-sound-false-rejections` and `fallible-take-use-handed-back-owner` (pinned false
     rejections).
 - Corpus run twins: `run/control/fallible-take-aggregate-twins` and
-  `run/control/fallible-take-retained-parameter-twins`.
+  `run/control/fallible-take-retained-parameter-twins`; the open row
+  `run/control/fallible-take-mutable-alias-open-row`.
 - `MustDropUseTests`:
-  - the SEM174 theory (17 shapes);
+  - the SEM174 theory (18 shapes);
   - exact twin dispositions;
   - the HIR049 forged-body theory (13 store forms);
   - the MIR057 imported-disposition theory (Eat admitted; Wrap and Hold refused).

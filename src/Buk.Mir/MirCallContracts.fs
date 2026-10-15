@@ -269,12 +269,15 @@ module internal MirCallContracts =
 
             // A call passing a Change argument the caller does not reach through a parameter may keep
             // a taken owner in that local storage (BA8 retention, read from the call site; BP-R58):
-            // the call is not the owner's disposition, as FunctionSummaries.ownerArguments reads it.
+            // the call is not the owner's disposition, as FunctionSummaries.ownerArguments reads it. A
+            // disposition-Copy Change argument cannot hold the owner (BP-R61).
             let retainedLocally (values: MirValue list) =
                 values
                 |> List.exists (fun value ->
                     match MirValue.changePassRoot value with
-                    | Some root -> not (root |> Option.exists parameterLocals.Contains)
+                    | Some root ->
+                        not (dispositionCopy value.Type)
+                        && not (root |> Option.exists parameterLocals.Contains)
                     | None -> false)
 
             // The owner passed as a direct `take` argument at `index`: the callee's disposition, or its
