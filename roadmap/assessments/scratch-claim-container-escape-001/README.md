@@ -206,6 +206,80 @@ borrowed-value template now reads `PastScratchRegion`, and the BA8 callee stores
 recaptured with `#c33-round1`. Before that, a run with the old text restored (executed) showed
 every one of them equal to its golden.
 
+## Round 2: write tokens (rulings BP-R46, BP-R49)
+
+Round 1's F2 removed the Change-only gate of the BA8 callee check. That rejected the sound generic
+`SwapSlot[T](slot: MutView[T], take next: T)` of FfiTests: no contract can name a write token as a
+retention target (OD2b), so every input stored through one became a callee escape. Restoring the
+gate for token targets was not an option: `wt-take` (a scratch claim passed by Take to
+`Put(slot, take r)` and stored through the token into an outer List) was then accepted and exited
+125 under the oracle (executed). Ruling BP-R46 (B) makes the caller own the check, as BA1/BA8 do
+for an unverifiable boundary:
+- **Caller.** `BorrowIssue.callRetentions` gives every call one more retention per write-token
+  argument (a MutView or MutableSpan, any mode): the token's referent keeps every other argument
+  (Take, Look and Change) that can carry a loan, a callable or an allocator. The loans and
+  allocation backing of each land on the token's viewed aliases (the caller's container), so a
+  region-backed argument that leaves its region there is SEM351 at the caller
+  (`PastScratchRegion`). Two bounds keep the rule from rejecting sound callers: a referent that can
+  hold nothing (`MutableSpan[u8]`, Std.IO.Buffered `CopyPrefix`) keeps nothing, and an argument
+  that holds a write token is no retention source (OD2b; `view-repointed-by-call` and
+  `-by-closure` stay as they were). A token argument the body cannot name as a place keeps the
+  dependency unseen and is rejected (MIR061, fail closed). The contract pairs of
+  `BorrowCalls.retainingCalls` are unchanged; the token rule lives only where loans are issued.
+- **Callee.** `BorrowForwarding.incomingDependencies` admits a store through a write-token
+  parameter of an input's allocation backing or callable: the caller's retention carries both (a
+  callable with its capture loans). What a token input leads to stays an escape (the caller
+  retains no token), and so does a value backed by the callee's own region
+  (`storesLocalAllocation`).
+- **Closures (BP-R49).** A closure body admits a store between its captures as its creator's to
+  check. With the callee admission above, a closure capturing a token and a scratch Shared that
+  stores a claim through the token was accepted (oracle exit 125, executed); on `d99bbaf78` it was
+  SEM351 (executed). `callRetentions` now treats each closure environment invoked at a point, or
+  handed to a call there, like a call: a captured token's referent retains every other capture
+  under the same bounds, and a closure body keeps a store of what another captured token leads to
+  an escape.
+
+Pins (corpus case and `g10b` mirror; each fail case is SEM351 at the caller unless noted, each
+`-valid` twin runs 42 natively and under the corpus oracle):
+`scratch-claim-container-token-{take,look,generic,nested,match-argument,callable-param,function-value}`,
+`-token-callee-region` (SEM351 in the helper), `-token-closure` and `-token-closure-call`
+(BP-R49), `token-callable-frame-store` (a frame-capturing closure stored through a token, SEM351 at
+the caller), and the source-free pair `g10b/sf-scratch-claim-token-put{,-valid}` (imported `Put`
+and generic `SwapG`), ok in `source-path` and `published-artifact` modes.
+`scratch-claim-container-write-token` (p2) keeps SEM351, now at the caller (75:5) instead of the
+store in Step. The FfiTests SwapSlot case passes unchanged.
+
+Verdict changes of the round, each executed on both compilers (BP-R38; base `d99bbaf78` built in a
+temporary worktree outside this one):
+
+| Case | `d99bbaf78` | Round 2 | Note |
+| --- | --- | --- | --- |
+| FfiTests "generic Replace returns one old owner for cleanup from source and source-free" | SEM351 (the round-1 regression) | passes | the Std MutView token API (FN2) |
+| the 11 new `-valid` token twins (corpus and `sf-scratch-claim-token-put-valid`) | SEM351 (false rejection) | accepted, exit 42 | precision restored by (B) |
+| the 12 new token fail pins and `write-token` | SEM351 in the helper or the closure | SEM351 at the caller (`callee-region`: in the helper) | location only |
+
+Census: no sound program in the corpus, the borrow-matrix store run below, the borrow-matrix
+sample, Std (grants) or the dogfood programs is newly rejected, so the round adds no census row.
+Not expressible today, so not pinned: a token inside an aggregate argument (`take h: Slot` with a
+MutView field is SEM173, a Look holder SEM202) keeps the callee rejection (fail closed); a store of
+a claim read from another token's referent needs `r.State.Retain()` through a View, an internal
+error (HIR054 "invalid Copy read through View"); and `slot.Replace(Resource { ... })` with a
+struct-literal argument is an internal error (HIR004 "malformed statement", also at `d1ef98941`).
+Both internal errors are front-end, routed by the coordinator to the census and TOTAL-VERIFY.
+
+**A hang the slice had introduced.** Since `c61c268d1` the backing recovery follows every
+non-transfer `BackedBy` source. FfiTests "initialized pointer arrays preserve original backing
+after extraction" (alias-diamond and alias-depth: `let p2 = Choose(true, p1, p1)` chains) then
+doubled its work at every link and never finished (bisected and executed: `ef13ad251` and
+`63c0cb476` pass in 6 s, `c61c268d1` and `d99bbaf78` run past 4 min at full CPU). Round 1's heavy
+filter did not select the test. The two copies of each link reach the same steps with different
+`visiting` sets, so the recovery now takes a step met again (same value, carrier, selection,
+point and fallback) once in a body whose flow has no cycle, where `visiting` never cuts a path
+(`BorrowRecovery.flowAcyclic`). The test passes again (15/15). Two t3-7 rows and their t4-5 decided
+forms move by loan numbering only (`#c33-round2`: a match with two identical arms issued its
+origin twice); admission, diagnostics, conflict kinds, points, places and work are equal (texts
+compared on both compilers).
+
 ## Evidence (interim builds, BP-R19)
 
 All runs on this branch's worktree, `NuGetAudit=false` per command; none is final evidence.
