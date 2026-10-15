@@ -1502,12 +1502,6 @@ module internal BorrowForwarding =
                     |> List.tryFind (fun (_, callable) -> not callable)
                     |> Option.map fst
 
-            let tokenTarget =
-                function'.Parameters
-                |> List.exists (fun parameter ->
-                    parameter.LocalId = target
-                    && MirParameterPassing.writeToken recovery.Boundary.Calls.Definitions parameter.Type)
-
             // A stored value backed by a scratch region of this body names the region (C33,
             // round-1 P1), as an exit past the region does.
             let localRegion =
@@ -1540,8 +1534,7 @@ module internal BorrowForwarding =
                 { Rule =
                     match allocationBacking, localRegion with
                     | _ when frameEnvironment -> FrameEnvironmentEscape
-                    | Some parameter, _ ->
-                        AllocationBackingEscape(IntoInput(target, throughToken && tokenTarget, parameter.Mode))
+                    | Some parameter, _ -> AllocationBackingEscape(IntoChangeInput(target, parameter.Mode))
                     | None, Some _ -> AllocationBackingEscape PastScratchRegion
                     | None, None -> BorrowedResultEscape
                   FunctionId = function'.FunctionId

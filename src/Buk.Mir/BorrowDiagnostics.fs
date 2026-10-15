@@ -251,7 +251,7 @@ module internal BorrowDiagnostics =
           SourceIsStatementTemporary = violation.SourceLocal |> Option.exists (statementTemporary None)
           TargetOrigin =
             match violation.Rule with
-            | AllocationBackingEscape(IntoInput(target, _, _))
+            | AllocationBackingEscape(IntoChangeInput(target, _))
             | AllocationBackingEscape(RetainedPastScratchRegion(target, _)) -> localOrigin target
             | _ -> None
           RetentionOrigin =

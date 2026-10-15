@@ -854,21 +854,33 @@ module internal BorrowExports =
             let issue, carrier = scratchBacking |> Option.defaultValue first
 
             // A backing that reached the returned carrier through a write token's referent
-            // names that token and the call that retained it (writeTokenRetentions).
+            // names that token and the call that retained it (writeTokenRetentions): the
+            // retention issued it on the referent, or forwarded it there. The referent is
+            // reached from the returned owner through the places the token views, so the
+            // returned carrier itself need not be the retention's target.
+            let issuedCarriers =
+                context.State.Issues
+                |> Seq.tryPick (fun (candidate, carriers) ->
+                    if candidate.Loan = issue.Loan then Some carriers else None)
+                |> Option.map Seq.toList
+                |> Option.defaultValue []
+
             let retainedThrough =
                 context.Retentions
                 |> List.tryPick (fun retention ->
                     match retention.WriteToken with
                     | Some token when
-                        (carries retention.Target carrier || carries carrier retention.Target)
-                        && (issue.Point = retention.IssuePoint
-                            || (match
-                                    context.State.CarrierOrigins.ForwardedAt.TryGetValue(
-                                        (issue.Loan, retention.Target.Root)
-                                    )
-                                with
-                                | true, points -> points.Contains retention.Point
-                                | _ -> false))
+                        ((issue.Point = retention.IssuePoint
+                          && issuedCarriers
+                             |> List.exists (fun held ->
+                                 carries retention.Target held || carries held retention.Target))
+                         || (match
+                                 context.State.CarrierOrigins.ForwardedAt.TryGetValue(
+                                     (issue.Loan, retention.Target.Root)
+                                 )
+                             with
+                             | true, points -> points.Contains retention.Point
+                             | _ -> false))
                         ->
                         recovery.PointIds
                         |> Seq.tryFind (fun pair -> pair.Value = retention.Point)

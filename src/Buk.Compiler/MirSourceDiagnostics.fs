@@ -464,7 +464,6 @@ module internal MirSourceDiagnostics =
             // A write token's referent is the caller's storage: the token names it.
             let targetInput =
                 match sourced.Violation.Rule with
-                | AllocationBackingEscape(IntoInput(_, true, _))
                 | AllocationBackingEscape(RetainedPastScratchRegion _) ->
                     quoted "the write token" (nameIn tokens sourced.TargetOrigin)
                 | _ -> quoted "the Change input" (nameIn tokens sourced.TargetOrigin)
@@ -490,7 +489,7 @@ module internal MirSourceDiagnostics =
                     "SEM351",
                     $"a borrowed value in {functionName} escapes into storage, a result or a failure that outlives {backing}",
                     "return or store an owned value instead of the borrowed one"
-                | AllocationBackingEscape(IntoInput(_, writeToken, sourceMode)) ->
+                | AllocationBackingEscape(IntoChangeInput(_, sourceMode)) ->
                     let mode =
                         match sourceMode with
                         | Look -> "Look"
@@ -507,26 +506,20 @@ module internal MirSourceDiagnostics =
                         | None -> $"one {mode} input"
 
                     let into =
-                        match writeToken, targetName with
-                        | true, Some name -> $"the referent of write token '{name}'"
-                        | true, None -> "the referent of a write token"
-                        | false, Some name -> $"Change input '{name}'"
-                        | false, None -> "another Change input"
+                        match targetName with
+                        | Some name -> $"Change input '{name}'"
+                        | None -> "another Change input"
 
                     let stated =
                         $"""`backed_by({targetName |> Option.defaultValue "target"}, {inputName |> Option.defaultValue "source"})`"""
 
                     "SEM351",
                     $"{functionName} stores a value that keeps the allocation backing of {input} into {into}",
-                    (match writeToken, sourceMode with
-                     // No contract names a write token's referent (OD2b); its caller retains
-                     // only the backing of another token's referent, never a callable it leads to.
-                     | true, _ -> "build the stored value from inputs the caller can retain, or store it in the caller"
-                     | false, Change ->
+                    (match sourceMode with
+                     | Change ->
                          "pass the source by look or take, so the contract can retain it, or store the value in the caller (decision CB1, a Change input as a retention source of allocation backing, is open)"
-                     | false, Look
-                     | false, Take ->
-                         $"state the retention in the contract ({stated}), or store the value in the caller")
+                     | Look
+                     | Take -> $"state the retention in the contract ({stated}), or store the value in the caller")
                 | AllocationBackingEscape PastScratchRegion
                 | AllocationBackingEscape(RetainedPastScratchRegion _) ->
                     let region = quoted "a scratch region" (nameIn tokens sourced.SourceOrigin)
