@@ -55,16 +55,19 @@ The 10.0.402 band move (ruling BP-R3's first route) is not taken.
      resolves a crossgen or runtime pack other than the pin, or none.
 2. **Restore assertion.** After every harness restore, `Assert-RestoredRuntimePacks`
    checks every project's `project.assets.json`: each runtime-family download dependency
-   and resolved library is exactly the pin, and every project downloads the runtime and
-   apphost packs of both RIDs (a pack the SDK takes from its own installation at the
-   bundled version is never downloaded). A failure names the project, pack and version.
+   and resolved library is exactly the pin, and every project obtains the runtime and
+   apphost packs of both RIDs at the pin: as a download, or from the selected SDK
+   installation's `packs` directory at exactly the pin (the SDK takes an installed pack
+   without downloading it). A failure names the project, pack and version.
 3. **Self-contained host.** `bukc-host` is `SelfContained` (win-x64 and linux-x64) and
    starts through its apphost; the harness no longer publishes it with
    `SelfContained=false`. Every published image must carry a runtimeconfig that includes
    exactly Microsoft.NETCore.App at the pin and no shared framework
    (`Assert-SelfContainedHostImage`). The image policy records `selfContained` and
-   `hostRuntime`. The NativeAOT client already links the pinned runtime; its facts bind
-   the NativeAOT runtime packs by content hash.
+   `hostRuntime`, and the image's `hostfxr`, `hostpolicy`, `coreclr`, `clrjit` and
+   `System.Private.CoreLib` must equal the active locked Runtime pack's files. The
+   NativeAOT client already links the pinned runtime; its facts bind the NativeAOT runtime
+   packs by content hash. The Linux Docker base is pinned by digest.
 4. **Re-qualification.** Fresh restore with NuGetAudit enabled, full Release build with
    ReadyToRun and the NativeAOT client, grants, strict numeric policy, the architecture
    slice, native suites, `check`, `test -Affected`, and S3.
@@ -75,7 +78,9 @@ Framework-dependent test hosts (`Buk.Tests`, `dotnet fsi` probes) and the SDK's 
 tools still run on the machine's installed .NET 10 runtime (10.0.12 on the development
 machine today). That is the developer machine's environment, not a shipped image: the
 compiler image runs only its own 10.0.13 runtime. Owner action that removes it: update the
-machine's .NET 10 runtime (or SDK) to a patched release when convenient.
+machine's .NET 10 runtime (or SDK) to a patched release when convenient. An SDK that
+installs the apphost pack at exactly the pin is accepted by the restore check; one that
+installs it at another version leaves the pinned pack to be downloaded.
 
 ## Tasks
 
@@ -134,7 +139,8 @@ machine's .NET 10 runtime (or SDK) to a patched release when convenient.
 `Directory.Build.props`, `Directory.Build.targets`, `src/Buk.Compiler/Buk.Compiler.fsproj`,
 `src/Buk.Compiler/Program.fs`, `src/Buk.Compiler/CompilationDriver.fs`,
 `src/Buk.Client/Buk.Client.fsproj`, `src/*/packages.lock.json`,
-`tools/compiler-r2r.targets`, `tools/buk.ps1`, `tools/global.docker.json` (deleted: referenced
+`tools/compiler-r2r.targets`, `tools/buk.ps1`, `tools/docker/linux-x64.Dockerfile`,
+`compiler/incremental-compilation.md`, `tools/global.docker.json` (deleted: referenced
 nowhere, ruling BP-R6), `development/decision-log.md`,
 `development/validation-policy.md`, and the roadmap rows.
 

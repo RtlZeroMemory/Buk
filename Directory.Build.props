@@ -29,10 +29,12 @@
     <NoWarn>$(NoWarn);75</NoWarn>
     <DebugType>portable</DebugType>
     <!-- The one owner of every runtime-family pack version (decision RUNTIME-PATCH1, ruling
-         BP-R33): the patched servicing release. Directory.Build.targets pins every runtime,
-         apphost, Crossgen2, ILCompiler and ILLink pack the SDK resolves to it and fails closed
-         on any other. The selected SDK may bundle an older runtime; the self-contained
-         compiler host and the NativeAOT client carry this one. -->
+         BP-R33): the patched servicing release. Directory.Build.targets points the SDK's
+         runtime, apphost, Crossgen2, ILCompiler and ILLink pack rows at it; the harness's
+         restore check (Assert-RestoredRuntimePacks) and the R2R publish guard
+         (tools/compiler-r2r.targets) fail closed on any other version. The selected SDK may
+         bundle an older runtime; the self-contained compiler host and the NativeAOT client
+         carry this one. -->
     <BukRuntimePackVersion>10.0.13</BukRuntimePackVersion>
     <!-- No project references ASP.NET Core or Windows Desktop; without this the SDK downloads
          their runtime packs for every RuntimeIdentifier at its bundled version. -->

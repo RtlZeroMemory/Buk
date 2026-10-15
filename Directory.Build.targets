@@ -2,15 +2,17 @@
   <!-- Every runtime-family pack the SDK resolves follows BukRuntimePackVersion (decision
        RUNTIME-PATCH1, ruling BP-R33). The SDK's own rows (Microsoft.NETCoreSdk.BundledVersions.props,
        evaluated before this file) name the runtime the selected SDK bundles; these updates move
-       the runtime packs of the three shared frameworks (ASP.NET Core and Windows Desktop are
-       resolved but never downloaded, see DisableTransitiveFrameworkReferenceDownloads), the
-       apphost packs, Crossgen2, ILCompiler, the NativeAOT runtime packs and ILLink to the pin.
+       the runtime packs of every shared framework row (NETCore, ASP.NET Core and the Windows
+       Desktop rows with its WPF and Windows Forms profiles; ASP.NET Core and Windows Desktop
+       are resolved but never downloaded, see DisableTransitiveFrameworkReferenceDownloads),
+       the apphost packs, Crossgen2, ILCompiler, the NativeAOT runtime packs and ILLink to the
+       pin.
        Evaluation cannot filter items by metadata, so every row of each identity is updated;
        only the net10.0 rows are ever selected. Packs the SDK restores as PackageDownload have
        no lock entry and are not audited, so the harness checks what every restore actually
        resolved (Assert-RestoredRuntimePacks in tools/buk.ps1). -->
   <ItemGroup>
-    <KnownFrameworkReference Update="Microsoft.NETCore.App;Microsoft.AspNetCore.App;Microsoft.WindowsDesktop.App" LatestRuntimeFrameworkVersion="$(BukRuntimePackVersion)" />
+    <KnownFrameworkReference Update="Microsoft.NETCore.App;Microsoft.AspNetCore.App;Microsoft.WindowsDesktop.App;Microsoft.WindowsDesktop.App.WPF;Microsoft.WindowsDesktop.App.WindowsForms" LatestRuntimeFrameworkVersion="$(BukRuntimePackVersion)" />
     <KnownAppHostPack Update="Microsoft.NETCore.App" AppHostPackVersion="$(BukRuntimePackVersion)" />
     <KnownRuntimePack Update="Microsoft.NETCore.App" LatestRuntimeFrameworkVersion="$(BukRuntimePackVersion)" />
     <KnownCrossgen2Pack Update="Microsoft.NETCore.App.Crossgen2" Crossgen2PackVersion="$(BukRuntimePackVersion)" />
