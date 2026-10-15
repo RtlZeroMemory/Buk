@@ -1514,7 +1514,7 @@ function Get-FuzzControlImage($Control) {
     if (-not (Test-Path -LiteralPath $patch -PathType Leaf)) { throw "control patch is missing: $patch" }
     $patchSha256 = Get-FileSha256 $patch
     $key = (Get-JsonIdentity ([ordered]@{ tree = $tree; patch = $patchSha256 })).Substring(0, 16)
-    $directory = Join-Path $script:RepositoryRoot ".buk/fuzz/images/$($Control.name)-$key"
+    $directory = Join-Path $script:RepositoryRoot ".buk/fuzz/images/$([IO.Path]::GetFileNameWithoutExtension($Control.patch))-$key"
     $marker = Join-Path $directory 'fuzz-control-image.json'
     if (Test-Path -LiteralPath $marker -PathType Leaf) { Write-Host "FUZZ control image reused: $directory"; return Read-Json $marker }
     if (Test-Path -LiteralPath $directory) { Remove-Item -LiteralPath $directory -Recurse -Force }
@@ -1536,7 +1536,6 @@ function Get-FuzzControlImage($Control) {
     $compiler = [IO.Path]::Combine($directory, 'src', 'Buk.Compiler', 'bin', 'Release', $suffix, (Get-CompilerHostName))
     $assembly = [IO.Path]::Combine($directory, 'tests', 'Buk.Tests', 'bin', 'Release', $suffix, 'Buk.Tests.dll')
     $image = [ordered]@{
-        control = $Control.name
         patch = "tests/fuzz/controls/$($Control.patch)"
         patchSha256 = $patchSha256
         sourceTree = $tree
@@ -1560,10 +1559,10 @@ function Invoke-FuzzTests([string] $Filter, [hashtable] $Environment, $Image, [s
         try {
             $env:BUK_COMPILER_PATH = $Image.compiler
             $project = Join-Path $Image.directory 'tests/Buk.Tests/Buk.Tests.fsproj'
-            $exit = Invoke-Dotnet @('test', $project, '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $ResultsDirectory, '--blame-hang-timeout', $script:TestHangTimeout, '--blame-hang-dump-type', 'none', '--filter', $Filter) "control image $($Image.control) tests"
+            $exit = Invoke-Dotnet @('test', $project, '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $ResultsDirectory, '--blame-hang-timeout', $script:TestHangTimeout, '--blame-hang-dump-type', 'none', '--filter', $Filter) "control image $($Image.patch) tests"
         } finally { $env:BUK_COMPILER_PATH = $priorCompiler }
-        if ($exit -ne 0) { throw "control image $($Image.control): the selection failed" }
-        if ((Get-FileSha256 $Image.compiler) -cne $Image.compilerSha256) { throw "control image $($Image.control) changed during its run" }
+        if ($exit -ne 0) { throw "control image $($Image.patch): the selection failed" }
+        if ((Get-FileSha256 $Image.compiler) -cne $Image.compilerSha256) { throw "control image $($Image.patch) changed during its run" }
     } finally { foreach ($name in $Environment.Keys) { [Environment]::SetEnvironmentVariable($name, $prior[$name]) } }
 }
 
