@@ -71,14 +71,23 @@ controls.
   compiling). The witness search (`nearestUseAmong`) finds a use at a kill point before
   stopping there.
 - At a point that also kills a loan, the use producer (`BorrowAccesses.loanUses`) gives the
-  solver only the use before that kill: the read of the stored local's old value
-  (`usesBeforeKill`). A store kill means that local alone held the loan, so a field store's
-  implicit use or a read of another place there follows the kill, as before. Access generation
+  solver the uses before that kill: the instruction's value operands, through any carrier of
+  the loan (`usesBeforeKill`). This covers every kill kind (`lifetimeKills`: stores, a loop
+  store's repeated issue, scope ends, partition copies, forwarding, argument windows), because
+  the instruction reads its operands before it ends any loan. The stored local, a field's old
+  value, a method's receiver and a copy carrier all count (review F1). Only the instruction's
+  implicit use (a field store's target local, a reclaim) follows the kill. Access generation
   keeps reading every point use.
+- In the access check (`Relations.solve`), a write through a carrier that holds a live
+  exclusive authority proven disjoint (`DisjointLoans`, authenticated producers only, FN7) from
+  a live loan does not conflict with it (ruling BP-R47). A partition cursor's remainder is now
+  live up to the next `Next` that reads it, and the write through an earlier item lands in a
+  disjoint part.
 - Change reservations keep their decided asymmetry (C07): a reservation used at its own kill
   point is rejected with `DeadLoanUse`.
-- State the convention in `compiler/borrow-solver.md`: one point is one instruction; its uses
-  come first, then its kill, then its own accesses, in liveness, checks and witnesses alike.
+- State the convention in `compiler/borrow-solver.md`: one point is one instruction; its
+  issues come first, then its uses, then its kill, then its own accesses, in liveness, checks
+  and witnesses alike (ruling BP-R47 on review F3).
 - Out of scope: the C05 authority-liveness conjunct (BORROW-CORE-001 T2.2), the C04 crash
   (T2.1), and every other precision or diagnostics change.
 
@@ -86,6 +95,10 @@ controls.
 
 - The program above is rejected with SEM202 at each conflicting `list.Add`, exactly as its
   twins are.
+- The review F1 shapes are rejected with SEM202 at the conflicting `list.Add`: a field store
+  (f1), a method reading `self.S` (f6) and a copy carrier (f8). f9 (a call result of a loop
+  carried view) is not a coincident-point defect and moved to LOOP-CALL-RESULT-ORIGINS-001
+  (ruling BP-R45).
 - The raw probe `use2-kill2` with a write at p1 gives `ConflictingAccess`, and the loan is
   live at p0 and p1.
 - C06's raw pin is rewritten to the corrected convention: the loan is live at its issue point,
@@ -106,6 +119,14 @@ controls.
   `run/borrow-solver/coincident-use-kill-loop-reborrowed.buk`.
 - Corpus `fail/borrow-solver/coincident-use-kill-reallocation.buk` (SEM202 at each of the
   three `list.Add` calls), with valid twins in `run/borrow-solver/` that run natively under the oracle.
+- Corpus `fail/borrow-solver/coincident-field-store-loop.buk`,
+  `coincident-method-self-loop.buk` and `coincident-copy-carrier-loop.buk`, with valid twins
+  `run/borrow-solver/coincident-field-store-loop-unborrowed.buk`,
+  `coincident-method-self-loop-unborrowed.buk` and `coincident-copy-carrier-loop-reborrowed.buk`;
+  `run/borrow-solver/coincident-next-remainder.buk` (writes through earlier `Next` items while
+  the remainder is live).
+- Raw theories: an issue at its own kill point (review F3), and a write through a disjoint
+  sibling authority (disjoint, overlapping, forged fact, dead authority, other carrier).
 - `Slice=architecture`, the affected corpus slices, the borrow-matrix sample and `check`.
 
 ## Review surfaces (Tier C, final review shared with the soundness bundle)

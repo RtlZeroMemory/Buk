@@ -4604,6 +4604,114 @@ type BorrowRelationTests() =
                     solved.ConflictWitnesses
                 )
 
+    // REV-LIVENESS F3: one point orders its issues first, then its uses, its kill and its own
+    // accesses. A loan issued and killed at one point is live nowhere, so a loop that issues,
+    // uses and kills it at p2 never carries it to the writes at p1 and p3; issued at p0
+    // instead, the same loan is live at p0 and p1 up to its use at p2, and the write at p1
+    // conflicts (the kill at p2 still ends it before p3).
+    [<Theory; InlineData(true); InlineData(false); Trait("Category", "BorrowCore")>]
+    member _.``an issue at its own kill point precedes the kill``(issueAtKill: bool) =
+        let root = place 1 []
+        let issuePoint = if issueAtKill then 2 else 0
+
+        let solved =
+            input
+                [ 0; 1; 2; 3 ]
+                [ 0, 1; 1, 2; 2, 3; 3, 1 ]
+                [ { Loan = loan 4
+                    Origin = origin 4
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point issuePoint } ]
+                [ loan 4, point 2 ]
+                [ loan 4, point 2 ]
+                []
+                [ { Point = point 1
+                    Place = root
+                    Kind = WriteAccess }
+                  { Point = point 3
+                    Place = root
+                    Kind = WriteAccess } ]
+                []
+                []
+                []
+            |> Relations.solve
+
+        if issueAtKill then
+            Assert.Empty solved.Errors
+            Assert.Empty solved.LoanStates.Value.LiveLoans
+        else
+            Assert.Equal<RelationError list>([ ConflictingAccess(point 1, loan 4, WriteAccess) ], solved.Errors)
+
+            Assert.Equal<(LoanId * PointId) list>(
+                [ loan 4, point 0; loan 4, point 1 ],
+                solved.LoanStates.Value.LiveLoans
+            )
+
+    // COINCIDENT-USE-LIVENESS-001: a Next item and the cursor's remainder are disjoint
+    // partition siblings (DisjointLoans). The remainder stays live up to the next Next that
+    // reads it, so a write through the item meets it; the write lands in the item's part and
+    // does not conflict. It still conflicts against an overlapping sibling (no disjointness
+    // fact), against a forged fact naming an unknown loan (FN7: only authenticated producers'
+    // facts discharge overlap), when the sibling authority is dead at the write, or through a
+    // carrier that does not hold it.
+    [<Theory; Trait("Category", "BorrowCore")>]
+    [<InlineData("disjoint")>]
+    [<InlineData("not-disjoint")>]
+    [<InlineData("forged")>]
+    [<InlineData("authority-dead")>]
+    [<InlineData("other-carrier")>]
+    member _.``a write through a disjoint sibling authority does not conflict with the live sibling``(shape: string) =
+        let root = place 1 []
+        let item = place 8 []
+        let remainder = place 3 []
+
+        let issue id =
+            { Loan = loan id
+              Origin = origin id
+              Place = root
+              Kind = ExclusiveLoan
+              Point = point 0 }
+
+        let solved =
+            { input
+                  [ 0; 1; 2 ]
+                  [ 0, 1; 1, 2 ]
+                  [ issue 1; issue 2 ]
+                  [ loan 1, point 2; loan 2, point (if shape = "authority-dead" then 0 else 1) ]
+                  []
+                  []
+                  [ { Point = point 1
+                      Place = root
+                      Kind = WriteThroughAccess(if shape = "other-carrier" then place 9 [] else item) } ]
+                  []
+                  []
+                  [] with
+                DisjointLoans =
+                    match shape with
+                    | "not-disjoint" -> []
+                    | "forged" -> [ loan 2, loan 99 ]
+                    | _ -> [ loan 2, loan 1 ]
+                LoanCarriers = [ loan 1, remainder; loan 2, item ] }
+            |> Relations.solve
+
+        let conflict =
+            ConflictingAccess(point 1, loan 1, WriteThroughAccess(if shape = "other-carrier" then place 9 [] else item))
+
+        match shape with
+        | "disjoint" -> Assert.Empty solved.Errors
+        | "not-disjoint" -> Assert.Contains(conflict, solved.Errors)
+        | "other-carrier" ->
+            // The other carrier holds neither sibling, so the write meets both.
+            Assert.Equal<RelationError list>(
+                [ conflict; ConflictingAccess(point 1, loan 2, WriteThroughAccess(place 9 [])) ],
+                solved.Errors
+            )
+        | "forged" ->
+            Assert.Contains(conflict, solved.Errors)
+            Assert.Contains(ContradictoryDisjointLoan(loan 2, loan 99), solved.Errors)
+        | _ -> Assert.Equal<RelationError list>([ conflict ], solved.Errors)
+
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``C07 raw reservation own use before activation differs from use at kill``() =
         let root = place 1 []

@@ -1175,7 +1175,26 @@ module Relations =
                                                     contains authorityPlace access.Place
                                                 | _ -> false)))
 
+                                // A partition sibling (DisjointLoans: a Next item and the
+                                // cursor's unvisited remainder, split halves) covers a part the
+                                // live loan does not: a write through a carrier holding such an
+                                // exclusive sibling live at the write, within its place, cannot
+                                // reach the live loan's part (COINCIDENT-USE-LIVENESS-001: the cursor's
+                                // remainder is live up to the next Next that reads it).
+                                let disjointByCarrier =
+                                    carriersByLoan
+                                    |> Map.exists (fun authority carriers ->
+                                        List.contains carrier carriers
+                                        && provenDisjointLoans authority loan
+                                        && live.ContainsKey authority
+                                        && live[authority].Contains access.Point
+                                        && (match kinds.TryGetValue authority with
+                                            | true, (ExclusiveLoan, authorityPlace) ->
+                                                contains authorityPlace access.Place
+                                            | _ -> false))
+
                                 not authorizedByCarrier
+                                && not disjointByCarrier
                                 && (reserved'
                                     || active'
                                     || kind = SharedLoan

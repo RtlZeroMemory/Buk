@@ -487,19 +487,18 @@ module internal BorrowAccesses =
         |> List.filter (fun place -> not (moved.Contains place.Root))
 
     // The places a point that also kills the loan uses before that kill
-    // (COINCIDENT-USE-LIVENESS-001: a point's uses, then its kill, then its own effect). A
-    // kill at a store ends the loan the stored local alone held for its old value
-    // (addStoreKills), so the one such use is a read of that old value in the stored value
-    // (`s = Pass(s)`). The instruction's implicit use (a field store over the carrier, a
-    // reclaim) and reads of other places follow the kill.
-    let private usesBeforeKill (moved: Set<LocalId>) instruction (rootPlaces: Place list) =
-        match instruction |> Option.bind MirInstruction.wholeDefinition with
-        | Some(stored, _) ->
-            rootPlaces
-            |> List.filter (fun place -> place.Root = stored && not (moved.Contains place.Root))
-        | None -> []
+    // (COINCIDENT-USE-LIVENESS-001: a point's issues, then its uses, then its kill, then its
+    // own accesses). They are the instruction's value operands (`rootPlaces`): a kill of any
+    // kind (a store's, a StoredInto carrier's, a scope end's) happens after the instruction
+    // has read its operands, so a read of any carrier of the loan there (`s = Pass(s)`,
+    // `h.S = F(h.S)`, `h.S = h.Pick(..)`, `s = F(v)` for a copy `v`) keeps the loan live up to
+    // the point. The
+    // instruction's implicit use (the local a field store writes through, a reclaim's
+    // backing) is its own effect and follows the kill.
+    let private usesBeforeKill (moved: Set<LocalId>) (rootPlaces: Place list) =
+        rootPlaces |> List.filter (fun place -> not (moved.Contains place.Root))
 
-    let private loanUses (accessPass: AccessPass) (storeKills: Map<LoanId, Set<PointId>>) =
+    let private loanUses (accessPass: AccessPass) (lifetimeKills: Map<LoanId, Set<PointId>>) =
         let issues = accessPass.State.Issues
         let carrierGuardIds = accessPass.State.CarrierGuardIds
         let successorsByPoint = accessPass.SuccessorsByPoint
@@ -523,7 +522,7 @@ module internal BorrowAccesses =
                   // value. Only uses reachable after this issue belong to the
                   // new authority; earlier reads are uses of that older value.
                   let reachableUses =
-                      let kills = Map.tryFind issue.Loan storeKills |> Option.defaultValue Set.empty
+                      let kills = Map.tryFind issue.Loan lifetimeKills |> Option.defaultValue Set.empty
                       reachable successorsByPoint kills.Contains issue.Point
                   // Reassigned carriers have uses of older values before this issue.
                   // Such uses do not belong to the new captured-place guard.
@@ -557,10 +556,9 @@ module internal BorrowAccesses =
 
                           if usesCarrier (pointUses accessPass issue moved instruction rootPlaces.Value) then
                               let killed =
-                                  Map.tryFind issue.Loan storeKills |> Option.exists (Set.contains pointId)
+                                  Map.tryFind issue.Loan lifetimeKills |> Option.exists (Set.contains pointId)
 
-                              let beforeKill =
-                                  not killed || usesCarrier (usesBeforeKill moved instruction rootPlaces.Value)
+                              let beforeKill = not killed || usesCarrier (usesBeforeKill moved rootPlaces.Value)
 
                               yield issue.Loan, pointId, beforeKill ]
 

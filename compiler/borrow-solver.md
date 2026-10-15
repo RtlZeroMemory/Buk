@@ -286,9 +286,14 @@ and adds the target at that point. Invocation completion kills a reborrow unless
 returned backing carries it.
 
 **Coincident points (COINCIDENT-USE-LIVENESS-001).** One point is one
-instruction. At a point, a loan's uses are evaluated first, then the point's
-kill, then the point's own accesses. The rule is the same in liveness, in the
-access and loan checks and in the witness search:
+instruction. At a point, the loans issued there come first, then the loans'
+uses, then the point's kill, then the point's own accesses. The rule is the
+same in liveness, in the access and loan checks and in the witness search:
+
+- A loan issued at a point is live at that point, so the point's own accesses
+  meet it. Production issues an instruction's result loans at the following
+  point, the next instruction's own point. A loan issued and killed at one point
+  is live nowhere.
 
 - A loan used at its own kill point is live on every point from its issue up to
   that point: the backward walk from its uses passes through the point. An
@@ -300,9 +305,31 @@ access and loan checks and in the witness search:
   Arguments of one call that conflict with each other are SEM125's, not the
   solver's.
 - A use reachable only past the kill is a `DeadLoanUse`.
+- The uses at a kill point are the instruction's value operands, through any
+  carrier that holds the loan there: the stored local's old value
+  (`s = Pass(s)`), a field's old value (`h.S = F(h.S)`), a method's receiver
+  (`h.S = h.Pick(..)`) or a copy (`s = F(v)` after `let v = s`). Every kind of kill
+  counts: a store's, a loop store's repeated issue (StoredInto), a scope end's.
+  The instruction's implicit use, the local a field store writes through or a
+  reclaim's backing, is its own effect and follows the kill
+  (`BorrowAccesses.loanUses`, `usesBeforeKill`).
 - Change reservations are the decided exception (C07): a reservation used at its
   own kill point is a `DeadLoanUse`, because a reservation must be active, not
   ending, to be used.
+
+**Disjoint sibling authority.** A write through a carrier (`WriteThroughAccess`)
+does not conflict with a live exclusive loan when that carrier holds another
+exclusive authority, live at the write and containing the written place, that a
+`DisjointLoans` fact proves disjoint from the live loan. The facts come only from
+authenticated producers, the same ones the loan-against-loan check already
+trusts (FN7): the item and the unvisited remainder of a partition cursor's
+`Next`, split and `GetDisjointMut` halves, and boundary `disjoint` results that
+`BorrowExports` authenticated. The write lands in the authority's part, which
+the live loan does not cover. The rule matters because the coincident-point rule
+keeps a cursor's remainder live up to the next `Next` that reads it, so a write
+through an earlier item meets the remainder. An unknown loan in a fact is
+`ContradictoryDisjointLoan` and discharges nothing; without a fact, with a dead
+authority or through another carrier the write still conflicts.
 
 The rule closes a production use-after-free. In `s = Pass(s)`, the call uses
 the view and the store kills the loan the view's old value held. When the kill
