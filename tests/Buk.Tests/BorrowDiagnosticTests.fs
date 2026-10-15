@@ -533,6 +533,10 @@ type BorrowDiagnosticTests() =
                  "a value in 'Run' keeps the allocation backing of scratch region 'temp' and leaves the region",
                  "inside the scratch block",
                  "");
+      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-callee-region.buk",
+                 "a value in 'PutLocal' keeps the allocation backing of scratch region 'mine' and leaves the region",
+                 "inside the scratch block",
+                 "");
       InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-collect.buk",
                  "'Std.Kernel.CollectStep' stores a value that keeps the allocation backing of one Change input into another Change input",
                  "decision CB1",
@@ -547,6 +551,27 @@ type BorrowDiagnosticTests() =
         if note <> "" then
             Assert.Contains(note, value.Notes)
 
+
+    // C33 round 3 (BP-R75): a scratch backing retained through a write token into the
+    // referent that leaves names the token and the storing call in related notes.
+    [<Fact>]
+    member _.``a scratch escape retained through a write token names the token and the call``() =
+        let source =
+            read "tests/corpus/fail/memory-safety/scratch-claim-container-token-claim-call.buk"
+
+        let value = rejected source |> diagnostic "SEM351"
+
+        Assert.Equal(
+            "a value in 'Run' keeps the allocation backing of scratch region 'temp' and leaves the region",
+            value.Message
+        )
+
+        Assert.Contains(
+            value.Related,
+            fun note ->
+                note.Label = "the value is retained through write token 'slot' here"
+                && (span source note.Span).StartsWith("Move", StringComparison.Ordinal)
+        )
 
     // A violation in a closure inside a local generic keeps the closure subject (round-1 P2).
     [<Fact>]
