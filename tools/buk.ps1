@@ -1659,6 +1659,11 @@ function Invoke-Fuzz([string] $Target, [string] $ControlName, [int] $RunSeed, [i
             $environment = @{}
             foreach ($property in $control.environment.PSObject.Properties) { $environment[$property.Name] = [string] $property.Value }
             Invoke-FuzzTests $control.filter $environment $image (Join-Path $directory 'results')
+            # The production sibling: the same selection on the verified build, without the
+            # control's environment, must pass too (production rejects what the image accepts).
+            Ensure-ReleaseBuild
+            Invoke-FuzzTests $control.filter @{} $null $null
+            $record.production = [ordered]@{ filter = $control.filter; passed = $true }
             $verdict = 'detected'
         } else {
             $run = Invoke-FuzzTarget $control.target (Join-Path $directory 'control') $RunSeed $RunCases $RunSeconds $control.name $image @($control.detect)
