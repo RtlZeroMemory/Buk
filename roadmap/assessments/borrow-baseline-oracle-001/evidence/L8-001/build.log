@@ -1,0 +1,12 @@
+BUILD incremental
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Compiler\NativeBuild.fs(186,17): error FS0041: A unique overload for method 'IsPathFullyQualified' could not be determined based on type information prior to this program point. A type annotation may be needed.Known type of argument: 'aCandidates: - Path.IsPathFullyQualified(path: ReadOnlySpan<char>) : bool - Path.IsPathFullyQualified(path: string) : bool [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Compiler\Buk.Compiler.fsproj]
+
+Build FAILED.
+
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Compiler\NativeBuild.fs(186,17): error FS0041: A unique overload for method 'IsPathFullyQualified' could not be determined based on type information prior to this program point. A type annotation may be needed.Known type of argument: 'aCandidates: - Path.IsPathFullyQualified(path: ReadOnlySpan<char>) : bool - Path.IsPathFullyQualified(path: string) : bool [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Compiler\Buk.Compiler.fsproj]
+    0 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:04.01
+TIMING dotnet build (project src/Buk.Compiler/Buk.Compiler.fsproj): 4.4s, exit 1
+buk build failed: incremental Release rebuild failed: src/Buk.Compiler/Buk.Compiler.fsproj

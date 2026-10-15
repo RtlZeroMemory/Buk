@@ -1,0 +1,11 @@
+module Lib;
+export struct State { Value: i32; }
+export struct Holder
+{
+    State: Shared[State];
+    @cleanup export func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}

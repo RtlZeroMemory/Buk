@@ -1,0 +1,854 @@
+diff --git a/src/Buk.Compiler/CommandLine.fs b/src/Buk.Compiler/CommandLine.fs
+index 2f40c4f28..e5c6c568a 100644
+--- a/src/Buk.Compiler/CommandLine.fs
++++ b/src/Buk.Compiler/CommandLine.fs
+@@ -170,7 +170,13 @@ module CommandLine =
+           Switches = switches }
+ 
+     let commands =
+-        [ command [ "build" ] 1 (Some 1) [ "--out"; "--profile"; "--report"; "--native-link-evidence" ] [ "--out" ] [ "--locked" ]
++        [ command
++              [ "build" ]
++              1
++              (Some 1)
++              [ "--out"; "--profile"; "--report"; "--native-link-evidence" ]
++              [ "--out" ]
++              [ "--locked" ]
+           command [ "measure"; "native" ] 1 (Some 1) [ "--out"; "--profile"; "--build-out" ] [ "--out" ] []
+           command
+               [ "measure"; "session" ]
+@@ -310,7 +316,11 @@ module CommandLine =
+     // Path-valued options; every other option names a member, module, dependency, triple,
+     // profile or format and is never a path.
+     let private pathOptions =
+-        [ Flag.Out; Flag.BuildOut; Flag.Report; Flag.EditSource; Flag.NativeLinkEvidence ]
++        [ Flag.Out
++          Flag.BuildOut
++          Flag.Report
++          Flag.EditSource
++          Flag.NativeLinkEvidence ]
+         |> List.map spelling
+         |> set
+ 
+diff --git a/src/Buk.Compiler/NativeBuild.fs b/src/Buk.Compiler/NativeBuild.fs
+index c350304d5..98fc2627b 100644
+--- a/src/Buk.Compiler/NativeBuild.fs
++++ b/src/Buk.Compiler/NativeBuild.fs
+@@ -213,7 +213,9 @@ module internal NativeBuild =
+ 
+     /// Explicit evidence transport for the same scoped observer; ordinary callers do no extra IO.
+     let withLinkEvidence (outputRoot: string) (evidencePath: string) (action: unit -> Result<'T, CompilerFailure>) =
+-        if not (Path.IsPathFullyQualified evidencePath) then invalidArg (nameof evidencePath) "native evidence requires an absolute path"
++        if not (Path.IsPathFullyQualified evidencePath) then
++            invalidArg (nameof evidencePath) "native evidence requires an absolute path"
++
+         let observations = ResizeArray<NativeLinkObservation>()
+         let result, failures = withLinkObserver outputRoot observations.Add action
+ 
+@@ -221,37 +223,68 @@ module internal NativeBuild =
+             try
+                 let protectedPaths =
+                     [ for row in observations do
+-                        yield row.OutputPath
+-                        yield row.LinkedOutputPath
+-                        yield row.LinkerPath
+-                        for item in row.Objects do
+-                            yield item.PublishedPath
+-                            yield item.LinkedPath
+-                        for input in row.NativeInputs do yield! input.Path |> Option.toList ]
+-                if protectedPaths |> List.exists (fun path -> BuildRequest.environmentComparer.Equals(AbsolutePath.normalize path, AbsolutePath.normalize evidencePath)) then
++                          yield row.OutputPath
++                          yield row.LinkedOutputPath
++                          yield row.LinkerPath
++
++                          for item in row.Objects do
++                              yield item.PublishedPath
++                              yield item.LinkedPath
++
++                          for input in row.NativeInputs do
++                              yield! input.Path |> Option.toList ]
++
++                if
++                    protectedPaths
++                    |> List.exists (fun path ->
++                        BuildRequest.environmentComparer.Equals(
++                            AbsolutePath.normalize path,
++                            AbsolutePath.normalize evidencePath
++                        ))
++                then
+                     invalidArg (nameof evidencePath) "native evidence cannot overwrite a linked input or output"
++
+                 let directory = Path.GetDirectoryName evidencePath
+-                if not (String.IsNullOrEmpty directory) then Directory.CreateDirectory directory |> ignore
+-                File.WriteAllText(evidencePath, JsonSerializer.Serialize(observations.ToArray(), JsonSerializerOptions(WriteIndented = true)))
++
++                if not (String.IsNullOrEmpty directory) then
++                    Directory.CreateDirectory directory |> ignore
++
++                File.WriteAllText(
++                    evidencePath,
++                    JsonSerializer.Serialize(observations.ToArray(), JsonSerializerOptions(WriteIndented = true))
++                )
++
+                 Ok()
+             with
+             | :? IOException as error -> Error(InfrastructureFailure $"native link evidence IO: {error.Message}")
+-            | :? UnauthorizedAccessException as error -> Error(InfrastructureFailure $"native link evidence access: {error.Message}")
++            | :? UnauthorizedAccessException as error ->
++                Error(InfrastructureFailure $"native link evidence access: {error.Message}")
+ 
+         match result with
+         | Error failure -> Error failure
+         | Ok value ->
+             written
+             |> Result.bind (fun () ->
+-                if failures.IsEmpty then Ok value
+-                else Error(InfrastructureFailure ("native link observer failed: " + String.concat "; " (failures |> List.map _.Message))))
++                if failures.IsEmpty then
++                    Ok value
++                else
++                    Error(
++                        InfrastructureFailure(
++                            "native link observer failed: "
++                            + String.concat "; " (failures |> List.map _.Message)
++                        )
++                    ))
+ 
+     let private claimObserver (scope: LinkObservationScope option) (outputRoot: string) =
+         scope
+         |> Option.bind (fun scope ->
+-            if BuildRequest.environmentComparer.Equals(scope.OutputRoot, outputRoot)
+-               && Interlocked.CompareExchange(&scope.Claimed.contents, 1, 0) = 0 then Some scope.Record
+-            else None)
++            if
++                BuildRequest.environmentComparer.Equals(scope.OutputRoot, outputRoot)
++                && Interlocked.CompareExchange(&scope.Claimed.contents, 1, 0) = 0
++            then
++                Some scope.Record
++            else
++                None)
+ 
+     let private nativeKindName =
+         function
+@@ -433,37 +466,52 @@ module internal NativeBuild =
+         | :? UnauthorizedAccessException -> false
+ 
+     let private recordObservation observer state identity published linked start result =
+-        observer |> Option.iter (fun record -> record (fun () -> linkObservation state identity published linked start result))
++        observer
++        |> Option.iter (fun record -> record (fun () -> linkObservation state identity published linked start result))
+ 
+     // Both ordinary builds and source-free consumers launch through this one request-owned runner.
+     let private executeLink request record (start: ProcessStartInfo) =
+         let linked = ChildProcess.run request start
+         record linked
++
+         if linked.ExitCode <> 0 then
+-            Error(InfrastructureFailure $"LNK006 linker failed ({linked.ExitCode}): {linked.StandardOutput}{linked.StandardError}")
+-        else Ok()
++            Error(
++                InfrastructureFailure
++                    $"LNK006 linker failed ({linked.ExitCode}): {linked.StandardOutput}{linked.StandardError}"
++            )
++        else
++            Ok()
+ 
+     /// Executes an already verified source-free plan; it never constructs an alternative plan.
+     let linkVerifiedFor request identity (verified: VerifiedLinkPlan) =
+         let plan = LinkPlan.value verified
+         let outputRoot = AbsolutePath.normalize (Path.GetDirectoryName plan.OutputPath)
+         let observer = claimObserver linkObservationScope.Value outputRoot
+-        let record state start result = recordObservation observer state identity plan plan start result
++
++        let record state start result =
++            recordObservation observer state identity plan plan start result
++
+         let request = linkerRequest request
+         use lease = ToolchainFileLease.hold ()
++
+         CompilationHost.verifyLinkPlanWith lease.Identity plan
+         |> Result.mapError InfrastructureFailure
+         |> Result.bind (fun _ ->
+             record "plan" None None
+             let start = linkerStart request plan
+             record "launch" (Some start) None
++
+             executeLink request (fun result -> record "completed" (Some start) (Some result)) start
+             |> Result.map (fun () ->
+                 for payload in plan.Runtime.Payloads do
+                     let destination = Path.GetFullPath(payload.Destination, outputRoot)
+                     let directory = Path.GetDirectoryName destination
+-                    if not (String.IsNullOrEmpty directory) then Directory.CreateDirectory directory |> ignore
++
++                    if not (String.IsNullOrEmpty directory) then
++                        Directory.CreateDirectory directory |> ignore
++
+                     copyOutput payload.SourcePath destination
++
+                 plan.OutputPath))
+ 
+     // The outputs a completed link left: the executable and each payload destination.
+@@ -538,11 +586,22 @@ module internal NativeBuild =
+ 
+     /// Physical dependency guard shared by prepared builds and hostile artifact tests.
+     let internal verifyDependencyInstrumentation mode (objectPaths: string seq) =
+-        if mode <> RuntimeInstrumentation.poisonQuarantine then Ok()
++        if mode <> RuntimeInstrumentation.poisonQuarantine then
++            Ok()
+         else
+-            objectPaths |> Seq.tryFind (fun path ->
++            objectPaths
++            |> Seq.tryFind (fun path ->
+                 let bytes = File.ReadAllBytes path
+-                bytes.Length > 0 && not (Encoding.ASCII.GetString(bytes).Contains(RuntimeInstrumentation.anchor RuntimeInstrumentation.poisonQuarantine, StringComparison.Ordinal)))
++
++                bytes.Length > 0
++                && not (
++                    Encoding.ASCII
++                        .GetString(bytes)
++                        .Contains(
++                            RuntimeInstrumentation.anchor RuntimeInstrumentation.poisonQuarantine,
++                            StringComparison.Ordinal
++                        )
++                ))
+             |> function
+                 | Some path -> Error(InfrastructureFailure $"ORC002 dependency object lacks oracle identity: {path}")
+                 | None -> Ok()
+@@ -599,6 +658,7 @@ module internal NativeBuild =
+                 let outputRoot = Path.GetFullPath(outputDirectory, session.Request.WorkingDirectory)
+ 
+                 let observer = claimObserver observationScope outputRoot
++
+                 let recordLink state identity published linked start result =
+                     recordObservation observer state identity published linked start result
+ 
+@@ -800,7 +860,9 @@ module internal NativeBuild =
+ 
+                     authorityBracketed authorityInputs (FfiBindgen.capturedInputs authority) (fun () -> physical) ()
+                     |> Result.bind (fun result ->
+-                        verifyDependencyInstrumentation (BuildRequest.runtimeInstrumentation work.Request) (compiled.Values |> Seq.map _.ObjectPath)
++                        verifyDependencyInstrumentation
++                            (BuildRequest.runtimeInstrumentation work.Request)
++                            (compiled.Values |> Seq.map _.ObjectPath)
+                         |> Result.map (fun () -> result))
+                     |> Result.bind (fun (artifact, executableKey) ->
+                         // Preparation can demand Parse/Imports even when the executable product
+@@ -977,8 +1039,16 @@ module internal NativeBuild =
+                                 work.Queries.Measure(
+                                     "link-execute",
+                                     fun () ->
+-                                        executeLink linkRequest
+-                                            (fun linked -> recordLink "completed" artifact.CodegenIdentity plan staged (Some start) (Some linked))
++                                        executeLink
++                                            linkRequest
++                                            (fun linked ->
++                                                recordLink
++                                                    "completed"
++                                                    artifact.CodegenIdentity
++                                                    plan
++                                                    staged
++                                                    (Some start)
++                                                    (Some linked))
+                                             start
+                                 )
+                                 |> Result.map (fun () ->
+diff --git a/tests/Buk.Tests/BorrowBaselineLedgerTests.fs b/tests/Buk.Tests/BorrowBaselineLedgerTests.fs
+index 21fd246fb..140fbfef9 100644
+--- a/tests/Buk.Tests/BorrowBaselineLedgerTests.fs
++++ b/tests/Buk.Tests/BorrowBaselineLedgerTests.fs
+@@ -65,6 +65,7 @@ module internal BorrowBaselineLedger =
+ 
+         if field "failure" record = "BUK_RUNTIME_ORACLE_VIOLATION_V1" then
+             facts.["nativeFailure"] <- record.["failure"].DeepClone()
++
+         facts.["oracleClass"] <- record.["class"].DeepClone()
+         facts.["replayResult"] <- JsonValue.Create(replayResult [ record ])
+ 
+@@ -91,16 +92,37 @@ module internal BorrowBaselineLedger =
+     let collectedObservationProblems (record: JsonNode) (observation: JsonNode) status =
+         let facts = collectedObservationFacts record
+         let problems = ResizeArray<string>()
+-        for name in [ "caseId"; "inputSha256"; "outcome"; "diagnosticIds"; "stage"; "snapshotStage"; "exitCode" ] do
+-            if not (observation.AsObject().ContainsKey name) || not (JsonNode.DeepEquals(observation.[name], facts.[name])) then
++
++        for name in
++            [ "caseId"
++              "inputSha256"
++              "outcome"
++              "diagnosticIds"
++              "stage"
++              "snapshotStage"
++              "exitCode" ] do
++            if
++                not (observation.AsObject().ContainsKey name)
++                || not (JsonNode.DeepEquals(observation.[name], facts.[name]))
++            then
+                 problems.Add("observation raw " + name)
++
+         for name in [ "oracleClass"; "replayResult"; "nativeFailure" ] do
+-            if observation.AsObject().ContainsKey name && not (JsonNode.DeepEquals(observation.[name], facts.[name])) then
++            if
++                observation.AsObject().ContainsKey name
++                && not (JsonNode.DeepEquals(observation.[name], facts.[name]))
++            then
+                 problems.Add("observation raw " + name)
+-        if facts.AsObject().ContainsKey "nativeFailure" && not (observation.AsObject().ContainsKey "nativeFailure") then
++
++        if
++            facts.AsObject().ContainsKey "nativeFailure"
++            && not (observation.AsObject().ContainsKey "nativeFailure")
++        then
+             problems.Add "observation raw nativeFailure deleted"
++
+         if field "replayResult" facts = "failed" && status <> "open" && status <> "ejected" then
+             problems.Add "failed replay closure"
++
+         List.ofSeq problems
+ 
+     // Reuse the matrix's one canonical snapshot judge. All generated comparison
+diff --git a/tests/Buk.Tests/BorrowBaselineReplayTests.fs b/tests/Buk.Tests/BorrowBaselineReplayTests.fs
+index 55c824bee..afe3d03bf 100644
+--- a/tests/Buk.Tests/BorrowBaselineReplayTests.fs
++++ b/tests/Buk.Tests/BorrowBaselineReplayTests.fs
+@@ -369,54 +369,131 @@ type BorrowBaselineReplayConsumerTests() =
+     member _.``genuine native marker125 survives both engines snapshot replay and census projection``() =
+         if OperatingSystem.IsWindows() then
+             Helpers.withArtifactRoot "marker125-engines" (fun artifacts ->
+-                let source = "// expect-verdict: accept 125\n@link(marker) module Main; export extern unsafe func Corrupt(value: Ptr[C.Void]): C.Void; struct Cell { Bytes: [u8; 1]; } func Run(in storage: Allocator): i32 fails AllocError { use owner = try Shared[Cell].Create(Cell { Bytes: [42] }); let payload = owner.Get(); unsafe \"audited native control corrupts a retired allocation through this captured provider\" { Corrupt(payload.Bytes.AsSpan().AsPointer().Reinterpret[C.Void]()); } owner.Release(); return 125; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
++                let source =
++                    "// expect-verdict: accept 125\n@link(marker) module Main; export extern unsafe func Corrupt(value: Ptr[C.Void]): C.Void; struct Cell { Bytes: [u8; 1]; } func Run(in storage: Allocator): i32 fails AllocError { use owner = try Shared[Cell].Create(Cell { Bytes: [42] }); let payload = owner.Get(); unsafe \"audited native control corrupts a retired allocation through this captured provider\" { Corrupt(payload.Bytes.AsSpan().AsPointer().Reinterpret[C.Void]()); } owner.Release(); return 125; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
++
+                 let cases =
+                     [ for corrupt in [ false; true ] do
+-                        let root = Helpers.tempKernelSourcePackage source
+-                        let native = "#include <stddef.h>\ntypedef unsigned long long U; struct Table { U kind, allocate, resize, reclaim; }; struct Control { U strong, weak, provider, context; }; _Static_assert(sizeof(struct Control)==32, \"captured Shared header\"); void Corrupt(const void* value) { struct Control* c=(struct Control*)((const unsigned char*)value-32); struct Table* t=(struct Table*)c->provider;"
+-                                     + (if corrupt then " unsigned char* p=((void* (*)(U,U,U))t->allocate)(c->context,8,1); if(!p) return; p[0]=42; ((_Bool (*)(U,void*))t->reclaim)(c->context,p); ((volatile unsigned char*)p)[0]=7;" else " (void)t;") + " }"
+-                        NativeSupport.compileWindowsProbe Helpers.target.Triple root native |> ignore
+-                        File.AppendAllText(Path.Combine(root, "buk.toml"), $"\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\"]\n[native.marker.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"control\" }}]\n[native.marker.targets.\"{Helpers.target.Triple}\".inputs.control]\nkind = \"object-file\"\npath = \"probe.obj\"\n")
+-                        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel"; "test" ] |> Helpers.get |> ignore
+-                        let witness = NativeSupport.captureLink (Path.Combine(root, "witness")) (fun () ->
+-                            Service.buildWithOptionsFor (NativeSupport.oracleRequest ()) { Inspect = true } "baseline" (Path.Combine(root, "buk.toml")) (Path.Combine(root, "witness"))) |> Helpers.get
+-                        Assert.Contains(" = type { i64, i64, i64, i64, ", witness.RawLlvmText.Value |> Helpers.get)
+-                        File.WriteAllText(Path.Combine(root, "actual-layout.ll"), witness.RawLlvmText.Value |> Helpers.get)
+-                        yield root, corrupt ]
++                          let root = Helpers.tempKernelSourcePackage source
++
++                          let native =
++                              "#include <stddef.h>\ntypedef unsigned long long U; struct Table { U kind, allocate, resize, reclaim; }; struct Control { U strong, weak, provider, context; }; _Static_assert(sizeof(struct Control)==32, \"captured Shared header\"); void Corrupt(const void* value) { struct Control* c=(struct Control*)((const unsigned char*)value-32); struct Table* t=(struct Table*)c->provider;"
++                              + (if corrupt then
++                                     " unsigned char* p=((void* (*)(U,U,U))t->allocate)(c->context,8,1); if(!p) return; p[0]=42; ((_Bool (*)(U,void*))t->reclaim)(c->context,p); ((volatile unsigned char*)p)[0]=7;"
++                                 else
++                                     " (void)t;")
++                              + " }"
++
++                          NativeSupport.compileWindowsProbe Helpers.target.Triple root native |> ignore
++
++                          File.AppendAllText(
++                              Path.Combine(root, "buk.toml"),
++                              $"\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\"]\n[native.marker.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"control\" }}]\n[native.marker.targets.\"{Helpers.target.Triple}\".inputs.control]\nkind = \"object-file\"\npath = \"probe.obj\"\n"
++                          )
++
++                          Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel"; "test" ]
++                          |> Helpers.get
++                          |> ignore
++
++                          let witness =
++                              NativeSupport.captureLink (Path.Combine(root, "witness")) (fun () ->
++                                  Service.buildWithOptionsFor
++                                      (NativeSupport.oracleRequest ())
++                                      { Inspect = true }
++                                      "baseline"
++                                      (Path.Combine(root, "buk.toml"))
++                                      (Path.Combine(root, "witness")))
++                              |> Helpers.get
++
++                          Assert.Contains(" = type { i64, i64, i64, i64, ", witness.RawLlvmText.Value |> Helpers.get)
++
++                          File.WriteAllText(
++                              Path.Combine(root, "actual-layout.ll"),
++                              witness.RawLlvmText.Value |> Helpers.get
++                          )
++
++                          yield root, corrupt ]
++
+                 let runner = BorrowMatrixTools.script "borrow-matrix.ps1"
++
+                 for name, arguments in [ "in-process", []; "cli", [ "-Bukc"; Helpers.compilerPath () ] ] do
+                     let output = Path.Combine(artifacts, name)
+-                    let exit, log = BorrowMatrixTools.pwsh (TimeSpan.FromMinutes 10.) ([ runner; "snapshot"; "-Path"; String.concat "," (cases |> List.map fst); "-Output"; output ] @ arguments)
++
++                    let exit, log =
++                        BorrowMatrixTools.pwsh
++                            (TimeSpan.FromMinutes 10.)
++                            ([ runner
++                               "snapshot"
++                               "-Path"
++                               String.concat "," (cases |> List.map fst)
++                               "-Output"
++                               output ]
++                             @ arguments)
++
+                     Assert.Equal(0, exit)
+                     File.WriteAllText(Path.Combine(artifacts, name + ".log"), log)
+-                    let snapshot = JsonNode.Parse(File.ReadAllText(Path.Combine(output, "snapshot.json")))
++
++                    let snapshot =
++                        JsonNode.Parse(File.ReadAllText(Path.Combine(output, "snapshot.json")))
++
+                     let records = BorrowBaselineLedger.items snapshot.["cases"]
+                     Assert.Equal(2, records.Length)
++
+                     for record in records do
+                         let id = BorrowBaselineLedger.field "id" record
+-                        let corrupt = cases |> List.find (fun (path, _) -> Path.GetFullPath(id, BorrowMatrixTools.root) = Path.GetFullPath path) |> snd
++
++                        let corrupt =
++                            cases
++                            |> List.find (fun (path, _) ->
++                                Path.GetFullPath(id, BorrowMatrixTools.root) = Path.GetFullPath path)
++                            |> snd
++
+                         Assert.Equal("accepted", BorrowBaselineLedger.field "outcome" record)
+                         Assert.Equal("125", record.["runExit"].ToJsonString())
+-                        Assert.Equal((if corrupt then "wrong-code" else "ok"), BorrowBaselineLedger.field "class" record)
++
++                        Assert.Equal(
++                            (if corrupt then "wrong-code" else "ok"),
++                            BorrowBaselineLedger.field "class" record
++                        )
++
+                         let projection = BorrowBaselineLedger.collectedObservationFacts record
+                         Assert.Empty(BorrowBaselineLedger.collectedObservationProblems record projection "open")
++
+                         if corrupt then
+                             Assert.Equal("failed", BorrowBaselineLedger.field "replayResult" projection)
++
+                             for fault in [ "failure-deleted"; "class-pass"; "closed" ] do
+                                 let changed = projection.DeepClone()
+                                 let status = if fault = "closed" then "closed" else "open"
+-                                if fault = "failure-deleted" then changed.AsObject().Remove "nativeFailure" |> ignore
+-                                if fault = "class-pass" then changed.["oracleClass"] <- JsonValue.Create "ok"
+-                                Assert.NotEmpty(BorrowBaselineLedger.collectedObservationProblems record changed status)
++
++                                if fault = "failure-deleted" then
++                                    changed.AsObject().Remove "nativeFailure" |> ignore
++
++                                if fault = "class-pass" then
++                                    changed.["oracleClass"] <- JsonValue.Create "ok"
++
++                                Assert.NotEmpty(
++                                    BorrowBaselineLedger.collectedObservationProblems record changed status
++                                )
++
+                             for fault in [ "marker-deleted"; "class-pass" ] do
+                                 let altered = snapshot.DeepClone()
+-                                let row = BorrowBaselineLedger.items altered.["cases"] |> List.find (fun row -> BorrowBaselineLedger.field "id" row = id)
+-                                if fault = "marker-deleted" then row.["failure"] <- null else row.["class"] <- JsonValue.Create "ok"
++
++                                let row =
++                                    BorrowBaselineLedger.items altered.["cases"]
++                                    |> List.find (fun row -> BorrowBaselineLedger.field "id" row = id)
++
++                                if fault = "marker-deleted" then
++                                    row.["failure"] <- null
++                                else
++                                    row.["class"] <- JsonValue.Create "ok"
++
+                                 let judged, _ = BorrowBaselineLedger.judgeSnapshot altered artifacts
+                                 Assert.NotEqual(0, judged)
++
+                             Assert.NotEmpty(BorrowBaselineReplay.verdictFailures [ record ])
+-                        else Assert.Empty(BorrowBaselineReplay.verdictFailures [ record ])
+-                )
++                        else
++                            Assert.Empty(BorrowBaselineReplay.verdictFailures [ record ]))
+ 
+     [<Fact>]
+     member _.``actual complete fault collection enters the ledger with failed replay rows still open``() =
+diff --git a/tests/Buk.Tests/BorrowMatrixToolTests.fs b/tests/Buk.Tests/BorrowMatrixToolTests.fs
+index f3351935c..423db0f3c 100644
+--- a/tests/Buk.Tests/BorrowMatrixToolTests.fs
++++ b/tests/Buk.Tests/BorrowMatrixToolTests.fs
+@@ -223,8 +223,16 @@ module internal BorrowMatrixEngine =
+                     (fun (artifact: BuildArtifact) -> lines [ artifact.ExecutablePath ])
+                     (fun failure -> (buildFailure manifest failure).Stderr)
+                     (fun () ->
+-                        Service.withNativeLinkEvidence out (Path.Combine(Path.GetDirectoryName out, "native-link-evidence.json"))
+-                            (fun () -> Service.buildWithOptionsFor (NativeSupport.oracleRequest ()) { Inspect = false } "baseline" manifest out))
++                        Service.withNativeLinkEvidence
++                            out
++                            (Path.Combine(Path.GetDirectoryName out, "native-link-evidence.json"))
++                            (fun () ->
++                                Service.buildWithOptionsFor
++                                    (NativeSupport.oracleRequest ())
++                                    { Inspect = false }
++                                    "baseline"
++                                    manifest
++                                    out))
+           ExplainBorrow =
+             fun directory manifest ->
+                 command id (humanFailure directory manifest) (fun () ->
+@@ -565,9 +573,23 @@ module internal BorrowMatrixEngine =
+ 
+                     let stable =
+                         if compiler.RequireNativeEvidence then
+-                            let path = Path.Combine(case.Directory, if case.Kind = "published-artifact" then "consumer-native-link.json" else "native-link-evidence.json")
+-                            NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" path executable case.Directory
+-                        else fun () -> ()
++                            let path =
++                                Path.Combine(
++                                    case.Directory,
++                                    if case.Kind = "published-artifact" then
++                                        "consumer-native-link.json"
++                                    else
++                                        "native-link-evidence.json"
++                                )
++
++                            NativeSupport.recordRuntimeInstrumentation
++                                "poison-quarantine-v1"
++                                path
++                                executable
++                                case.Directory
++                        else
++                            fun () -> ()
++
+                     let runExit, stdout, stderr =
+                         runExecutable
+                             executable
+@@ -579,7 +601,13 @@ module internal BorrowMatrixEngine =
+                     stable ()
+                     File.WriteAllText(Path.Combine(case.Directory, "runtime-stderr.txt"), stderr)
+                     clock.Start()
+-                    let failure = if NativeSupport.hasRuntimeOracleViolation stderr then Some Buk.Codegen.RuntimeInstrumentation.violationMarker else None
++
++                    let failure =
++                        if NativeSupport.hasRuntimeOracleViolation stderr then
++                            Some Buk.Codegen.RuntimeInstrumentation.violationMarker
++                        else
++                            None
++
+                     let node =
+                         outcome "accepted" (Some built.ExitCode) runExit diagnostics failure (Some stdout)
+ 
+diff --git a/tests/Buk.Tests/CompilationDriverTests.fs b/tests/Buk.Tests/CompilationDriverTests.fs
+index ebe193802..70461e7ab 100644
+--- a/tests/Buk.Tests/CompilationDriverTests.fs
++++ b/tests/Buk.Tests/CompilationDriverTests.fs
+@@ -523,7 +523,11 @@ type CompilationDriverTests() =
+                             inputs.LoaderProfile + "-other"
+                         else
+                             inputs.LoaderProfile
+-                    Instrumentation = if changes "instrumentation" then "poison-quarantine-v1" else inputs.Instrumentation
++                    Instrumentation =
++                        if changes "instrumentation" then
++                            "poison-quarantine-v1"
++                        else
++                            inputs.Instrumentation
+                     Target = if changes "target" then other else inputs.Target
+                     ToolchainIdentity =
+                         if changes "toolchain" then
+diff --git a/tests/Buk.Tests/CorpusTests.fs b/tests/Buk.Tests/CorpusTests.fs
+index 56a3cad9a..83a84cc68 100644
+--- a/tests/Buk.Tests/CorpusTests.fs
++++ b/tests/Buk.Tests/CorpusTests.fs
+@@ -547,7 +547,13 @@ module internal CorpusCase =
+             | Corpus.Run, Ok artifact ->
+                 Assert.Contains("|poison-quarantine-v1|", artifact.CodegenIdentity)
+ 
+-                let stable = NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" (Path.Combine(root, "out", "native-link-evidence.json")) artifact.ExecutablePath root
++                let stable =
++                    NativeSupport.recordRuntimeInstrumentation
++                        "poison-quarantine-v1"
++                        (Path.Combine(root, "out", "native-link-evidence.json"))
++                        artifact.ExecutablePath
++                        root
++
+                 let exitCode, stdout, stderr = Corpus.execute artifact.ExecutablePath root
+                 stable ()
+ 
+diff --git a/tests/Buk.Tests/LibraryCompilationMemoTests.fs b/tests/Buk.Tests/LibraryCompilationMemoTests.fs
+index 6de12091e..646df1a7b 100644
+--- a/tests/Buk.Tests/LibraryCompilationMemoTests.fs
++++ b/tests/Buk.Tests/LibraryCompilationMemoTests.fs
+@@ -521,7 +521,12 @@ type LibraryCompilationMemoTests() =
+         Assert.Equal(baseline, key app (LibraryMemoFixture.work QueryLimits.defaults) library)
+ 
+         let variants =
+-            [ "instrumentation", key app { defaults with Request = BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1" defaults.Request } library
++            [ "instrumentation",
++              key
++                  app
++                  { defaults with
++                      Request = BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1" defaults.Request }
++                  library
+               "library profile", key app defaults { library with Profile = "o2" }
+               "root profile", key { app with Profile = "o2" } defaults library
+               "root toolchain",
+diff --git a/tests/Buk.Tests/NativeSupport.fs b/tests/Buk.Tests/NativeSupport.fs
+index e89c41ccc..3f2fe9c6d 100644
+--- a/tests/Buk.Tests/NativeSupport.fs
++++ b/tests/Buk.Tests/NativeSupport.fs
+@@ -130,8 +130,10 @@ module internal NativeSupport =
+     let captureLink output action =
+         Directory.CreateDirectory output |> ignore
+         let observations = ResizeArray<NativeLinkObservation>()
++
+         let record (observation: NativeLinkObservation) =
+             observations.Add observation
++
+             File.WriteAllText(
+                 Path.Combine(output, "native-link-" + observation.State + ".json"),
+                 JsonSerializer.Serialize(portableLink observation, JsonSerializerOptions(WriteIndented = true))
+@@ -139,8 +141,13 @@ module internal NativeSupport =
+ 
+         let result, observerFailures = Service.withNativeLinkObserver output record action
+ 
+-        File.WriteAllText(Path.Combine(output, "native-link-evidence.json"),
+-            JsonSerializer.Serialize(observations |> Seq.map portableLink |> Seq.toArray, JsonSerializerOptions(WriteIndented = true)))
++        File.WriteAllText(
++            Path.Combine(output, "native-link-evidence.json"),
++            JsonSerializer.Serialize(
++                observations |> Seq.map portableLink |> Seq.toArray,
++                JsonSerializerOptions(WriteIndented = true)
++            )
++        )
+ 
+         if not observerFailures.IsEmpty then
+             File.WriteAllText(
+@@ -157,46 +164,94 @@ module internal NativeSupport =
+ 
+     /// Reads the single producer's actual order and preserves opaque FFI inputs separately.
+     let linkedObservation (path: string) =
+-        let rows = JsonSerializer.Deserialize<NativeLinkObservation array>(File.ReadAllText path)
+-        rows |> Array.rev |> Array.find (fun row -> row.State = "completed" || row.State = "receipt-reused")
++        let rows =
++            JsonSerializer.Deserialize<NativeLinkObservation array>(File.ReadAllText path)
++
++        rows
++        |> Array.rev
++        |> Array.find (fun row -> row.State = "completed" || row.State = "receipt-reused")
+ 
+     /// Captures and later rechecks native evidence; a caller runs the returned check after execution.
+     let recordRuntimeInstrumentation (mode: string) (linkEvidence: string) (executable: string) (directory: string) =
+         let observation = linkedObservation linkEvidence
+         Assert.Contains("|" + mode + "|", observation.CodegenIdentity)
+         Assert.NotEmpty observation.Objects
+-        let hashFile path = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes path)).ToLowerInvariant()
++
++        let hashFile path =
++            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes path)).ToLowerInvariant()
++
+         let sourceRoot = Helpers.repositoryRoot AppContext.BaseDirectory
++
+         let images () =
+-            [ Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(CompilerBuildIdentity.currentPhysicalImage ()))).ToLowerInvariant()
++            [ Convert
++                  .ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(CompilerBuildIdentity.currentPhysicalImage ())))
++                  .ToLowerInvariant()
+               hashFile typeof<NativeStartupInfo>.Assembly.Location
+               hashFile observation.LinkerPath
+-              for driver in [ "tests/Buk.Tests/NativeSupport.fs"; "tests/Buk.Tests/CorpusTests.fs"; "tests/Buk.Tests/BorrowMatrixArtifact.fs"; "tests/Buk.Tests/BorrowMatrixToolTests.fs"; "tools/borrow-matrix.ps1" ] do
++              for driver in
++                  [ "tests/Buk.Tests/NativeSupport.fs"
++                    "tests/Buk.Tests/CorpusTests.fs"
++                    "tests/Buk.Tests/BorrowMatrixArtifact.fs"
++                    "tests/Buk.Tests/BorrowMatrixToolTests.fs"
++                    "tools/borrow-matrix.ps1" ] do
+                   hashFile (Path.Combine(sourceRoot, driver)) ]
+-        let objects () = observation.Objects |> List.map (fun row -> row.PublishedPath, hashFile row.PublishedPath)
++
++        let objects () =
++            observation.Objects
++            |> List.map (fun row -> row.PublishedPath, hashFile row.PublishedPath)
++
+         let nativeInputs () =
+-            observation.NativeInputs |> List.choose (fun input -> input.Path |> Option.map (fun path -> path, hashFile path))
++            observation.NativeInputs
++            |> List.choose (fun input -> input.Path |> Option.map (fun path -> path, hashFile path))
++
+         let beforeInputs = nativeInputs ()
+         let before = objects ()
+         let beforeImages = images ()
+         let beforeExecutable = hashFile executable
+         let evidenceHash = hashFile linkEvidence
+         Assert.Equal(Some beforeExecutable, observation.ExecutableSha256)
++
+         for row in observation.Objects do
+             Assert.Equal<string>(row.PublishedSha256, hashFile row.PublishedPath)
+             Assert.Equal<string>(row.PublishedSha256, row.LinkedSha256)
+-            let ffi = observation.NativeInputs |> List.exists (fun input -> input.Kind = "object" && input.Path = Some row.PublishedPath)
++
++            let ffi =
++                observation.NativeInputs
++                |> List.exists (fun input -> input.Kind = "object" && input.Path = Some row.PublishedPath)
++
+             if not ffi then
+                 let bytes = File.ReadAllBytes row.PublishedPath
+-                Assert.True(bytes.Length = 0 || Encoding.ASCII.GetString(bytes).Contains(RuntimeInstrumentation.anchor mode, StringComparison.Ordinal), "Buk object lacks captured instrumentation anchor: " + row.PublishedPath)
++
++                Assert.True(
++                    bytes.Length = 0
++                    || Encoding.ASCII
++                        .GetString(bytes)
++                        .Contains(RuntimeInstrumentation.anchor mode, StringComparison.Ordinal),
++                    "Buk object lacks captured instrumentation anchor: " + row.PublishedPath
++                )
++
+         for input in observation.NativeInputs do
+             match input.Path with
+-            | Some path -> Assert.Equal(Some (hashFile path), input.CurrentSha256)
++            | Some path -> Assert.Equal(Some(hashFile path), input.CurrentSha256)
+             | None -> ()
++
+         let save boundary currentObjects currentImages currentExecutable =
+-            File.WriteAllText(Path.Combine(directory, "runtime-instrumentation-" + boundary + ".json"),
+-                JsonSerializer.Serialize({| instrumentation = mode; codegenIdentity = observation.CodegenIdentity; linkEvidenceSha256 = evidenceHash; objects = currentObjects; physicalImages = currentImages; executableSha256 = currentExecutable; nativeLink = portableLink observation |}, JsonSerializerOptions(WriteIndented = true)))
++            File.WriteAllText(
++                Path.Combine(directory, "runtime-instrumentation-" + boundary + ".json"),
++                JsonSerializer.Serialize(
++                    {| instrumentation = mode
++                       codegenIdentity = observation.CodegenIdentity
++                       linkEvidenceSha256 = evidenceHash
++                       objects = currentObjects
++                       physicalImages = currentImages
++                       executableSha256 = currentExecutable
++                       nativeLink = portableLink observation |},
++                    JsonSerializerOptions(WriteIndented = true)
++                )
++            )
++
+         save "before" before beforeImages beforeExecutable
++
+         fun () ->
+             Assert.True(beforeInputs = nativeInputs (), "native SDK/FFI inputs changed during execution")
+             let after = objects ()
+@@ -205,7 +260,12 @@ module internal NativeSupport =
+             save "after" after afterImages afterExecutable
+             Assert.Equal<string>(evidenceHash, hashFile linkEvidence)
+             Assert.True(before = after, "native object bytes changed during execution")
+-            Assert.True(beforeImages = afterImages, "native physical compiler/test/driver bytes changed during execution")
++
++            Assert.True(
++                beforeImages = afterImages,
++                "native physical compiler/test/driver bytes changed during execution"
++            )
++
+             Assert.Equal<string>(beforeExecutable, afterExecutable)
+ 
+     // Runs an argument-free executable through the host shell with one redirection
+diff --git a/tests/Buk.Tests/RequestInputTests.fs b/tests/Buk.Tests/RequestInputTests.fs
+index 7ea985c31..56295380c 100644
+--- a/tests/Buk.Tests/RequestInputTests.fs
++++ b/tests/Buk.Tests/RequestInputTests.fs
+@@ -295,8 +295,10 @@ type RequestInputTests() =
+                    "r.json" |]
+         )
+ 
+-        Assert.Equal(([ "R/m.toml" ], [ "--native-link-evidence", "R/link.json"; "--out", "R/out" ]),
+-            resolved [| "build"; "m.toml"; "--out"; "out"; "--native-link-evidence"; "link.json" |])
++        Assert.Equal(
++            ([ "R/m.toml" ], [ "--native-link-evidence", "R/link.json"; "--out", "R/out" ]),
++            resolved [| "build"; "m.toml"; "--out"; "out"; "--native-link-evidence"; "link.json" |]
++        )
+ 
+         Assert.Equal(
+             ([ "R/m.toml" ], [ "--edit-member", "Main.f"; "--edit-source", "R/e.buk"; "--out", "R/o.json" ]),
+diff --git a/tests/Buk.Tests/RuntimeOracleTests.fs b/tests/Buk.Tests/RuntimeOracleTests.fs
+index 025816efb..c1414fb47 100644
+--- a/tests/Buk.Tests/RuntimeOracleTests.fs
++++ b/tests/Buk.Tests/RuntimeOracleTests.fs
+@@ -80,8 +80,14 @@ type RuntimeOracleTests() =
+ 
+         let nativeStable =
+             if route = "source" || route = "source-free" then
+-                NativeSupport.recordRuntimeInstrumentation mode (Path.Combine(root, "native-link-evidence.json")) executable root
+-            else fun () -> () // The pre-stated same-owner raw emitter uses the witness below.
++                NativeSupport.recordRuntimeInstrumentation
++                    mode
++                    (Path.Combine(root, "native-link-evidence.json"))
++                    executable
++                    root
++            else
++                fun () -> () // The pre-stated same-owner raw emitter uses the witness below.
++
+         let before = images ()
+         let beforeObjects = objects ()
+         let executableHash = digest (File.ReadAllBytes executable)
+@@ -987,15 +993,30 @@ type RuntimeOracleTests() =
+         let source = "module Main; export func Main(): i32 { return 42; }"
+         let ordinary = build "none" source
+         let poisoned = build "poison-quarantine-v1" source
+-        Assert.True(NativeBuild.verifyDependencyInstrumentation "none" [ ordinary.ObjectPath ] |> Result.isOk)
+-        Assert.True(NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ poisoned.ObjectPath ] |> Result.isOk)
++
++        Assert.True(
++            NativeBuild.verifyDependencyInstrumentation "none" [ ordinary.ObjectPath ]
++            |> Result.isOk
++        )
++
++        Assert.True(
++            NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ poisoned.ObjectPath ]
++            |> Result.isOk
++        )
++
+         match NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ ordinary.ObjectPath ] with
+-        | Error(InfrastructureFailure message) -> Assert.StartsWith("ORC002 dependency object lacks oracle identity:", message)
++        | Error(InfrastructureFailure message) ->
++            Assert.StartsWith("ORC002 dependency object lacks oracle identity:", message)
+         | _ -> Assert.Fail("an ordinary Buk object was admitted as a poisoned dependency")
++
+         let empty = Path.Combine(Path.GetDirectoryName ordinary.ObjectPath, "empty.obj")
+         File.WriteAllBytes(empty, [||])
+-        Assert.True(NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ empty ] |> Result.isOk)
+-        // FFI inputs belong to the actual link/native-input witness, not this Buk-only guard.
++
++        Assert.True(
++            NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ empty ]
++            |> Result.isOk
++        )
++    // FFI inputs belong to the actual link/native-input witness, not this Buk-only guard.
+ 
+     [<Fact>]
+     member _.``request mode is snapshotted closed and keyed through normal oracle normal``() =
+@@ -1077,7 +1098,8 @@ type RuntimeOracleTests() =
+             let output = Path.Combine(root, "out")
+ 
+             let artifact =
+-                captureLink output (fun () -> Service.buildWithOptionsFor captured { Inspect = true } "baseline" manifest output)
++                captureLink output (fun () ->
++                    Service.buildWithOptionsFor captured { Inspect = true } "baseline" manifest output)
+                 |> Helpers.get
+ 
+             assertMode mode artifact
+@@ -1088,7 +1110,12 @@ type RuntimeOracleTests() =
+                 |> List.map _.PublishedPath
+                 |> List.filter (fun path -> path <> artifact.ObjectPath)
+ 
+-            let producerStable = NativeSupport.recordRuntimeInstrumentation mode (Path.Combine(output, "native-link-evidence.json")) artifact.ExecutablePath output
++            let producerStable =
++                NativeSupport.recordRuntimeInstrumentation
++                    mode
++                    (Path.Combine(output, "native-link-evidence.json"))
++                    artifact.ExecutablePath
++                    output
+ 
+             Assert.Equal(
+                 42,
+@@ -1156,8 +1183,15 @@ type RuntimeOracleTests() =
+                 |> Helpers.get
+ 
+             captureLink directory (fun () -> Service.linkVerifiedFor captured compiled.Artifact.CodegenIdentity plan)
+-            |> Helpers.get |> ignore
+-            let consumerStable = NativeSupport.recordRuntimeInstrumentation mode (Path.Combine(directory, "native-link-evidence.json")) executable directory
++            |> Helpers.get
++            |> ignore
++
++            let consumerStable =
++                NativeSupport.recordRuntimeInstrumentation
++                    mode
++                    (Path.Combine(directory, "native-link-evidence.json"))
++                    executable
++                    directory
+ 
+             Assert.Equal(
+                 42,

@@ -1,0 +1,100 @@
+{
+  "phase": "L11-PREP-003 HOST ABORTED; RELEASED; formatter NOT EXECUTED",
+  "lease": "L11-PREP-003",
+  "sourceBefore": "e42ad9c8bbc077240e651011b0f8bd4e9d18b5e0",
+  "treeBefore": "9c9672cfa67f27260cb616c7d69f76adf4135408",
+  "conditionalActualGo": true,
+  "hostEnvelopeExit": 1,
+  "hostPhase": "ABORTED_FOREIGN_WORK",
+  "queuedUtc": "2026-10-14T07:01:04.6637607Z",
+  "ownedEnvelopePid": 34624,
+  "ownedEnvelopeCreationUtc": "2026-10-14T07:01:04.3453656Z",
+  "acquiredUtc": "2026-10-14T07:13:24.9025441Z",
+  "hostObservedUtc": "2026-10-14T07:13:25.2026496Z",
+  "hostMutexReleasedUtc": "2026-10-14T07:13:25.2160185Z",
+  "formatterWrapperInvocations": 0,
+  "formatterInvocations": 0,
+  "formatterPacketExists": false,
+  "actualForeignObservation": [
+    {
+      "ProcessId": 31980,
+      "ParentProcessId": 35444,
+      "Name": "pwsh.exe",
+      "CreationDate": "2026-10-14T11:13:24.916831+04:00",
+      "CommandLine": "\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoProfile -File F:/Buk/.buk/orchestration/2026-10-11/perf-s4/heavy.ps1 -Slots 1 -Command \"Remove-Item Env:DOTNET_PROCESSOR_COUNT -ErrorAction SilentlyContinue; $env:BUK_JOBS='2'; ./tools/buk.ps1 test -Filter 'Category=Corpus'\""
+    }
+  ],
+  "foreignObservationMeaning": "fresh host-envelope gate only; foreign commands/results are not owned, stopped, changed, messaged or counted as programme evidence",
+  "foreignProcessesTouched": false,
+  "error": "Host acquired but other active heavy work remains; formatter did not run",
+  "ownedRelease": {
+    "lease": "L11-PREP-003",
+    "state": "RELEASED",
+    "hostPhase": "ABORTED_FOREIGN_WORK",
+    "formatterInvocations": 0,
+    "formatterExecuted": false,
+    "originalOwnedPid": 34624,
+    "originalOwnedCreationUtc": "2026-10-14T07:01:04.3453656Z",
+    "ownedCount": 0,
+    "owned": [],
+    "hostMutexAcquiredUtc": "2026-10-14T07:13:24.9025441Z",
+    "hostMutexReleasedUtc": "2026-10-14T07:13:25.2160185Z",
+    "outputPacketExists": false,
+    "foreignProcessesTouched": false,
+    "observedUtc": "2026-10-14T07:15:01.8121911Z",
+    "retry": false,
+    "buildTestCheckNativeExecuted": false
+  },
+  "retained": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-003-host-abort/invoked-host-envelope.ps1.snapshot",
+      "bytes": 3858,
+      "sha256": "7b87577c52ed2b57bed7b17bdb66d173cd7df0bedc9079d16fa8925350cbf912",
+      "rawGitBlob": "8712daa02de40308a828cb8fa817ca368c54ab63"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-003-host-abort/root-formatter-go-original.json",
+      "bytes": 1504,
+      "sha256": "83d42bb5ad27450d9d807bfefd2878360a2e2c42782a97294904f3faa94588e2",
+      "rawGitBlob": "60003630451a9e7d06664201deef02a48ebd46ee"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-003-host-abort/host-acquisition-abort-release-original.json",
+      "bytes": 1136,
+      "sha256": "72ee8938b4fe984933b647e44870bd185d54424cc51185bd72dc57742b1a6e68",
+      "rawGitBlob": "99f8bb7d295dff8e6e6e5dcfd14bf2d1c022cb2e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-003-host-abort/actual-envelope-command-original.log",
+      "bytes": 413,
+      "sha256": "ea768e2919550a7538c8777b4bc28671e72d0e6d6343e5a91ea473d7e0da6017",
+      "rawGitBlob": "cd1177f85a3991ce39c9c0a98f2184a1e9985764"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-003-host-abort/owned-pid-creation-release-original.json",
+      "bytes": 583,
+      "sha256": "885c94ca7711990062745bad62cf9dd7161d406769798d0f5020efb9922f9284",
+      "rawGitBlob": "2ed2e1b2a9490a897783283843ac20c879badf4b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-003-host-abort/planned-formatter-NOT-INVOKED.py.snapshot",
+      "bytes": 5783,
+      "sha256": "72dc5f1cd8c7cc46575890a1ec47aec6e29d91d5db2bc04611b2651e94c83b2e",
+      "rawGitBlob": "d5dae2e1a3e2543b697fc790a4762bb5b269649c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-003-host-abort/l11-prep-003-retain-abort.py.snapshot",
+      "bytes": 6233,
+      "sha256": "10b793003902c1e036153c3dc57475dadab57bdd2bfd2e04f46127f2c4bfe7b8",
+      "rawGitBlob": "00b929da6e99102e2f8c730127b148f0b11e37e6"
+    }
+  ],
+  "currentRequestSha256": "1efb62f0fba08055216cc450404e073f1ada57edf3c95de3262361104bdf369b",
+  "expectedRows": 95,
+  "sourceChanged": false,
+  "formatterResult": null,
+  "retry": false,
+  "buildTestCheckNativeExecuted": false,
+  "canonicalPinsRefreshed": false,
+  "qualifyingReceipt": false
+}

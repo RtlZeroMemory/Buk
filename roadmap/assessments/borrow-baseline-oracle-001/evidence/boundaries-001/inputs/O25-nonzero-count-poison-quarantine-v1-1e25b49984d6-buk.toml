@@ -1,0 +1,16 @@
+[package]
+name = "test"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+[dependencies]
+kernel = { path = "../Std.Kernel" }
+
+[unsafe]
+raw_ffi = "audited"
+raw_ffi_modules = ["Main"]
+[native.oracle_logical.targets."x86_64-pc-windows-msvc"]
+order = [{ input = "consumer" }]
+[native.oracle_logical.targets."x86_64-pc-windows-msvc".inputs.consumer]
+kind = "object-file"
+path = "probe.obj"

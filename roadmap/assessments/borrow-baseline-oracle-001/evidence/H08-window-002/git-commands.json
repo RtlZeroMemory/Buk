@@ -1,0 +1,455 @@
+[
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "diff",
+      "--name-only",
+      "9cc804d57a5fd9f1a3c227c33df5d6f7175df023",
+      "HEAD",
+      "--",
+      "src",
+      "tests",
+      "lib",
+      "tools"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-00.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-00.stderr.log",
+    "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "apply",
+      "--check",
+      ".buk/oracle/call-access-control.patch"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-01.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-01.stderr.log",
+    "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "apply",
+      ".buk/oracle/call-access-control.patch"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-02.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-02.stderr.log",
+    "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "diff",
+      "--name-only"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-03.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-03.stderr.log",
+    "stdoutSha256": "15aa8eed99df06bec91b2084375cdd428f45e6c5d91055250d342aa000ea0913",
+    "stderrSha256": "7182940198f841e2fc413965df101a95746331d38093f055dcb0952389f451ee"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "diff",
+      "--",
+      "src/Buk.Mir/Buk.Mir.fsproj"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-04.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-04.stderr.log",
+    "stdoutSha256": "e1b326a2784acb65807330bb85e6dd4c1e030f5d75421ebe62689927d529bd05",
+    "stderrSha256": "7182940198f841e2fc413965df101a95746331d38093f055dcb0952389f451ee"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "add",
+      "--",
+      "src/Buk.Mir/Buk.Mir.fsproj"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-05.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-05.stderr.log",
+    "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stderrSha256": "7182940198f841e2fc413965df101a95746331d38093f055dcb0952389f451ee"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "commit",
+      "-m",
+      "Build isolated H08 callable-access control image",
+      "--",
+      "src/Buk.Mir/Buk.Mir.fsproj"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-06.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-06.stderr.log",
+    "stdoutSha256": "91dfd9bcd0ccc67d13c3f6e8e8c3094beae50410d2aa839a38e3191a201c4a47",
+    "stderrSha256": "d91a12062f452ed027664b5198e9f2e31bb11b8d95fc14300e74f4d1feef1778"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-07.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-07.stderr.log",
+    "stdoutSha256": "bd3fd3dec31dad54414ff00649e733b330256385f21a8f4d6e0cdbe5e8788ae0",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD^{tree}"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-08.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-08.stderr.log",
+    "stdoutSha256": "f5d44e48058f36dfc84bcf302302bd4844ca2b9bc9efbf426cd768e04684d8df",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-09.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-09.stderr.log",
+    "stdoutSha256": "bd3fd3dec31dad54414ff00649e733b330256385f21a8f4d6e0cdbe5e8788ae0",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD^{tree}"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-10.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-10.stderr.log",
+    "stdoutSha256": "f5d44e48058f36dfc84bcf302302bd4844ca2b9bc9efbf426cd768e04684d8df",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-11.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-11.stderr.log",
+    "stdoutSha256": "bd3fd3dec31dad54414ff00649e733b330256385f21a8f4d6e0cdbe5e8788ae0",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD^{tree}"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-12.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-12.stderr.log",
+    "stdoutSha256": "f5d44e48058f36dfc84bcf302302bd4844ca2b9bc9efbf426cd768e04684d8df",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-13.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-13.stderr.log",
+    "stdoutSha256": "bd3fd3dec31dad54414ff00649e733b330256385f21a8f4d6e0cdbe5e8788ae0",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD^{tree}"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-14.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-14.stderr.log",
+    "stdoutSha256": "f5d44e48058f36dfc84bcf302302bd4844ca2b9bc9efbf426cd768e04684d8df",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-15.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-15.stderr.log",
+    "stdoutSha256": "bd3fd3dec31dad54414ff00649e733b330256385f21a8f4d6e0cdbe5e8788ae0",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD^{tree}"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-16.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-16.stderr.log",
+    "stdoutSha256": "f5d44e48058f36dfc84bcf302302bd4844ca2b9bc9efbf426cd768e04684d8df",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "add",
+      "--",
+      "src/Buk.Mir/Buk.Mir.fsproj"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-17.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-17.stderr.log",
+    "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stderrSha256": "7182940198f841e2fc413965df101a95746331d38093f055dcb0952389f451ee"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "commit",
+      "--allow-empty",
+      "-m",
+      "Restore ordinary Mir project after H08 control",
+      "--",
+      "src/Buk.Mir/Buk.Mir.fsproj"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-18.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-18.stderr.log",
+    "stdoutSha256": "af9f0c56d54e9b5725a40df3b6c0c9d932f07be574432dd2a7f731c95439c43e",
+    "stderrSha256": "7182940198f841e2fc413965df101a95746331d38093f055dcb0952389f451ee"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-19.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-19.stderr.log",
+    "stdoutSha256": "97100a968cb035f88131676269807bd05a21809b508aa8211ad4731ac0dea1af",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD^{tree}"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-20.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-20.stderr.log",
+    "stdoutSha256": "032e5414708fa9ba4917565910b1d488930001b54c1f4175094e77732b66b7e3",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-21.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-21.stderr.log",
+    "stdoutSha256": "97100a968cb035f88131676269807bd05a21809b508aa8211ad4731ac0dea1af",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD^{tree}"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-22.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-22.stderr.log",
+    "stdoutSha256": "032e5414708fa9ba4917565910b1d488930001b54c1f4175094e77732b66b7e3",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-23.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-23.stderr.log",
+    "stdoutSha256": "97100a968cb035f88131676269807bd05a21809b508aa8211ad4731ac0dea1af",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD^{tree}"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-24.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-24.stderr.log",
+    "stdoutSha256": "032e5414708fa9ba4917565910b1d488930001b54c1f4175094e77732b66b7e3",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-25.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-25.stderr.log",
+    "stdoutSha256": "97100a968cb035f88131676269807bd05a21809b508aa8211ad4731ac0dea1af",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD^{tree}"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-26.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-26.stderr.log",
+    "stdoutSha256": "032e5414708fa9ba4917565910b1d488930001b54c1f4175094e77732b66b7e3",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-27.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-27.stderr.log",
+    "stdoutSha256": "97100a968cb035f88131676269807bd05a21809b508aa8211ad4731ac0dea1af",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "tool": {
+      "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+      "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+    },
+    "arguments": [
+      "rev-parse",
+      "HEAD^{tree}"
+    ],
+    "exitCode": 0,
+    "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-28.stdout.log",
+    "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-28.stderr.log",
+    "stdoutSha256": "032e5414708fa9ba4917565910b1d488930001b54c1f4175094e77732b66b7e3",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+]

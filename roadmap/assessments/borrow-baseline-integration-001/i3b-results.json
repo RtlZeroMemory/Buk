@@ -1,0 +1,666 @@
+{
+  "phase": "provisional",
+  "lease": "I3b",
+  "result": "PASS",
+  "sourceCommit": "4526a624452512c859a1be11720097ccf6ed2e4f",
+  "tree": "007a022135f3554133e6155bfe4fad3d27f3ddb0",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=BorrowBaselineLedger|FullyQualifiedName~BorrowBaselineReplayConsumerTests\"",
+  "buildCommand": "pwsh ./tools/buk.ps1 build",
+  "formatCommand": "pwsh ./tools/buk.ps1 format",
+  "exitCode": 0,
+  "resultCounts": {
+    "attempted": 91,
+    "passed": 91,
+    "failed": 0,
+    "skipped": 0
+  },
+  "selection": [
+    {
+      "owner": "BorrowBaselineLedgerTests",
+      "expected": 71,
+      "actual": 71
+    },
+    {
+      "owner": "BorrowBaselineReplayConsumerTests",
+      "expected": 20,
+      "actual": 20
+    }
+  ],
+  "evidenceKind": "member-evidence",
+  "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/focus.trx",
+  "evidenceSha256": "18010864c66f9a7c4cb5077dbed38842903c578d4053c8d28e9e983c02a04f13",
+  "compilerPath": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+  "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+  "assemblyPath": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+  "assemblySha256": "5472a2d00b3ae2274922e5808613c0bfb8192674024d219fa3d41aa7049fa5ba",
+  "driverPath": "tools/buk.ps1",
+  "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+  "harnessStateSha256": "a8895195d7308040292b57ab8cf764078afdbf11392c495cfebfb46197a2bc86",
+  "matrixDriverSha256": "b4784a0d01e5a1ead63609d172b9228bf1d7ab424acb470263a0034bb73abe3a",
+  "ledgerDriverSha256": "ba5610b88e508091f6d09c280ae6d572b039e70adea088576bc44d1414509dcd",
+  "replayDriverSha256": "260bc52586711b245d3fc7596a4e88001158290fd240c406bd68e42e2e603b66",
+  "verificationPolicy": "Production",
+  "routes": [
+    "retained-evidence-consumer",
+    "generic-trx",
+    "raw-replay-consumer"
+  ],
+  "selectedCli": {
+    "manifestPath": ".buk/compiler/ready-to-run.json",
+    "manifestSha256": "514f8f1dcfb4c98faf94859ad7acf2aafb4e1cc7f4e1a77442ee53b30496c550",
+    "inputIdentity": "d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15",
+    "policy": "3a181afc24bc0fa5d6b9056b09182aa46f27dfb725e156110ce1144b8cf84b72",
+    "directory": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec",
+    "compilerPath": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/bukc-host.dll",
+    "compilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+    "hostPath": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/bukc-host.exe",
+    "hostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+    "images": [
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Backend.Llvm.dll",
+        "sha256": "023dfe984d1748c4d436bdad1406eb146cb16ad3ff6257ac879b2831c78da50f",
+        "bytes": 1376256
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Backend.Llvm.pdb",
+        "sha256": "6eee3e74c9b52e4e3aeb4dc91b6447e5e223d7b12c8f7d84bb6f2c08592e1def",
+        "bytes": 172052
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Base.dll",
+        "sha256": "004580db592ed3f7496f7da2f382ed62636fe1c90bc4bb35aedede8e7428e041",
+        "bytes": 606208
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Base.pdb",
+        "sha256": "6ec9f2edb501ba88da27525d1384b86c79c6c9f4b5d5a1b26a3c45ae4ee82f76",
+        "bytes": 75928
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Codegen.dll",
+        "sha256": "9da4b81897ae3aee7134f6f732eb9ad23bebefb60462cf7c9b0cfb3bd5d67631",
+        "bytes": 1662976
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Codegen.pdb",
+        "sha256": "aa0ad23c1580e2c5ddeb38531a9b2361ccc537725539e4f50189fd95e70bce55",
+        "bytes": 174832
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Mir.dll",
+        "sha256": "35d96922bd05346d9c08f8d85e174d0d042c0a1c039a480b1137b7dad8a98e95",
+        "bytes": 10506240
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Mir.pdb",
+        "sha256": "5f3b6e0a37d807830669116164156e9fa6698a0f27ed7813a069d24e63758974",
+        "bytes": 1306784
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Project.dll",
+        "sha256": "d5e82885c9b4f938a3b17d38cb0677af157181443fa94a5ba38555b7537bc44c",
+        "bytes": 438272
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Project.pdb",
+        "sha256": "b34f30689a84cc5e2b1c65e0bd3f4de824707c9d8c300511edda1a2e35de93fb",
+        "bytes": 48980
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Semantics.dll",
+        "sha256": "4405c412024324be7edce5fa6d8ba689df651d7ccecc14f7abd8bbdc6f5df43e",
+        "bytes": 18542592
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Semantics.pdb",
+        "sha256": "aca4054c25c1583ddc0412e5a1cacb709486eb31d588fbe024cc6eb483943fd9",
+        "bytes": 2789184
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.SourceSyntax.dll",
+        "sha256": "902c8302ebe0aa620d0794d8c725b72b9df28064650eba364bc6edbfd00c2a4a",
+        "bytes": 1126400
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.SourceSyntax.pdb",
+        "sha256": "7d5bc412ccb21809e8db9a378ef880ee97b686afddca0e9f6a4fe8eccab4f3c4",
+        "bytes": 133884
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/bukc-host.deps.json",
+        "sha256": "b113b3db6bc66d02e4dd3c056dad1a190980fca401f4e330cff939cd24f442f4",
+        "bytes": 7414
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/bukc-host.dll",
+        "sha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "bytes": 3117056
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/bukc-host.exe",
+        "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "bytes": 162304
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/bukc-host.pdb",
+        "sha256": "15ef13545f80f736007226efd5487fb7cd7dc1df51c5372d85235a0178d8b75b",
+        "bytes": 350972
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/bukc-host.runtimeconfig.json",
+        "sha256": "b6526fe7a00374b8e8003f546c2ce9149dc42d03849f5a7343220317c93f729f",
+        "bytes": 385
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/bukc.exe",
+        "sha256": "62aa30cf131534f6621b9f946d9d15ad21bbdad8d62f0b6fbe99b5afe8b5556f",
+        "bytes": 3304448
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/cs/FSharp.Core.resources.dll",
+        "sha256": "d8bed9a1a675aef622f05591fd4fcd746bc893c8f6fc5632018c5eb68e5deffd",
+        "bytes": 34128
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/de/FSharp.Core.resources.dll",
+        "sha256": "e7c81ac2f2363a32f41006a4d8343e620fb38145e6a38b3764be0b8ab28a4aca",
+        "bytes": 35152
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/es/FSharp.Core.resources.dll",
+        "sha256": "c909638a3a6f86702d1636268df18d61c0fbc177be73fd8010368f82b6e44e11",
+        "bytes": 34128
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/fr/FSharp.Core.resources.dll",
+        "sha256": "31290c3202fd14f1a2a35fa699f224766b21044fe317c8e9c000aba555b1d100",
+        "bytes": 34640
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/FSharp.Core.dll",
+        "sha256": "34240473c96a479f077d1776997dde661840de8f0905af78bb6bd58daa990a40",
+        "bytes": 4206592
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/it/FSharp.Core.resources.dll",
+        "sha256": "4f74faa2ef6d9a0988e7176cfcf0d3ebf8e180dc465ab436da48065e0d176e12",
+        "bytes": 34128
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/ja/FSharp.Core.resources.dll",
+        "sha256": "faa56a6b5f142468ee07f50a0e7e5571527d9b8663fc2f3d31c51cd9eeaf9e0d",
+        "bytes": 36688
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/ko/FSharp.Core.resources.dll",
+        "sha256": "e4c7e85864fbc63fb932c39cba27cdf9f465bb5728120997c52f72fd6e1d33dc",
+        "bytes": 35664
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/libLLVM.dll",
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+        "bytes": 108977152
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/LLVMSharp.dll",
+        "sha256": "3f2c2fcd161677a008373fe805d72f4ca5612a529dd925d6cd1929c6d12985c1",
+        "bytes": 180224
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/LLVMSharp.Interop.dll",
+        "sha256": "f86c4a044f193731047d319646aee7c33e9861078623b1e577b28d4643b11d2e",
+        "bytes": 737280
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/pl/FSharp.Core.resources.dll",
+        "sha256": "30d631e5857b9c7f112890dbc19db1640fe00649a67d60a60bbfb46ad059ef87",
+        "bytes": 35152
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/pt-BR/FSharp.Core.resources.dll",
+        "sha256": "0f229bc4cd7d1dda68159f99cacdcb9a1d365c63fb90aebc6b297bd9e0ebd2cc",
+        "bytes": 33616
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/ready-to-run.json",
+        "sha256": "514f8f1dcfb4c98faf94859ad7acf2aafb4e1cc7f4e1a77442ee53b30496c550",
+        "bytes": 12181
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/ru/FSharp.Core.resources.dll",
+        "sha256": "edcb2e60dca2eb3697e7663229211a94baedb69b0fd92a1b042f9b2aa7719328",
+        "bytes": 41296
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/tr/FSharp.Core.resources.dll",
+        "sha256": "f2921cb3f61423ec3f5c757fa398c31525c2f0a97052044d566ce0f7eb287f9f",
+        "bytes": 33616
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/zh-Hans/FSharp.Core.resources.dll",
+        "sha256": "df52190cdaceaddbfa2b2813d4b0e955f1683e97d0431e65030517ad692e3031",
+        "bytes": 32080
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/zh-Hant/FSharp.Core.resources.dll",
+        "sha256": "5f1f986c4a175e7b67ff7ba4b5c21c121c670375f2e90e0b4551df72d2655e9b",
+        "bytes": 31568
+      }
+    ],
+    "catalogFacts": {
+      "policy": "3a181afc24bc0fa5d6b9056b09182aa46f27dfb725e156110ce1144b8cf84b72",
+      "inputs": [
+        {
+          "name": "Buk.Backend.Llvm.dll",
+          "sha256": "13251446129ec07ac6e8a44048b068e2e87189b8ae6f2273051a2db0f567052a"
+        },
+        {
+          "name": "Buk.Backend.Llvm.pdb",
+          "sha256": "6eee3e74c9b52e4e3aeb4dc91b6447e5e223d7b12c8f7d84bb6f2c08592e1def"
+        },
+        {
+          "name": "Buk.Base.dll",
+          "sha256": "7de8c2a10b9587ba2574e762a2c6b45cba7d3d7135e80965807eea70d83dc1e1"
+        },
+        {
+          "name": "Buk.Base.pdb",
+          "sha256": "6ec9f2edb501ba88da27525d1384b86c79c6c9f4b5d5a1b26a3c45ae4ee82f76"
+        },
+        {
+          "name": "Buk.Codegen.dll",
+          "sha256": "d841287bcc2f17fa07968c91c46b41206242013b4075cc8ec8c3201d16de86d7"
+        },
+        {
+          "name": "Buk.Codegen.pdb",
+          "sha256": "aa0ad23c1580e2c5ddeb38531a9b2361ccc537725539e4f50189fd95e70bce55"
+        },
+        {
+          "name": "Buk.Mir.dll",
+          "sha256": "0544b5254fd5d769a8374d5a4fb97a729da4d8999931c40cf9e212bbb8313b9f"
+        },
+        {
+          "name": "Buk.Mir.pdb",
+          "sha256": "5f3b6e0a37d807830669116164156e9fa6698a0f27ed7813a069d24e63758974"
+        },
+        {
+          "name": "Buk.Project.dll",
+          "sha256": "f12aa7dcbad2d110a7fddcf44f3e2db9789150f100c5e13acb3ea596227a0853"
+        },
+        {
+          "name": "Buk.Project.pdb",
+          "sha256": "b34f30689a84cc5e2b1c65e0bd3f4de824707c9d8c300511edda1a2e35de93fb"
+        },
+        {
+          "name": "Buk.Semantics.dll",
+          "sha256": "01de074c5e2e5252fad704cbdd9e384e52d393efe2f11fed04d1b299f2d23a17"
+        },
+        {
+          "name": "Buk.Semantics.pdb",
+          "sha256": "aca4054c25c1583ddc0412e5a1cacb709486eb31d588fbe024cc6eb483943fd9"
+        },
+        {
+          "name": "Buk.SourceSyntax.dll",
+          "sha256": "fedd8c81c278487ac9d7a03eb4eca68c7bd8e92c71239a654bcf0f8d2c9a2a9b"
+        },
+        {
+          "name": "Buk.SourceSyntax.pdb",
+          "sha256": "7d5bc412ccb21809e8db9a378ef880ee97b686afddca0e9f6a4fe8eccab4f3c4"
+        },
+        {
+          "name": "bukc-host.deps.json",
+          "sha256": "b113b3db6bc66d02e4dd3c056dad1a190980fca401f4e330cff939cd24f442f4"
+        },
+        {
+          "name": "bukc-host.dll",
+          "sha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15"
+        },
+        {
+          "name": "bukc-host.exe",
+          "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+        },
+        {
+          "name": "bukc-host.pdb",
+          "sha256": "15ef13545f80f736007226efd5487fb7cd7dc1df51c5372d85235a0178d8b75b"
+        },
+        {
+          "name": "bukc-host.runtimeconfig.json",
+          "sha256": "b6526fe7a00374b8e8003f546c2ce9149dc42d03849f5a7343220317c93f729f"
+        },
+        {
+          "name": "cs/FSharp.Core.resources.dll",
+          "sha256": "d8bed9a1a675aef622f05591fd4fcd746bc893c8f6fc5632018c5eb68e5deffd"
+        },
+        {
+          "name": "de/FSharp.Core.resources.dll",
+          "sha256": "e7c81ac2f2363a32f41006a4d8343e620fb38145e6a38b3764be0b8ab28a4aca"
+        },
+        {
+          "name": "es/FSharp.Core.resources.dll",
+          "sha256": "c909638a3a6f86702d1636268df18d61c0fbc177be73fd8010368f82b6e44e11"
+        },
+        {
+          "name": "fr/FSharp.Core.resources.dll",
+          "sha256": "31290c3202fd14f1a2a35fa699f224766b21044fe317c8e9c000aba555b1d100"
+        },
+        {
+          "name": "FSharp.Core.dll",
+          "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+        },
+        {
+          "name": "it/FSharp.Core.resources.dll",
+          "sha256": "4f74faa2ef6d9a0988e7176cfcf0d3ebf8e180dc465ab436da48065e0d176e12"
+        },
+        {
+          "name": "ja/FSharp.Core.resources.dll",
+          "sha256": "faa56a6b5f142468ee07f50a0e7e5571527d9b8663fc2f3d31c51cd9eeaf9e0d"
+        },
+        {
+          "name": "ko/FSharp.Core.resources.dll",
+          "sha256": "e4c7e85864fbc63fb932c39cba27cdf9f465bb5728120997c52f72fd6e1d33dc"
+        },
+        {
+          "name": "libLLVM.dll",
+          "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+        },
+        {
+          "name": "LLVMSharp.dll",
+          "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+        },
+        {
+          "name": "LLVMSharp.Interop.dll",
+          "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+        },
+        {
+          "name": "pl/FSharp.Core.resources.dll",
+          "sha256": "30d631e5857b9c7f112890dbc19db1640fe00649a67d60a60bbfb46ad059ef87"
+        },
+        {
+          "name": "pt-BR/FSharp.Core.resources.dll",
+          "sha256": "0f229bc4cd7d1dda68159f99cacdcb9a1d365c63fb90aebc6b297bd9e0ebd2cc"
+        },
+        {
+          "name": "ru/FSharp.Core.resources.dll",
+          "sha256": "edcb2e60dca2eb3697e7663229211a94baedb69b0fd92a1b042f9b2aa7719328"
+        },
+        {
+          "name": "tr/FSharp.Core.resources.dll",
+          "sha256": "f2921cb3f61423ec3f5c757fa398c31525c2f0a97052044d566ce0f7eb287f9f"
+        },
+        {
+          "name": "zh-Hans/FSharp.Core.resources.dll",
+          "sha256": "df52190cdaceaddbfa2b2813d4b0e955f1683e97d0431e65030517ad692e3031"
+        },
+        {
+          "name": "zh-Hant/FSharp.Core.resources.dll",
+          "sha256": "5f1f986c4a175e7b67ff7ba4b5c21c121c670375f2e90e0b4551df72d2655e9b"
+        }
+      ],
+      "referenceCatalogs": {
+        "Buk.Base.dll": "2b9dce10b60cde23b12216093cb4a3da7186602c5a3eee2964fb52751fae157f",
+        "bukc.dll": "2b9dce10b60cde23b12216093cb4a3da7186602c5a3eee2964fb52751fae157f",
+        "Buk.SourceSyntax.dll": "8f0af4925478912f183a2e47be7599f42e2c318e4e8938791b818c051ec58de4",
+        "Buk.Project.dll": "d2f57c4d012002ce2bc47aab9194e2a1575a7a956ad3205e4c9333bb2f85d206",
+        "Buk.Semantics.dll": "62de4c4de5a4ea2efda02fcb4f9ac6c1a41a8ae5aae357833714b10084f4f62f",
+        "Buk.Mir.dll": "fa0da6bcc84b8078844f320f1390773b0afe910e7054e1f006d29c30a83f5534",
+        "Buk.Codegen.dll": "ece4be2bf54eb5c679cc69b02d2bb9d0ed0f631e0cd89a5a4ab48ccc57b3eb9b",
+        "Buk.Backend.Llvm.dll": "037658b52425fcb9271211c52714a9b07ed79821d43ca25e3b6802225a26d754",
+        "bukc-host.dll": "540c3a2d4cc245ea32647b109d1d8184fc2eed57d00a1d23de3e7a3633188cbb"
+      },
+      "client": "f601a1f5fe91123773e6c72af816a4b3870c0c5f6834d78be18561d40b319c68"
+    }
+  },
+  "beforeAfterStable": true,
+  "canonicalMetadataStable": true,
+  "testImages": 128,
+  "cliImages": 38,
+  "inputCount": 402,
+  "identityBefore": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/before.json",
+  "identityAfter": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/after.json",
+  "canonicalInputBefore": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/inputs-before.json",
+  "canonicalInputAfter": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/inputs-after.json",
+  "captureEnvironment": [
+    {
+      "name": "BUK_PERF_PARITY_CAPTURE",
+      "value": null,
+      "isUnset": true
+    },
+    {
+      "name": "BUK_BORROW_BASELINE_PARITY_CAPTURE",
+      "value": null,
+      "isUnset": true
+    }
+  ],
+  "sourcePinEnvironment": {
+    "sourceCommit": "4526a624452512c859a1be11720097ccf6ed2e4f",
+    "tree": "007a022135f3554133e6155bfe4fad3d27f3ddb0"
+  },
+  "formatChanges": [
+    "tests/Buk.Tests/BorrowBaselineLedgerTests.fs"
+  ],
+  "formatSourceBefore": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/format-source-before.json",
+  "buildInitialization": "Ordinary incremental build; no explicit Full. Existing selected CLI materialization reused; zero crossgen in focus, no build-UserCompiler repetition.",
+  "releaseEvidence": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/release-processes.json",
+  "passedTests": [
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.raw failed cases stay open with absent optional tags and accept programme ejection",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"member-stage-drift\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.historical member TRX retains independent counts assembly provenance and identity evidence(fault: \"route\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"historical-row-drift\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.metadata projection refuses malformed path arrays before discovery(json: \"{}\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.historical member TRX retains independent counts assembly provenance and identity evidence(fault: \"route-provenance-deleted\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: \"evidenceKind-unknown\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.historical member TRX retains independent counts assembly provenance and identity evidence(fault: \"skipped\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"retained-count-drift\")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.actual collection refuses loss class drift identity drift and forbidden marks(fault: \"identity\", expected: \"collection execution identity drift\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: \"evidenceKind-swapped\")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"exit-swapped\", expected: \"observation raw exitCode \")",
+    "Buk.Tests.BorrowBaselineLedgerTests.retained member identity skipped counts agree with the sole harness owner(fault: \"skipped\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.metadata projection refuses malformed path arrays before discovery(json: \"[1]\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"missing-twin\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: \"command\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"unproducible-without-evidence\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"missing-ICE-id\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.metadata captures source tree and exact current engine bytes",
+    "Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: \"evidenceSha256\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"stub-pin-drift\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.historical route provenance gaps cannot qualify current observations",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"historical-source-marker-loss\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.ledger-only changes select the reconciliation tests",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"bindings-deleted\", expected: \"anchor evidence kind \")",
+    "Buk.Tests.BorrowBaselineLedgerTests.metadata projection refuses malformed path arrays before discovery(json: \"[\\\"\\\"]\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"stale-observation\")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"replay-passed\", expected: \"observation raw replayResult \")",
+    "Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: \"unrelated-case\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.original failed harness counts are measured without entering the strict publication gate",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"wrong-mechanism-twin\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"ejected-residual\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"source-input-drift\")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"outcome-swapped\", expected: \"observation raw outcome \")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"stub-loss\")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.actual collection refuses loss class drift identity drift and forbidden marks(fault: \"dropped\", expected: \"collection discovery\")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.actual complete fault collection enters the ledger with failed replay rows still open",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"duplicate-case\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.historical member TRX retains independent counts assembly provenance and identity evidence(fault: \"counts\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: \"verificationPolicy\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"source-drift\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: \"route\")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"class-swapped\", expected: \"observation raw oracleClass \")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"closed-open-row\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.historical member TRX retains independent counts assembly provenance and identity evidence(fault: \"assemblyPath\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"stub-variant-loss\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: \"driverSha256\")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"replay-deleted\", expected: \"failed replay closure \")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"case-spelling\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.retained member identity skipped counts agree with the sole harness owner(fault: \"notExecuted\")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.actual collection refuses loss class drift identity drift and forbidden marks(fault: \"altered-class\", expected: \"collection canonical judge\")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"run-pin-deleted\", expected: \"collection anchored evidence \")",
+    "Buk.Tests.BorrowBaselineLedgerTests.historical member TRX retains independent counts assembly provenance and identity evidence(fault: \"compiler-image\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.historical member TRX retains independent counts assembly provenance and identity evidence(fault: \"policy\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"pin-loss\")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"kind-deleted\", expected: \"anchor evidence kind \")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"counts-substituted\", expected: \"collection harness counts \")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"residual-owner\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"FR-exclusion\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: \"evidencePath\")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.actual collection refuses loss class drift identity drift and forbidden marks(fault: \"input\", expected: \"collection input drift\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: \"tree\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"member-pin-drift\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"residual-trigger\")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"kind-swapped\", expected: \"anchor evidence kind \")",
+    "Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: \"evidenceKind-deleted\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"self-twin\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.ordinal permutation preserves counts and empty inventory loses obligations",
+    "Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: \"identityAfter\")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.actual collection refuses loss class drift identity drift and forbidden marks(fault: \"duplicated\", expected: \"collection discovery\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"duplicate-row\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"member-source-loss\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: \"compilerSha256\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.retained member identity skipped counts agree with the sole harness owner(fault: \"skipped-deleted\")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.actual collection refuses loss class drift identity drift and forbidden marks(fault: \"mark\", expected: \"collection forbidden mark\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"header-drift\")",
+    "Buk.Tests.BorrowBaselineReplayConsumerTests.consumed raw evidence refuses altered facts counts and failed case closure(fault: \"diagnostics-dropped\", expected: \"observation raw diagnosticIds \")",
+    "Buk.Tests.BorrowBaselineLedgerTests.metadata projection refuses malformed path arrays before discovery(json: \"\\\"bad\\\"\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: \"sourceCommit\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: \"resultCounts\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"unreviewed-shrinkage\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"residual-repair\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"open-count-drift\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.historical member TRX retains independent counts assembly provenance and identity evidence(fault: \"notExecuted\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"closed-without-execution\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.historical member TRX retains independent counts assembly provenance and identity evidence(fault: \"identityEvidence\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: \"assemblySha256\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"duplicate-source\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"input-drift\")",
+    "Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: \"row-loss\")"
+  ],
+  "artifacts": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/format-source-before.json",
+      "sha256": "7803dc909f37d6c4d338f884c4871b5c17313484b96073b9d4cba07da34131e8",
+      "bytes": 186,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/format-source-before.json"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/format.log",
+      "sha256": "73ba01b2f948ff6790070f421fcd4388aeed7b4ec55efa5e99a6f3a1c1e1f2ca",
+      "bytes": 680,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/format.log"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/format-exit.json",
+      "sha256": "9c7c4dfbd9f3e8406d9fd5ffc0544780937e96c3821014f5fadad2c8a11c931b",
+      "bytes": 115,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/format-exit.json"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/build-source-before.json",
+      "sha256": "edad58adf191a0ad7c8d08585fb5a7820f329187367e6aa7ef3c797d0364ab3c",
+      "bytes": 121782,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/build-source-before.json"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/build.log",
+      "sha256": "da7f1ee98daf03341ee3d35c42397e9b914d069773fce91e4e7cfbcfa99e7d01",
+      "bytes": 410,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/build.log"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/build-exit.json",
+      "sha256": "4d50f18a220845032e5578afd271cdd08a0128e83c5a2037bdfc0b0c6996b324",
+      "bytes": 232,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/build-exit.json"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/before.json",
+      "sha256": "f065b53dcc23f2e8b862fed0d92209a14184b791c32ae7a3fb1edc60434ab168",
+      "bytes": 121782,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/before.json"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/after.json",
+      "sha256": "f065b53dcc23f2e8b862fed0d92209a14184b791c32ae7a3fb1edc60434ab168",
+      "bytes": 121782,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/after.json"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/inputs-before.json",
+      "sha256": "b90695122a7d8289a057a9f675d170e915b633ff44bd5447c88ac339c1c1cf1d",
+      "bytes": 2342956,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/inputs-before.json"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/inputs-after.json",
+      "sha256": "b90695122a7d8289a057a9f675d170e915b633ff44bd5447c88ac339c1c1cf1d",
+      "bytes": 2342956,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/inputs-after.json"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/metadata-before.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/metadata-before.log"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/metadata-after.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/metadata-after.log"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/focus.log",
+      "sha256": "acb2acc26214aaa3c0ce96067f58cc803ebdc3aab7d0f7e60351d9dd4086f666",
+      "bytes": 793,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/focus.log"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/focus-exit.json",
+      "sha256": "2a57974323b4e56b046d60b97bd53592233968d867cc8a9093e3e462064485e3",
+      "bytes": 326,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/focus-exit.json"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/focus-counts.json",
+      "sha256": "aadaf712248128c1b0011144377ca555e76c9e29d5f8d07dbc264400c747a7d0",
+      "bytes": 13698,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/focus-counts.json"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/stability.json",
+      "sha256": "abf5760aa7f986557d68ce70cdd74cd597a42c9f547510afed8656326c6b6ec7",
+      "bytes": 316,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/stability.json"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/release-processes.json",
+      "sha256": "724a09bf7389f6ba7069d4e8eb5192849940cb91802a624c88194c8a16d73242",
+      "bytes": 138,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/release-processes.json"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/capture-identity.ps1",
+      "sha256": "1a2cdb3d7147a474d4e0fc158f721b486d5203287ed883775f4f85b506a3967f",
+      "bytes": 4938,
+      "originalPath": ".buk/borrow-baseline-integration/i3b/capture-identity.ps1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3b/focus.trx",
+      "sha256": "18010864c66f9a7c4cb5077dbed38842903c578d4053c8d28e9e983c02a04f13",
+      "bytes": 142855,
+      "originalPath": ".buk/test-results/f735b89fe8084be7b0f4ad8c8e471c6b/k3nig_NULLPTRXDE_2026-10-13_23_56_33_net10.0.trx"
+    }
+  ],
+  "supportedClaims": [
+    "All current ledger and raw replay consumer assertions pass on this exact formatted combined source.",
+    "Mandatory kind/container agreement, genuine raw replay failed-closure checks, generic TRX owner/count binding, route image/policy bindings and historical-gap qualification denial pass their selected baseline and mutation tests.",
+    "Eight repaired supported current-method reproduction commands are metadata, not new executions."
+  ],
+  "limitations": [
+    "This interaction does not clear the independently failed native25 replay, open source rows, suspected oracle debt or soundness.",
+    "The first I3 97/69/28 failed run, its original C28nine/policy16 passing assertions and its harness PASS remain on their authentic original source/image tuple.",
+    "Six old source-route anchors retain authentic distinct CLI R2R versus service/loaded IL hashes; five missing historical per-route proofs remain explicit gaps.",
+    "Original member consumer/TRX/raw/checked-before-image bytes and all549 rows/38 historical observations/0 current ledger observations are unchanged.",
+    "No native C28nine/policy16/Solver146/Contract40/native25/harness-test/fullsuite/check/S3/timing selection was repeated.",
+    "Final independent TierC strict publication adapter review, actual post-performance landing impact, numeric policy freeze and final S3 remain pending.",
+    "MEASUREMENTS and every later member merge still require separate exact root authorization."
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "phase": "provisional",
+  "command": "pwsh ./tools/buk.ps1 check",
+  "sourceCommit": "442a0e8c784a8ea367c7a922987041d2e4875fb2",
+  "tree": "94a2f71a8e7d17b5e103c0838b57ec4549b2444a",
+  "exitCode": 0,
+  "result": "passed",
+  "identityBefore": {
+    "phase": "provisional",
+    "sourceCommit": "442a0e8c784a8ea367c7a922987041d2e4875fb2",
+    "tree": "94a2f71a8e7d17b5e103c0838b57ec4549b2444a",
+    "sourceChanges": false,
+    "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+    "assemblySha256": "c2bc85531053d21a85094642d3aa4e470d657a6f71c15a4e6ab0229c514c925d",
+    "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+    "verificationSetting": null,
+    "selectionRoute": "member structural check and ArchitectureGate raw-contract tests; not behavioral or publication clearance",
+    "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+    "selectedCliHostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+    "clientSha256": "62aa30cf131534f6621b9f946d9d15ad21bbdad8d62f0b6fbe99b5afe8b5556f"
+  },
+  "identityAfter": {
+    "phase": "provisional",
+    "sourceCommit": "442a0e8c784a8ea367c7a922987041d2e4875fb2",
+    "tree": "94a2f71a8e7d17b5e103c0838b57ec4549b2444a",
+    "sourceChanges": false,
+    "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+    "assemblySha256": "c2bc85531053d21a85094642d3aa4e470d657a6f71c15a4e6ab0229c514c925d",
+    "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+    "verificationSetting": null,
+    "selectionRoute": "member structural check and ArchitectureGate raw-contract tests; not behavioral or publication clearance",
+    "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+    "selectedCliHostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+    "clientSha256": "62aa30cf131534f6621b9f946d9d15ad21bbdad8d62f0b6fbe99b5afe8b5556f"
+  },
+  "architectureTestCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=ArchitectureGate\" (invoked internally by check)",
+  "resultCounts": {
+    "attempted": 33,
+    "passed": 33,
+    "failed": 0,
+    "skipped": 0
+  },
+  "passedGates": [
+    "truth structure and Markdown links",
+    "format -Check",
+    "ordinary build reuse",
+    "architecture",
+    "33 ArchitectureGate tests",
+    "10 tracked locks current",
+    "scalars current",
+    "diff-check"
+  ],
+  "limitation": "Member structural checkpoint only. It is not final affected behavioral evidence, review clearance, S3 or post-performance qualification. No per-request overarching compiler policy is invented for this mixed check; behavioral policies remain at their actual route anchors.",
+  "artifacts": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/check/raw/architecture.trx",
+      "sha256": "7d808facb8d3c66d18b2c69cbbb0adf8be061336e3e24ba2a1a1a954692895ae",
+      "byteLength": 51109
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/check/raw/l7-check-after.json",
+      "sha256": "592f73ba4dbaae86b9407374b365dc8bce8813192dba93ddb6e7c73163ae253b",
+      "byteLength": 864
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/check/raw/l7-check-before.json",
+      "sha256": "592f73ba4dbaae86b9407374b365dc8bce8813192dba93ddb6e7c73163ae253b",
+      "byteLength": 864
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/check/raw/l7-check.log",
+      "sha256": "8af4fd40971b2f61c46bb0406555d26630edf5520e7b7641cbbeeb90f837f9a7",
+      "byteLength": 2841
+    }
+  ]
+}

@@ -1,0 +1,300 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="0df25d0c-f8c1-4b3d-a8be-e49d134d5eb9" name="k3nig@NULLPTRXDE 2026-10-13 16:48:53" runUser="nullptrxde\k3nig" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-10-13T16:48:53.3873863+04:00" queuing="2026-10-13T16:48:53.3873865+04:00" start="2026-10-13T16:48:46.3425194+04:00" finish="2026-10-13T16:48:53.9883080+04:00" />
+  <TestSettings name="default" id="40027ac0-0946-4922-925a-bc703dbecefa">
+    <Deployment runDeploymentRoot="k3nig_NULLPTRXDE_2026-10-13_16_48_53" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="c772ce30-3e38-47cc-972d-e4ae47790b37" testId="a9dffa21-1b4b-ef34-fc83-2ef76c8388f8" testName="Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: &quot;c20-take-callable-field&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0247175" startTime="2026-10-13T16:48:53.3782253+04:00" endTime="2026-10-13T16:48:53.3864936+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c772ce30-3e38-47cc-972d-e4ae47790b37">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got [{ Id = "SEM031"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 219
+                  Length = 15 }
+   Message = "call target must be a function name"
+   Related = []
+   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(String name) in /_//tests/Buk.Tests/BorrowRelationTests.fs:line 268&#xD;
+   at InvokeStub_BorrowRelationTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="94b545b7-d719-4db0-902b-af9202a09519" testId="78418050-4d3f-bb5e-dfe1-0ead092ec849" testName="Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: &quot;c20-whole-local&quot;)" computerName="NULLPTRXDE" duration="00:00:02.2924026" startTime="2026-10-13T16:48:51.1078632+04:00" endTime="2026-10-13T16:48:53.3528072+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="94b545b7-d719-4db0-902b-af9202a09519" />
+    <UnitTestResult executionId="4f662a42-d2cf-4a4b-9b13-26a263c0e345" testId="a4d586aa-66b4-7264-1412-705f5ebe4f6a" testName="Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: &quot;c20-static-field&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1565850" startTime="2026-10-13T16:48:53.3934461+04:00" endTime="2026-10-13T16:48:53.5428255+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4f662a42-d2cf-4a4b-9b13-26a263c0e345" />
+    <UnitTestResult executionId="e755b725-3bd0-46e1-98c4-c7eb3f93ce94" testId="2323d669-2e46-2a56-d3ba-a13713da6c54" testName="Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: &quot;c05-kill-at-write&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0710066" startTime="2026-10-13T16:48:53.6246102+04:00" endTime="2026-10-13T16:48:53.6928929+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e755b725-3bd0-46e1-98c4-c7eb3f93ce94">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got [{ Id = "SEM206"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 315
+                  Length = 22 }
+   Message = "fixed-array GetMutChecked requires Option[T]"
+   Related = []
+   Notes = [] }; { Id = "SEM206"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 447
+                                  Length = 22 }
+                   Message = "fixed-array GetMutChecked requires Option[T]"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(String name) in /_//tests/Buk.Tests/BorrowRelationTests.fs:line 268&#xD;
+   at InvokeStub_BorrowRelationTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="064dbfd0-0c58-42a5-a6c4-e543805e7556" testId="7013c338-adb1-624d-932d-89a3e00661fb" testName="Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap(killAtWrite: True)" computerName="NULLPTRXDE" duration="00:00:00.0196127" startTime="2026-10-13T16:48:53.8679555+04:00" endTime="2026-10-13T16:48:53.8866186+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="064dbfd0-0c58-42a5-a6c4-e543805e7556" />
+    <UnitTestResult executionId="c68b1705-92d4-4439-968c-02085abd9328" testId="74026009-e6b2-5e33-2ba9-f48b5cf9a953" testName="Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: &quot;c05-divergent-kill&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0786370" startTime="2026-10-13T16:48:53.5456266+04:00" endTime="2026-10-13T16:48:53.6217583+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c68b1705-92d4-4439-968c-02085abd9328">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got [{ Id = "SEM206"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 239
+                  Length = 22 }
+   Message = "fixed-array GetMutChecked requires Option[T]"
+   Related = []
+   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(String name) in /_//tests/Buk.Tests/BorrowRelationTests.fs:line 268&#xD;
+   at InvokeStub_BorrowRelationTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="093c44fd-b7bd-42d5-b821-f2ac9b84b553" testId="20977c0e-8415-09e3-a47d-a00dc057ec33" testName="Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: &quot;c05-overlap-control&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0035152" startTime="2026-10-13T16:48:53.8608933+04:00" endTime="2026-10-13T16:48:53.8624792+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="093c44fd-b7bd-42d5-b821-f2ac9b84b553">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got [{ Id = "SEM206"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 226
+                  Length = 22 }
+   Message = "fixed-array GetMutChecked requires Option[T]"
+   Related = []
+   Notes = [] }; { Id = "SEM206"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 314
+                                  Length = 22 }
+                   Message = "fixed-array GetMutChecked requires Option[T]"
+                   Related = []
+                   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(String name) in /_//tests/Buk.Tests/BorrowRelationTests.fs:line 268&#xD;
+   at InvokeStub_BorrowRelationTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="5a90db3d-e9e4-4d22-aa70-055f3b39641f" testId="82c34207-b4a4-c8b0-31e3-9b2b538c7c9e" testName="Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap(killAtWrite: False)" computerName="NULLPTRXDE" duration="00:00:00.0018034" startTime="2026-10-13T16:48:53.8887086+04:00" endTime="2026-10-13T16:48:53.8889510+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5a90db3d-e9e4-4d22-aa70-055f3b39641f" />
+    <UnitTestResult executionId="ec852338-243c-48c3-a76e-a976af306837" testId="9038cf5d-7a9b-a7af-b1f3-bfc348a2e515" testName="Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: &quot;c05-live-self&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0025689" startTime="2026-10-13T16:48:53.8641798+04:00" endTime="2026-10-13T16:48:53.8651744+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ec852338-243c-48c3-a76e-a976af306837">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : expected success, got [{ Id = "SEM206"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 215
+                  Length = 22 }
+   Message = "fixed-array GetMutChecked requires Option[T]"
+   Related = []
+   Notes = [] }]</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(String name) in /_//tests/Buk.Tests/BorrowRelationTests.fs:line 268&#xD;
+   at InvokeStub_BorrowRelationTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="603099ac-95e1-4898-995e-957bdfffbaef" testId="c82435c2-804c-1853-18f8-6265599b5a87" testName="Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: &quot;c20-deferred-thunk&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1658556" startTime="2026-10-13T16:48:53.6961515+04:00" endTime="2026-10-13T16:48:53.8588559+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="603099ac-95e1-4898-995e-957bdfffbaef" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: &quot;c20-static-field&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="a4d586aa-66b4-7264-1412-705f5ebe4f6a">
+      <Execution id="4f662a42-d2cf-4a4b-9b13-26a263c0e345" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="baseline production experiments retain actual phase and solve facts" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: &quot;c20-whole-local&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="78418050-4d3f-bb5e-dfe1-0ead092ec849">
+      <Execution id="94b545b7-d719-4db0-902b-af9202a09519" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="baseline production experiments retain actual phase and solve facts" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: &quot;c05-overlap-control&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="20977c0e-8415-09e3-a47d-a00dc057ec33">
+      <Execution id="093c44fd-b7bd-42d5-b821-f2ac9b84b553" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="baseline production experiments retain actual phase and solve facts" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap(killAtWrite: True)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="7013c338-adb1-624d-932d-89a3e00661fb">
+      <Execution id="064dbfd0-0c58-42a5-a6c4-e543805e7556" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="C05 raw dead alias authorizes write through today's contract gap" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: &quot;c05-kill-at-write&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="2323d669-2e46-2a56-d3ba-a13713da6c54">
+      <Execution id="e755b725-3bd0-46e1-98c4-c7eb3f93ce94" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="baseline production experiments retain actual phase and solve facts" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap(killAtWrite: False)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="82c34207-b4a4-c8b0-31e3-9b2b538c7c9e">
+      <Execution id="5a90db3d-e9e4-4d22-aa70-055f3b39641f" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="C05 raw dead alias authorizes write through today's contract gap" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: &quot;c05-divergent-kill&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="74026009-e6b2-5e33-2ba9-f48b5cf9a953">
+      <Execution id="c68b1705-92d4-4439-968c-02085abd9328" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="baseline production experiments retain actual phase and solve facts" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: &quot;c05-live-self&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="9038cf5d-7a9b-a7af-b1f3-bfc348a2e515">
+      <Execution id="ec852338-243c-48c3-a76e-a976af306837" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="baseline production experiments retain actual phase and solve facts" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: &quot;c20-deferred-thunk&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="c82435c2-804c-1853-18f8-6265599b5a87">
+      <Execution id="603099ac-95e1-4898-995e-957bdfffbaef" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="baseline production experiments retain actual phase and solve facts" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: &quot;c20-take-callable-field&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="a9dffa21-1b4b-ef34-fc83-2ef76c8388f8">
+      <Execution id="c772ce30-3e38-47cc-972d-e4ae47790b37" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="baseline production experiments retain actual phase and solve facts" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="a9dffa21-1b4b-ef34-fc83-2ef76c8388f8" executionId="c772ce30-3e38-47cc-972d-e4ae47790b37" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="78418050-4d3f-bb5e-dfe1-0ead092ec849" executionId="94b545b7-d719-4db0-902b-af9202a09519" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a4d586aa-66b4-7264-1412-705f5ebe4f6a" executionId="4f662a42-d2cf-4a4b-9b13-26a263c0e345" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="2323d669-2e46-2a56-d3ba-a13713da6c54" executionId="e755b725-3bd0-46e1-98c4-c7eb3f93ce94" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7013c338-adb1-624d-932d-89a3e00661fb" executionId="064dbfd0-0c58-42a5-a6c4-e543805e7556" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="74026009-e6b2-5e33-2ba9-f48b5cf9a953" executionId="c68b1705-92d4-4439-968c-02085abd9328" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="20977c0e-8415-09e3-a47d-a00dc057ec33" executionId="093c44fd-b7bd-42d5-b821-f2ac9b84b553" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="82c34207-b4a4-c8b0-31e3-9b2b538c7c9e" executionId="5a90db3d-e9e4-4d22-aa70-055f3b39641f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9038cf5d-7a9b-a7af-b1f3-bfc348a2e515" executionId="ec852338-243c-48c3-a76e-a976af306837" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c82435c2-804c-1853-18f8-6265599b5a87" executionId="603099ac-95e1-4898-995e-957bdfffbaef" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="10" executed="10" passed="5" failed="5" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.12)&#xD;
+[xUnit.net 00:00:00.19]   Discovering: Buk.Tests&#xD;
+[xUnit.net 00:00:04.04]   Discovered:  Buk.Tests&#xD;
+[xUnit.net 00:00:04.09]   Starting:    Buk.Tests&#xD;
+[xUnit.net 00:00:06.44]       System.Exception : expected success, got [{ Id = "SEM031"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 219
+                  Length = 15 }
+   Message = "call target must be a function name"
+   Related = []
+   Notes = [] }]&#xD;
+[xUnit.net 00:00:06.44]       Stack Trace:&#xD;
+[xUnit.net 00:00:06.44]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:06.44]         /_//tests/Buk.Tests/BorrowRelationTests.fs(268,0): at Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(String name)&#xD;
+[xUnit.net 00:00:06.44]            at InvokeStub_BorrowRelationTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)&#xD;
+[xUnit.net 00:00:06.44]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:06.67]       System.Exception : expected success, got [{ Id = "SEM206"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 239
+                  Length = 22 }
+   Message = "fixed-array GetMutChecked requires Option[T]"
+   Related = []
+   Notes = [] }]&#xD;
+[xUnit.net 00:00:06.67]       Stack Trace:&#xD;
+[xUnit.net 00:00:06.67]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:06.67]         /_//tests/Buk.Tests/BorrowRelationTests.fs(268,0): at Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(String name)&#xD;
+[xUnit.net 00:00:06.67]            at InvokeStub_BorrowRelationTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)&#xD;
+[xUnit.net 00:00:06.67]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:06.74]       System.Exception : expected success, got [{ Id = "SEM206"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 315
+                  Length = 22 }
+   Message = "fixed-array GetMutChecked requires Option[T]"
+   Related = []
+   Notes = [] }; { Id = "SEM206"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 447
+                                  Length = 22 }
+                   Message = "fixed-array GetMutChecked requires Option[T]"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:06.74]       Stack Trace:&#xD;
+[xUnit.net 00:00:06.74]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:06.74]         /_//tests/Buk.Tests/BorrowRelationTests.fs(268,0): at Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(String name)&#xD;
+[xUnit.net 00:00:06.74]            at InvokeStub_BorrowRelationTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)&#xD;
+[xUnit.net 00:00:06.74]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:06.91]       System.Exception : expected success, got [{ Id = "SEM206"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 226
+                  Length = 22 }
+   Message = "fixed-array GetMutChecked requires Option[T]"
+   Related = []
+   Notes = [] }; { Id = "SEM206"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 314
+                                  Length = 22 }
+                   Message = "fixed-array GetMutChecked requires Option[T]"
+                   Related = []
+                   Notes = [] }]&#xD;
+[xUnit.net 00:00:06.91]       Stack Trace:&#xD;
+[xUnit.net 00:00:06.91]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:06.91]         /_//tests/Buk.Tests/BorrowRelationTests.fs(268,0): at Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(String name)&#xD;
+[xUnit.net 00:00:06.91]            at InvokeStub_BorrowRelationTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)&#xD;
+[xUnit.net 00:00:06.91]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:06.91]       System.Exception : expected success, got [{ Id = "SEM206"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 215
+                  Length = 22 }
+   Message = "fixed-array GetMutChecked requires Option[T]"
+   Related = []
+   Notes = [] }]&#xD;
+[xUnit.net 00:00:06.91]       Stack Trace:&#xD;
+[xUnit.net 00:00:06.91]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:06.91]         /_//tests/Buk.Tests/BorrowRelationTests.fs(268,0): at Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(String name)&#xD;
+[xUnit.net 00:00:06.91]            at InvokeStub_BorrowRelationTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)&#xD;
+[xUnit.net 00:00:06.91]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:06.94]   Finished:    Buk.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T16:48:53.3916692+04:00">
+        <Text>[xUnit.net 00:00:06.44]     Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: "c20-take-callable-field") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T16:48:53.6224225+04:00">
+        <Text>[xUnit.net 00:00:06.67]     Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: "c05-divergent-kill") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T16:48:53.6933719+04:00">
+        <Text>[xUnit.net 00:00:06.74]     Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: "c05-kill-at-write") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T16:48:53.8627877+04:00">
+        <Text>[xUnit.net 00:00:06.91]     Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: "c05-overlap-control") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T16:48:53.8653706+04:00">
+        <Text>[xUnit.net 00:00:06.91]     Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: "c05-live-self") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Warning" timestamp="2026-10-13T16:48:53.9550390+04:00">
+        <Text>Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

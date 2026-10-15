@@ -1,0 +1,100 @@
+"""BR42 static95 re-derivation, current full input pins and new unexecuted wrapper plan."""
+from pathlib import Path
+import copy,hashlib,json,os,re,subprocess
+from datetime import datetime,timezone
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'br42-test-consumers-001'
+ASSESS=Path('roadmap/assessments/borrow-baseline-integration-001')
+ENV=dict(os.environ,GIT_OPTIONAL_LOCKS='0')
+for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE'):ENV.pop(key,None)
+def git(*args):
+    run=subprocess.run(['git','-C',str(ROOT),*args],capture_output=True,env=ENV)
+    if run.returncode:raise RuntimeError(run.stdout.decode()+run.stderr.decode())
+    return run.stdout
+def sha(path):
+    digest=hashlib.sha256()
+    with path.open('rb') as stream:
+        for block in iter(lambda:stream.read(1024*1024),b''):digest.update(block)
+    return digest.hexdigest()
+def save(path,value):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8',newline='\n')
+head=git('rev-parse','HEAD').decode().strip();tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if head!='d9bff83b699248a0551af70d8b0479856149ed1a' or git('status','--porcelain'):raise RuntimeError('clean actual DG source required')
+request_path=ROOT/ASSESS/'consumer-repairs-001-request.json'
+if sha(request_path)!='973f1708debca4a8236db12778249a5543a1f23ce73991fe6e8a775fda937cbd':raise RuntimeError('original973request changed')
+request=json.loads(request_path.read_text(encoding='utf-8'));old_filter=request['filter']
+attributes=re.compile(r'(?ms)^\s*\[<(.*?)>\]')
+files=sorted({item['sourcePath'] for group in request['groups'] for item in group.get('selections',[])})
+methods={};declaration_files=[]
+for path in files:
+    source=(ROOT/path).read_text(encoding='utf-8-sig');previous=0;declarations=[]
+    for match in re.finditer(r'(?m)^[ \t]*member\s+[^.\n]+\.``([^`]+)``',source):
+        attrs='\n'.join(item[1] for item in attributes.finditer(source,previous,match.start()));previous=match.end()
+        fact=bool(re.search(r'\bFact\b',attrs));theory=bool(re.search(r'\bTheory\b',attrs))
+        if not fact and not theory:continue
+        inline=len(re.findall(r'\bInlineData\s*\(',attrs));dynamic=bool(re.search(r'\bMemberData\b|\bClassData\b',attrs))
+        row=dict(name=match[1],line=source.count('\n',0,match.start())+1,kind='Fact' if fact else 'Theory',inlineRows=inline,staticRowCount=None if dynamic else 1 if fact else inline,attributes=attrs)
+        declarations.append(row);methods[(path,match[1])]=row
+    declaration_files.append(dict(path=path,sourceSha256=sha(ROOT/path),gitBlob=git('rev-parse',head+':'+path).decode().strip(),declarations=declarations))
+for group in request['groups']:
+    for item in group.get('selections',[]):
+        path=item['sourcePath'];item.update(sourceCommit=head,sourceTree=tree,sourceSha256=sha(ROOT/path),executed=False)
+        if 'definitions' in item:
+            item['definitions']=[methods[(path,row['name'])] for row in item['definitions']]
+            if not item.get('filter') and sum(row['staticRowCount'] for row in item['definitions'])!=item['expectedExistingRows']:raise RuntimeError('selected definition cardinality changed')
+    if group.get('selections') and sum(row['expectedExistingRows'] for row in group['selections'])!=group['expectedExistingRows']:raise RuntimeError('group count changed')
+    if group['id']=='corpus-direct-consumer':group.update(sourceCommit=head,sourceTree=tree,sourceSha256=sha(ROOT/group['sourcePath']))
+total=sum(group['expectedExistingRows'] for group in request['groups'])
+if total!=95 or request['filter']!=old_filter:raise RuntimeError('unchanged finite95 request required')
+
+old_inputs=json.loads((ROOT/ASSESS/'consumer-repairs-003-input-inventory.json').read_text(encoding='utf-8'))
+blobs={}
+for entry in git('ls-tree','-rz','--full-tree',head).split(b'\0'):
+    if not entry:continue
+    meta,path=entry.split(b'\t',1);mode,kind,blob=meta.decode().split()
+    if kind=='blob':blobs[path.decode('utf-8')]=(mode,blob)
+current_files=[]
+for prior in old_inputs['files']:
+    path=prior['path'];mode,blob=blobs[path]
+    current_files.append(dict(path=path,gitMode=mode,gitBlob=blob,bytes=(ROOT/path).stat().st_size,sha256=sha(ROOT/path)))
+by_path={row['path']:row for row in current_files}
+corpus=next(group for group in request['groups'] if group['id']=='corpus-direct-consumer')
+for fixture in corpus['fixtureFiles']:fixture['files']=[by_path[row['path']] for row in fixture['files']]
+inputs=copy.deepcopy(old_inputs)
+inputs.update(phase='BR42 corrected current source/helper/driver/fixture byte inventory; UNEXECUTED',sourceCommit=head,sourceTree=tree,files=current_files,corpusFixtures=corpus['fixtureFiles'],currentSourceFormatted=False,currentSourceCompiled=False,physicalCompilerImagesQualified=False)
+for factory in inputs['factoryInputs']:factory['sha256']=sha(ROOT/factory['path'])
+source_path=ROOT/ASSESS/'consumer-repairs-004-source-inventory.json'
+input_path=ROOT/ASSESS/'consumer-repairs-004-input-inventory.json'
+save(source_path,dict(phase='BR42 current DG-repaired static declarations; UNEXECUTED',sourceCommit=head,sourceTree=tree,files=declaration_files,expectedRows=95,newTests=0,selectionWidened=False,sourceDeclsNotExecution=True,currentFormatterRun=False))
+save(input_path,inputs)
+
+old_wrapper=ROOT/ASSESS/'evidence/l11-prep-002-current'
+wrapper=ROOT/ASSESS/'evidence/br42-test-consumers-001'
+for name in ('capture-identity.ps1','execute-l11.ps1','read-run-evidence.ps1'):
+    text=(old_wrapper/name).read_text(encoding='utf-8-sig')
+    if name=='capture-identity.ps1':
+        text=text.replace('evidence/l11-prep-002-current/','evidence/br42-test-consumers-001/')
+        text=text.replace('consumer-repairs-003-input-inventory.json','consumer-repairs-004-input-inventory.json')
+        text=text.replace('consumer-repairs-003-source-inventory.json','consumer-repairs-004-source-inventory.json')
+        text=text.replace("    'roadmap/assessments/borrow-baseline-integration-001/consumer-repairs-002.md',", "    'roadmap/assessments/borrow-baseline-integration-001/consumer-repairs-002.md',\n    'roadmap/assessments/borrow-baseline-integration-001/consumer-repairs-004.md',\n    'roadmap/assessments/borrow-baseline-integration-001/consumer-repairs-004-retention.json',")
+    (wrapper/name).write_text(text,encoding='utf-8',newline='\n')
+wrappers=[dict(path=(wrapper/name).relative_to(ROOT).as_posix(),sha256=sha(wrapper/name),executed=False) for name in ('capture-identity.ps1','execute-l11.ps1','read-run-evidence.ps1')]
+old_known=request.pop('pendingRegressionOwnerFinding',None)
+request.update(phase='BR42 DG1-DG4 SOURCE READY; current finite95 and full input pins; unexecuted pending same-reviewer delta and separate ROOT GO',sourceCommit=head,sourceTree=tree,sourceManifest='consumer-repairs-004-source-inventory.json',sourceManifestSha256=sha(source_path),currentInputManifest='consumer-repairs-004-input-inventory.json',currentInputManifestSha256=sha(input_path),preparedWrappers=wrappers,wrapperExecuted=False,expectedHarnessRows=95,currentSourceInventoryRows=95,currentSourceFullyFormatted=False,formatExecuted=False,sourceCompiled=False,executed=False,qualifyingEvidence=False,heavyGoGranted=False,actualNativeExecutions=0,previousRequest=dict(path='evidence/br42-test-consumers-001/consumer-repairs-001-request-973-original.snapshot',sha256='973f1708debca4a8236db12778249a5543a1f23ce73991fe6e8a775fda937cbd',sourceCommit='225ac17b7322b2ff55097ea57c91b53d32b9c8b3',sourceTree='abdaea7b0c7dcd4510eefbf573dac879a4afde82',expectedRows=95,unexecuted=True),DGSourceDisposition=dict(DG1='current17/nested snapshot consumer fixed with original scope assertions kept',DG2='supported name/Bukc args pair, exact plan/chunk metadata',DG3='closed canonical accept42 grammar',DG4='retained before/after source/deployed hashes equal authenticated identity plus accepted42/cleanup, no removed-file read',newTests=0,selectionWidened=False,currentSourceReviewed=False,currentDeltaReviewPending=True),originalDeltaConsultation=dict(path='evidence/source-consultations-001/visible-tooling-consumer-8fb123b3-source-delta-original.md',sha256='3eabcda4561d82942947c81933778128fd0533409438805a987a5c3a9362321a',bytes=37095,rawGitBlob='92939bad2a1f29313e96fc044b5e37164a170af5',reviewedSource='8fb123b38cd98defbea31c937a36d58f76042247',meaning='original frozen preliminary findings; does not clear current DG candidate or execute any route'),currentPinProtocol='No canonical source/corpus/library fixture input changed; censusb08 and historical pins/records remain unchanged. Full current tracked input and method/source definitions refreshed on actual clean DG source. After separately authorized format reconcile current-only pins at the same canonical owner and refresh true source/request/wrapper tuple; never repin old observations.',remaining='Same-reviewer necessary DG/formatted delta; separate Root format/execution GO and actual host availability; post-PERF authoritative measures/final-Affected/fivefaces/stdlib-core/readiness')
+request['prerequisites']=['Same retained reviewer necessary exact DG/formatted delta, no duplicate broad review','Any formatter only under new explicit ROOT heavy GO; preserve actual result and reconcile current-only pins afterward','Fresh matching ROOT execution source/tree/request lease and actual host availability; unrelated PID32392 is never stopped or claimed','Successful ordinary build then exact95/check under authorized lease; actual native/replay/cleanup evidence required']
+request['requestedCommandsAfterSeparateGo']=['pwsh ./tools/buk.ps1 format only if separately granted by ROOT','canonical current-only pin/request refresh and clean source tuple','pwsh ./tools/buk.ps1 build','pwsh ./tools/buk.ps1 test -Filter "'+old_filter+'"','pwsh ./tools/buk.ps1 check']
+request['protocol'].append('BR42 repairs only existing current snapshot/engine/header/retained-hash test consumers. DG4 verifies both actual before/after path+HASH records after intentional successful cleanup; ordinary pre-copy optional DeployedSha256 is not used as deployment proof. No new SHA algorithm, parser, runner or cleanup escape is added.')
+if len(request['finalReviewRequiredSurfaces'])!=5:raise RuntimeError('five final surfaces remain mandatory')
+save(request_path,request)
+(wrapper/(Path(__file__).name+'.snapshot')).write_bytes(Path(__file__).read_bytes())
+if sha(ROOT/'roadmap/assessments/borrow-baseline-001/census.json')!='b08c806d04f2c7a1fec8c98a5a51519003a76a6d693797d812d96612d1d35698':raise RuntimeError('census changed')
+git('diff','--check')
+git('add','--',request_path.relative_to(ROOT).as_posix(),source_path.relative_to(ROOT).as_posix(),input_path.relative_to(ROOT).as_posix(),wrapper.relative_to(ROOT).as_posix())
+git('diff','--cached','--check')
+git('commit','-m','Refresh unchanged95-row request and current input pins for DG repairs')
+retention=git('rev-parse','HEAD').decode().strip();retention_tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if git('status','--porcelain'):raise RuntimeError('current preparation must be clean')
+record=dict(phase='BR42 SOURCE READY; compiler-free, UNEXECUTED',sourceCommit=head,sourceTree=tree,retentionHead=retention,retentionTree=retention_tree,expectedRows=95,newTests=0,filterUnchanged=True,finalReviewSurfaces=5,inputFiles=len(current_files),declarationFiles=len(declaration_files),requestPath=str(request_path),requestSha256=sha(request_path),sourceInventoryPath=str(source_path),sourceInventorySha256=sha(source_path),inputInventoryPath=str(input_path),inputInventorySha256=sha(input_path),wrappers=wrappers,originalReportSha256=request['originalDeltaConsultation']['sha256'],originalReportRawGit='92939bad2a1f29313e96fc044b5e37164a170af5',formatterOrCompilerOrHarnessOrNative=False,unrelatedHostProcessTouched=False,clean=True,observedUtc=datetime.now(timezone.utc).isoformat())
+save(OUT/'SOURCE-READY.json',record)
+print(json.dumps(record))

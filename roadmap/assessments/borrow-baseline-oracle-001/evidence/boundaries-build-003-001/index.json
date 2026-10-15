@@ -1,0 +1,49 @@
+{
+  "phase": "provisional",
+  "status": "format-passed-build-failed",
+  "sourceCommit": "126e894becf658c4ab0c9d500a0e0c35e55af881",
+  "tree": "8af9efb67f2eff23346fce5fce533410fdf83a13",
+  "format": {
+    "exitCode": 0,
+    "srcUnchanged": 241,
+    "testFormatted": 1,
+    "testUnchanged": 157,
+    "log": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-build-003-001/format.log"
+  },
+  "build": {
+    "command": "pwsh ./tools/buk.ps1 build",
+    "route": "ordinary incremental",
+    "exitCode": 1,
+    "warnings": 0,
+    "errors": 1,
+    "diagnostic": "FS0041 RuntimeOracleTests.fs594: Assert.NotEqual(string,string) overload ambiguous between scalar/sequence generic signatures",
+    "log": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-build-003-001/build.log"
+  },
+  "focusAttempted": false,
+  "nativeProgramExecuted": false,
+  "checkAttempted": false,
+  "trx": null,
+  "authenticFiles": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-build-003-001/build.log",
+      "sha256": "5103a1f58d77103c25499c7d2c6c8029f89680e8de73939a4ecf0972a20d9e4e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-build-003-001/format.log",
+      "sha256": "1f6408d06c5d6061103f792532c96b6856d98e4b9fdd986a3036d629fa6f0e75"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-build-003-001/implementation.patch",
+      "sha256": "e924be80e39b6ce90ef06123e7e415ed672a3bfc1797cbe69341d50b21da53c2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-build-003-001/preparation.json",
+      "sha256": "1349689314608624fa010eef33e95d74c24afbb2ebc47344a8ae6b506a728ed3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-build-003-001/RuntimeOracleTests.executed.fs",
+      "sha256": "b84bd81aa49474f654ce08912c1d71028958e721c348031db6a3420236047ad7"
+    }
+  ],
+  "qualification": "Actual host-test compilation failure before Buk fixture admission or native program execution. No loaded-image/stable-native identity or runtime count claim. Expected3 lexical rows were not attempted. Scope hypothesis/fixture/native ABI/result/required outcomes remain unchanged; a host assertion overload repair is separate followup. Existing001/002 source refusals remain on original tuples."
+}

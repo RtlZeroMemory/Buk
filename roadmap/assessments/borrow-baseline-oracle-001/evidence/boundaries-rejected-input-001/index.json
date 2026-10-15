@@ -1,0 +1,27 @@
+{
+  "phase": "provisional",
+  "status": "authentic-rejected-source-fixture-bytes-retained",
+  "noProgramExecuted": true,
+  "sourceCommit": "dc67a3374d429ed02a71482d58489ebe4f4d8be8",
+  "tree": "980e19b1402502e8545722a082c471504d0e1b15",
+  "originalIndex": {
+    "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-001/index.json",
+    "sha256": "a8b6ceaf5a90cb1cce9fb9c2d21ee749846d9dedf45f6f36157842cbdcb55ca6"
+  },
+  "sourceDiagnostic": "SEM329 file1:1084+9; no ordinary continue program admitted, oracle sibling not attempted",
+  "compiledFixtureObjects": [
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-ef194b323ccd4bedb124ba5a4e103be5\\App\\probe.obj",
+      "originalRecordedSha256": "4f8987a844925f2846a5e792ae1b6f628a946d0d8bfac97b2eb1511d6681187f",
+      "portablePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-rejected-input-001/probe.obj",
+      "purpose": "compiled-native-fixture-only; no Buk program object/link/native execution"
+    }
+  ],
+  "authenticFiles": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-rejected-input-001/probe.obj",
+      "sha256": "4f8987a844925f2846a5e792ae1b6f628a946d0d8bfac97b2eb1511d6681187f"
+    }
+  ],
+  "qualification": "Compiler-free copies matching the failed packet currentObjectArtifacts hashes. These are the already-compiled C probe bytes before Buk source admission; no main/Kernel object, canonical program-link order, native continue execution, guard reach or non-detection claim."
+}

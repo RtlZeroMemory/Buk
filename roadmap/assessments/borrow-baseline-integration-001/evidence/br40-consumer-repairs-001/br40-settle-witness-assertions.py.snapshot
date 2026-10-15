@@ -1,0 +1,28 @@
+from pathlib import Path
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'br40-consumer-repairs-001'
+path=ROOT/'tests/Buk.Tests/BorrowMatrixToolTests.fs'
+raw=path.read_bytes()
+(OUT/'BorrowMatrixToolTests.fs.before-witness-assertions.snapshot').write_bytes(raw)
+source=raw.decode('utf-8-sig')
+old='''                    // Both owning witnesses include the actual deployed and selected file paths.
+                    Assert.Contains(deployedPath.Replace("\\\\", "\\\\\\\\"), witness.RootElement.GetRawText())'''
+new='''                    let files = witness.RootElement.GetProperty(if engine = "command-line" then "files" else "nativeFiles")
+                    let paths = files.EnumerateArray() |> Seq.map (fun item -> item.GetProperty(if engine = "command-line" then "path" else "Item1").GetString()) |> Seq.toList
+                    Assert.Contains(deployedPath, paths)
+                    Assert.Contains(sourcePath, paths)
+                    for sdk in row.GetProperty("SdkLibraries").EnumerateArray() do
+                        let selected = sdk.GetProperty("Path").GetString()
+                        Assert.True((paths |> List.filter ((=) selected) |> List.length) >= 3)'''
+if source.count(old)!=1:raise RuntimeError('witness assertion anchor changed')
+path.write_text(source.replace(old,new,1),encoding='utf-8',newline='\n')
+path=ROOT/'tests/Buk.Tests/LinkReceiptTests.fs'
+raw=path.read_bytes()
+(OUT/'LinkReceiptTests.fs.before-order-assertions.snapshot').write_bytes(raw)
+source=raw.decode('utf-8-sig')
+old='''            Assert.Equal<string list>(List.replicate 3 sdkId, completed.SdkLibraries |> List.map _.InputId)'''
+new=old+'''
+            Assert.Equal<string list>([ "input"; "group"; "whole-archive" ], completed.NativeOrder |> List.filter (fun item -> List.contains sdkId item.InputIds) |> List.map _.Kind)'''
+if source.count(old)!=1:raise RuntimeError('SDK order assertion anchor changed')
+path.write_text(source.replace(old,new,1),encoding='utf-8',newline='\n')
+print('Actual witness file sets and SDK logical order assertions settled; UNEXECUTED')

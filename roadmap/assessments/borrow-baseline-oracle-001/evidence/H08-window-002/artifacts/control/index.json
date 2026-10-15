@@ -1,0 +1,73 @@
+{
+  "sourceCommit": "32f9f51e090aec560c1cbb24996497803f90f80b",
+  "tree": "6a8073c005ba31357008d3dc82c36ceebb5af3ad",
+  "observations": [
+    {
+      "mode": "none",
+      "sourceCommit": "32f9f51e090aec560c1cbb24996497803f90f80b",
+      "tree": "6a8073c005ba31357008d3dc82c36ceebb5af3ad",
+      "exitCode": 42,
+      "identityStable": true,
+      "sourceImageOutcomeAligned": true,
+      "originalFixtureSha256": "e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd",
+      "nativeObservationInputMeaning": "original fixture passed to observeSource",
+      "generatedMainSha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691",
+      "recipeOwnerSha256": "79834f2153227c3292dccedebe63067ad8e37186f156d904733d417dd9cf1361",
+      "evidencePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\artifacts\\control\\O01-H08-none-e86e6562dc7e\\observation.json",
+      "evidenceSha256": "12f5029b7753c9967f97bd247aaf167afc5729e9f3e17210530afbfae4638ed5"
+    },
+    {
+      "mode": "poison-quarantine-v1",
+      "sourceCommit": "32f9f51e090aec560c1cbb24996497803f90f80b",
+      "tree": "6a8073c005ba31357008d3dc82c36ceebb5af3ad",
+      "exitCode": 221,
+      "identityStable": true,
+      "sourceImageOutcomeAligned": true,
+      "originalFixtureSha256": "e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd",
+      "nativeObservationInputMeaning": "original fixture passed to observeSource",
+      "generatedMainSha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691",
+      "recipeOwnerSha256": "79834f2153227c3292dccedebe63067ad8e37186f156d904733d417dd9cf1361",
+      "evidencePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\artifacts\\control\\O01-H08-poison-quarantine-v1-e86e6562dc7e\\observation.json",
+      "evidenceSha256": "5384a46e2396cba6708e87c0e721b545468dd9c5d41a78b45fa199967aa951ae"
+    }
+  ],
+  "retainedOrderedObjects": [
+    {
+      "mode": "none",
+      "ordinal": 0,
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-4a22ed9bf09746d3ba93fe6b516c1ddd\\App\\normal\\test.obj",
+      "expectedSha256": "69e766f10491392666ddd9eb612e6a8015598623205be8ebd097ba3ed50e27dd",
+      "currentSha256": "69e766f10491392666ddd9eb612e6a8015598623205be8ebd097ba3ed50e27dd",
+      "status": "authentic-ordered-bytes-retained-before-normal-restoration",
+      "portablePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\artifacts\\control\\O01-H08-none-e86e6562dc7e\\00-test.obj"
+    },
+    {
+      "mode": "none",
+      "ordinal": 1,
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-4a22ed9bf09746d3ba93fe6b516c1ddd\\App\\normal\\Buk.Std.Kernel.obj",
+      "expectedSha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+      "currentSha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+      "status": "authentic-ordered-bytes-retained-before-normal-restoration",
+      "portablePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\artifacts\\control\\O01-H08-none-e86e6562dc7e\\01-Buk.Std.Kernel.obj"
+    },
+    {
+      "mode": "poison-quarantine-v1",
+      "ordinal": 0,
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-4a22ed9bf09746d3ba93fe6b516c1ddd\\App\\oracle\\test.obj",
+      "expectedSha256": "24b249ab0c4c0292cb4c6a55f327ac959bf03720df6311d5f04264156641aaa6",
+      "currentSha256": "24b249ab0c4c0292cb4c6a55f327ac959bf03720df6311d5f04264156641aaa6",
+      "status": "authentic-ordered-bytes-retained-before-normal-restoration",
+      "portablePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\artifacts\\control\\O01-H08-poison-quarantine-v1-e86e6562dc7e\\00-test.obj"
+    },
+    {
+      "mode": "poison-quarantine-v1",
+      "ordinal": 1,
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-4a22ed9bf09746d3ba93fe6b516c1ddd\\App\\oracle\\Buk.Std.Kernel.obj",
+      "expectedSha256": "aeea6e860b08ef21d5a561ba84b3749603a98f17f11f654a9057fa5424d9e505",
+      "currentSha256": "aeea6e860b08ef21d5a561ba84b3749603a98f17f11f654a9057fa5424d9e505",
+      "status": "authentic-ordered-bytes-retained-before-normal-restoration",
+      "portablePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\artifacts\\control\\O01-H08-poison-quarantine-v1-e86e6562dc7e\\01-Buk.Std.Kernel.obj"
+    }
+  ],
+  "qualification": "Genuine control program inputs in observed canonical order; missing/drift remains explicit. Source rejection or failed link never implies native execution."
+}

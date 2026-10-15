@@ -1,0 +1,64 @@
+{
+  "observedUtc": "2026-10-14T07:28:19.2469280Z",
+  "activeLease": "L11-PREP-004",
+  "owner": "01a13748-509c-7e13-9a48-06b42bb68019",
+  "go": true,
+  "lastLease": "L11-PREP-003 host abort; zero formatter; RELEASED",
+  "releasedUtc": "2026-10-14T05:41:20.8857252Z",
+  "releasedSource": "ee81cb5a1b6fd8400c4337eec2db16871992a432",
+  "releasedTree": "ddf6237ffb8c06d67d68d15af016f37a12a03789",
+  "retentionCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+  "retentionTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82",
+  "scope": "One formatter only on clean75b2/9332/request1efb. Exact Root envelope234911e5 holds the same Global BukPerfS4Heavy-1, verifies shared helper hash acb56a33 and separates queued identical single-slot helper parents from active foreign commands/children. Prior003 retained/custody7/pass0/owned0. No direct format, build/test/check/native/benchmark/grants/S3/remote.",
+  "queue": [
+    "Await existing shared single host mutex; do not duplicate waiter",
+    "One format with actual before/after/raw/result and own zero-process RELEASE",
+    "Canonical current-only pins plus true clean formatted source/request checkpoint",
+    "Separate actual95 execution; actual PERF landing/reconcile before final qualification"
+  ],
+  "authoritative": false,
+  "priorExecutedLease": {
+    "lease": "L10-002 SSR continuation",
+    "releasedUtc": "2026-10-13T23:11:07.144126Z",
+    "source": "e1885a6fb2cd98452d498a9584b1e01bd38412e9",
+    "tree": "e723e7ecbbfba232b2e7e2d9b7a8fb36119cbd32",
+    "retentionCommit": "cc986362c3497fb75d055ffc65e9059917313a9e",
+    "retentionTree": "949f3b1f0842d5c2c9cca644dce63628b899bda3",
+    "outcome": "Historical A2 capture1/B2 ordinary21/check33 plus10locks; unchanged"
+  },
+  "priorFormatterFailure": {
+    "lease": "L11-PREP-001 formatter FAILED",
+    "releasedUtc": "2026-10-14T04:10:45.5237762Z",
+    "source": "b2fc35e8c37516433f5f85d2f1317a6a1e16086b",
+    "tree": "ad061cdb064f5153b5505b6e1cea88ad4b2a7d80",
+    "retentionCommit": "7aa0a15acb0ed7c0dc1d96f8a989e4d506ec9212",
+    "retentionTree": "04d2fc33227a828ffb3a1b38cea37844724a4370"
+  },
+  "priorHostAbort": {
+    "lease": "L11-PREP-003",
+    "source": "e42ad9c8bbc077240e651011b0f8bd4e9d18b5e0",
+    "tree": "9c9672cfa67f27260cb616c7d69f76adf4135408",
+    "retentionCommit": "75b2a508e9ae2bd6ff7a6b05e47a12e63d8cbdd8",
+    "retentionTree": "9332ab7b9e8b25e7ca0fc5a7845784181bbe0866",
+    "release": {
+      "lease": "L11-PREP-003",
+      "state": "RELEASED",
+      "hostPhase": "ABORTED_FOREIGN_WORK",
+      "formatterInvocations": 0,
+      "formatterExecuted": false,
+      "originalOwnedPid": 34624,
+      "originalOwnedCreationUtc": "2026-10-14T07:01:04.3453656Z",
+      "ownedCount": 0,
+      "owned": [],
+      "hostMutexAcquiredUtc": "2026-10-14T07:13:24.9025441Z",
+      "hostMutexReleasedUtc": "2026-10-14T07:13:25.2160185Z",
+      "outputPacketExists": false,
+      "foreignProcessesTouched": false,
+      "observedUtc": "2026-10-14T07:15:01.8121911Z",
+      "retry": false,
+      "buildTestCheckNativeExecuted": false
+    },
+    "rootCustody": "l11-prep-003-75b2a508-root-custody.json",
+    "cause": "Root guard counted queued same-mutex helper as active; no formatter/compiler/test/native ran"
+  }
+}

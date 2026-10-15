@@ -1,0 +1,10 @@
+{
+  "sourceCommit": "09f727df62755db67308bcdec9c70d7324be0737",
+  "tree": "af4afb769b6e9d35f716f7c9a1dcf39ab3576281",
+  "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+  "buildCommand": "pwsh ./tools/buk.ps1 build -UserCompiler",
+  "verificationSetting": null,
+  "parityCapture": null,
+  "baselineParityCapture": null,
+  "startUtc": "2026-10-13T18:51:15.6551596+00:00"
+}

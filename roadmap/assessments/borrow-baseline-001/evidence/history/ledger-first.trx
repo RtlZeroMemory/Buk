@@ -1,0 +1,610 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="ad6ba0a4-0fcd-4a7e-9eee-a2e5cb46bf5f" name="k3nig@NULLPTRXDE 2026-10-13 18:28:59" runUser="nullptrxde\k3nig" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-10-13T18:28:59.7647835+04:00" queuing="2026-10-13T18:28:59.7647840+04:00" start="2026-10-13T18:28:56.0191531+04:00" finish="2026-10-13T18:29:12.4370454+04:00" />
+  <TestSettings name="default" id="dd36224c-1de1-426e-ac53-a9940f6e5dcc">
+    <Deployment runDeploymentRoot="k3nig_NULLPTRXDE_2026-10-13_18_28_59" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="67d080dc-f225-4c1f-96bd-75285038de9c" testId="53acdf7a-cf43-222f-7a85-3dc867e53839" testName="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;tree&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0358288" startTime="2026-10-13T18:28:59.6725379+04:00" endTime="2026-10-13T18:28:59.6821434+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="67d080dc-f225-4c1f-96bd-75285038de9c">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.</Message>
+          <StackTrace>   at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483&#xD;
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072&#xD;
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="376f1ca9-7155-4b3a-82fa-8330b943cd36" testId="098230ba-a99a-fad4-629a-4deb1e845b77" testName="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;unrelated-case&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0119886" startTime="2026-10-13T18:28:59.6391461+04:00" endTime="2026-10-13T18:28:59.6460967+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="376f1ca9-7155-4b3a-82fa-8330b943cd36">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.</Message>
+          <StackTrace>   at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483&#xD;
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072&#xD;
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="dd7a383c-7476-4a33-80b2-4e27b7f2c6f6" testId="ce3cc740-1d2e-3927-9e7b-05b68094495a" testName="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;sourceCommit&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0250908" startTime="2026-10-13T18:28:59.7244200+04:00" endTime="2026-10-13T18:28:59.7471026+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="dd7a383c-7476-4a33-80b2-4e27b7f2c6f6">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.</Message>
+          <StackTrace>   at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483&#xD;
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072&#xD;
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="5747a4d9-4e84-476f-a8ba-ae7e0b08fa5a" testId="f3f09194-3d5d-98e3-fb97-43866192118f" testName="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;verificationPolicy&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0149447" startTime="2026-10-13T18:28:59.7082515+04:00" endTime="2026-10-13T18:28:59.7218169+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5747a4d9-4e84-476f-a8ba-ae7e0b08fa5a">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.</Message>
+          <StackTrace>   at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483&#xD;
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072&#xD;
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="c852f38c-2a80-4a82-bd4a-046ef079aef8" testId="65541bf3-b21b-390a-ad9a-1280bb5996ea" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;member-pin-drift&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1011021" startTime="2026-10-13T18:29:09.3580638+04:00" endTime="2026-10-13T18:29:09.4583087+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c852f38c-2a80-4a82-bd4a-046ef079aef8" />
+    <UnitTestResult executionId="cb052adf-8284-4817-ae61-0a2318b5fa90" testId="131b934e-9721-67c8-97e4-3984e2400c73" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;retained-count-drift&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0875501" startTime="2026-10-13T18:29:09.0759553+04:00" endTime="2026-10-13T18:29:09.1625782+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="cb052adf-8284-4817-ae61-0a2318b5fa90" />
+    <UnitTestResult executionId="07e4375e-1bbb-4f25-b0c3-010ad2330ca8" testId="61391547-8186-bfbe-e79f-04f1afc6c458" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;missing-ICE-id&quot;)" computerName="NULLPTRXDE" duration="00:00:00.2072102" startTime="2026-10-13T18:29:07.7358776+04:00" endTime="2026-10-13T18:29:07.9414114+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="07e4375e-1bbb-4f25-b0c3-010ad2330ca8" />
+    <UnitTestResult executionId="5c1ff81f-99bc-4c6a-8e5c-9ce7d3a0ceb4" testId="79b2fe28-8659-3398-18aa-0f28f90feed8" testName="Buk.Tests.BorrowBaselineLedgerTests.ordinal permutation preserves counts and empty inventory loses obligations" computerName="NULLPTRXDE" duration="00:00:00.1804076" startTime="2026-10-13T18:29:09.4620245+04:00" endTime="2026-10-13T18:29:09.6412875+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5c1ff81f-99bc-4c6a-8e5c-9ce7d3a0ceb4" />
+    <UnitTestResult executionId="73792691-b91a-456c-932d-686bcc4d0ac6" testId="855b6aec-fb8b-4783-d443-f7239c59c251" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;self-twin&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1342115" startTime="2026-10-13T18:29:07.9424511+04:00" endTime="2026-10-13T18:29:08.0757254+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="73792691-b91a-456c-932d-686bcc4d0ac6" />
+    <UnitTestResult executionId="2cd03140-53f9-45dd-a1de-85a1882148b1" testId="e51e8ddf-8eae-7fb4-cdcb-a88d5da6985c" testName="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;route&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0123803" startTime="2026-10-13T18:28:59.6840982+04:00" endTime="2026-10-13T18:28:59.6946279+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2cd03140-53f9-45dd-a1de-85a1882148b1">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.</Message>
+          <StackTrace>   at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483&#xD;
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072&#xD;
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="92911e5f-1a9f-4015-b3ff-d13121e29f4b" testId="81641061-dc94-d02e-18d2-62ed4b9cdd62" testName="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;assemblySha256&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0095767" startTime="2026-10-13T18:28:59.7549906+04:00" endTime="2026-10-13T18:28:59.7567908+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="92911e5f-1a9f-4015-b3ff-d13121e29f4b">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.</Message>
+          <StackTrace>   at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483&#xD;
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072&#xD;
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="904f17c4-1fbb-4ff0-8877-98ee417d6027" testId="44fd7a1c-705b-2841-8813-057ef774049f" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;duplicate-source&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0879475" startTime="2026-10-13T18:29:09.1636217+04:00" endTime="2026-10-13T18:29:09.2506004+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="904f17c4-1fbb-4ff0-8877-98ee417d6027" />
+    <UnitTestResult executionId="2759b68c-2976-4bd2-bfad-c20ae6a80766" testId="e1222576-8d9b-db01-6aa1-57f7f7a87c85" testName="Buk.Tests.BorrowBaselineLedgerTests.metadata projection refuses malformed path arrays before discovery(json: &quot;[1]&quot;)" computerName="NULLPTRXDE" duration="00:00:00.4911350" startTime="2026-10-13T18:29:10.5891566+04:00" endTime="2026-10-13T18:29:11.0795554+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2759b68c-2976-4bd2-bfad-c20ae6a80766" />
+    <UnitTestResult executionId="36ebd253-2d98-45a7-97ce-d8c0449285fb" testId="34cfda50-e11e-e5cc-5764-df77e2bb8a46" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;wrong-mechanism-twin&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1156933" startTime="2026-10-13T18:29:08.2926184+04:00" endTime="2026-10-13T18:29:08.4067008+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="36ebd253-2d98-45a7-97ce-d8c0449285fb" />
+    <UnitTestResult executionId="765e1910-9329-49cb-beca-3c2911448e7d" testId="9aad70f9-6896-6915-3a35-c5277e9114a8" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;header-drift&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0945906" startTime="2026-10-13T18:29:08.4076014+04:00" endTime="2026-10-13T18:29:08.5013893+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="765e1910-9329-49cb-beca-3c2911448e7d" />
+    <UnitTestResult executionId="da0965d0-a7b0-40be-8f1f-5675e2feacac" testId="a8d76d05-5abc-7f7d-7497-0dc0c9e4e3c4" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;missing-twin&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0947312" startTime="2026-10-13T18:29:08.0768053+04:00" endTime="2026-10-13T18:29:08.1705373+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="da0965d0-a7b0-40be-8f1f-5675e2feacac" />
+    <UnitTestResult executionId="a083bc3c-6307-41ea-b6b1-75fc9009d799" testId="91b83d52-a725-c91c-651e-3df31507cb49" testName="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;command&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0163301" startTime="2026-10-13T18:28:59.7816008+04:00" endTime="2026-10-13T18:28:59.7960644+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a083bc3c-6307-41ea-b6b1-75fc9009d799">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.</Message>
+          <StackTrace>   at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483&#xD;
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072&#xD;
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="9b425388-ba37-4181-b706-df81f530036a" testId="7127315c-c3dd-a012-9b10-c87ac51a795c" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;closed-open-row&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0852734" startTime="2026-10-13T18:29:08.8494222+04:00" endTime="2026-10-13T18:29:08.9333540+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9b425388-ba37-4181-b706-df81f530036a" />
+    <UnitTestResult executionId="fbef5d0d-f7be-4ae4-b241-b3c2a5763067" testId="01e5331f-8839-55e6-fe6b-a1976f8b530b" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;row-loss&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1225484" startTime="2026-10-13T18:29:07.2696690+04:00" endTime="2026-10-13T18:29:07.3909229+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="fbef5d0d-f7be-4ae4-b241-b3c2a5763067" />
+    <UnitTestResult executionId="03ad283f-86d7-41aa-8bc5-dd5a01b10b42" testId="6d441983-712e-c1f5-1350-d828550c8f10" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;historical-source-marker-loss&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1242843" startTime="2026-10-13T18:29:06.2493283+04:00" endTime="2026-10-13T18:29:06.3722329+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="03ad283f-86d7-41aa-8bc5-dd5a01b10b42" />
+    <UnitTestResult executionId="04555a66-498b-4b39-96d4-74e49ae861d5" testId="f17a8661-b549-c2e3-f225-5cdc9aaaf773" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;open-count-drift&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1513630" startTime="2026-10-13T18:29:06.0007908+04:00" endTime="2026-10-13T18:29:06.1508316+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="04555a66-498b-4b39-96d4-74e49ae861d5" />
+    <UnitTestResult executionId="d10ab272-9499-4ae5-978b-41290168ee9f" testId="dca28b31-9dd3-ffb2-6a63-afeed9e5c733" testName="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;resultCounts&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0119867" startTime="2026-10-13T18:28:59.7692545+04:00" endTime="2026-10-13T18:28:59.7795557+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d10ab272-9499-4ae5-978b-41290168ee9f">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.</Message>
+          <StackTrace>   at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483&#xD;
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072&#xD;
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="0c1331e5-6331-4167-a8e9-f21dc525e6c0" testId="b11ebcd1-35e8-87ef-af7c-b5b603a87eb6" testName="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;evidencePath&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0122931" startTime="2026-10-13T18:28:59.6378964+04:00" endTime="2026-10-13T18:28:59.6379274+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0c1331e5-6331-4167-a8e9-f21dc525e6c0">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.</Message>
+          <StackTrace>   at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483&#xD;
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072&#xD;
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="7663be15-f554-449c-99d7-f21cf3f8d699" testId="4c36f17e-344e-5b60-9e7e-7ccd65b03541" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;ejected-residual&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1273602" startTime="2026-10-13T18:29:05.8740335+04:00" endTime="2026-10-13T18:29:05.9993494+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7663be15-f554-449c-99d7-f21cf3f8d699" />
+    <UnitTestResult executionId="08709806-468b-43e3-851a-5e6ce2ef40ca" testId="51cf8e21-3bf0-ee50-aa74-fab4317ef88f" testName="Buk.Tests.BorrowBaselineLedgerTests.metadata projection refuses malformed path arrays before discovery(json: &quot;{}&quot;)" computerName="NULLPTRXDE" duration="00:00:00.4648408" startTime="2026-10-13T18:29:11.0807939+04:00" endTime="2026-10-13T18:29:11.5444812+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="08709806-468b-43e3-851a-5e6ce2ef40ca" />
+    <UnitTestResult executionId="d45f633f-7e0d-4480-a315-a0319a4b86fc" testId="fe4b1c14-3194-49e1-e814-b5dfc6b24d9a" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;stub-variant-loss&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1263234" startTime="2026-10-13T18:29:06.4785788+04:00" endTime="2026-10-13T18:29:06.6035973+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d45f633f-7e0d-4480-a315-a0319a4b86fc" />
+    <UnitTestResult executionId="0197735a-31c5-4e03-9edd-cedb0d9fdcbf" testId="047dcbb3-c1f4-d30c-7f64-aaf9c84cccdf" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;stale-observation&quot;)" computerName="NULLPTRXDE" duration="00:00:00.2457839" startTime="2026-10-13T18:29:05.4779927+04:00" endTime="2026-10-13T18:29:05.7217340+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0197735a-31c5-4e03-9edd-cedb0d9fdcbf" />
+    <UnitTestResult executionId="25752579-474a-4643-b9e5-9ea3657a4c74" testId="ee21abc5-90fb-7324-aee6-39e9d718143d" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;pin-loss&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1021499" startTime="2026-10-13T18:29:07.6327505+04:00" endTime="2026-10-13T18:29:07.7341076+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="25752579-474a-4643-b9e5-9ea3657a4c74" />
+    <UnitTestResult executionId="9f842606-aef6-42e0-ad90-003a83726c7c" testId="67831027-1610-4f73-ff77-10348abe786b" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;unreviewed-shrinkage&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0925383" startTime="2026-10-13T18:29:06.8484747+04:00" endTime="2026-10-13T18:29:06.9397138+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9f842606-aef6-42e0-ad90-003a83726c7c" />
+    <UnitTestResult executionId="75457a62-6f43-4715-a700-9d34dfff9417" testId="dcba2fd8-56ba-d3ba-c989-1432724a1181" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;input-drift&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1286881" startTime="2026-10-13T18:29:06.9410322+04:00" endTime="2026-10-13T18:29:07.0684957+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="75457a62-6f43-4715-a700-9d34dfff9417" />
+    <UnitTestResult executionId="686c4cb9-9732-4c3e-83b6-30af64fa0e59" testId="a7d6d879-24b7-ab76-eba6-b448c8ab1e6f" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;member-stage-drift&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1019041" startTime="2026-10-13T18:29:07.3922503+04:00" endTime="2026-10-13T18:29:07.4929179+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="686c4cb9-9732-4c3e-83b6-30af64fa0e59" />
+    <UnitTestResult executionId="d306d532-af64-4089-bd66-83067d561f13" testId="6131ded8-8017-4e5e-d78f-b4987bfcdbae" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;stub-loss&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1048225" startTime="2026-10-13T18:29:06.3738482+04:00" endTime="2026-10-13T18:29:06.4771667+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d306d532-af64-4089-bd66-83067d561f13" />
+    <UnitTestResult executionId="741b43fb-aca7-485f-80c9-67d2a06ab529" testId="4df3161b-5758-fa44-c4f4-941627595fb9" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;historical-row-drift&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1500739" startTime="2026-10-13T18:29:05.7235444+04:00" endTime="2026-10-13T18:29:05.8719025+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="741b43fb-aca7-485f-80c9-67d2a06ab529" />
+    <UnitTestResult executionId="2a12e67e-52a4-4dfe-b7c0-5a85383bacd1" testId="bbf4c6cd-968b-c511-bd66-365d44303fe5" testName="Buk.Tests.BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile" computerName="NULLPTRXDE" duration="00:00:00.0923384" startTime="2026-10-13T18:29:12.2638275+04:00" endTime="2026-10-13T18:29:12.3554195+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2a12e67e-52a4-4dfe-b7c0-5a85383bacd1" />
+    <UnitTestResult executionId="639b14ea-bc3f-4a1f-ba8b-a35124f31f8a" testId="1e36b991-45c1-a3b7-3d54-b4cf111eac1a" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;FR-exclusion&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1240014" startTime="2026-10-13T18:29:08.7248914+04:00" endTime="2026-10-13T18:29:08.8479952+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="639b14ea-bc3f-4a1f-ba8b-a35124f31f8a" />
+    <UnitTestResult executionId="02a3eef5-54ba-4496-9698-ae92cdf92d9c" testId="e04c84c6-855c-1e0b-a562-c450d8ac2af5" testName="Buk.Tests.BorrowBaselineLedgerTests.metadata captures source tree and exact current engine bytes" computerName="NULLPTRXDE" duration="00:00:00.7183947" startTime="2026-10-13T18:29:11.5457569+04:00" endTime="2026-10-13T18:29:12.2629477+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="02a3eef5-54ba-4496-9698-ae92cdf92d9c" />
+    <UnitTestResult executionId="fad69a1d-07ec-44fc-9801-d20aa8bec1c5" testId="60f62f09-d29a-2683-e63e-409ea80e6b90" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;closed-without-execution&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1251831" startTime="2026-10-13T18:29:08.5023385+04:00" endTime="2026-10-13T18:29:08.6266596+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="fad69a1d-07ec-44fc-9801-d20aa8bec1c5" />
+    <UnitTestResult executionId="43cf7d5f-c278-490c-97e7-5b8e2eac72c4" testId="d9229a2e-3613-dba3-56f6-ea32c7547279" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;duplicate-case&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1431879" startTime="2026-10-13T18:29:06.7050511+04:00" endTime="2026-10-13T18:29:06.8470618+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="43cf7d5f-c278-490c-97e7-5b8e2eac72c4" />
+    <UnitTestResult executionId="c9081d3b-53c4-4f54-b486-d3a0f44706f8" testId="fb7e264b-b8ff-7190-3617-7af54a61e3b6" testName="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;compilerSha256&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0230749" startTime="2026-10-13T18:28:59.6174872+04:00" endTime="2026-10-13T18:28:59.6188057+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c9081d3b-53c4-4f54-b486-d3a0f44706f8">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.</Message>
+          <StackTrace>   at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483&#xD;
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="d4ff98ce-1fd9-4d3a-9c76-296e66528a29" testId="745847d8-30a4-925f-69bc-abbde1980949" testName="Buk.Tests.BorrowBaselineLedgerTests.ledger-only changes select the reconciliation tests" computerName="NULLPTRXDE" duration="00:00:00.0023486" startTime="2026-10-13T18:29:09.4593507+04:00" endTime="2026-10-13T18:29:09.4607807+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d4ff98ce-1fd9-4d3a-9c76-296e66528a29" />
+    <UnitTestResult executionId="4bb7cefd-27fd-4c91-8a54-8a5dc6bc6de3" testId="916794ab-7791-ab10-19f3-3c5bec24f16b" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;stub-pin-drift&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0968952" startTime="2026-10-13T18:29:06.1525733+04:00" endTime="2026-10-13T18:29:06.2478503+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4bb7cefd-27fd-4c91-8a54-8a5dc6bc6de3" />
+    <UnitTestResult executionId="4811fe3a-e5a7-420c-80d0-4c3d4d307b9e" testId="522d2dea-93bd-0c24-3c7a-137ccb20e8cd" testName="Buk.Tests.BorrowBaselineLedgerTests.metadata projection refuses malformed path arrays before discovery(json: &quot;[\&quot;\&quot;]&quot;)" computerName="NULLPTRXDE" duration="00:00:00.4901622" startTime="2026-10-13T18:29:09.6421506+04:00" endTime="2026-10-13T18:29:10.1315230+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4811fe3a-e5a7-420c-80d0-4c3d4d307b9e" />
+    <UnitTestResult executionId="b01bccb5-c429-4e87-ba44-1fc5ff7f448b" testId="f5f5706e-fc3b-3c7e-0122-641fad9fc750" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;duplicate-row&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1388552" startTime="2026-10-13T18:29:07.4940971+04:00" endTime="2026-10-13T18:29:07.6318704+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b01bccb5-c429-4e87-ba44-1fc5ff7f448b" />
+    <UnitTestResult executionId="bf4b11d4-50ed-4681-8633-34e124345fb4" testId="eab795f4-9a16-e7aa-7f27-d544520d9ef3" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;residual-repair&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1202542" startTime="2026-10-13T18:29:08.1714810+04:00" endTime="2026-10-13T18:29:08.2908977+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="bf4b11d4-50ed-4681-8633-34e124345fb4" />
+    <UnitTestResult executionId="a06c5da7-ea4c-40cf-9d88-8303171974a3" testId="c0520c37-d991-ec0a-e356-388472b9ec1d" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;member-source-loss&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1290015" startTime="2026-10-13T18:29:05.3506406+04:00" endTime="2026-10-13T18:29:05.4758632+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a06c5da7-ea4c-40cf-9d88-8303171974a3" />
+    <UnitTestResult executionId="f010dbd1-f0c7-49ff-b49c-26bd14cba0df" testId="b0f9c410-e77f-611e-e86c-8c252513a7e0" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;source-input-drift&quot;)" computerName="NULLPTRXDE" duration="00:00:05.5502803" startTime="2026-10-13T18:28:59.7988738+04:00" endTime="2026-10-13T18:29:05.3471080+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f010dbd1-f0c7-49ff-b49c-26bd14cba0df" />
+    <UnitTestResult executionId="8390a838-e36a-4834-b518-e6f65a2c6f69" testId="63a8001a-dea3-680d-0290-4c0115f7070c" testName="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;identityAfter&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0119475" startTime="2026-10-13T18:28:59.6963531+04:00" endTime="2026-10-13T18:28:59.7067080+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8390a838-e36a-4834-b518-e6f65a2c6f69">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.</Message>
+          <StackTrace>   at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483&#xD;
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072&#xD;
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="b6e4c80b-a192-4ea7-a9ed-916048ce3acd" testId="58e4b5c4-c691-272c-ad58-af9c5f10950b" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;unproducible-without-evidence&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1996481" startTime="2026-10-13T18:29:07.0699504+04:00" endTime="2026-10-13T18:29:07.2682671+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b6e4c80b-a192-4ea7-a9ed-916048ce3acd" />
+    <UnitTestResult executionId="a306e2b5-821e-41cb-adbd-2026164f69c7" testId="1b5031fb-9226-12b4-1327-3629d25d3502" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;residual-trigger&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1413972" startTime="2026-10-13T18:29:08.9342612+04:00" endTime="2026-10-13T18:29:09.0748855+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a306e2b5-821e-41cb-adbd-2026164f69c7" />
+    <UnitTestResult executionId="9880bb41-cdf7-4579-bafc-e7d27ec64915" testId="7ef79545-c112-1485-270b-6c0446a47b81" testName="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;driverSha256&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0104797" startTime="2026-10-13T18:28:59.7585696+04:00" endTime="2026-10-13T18:28:59.7674714+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9880bb41-cdf7-4579-bafc-e7d27ec64915">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.</Message>
+          <StackTrace>   at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483&#xD;
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072&#xD;
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="8f01bb78-0416-4330-903d-4e2537e603c9" testId="bd12667f-74e5-a53c-9977-4292ec778d40" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;case-spelling&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0971397" startTime="2026-10-13T18:29:08.6276486+04:00" endTime="2026-10-13T18:29:08.7238889+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8f01bb78-0416-4330-903d-4e2537e603c9" />
+    <UnitTestResult executionId="ea513c3d-f1db-4744-98ed-2f5d243d2832" testId="ed51bc93-b957-6d0d-53dc-844f6bdeec0b" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;residual-owner&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1064178" startTime="2026-10-13T18:29:09.2514435+04:00" endTime="2026-10-13T18:29:09.3571043+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ea513c3d-f1db-4744-98ed-2f5d243d2832" />
+    <UnitTestResult executionId="cdca3856-9827-4768-bfd5-351ce674e575" testId="24c10eb8-8446-cf39-d5f4-feffa06b96f4" testName="Buk.Tests.BorrowBaselineLedgerTests.metadata projection refuses malformed path arrays before discovery(json: &quot;\&quot;bad\&quot;&quot;)" computerName="NULLPTRXDE" duration="00:00:00.4567635" startTime="2026-10-13T18:29:10.1332111+04:00" endTime="2026-10-13T18:29:10.5883517+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="cdca3856-9827-4768-bfd5-351ce674e575" />
+    <UnitTestResult executionId="3a525a12-3d36-41e1-beeb-81ba83265d33" testId="eb2d42d0-53cf-433e-0e95-24d3310f1cb1" testName="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;source-drift&quot;)" computerName="NULLPTRXDE" duration="00:00:00.1000748" startTime="2026-10-13T18:29:06.6064335+04:00" endTime="2026-10-13T18:29:06.7037827+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3a525a12-3d36-41e1-beeb-81ba83265d33" />
+    <UnitTestResult executionId="dcea33a3-390d-4675-98d4-319b90e9c494" testId="c75ab236-fb3e-2f7f-4e3d-69980f625940" testName="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;evidenceSha256&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0134746" startTime="2026-10-13T18:28:59.6356991+04:00" endTime="2026-10-13T18:28:59.6357591+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="dcea33a3-390d-4675-98d4-319b90e9c494">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.</Message>
+          <StackTrace>   at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 483&#xD;
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1072&#xD;
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;member-stage-drift&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="a7d6d879-24b7-ab76-eba6-b448c8ab1e6f">
+      <Execution id="686c4cb9-9732-4c3e-83b6-30af64fa0e59" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;case-spelling&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="bd12667f-74e5-a53c-9977-4292ec778d40">
+      <Execution id="8f01bb78-0416-4330-903d-4e2537e603c9" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;residual-trigger&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="1b5031fb-9226-12b4-1327-3629d25d3502">
+      <Execution id="a306e2b5-821e-41cb-adbd-2026164f69c7" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;pin-loss&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="ee21abc5-90fb-7324-aee6-39e9d718143d">
+      <Execution id="25752579-474a-4643-b9e5-9ea3657a4c74" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.ordinal permutation preserves counts and empty inventory loses obligations" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="79b2fe28-8659-3398-18aa-0f28f90feed8">
+      <Execution id="5c1ff81f-99bc-4c6a-8e5c-9ce7d3a0ceb4" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="ordinal permutation preserves counts and empty inventory loses obligations" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;FR-exclusion&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="1e36b991-45c1-a3b7-3d54-b4cf111eac1a">
+      <Execution id="639b14ea-bc3f-4a1f-ba8b-a35124f31f8a" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;missing-ICE-id&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="61391547-8186-bfbe-e79f-04f1afc6c458">
+      <Execution id="07e4375e-1bbb-4f25-b0c3-010ad2330ca8" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;sourceCommit&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="ce3cc740-1d2e-3927-9e7b-05b68094495a">
+      <Execution id="dd7a383c-7476-4a33-80b2-4e27b7f2c6f6" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="portable observation anchors independently reject identity drift" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.metadata projection refuses malformed path arrays before discovery(json: &quot;{}&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="51cf8e21-3bf0-ee50-aa74-fab4317ef88f">
+      <Execution id="08709806-468b-43e3-851a-5e6ce2ef40ca" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="metadata projection refuses malformed path arrays before discovery" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;duplicate-row&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="f5f5706e-fc3b-3c7e-0122-641fad9fc750">
+      <Execution id="b01bccb5-c429-4e87-ba44-1fc5ff7f448b" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.ledger-only changes select the reconciliation tests" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="745847d8-30a4-925f-69bc-abbde1980949">
+      <Execution id="d4ff98ce-1fd9-4d3a-9c76-296e66528a29" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="ledger-only changes select the reconciliation tests" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;route&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="e51e8ddf-8eae-7fb4-cdcb-a88d5da6985c">
+      <Execution id="2cd03140-53f9-45dd-a1de-85a1882148b1" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="portable observation anchors independently reject identity drift" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;evidencePath&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="b11ebcd1-35e8-87ef-af7c-b5b603a87eb6">
+      <Execution id="0c1331e5-6331-4167-a8e9-f21dc525e6c0" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="portable observation anchors independently reject identity drift" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;assemblySha256&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="81641061-dc94-d02e-18d2-62ed4b9cdd62">
+      <Execution id="92911e5f-1a9f-4015-b3ff-d13121e29f4b" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="portable observation anchors independently reject identity drift" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;stale-observation&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="047dcbb3-c1f4-d30c-7f64-aaf9c84cccdf">
+      <Execution id="0197735a-31c5-4e03-9edd-cedb0d9fdcbf" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;row-loss&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="01e5331f-8839-55e6-fe6b-a1976f8b530b">
+      <Execution id="fbef5d0d-f7be-4ae4-b241-b3c2a5763067" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;source-drift&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="eb2d42d0-53cf-433e-0e95-24d3310f1cb1">
+      <Execution id="3a525a12-3d36-41e1-beeb-81ba83265d33" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;open-count-drift&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="f17a8661-b549-c2e3-f225-5cdc9aaaf773">
+      <Execution id="04555a66-498b-4b39-96d4-74e49ae861d5" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;stub-loss&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="6131ded8-8017-4e5e-d78f-b4987bfcdbae">
+      <Execution id="d306d532-af64-4089-bd66-83067d561f13" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;resultCounts&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="dca28b31-9dd3-ffb2-6a63-afeed9e5c733">
+      <Execution id="d10ab272-9499-4ae5-978b-41290168ee9f" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="portable observation anchors independently reject identity drift" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;unproducible-without-evidence&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="58e4b5c4-c691-272c-ad58-af9c5f10950b">
+      <Execution id="b6e4c80b-a192-4ea7-a9ed-916048ce3acd" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;input-drift&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="dcba2fd8-56ba-d3ba-c989-1432724a1181">
+      <Execution id="75457a62-6f43-4715-a700-9d34dfff9417" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;compilerSha256&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="fb7e264b-b8ff-7190-3617-7af54a61e3b6">
+      <Execution id="c9081d3b-53c4-4f54-b486-d3a0f44706f8" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="portable observation anchors independently reject identity drift" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;historical-row-drift&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="4df3161b-5758-fa44-c4f4-941627595fb9">
+      <Execution id="741b43fb-aca7-485f-80c9-67d2a06ab529" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;missing-twin&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="a8d76d05-5abc-7f7d-7497-0dc0c9e4e3c4">
+      <Execution id="da0965d0-a7b0-40be-8f1f-5675e2feacac" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="bbf4c6cd-968b-c511-bd66-365d44303fe5">
+      <Execution id="2a12e67e-52a4-4dfe-b7c0-5a85383bacd1" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="retained sources live marks stubs and pins reconcile" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;stub-variant-loss&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="fe4b1c14-3194-49e1-e814-b5dfc6b24d9a">
+      <Execution id="d45f633f-7e0d-4480-a315-a0319a4b86fc" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;self-twin&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="855b6aec-fb8b-4783-d443-f7239c59c251">
+      <Execution id="73792691-b91a-456c-932d-686bcc4d0ac6" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;closed-open-row&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="7127315c-c3dd-a012-9b10-c87ac51a795c">
+      <Execution id="9b425388-ba37-4181-b706-df81f530036a" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;driverSha256&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="7ef79545-c112-1485-270b-6c0446a47b81">
+      <Execution id="9880bb41-cdf7-4579-bafc-e7d27ec64915" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="portable observation anchors independently reject identity drift" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.metadata projection refuses malformed path arrays before discovery(json: &quot;[1]&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="e1222576-8d9b-db01-6aa1-57f7f7a87c85">
+      <Execution id="2759b68c-2976-4bd2-bfad-c20ae6a80766" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="metadata projection refuses malformed path arrays before discovery" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;wrong-mechanism-twin&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="34cfda50-e11e-e5cc-5764-df77e2bb8a46">
+      <Execution id="36ebd253-2d98-45a7-97ce-d8c0449285fb" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;stub-pin-drift&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="916794ab-7791-ab10-19f3-3c5bec24f16b">
+      <Execution id="4bb7cefd-27fd-4c91-8a54-8a5dc6bc6de3" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;unreviewed-shrinkage&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="67831027-1610-4f73-ff77-10348abe786b">
+      <Execution id="9f842606-aef6-42e0-ad90-003a83726c7c" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;evidenceSha256&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="c75ab236-fb3e-2f7f-4e3d-69980f625940">
+      <Execution id="dcea33a3-390d-4675-98d4-319b90e9c494" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="portable observation anchors independently reject identity drift" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.metadata projection refuses malformed path arrays before discovery(json: &quot;[\&quot;\&quot;]&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="522d2dea-93bd-0c24-3c7a-137ccb20e8cd">
+      <Execution id="4811fe3a-e5a7-420c-80d0-4c3d4d307b9e" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="metadata projection refuses malformed path arrays before discovery" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;command&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="91b83d52-a725-c91c-651e-3df31507cb49">
+      <Execution id="a083bc3c-6307-41ea-b6b1-75fc9009d799" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="portable observation anchors independently reject identity drift" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;residual-owner&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="ed51bc93-b957-6d0d-53dc-844f6bdeec0b">
+      <Execution id="ea513c3d-f1db-4744-98ed-2f5d243d2832" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;ejected-residual&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="4c36f17e-344e-5b60-9e7e-7ccd65b03541">
+      <Execution id="7663be15-f554-449c-99d7-f21cf3f8d699" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;duplicate-source&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="44fd7a1c-705b-2841-8813-057ef774049f">
+      <Execution id="904f17c4-1fbb-4ff0-8877-98ee417d6027" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;source-input-drift&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="b0f9c410-e77f-611e-e86c-8c252513a7e0">
+      <Execution id="f010dbd1-f0c7-49ff-b49c-26bd14cba0df" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;duplicate-case&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="d9229a2e-3613-dba3-56f6-ea32c7547279">
+      <Execution id="43cf7d5f-c278-490c-97e7-5b8e2eac72c4" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;tree&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="53acdf7a-cf43-222f-7a85-3dc867e53839">
+      <Execution id="67d080dc-f225-4c1f-96bd-75285038de9c" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="portable observation anchors independently reject identity drift" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;historical-source-marker-loss&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="6d441983-712e-c1f5-1350-d828550c8f10">
+      <Execution id="03ad283f-86d7-41aa-8bc5-dd5a01b10b42" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;verificationPolicy&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="f3f09194-3d5d-98e3-fb97-43866192118f">
+      <Execution id="5747a4d9-4e84-476f-a8ba-ae7e0b08fa5a" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="portable observation anchors independently reject identity drift" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.metadata projection refuses malformed path arrays before discovery(json: &quot;\&quot;bad\&quot;&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="24c10eb8-8446-cf39-d5f4-feffa06b96f4">
+      <Execution id="cdca3856-9827-4768-bfd5-351ce674e575" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="metadata projection refuses malformed path arrays before discovery" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;closed-without-execution&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="60f62f09-d29a-2683-e63e-409ea80e6b90">
+      <Execution id="fad69a1d-07ec-44fc-9801-d20aa8bec1c5" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;member-pin-drift&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="65541bf3-b21b-390a-ad9a-1280bb5996ea">
+      <Execution id="c852f38c-2a80-4a82-bd4a-046ef079aef8" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;residual-repair&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="eab795f4-9a16-e7aa-7f27-d544520d9ef3">
+      <Execution id="bf4b11d4-50ed-4681-8633-34e124345fb4" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.metadata captures source tree and exact current engine bytes" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="e04c84c6-855c-1e0b-a562-c450d8ac2af5">
+      <Execution id="02a3eef5-54ba-4496-9698-ae92cdf92d9c" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="metadata captures source tree and exact current engine bytes" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;member-source-loss&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="c0520c37-d991-ec0a-e356-388472b9ec1d">
+      <Execution id="a06c5da7-ea4c-40cf-9d88-8303171974a3" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;unrelated-case&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="098230ba-a99a-fad4-629a-4deb1e845b77">
+      <Execution id="376f1ca9-7155-4b3a-82fa-8330b943cd36" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="portable observation anchors independently reject identity drift" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: &quot;identityAfter&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="63a8001a-dea3-680d-0290-4c0115f7070c">
+      <Execution id="8390a838-e36a-4834-b518-e6f65a2c6f69" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="portable observation anchors independently reject identity drift" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;header-drift&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="9aad70f9-6896-6915-3a35-c5277e9114a8">
+      <Execution id="765e1910-9329-49cb-beca-3c2911448e7d" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: &quot;retained-count-drift&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-census-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="131b934e-9721-67c8-97e4-3984e2400c73">
+      <Execution id="cb052adf-8284-4817-ae61-0a2318b5fa90" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineLedgerTests" name="injected reconciliation faults are refused" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="53acdf7a-cf43-222f-7a85-3dc867e53839" executionId="67d080dc-f225-4c1f-96bd-75285038de9c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="098230ba-a99a-fad4-629a-4deb1e845b77" executionId="376f1ca9-7155-4b3a-82fa-8330b943cd36" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ce3cc740-1d2e-3927-9e7b-05b68094495a" executionId="dd7a383c-7476-4a33-80b2-4e27b7f2c6f6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f3f09194-3d5d-98e3-fb97-43866192118f" executionId="5747a4d9-4e84-476f-a8ba-ae7e0b08fa5a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="65541bf3-b21b-390a-ad9a-1280bb5996ea" executionId="c852f38c-2a80-4a82-bd4a-046ef079aef8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="131b934e-9721-67c8-97e4-3984e2400c73" executionId="cb052adf-8284-4817-ae61-0a2318b5fa90" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="61391547-8186-bfbe-e79f-04f1afc6c458" executionId="07e4375e-1bbb-4f25-b0c3-010ad2330ca8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="79b2fe28-8659-3398-18aa-0f28f90feed8" executionId="5c1ff81f-99bc-4c6a-8e5c-9ce7d3a0ceb4" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="855b6aec-fb8b-4783-d443-f7239c59c251" executionId="73792691-b91a-456c-932d-686bcc4d0ac6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e51e8ddf-8eae-7fb4-cdcb-a88d5da6985c" executionId="2cd03140-53f9-45dd-a1de-85a1882148b1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="81641061-dc94-d02e-18d2-62ed4b9cdd62" executionId="92911e5f-1a9f-4015-b3ff-d13121e29f4b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="44fd7a1c-705b-2841-8813-057ef774049f" executionId="904f17c4-1fbb-4ff0-8877-98ee417d6027" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e1222576-8d9b-db01-6aa1-57f7f7a87c85" executionId="2759b68c-2976-4bd2-bfad-c20ae6a80766" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="34cfda50-e11e-e5cc-5764-df77e2bb8a46" executionId="36ebd253-2d98-45a7-97ce-d8c0449285fb" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9aad70f9-6896-6915-3a35-c5277e9114a8" executionId="765e1910-9329-49cb-beca-3c2911448e7d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a8d76d05-5abc-7f7d-7497-0dc0c9e4e3c4" executionId="da0965d0-a7b0-40be-8f1f-5675e2feacac" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="91b83d52-a725-c91c-651e-3df31507cb49" executionId="a083bc3c-6307-41ea-b6b1-75fc9009d799" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7127315c-c3dd-a012-9b10-c87ac51a795c" executionId="9b425388-ba37-4181-b706-df81f530036a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="01e5331f-8839-55e6-fe6b-a1976f8b530b" executionId="fbef5d0d-f7be-4ae4-b241-b3c2a5763067" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6d441983-712e-c1f5-1350-d828550c8f10" executionId="03ad283f-86d7-41aa-8bc5-dd5a01b10b42" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f17a8661-b549-c2e3-f225-5cdc9aaaf773" executionId="04555a66-498b-4b39-96d4-74e49ae861d5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="dca28b31-9dd3-ffb2-6a63-afeed9e5c733" executionId="d10ab272-9499-4ae5-978b-41290168ee9f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b11ebcd1-35e8-87ef-af7c-b5b603a87eb6" executionId="0c1331e5-6331-4167-a8e9-f21dc525e6c0" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4c36f17e-344e-5b60-9e7e-7ccd65b03541" executionId="7663be15-f554-449c-99d7-f21cf3f8d699" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="51cf8e21-3bf0-ee50-aa74-fab4317ef88f" executionId="08709806-468b-43e3-851a-5e6ce2ef40ca" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="fe4b1c14-3194-49e1-e814-b5dfc6b24d9a" executionId="d45f633f-7e0d-4480-a315-a0319a4b86fc" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="047dcbb3-c1f4-d30c-7f64-aaf9c84cccdf" executionId="0197735a-31c5-4e03-9edd-cedb0d9fdcbf" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ee21abc5-90fb-7324-aee6-39e9d718143d" executionId="25752579-474a-4643-b9e5-9ea3657a4c74" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="67831027-1610-4f73-ff77-10348abe786b" executionId="9f842606-aef6-42e0-ad90-003a83726c7c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="dcba2fd8-56ba-d3ba-c989-1432724a1181" executionId="75457a62-6f43-4715-a700-9d34dfff9417" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a7d6d879-24b7-ab76-eba6-b448c8ab1e6f" executionId="686c4cb9-9732-4c3e-83b6-30af64fa0e59" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6131ded8-8017-4e5e-d78f-b4987bfcdbae" executionId="d306d532-af64-4089-bd66-83067d561f13" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4df3161b-5758-fa44-c4f4-941627595fb9" executionId="741b43fb-aca7-485f-80c9-67d2a06ab529" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="bbf4c6cd-968b-c511-bd66-365d44303fe5" executionId="2a12e67e-52a4-4dfe-b7c0-5a85383bacd1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1e36b991-45c1-a3b7-3d54-b4cf111eac1a" executionId="639b14ea-bc3f-4a1f-ba8b-a35124f31f8a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e04c84c6-855c-1e0b-a562-c450d8ac2af5" executionId="02a3eef5-54ba-4496-9698-ae92cdf92d9c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="60f62f09-d29a-2683-e63e-409ea80e6b90" executionId="fad69a1d-07ec-44fc-9801-d20aa8bec1c5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d9229a2e-3613-dba3-56f6-ea32c7547279" executionId="43cf7d5f-c278-490c-97e7-5b8e2eac72c4" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="fb7e264b-b8ff-7190-3617-7af54a61e3b6" executionId="c9081d3b-53c4-4f54-b486-d3a0f44706f8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="745847d8-30a4-925f-69bc-abbde1980949" executionId="d4ff98ce-1fd9-4d3a-9c76-296e66528a29" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="916794ab-7791-ab10-19f3-3c5bec24f16b" executionId="4bb7cefd-27fd-4c91-8a54-8a5dc6bc6de3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="522d2dea-93bd-0c24-3c7a-137ccb20e8cd" executionId="4811fe3a-e5a7-420c-80d0-4c3d4d307b9e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f5f5706e-fc3b-3c7e-0122-641fad9fc750" executionId="b01bccb5-c429-4e87-ba44-1fc5ff7f448b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="eab795f4-9a16-e7aa-7f27-d544520d9ef3" executionId="bf4b11d4-50ed-4681-8633-34e124345fb4" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c0520c37-d991-ec0a-e356-388472b9ec1d" executionId="a06c5da7-ea4c-40cf-9d88-8303171974a3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b0f9c410-e77f-611e-e86c-8c252513a7e0" executionId="f010dbd1-f0c7-49ff-b49c-26bd14cba0df" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="63a8001a-dea3-680d-0290-4c0115f7070c" executionId="8390a838-e36a-4834-b518-e6f65a2c6f69" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="58e4b5c4-c691-272c-ad58-af9c5f10950b" executionId="b6e4c80b-a192-4ea7-a9ed-916048ce3acd" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1b5031fb-9226-12b4-1327-3629d25d3502" executionId="a306e2b5-821e-41cb-adbd-2026164f69c7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7ef79545-c112-1485-270b-6c0446a47b81" executionId="9880bb41-cdf7-4579-bafc-e7d27ec64915" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="bd12667f-74e5-a53c-9977-4292ec778d40" executionId="8f01bb78-0416-4330-903d-4e2537e603c9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ed51bc93-b957-6d0d-53dc-844f6bdeec0b" executionId="ea513c3d-f1db-4744-98ed-2f5d243d2832" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="24c10eb8-8446-cf39-d5f4-feffa06b96f4" executionId="cdca3856-9827-4768-bfd5-351ce674e575" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="eb2d42d0-53cf-433e-0e95-24d3310f1cb1" executionId="3a525a12-3d36-41e1-beeb-81ba83265d33" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c75ab236-fb3e-2f7f-4e3d-69980f625940" executionId="dcea33a3-390d-4675-98d4-319b90e9c494" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="55" executed="55" passed="42" failed="13" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.12)&#xD;
+[xUnit.net 00:00:00.15]   Discovering: Buk.Tests&#xD;
+[xUnit.net 00:00:03.00]   Discovered:  Buk.Tests&#xD;
+[xUnit.net 00:00:03.04]   Starting:    Buk.Tests&#xD;
+[xUnit.net 00:00:03.10]       System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.&#xD;
+[xUnit.net 00:00:03.10]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.10]         D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs(483,0): at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list)&#xD;
+[xUnit.net 00:00:03.10]         /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs(1072,0): at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault)&#xD;
+[xUnit.net 00:00:03.10]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:03.10]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:03.12]       System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.&#xD;
+[xUnit.net 00:00:03.12]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.12]         D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs(483,0): at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list)&#xD;
+[xUnit.net 00:00:03.12]         /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs(1072,0): at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault)&#xD;
+[xUnit.net 00:00:03.12]            at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.12]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.12]       System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.&#xD;
+[xUnit.net 00:00:03.12]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.12]         D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs(483,0): at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list)&#xD;
+[xUnit.net 00:00:03.12]         /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs(1072,0): at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault)&#xD;
+[xUnit.net 00:00:03.12]            at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.12]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.13]       System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.&#xD;
+[xUnit.net 00:00:03.13]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.13]         D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs(483,0): at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list)&#xD;
+[xUnit.net 00:00:03.13]         /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs(1072,0): at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault)&#xD;
+[xUnit.net 00:00:03.13]            at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.13]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.17]       System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.&#xD;
+[xUnit.net 00:00:03.17]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.17]         D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs(483,0): at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list)&#xD;
+[xUnit.net 00:00:03.17]         /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs(1072,0): at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault)&#xD;
+[xUnit.net 00:00:03.17]            at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.17]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.18]       System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.&#xD;
+[xUnit.net 00:00:03.18]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.18]         D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs(483,0): at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list)&#xD;
+[xUnit.net 00:00:03.18]         /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs(1072,0): at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault)&#xD;
+[xUnit.net 00:00:03.18]            at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.18]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.19]       System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.&#xD;
+[xUnit.net 00:00:03.19]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.19]         D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs(483,0): at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list)&#xD;
+[xUnit.net 00:00:03.19]         /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs(1072,0): at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault)&#xD;
+[xUnit.net 00:00:03.19]            at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.19]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.21]       System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.&#xD;
+[xUnit.net 00:00:03.21]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.21]         D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs(483,0): at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list)&#xD;
+[xUnit.net 00:00:03.21]         /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs(1072,0): at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault)&#xD;
+[xUnit.net 00:00:03.21]            at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.21]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.23]       System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.&#xD;
+[xUnit.net 00:00:03.23]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.23]         D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs(483,0): at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list)&#xD;
+[xUnit.net 00:00:03.23]         /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs(1072,0): at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault)&#xD;
+[xUnit.net 00:00:03.23]            at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.23]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.24]       System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.&#xD;
+[xUnit.net 00:00:03.24]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.24]         D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs(483,0): at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list)&#xD;
+[xUnit.net 00:00:03.24]         /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs(1072,0): at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault)&#xD;
+[xUnit.net 00:00:03.24]            at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.24]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.25]       System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.&#xD;
+[xUnit.net 00:00:03.25]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.25]         D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs(483,0): at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list)&#xD;
+[xUnit.net 00:00:03.25]         /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs(1072,0): at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault)&#xD;
+[xUnit.net 00:00:03.25]            at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.25]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.26]       System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.&#xD;
+[xUnit.net 00:00:03.26]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.26]         D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs(483,0): at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list)&#xD;
+[xUnit.net 00:00:03.26]         /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs(1072,0): at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault)&#xD;
+[xUnit.net 00:00:03.26]            at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.26]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:03.28]       System.Collections.Generic.KeyNotFoundException : An index satisfying the predicate was not found in the collection.&#xD;
+[xUnit.net 00:00:03.28]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.28]         D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs(483,0): at Microsoft.FSharp.Collections.ListModule.Find[T](FSharpFunc`2 predicate, FSharpList`1 list)&#xD;
+[xUnit.net 00:00:03.28]         /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs(1072,0): at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault)&#xD;
+[xUnit.net 00:00:03.28]            at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)&#xD;
+[xUnit.net 00:00:03.28]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:15.84]   Finished:    Buk.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:28:59.6203220+04:00">
+        <Text>[xUnit.net 00:00:03.10]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "compilerSha256") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:28:59.6359905+04:00">
+        <Text>[xUnit.net 00:00:03.12]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "evidenceSha256") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:28:59.6380718+04:00">
+        <Text>[xUnit.net 00:00:03.12]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "evidencePath") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:28:59.6462756+04:00">
+        <Text>[xUnit.net 00:00:03.13]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "unrelated-case") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:28:59.6825728+04:00">
+        <Text>[xUnit.net 00:00:03.17]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "tree") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:28:59.6949120+04:00">
+        <Text>[xUnit.net 00:00:03.18]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "route") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:28:59.7069149+04:00">
+        <Text>[xUnit.net 00:00:03.19]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "identityAfter") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:28:59.7221025+04:00">
+        <Text>[xUnit.net 00:00:03.21]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "verificationPolicy") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:28:59.7474434+04:00">
+        <Text>[xUnit.net 00:00:03.23]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "sourceCommit") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:28:59.7705270+04:00">
+        <Text>[xUnit.net 00:00:03.24]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "assemblySha256") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:28:59.7705892+04:00">
+        <Text>[xUnit.net 00:00:03.25]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "driverSha256") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:28:59.7797952+04:00">
+        <Text>[xUnit.net 00:00:03.26]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "resultCounts") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:28:59.7964050+04:00">
+        <Text>[xUnit.net 00:00:03.28]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "command") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Warning" timestamp="2026-10-13T18:29:12.4082565+04:00">
+        <Text>Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

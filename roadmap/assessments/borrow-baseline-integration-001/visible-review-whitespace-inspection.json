@@ -1,0 +1,30 @@
+{
+  "phase": "compiler-free standard Git whitespace metadata inspection; no harness/compiler/test/check",
+  "command": "git diff --cached --check -- <the three exact copied report paths>",
+  "exitCode": 2,
+  "output": [
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-solver-cc986362-result-reconciliation-original.md:587: new blank line at EOF.",
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-solver-e1885a6f-consultation-original.md:638: new blank line at EOF."
+  ],
+  "paths": [
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-solver-e1885a6f-consultation-original.md",
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-solver-cc986362-result-reconciliation-original.md",
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-tooling-msr5-and-upload-provenance-original.md"
+  ],
+  "sourceReportOriginalBytes": 41366,
+  "sourceReportTerminalByteOffsetsZeroBased": [
+    41364,
+    41365
+  ],
+  "sourceReportTerminalHex": "0a0a",
+  "resultReportOriginalBytes": 34039,
+  "resultReportTerminalByteOffsetsZeroBased": [
+    34037,
+    34038
+  ],
+  "resultReportTerminalHex": "0a0a",
+  "originalBytesUnchanged": true,
+  "normalizationPerformed": false,
+  "attributesChanged": false,
+  "meaning": "Actual copied-path Git finding only. Preserve original bytes and request any exact evidence-file whitespace treatment separately; no broad source/docs relaxation or successful harness check is claimed."
+}

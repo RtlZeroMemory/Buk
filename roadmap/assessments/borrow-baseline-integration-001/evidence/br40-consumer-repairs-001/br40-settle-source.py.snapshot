@@ -1,0 +1,72 @@
+from pathlib import Path
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'br40-consumer-repairs-001'
+def change(path,old,new):
+    target=ROOT/path
+    raw=target.read_bytes()
+    (OUT/(target.name+'.before-settle.snapshot')).write_bytes(raw)
+    source=raw.decode('utf-8-sig')
+    if source.count(old)!=1: raise RuntimeError('anchor changed: '+old[:100])
+    target.write_text(source.replace(old,new,1),encoding='utf-8',newline='\n')
+path='src/Buk.Compiler/NativeBuild.fs'
+target=ROOT/path
+source=target.read_text(encoding='utf-8-sig')
+start=source.index('        if not (Path.IsPathFullyQualified outputRoot)',source.index('    let withLinkEvidence '))
+end=source.index('\n    let private claimObserver ',start)
+old=source[start:end]
+body=old[old.index('            let observations ='):]
+body=body[:body.index('\n            match result with')]+'''
+            match result with
+            | Error failure -> Error failure
+            | Ok value -> written |> Result.map (fun () -> value)
+'''
+write_start=body.index('            let written =')
+write_end=body.index('\n            match result with',write_start)
+writer=body[write_start:write_end]
+replacement='''        let normalized =
+            if not (Path.IsPathFullyQualified outputRoot) || not (Path.IsPathFullyQualified evidencePath) then
+                Error(InfrastructureFailure "native evidence requires absolute output and evidence paths")
+            else
+                try Ok(AbsolutePath.normalize outputRoot, AbsolutePath.normalize evidencePath)
+                with
+                | :? ArgumentException as error -> Error(InfrastructureFailure $"native link evidence path: {error.Message}")
+                | :? PathTooLongException as error -> Error(InfrastructureFailure $"native link evidence path: {error.Message}")
+
+        normalized
+        |> Result.bind (fun (outputRoot, evidencePath) ->
+            let observations = ResizeArray<NativeLinkObservation>()
+            let result, failures = withLinkObserver outputRoot observations.Add action
+            match result with
+            | Error failure when observations.Count = 0 || not failures.IsEmpty -> Error failure
+            | Ok _ when not failures.IsEmpty ->
+                Error(InfrastructureFailure(
+                    "native link observer failed: " + String.concat "; " (failures |> List.map _.Message)))
+            | _ ->
+'''+''.join(('    '+line if line.strip() else '')+'\n' for line in writer.splitlines())+'''
+                match result with
+                | Error failure -> Error failure
+                | Ok value -> written |> Result.map (fun () -> value))
+'''
+change(path,old,replacement)
+change('tests/Buk.Tests/LinkReceiptTests.fs','''            Assert.Equal<string list>([ "sdk"; "sdk"; "sdk" ], completed.SdkLibraries |> List.map _.InputId)''','''            let sdkId = (completed.NativeInputs |> List.find (fun input -> input.Kind = "system" && input.Path.IsNone)).Id
+            Assert.Equal<string list>(List.replicate 3 sdkId, completed.SdkLibraries |> List.map _.InputId)''')
+change('tests/Buk.Tests/LinkReceiptTests.fs','''            let reused = rows () |> Array.find (fun row -> row.State = "receipt-reused")''','''            let reused = rows () |> Array.find (fun row -> row.State = "receipt-reused")
+            let reuseJson = JsonSerializer.Serialize(rows ())
+            Assert.Equal<string>(reuseJson, JsonSerializer.Serialize(JsonSerializer.Deserialize<NativeLinkObservation array>(reuseJson)))''')
+change('tests/Buk.Tests/LinkReceiptTests.fs','''            let artifact = Service.withNativeLinkEvidence output evidence action |> Helpers.get
+            let blocked =''','''            let artifact = Service.withNativeLinkEvidence output evidence action |> Helpers.get
+            let bytes = File.ReadAllBytes artifact.ExecutablePath
+            let failedEarly () : Result<BuildArtifact, CompilerFailure> = Error CompilationCancelled
+            match Service.withNativeLinkEvidence output artifact.ExecutablePath failedEarly with
+            | Error CompilationCancelled -> ()
+            | other -> failwithf "early failed action lost precedence: %A" other
+            Assert.Equal<byte array>(bytes, File.ReadAllBytes artifact.ExecutablePath)
+            let blocked =''')
+change('tests/Buk.Tests/RuntimeOracleTests.fs','''            Assert.Equal(17, root.EnumerateObject() |> Seq.length)''','''            Assert.Equal(17, root.EnumerateObject() |> Seq.length)
+            for library in root.GetProperty("SystemLibraries").EnumerateArray() do
+                Assert.Equal(3, library.EnumerateObject() |> Seq.length)
+            for library in root.GetProperty("SdkLibraries").EnumerateArray() do
+                Assert.Equal(6, library.EnumerateObject() |> Seq.length)
+            for payload in root.GetProperty("RuntimePayloads").EnumerateArray() do
+                Assert.Equal(8, payload.EnumerateObject() |> Seq.length)''')
+print('BR40 static owner/source settling complete; no compiler execution')

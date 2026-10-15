@@ -6,7 +6,7 @@
 | Minimum review tier | C (published ownership contract, projection schema) |
 | Depends on | ERA1-INTEGRATION-001 (the `_ =` owner move, FR1 C1) |
 | Unblocks | `_ = owner` as the disposition of a concrete fallible Take owner |
-| Decisions | K58 (`_ =` reclaims), the ERA1 final review ruling on FR1 C2 (9 October 2026); a new decision row, proposed and flagged for the owner (it changes the published schema) |
+| Decisions | K58 (`_ =` reclaims), the ERA1 final review ruling on FR1 C2 (9 October 2026); [BB1](../../development/decision-log.md#2026-10-13-sprint-1-ownership-proposals-borrow-baseline-001), proposed — explicit owner ratification required, never auto-ratifies (published schema) |
 | Profile | stdlib-core |
 | Status | queued |
 | Deferral verdict | NEW (published disposition vocabulary); ERA1 final review ruling on FR1 C2 (9 October 2026) |

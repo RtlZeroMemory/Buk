@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "operation": "check",
+  "sourceFingerprint": "d97712364eefc67f66c90abda756f182c3218dce0de1206edb4ad8fb214e6259",
+  "diagnostics": [
+    {
+      "id": "SEM356",
+      "file": "src/main.buk",
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "borrow",
+      "range": {
+        "start": 205,
+        "length": 59
+      },
+      "message": "\u0027Bump\u0027 does not refine its contract: it changes \u0027state\u0027.Config.Value beyond the contract\u0027s access ceiling",
+      "related": [
+        {
+          "start": 205,
+          "length": 59
+        }
+      ],
+      "notes": [
+        "remove that access or permit it in the contract\u0027s access summary",
+        "the interface contract is declared here: src/cells.buk:6:5"
+      ]
+    }
+  ],
+  "facts": [],
+  "fixes": [],
+  "tests": []
+}

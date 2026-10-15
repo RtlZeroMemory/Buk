@@ -1,0 +1,26 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// BP-R53 unsafe twin (LOOP-CALL-RESULT-ORIGINS-001 writer's x-field): v = Pass(h.S) is read after the
+// reallocating Add, so the program must be rejected; today it is rejected with SEM351 at the field store.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Pass(values: Span[i32]): Span[i32] { return values; }
+struct Holder { S: Span[i32]; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var other: [i32; 1] = [5; 1];
+    var n = 0;
+    var total = 0;
+    var s = other.AsSpan();
+    var h = Holder { S: s };
+    while n < 3 {
+        let v = Pass(h.S);
+        list.Add(7) catch { _ => trap, };
+        total = total + Head(v);
+        h.S = list.AsSpan();
+        n = n + 1;
+    }
+    return total;
+}

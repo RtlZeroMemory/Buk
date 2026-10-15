@@ -1,0 +1,350 @@
+{
+  "schemaVersion": "buk.borrow-matrix-plan.v2",
+  "plan": "run",
+  "caseSeconds": 360,
+  "stopAfterTimeouts": 3,
+  "jobs": 8,
+  "shards": 1,
+  "cases": [
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-assign.buk",
+      "inputSha256": "5ec0e39af5d38ef4779920c52fc0c502fa80e248d61ed83841c88c4f0dc93b6d",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-a-p-assign.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-assign.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-assign.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-let.buk",
+      "inputSha256": "fb925c614d4870443258cdf2373acab4c4d2581ce1fc5a129ee64a5de04e41f7",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-a-p-let.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-let.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-let.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-letty.buk",
+      "inputSha256": "1beb5ac179075486fad5fb51fc5a45d22bb64f0439597cbeb165236bcde8b46b",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-a-p-letty.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-letty.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-letty.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-match.buk",
+      "inputSha256": "bf7c1aab6b26b3380f817321b8fec37f5308c2b6b1264244bb8b3de8ee3337b0",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-a-p-match.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-match.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-match.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-nested.buk",
+      "inputSha256": "01b087d26f0636fc2531982b9eabee0cad97a23c3b7f8ee9add8783bd728318f",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-a-p-nested.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-nested.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-nested.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-struct.buk",
+      "inputSha256": "1d9164c64c16797fe2745bdf44122fd437c1bab090475a35640b97548fc76d14",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-a-p-struct.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-struct.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-struct.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-tuple.buk",
+      "inputSha256": "44b3fb74731ac2fd5f240b34632610917c898d4806f2c247b5413382e954e478",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-a-p-tuple.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-tuple.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-tuple.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-var.buk",
+      "inputSha256": "681d605c47f4d088c42373ea9711894a1c51a14ca7fb3d4c6d103135e4d9af71",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-a-p-var.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-var.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-a-p-var.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk2.buk",
+      "inputSha256": "657e7a7de4a06e35d9420952092655c8377ec33759f26081acd99456ca9fb262",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-b-tk2.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk2.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk2.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk3.buk",
+      "inputSha256": "3716f0df0c197e8f3d489a7c5ad36c57d0e0bd5ffd7e4f0e0290445bd17752fa",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-b-tk3.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk3.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk3.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk5.buk",
+      "inputSha256": "cdde12dfafc00f3f8fe6cef75477d91871525a3be1c796c143d12ac7704397ce",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-b-tk5.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk5.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk5.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk6.buk",
+      "inputSha256": "85587d941385da8a87ca58e0cb36c540c857681f2163669e653f3b38aae9e998",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-b-tk6.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk6.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk6.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk7.buk",
+      "inputSha256": "72f505af841f61dc7f798bfc3f495242681780141a00114559cdb795cfd0f83e",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-b-tk7.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk7.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk7.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk8.buk",
+      "inputSha256": "0246898bc07b5b33a0e32628a75df39615a905ad362473dadb7f3b504231ce9b",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-b-tk8.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk8.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-b-tk8.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-c-r4.buk",
+      "inputSha256": "fd8bf00c0f4bf4e793552dbb71f7f2e25be5123446cf0d3d0528033a95c4204d",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-c-r4.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-c-r4.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-c-r4.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-d-r6.buk",
+      "inputSha256": "3dec2d0d332074bdb6951ce33a2be687c71de11eab832b82e16b942ecd5144d7",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-d-r6.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-d-r6.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.fallible-probes.join-d-r6.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/async-two-closures.buk",
+      "inputSha256": "6804cbe9e9e5290ee2c2b09dc480b3d92af4bbd4ee74b834029ae3906451a829",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\async-two-closures.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.async-two-closures.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.async-two-closures.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel",
+        "Std.Runtime"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-opposite-order.buk",
+      "inputSha256": "8edecee88c854ecd3c66372c65c90c06793abe517fe10246eac1a92ad12fd505",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\cleanup-opposite-order.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.cleanup-opposite-order.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.cleanup-opposite-order.buk\\pkg\\buk.toml",
+      "deps": [],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-same-order.buk",
+      "inputSha256": "13956f5b6a7bbca4994124ee30dfe2c7e9d4e0f68e58e47cf8c034f6e78d0d56",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\cleanup-same-order.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.cleanup-same-order.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.cleanup-same-order.buk\\pkg\\buk.toml",
+      "deps": [],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-single-branch.buk",
+      "inputSha256": "764e0745297922b3754aabb389666c8b6bdf4ef827f6e1df8ebff31dc9dfc345",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\cleanup-single-branch.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.cleanup-single-branch.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.cleanup-single-branch.buk\\pkg\\buk.toml",
+      "deps": [],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-live-after-write.buk",
+      "inputSha256": "bd788436b474d1db97549ca27a95cb9694676394c7543aa517604147c3c10f5e",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\forwarded-live-after-write.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.forwarded-live-after-write.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.forwarded-live-after-write.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-q1.buk",
+      "inputSha256": "8230eb0f52ce9a68a0b33179c5260ffe69fb56a2f0958d37d72758f750587a91",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\forwarded-q1.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.forwarded-q1.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.forwarded-q1.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-q1d.buk",
+      "inputSha256": "bd94b628ffe510371e637e4d7b4611d2462856f79f230dfd650c5b23ad72facf",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\forwarded-q1d.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.forwarded-q1d.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.forwarded-q1d.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/returned-match-take.buk",
+      "inputSha256": "b905e8627e6d042e69ba17c5c94772159aafe52415dd6cc57b72209b1659cc61",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\returned-match-take.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.returned-match-take.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.returned-match-take.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/span-index-shared-field.buk",
+      "inputSha256": "1bbcae5b268f425e05b64655154019ceeaa60cdf3473ba39367308077b0e15ac",
+      "kind": "file",
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\span-index-shared-field.buk",
+      "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.span-index-shared-field.buk",
+      "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\.buk\\test-artifacts\\br-6e45ffcd900c45ef96c3349f7583b9f9\\snapshot\\cases\\roadmap.assessments.borrow-baseline-001.internal-probes.span-index-shared-field.buk\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    }
+  ],
+  "generatedRoot": null,
+  "failOn": [
+    "internal-error",
+    "wrong-code",
+    "tool-error",
+    "stale-known-failure",
+    "false-rejection",
+    "wrong-diagnostic",
+    "twin-mismatch",
+    "no-verdict"
+  ],
+  "runnerRevision": "b4784a0d01e5a1ead63609d172b9228bf1d7ab424acb470263a0034bb73abe3a",
+  "generatorRevision": "421418c4c3bdb977092c8f2f4bccec4a89356472bc7ac5a2e418b154714d8825",
+  "base": "42e9c280f60d80e177490daa33c99a49e88426a5",
+  "seed": 1,
+  "selections": [],
+  "sources": [
+    "roadmap/assessments/borrow-baseline-001/fallible-probes",
+    "roadmap/assessments/borrow-baseline-001/internal-probes"
+  ]
+}

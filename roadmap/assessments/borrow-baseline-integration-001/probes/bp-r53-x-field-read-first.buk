@@ -1,0 +1,27 @@
+// deps: Std.Kernel
+// expect-verdict: accept 89
+// BP-R53 false rejection: a loop view stored in a struct field (h.S = list.AsSpan()) and read through
+// Pass(h.S) before the next reallocating Add is safe (5 + 42 + 42), yet rejected today with SEM351 at
+// the field store ("escapes into storage"). Unsafe twin: bp-r53-x-field.buk. Owner Sprint 4.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Pass(values: Span[i32]): Span[i32] { return values; }
+struct Holder { S: Span[i32]; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var other: [i32; 1] = [5; 1];
+    var n = 0;
+    var total = 0;
+    var s = other.AsSpan();
+    var h = Holder { S: s };
+    while n < 3 {
+        let v = Pass(h.S);
+        total = total + Head(v);
+        list.Add(7) catch { _ => trap, };
+        h.S = list.AsSpan();
+        n = n + 1;
+    }
+    return total;
+}

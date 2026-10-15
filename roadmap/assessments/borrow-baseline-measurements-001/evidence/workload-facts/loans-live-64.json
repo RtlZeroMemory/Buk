@@ -1,0 +1,1 @@
+{"accesses":324,"carriers":64,"conflicts":0,"disjointLoans":0,"edges":462,"loanKills":128,"loanUses":64,"loans":64,"maximumLiveLoans":64,"name":"loans-live-64","phase":"SemanticGeneric","points":596,"requestedViews":64,"sameAuthority":0,"scheduled":true,"sourceRoots":1,"sourceSha256":"cc81baf915288e3d060dffaed0e4ecbc3fa2506c5a5055689494c6365f5e2911","worklistOperations":379602}

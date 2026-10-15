@@ -1,0 +1,754 @@
+{
+  "phase": "compiler-free-integration",
+  "sourceCommit": "0ed545a09ebf9179805d80bda8a537e8e94dcb6f",
+  "tree": "1f23c38ffba6cc3f2ef45ca90a553d9f4f536993",
+  "execution": "No compiler/build/test/harness-check/native process. Existing metadata projection and byte inspection only.",
+  "frozenCensus": {
+    "commit": "4a040328e8fef4536c42a4f957b99d486e92bc30",
+    "tree": "9559e7b9fda50b427c8812db8298adeaa4bfdf43",
+    "contentDigest": "882e0d9fe87a84c9fe391bbbc07a68e2ee2523871a40d5dec47efafc615ccf7a",
+    "patch": "074613481cd359c41fd0c29619dfe602f2e9b3f970b9686cf19cba50f8325498",
+    "identityProvenance": "Root independently verified READY; exact branch/object/clean member checked by INT.",
+    "packetSha256": "c11c832506a12dd5b3ac4648e2f91eceb51f27a932aeac3bbbc05227acff4c9e"
+  },
+  "originalAccounting": {
+    "sourceRows": 513,
+    "canonicalCases": 229,
+    "applicableOpenSourceRows": 349,
+    "linkedOpenObligationIds": 349,
+    "nonCensusSourceRows": 164
+  },
+  "currentAccounting": {
+    "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
+    "sourceRows": 549,
+    "canonicalCases": 279,
+    "applicableOpenSourceRows": 385,
+    "linkedOpenObligationIds": 385,
+    "nonCensusSourceRows": 164,
+    "candidateSourceRowsByKind": {
+      "control": 29,
+      "diagnostic-stage": 40,
+      "experiment": 1,
+      "false-rejection": 112,
+      "historical": 164,
+      "internal-error": 58,
+      "soundness": 35,
+      "unclassified": 110
+    }
+  },
+  "originalSourceRecordsPreserved": 513,
+  "addedSourceRows": 36,
+  "addedCases": 50,
+  "sourcePinRefresh": [
+    {
+      "path": "roadmap/slices/BORROW-BASELINE-001.md",
+      "originalSha256": "b539a7a95940e63f3c2a04120571f30463623f7ffd2802ed92f5e6baef5c2e26",
+      "currentSha256": "2269dbd657a37821eb4a774be1926a3e0975acfce4312c989ee93b4bc4f23d85",
+      "reason": "Current documentary pin refresh after earlier authorized INT edits; old member data is immutable."
+    },
+    {
+      "path": "roadmap/slices/FALLIBLE-TAKE-RECLAIM-001.md",
+      "originalSha256": "f4edf5532b69b432ac72f7e0fc27d9872da0ce1aa648aa9fd8106b921c848475",
+      "currentSha256": "66a6232c3b6bfd642231668b488ba8e818597ec98a8b1636ca8a7d6dcf107b02",
+      "reason": "Current documentary pin refresh after earlier authorized INT edits; old member data is immutable."
+    },
+    {
+      "path": "roadmap/slices/GENERIC-PANIC-EDGE-001.md",
+      "originalSha256": "12ab7fe0407461eb4e964661d3710dd9ef3f6b366d2e0d347d8825cf488c6594",
+      "currentSha256": "50aa8d8becdc8766fd2ae46337d703f9bacff200de33f81ea58a6a6c104a5631",
+      "reason": "Current documentary pin refresh after earlier authorized INT edits; old member data is immutable."
+    },
+    {
+      "path": "language/borrowing.md",
+      "originalSha256": "33928b879aaa93d55e8a35fcd1a8e8b588d688df2d0b3892633c6271731185ee",
+      "currentSha256": "e025c8084788617215e7234ab07ba4384b9d01c24d89c65c6cfbff79aed2ab22",
+      "reason": "Current documentary pin refresh after earlier authorized INT edits; old member data is immutable."
+    }
+  ],
+  "caseBindings": [
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/raw/C04-T1a",
+      "canonicalCaseId": "solver-evidence/raw/C04-T1a",
+      "currentInputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/raw/C04-T1b",
+      "canonicalCaseId": "solver-evidence/raw/C04-T1b",
+      "currentInputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/raw/C04-T1c",
+      "canonicalCaseId": "solver-evidence/raw/C04-T1c",
+      "currentInputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/raw/C05-T2",
+      "canonicalCaseId": "solver-evidence/raw/C05-T2",
+      "currentInputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/raw/C05-T2b",
+      "canonicalCaseId": "solver-evidence/raw/C05-T2b",
+      "currentInputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/raw/C05-T2c",
+      "canonicalCaseId": "solver-evidence/raw/C05-T2c",
+      "currentInputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/raw/C06-coincident",
+      "canonicalCaseId": "solver-evidence/raw/C06-coincident",
+      "currentInputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/raw/C06-after",
+      "canonicalCaseId": "solver-evidence/raw/C06-after",
+      "currentInputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/raw/C07-reserved",
+      "canonicalCaseId": "solver-evidence/raw/C07-reserved",
+      "currentInputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/raw/C07-killed",
+      "canonicalCaseId": "solver-evidence/raw/C07-killed",
+      "currentInputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/raw/C09-product",
+      "canonicalCaseId": "solver-evidence/raw/C09-product",
+      "currentInputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/raw/C09-ceiling",
+      "canonicalCaseId": "solver-evidence/raw/C09-ceiling",
+      "currentInputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/raw/dense-every-live-field",
+      "canonicalCaseId": "solver-evidence/raw/dense-every-live-field",
+      "currentInputSha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
+      "sourceSha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/production/c05-live-self",
+      "canonicalCaseId": "solver-evidence/production/c05-live-self",
+      "currentInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/production/c05-kill-at-write",
+      "canonicalCaseId": "solver-evidence/production/c05-kill-at-write",
+      "currentInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/production/c05-divergent-kill",
+      "canonicalCaseId": "solver-evidence/production/c05-divergent-kill",
+      "currentInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/production/c05-overlap-control",
+      "canonicalCaseId": "solver-evidence/production/c05-overlap-control",
+      "currentInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/production/c20-static-field",
+      "canonicalCaseId": "solver-evidence/production/c20-static-field",
+      "currentInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/production/c20-whole-local",
+      "canonicalCaseId": "solver-evidence/production/c20-whole-local",
+      "currentInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/production/c20-deferred-thunk",
+      "canonicalCaseId": "solver-evidence/production/c20-deferred-thunk",
+      "currentInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "SOLVER",
+      "memberCaseId": "solver-evidence/production/c20-take-callable-field",
+      "canonicalCaseId": "solver-evidence/production/c20-take-callable-field",
+      "currentInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "qualification": "Original observations remain historical; current method bytes match."
+    },
+    {
+      "member": "CONTRACT",
+      "memberCaseId": "contracts/C28/conditional-reborrow-disjoint",
+      "canonicalCaseId": "tests/corpus/run/borrow-baseline/conditional-reborrow-disjoint.buk",
+      "memberInputSha256": "ca443f0a5199e475d0436c8f76ff070e1d7f0978c22cb71f812764fa8c905eaf",
+      "currentInputSha256": "c98095888a58b4ab51802ddb51d1834ff667e5cca368e8b76cef2ad9609b749c",
+      "sourceSha256": "ca443f0a5199e475d0436c8f76ff070e1d7f0978c22cb71f812764fa8c905eaf",
+      "qualification": "Raw source SHA is not the canonical compound discovery/header/library input SHA. Old observation fields remain unchanged in historicalObservations."
+    },
+    {
+      "member": "CONTRACT",
+      "memberCaseId": "contracts/C28/conditional-reborrow-ended",
+      "canonicalCaseId": "tests/corpus/run/borrow-baseline/conditional-reborrow-ended.buk",
+      "memberInputSha256": "d85b4ce5a95d96701f6de0f5a63b66376a27adc8d633dd319f3f1e9a9cd8094f",
+      "currentInputSha256": "b83ee7cbb245854504fba987897e70fbb83bd9de7344e821d043772d0d412b66",
+      "sourceSha256": "d85b4ce5a95d96701f6de0f5a63b66376a27adc8d633dd319f3f1e9a9cd8094f",
+      "qualification": "Raw source SHA is not the canonical compound discovery/header/library input SHA. Old observation fields remain unchanged in historicalObservations."
+    },
+    {
+      "member": "CONTRACT",
+      "memberCaseId": "contracts/C28/conditional-reborrow-live",
+      "canonicalCaseId": "tests/corpus/fail/borrow-baseline/conditional-reborrow-live.buk",
+      "memberInputSha256": "0af7aedba0cbff6ed19ca70f99979cc7a63cf1457211141a07ca039f07f3ba0a",
+      "currentInputSha256": "675c3a8fd7b50b17ce730ed85a4fb7f8afd0c615612ecd9426d71e887eacac96",
+      "sourceSha256": "0af7aedba0cbff6ed19ca70f99979cc7a63cf1457211141a07ca039f07f3ba0a",
+      "qualification": "Raw source SHA is not the canonical compound discovery/header/library input SHA. Old observation fields remain unchanged in historicalObservations."
+    },
+    {
+      "member": "CONTRACT",
+      "memberCaseId": "contracts/C28/conditional-reborrow-loop-carried",
+      "canonicalCaseId": "tests/corpus/fail/borrow-baseline/conditional-reborrow-loop-carried.buk",
+      "memberInputSha256": "ace2f05d25a7203e191debabd5de2ad04c7058846ca9ee8a4d75635fde5c4cf9",
+      "currentInputSha256": "4bb0cfd529caa95af7344bfd069f450ba4b6ee0036e9b1f753eaa22e608107cd",
+      "sourceSha256": "ace2f05d25a7203e191debabd5de2ad04c7058846ca9ee8a4d75635fde5c4cf9",
+      "qualification": "Raw source SHA is not the canonical compound discovery/header/library input SHA. Old observation fields remain unchanged in historicalObservations."
+    },
+    {
+      "member": "CONTRACT",
+      "memberCaseId": "contracts/C28/conditional-reborrow-loop-ended",
+      "canonicalCaseId": "tests/corpus/run/borrow-baseline/conditional-reborrow-loop-ended.buk",
+      "memberInputSha256": "d4f230884821994c88425de8ed4838c7ecafdb34f967ac8b57e479bdce599adf",
+      "currentInputSha256": "b255a9bd7d004e4504e5f53fde9bf6198e246dd75344a6367e1b8c33e14db761",
+      "sourceSha256": "d4f230884821994c88425de8ed4838c7ecafdb34f967ac8b57e479bdce599adf",
+      "qualification": "Raw source SHA is not the canonical compound discovery/header/library input SHA. Old observation fields remain unchanged in historicalObservations."
+    },
+    {
+      "member": "CONTRACT",
+      "memberCaseId": "contracts/C28/get-or-insert-found",
+      "canonicalCaseId": "tests/corpus/run/borrow-baseline/get-or-insert-found.buk",
+      "memberInputSha256": "79c2fc7035beb0225054da4c885e2f69da686a833cacb67339182c6419a20418",
+      "currentInputSha256": "fbee6c5c04a6820671b130a8c74d8391df1c56e3f38fcca474863b50e91a0859",
+      "sourceSha256": "79c2fc7035beb0225054da4c885e2f69da686a833cacb67339182c6419a20418",
+      "qualification": "Raw source SHA is not the canonical compound discovery/header/library input SHA. Old observation fields remain unchanged in historicalObservations."
+    },
+    {
+      "member": "CONTRACT",
+      "memberCaseId": "contracts/C28/get-or-insert-live-view-write",
+      "canonicalCaseId": "tests/corpus/fail/borrow-baseline/get-or-insert-live-view-write.buk",
+      "memberInputSha256": "34401bffe8ace916d920c8719bddb0f56634ab5ad9aa083b1df20a2b53abf3be",
+      "currentInputSha256": "9b12319bcde8e6e41b61edfbf885ab83413c898adc2414e1064510122ac633a3",
+      "sourceSha256": "34401bffe8ace916d920c8719bddb0f56634ab5ad9aa083b1df20a2b53abf3be",
+      "qualification": "Raw source SHA is not the canonical compound discovery/header/library input SHA. Old observation fields remain unchanged in historicalObservations."
+    },
+    {
+      "member": "CONTRACT",
+      "memberCaseId": "contracts/C28/get-or-insert-missing",
+      "canonicalCaseId": "tests/corpus/run/borrow-baseline/get-or-insert-missing.buk",
+      "memberInputSha256": "103b9e86e248785eb941ac9804c7e331a694d85af8309e859e9fe7813cee13b8",
+      "currentInputSha256": "8c1c0bcd2879915f5e58f82620df3126fd71343626d75dd75037fab4f647aab7",
+      "sourceSha256": "103b9e86e248785eb941ac9804c7e331a694d85af8309e859e9fe7813cee13b8",
+      "qualification": "Raw source SHA is not the canonical compound discovery/header/library input SHA. Old observation fields remain unchanged in historicalObservations."
+    },
+    {
+      "member": "CONTRACT",
+      "memberCaseId": "contracts/C28/get-or-insert-option-join",
+      "canonicalCaseId": "tests/corpus/run/borrow-baseline/get-or-insert-option-join.buk",
+      "memberInputSha256": "a882418bb06c0045a3c515e50a99cbe45d0c3e955f8374c91fd1abdc7f814f5c",
+      "currentInputSha256": "bc137300aaccaf6a522c51ee8b22968bdc4d86374843e61823150e3e6ff8797e",
+      "sourceSha256": "a882418bb06c0045a3c515e50a99cbe45d0c3e955f8374c91fd1abdc7f814f5c",
+      "qualification": "Raw source SHA is not the canonical compound discovery/header/library input SHA. Old observation fields remain unchanged in historicalObservations."
+    }
+  ],
+  "rowBindings": [
+    {
+      "member": "SOLVER",
+      "rowId": "claim/C04/T1a",
+      "memberCaseId": "solver-evidence/raw/C04-T1a",
+      "historicalObservations": 1
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "claim/C04/T1b",
+      "memberCaseId": "solver-evidence/raw/C04-T1b",
+      "historicalObservations": 1
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "claim/C04/T1c",
+      "memberCaseId": "solver-evidence/raw/C04-T1c",
+      "historicalObservations": 1
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "claim/C05/T2",
+      "memberCaseId": "solver-evidence/raw/C05-T2",
+      "historicalObservations": 1
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "claim/C05/T2b",
+      "memberCaseId": "solver-evidence/raw/C05-T2b",
+      "historicalObservations": 1
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "claim/C05/T2c",
+      "memberCaseId": "solver-evidence/raw/C05-T2c",
+      "historicalObservations": 1
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "member-observation/SOLVER/raw/C06-coincident",
+      "memberCaseId": "solver-evidence/raw/C06-coincident",
+      "historicalObservations": 1
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "member-observation/SOLVER/raw/C06-after",
+      "memberCaseId": "solver-evidence/raw/C06-after",
+      "historicalObservations": 1
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "member-observation/SOLVER/raw/C07-reserved",
+      "memberCaseId": "solver-evidence/raw/C07-reserved",
+      "historicalObservations": 1
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "member-observation/SOLVER/raw/C07-killed",
+      "memberCaseId": "solver-evidence/raw/C07-killed",
+      "historicalObservations": 1
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "member-observation/SOLVER/raw/C09-product",
+      "memberCaseId": "solver-evidence/raw/C09-product",
+      "historicalObservations": 1
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "member-observation/SOLVER/raw/C09-ceiling",
+      "memberCaseId": "solver-evidence/raw/C09-ceiling",
+      "historicalObservations": 1
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "member-observation/SOLVER/raw/dense-every-live-field",
+      "memberCaseId": "solver-evidence/raw/dense-every-live-field",
+      "historicalObservations": 1
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "claim/C05/pipeline-kill-at-write",
+      "memberCaseId": "solver-evidence/production/c05-live-self",
+      "historicalObservations": 2
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "claim/C05/pipeline-kill-at-write",
+      "memberCaseId": "solver-evidence/production/c05-kill-at-write",
+      "historicalObservations": 2
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "claim/C05/pipeline-divergent-kill",
+      "memberCaseId": "solver-evidence/production/c05-divergent-kill",
+      "historicalObservations": 2
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "claim/C05/pipeline-kill-at-write",
+      "memberCaseId": "solver-evidence/production/c05-overlap-control",
+      "historicalObservations": 2
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "claim/C20/place-cleanup-summary",
+      "memberCaseId": "solver-evidence/production/c20-static-field",
+      "historicalObservations": 2
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "claim/C20/place-cleanup-summary",
+      "memberCaseId": "solver-evidence/production/c20-whole-local",
+      "historicalObservations": 2
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "claim/C20/place-cleanup-summary",
+      "memberCaseId": "solver-evidence/production/c20-deferred-thunk",
+      "historicalObservations": 2
+    },
+    {
+      "member": "SOLVER",
+      "rowId": "member-observation/SOLVER/C20-named-local-callable-MIR051",
+      "memberCaseId": "solver-evidence/production/c20-take-callable-field",
+      "historicalObservations": 2
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/C28/conditional-reborrow-disjoint",
+      "memberCaseId": "contracts/C28/conditional-reborrow-disjoint",
+      "historicalObservations": 1
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/C28/conditional-reborrow-ended",
+      "memberCaseId": "contracts/C28/conditional-reborrow-ended",
+      "historicalObservations": 1
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/C28/conditional-reborrow-live",
+      "memberCaseId": "contracts/C28/conditional-reborrow-live",
+      "historicalObservations": 1
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/C28/conditional-reborrow-loop-carried",
+      "memberCaseId": "contracts/C28/conditional-reborrow-loop-carried",
+      "historicalObservations": 1
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/C28/conditional-reborrow-loop-ended",
+      "memberCaseId": "contracts/C28/conditional-reborrow-loop-ended",
+      "historicalObservations": 1
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/C28/get-or-insert-found",
+      "memberCaseId": "contracts/C28/get-or-insert-found",
+      "historicalObservations": 1
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/C28/get-or-insert-live-view-write",
+      "memberCaseId": "contracts/C28/get-or-insert-live-view-write",
+      "historicalObservations": 1
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/C28/get-or-insert-missing",
+      "memberCaseId": "contracts/C28/get-or-insert-missing",
+      "historicalObservations": 1
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/C28/get-or-insert-option-join",
+      "memberCaseId": "contracts/C28/get-or-insert-option-join",
+      "historicalObservations": 1
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/diagnostic/sem202",
+      "canonicalCaseId": "tests/corpus/fail/borrow-fix-g2b1/default-result-change-after.buk",
+      "originalRecord": "diagnosticCaptures/sem202",
+      "qualification": "Original capture/comparison tuples and checked-file pins preserved in sourceRecord.memberEvidence.record."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/diagnostic/sem349",
+      "canonicalCaseId": "tests/corpus/fail/memory-safety/await-nested-generic-span-parameter.buk",
+      "originalRecord": "diagnosticCaptures/sem349",
+      "qualification": "Original capture/comparison tuples and checked-file pins preserved in sourceRecord.memberEvidence.record."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/diagnostic/sem351",
+      "canonicalCaseId": "tests/corpus/fail/memory-safety/take-transfer-local-escape.buk",
+      "originalRecord": "diagnosticCaptures/sem351",
+      "qualification": "Original capture/comparison tuples and checked-file pins preserved in sourceRecord.memberEvidence.record."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/diagnostic/sem354",
+      "canonicalCaseId": "tests/corpus/fail/box-element-access/temporary-outlives-statement.buk",
+      "originalRecord": "diagnosticCaptures/sem354",
+      "qualification": "Original capture/comparison tuples and checked-file pins preserved in sourceRecord.memberEvidence.record."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/diagnostic/sem356",
+      "canonicalCaseId": "tests/corpus/fail/relations/forwarded-relation-underivable.buk",
+      "originalRecord": "diagnosticCaptures/sem356",
+      "qualification": "Original capture/comparison tuples and checked-file pins preserved in sourceRecord.memberEvidence.record."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/diagnostic/sem356-retains",
+      "canonicalCaseId": "tests/corpus/fail/memory-safety/carried-loan-conformance-index-store-unstated.buk",
+      "originalRecord": "diagnosticCaptures/sem356-retains",
+      "qualification": "Original capture/comparison tuples and checked-file pins preserved in sourceRecord.memberEvidence.record."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/diagnostic/sem356-access",
+      "canonicalCaseId": "tests/corpus/fail/borrow-fix-g2b1/generic-member-exceeds-access-ceiling.buk",
+      "originalRecord": "diagnosticCaptures/sem356-access",
+      "qualification": "Original capture/comparison tuples and checked-file pins preserved in sourceRecord.memberEvidence.record."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/diagnostic/sem410",
+      "canonicalCaseId": "tests/corpus/fail/opaque-admission/mixed-explicit-producer.buk",
+      "originalRecord": "diagnosticCaptures/sem410",
+      "qualification": "Original capture/comparison tuples and checked-file pins preserved in sourceRecord.memberEvidence.record."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/diagnostic/sem356-multi-member",
+      "canonicalCaseId": "tests/corpus/fail/borrow-baseline/multi-member-witness",
+      "originalRecord": "diagnosticCaptures/sem356-multi-member",
+      "qualification": "Original capture/comparison tuples and checked-file pins preserved in sourceRecord.memberEvidence.record."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/truth/constant-index-defer",
+      "canonicalCaseId": "tests/corpus/run/borrow-precision/constant-index-defer.buk",
+      "originalRecord": "truthProbes",
+      "qualification": "Original passed test and bounded result retained; I2 source/tree remains separate."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/truth/aggregate-temporary-argument",
+      "canonicalCaseId": "tests/corpus/run/edge-reclaim/aggregate-temporary-argument.buk",
+      "originalRecord": "truthProbes",
+      "qualification": "Original passed test and bounded result retained; I2 source/tree remains separate."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/truth/aggregate-local-dropped",
+      "canonicalCaseId": "tests/corpus/run/edge-reclaim/aggregate-local-dropped.buk",
+      "originalRecord": "truthProbes",
+      "qualification": "Original passed test and bounded result retained; I2 source/tree remains separate."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/truth/capture-demand-defer-element-write-runtime-index",
+      "canonicalCaseId": "tests/corpus/fail/memory-safety/capture-demand-defer-element-write-runtime-index.buk",
+      "originalRecord": "truthProbes",
+      "qualification": "Original passed test and bounded result retained; I2 source/tree remains separate."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/contracts-evidence/callable/EL1-01",
+      "canonicalCaseId": "contracts-evidence/callable/EL1-01",
+      "originalRecord": "callableIdentity",
+      "qualification": "Original exact method/source/anchor refs preserved; current method bytes match."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/contracts-evidence/callable/EL1-02",
+      "canonicalCaseId": "contracts-evidence/callable/EL1-02",
+      "originalRecord": "callableIdentity",
+      "qualification": "Original exact method/source/anchor refs preserved; current method bytes match."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/contracts-evidence/callable/EL1-03",
+      "canonicalCaseId": "contracts-evidence/callable/EL1-03",
+      "originalRecord": "callableIdentity",
+      "qualification": "Original exact method/source/anchor refs preserved; current method bytes match."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/contracts-evidence/callable/EL1-04",
+      "canonicalCaseId": "contracts-evidence/callable/EL1-04",
+      "originalRecord": "callableIdentity",
+      "qualification": "Original exact method/source/anchor refs preserved; current method bytes match."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/contracts-evidence/callable/EL1-05",
+      "canonicalCaseId": "contracts-evidence/callable/EL1-05",
+      "originalRecord": "callableIdentity",
+      "qualification": "Original exact method/source/anchor refs preserved; current method bytes match."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/contracts-evidence/callable/EL1-06",
+      "canonicalCaseId": "contracts-evidence/callable/EL1-06",
+      "originalRecord": "callableIdentity",
+      "qualification": "Original exact method/source/anchor refs preserved; current method bytes match."
+    },
+    {
+      "member": "CONTRACT",
+      "rowId": "member-observation/CONTRACT/contracts-evidence/callable/EL1-07",
+      "canonicalCaseId": "contracts-evidence/callable/EL1-07",
+      "originalRecord": "callableIdentity",
+      "qualification": "Original exact method/source/anchor refs preserved; current method bytes match."
+    }
+  ],
+  "sourceProjection": {
+    "command": "pwsh -NoProfile -File ./tools/borrow-matrix.ps1 census -Path tests/borrow-matrix -CensusPaths .buk/borrow-baseline-integration/census-join/paths.json -Output .buk/borrow-baseline-integration/census-join/source-projection.json",
+    "sha256": "b90695122a7d8289a057a9f675d170e915b633ff44bd5447c88ac339c1c1cf1d",
+    "projectedCases": 3225,
+    "libraryInputSha256": "5187444e92a22e70413249413b12aea926e0b05a5afef123329b2ffc5b96af3a",
+    "originalLibraryIdentityUnchanged": true,
+    "qualification": "Source inspection only, no executed current diagnosis or acceptance."
+  },
+  "retainedL6cByteProofs": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/build-after.json",
+      "sha256": "0c0518993955d68bca95b197a5337cbe5edd0de153b569447da4594b4692d130",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/build-before.json",
+      "sha256": "997da591ff08ae648b9b87c982908af6b6b32ec430fbe8dbb8f5018c1f9d3687",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/build.log",
+      "sha256": "0360e4311beed9e12a411102bff2b1583512e706b482c2a54da37644287e0c41",
+      "bytes": 405
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus-after.json",
+      "sha256": "0c0518993955d68bca95b197a5337cbe5edd0de153b569447da4594b4692d130",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus-before.json",
+      "sha256": "0c0518993955d68bca95b197a5337cbe5edd0de153b569447da4594b4692d130",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus-counts.json",
+      "sha256": "090d6de9e592da2cbf0112e1e1abe58cd706cebdd52a9b00ebbd2060761eb085",
+      "bytes": 3762
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus-drivers-after.json",
+      "sha256": "e775c23ecf75f23cd4c8626d9de55c035559776e142bd2711005383e790668bd",
+      "bytes": 556
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus-drivers-before.json",
+      "sha256": "e775c23ecf75f23cd4c8626d9de55c035559776e142bd2711005383e790668bd",
+      "bytes": 556
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus.log",
+      "sha256": "bacdaa798b02d036332c7a0dbe7cfdb020c017b9ff431fdd0ea5fd97ec4f5f78",
+      "bytes": 778
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus.trx",
+      "sha256": "81933550c3eda5ac21f271bc733ff80678e91c53ff24e87ca3c451398969aa6c",
+      "bytes": 30075
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/format-before.json",
+      "sha256": "997da591ff08ae648b9b87c982908af6b6b32ec430fbe8dbb8f5018c1f9d3687",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/format.log",
+      "sha256": "20c0445500c60dbadb9ccc21df1f6897fd5e063077de9f57924c7edea8c7932e",
+      "bytes": 680
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/source-after-format.json",
+      "sha256": "90d7d20a7d3394c53427f727a94bcadd7e74de4aa03e4ef5c998ab940cdb863e",
+      "bytes": 296
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/source-before-format.json",
+      "sha256": "e0eeb1136b092a274ab5718e8248df9d9d1cd9d89a50b9430537bb29edd3c447",
+      "bytes": 469
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/check/after.json",
+      "sha256": "4ceb1faf7d6b46a5119fd9dcc256a7e05c41a1d83adf40eb671eb54eb59c1ca2",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/check/before.json",
+      "sha256": "4ceb1faf7d6b46a5119fd9dcc256a7e05c41a1d83adf40eb671eb54eb59c1ca2",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/check/check.log",
+      "sha256": "2d79931d59ce622d163bb7f51559df281d3038d84be96898f8b598c45bf91e3b",
+      "bytes": 2807
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/check/check.trx",
+      "sha256": "825f4438531f3d89b07876df6144bb9501ac30d85a47ea5024b3e6f1b62d2747",
+      "bytes": 50911
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/check/counts.json",
+      "sha256": "6ebfed6e4f39a9bb05b3d86df4374460edc7c44aafc5b40d7c11ce5e46ff49f3",
+      "bytes": 4601
+    }
+  ],
+  "retainedManifest": {
+    "path": "roadmap/assessments/borrow-baseline-001/evidence/original-replay-run-manifest-7308e3f5.json",
+    "sha256": "7308e3f5b2570384a037d67819d2c11e28f0731cf5a83021cd6bb5fc3225dc8d",
+    "committedBlobSha1": "3a3606f0a26cf19713ff5b0de95bec40d74bc5fa",
+    "noFilterBlobSha1": "3a3606f0a26cf19713ff5b0de95bec40d74bc5fa"
+  },
+  "nativeReplay": "Original collection passes independently; native25/9/16 failed (7WC/7ICE/1FR/1WD), original outer1/0/1. Join(a)/SEM174/p-let debt remains suspected; C33 always unsound.",
+  "budgetPolicy": "BR29: post-PERF measured finite-route calibration prices reviewed S1 numerical resource/effort policy. Future target generators, independent references, genuine mutants, first detection and soak qualify in T2.14; no blanket N/A or claimed future throughput."
+}

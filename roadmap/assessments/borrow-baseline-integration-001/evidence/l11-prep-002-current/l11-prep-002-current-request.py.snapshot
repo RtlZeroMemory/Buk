@@ -1,0 +1,128 @@
+"""BR41 refresh only current formatted-source metadata and unexecuted95 wrappers."""
+from pathlib import Path
+import copy,hashlib,json,os,re,subprocess
+from datetime import datetime,timezone
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'l11-prep-002-format'
+ASSESS=Path('roadmap/assessments/borrow-baseline-integration-001')
+ENV=dict(os.environ,GIT_OPTIONAL_LOCKS='0')
+for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE'):ENV.pop(key,None)
+def git(*args):
+    run=subprocess.run(['git','-C',str(ROOT),*args],capture_output=True,env=ENV)
+    if run.returncode:raise RuntimeError(run.stdout.decode()+run.stderr.decode())
+    return run.stdout
+def sha(path):
+    digest=hashlib.sha256()
+    with path.open('rb') as stream:
+        for block in iter(lambda:stream.read(1024*1024),b''):digest.update(block)
+    return digest.hexdigest()
+def save(path,value):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8',newline='\n')
+head=git('rev-parse','HEAD').decode().strip();tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if head!='225ac17b7322b2ff55097ea57c91b53d32b9c8b3' or git('status','--porcelain'):raise RuntimeError('actual formatted clean source required')
+request_path=ROOT/ASSESS/'consumer-repairs-001-request.json'
+if sha(request_path)!='4aad8a89fd6dc48882a9be1278904a7ca7bf3831b4d398c6be95aced24084bb9':raise RuntimeError('original95request changed')
+request=json.loads(request_path.read_text(encoding='utf-8'))
+original_filter=request['filter']
+old_inventory=json.loads((ROOT/ASSESS/'consumer-repairs-002-input-inventory.json').read_text(encoding='utf-8'))
+files=sorted({item['sourcePath'] for group in request['groups'] for item in group.get('selections',[])})
+methods={};declaration_files=[]
+attributes=re.compile(r'(?ms)^\s*\[<(.*?)>\]')
+for path in files:
+    source=(ROOT/path).read_text(encoding='utf-8-sig');previous=0;declarations=[]
+    for match in re.finditer(r'(?m)^[ \t]*member\s+[^.\n]+\.``([^`]+)``',source):
+        attrs='\n'.join(item[1] for item in attributes.finditer(source,previous,match.start()));previous=match.end()
+        fact=bool(re.search(r'\bFact\b',attrs));theory=bool(re.search(r'\bTheory\b',attrs))
+        if not fact and not theory:continue
+        inline=len(re.findall(r'\bInlineData\s*\(',attrs));dynamic=bool(re.search(r'\bMemberData\b|\bClassData\b',attrs))
+        row=dict(name=match[1],line=source.count('\n',0,match.start())+1,kind='Fact' if fact else 'Theory',inlineRows=inline,staticRowCount=None if dynamic else 1 if fact else inline,attributes=attrs)
+        declarations.append(row);methods[(path,match[1])]=row
+    declaration_files.append(dict(path=path,sourceSha256=sha(ROOT/path),gitBlob=git('rev-parse',head+':'+path).decode().strip(),declarations=declarations))
+for group in request['groups']:
+    for item in group.get('selections',[]):
+        path=item['sourcePath'];item.update(sourceCommit=head,sourceTree=tree,sourceSha256=sha(ROOT/path),executed=False)
+        if 'definitions' in item:
+            item['definitions']=[methods[(path,row['name'])] for row in item['definitions']]
+            if not item.get('filter') and sum(row['staticRowCount'] for row in item['definitions'])!=item['expectedExistingRows']:raise RuntimeError('formatter changed selected cardinality')
+    if group['id']=='corpus-direct-consumer':group.update(sourceCommit=head,sourceTree=tree,sourceSha256=sha(ROOT/group['sourcePath']))
+if sum(group['expectedExistingRows'] for group in request['groups'])!=95:raise RuntimeError('95count drift')
+
+blobs={}
+for entry in git('ls-tree','-rz','--full-tree',head).split(b'\0'):
+    if not entry:continue
+    meta,path=entry.split(b'\t',1);mode,kind,blob=meta.decode().split()
+    if kind=='blob':blobs[path.decode('utf-8')]=(mode,blob)
+current_files=[]
+for old in old_inventory['files']:
+    path=old['path'];mode,blob=blobs[path]
+    current_files.append(dict(path=path,gitMode=mode,gitBlob=blob,bytes=(ROOT/path).stat().st_size,sha256=sha(ROOT/path)))
+by_path={row['path']:row for row in current_files}
+corpus=next(group for group in request['groups'] if group['id']=='corpus-direct-consumer')
+for fixture in corpus['fixtureFiles']:
+    fixture['files']=[by_path[row['path']] for row in fixture['files']]
+current_inputs=copy.deepcopy(old_inventory)
+current_inputs.update(phase='L11-PREP-002 current formatted source/helper/driver/fixture byte inventory; no build/test/native',sourceCommit=head,sourceTree=tree,files=current_files,corpusFixtures=corpus['fixtureFiles'],currentSourceFormatted=True,currentSourceCompiled=False,physicalCompilerImagesQualified=False)
+for factory in current_inputs['factoryInputs']:factory['sha256']=sha(ROOT/factory['path'])
+source_path=ROOT/ASSESS/'consumer-repairs-003-source-inventory.json'
+input_path=ROOT/ASSESS/'consumer-repairs-003-input-inventory.json'
+save(source_path,dict(phase='current formatted source declarations only; UNEXECUTED',sourceCommit=head,sourceTree=tree,files=declaration_files,expectedRows=95,newRows=15,existingSupportingRows=2,sourceDeclsNotExecution=True,formatterPassed=True,buildPassed=False))
+save(input_path,current_inputs)
+
+previous=ROOT/ASSESS/'evidence/br40-consumer-repairs-002'
+current=ROOT/ASSESS/'evidence/l11-prep-002-current'
+current.mkdir(exist_ok=False)
+for name in ('capture-identity.ps1','execute-l11.ps1','read-run-evidence.ps1'):
+    source=(previous/name).read_text(encoding='utf-8-sig')
+    if name=='capture-identity.ps1':
+        source=source.replace('evidence/br40-consumer-repairs-002/','evidence/l11-prep-002-current/')
+        source=source.replace('consumer-repairs-002-input-inventory.json','consumer-repairs-003-input-inventory.json')
+        source=source.replace('consumer-repairs-002-source-inventory.json','consumer-repairs-003-source-inventory.json')
+        source=source.replace("    'roadmap/assessments/borrow-baseline-integration-001/consumer-repairs-002.md',", "    'roadmap/assessments/borrow-baseline-integration-001/consumer-repairs-002.md',\n    'roadmap/assessments/borrow-baseline-integration-001/l11-prep-002-format-and-current-pins.json',")
+    (current/name).write_text(source,encoding='utf-8',newline='\n')
+wrappers=[dict(path=(current/name).relative_to(ROOT).as_posix(),sha256=sha(current/name),executed=False) for name in ('capture-identity.ps1','execute-l11.ps1','read-run-evidence.ps1')]
+request.update(phase='L11-PREP-002 FORMATTER PASS, current95 metadata PREPARATION READY; known regression-owner delta and source consultation pending; NO execution GO',sourceCommit=head,sourceTree=tree,sourceManifest='consumer-repairs-003-source-inventory.json',sourceManifestSha256=sha(source_path),currentInputManifest='consumer-repairs-003-input-inventory.json',currentInputManifestSha256=sha(input_path),preparedWrappers=wrappers,wrapperExecuted=False,formatExecuted=True,currentSourceFullyFormatted=True,sourceCompiled=False,executed=False,qualifyingEvidence=False,heavyGoGranted=False,actualNativeExecutions=0,formatterPreparation=dict(lease='L11-PREP-002',attemptedSource='ee81cb5a1b6fd8400c4337eec2db16871992a432',attemptedTree='ddf6237ffb8c06d67d68d15af016f37a12a03789',formatterRuns=1,exit=0,formattedSource=head,formattedTree=tree,changedFiles=6,report='l11-prep-002-format-and-current-pins.json',reportSha256=sha(ROOT/ASSESS/'l11-prep-002-format-and-current-pins.json'),currentPinChanges=0,metadataProjectionExit=0,oldFailedFormatterReport='l11-preparation-001-format-failure.json',meaning='real formatting pass only; no compiler/type/runtime/cleanup proof'),previousRequest=dict(path='evidence/l11-prep-002-format/consumer-repairs-001-request-4aad-original.snapshot',sha256='4aad8a89fd6dc48882a9be1278904a7ca7bf3831b4d398c6be95aced24084bb9',sourceCommit='8fb123b38cd98defbea31c937a36d58f76042247',sourceTree='468ba648850979a6f9e6b57d7826697ff1ada8b3',expectedRows=95,unexecuted=True),currentPinProtocol='Actual single supported formatter passed, canonical current-only census projection/reconciliation needed zero pin edits. Raw census b08/549/279, old records/observations/anchors and every golden stay unchanged. Current full source/fixture/helper/driver catalogue and95 method lines/hashes refreshed to the actual clean formatted source.',pendingRegressionOwnerFinding=dict(source='ROOT preliminary frozen8fb consultation update; complete original not yet supplied',finding='new both-engine payload/SDK Fact passes unsupported -Engine; canonical engine selection is absent -Bukc versus explicit -Bukc current compiler',disposition='unchanged under ROOT instruction; complete original consultation and coherent assigned regression-owner delta pending',newEngineParameterAuthorized=False,executedCoverage=False),remaining='Finish formatter-only RELEASE; same-reviewer original consultation/current regression-owner repair; separate execution GO; actual PERF landing/re-anchor, authoritative measurements, final-Affected, five final surfaces, authentic stdlib-core S3 and readiness')
+request['prerequisites']=['Complete same-reviewer source consultation and ROOT-assigned coherent regression-owner delta; formatter pass does not clear the known unsupported-Engine test','Fresh exact current source/input/request/wrapper pins after any future authorized source change','Fresh matching ROOT L11 execution GO; no preparation message grants build/test/native','Successful ordinary build before exact95 bounded selection/check; preserve first failure and authentic attempted evidence']
+request['requestedCommandsAfterSeparateGo']=['ROOT-assigned coherent source regression repair and current consultation resolution','Any further formatter/current pin refresh only under its separately granted boundary','pwsh ./tools/buk.ps1 build','pwsh ./tools/buk.ps1 test -Filter "'+original_filter+'"','pwsh ./tools/buk.ps1 check']
+if request['filter']!=original_filter or request['expectedHarnessRows']!=95 or len(request['finalReviewRequiredSurfaces'])!=5:raise RuntimeError('selection/review drift')
+save(request_path,request)
+(current/(Path(__file__).name+'.snapshot')).write_bytes(Path(__file__).read_bytes())
+note='''# L11-PREP-002 formatted preparation
+
+The one supported formatter on actualee81/ddf passed: tool restore0,
+src0(1formatted240unchanged0errors), tests0(5formatted157unchanged0errors).
+Six source files changed. Exact full F# before bytes, changed after bytes,
+raw stdout/stderr/diffs and used script are retained in the fresh packet.
+One metadata retention attempt stopped on a separately observed raw unified-diff
+blank EOF. Its exact literal evidence-only whitespace rule retains -text and
+reviewable diff; diagnostics and bytes are preserved, with no source normalization
+or formatter retry. The previous failed formatter packet remains unchanged.
+
+Canonical census projection without CaptureExecutionIdentity passed and needed
+zero current pin edits. census.json remains byte-identical b08c806d with549 rows,
+279 cases and all sourceRecords/observations/anchors intact. No golden changed.
+The actual formatted source/checkpoint,95 static definitions, current full input
+catalogue and fresh unexecuted wrapper hashes are recorded in the active request.
+Original4aad95 plus priorb4/ec3 requests and every prior prepared script are kept.
+
+ROOT reports a preliminary frozen8fb regression finding: the new dual-engine
+payload/SDK Fact passes unsupported -Engine. It is intentionally unchanged at
+ROOT's instruction pending the complete original consultation and one coherent
+regression-owner repair. No -Engine compatibility route or second runner is added.
+This preparation is not coverage or source review clearance. Formatting proves
+no F# typing, native execution/replay, deployment, cleanup or soundness claim.
+
+No build/test/check/harness/native/benchmark/grants/S3/remote/PERF/main action ran.
+Separate ROOT execution GO and settled source consultation remain required;
+post-PERF measures/final-Affected/five final surfaces/S3/readiness stay pending.
+'''
+(ROOT/ASSESS/'l11-prep-002-preparation.md').write_text(note,encoding='utf-8',newline='\n')
+git('diff','--check')
+git('add','--',request_path.relative_to(ROOT).as_posix(),source_path.relative_to(ROOT).as_posix(),input_path.relative_to(ROOT).as_posix(),current.relative_to(ROOT).as_posix(),(ASSESS/'l11-prep-002-preparation.md').as_posix())
+git('diff','--cached','--check')
+git('commit','-m','Refresh formatted95-row preparation with exact current input and wrapper pins')
+retention=git('rev-parse','HEAD').decode().strip();retention_tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if git('status','--porcelain'):raise RuntimeError('prepared checkpoint must be clean')
+record=dict(phase='L11-PREP-002 PREPARATION READY; formatter PASS only, known regression/source review and execution GO pending',formattedSource=head,formattedTree=tree,retentionHead=retention,retentionTree=retention_tree,formatterRuns=1,formatterExit=0,currentPinChanges=0,inputFiles=len(current_files),declarationFiles=len(declaration_files),expectedHarnessRows=95,finalReviewSurfaces=5,requestPath=str(request_path),requestSha256=sha(request_path),sourceInventoryPath=str(source_path),sourceInventorySha256=sha(source_path),inputInventoryPath=str(input_path),inputInventorySha256=sha(input_path),wrappers=wrappers,formatterReportSha256=request['formatterPreparation']['reportSha256'],pendingUnsupportedEngineFinding=True,buildTestCheckNativeExecuted=False,clean=True,observedUtc=datetime.now(timezone.utc).isoformat())
+save(OUT/'PREPARATION-READY.json',record)
+print(json.dumps(record))

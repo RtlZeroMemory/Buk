@@ -1,0 +1,75 @@
+// corpus: check
+module Main;
+view struct BorrowScaleView { Value: i32; }
+struct Cell { Value: i32; }
+func Borrow(source: Cell): BorrowScaleView [borrows(result, source)] { return BorrowScaleView { Value: source.Value }; }
+export func Main(): i32
+{
+    var total: i32 = 0;
+    let cell = Cell { Value: 42 };
+    let view0 = Borrow(cell);
+    total = total + view0.Value;
+    let view1 = Borrow(cell);
+    total = total + view1.Value;
+    let view2 = Borrow(cell);
+    total = total + view2.Value;
+    let view3 = Borrow(cell);
+    total = total + view3.Value;
+    let view4 = Borrow(cell);
+    total = total + view4.Value;
+    let view5 = Borrow(cell);
+    total = total + view5.Value;
+    let view6 = Borrow(cell);
+    total = total + view6.Value;
+    let view7 = Borrow(cell);
+    total = total + view7.Value;
+    let view8 = Borrow(cell);
+    total = total + view8.Value;
+    let view9 = Borrow(cell);
+    total = total + view9.Value;
+    let view10 = Borrow(cell);
+    total = total + view10.Value;
+    let view11 = Borrow(cell);
+    total = total + view11.Value;
+    let view12 = Borrow(cell);
+    total = total + view12.Value;
+    let view13 = Borrow(cell);
+    total = total + view13.Value;
+    let view14 = Borrow(cell);
+    total = total + view14.Value;
+    let view15 = Borrow(cell);
+    total = total + view15.Value;
+    let view16 = Borrow(cell);
+    total = total + view16.Value;
+    let view17 = Borrow(cell);
+    total = total + view17.Value;
+    let view18 = Borrow(cell);
+    total = total + view18.Value;
+    let view19 = Borrow(cell);
+    total = total + view19.Value;
+    let view20 = Borrow(cell);
+    total = total + view20.Value;
+    let view21 = Borrow(cell);
+    total = total + view21.Value;
+    let view22 = Borrow(cell);
+    total = total + view22.Value;
+    let view23 = Borrow(cell);
+    total = total + view23.Value;
+    let view24 = Borrow(cell);
+    total = total + view24.Value;
+    let view25 = Borrow(cell);
+    total = total + view25.Value;
+    let view26 = Borrow(cell);
+    total = total + view26.Value;
+    let view27 = Borrow(cell);
+    total = total + view27.Value;
+    let view28 = Borrow(cell);
+    total = total + view28.Value;
+    let view29 = Borrow(cell);
+    total = total + view29.Value;
+    let view30 = Borrow(cell);
+    total = total + view30.Value;
+    let view31 = Borrow(cell);
+    total = total + view31.Value;
+    return total - 1344 + 42;
+}

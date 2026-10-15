@@ -1,0 +1,32 @@
+// corpus: fail
+// expect-error: SEM356 @ 23:5
+// A forwarded ItemRelation whose member neither is independent nor forwards the calls
+// it returns, and that more than one preset fits (a shared and an exclusive lend both
+// accept this exclusive member), stays forwarded after P3b. MIR rejects the member as
+// not refining its slot, where base gave an infrastructure HIR022 (decision BA6).
+module Main;
+
+union Option[T] { None, Some(T) }
+view struct TestView { Value: i32; }
+
+interface Iterator
+{
+    type Item;
+    relation ItemRelation = .Independent;
+    func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)];
+}
+
+struct Cursor
+{
+    Current: TestView;
+
+    func Next(change self): Option[TestView]
+        [borrows(result.Some, self), backed_by(result.Some, self), invalidated_by(result.Some, next_change(self))]
+    {
+        return Option[TestView].Some(self.Current);
+    }
+}
+
+conform Cursor to Iterator { type Item = TestView; relation ItemRelation = .Forwarded; }
+
+export func Main(): i32 { return 42; }

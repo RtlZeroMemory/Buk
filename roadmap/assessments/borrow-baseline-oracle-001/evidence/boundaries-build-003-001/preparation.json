@@ -1,0 +1,76 @@
+{
+  "status": "IMPLEMENTED waiting bounded host GO",
+  "sourceCommit": "74c28de1259e0dfe8c772d5f3b2e00e3aaab3ae1",
+  "actualTree": "b8523921890cdf2806bc8530d5e61339473ca094",
+  "worktreeStatus": [],
+  "driverSha256": "36bce2bee1b574dbde964054d38189554ec623fe8f228eb36df570958c61cc70",
+  "finding": "OSR1/O12 continue test-source REPAIR; two genuine SEM329 pre-native failures preserved",
+  "ownerTrace": "roadmap/assessments/borrow-baseline-oracle-001/continue-carrier-trace.md",
+  "sourceDelta": "Ordinary body-bearing Capture(owner: Shared[Cell]):i32 confines bound Get view/raw-pointer computation to its own activation. Helper owns no Scratch/cleanup; live and post-inner probes remain in Run/outer before terminal fallback. Native capture ABI/result/body and expected42/221/outputs/nomarker unchanged.",
+  "unobserved": "Exact hidden carrier local/loan/edge IDs in rejected continue MIR: no dump exists; source-derived hypothesis only. Scalar before is noncarrying under canonical gates.",
+  "selection": {
+    "method": "inner scratch lexical retirement precedes the enclosing function exit",
+    "parameters": [
+      "fallthrough",
+      "break",
+      "continue"
+    ],
+    "expectedTrxRows": 3,
+    "expectedNativeObservations": 6,
+    "expectedOrderedObjects": 18,
+    "filter": "Category=RuntimeOracle&FullyQualifiedName~Buk.Tests.RuntimeOracleTests.inner scratch lexical retirement precedes the enclosing function exit",
+    "actualCountsAuthoritative": true
+  },
+  "carriedUnchanged": {
+    "sourceCommit": "dc67a3374d429ed02a71482d58489ebe4f4d8be8",
+    "tree": "980e19b1402502e8545722a082c471504d0e1b15",
+    "packet": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-001/index.json",
+    "sha256": "a8b6ceaf5a90cb1cce9fb9c2d21ee749846d9dedf45f6f36157842cbdcb55ca6",
+    "coverage": "3 logical-count rows/five native observations/15ordered objects remain old tuple; source/helper/native rendering proof and same normal compiler guarded",
+    "noSyntheticFullCurrentResult": true
+  },
+  "failed002Retention": {
+    "checkpoint": "9423ab94c5d9431bc1d5b440d5fef037827a266d",
+    "tree": "aca1d1c226196f4ad6ccf5ea6d73232c6defefbf",
+    "rawCommittedFilesMatched": 53,
+    "missing": 0,
+    "drift": 0,
+    "native": 0,
+    "checkAttempted": false
+  },
+  "commandSequence": [
+    "pwsh ./tools/buk.ps1 format with authentic log; commit actual formatted source/tree even unchanged",
+    "pwsh ./tools/buk.ps1 build ordinary route/automatic required init; no explicit Full",
+    "pwsh -NoProfile -File .buk/oracle/boundaries-003/run-focus.ps1",
+    "pwsh -NoProfile -File .buk/oracle/boundaries-003/run-check.ps1 only coherent actual stable3/3/0/0 and carried logical3/normal compiler proof",
+    "Explicit RELEASE when all owned heavy ended; authentic retention/rawblob verification; same independent source reviewer delta recheck before READY"
+  ],
+  "files": [
+    {
+      "path": ".buk/oracle/boundaries-003/run-focus.ps1",
+      "sha256": "21b36bc9efb1aeb1977e391fdf20bd3a77f64fa1a1253fd52feba727e0381757"
+    },
+    {
+      "path": ".buk/oracle/boundaries-003/run-check.ps1",
+      "sha256": "26a9a2f8b2c44077bd3678cbc1372f758cf5d5634f74b29e31f248ecd2b22f36"
+    },
+    {
+      "path": ".buk/oracle/boundaries-003/retain.ps1",
+      "sha256": "fa29e6e1a7486b51a4973377631ed084bf378640dafe0e55161c3dbfb51d5068"
+    },
+    {
+      "path": ".buk/oracle/boundaries-003/retain-byte-witness.ps1",
+      "sha256": "3a50a67886a8cd00593faf53b65a89ae7c04f8090c65e850549f2c24a1ef8dba"
+    },
+    {
+      "path": ".buk/oracle/boundaries-003/rendering-proof.json",
+      "sha256": "b48c6999851dad8ba660734731b58f8fe1ced3e2998198b59bd8f7517bc7450c"
+    },
+    {
+      "path": ".buk/oracle/boundaries-003/implementation.patch",
+      "sha256": "e924be80e39b6ce90ef06123e7e415ed672a3bfc1797cbe69341d50b21da53c2"
+    }
+  ],
+  "privateScriptParsers": "all4 PowerShell AST parses0errors, compiler-free; no F# compile or native run",
+  "restriction": "No heavy before new root GO/I4b release; no APIs/verdict/golden relaxation/unchanged logical passing rerun/fullsuite/S3/benchmark/Full/caps/H08image/mainmerge. Original omissions remain proposed, not executed mutants."
+}

@@ -1,0 +1,5 @@
+# Exact retained execution bytes are hash inputs, including their line endings.
+* -text whitespace=cr-at-eol
+# Authentic logs/TRX are inspected as retained artifacts, not edited text diffs.
+*.log -diff
+*.trx -diff

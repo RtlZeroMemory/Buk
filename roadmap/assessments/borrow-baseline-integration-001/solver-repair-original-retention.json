@@ -1,0 +1,57 @@
+{
+  "phase": "compiler-free original retention before projection/MSR5 correction",
+  "originalRetentionCommit": "234ebd34980af0719456c8c070d3cf723509cdee",
+  "originalRetentionTree": "04f2ce53025230db2f8dee1f24c54261375b79cc",
+  "artifacts": [
+    {
+      "originalPath": "roadmap/assessments/borrow-baseline-solver-evidence-001/consumer-records.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/solver-consumer-original-234ebd34.json",
+      "sha256": "d4558f0c381b484af955a786e40569646f650922e5dad756219be119201110d8",
+      "rawBlob": "bfbebef1c91b4088abcf04e6e55b228e9b6c67d0",
+      "bytes": 60878
+    },
+    {
+      "originalPath": "roadmap/assessments/borrow-baseline-001/census.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/census-original-234ebd34.json",
+      "sha256": "abf107db2e46bfe1b441da949914f0d0e84abd75f243c2d26a8f0b130cb23171",
+      "rawBlob": "9261c6791fe5cef7a54ee02e47deed4fa3b15c91",
+      "bytes": 1902840
+    },
+    {
+      "originalPath": "roadmap/assessments/borrow-baseline-integration-001/i4b-repair-provenance.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/i4b-repair-provenance-original-234ebd34-946dd4bb.json",
+      "sha256": "946dd4bb526d9611ec019decdd9777699589dd1705abc08f8a9094caecdc8f0b",
+      "rawBlob": "6b199671e3f551ccc14758c4fc6f0b1efa88bd95",
+      "bytes": 7433
+    },
+    {
+      "originalPath": "tests/fixtures/perf-parity/borrow-baseline-live.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/borrow-baseline-live-original-2cc6aa1e.json",
+      "sha256": "2cc6aa1e5e29e526e4e59c16cbca9591de6604c916410bc1acb9c2da661f5fd3",
+      "rawBlob": "331e031b5e258c9ac8e41d4257f4fe949048ce29",
+      "bytes": 8714
+    },
+    {
+      "originalPath": "C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/solver-source-a269bfef-consultation-original.md",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/solver-source-a269bfef-consultation-original.md",
+      "sha256": "97cc1dbe68080a60d53fec8cddcbbed8981c57e91daf9a07b795ee30adf79242",
+      "rawBlob": "0d367627e66810f7cb4b1d04d1dbe14a1857c45f",
+      "bytes": 20489
+    },
+    {
+      "originalPath": "C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/measurements-i4b-234ebd34-result-reconciliation-original.md",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/measurements-i4b-234ebd34-result-reconciliation-original.md",
+      "sha256": "4d71033fa8a134c554dd26ab283a12541c9f7804fc83091a6da75003bc3aaf68",
+      "rawBlob": "423e21f90ed10fbfa061b5ade94e5030d647e1db",
+      "bytes": 16467
+    },
+    {
+      "originalPath": "234ebd34:tests/Buk.Tests/DenseParityTests.fs",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/DenseParityTests-original-a269bfef.fs.snapshot",
+      "sha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
+      "rawBlob": "d99fbcb5f4a80af868cd1985f8728ea2fab3458d",
+      "bytes": 27071
+    }
+  ],
+  "meaning": "All original raw packets,old projections,old dedicated golden/algorithm and original consultations retained unchanged. No executed tuple repin or recapture."
+}
