@@ -1,8 +1,8 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM202
-// BP-R44 C06 cohort extension (copy carrier through Pass (let v = Pass(s))): the C06 reviewer's f9 (rev-liveness) is accepted on the
-// base and its oracle run reads freed memory (0xDDDDDDDD). Owner COINCIDENT-USE-LIVENESS-001; open in
-// Sprint 1 exactly like l4. The contract rejects the reallocating Add while the span is live.
+// BP-R45 loop-carried call-result origins (f9b): inside the loop `let v = Pass(s)` inherits only s's
+// entry-value loans, so the reallocating list.Add before v's use is missed. Accepted today; the oracle
+// run reads freed memory (0xDDDDDDDD). Owner LOOP-CALL-RESULT-ORIGINS-001, open in Sprint 1.
 module Main;
 import Std.Kernel.{Rejected};
 struct Holder { S: Span[i32]; func Pick(self, first: bool, a: Span[i32]): Span[i32] { if first { return a; } return self.S; } }
@@ -21,7 +21,8 @@ export func Main(in storage: Allocator): i32 {
     while n < 3 {
         let v = Pass(s);
         list.Add(7) catch { _ => trap, };
-        s = Either(n == 0, list.AsSpan(), v);
+        let w = Either(n == 0, list.AsSpan(), v);
+        s = w;
         n = n + 1;
     }
     return Head(s);

@@ -1043,3 +1043,10 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
   marked. The C06 cohort gains f1 (field store), f6 (method reading self), f8 and f9 (copy carriers):
   pinned on the BP-R32 C06 row and asserted by the BP-R32 theory (accepted, oracle exit 0xDDDDDDDD).
   They carry no anchored observation yet (gap `bp-r44-cohort-unanchored`); the final re-anchor adds it.
+- BP-R45 (recorded only): new soundness row `integration-observation/BP-R45/loop-call-result-origins`
+  (owner LOOP-CALL-RESULT-ORIGINS-001, open; in the Sprint 1 closure guard). Inside a loop
+  `let v = Pass(s)` inherits only s's entry-value loans, so a reallocating `list.Add` before v's use is
+  missed. Probes `probes/bp-r45-loop-call-result-{f9,f9b,f9c}.buk` (f9 moved off the C06 row) are
+  asserted by the BP-R32 theory: accepted, oracle exit 0xDDDDDDDD (f9, f9b) and 0xDDDDDE0C (f9c, which
+  sums 5 + the poisoned read + 42). Not yet anchored (gap `bp-r45-cohort-unanchored`). Census 561 rows /
+  307 cases / 397 open.

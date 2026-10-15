@@ -8556,14 +8556,76 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R32 confirmed\""
     },
     {
-      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f9.buk",
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r45-loop-call-result-f9.buk",
       "kind": "file",
-      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f9.buk",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r45-loop-call-result-f9.buk",
       "variant": "reconstructed",
       "route": "source",
       "execution": null,
-      "inputSha256": "615c6fed4bdcdb137fdb74bfcf6923f811e8fc12c68b6ced3efc74137561e627",
-      "sourceSha256": "d4719d5576ed1c69230b3a7fc57a9a028d42ba8a904c9d09159fbad188c506e2",
+      "inputSha256": "4e4f1fd3ebbfb009357ab55c247e2cb2bc293da82372d80ec36b3f82e55b0b48",
+      "sourceSha256": "e13f128c58d72de120925fa56de100a535d1ce294db1507e2ea734f776ab043b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R32 confirmed\""
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r45-loop-call-result-f9b.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r45-loop-call-result-f9b.buk",
+      "variant": "reconstructed",
+      "route": "source",
+      "execution": null,
+      "inputSha256": "6793d6858734723ff6a1eaf0ef88d40d01a2d64a3f8ada3899f2c238b4b2f95d",
+      "sourceSha256": "57362309acdc03499fe15079eaa80fca86b7d000452d3b685f6195d5bc4259dc",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R32 confirmed\""
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r45-loop-call-result-f9c.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r45-loop-call-result-f9c.buk",
+      "variant": "reconstructed",
+      "route": "source",
+      "execution": null,
+      "inputSha256": "4836a7059dcfe2c12cc3f336e32a8397f772971c2a8fd252f3ee8e9ed9eeb976",
+      "sourceSha256": "a6304aae2f5b84690795197461c507f223363ecbe06844b2e4bf7a3977e8fdc8",
       "header": {
         "stage": null,
         "deps": [
@@ -44220,8 +44282,7 @@
         "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r32-c06-coincident-uaf.buk",
         "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f1.buk",
         "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f6.buk",
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f8.buk",
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f9.buk"
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-c06-f8.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -44234,7 +44295,7 @@
       "owner": "COINCIDENT-USE-LIVENESS-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Production accepts a read through a span after its list reallocated (`s = Pass(s)` after Adds): the use check orders use before kill but liveness orders kill first, so the loan is live nowhere. The oracle run returns the poison word 0xDDDDDDDD (use after free). BP-R44 extends the cohort: f1 (field store), f6 (method reading self), f8 and f9 (copy carriers) are accepted on the base with the same oracle poison read.",
+        "reason": "Production accepts a read through a span after its list reallocated (`s = Pass(s)` after Adds): the use check orders use before kill but liveness orders kill first, so the loan is live nowhere. The oracle run returns the poison word 0xDDDDDDDD (use after free). BP-R44 extends the cohort: f1 (field store), f6 (method reading self), f8 (copy carrier) are accepted on the base with the same oracle poison read. f9 moved to its own mechanism row (BP-R45, loop-carried call-result origins).",
         "trigger": "COINCIDENT-USE-LIVENESS-001 in the soundness bundle after Sprint 1 (BP-R32).",
         "stdImpact": "not yet adjudicated"
       },
@@ -44357,6 +44418,65 @@
           "integration-observation/BP-R37/export-returned-committed-BKI201"
         ],
         "reason": "Integration observation (BP-R37); retained open until its owning member adjudicates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "integration-observation/BP-R45/loop-call-result-origins",
+      "sourceKey": "integration-observation/BP-R45/loop-call-result-origins",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/BP-R45/loop-call-result-origins",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "BP-R45: COINCIDENT-USE-LIVENESS-001 writer probes f9, f9b, f9c.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r45-loop-call-result-f9.buk",
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r45-loop-call-result-f9b.buk",
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r45-loop-call-result-f9c.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "compiler/borrow-solver.md",
+        "section": "Baseline fixed-point semantics",
+        "text": "Reachability propagates liveness over CFG edges until a kill; subset propagates loan containment; overlap plus live active/reserved loans derives conflicts;"
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "LOOP-CALL-RESULT-ORIGINS-001",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Inside a loop, `let v = Pass(s)` inherits only the entry-value loans of s, so a reallocating list.Add before v is used is missed: f9, f9b and f9c are accepted and their oracle runs read freed memory (0xDDDDDDDD; f9c sums to 0xDDDDDE0C, ordinary exit 89).",
+        "trigger": "LOOP-CALL-RESULT-ORIGINS-001 (BP-R45); Sprint 1 changes no verdict.",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "contract-unsound-in-sprint-1",
+        "owning-repair-LOOP-CALL-RESULT-ORIGINS-001",
+        "bp-r45-cohort-unanchored"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "integration-observation/BP-R45/loop-call-result-origins"
+        ],
+        "reason": "Integration observation (BP-R45); open until its owning repair lands.",
         "reviewEvidence": null
       },
       "historicalObservations": []
@@ -45018,10 +45138,10 @@
   "baselineCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
   "provisionalAccounting": {
     "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 560,
-    "canonicalCases": 305,
-    "applicableOpenSourceRows": 396,
-    "linkedOpenObligationIds": 396,
+    "sourceRows": 561,
+    "canonicalCases": 307,
+    "applicableOpenSourceRows": 397,
+    "linkedOpenObligationIds": 397,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -45030,11 +45150,11 @@
       "false-rejection": 114,
       "historical": 164,
       "internal-error": 63,
-      "soundness": 41,
+      "soundness": 42,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 125,
+      "programme-owned": 126,
       "residual": 0,
       "shrinkage": 0,
       "unassigned": 435

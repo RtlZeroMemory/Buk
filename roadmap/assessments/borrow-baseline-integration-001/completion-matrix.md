@@ -178,7 +178,7 @@ or S3), **open** (a programme row owned by a named later task; never a deferral 
 
 | Item | Post-PERF disposition | Evidence on the merged tree |
 | --- | --- | --- |
-| T1.1 | pending-final: ledger re-anchored (four pins), census-pin fix, BP-R22/R28/R32/R37/R44 cohorts (560 rows, 305 cases, 396 open); partition counts published and recomputed (programme-owned 125, residual 0, shrinkage 0, unassigned 435); the ledger `phase` and the `post-performance-refresh` gaps move at the final re-anchor on the landing candidate (census-contract.md); every row stays open unless adjudicated | BorrowBaselineLedger 82/82 (`24c2cd7b`, after the final r1 batch; refreshed again at the final re-anchor), BorrowBaselineReplay 26/26 |
+| T1.1 | pending-final: ledger re-anchored (four pins), census-pin fix, BP-R22/R28/R32/R37/R44/R45 cohorts (561 rows, 307 cases, 397 open); partition counts published and recomputed (programme-owned 126, residual 0, shrinkage 0, unassigned 435); the ledger `phase` and the `post-performance-refresh` gaps move at the final re-anchor on the landing candidate (census-contract.md); every row stays open unless adjudicated | BorrowBaselineLedger 82/82 (`24c2cd7b`, after the final r1 batch; refreshed again at the final re-anchor), BorrowBaselineReplay 26/26 |
 | T1.2 | pending-D: every pre-PERF number is void as current evidence; re-measured N=5 quiet on the landing candidate | none yet (BP-R11) |
 | T1.3 | done: one policy, no wrong-code/internal-error known-failure mark; the BP-R22 MIR062 probe is asserted as an internal error, never marked | Ledger 75/75; matrix sample 26/26 (`4c56ee24`) |
 | T1.4 | done for the mechanism: oracle on for every corpus and matrix run; BP-R20 index, BP-R23 region chains, BP-R25 trap-handler sweep, M1 per-partition proof, M4 guarded source-free link; suite-time row pending-D | Corpus 4829/4829 (`5f6d9713`), matrix 26/26, RuntimeOracle 61/61 (`04f747c4`) + 608/608 interaction (`0ad7d75e`) |
@@ -195,7 +195,7 @@ or S3), **open** (a programme row owned by a named later task; never a deferral 
 | CP05 | open: every missing safety argument and unsafe twin stays a gap (BP-R22 adds two twin gaps) | census rows |
 | CP06 | done: one validator; the required-key set gains the BP-R22 cohort, nothing else | Ledger 75/75 |
 | CP07 | done: policy and README unchanged; no forbidden marks | Ledger, matrix sample |
-| CP08 | done: 560 source rows / 305 cases / 396 open / 164 non-census, partition counts published; frozen 513/229/349/164 kept in provenance | census `provisionalAccounting` |
+| CP08 | done: 561 source rows / 307 cases / 397 open / 164 non-census, partition counts published; frozen 513/229/349/164 kept in provenance | census `provisionalAccounting` |
 | CP09 | pending-final | — |
 | R1 | done: LlvmStorage is the sole allocator owner; lookup O(1) per record (BP-R20) | RuntimeOracle 61/61, corpus deep cases |
 | R2 | done: scratch region end retires its own records (BP-R23); every runtime-controlled exit sweeps (BP-R25) | scratch corpus 175/175 (`00e7b30a`), O26 panic/trap |

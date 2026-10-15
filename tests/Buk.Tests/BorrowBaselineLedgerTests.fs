@@ -600,7 +600,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
               yield "precision/BA11-unnamed-neighbor/" + name
           yield "precision/REPLACE-native-mutateOld-false" ]
 
-    // BP-R22/R28/R32/R37 integration observations: rows the integration adds from executed probes, each pinned
+    // BP-R22/R28/R32/R37/R45 integration observations: rows the integration adds from executed probes, each pinned
     // by a reduced case whose current outcome the "BP-R22 census probes" test asserts.
     let integrationKeys =
         [ "integration-observation/BP-R22/holder-from-scratch-MIR062"
@@ -613,7 +613,8 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "integration-observation/BP-R28/stated-contract-look-input-escape"
           "integration-observation/BP-R28/failure-payload-scratch-escape"
           "integration-observation/BP-R32/c06-coincident-use-after-free"
-          "integration-observation/BP-R37/export-returned-committed-BKI201" ]
+          "integration-observation/BP-R37/export-returned-committed-BKI201"
+          "integration-observation/BP-R45/loop-call-result-origins" ]
 
     // Confirmed or contract-unsound soundness rows that stay open through Sprint 1 (BP-R22,
     // BP-R28, BP-R32); their repairs land in the soundness bundle after it.
@@ -621,6 +622,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
         [ "claim/C33/"
           "fallible-join/a/"
           "integration-observation/BP-R32/"
+          "integration-observation/BP-R45/"
           "integration-observation/BP-R28/closure-capture-scratch-escape"
           "integration-observation/BP-R28/stated-contract-look-input-escape"
           "integration-observation/BP-R28/failure-payload-scratch-escape"

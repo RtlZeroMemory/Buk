@@ -1929,14 +1929,18 @@ type RuntimeOracleTests() =
     // run returns the poison word. Join(a) aggregate-local forms publish Committed(Eat) on the
     // failure path where Eat never ran (p-let is rejected first, SEM149). The repairs
     // COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 must flip these assertions.
-    // BP-R44 extends the C06 cohort (field store, method reading self, copy carriers).
+    // BP-R44 extends the C06 cohort (field store, method reading self, copy carrier). BP-R45 adds the
+    // loop-carried call-result origins (LOOP-CALL-RESULT-ORIGINS-001): `let v = Pass(s)` in a loop
+    // inherits only s's entry-value loans, so the reallocating Add before v's use is missed.
     // Each case writes one bp-r32-observation.json that the census anchors.
     [<Theory>]
     [<InlineData("bp-r32-c06-coincident-uaf")>]
     [<InlineData("bp-r44-c06-f1")>]
     [<InlineData("bp-r44-c06-f6")>]
     [<InlineData("bp-r44-c06-f8")>]
-    [<InlineData("bp-r44-c06-f9")>]
+    [<InlineData("bp-r45-loop-call-result-f9")>]
+    [<InlineData("bp-r45-loop-call-result-f9b")>]
+    [<InlineData("bp-r45-loop-call-result-f9c")>]
     [<InlineData("join-a-p-assign")>]
     [<InlineData("join-a-p-let")>]
     [<InlineData("join-a-p-letty")>]
@@ -2049,7 +2053,14 @@ type RuntimeOracleTests() =
                 Assert.Equal("accepted", run.outcome)
             // The ordinary run reads freed heap bytes (no stable golden); the oracle run reads poison.
             let oracle = runs |> List.find (fun run -> run.mode = "poison-quarantine-v1")
-            Assert.Equal(System.Nullable<int> 0xDDDDDDDD, oracle.exitCode)
+            // f9c sums its three reads: 5 + the poisoned stale read + 42 = 0xDDDDDE0C (ordinary 5 + 42 + 42 = 89).
+            let poison =
+                if case = "bp-r45-loop-call-result-f9c" then
+                    0xDDDDDE0C
+                else
+                    0xDDDDDDDD
+
+            Assert.Equal(System.Nullable<int> poison, oracle.exitCode)
 
     [<Fact>]
     member _.``C33 read through escaped scratch claim authentic paired control``() =
