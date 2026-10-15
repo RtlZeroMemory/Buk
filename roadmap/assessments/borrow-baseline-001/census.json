@@ -47,7 +47,7 @@
     },
     {
       "path": "roadmap/slices/BORROW-BASELINE-001.md",
-      "sha256": "80e66550899b5139d3dda5d290ac91095f1283ead0c7a8bb9142f22ed6369ba7"
+      "sha256": "1d8d7743cdf87d692b1debedb1a46a00ee3e0f97d95ab65eb84c160eb76258fa"
     },
     {
       "path": "roadmap/slices/BORROW-PRECISION-001.md",
@@ -8798,6 +8798,35 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R32 confirmed\""
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/h-hir054-two-token-fn.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/h-hir054-two-token-fn.buk",
+      "variant": "reconstructed",
+      "route": "source",
+      "execution": null,
+      "inputSha256": "b105d5b323dcf77f0f66971e4a45517feedb1c6568ebf2ae1fefd9c6795abb05",
+      "sourceSha256": "343dbfba16cd96a100cbec45615eddcb65a751b66380f85fc4703b8029e73f9f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error HIR054 (invalid Copy read through View), pinned by H"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R22 census probes\""
     }
   ],
   "rows": [
@@ -44925,6 +44954,63 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "integration-observation/H/two-token-fn-HIR054",
+      "sourceKey": "integration-observation/H/two-token-fn-HIR054",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/H/two-token-fn-HIR054",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "C33 writer probe wt9/wt-two-token-fn (copied, header changed only); reproduced on the Sprint 1 landing candidate in H.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "HIR054"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/h-hir054-two-token-fn.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-VERIFY",
+      "mechanism": {
+        "verdict": "unresolved",
+        "reason": "Two MutView/MutableSpan tokens: a helper takes a MutView[Resource] slot and a MutableSpan[Resource] source and stores, through slot.Replace, a fresh Resource retaining a Shared created in a scratch block; the build fails with infrastructure ConsumerVerification \"HIR054 invalid Copy read through View\" (fail closed, nothing emitted). Language-correct outcome: a located rejection (the probe author expects SEM351), because scratch storage cannot escape its block (language/memory-allocation.md, \"scratch cannot escape\"). Removing the internal error must never turn it into acceptance. TOTAL-VERIFY re-adjudicated this shape as covered by its TV-1.",
+        "trigger": "owning sprint member adjudication",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger",
+        "owning-mechanism-adjudication",
+        "sibling-and-source-free-boundaries",
+        "expected-located-rejection-not-acceptance",
+        "interaction-SCRATCH-CLAIM-CONTAINER-ESCAPE-001"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "integration-observation/H/two-token-fn-HIR054"
+        ],
+        "reason": "Integration observation (H, HIR054 probe); retained open until its owning member adjudicates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -45583,10 +45669,10 @@
   "baselineCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
   "provisionalAccounting": {
     "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 566,
-    "canonicalCases": 312,
-    "applicableOpenSourceRows": 402,
-    "linkedOpenObligationIds": 402,
+    "sourceRows": 567,
+    "canonicalCases": 313,
+    "applicableOpenSourceRows": 403,
+    "linkedOpenObligationIds": 403,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -45594,12 +45680,12 @@
       "experiment": 1,
       "false-rejection": 115,
       "historical": 164,
-      "internal-error": 64,
+      "internal-error": 65,
       "soundness": 44,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 131,
+      "programme-owned": 132,
       "residual": 0,
       "shrinkage": 0,
       "unassigned": 435

@@ -195,7 +195,7 @@ or S3), **open** (a programme row owned by a named later task; never a deferral 
 | CP05 | open: every missing safety argument and unsafe twin stays a gap (BP-R22 adds two twin gaps) | census rows |
 | CP06 | done: one validator; the required-key set gains the BP-R22 cohort, nothing else | Ledger 75/75 |
 | CP07 | done: policy and README unchanged; no forbidden marks | Ledger, matrix sample |
-| CP08 | done: 566 source rows / 312 cases / 402 open / 164 non-census, partition counts published; frozen 513/229/349/164 kept in provenance | census `provisionalAccounting` |
+| CP08 | done: 567 source rows / 313 cases / 403 open / 164 non-census, partition counts published; frozen 513/229/349/164 kept in provenance | census `provisionalAccounting` |
 | CP09 | pending-final | — |
 | R1 | done: LlvmStorage is the sole allocator owner; lookup O(1) per record (BP-R20) | RuntimeOracle 61/61, corpus deep cases |
 | R2 | done: scratch region end retires its own records (BP-R23); every runtime-controlled exit sweeps (BP-R25) | scratch corpus 175/175 (`00e7b30a`), O26 panic/trap |

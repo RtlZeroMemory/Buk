@@ -600,7 +600,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
               yield "precision/BA11-unnamed-neighbor/" + name
           yield "precision/REPLACE-native-mutateOld-false" ]
 
-    // BP-R22/R28/R32/R37/R45 integration observations: rows the integration adds from executed probes, each pinned
+    // BP-R22/R28/R32/R37/R45 and H integration observations: rows the integration adds from executed probes, each pinned
     // by a reduced case whose current outcome the "BP-R22 census probes" test asserts.
     let integrationKeys =
         [ "integration-observation/BP-R22/holder-from-scratch-MIR062"
@@ -619,7 +619,8 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "integration-observation/BP-R49/closure-token-scratch-escape"
           "integration-observation/BP-R53/x-field-loop-view-SEM351"
           "integration-observation/BP-R55/x-field-wrong-diagnostic"
-          "integration-observation/BP-R61/mutable-alias-retention" ]
+          "integration-observation/BP-R61/mutable-alias-retention"
+          "integration-observation/H/two-token-fn-HIR054" ]
 
     // Confirmed or contract-unsound soundness rows that stay open through Sprint 1 (BP-R22,
     // BP-R28, BP-R32); their repairs land in the soundness bundle after it.
@@ -1691,6 +1692,13 @@ type BorrowBaselineLedgerTests() =
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
             Assert.Fail($"the BP-R49 HIR004 probe now reports user diagnostics: %A{diagnostics}")
         | Error failure -> Assert.Contains("HIR004 malformed statement", $"%A{failure}")
+
+        // H: the C33 writer's two-token probe (scratch Shared stored through slot.Replace) fails consumer verification.
+        match build "h-hir054-two-token-fn" with
+        | Ok _ -> Assert.Fail "the HIR054 two-token probe compiled; re-adjudicate its census row"
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Fail($"the HIR054 two-token probe now reports user diagnostics: %A{diagnostics}")
+        | Error failure -> Assert.Contains("HIR054 invalid Copy read through View", $"%A{failure}")
 
         // BP-R53: the read-first field-store loop (false rejection) and its unsafe twin are both SEM351 today.
         for name in
