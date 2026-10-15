@@ -1,28 +1,28 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
-<TestRun id="222b2fa8-5488-4360-8316-7c7b3d225b7f" name="k3nig@NULLPTRXDE 2026-10-15 05:12:18" runUser="nullptrxde\k3nig" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
-  <Times creation="2026-10-15T05:12:18.8468576+04:00" queuing="2026-10-15T05:12:18.8468578+04:00" start="2026-10-15T05:12:01.7385932+04:00" finish="2026-10-15T05:12:22.1662394+04:00" />
-  <TestSettings name="default" id="d720ea3c-37a7-4424-866f-aeb1cc8b0b41">
-    <Deployment runDeploymentRoot="k3nig_NULLPTRXDE_2026-10-15_05_12_18" />
+<TestRun id="89388329-6408-4671-9b42-af3b228618a3" name="k3nig@NULLPTRXDE 2026-10-15 07:05:44" runUser="nullptrxde\k3nig" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-10-15T07:05:44.6619751+04:00" queuing="2026-10-15T07:05:44.6619753+04:00" start="2026-10-15T07:05:32.1809181+04:00" finish="2026-10-15T07:05:52.1485258+04:00" />
+  <TestSettings name="default" id="df2e32b5-0d46-42bc-8bf5-b7c9305a8bf1">
+    <Deployment runDeploymentRoot="k3nig_NULLPTRXDE_2026-10-15_07_05_44" />
   </TestSettings>
   <Results>
-    <UnitTestResult executionId="debdf5e8-ce4f-4619-af79-58055fa7a77f" testId="487ee121-cf41-b940-754d-50b62bbaf548" testName="Buk.Tests.CorpusTests13.corpus case(path: &quot;fail/borrow-loop-call-result/generic-call.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:01.9935152" startTime="2026-10-15T05:12:18.9280287+04:00" endTime="2026-10-15T05:12:20.9166884+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="debdf5e8-ce4f-4619-af79-58055fa7a77f">
+    <UnitTestResult executionId="b7cc4d75-d83f-47d8-9de8-dbc26bd83481" testId="bed51925-598e-5f1e-1d64-4174fc4c7092" testName="Buk.Tests.CorpusTests9.corpus case(path: &quot;fail/borrow-loop-call-result/aggregate-result.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:01.3711467" startTime="2026-10-15T07:05:47.4899880+04:00" endTime="2026-10-15T07:05:48.8585124+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b7cc4d75-d83f-47d8-9de8-dbc26bd83481">
       <Output>
         <ErrorInfo>
-          <Message>System.Exception : fail/borrow-loop-call-result/generic-call.buk: expected compilation to fail, but it succeeded</Message>
+          <Message>System.Exception : fail/borrow-loop-call-result/aggregate-result.buk: expected compilation to fail, but it succeeded</Message>
           <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
    at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
    at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
-   at Buk.Tests.CorpusTests13.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 736&#xD;
-   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)&#xD;
-   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
-   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+   at Buk.Tests.CorpusTests9.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 704&#xD;
+   at InvokeStub_CorpusTests9.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
         </ErrorInfo>
       </Output>
     </UnitTestResult>
-    <UnitTestResult executionId="4a0d2e9f-10b9-4c27-92de-90cd174119a4" testId="bd0affea-60ff-a08a-1b5b-e3568fa3e533" testName="Buk.Tests.CorpusTests10.corpus case(path: &quot;fail/borrow-loop-call-result/call-chain.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:11.1994814" startTime="2026-10-15T05:12:06.2319441+04:00" endTime="2026-10-15T05:12:17.4385724+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4a0d2e9f-10b9-4c27-92de-90cd174119a4">
+    <UnitTestResult executionId="104b2ccc-c6e9-44f7-a59e-2647590b1b44" testId="100f193d-de82-65eb-da37-41df6275e5e1" testName="Buk.Tests.CorpusTests10.corpus case(path: &quot;run/borrow-loop-call-result/result-read-at-its-cal&quot;···)" computerName="NULLPTRXDE" duration="00:00:04.2450839" startTime="2026-10-15T07:05:40.3533750+04:00" endTime="2026-10-15T07:05:44.6176804+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="104b2ccc-c6e9-44f7-a59e-2647590b1b44">
       <Output>
         <ErrorInfo>
-          <Message>System.Exception : fail/borrow-loop-call-result/call-chain.buk: expected compilation to fail, but it succeeded</Message>
+          <Message>System.Exception : run/borrow-loop-call-result/result-read-at-its-call.buk: expected compilation to succeed, got:
+  SEM202 @ src/main.buk:20:5: 'list' is changed here while 'v', which borrows from it, is still live</Message>
           <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
    at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
    at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
@@ -32,58 +32,70 @@
         </ErrorInfo>
       </Output>
     </UnitTestResult>
-    <UnitTestResult executionId="5e562f63-65de-44ab-a76d-6e600a03fabe" testId="7425bd3c-3af0-4f8a-f334-ee1eeefc2062" testName="Buk.Tests.CorpusTests8.corpus case(path: &quot;run/borrow-loop-call-result/mutable-result-carrier&quot;···)" computerName="NULLPTRXDE" duration="00:00:13.6785654" startTime="2026-10-15T05:12:05.2808469+04:00" endTime="2026-10-15T05:12:18.9287034+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5e562f63-65de-44ab-a76d-6e600a03fabe" />
-    <UnitTestResult executionId="ae931707-5ce7-474b-8438-173681130b40" testId="2aaa94fc-40e2-d633-7937-14ed1947cdb0" testName="Buk.Tests.CorpusTests3.corpus case(path: &quot;run/borrow-loop-call-result/for-loop-read-first.bu&quot;···)" computerName="NULLPTRXDE" duration="00:00:12.1849095" startTime="2026-10-15T05:12:06.7383508+04:00" endTime="2026-10-15T05:12:18.9235064+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ae931707-5ce7-474b-8438-173681130b40" />
-    <UnitTestResult executionId="e7d6680e-1495-40ec-84e5-253fd56d65f6" testId="bbc4793a-c357-c178-b676-6871539111bc" testName="Buk.Tests.CorpusTests10.corpus case(path: &quot;run/borrow-loop-call-result/result-dead-before-cha&quot;···)" computerName="NULLPTRXDE" duration="00:00:03.2129221" startTime="2026-10-15T05:12:17.4585796+04:00" endTime="2026-10-15T05:12:20.6510838+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e7d6680e-1495-40ec-84e5-253fd56d65f6" />
-    <UnitTestResult executionId="a67f494d-6fa9-4d1b-8d41-80775d4c2956" testId="041af39f-1e1d-b4de-e42c-88860e1914ca" testName="Buk.Tests.CorpusTests12.corpus case(path: &quot;run/borrow-loop-call-result/unrelated-backedge-vie&quot;···)" computerName="NULLPTRXDE" duration="00:00:02.5976426" startTime="2026-10-15T05:12:18.5518508+04:00" endTime="2026-10-15T05:12:21.1475729+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a67f494d-6fa9-4d1b-8d41-80775d4c2956" />
-    <UnitTestResult executionId="0a8999b2-19e0-45b2-8e19-489bfa341470" testId="134b932a-eac7-1380-9dae-3ca3b75aa4b5" testName="Buk.Tests.CorpusTests0.corpus case(path: &quot;run/borrow-loop-call-result/backedge-call-store-re&quot;···)" computerName="NULLPTRXDE" duration="00:00:08.6078303" startTime="2026-10-15T05:12:10.3155221+04:00" endTime="2026-10-15T05:12:18.9227659+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0a8999b2-19e0-45b2-8e19-489bfa341470" />
-    <UnitTestResult executionId="92bf040b-9d12-4d5c-82f7-cc195ff13259" testId="c172bcfd-170b-b4e6-d456-d1112e37df0e" testName="Buk.Tests.CorpusTests6.corpus case(path: &quot;run/borrow-loop-call-result/later-store-outside-lo&quot;···)" computerName="NULLPTRXDE" duration="00:00:11.1720558" startTime="2026-10-15T05:12:07.7514459+04:00" endTime="2026-10-15T05:12:18.9235292+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="92bf040b-9d12-4d5c-82f7-cc195ff13259" />
-    <UnitTestResult executionId="28462ffb-3086-4037-876c-44d7ffab238d" testId="3a44391b-c097-9b49-9d95-0a95b9ebed27" testName="Buk.Tests.CorpusTests1.corpus case(path: &quot;fail/borrow-loop-call-result/straight-call.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:08.5192741" startTime="2026-10-15T05:12:09.3047096+04:00" endTime="2026-10-15T05:12:17.8233334+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="28462ffb-3086-4037-876c-44d7ffab238d">
+    <UnitTestResult executionId="1a1d8778-8ea0-4042-8c23-c434b1dda790" testId="2234cf4c-1cf6-ecad-ac08-574e816dd2aa" testName="Buk.Tests.CorpusTests11.corpus case(path: &quot;run/borrow-loop-call-result/straight-call-read-fir&quot;···)" computerName="NULLPTRXDE" duration="00:00:02.9180030" startTime="2026-10-15T07:05:42.8878005+04:00" endTime="2026-10-15T07:05:45.8046356+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1a1d8778-8ea0-4042-8c23-c434b1dda790" />
+    <UnitTestResult executionId="1c610e14-bcac-43e7-ba00-a0e222dccd4d" testId="4d2c3f18-30a2-2fbe-9ff3-4d38da34ab47" testName="Buk.Tests.CorpusTests9.corpus case(path: &quot;fail/borrow-loop-call-result/match-merge-store.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:01.0629903" startTime="2026-10-15T07:05:48.8608235+04:00" endTime="2026-10-15T07:05:49.9216882+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1c610e14-bcac-43e7-ba00-a0e222dccd4d">
       <Output>
         <ErrorInfo>
-          <Message>System.Exception : fail/borrow-loop-call-result/straight-call.buk: expected compilation to fail, but it succeeded</Message>
-          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
-   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
-   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
-   at Buk.Tests.CorpusTests1.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 640&#xD;
-   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
-   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
-        </ErrorInfo>
-      </Output>
-    </UnitTestResult>
-    <UnitTestResult executionId="9d9e788e-24e8-478b-b94d-ad365b41b566" testId="09c1dc48-35a7-cca2-8087-d5f9295869ae" testName="Buk.Tests.CorpusTests5.corpus case(path: &quot;run/borrow-loop-call-result/generic-call-read-firs&quot;···)" computerName="NULLPTRXDE" duration="00:00:10.1416029" startTime="2026-10-15T05:12:08.7857957+04:00" endTime="2026-10-15T05:12:18.9299405+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9d9e788e-24e8-478b-b94d-ad365b41b566" />
-    <UnitTestResult executionId="aa888d7a-bcbf-4464-8e2a-94f9081f46fe" testId="ac14baf5-281f-930a-fe32-f44f9f00a170" testName="Buk.Tests.CorpusTests12.corpus case(path: &quot;fail/borrow-loop-call-result/for-loop.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:13.3045172" startTime="2026-10-15T05:12:05.2817125+04:00" endTime="2026-10-15T05:12:18.5499325+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="aa888d7a-bcbf-4464-8e2a-94f9081f46fe">
-      <Output>
-        <ErrorInfo>
-          <Message>System.Exception : fail/borrow-loop-call-result/for-loop.buk: expected compilation to fail, but it succeeded</Message>
-          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
-   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
-   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
-   at Buk.Tests.CorpusTests12.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 728&#xD;
-   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
-   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
-        </ErrorInfo>
-      </Output>
-    </UnitTestResult>
-    <UnitTestResult executionId="59070bbc-64db-4463-80d7-9b37a35e0f93" testId="3ade5a54-e674-88f2-d0a5-c28db7b19ecd" testName="Buk.Tests.CorpusTests9.corpus case(path: &quot;fail/borrow-loop-call-result/backedge-call-store.b&quot;···)" computerName="NULLPTRXDE" duration="00:00:06.7530737" startTime="2026-10-15T05:12:12.3454073+04:00" endTime="2026-10-15T05:12:19.0977304+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="59070bbc-64db-4463-80d7-9b37a35e0f93">
-      <Output>
-        <ErrorInfo>
-          <Message>System.Exception : fail/borrow-loop-call-result/backedge-call-store.buk: expected compilation to fail, but it succeeded</Message>
+          <Message>System.Exception : fail/borrow-loop-call-result/match-merge-store.buk: expected compilation to fail, but it succeeded</Message>
           <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
    at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
    at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
    at Buk.Tests.CorpusTests9.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 704&#xD;
-   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
-   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+   at InvokeStub_CorpusTests9.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
         </ErrorInfo>
       </Output>
     </UnitTestResult>
-    <UnitTestResult executionId="0666daad-b09d-421f-b240-952327d06f16" testId="95ee0a9e-0a8f-2027-5e36-aaa28b05a1cd" testName="Buk.Tests.CorpusTests2.corpus case(path: &quot;run/borrow-loop-call-result/callable-call-read-fir&quot;···)" computerName="NULLPTRXDE" duration="00:00:09.8216100" startTime="2026-10-15T05:12:10.8306639+04:00" endTime="2026-10-15T05:12:20.6523470+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0666daad-b09d-421f-b240-952327d06f16" />
-    <UnitTestResult executionId="95499d3f-5c1d-4c94-9f76-949a8291cf3b" testId="2234cf4c-1cf6-ecad-ac08-574e816dd2aa" testName="Buk.Tests.CorpusTests11.corpus case(path: &quot;run/borrow-loop-call-result/straight-call-read-fir&quot;···)" computerName="NULLPTRXDE" duration="00:00:02.3451916" startTime="2026-10-15T05:12:18.9286661+04:00" endTime="2026-10-15T05:12:21.2690624+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="95499d3f-5c1d-4c94-9f76-949a8291cf3b" />
-    <UnitTestResult executionId="5198f38c-a6a6-4486-9394-dff95ad14b06" testId="ef929276-ff2d-d4a5-4af9-65a273dfc2e0" testName="Buk.Tests.CorpusTests0.corpus case(path: &quot;fail/borrow-loop-call-result/nested-call.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:01.9468571" startTime="2026-10-15T05:12:18.9273214+04:00" endTime="2026-10-15T05:12:20.8695465+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5198f38c-a6a6-4486-9394-dff95ad14b06">
+    <UnitTestResult executionId="fd5a2476-1cbc-494b-b86c-ea897bc97370" testId="3adf590d-953c-eb2b-3492-a72a848ede26" testName="Buk.Tests.CorpusTests7.corpus case(path: &quot;run/borrow-loop-call-result/copy-of-result-read-fi&quot;···)" computerName="NULLPTRXDE" duration="00:00:00.9880012" startTime="2026-10-15T07:05:49.5719604+04:00" endTime="2026-10-15T07:05:50.5579304+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="fd5a2476-1cbc-494b-b86c-ea897bc97370" />
+    <UnitTestResult executionId="a7cce1b5-6570-4f7d-afd9-ee3649f4cd98" testId="fce33472-bfd0-eabf-358a-e809cca34593" testName="Buk.Tests.CorpusTests3.corpus case(path: &quot;run/borrow-loop-call-result/callable-call-read-fir&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.6694487" startTime="2026-10-15T07:05:46.4411276+04:00" endTime="2026-10-15T07:05:48.1090080+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a7cce1b5-6570-4f7d-afd9-ee3649f4cd98" />
+    <UnitTestResult executionId="da2dd822-eac0-4627-8ff1-7412dc7a448a" testId="5f97b27a-3cdb-ac6e-9de7-6fc37509b400" testName="Buk.Tests.CorpusTests4.corpus case(path: &quot;run/borrow-loop-call-result/change-argument-result&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.5573604" startTime="2026-10-15T07:05:46.8589577+04:00" endTime="2026-10-15T07:05:48.4035230+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="da2dd822-eac0-4627-8ff1-7412dc7a448a" />
+    <UnitTestResult executionId="d95c6657-653f-4ba5-bc71-ef6ff03c87a2" testId="f14c7fbb-dbe5-15f5-1fe1-00264a7762ab" testName="Buk.Tests.CorpusTests9.corpus case(path: &quot;run/borrow-loop-call-result/escape-after-loop-read&quot;···)" computerName="NULLPTRXDE" duration="00:00:03.9201994" startTime="2026-10-15T07:05:41.8741816+04:00" endTime="2026-10-15T07:05:45.7945922+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d95c6657-653f-4ba5-bc71-ef6ff03c87a2" />
+    <UnitTestResult executionId="1cfa6ec8-1ba2-49b7-b905-90f464da8079" testId="9108cb4f-5ebb-9d0f-77be-c15e3ed900a3" testName="Buk.Tests.CorpusTests12.corpus case(path: &quot;fail/borrow-loop-call-result/nested-call.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:00.9945535" startTime="2026-10-15T07:05:49.2848747+04:00" endTime="2026-10-15T07:05:50.2756463+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1cfa6ec8-1ba2-49b7-b905-90f464da8079">
       <Output>
         <ErrorInfo>
           <Message>System.Exception : fail/borrow-loop-call-result/nested-call.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests12.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 728&#xD;
+   at InvokeStub_CorpusTests12.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="34b9b4a0-87c0-493a-953a-42a509fafc27" testId="0fe24c95-968a-47e8-3691-4a5506908458" testName="Buk.Tests.CorpusTests10.corpus case(path: &quot;fail/borrow-loop-call-result/method-call.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:01.3346191" startTime="2026-10-15T07:05:45.7945382+04:00" endTime="2026-10-15T07:05:47.1270528+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="34b9b4a0-87c0-493a-953a-42a509fafc27">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/method-call.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests10.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 712&#xD;
+   at InvokeStub_CorpusTests10.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="a4950982-0d77-4fba-bc30-1aca3bebc787" testId="eb30025c-738b-d87a-654f-aaa506de0726" testName="Buk.Tests.CorpusTests14.corpus case(path: &quot;run/borrow-loop-call-result/if-value-call-read-fir&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.1761158" startTime="2026-10-15T07:05:45.1040084+04:00" endTime="2026-10-15T07:05:46.2783152+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a4950982-0d77-4fba-bc30-1aca3bebc787" />
+    <UnitTestResult executionId="b4b6273b-1d66-41c0-9397-400a771fe2eb" testId="03efd127-1875-6286-3944-6ff39b9ad915" testName="Buk.Tests.CorpusTests12.corpus case(path: &quot;run/borrow-loop-call-result/generic-call-read-firs&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.3649490" startTime="2026-10-15T07:05:44.9118807+04:00" endTime="2026-10-15T07:05:46.2760065+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b4b6273b-1d66-41c0-9397-400a771fe2eb" />
+    <UnitTestResult executionId="29dd53f9-28df-45d2-ba3b-26076073ea66" testId="f5b26279-bf33-fbf4-843f-6bf013be3177" testName="Buk.Tests.CorpusTests15.corpus case(path: &quot;fail/borrow-loop-call-result/closure-reads-result.&quot;···)" computerName="NULLPTRXDE" duration="00:00:00.6751990" startTime="2026-10-15T07:05:50.6575076+04:00" endTime="2026-10-15T07:05:51.3298328+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="29dd53f9-28df-45d2-ba3b-26076073ea66">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/closure-reads-result.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests15.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 752&#xD;
+   at InvokeStub_CorpusTests15.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="83be042c-d477-4b96-9987-e96cfb935a53" testId="4a0ba846-4c46-bd22-52f4-49debdadbb1b" testName="Buk.Tests.CorpusTests1.corpus case(path: &quot;run/borrow-loop-call-result/backedge-local-copy-re&quot;···)" computerName="NULLPTRXDE" duration="00:00:10.2104934" startTime="2026-10-15T07:05:35.3303321+04:00" endTime="2026-10-15T07:05:45.5031891+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="83be042c-d477-4b96-9987-e96cfb935a53" />
+    <UnitTestResult executionId="b20565a5-d359-4453-b05c-fa51bcb7b317" testId="df26e0e8-b9d4-5624-c0a0-7f382ae684ea" testName="Buk.Tests.CorpusTests0.corpus case(path: &quot;fail/borrow-loop-call-result/continue-store.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:00.6865413" startTime="2026-10-15T07:05:50.6562094+04:00" endTime="2026-10-15T07:05:51.3405990+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b20565a5-d359-4453-b05c-fa51bcb7b317">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/continue-store.buk: expected compilation to fail, but it succeeded</Message>
           <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
    at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
    at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
@@ -93,10 +105,52 @@
         </ErrorInfo>
       </Output>
     </UnitTestResult>
-    <UnitTestResult executionId="358ec4af-6d89-4871-a6d7-339e865e2c3a" testId="d13c7b87-bae7-ecb9-5d3c-de67a5be205b" testName="Buk.Tests.CorpusTests11.corpus case(path: &quot;fail/borrow-loop-call-result/callable-call.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:00.7730759" startTime="2026-10-15T05:12:21.2708458+04:00" endTime="2026-10-15T05:12:22.0423572+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="358ec4af-6d89-4871-a6d7-339e865e2c3a">
+    <UnitTestResult executionId="11110f06-007c-4640-9b3f-34d639b135db" testId="ec7e7b70-6ed3-8aa7-5ec2-4355e91962e7" testName="Buk.Tests.CorpusTests0.corpus case(path: &quot;fail/borrow-loop-call-result/straight-call.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:00.7129803" startTime="2026-10-15T07:05:51.3420642+04:00" endTime="2026-10-15T07:05:52.0537855+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="11110f06-007c-4640-9b3f-34d639b135db">
       <Output>
         <ErrorInfo>
-          <Message>System.Exception : fail/borrow-loop-call-result/callable-call.buk: expected compilation to fail, but it succeeded</Message>
+          <Message>System.Exception : fail/borrow-loop-call-result/straight-call.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests0.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 632&#xD;
+   at InvokeStub_CorpusTests0.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="ecb03728-46c2-408f-a9fd-858016825c67" testId="637c8439-7797-6871-23b7-aaf852831cad" testName="Buk.Tests.CorpusTests6.corpus case(path: &quot;run/borrow-loop-call-result/nested-inner-change-re&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.4274176" startTime="2026-10-15T07:05:46.3880736+04:00" endTime="2026-10-15T07:05:47.8131878+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ecb03728-46c2-408f-a9fd-858016825c67" />
+    <UnitTestResult executionId="4f7d4edb-986a-4e21-aaff-d85e5cdbacec" testId="78da2884-f347-d35e-b3b3-fd51d084ece0" testName="Buk.Tests.CorpusTests7.corpus case(path: &quot;fail/borrow-loop-call-result/if-value-call.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:01.1709102" startTime="2026-10-15T07:05:48.1102436+04:00" endTime="2026-10-15T07:05:49.2803581+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4f7d4edb-986a-4e21-aaff-d85e5cdbacec">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/if-value-call.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests7.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 688&#xD;
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="160b4c35-139f-4039-ab6e-20d1c5d7087e" testId="bf4b1588-79c5-618a-4f58-bd4b2359c615" testName="Buk.Tests.CorpusTests10.corpus case(path: &quot;run/borrow-loop-call-result/for-loop-read-first.bu&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.4723678" startTime="2026-10-15T07:05:47.1289477+04:00" endTime="2026-10-15T07:05:48.5994339+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="160b4c35-139f-4039-ab6e-20d1c5d7087e" />
+    <UnitTestResult executionId="8765a6eb-8c5e-4cba-bc50-27c0265b9e55" testId="cf6f5481-9b52-73b9-0c69-e9f74203623f" testName="Buk.Tests.CorpusTests15.corpus case(path: &quot;fail/borrow-loop-call-result/result-through-call-a&quot;···)" computerName="NULLPTRXDE" duration="00:00:00.8983771" startTime="2026-10-15T07:05:48.8194514+04:00" endTime="2026-10-15T07:05:49.7178374+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8765a6eb-8c5e-4cba-bc50-27c0265b9e55">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/result-through-call-argument.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests15.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 752&#xD;
+   at InvokeStub_CorpusTests15.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="edb510fb-ed4a-47dc-937f-39cb526c5389" testId="3562101b-00d7-c6fe-60e7-717e6662a04a" testName="Buk.Tests.CorpusTests11.corpus case(path: &quot;fail/borrow-loop-call-result/mutable-result-carrie&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.3601928" startTime="2026-10-15T07:05:47.4884191+04:00" endTime="2026-10-15T07:05:48.8474187+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="edb510fb-ed4a-47dc-937f-39cb526c5389">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/mutable-result-carrier.buk: expected compilation to fail, but it succeeded</Message>
           <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
    at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
    at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
@@ -106,27 +160,56 @@
         </ErrorInfo>
       </Output>
     </UnitTestResult>
-    <UnitTestResult executionId="a2846d8e-4280-4a50-b864-d90f601c7c11" testId="4fc10aa0-3ed2-7e05-973d-702cd6333fb7" testName="Buk.Tests.CorpusTests4.corpus case(path: &quot;run/borrow-loop-call-result/fresh-view-each-trip.b&quot;···)" computerName="NULLPTRXDE" duration="00:00:02.2198669" startTime="2026-10-15T05:12:18.9299002+04:00" endTime="2026-10-15T05:12:21.1442924+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a2846d8e-4280-4a50-b864-d90f601c7c11" />
-    <UnitTestResult executionId="efd2db44-5b66-476d-9e9b-b6237c5d7b1d" testId="7676ac5c-70f1-7865-5488-4eed6360cbf7" testName="Buk.Tests.CorpusTests1.corpus case(path: &quot;run/borrow-loop-call-result/call-chain-read-first.&quot;···)" computerName="NULLPTRXDE" duration="00:00:02.9113390" startTime="2026-10-15T05:12:17.8269254+04:00" endTime="2026-10-15T05:12:20.7346187+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="efd2db44-5b66-476d-9e9b-b6237c5d7b1d" />
-    <UnitTestResult executionId="1f54a84b-9ac8-4fcb-bb47-450a7f4a3019" testId="0996f03a-42b9-0ce1-bb67-babdd1a1aae1" testName="Buk.Tests.CorpusTests7.corpus case(path: &quot;run/borrow-loop-call-result/method-call-read-first&quot;···)" computerName="NULLPTRXDE" duration="00:00:02.2876406" startTime="2026-10-15T05:12:18.9321140+04:00" endTime="2026-10-15T05:12:21.2140512+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1f54a84b-9ac8-4fcb-bb47-450a7f4a3019" />
-    <UnitTestResult executionId="534753b3-58f6-4d41-9a78-52e9fc9e516c" testId="24cdd372-c417-9cfa-fe3b-ee7d91d20969" testName="Buk.Tests.CorpusTests15.corpus case(path: &quot;fail/borrow-loop-call-result/mutable-result-carrie&quot;···)" computerName="NULLPTRXDE" duration="00:00:02.1517185" startTime="2026-10-15T05:12:18.8320509+04:00" endTime="2026-10-15T05:12:20.9821972+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="534753b3-58f6-4d41-9a78-52e9fc9e516c">
+    <UnitTestResult executionId="cbbf7543-b6ca-4e9c-acba-4a79ba49261d" testId="086f4806-c724-a372-e51f-4b27e7615d0f" testName="Buk.Tests.CorpusTests2.corpus case(path: &quot;run/borrow-loop-call-result/call-chain-read-first.&quot;···)" computerName="NULLPTRXDE" duration="00:00:04.4365791" startTime="2026-10-15T07:05:41.3698671+04:00" endTime="2026-10-15T07:05:45.8057990+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="cbbf7543-b6ca-4e9c-acba-4a79ba49261d" />
+    <UnitTestResult executionId="200b3671-165c-4df2-942e-1b67d9df6a0c" testId="1990c439-98af-e937-902f-14eb10c19a14" testName="Buk.Tests.CorpusTests10.corpus case(path: &quot;fail/borrow-loop-call-result/backedge-call-store.b&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.1747034" startTime="2026-10-15T07:05:44.6530350+04:00" endTime="2026-10-15T07:05:45.7922888+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="200b3671-165c-4df2-942e-1b67d9df6a0c">
       <Output>
         <ErrorInfo>
-          <Message>System.Exception : fail/borrow-loop-call-result/mutable-result-carrier.buk: expected compilation to fail, but it succeeded</Message>
+          <Message>System.Exception : fail/borrow-loop-call-result/backedge-call-store.buk: expected compilation to fail, but it succeeded</Message>
           <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
    at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
    at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
-   at Buk.Tests.CorpusTests15.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 752&#xD;
+   at Buk.Tests.CorpusTests10.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 712&#xD;
+   at InvokeStub_CorpusTests10.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="e21c500e-e2f2-414c-a9a7-ad291c7f1e92" testId="a4b6ca25-e7fc-6542-0090-7e249e628b0a" testName="Buk.Tests.CorpusTests6.corpus case(path: &quot;fail/borrow-loop-call-result/if-merge-store.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:00.9504501" startTime="2026-10-15T07:05:45.4365033+04:00" endTime="2026-10-15T07:05:46.3857236+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e21c500e-e2f2-414c-a9a7-ad291c7f1e92">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/if-merge-store.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests6.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 680&#xD;
    at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)&#xD;
    at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
    at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
         </ErrorInfo>
       </Output>
     </UnitTestResult>
-    <UnitTestResult executionId="e256a14e-f38a-4793-8a1d-11eb5de1427e" testId="db118ef2-c18a-75aa-7456-4c011900e424" testName="Buk.Tests.CorpusTests14.corpus case(path: &quot;fail/borrow-loop-call-result/method-call.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:06.9811158" startTime="2026-10-15T05:12:11.8426396+04:00" endTime="2026-10-15T05:12:18.8228601+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e256a14e-f38a-4793-8a1d-11eb5de1427e">
+    <UnitTestResult executionId="c93b1c5a-9059-4770-93dc-7d43e9748e2a" testId="041af39f-1e1d-b4de-e42c-88860e1914ca" testName="Buk.Tests.CorpusTests12.corpus case(path: &quot;run/borrow-loop-call-result/unrelated-backedge-vie&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.4977759" startTime="2026-10-15T07:05:47.7851847+04:00" endTime="2026-10-15T07:05:49.2839242+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c93b1c5a-9059-4770-93dc-7d43e9748e2a" />
+    <UnitTestResult executionId="014cbe34-6d02-4036-bedc-e38fafd12184" testId="091cac2e-f8a1-4ef2-be37-b15bab8269c2" testName="Buk.Tests.CorpusTests4.corpus case(path: &quot;fail/borrow-loop-call-result/for-loop.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:01.3430615" startTime="2026-10-15T07:05:45.5093705+04:00" endTime="2026-10-15T07:05:46.8460845+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="014cbe34-6d02-4036-bedc-e38fafd12184">
       <Output>
         <ErrorInfo>
-          <Message>System.Exception : fail/borrow-loop-call-result/method-call.buk: expected compilation to fail, but it succeeded</Message>
+          <Message>System.Exception : fail/borrow-loop-call-result/for-loop.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests4.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 664&#xD;
+   at InvokeStub_CorpusTests4.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="5ede4dbb-ea73-4fbc-90d8-c71d588df215" testId="02c6a8f1-cabd-27f0-9dfe-30aecf2da439" testName="Buk.Tests.CorpusTests13.corpus case(path: &quot;run/borrow-loop-call-result/if-merge-store-read-fi&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.6468699" startTime="2026-10-15T07:05:47.6355855+04:00" endTime="2026-10-15T07:05:49.2825005+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5ede4dbb-ea73-4fbc-90d8-c71d588df215" />
+    <UnitTestResult executionId="e651622d-9011-4580-83a9-b56a83b1095b" testId="51a1ea9c-f638-f3d1-e86c-f5ee2300c82d" testName="Buk.Tests.CorpusTests6.corpus case(path: &quot;run/borrow-loop-call-result/continue-store-read-fi&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.6585138" startTime="2026-10-15T07:05:47.8142368+04:00" endTime="2026-10-15T07:05:49.4717695+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e651622d-9011-4580-83a9-b56a83b1095b" />
+    <UnitTestResult executionId="f6d7ceec-5e79-4a43-9bcd-9e128dd7502e" testId="ff7da381-b235-dc90-6ef3-d95b1080041f" testName="Buk.Tests.CorpusTests8.corpus case(path: &quot;run/borrow-loop-call-result/copy-through-earlier-r&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.2122267" startTime="2026-10-15T07:05:45.5928644+04:00" endTime="2026-10-15T07:05:46.8027326+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f6d7ceec-5e79-4a43-9bcd-9e128dd7502e" />
+    <UnitTestResult executionId="c860bf65-9fa2-43d8-990a-2da2f6d8324c" testId="02f7bb29-22eb-516c-e1f4-52b75ee26b27" testName="Buk.Tests.CorpusTests15.corpus case(path: &quot;run/borrow-loop-call-result/later-store-outside-lo&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.2878868" startTime="2026-10-15T07:05:47.5327851+04:00" endTime="2026-10-15T07:05:48.8183559+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c860bf65-9fa2-43d8-990a-2da2f6d8324c" />
+    <UnitTestResult executionId="b6f46a3e-2f34-4aed-a3c8-eec55c60975f" testId="9c4e2763-b292-840c-a751-5fb48ebef8c8" testName="Buk.Tests.CorpusTests14.corpus case(path: &quot;fail/borrow-loop-call-result/change-argument-resul&quot;···)" computerName="NULLPTRXDE" duration="00:00:07.7946835" startTime="2026-10-15T07:05:37.3068395+04:00" endTime="2026-10-15T07:05:45.1005562+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b6f46a3e-2f34-4aed-a3c8-eec55c60975f">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/change-argument-result.buk: expected compilation to fail, but it succeeded</Message>
           <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
    at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
    at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
@@ -136,239 +219,793 @@
         </ErrorInfo>
       </Output>
     </UnitTestResult>
-    <UnitTestResult executionId="24ed1fe6-a49b-404c-9202-3ca1e4f077af" testId="281246c8-4320-146a-e6e7-5c328323f0c9" testName="Buk.Tests.CorpusTests9.corpus case(path: &quot;run/borrow-loop-call-result/nested-call-read-first&quot;···)" computerName="NULLPTRXDE" duration="00:00:02.0434642" startTime="2026-10-15T05:12:19.0999532+04:00" endTime="2026-10-15T05:12:21.1412898+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="24ed1fe6-a49b-404c-9202-3ca1e4f077af" />
+    <UnitTestResult executionId="4c5e5479-a7c0-4c4c-8b5f-bc19ee0b0283" testId="d6df9fbe-6ae5-8b81-048f-e1ead242e056" testName="Buk.Tests.CorpusTests0.corpus case(path: &quot;run/borrow-loop-call-result/loop-break-read-first.&quot;···)" computerName="NULLPTRXDE" duration="00:00:00.9490125" startTime="2026-10-15T07:05:49.7157403+04:00" endTime="2026-10-15T07:05:50.6539393+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4c5e5479-a7c0-4c4c-8b5f-bc19ee0b0283" />
+    <UnitTestResult executionId="0b0ca480-b370-4ca1-9a61-f0d9b16d85f5" testId="a16a3e94-470e-1dab-0044-be9f9ac42999" testName="Buk.Tests.BorrowRelationNativeTests.a loop-carried copied descriptor from another package keeps its backedge loans" computerName="NULLPTRXDE" duration="00:00:06.0940395" startTime="2026-10-15T07:05:39.3390634+04:00" endTime="2026-10-15T07:05:45.4323060+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0b0ca480-b370-4ca1-9a61-f0d9b16d85f5">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : a loop-carried view reached v through another package's Pass and was not borrowed</Message>
+          <StackTrace>   at Buk.Tests.BorrowRelationNativeTests.a loop-carried copied descriptor from another package keeps its backedge loans() in /_//tests/Buk.Tests/BorrowRelationNativeTests.fs:line 285&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="8f85c7cc-975f-4923-bfcb-303ad752c716" testId="e7cd5039-1a5e-ed36-9b35-f14ed3b6aebf" testName="Buk.Tests.CorpusTests8.corpus case(path: &quot;run/borrow-loop-call-result/overwritten-source-eac&quot;···)" computerName="NULLPTRXDE" duration="00:00:00.7271859" startTime="2026-10-15T07:05:46.8042133+04:00" endTime="2026-10-15T07:05:47.5300869+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8f85c7cc-975f-4923-bfcb-303ad752c716">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : run/borrow-loop-call-result/overwritten-source-each-trip.buk: expected compilation to succeed, got:
+  SEM202 @ src/main.buk:22:9: 'list' is changed here while 'v', which borrows from it, is still live</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests8.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 696&#xD;
+   at InvokeStub_CorpusTests8.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="2a9ea598-0d46-44cc-9ca7-5842af703576" testId="3a5c9239-4461-75db-9666-4e5060fe9471" testName="Buk.Tests.CorpusTests14.corpus case(path: &quot;fail/borrow-loop-call-result/nested-inner-change.b&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.3569393" startTime="2026-10-15T07:05:46.2796934+04:00" endTime="2026-10-15T07:05:47.6337187+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2a9ea598-0d46-44cc-9ca7-5842af703576">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/nested-inner-change.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests14.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 744&#xD;
+   at InvokeStub_CorpusTests14.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="4aede62c-65b2-4ffb-a85e-61fb58caa759" testId="97403841-1038-4b2a-c105-f384c45b8fbe" testName="Buk.Tests.CorpusTests13.corpus case(path: &quot;fail/borrow-loop-call-result/callable-call.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:00.9223521" startTime="2026-10-15T07:05:49.2838866+04:00" endTime="2026-10-15T07:05:50.2033020+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4aede62c-65b2-4ffb-a85e-61fb58caa759">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/callable-call.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests13.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 736&#xD;
+   at InvokeStub_CorpusTests13.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="7c500484-d9ff-4052-9d34-778cc10c326f" testId="7d05d5dd-113c-0f91-46e7-7c2941394359" testName="Buk.Tests.CorpusTests5.corpus case(path: &quot;run/borrow-loop-call-result/nested-inner-call-read&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.4421421" startTime="2026-10-15T07:05:45.5947950+04:00" endTime="2026-10-15T07:05:47.0326619+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7c500484-d9ff-4052-9d34-778cc10c326f" />
+    <UnitTestResult executionId="c4be5a73-93ee-413e-806f-5c84bd47cd66" testId="4cebb4f8-6cf3-b107-7071-c1ecd1f25a9a" testName="Buk.Tests.CorpusTests1.corpus case(path: &quot;fail/borrow-loop-call-result/copy-of-result.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:01.1022483" startTime="2026-10-15T07:05:45.5093939+04:00" endTime="2026-10-15T07:05:46.6053128+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c4be5a73-93ee-413e-806f-5c84bd47cd66">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/copy-of-result.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests1.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 640&#xD;
+   at InvokeStub_CorpusTests1.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="0d0c1163-f9cf-41c7-a920-8177bfddac93" testId="2657e8e9-2fa0-c83c-a811-2a464a531003" testName="Buk.Tests.CorpusTests5.corpus case(path: &quot;run/borrow-loop-call-result/closure-reads-result-r&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.5476460" startTime="2026-10-15T07:05:47.0346225+04:00" endTime="2026-10-15T07:05:48.5803784+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0d0c1163-f9cf-41c7-a920-8177bfddac93" />
+    <UnitTestResult executionId="d380c23a-8718-46e9-86c2-dffdeb554ae2" testId="18f40003-1fef-3e46-39ed-8ba518970d0a" testName="Buk.Tests.CorpusTests5.corpus case(path: &quot;fail/borrow-loop-call-result/generic-call.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:01.6906576" startTime="2026-10-15T07:05:43.9005406+04:00" endTime="2026-10-15T07:05:45.5929099+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d380c23a-8718-46e9-86c2-dffdeb554ae2">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/generic-call.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests5.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 672&#xD;
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="79023686-0eeb-401e-ad21-8e9e06bc49d3" testId="c4f514f6-ddd9-0ef4-21fe-699223cca933" testName="Buk.Tests.CorpusTests4.corpus case(path: &quot;run/borrow-loop-call-result/nested-call-read-first&quot;···)" computerName="NULLPTRXDE" duration="00:00:10.2105274" startTime="2026-10-15T07:05:35.3295506+04:00" endTime="2026-10-15T07:05:45.5053184+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="79023686-0eeb-401e-ad21-8e9e06bc49d3" />
+    <UnitTestResult executionId="6ebacc7b-8d6b-4da8-86a5-f054ac4b7c35" testId="489860b4-c1d3-ebe5-ab75-08c1a86a3679" testName="Buk.Tests.CorpusTests8.corpus case(path: &quot;fail/borrow-loop-call-result/loop-break.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:07.2691027" startTime="2026-10-15T07:05:38.3225726+04:00" endTime="2026-10-15T07:05:45.5904562+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6ebacc7b-8d6b-4da8-86a5-f054ac4b7c35">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/loop-break.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests8.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 696&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="b2ce5d85-0933-4933-b996-4f4b9d484365" testId="7fc0166d-f038-ef60-2ad1-c856ce215399" testName="Buk.Tests.CorpusTests3.corpus case(path: &quot;fail/borrow-loop-call-result/escape-after-loop.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:00.9364480" startTime="2026-10-15T07:05:45.5094088+04:00" endTime="2026-10-15T07:05:46.4394926+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b2ce5d85-0933-4933-b996-4f4b9d484365">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/escape-after-loop.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests3.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 656&#xD;
+   at InvokeStub_CorpusTests3.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="5b94e2fb-ddb7-409c-a8a2-cc76f270d0ba" testId="f06d44ae-1e4e-d898-a8d0-2eef367f739f" testName="Buk.Tests.CorpusTests12.corpus case(path: &quot;fail/borrow-loop-call-result/call-chain.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:01.5069433" startTime="2026-10-15T07:05:46.2782087+04:00" endTime="2026-10-15T07:05:47.7831330+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5b94e2fb-ddb7-409c-a8a2-cc76f270d0ba">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/call-chain.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests12.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 728&#xD;
+   at InvokeStub_CorpusTests12.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="3eaa133f-260c-4b91-aca2-c809c59de3de" testId="781bd972-257c-5e0d-b77e-70ada1937bb3" testName="Buk.Tests.CorpusTests9.corpus case(path: &quot;run/borrow-loop-call-result/result-dead-before-cha&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.6937515" startTime="2026-10-15T07:05:45.7972143+04:00" endTime="2026-10-15T07:05:47.4884628+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3eaa133f-260c-4b91-aca2-c809c59de3de" />
+    <UnitTestResult executionId="75692ce9-3172-4146-99b6-49bd5baf912e" testId="62ea29bd-7f0b-9607-df32-e35730a809a9" testName="Buk.Tests.CorpusTests2.corpus case(path: &quot;fail/borrow-loop-call-result/copy-through-earlier-&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.3262204" startTime="2026-10-15T07:05:47.3194193+04:00" endTime="2026-10-15T07:05:48.6443326+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="75692ce9-3172-4146-99b6-49bd5baf912e">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/copy-through-earlier-result.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests2.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 648&#xD;
+   at InvokeStub_CorpusTests2.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="6f164707-f699-4d9b-8119-0efa3967a57b" testId="134b932a-eac7-1380-9dae-3ca3b75aa4b5" testName="Buk.Tests.CorpusTests0.corpus case(path: &quot;run/borrow-loop-call-result/backedge-call-store-re&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.3011297" startTime="2026-10-15T07:05:48.4057026+04:00" endTime="2026-10-15T07:05:49.7048855+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6f164707-f699-4d9b-8119-0efa3967a57b" />
+    <UnitTestResult executionId="13e22675-99ea-4a8a-bdf2-20b09d506ecd" testId="2c630849-c2d0-1dbd-456b-2775ce505486" testName="Buk.Tests.CorpusTests13.corpus case(path: &quot;fail/borrow-loop-call-result/nested-inner-call.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:00.7452990" startTime="2026-10-15T07:05:50.2049825+04:00" endTime="2026-10-15T07:05:50.9487590+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="13e22675-99ea-4a8a-bdf2-20b09d506ecd">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/nested-inner-call.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests13.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 736&#xD;
+   at InvokeStub_CorpusTests13.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="4124a6b2-1148-4c8f-aaff-99427fc88ef1" testId="5dfd7993-56d9-f8bc-0919-cbb806855a61" testName="Buk.Tests.CorpusTests7.corpus case(path: &quot;run/borrow-loop-call-result/overwritten-source-bef&quot;···)" computerName="NULLPTRXDE" duration="00:00:00.2893530" startTime="2026-10-15T07:05:49.2824672+04:00" endTime="2026-10-15T07:05:49.5698633+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4124a6b2-1148-4c8f-aaff-99427fc88ef1">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : run/borrow-loop-call-result/overwritten-source-before-call.buk: expected compilation to succeed, got:
+  SEM202 @ src/main.buk:19:5: 'list' is changed here while 'v', which borrows from it, is still live</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests7.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 688&#xD;
+   at InvokeStub_CorpusTests7.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="e7c6cef0-1564-472a-a5ef-e48072a8866a" testId="8aeb988f-820e-84c9-b0bd-dc116c22cb71" testName="Buk.Tests.CorpusTests1.corpus case(path: &quot;run/borrow-loop-call-result/match-merge-store-read&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.7991821" startTime="2026-10-15T07:05:46.6073866+04:00" endTime="2026-10-15T07:05:48.4057452+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e7c6cef0-1564-472a-a5ef-e48072a8866a" />
+    <UnitTestResult executionId="87756cae-513c-4ce3-b1ae-bac28be557ef" testId="a0fe792c-0939-ef38-6910-658eb4bac807" testName="Buk.Tests.CorpusTests11.corpus case(path: &quot;run/borrow-loop-call-result/fresh-view-each-trip.b&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.6823820" startTime="2026-10-15T07:05:45.8057502+04:00" endTime="2026-10-15T07:05:47.4870792+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="87756cae-513c-4ce3-b1ae-bac28be557ef" />
+    <UnitTestResult executionId="9ab2d9ad-0f03-4438-95e4-a1d79f65ce73" testId="da23a4c8-edb3-efc5-87b8-95c3222c6a00" testName="Buk.Tests.CorpusTests11.corpus case(path: &quot;fail/borrow-loop-call-result/backedge-local-copy.b&quot;···)" computerName="NULLPTRXDE" duration="00:00:00.8692290" startTime="2026-10-15T07:05:48.8490668+04:00" endTime="2026-10-15T07:05:49.7167624+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9ab2d9ad-0f03-4438-95e4-a1d79f65ce73">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-loop-call-result/backedge-local-copy.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 518&#xD;
+   at Buk.Tests.CorpusTests11.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 720&#xD;
+   at InvokeStub_CorpusTests11.corpus case(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="451a0a99-7b93-4823-b832-281bf1313244" testId="715ac6a3-065e-ce53-6e31-f0d50aa16cfe" testName="Buk.Tests.CorpusTests15.corpus case(path: &quot;run/borrow-loop-call-result/aggregate-result-read-&quot;···)" computerName="NULLPTRXDE" duration="00:00:00.9376758" startTime="2026-10-15T07:05:49.7193857+04:00" endTime="2026-10-15T07:05:50.6562382+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="451a0a99-7b93-4823-b832-281bf1313244" />
+    <UnitTestResult executionId="b2a58350-ed8c-4a28-9374-22f450e21df6" testId="19cd7ebf-6795-91f3-d783-4b802546822c" testName="Buk.Tests.CorpusTests3.corpus case(path: &quot;run/borrow-loop-call-result/mutable-result-carrier&quot;···)" computerName="NULLPTRXDE" duration="00:00:09.2138583" startTime="2026-10-15T07:05:36.2904433+04:00" endTime="2026-10-15T07:05:45.5052850+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b2a58350-ed8c-4a28-9374-22f450e21df6" />
+    <UnitTestResult executionId="2ad33312-d2e6-470b-b9ec-2a57df38cdd9" testId="0752ea81-6306-3413-ad42-565770fea4c5" testName="Buk.Tests.CorpusTests2.corpus case(path: &quot;run/borrow-loop-call-result/method-call-read-first&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.5126550" startTime="2026-10-15T07:05:45.8067092+04:00" endTime="2026-10-15T07:05:47.3179443+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2ad33312-d2e6-470b-b9ec-2a57df38cdd9" />
   </Results>
   <TestDefinitions>
-    <UnitTest name="Buk.Tests.CorpusTests7.corpus case(path: &quot;run/borrow-loop-call-result/method-call-read-first&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="0996f03a-42b9-0ce1-bb67-babdd1a1aae1">
-      <Execution id="1f54a84b-9ac8-4fcb-bb47-450a7f4a3019" />
+    <UnitTest name="Buk.Tests.CorpusTests7.corpus case(path: &quot;run/borrow-loop-call-result/overwritten-source-bef&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="5dfd7993-56d9-f8bc-0919-cbb806855a61">
+      <Execution id="4124a6b2-1148-4c8f-aaff-99427fc88ef1" />
       <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests7" name="corpus case" />
     </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests8.corpus case(path: &quot;run/borrow-loop-call-result/mutable-result-carrier&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="7425bd3c-3af0-4f8a-f334-ee1eeefc2062">
-      <Execution id="5e562f63-65de-44ab-a76d-6e600a03fabe" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests8" name="corpus case" />
-    </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests12.corpus case(path: &quot;fail/borrow-loop-call-result/for-loop.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="ac14baf5-281f-930a-fe32-f44f9f00a170">
-      <Execution id="aa888d7a-bcbf-4464-8e2a-94f9081f46fe" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests12" name="corpus case" />
-    </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests6.corpus case(path: &quot;run/borrow-loop-call-result/later-store-outside-lo&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="c172bcfd-170b-b4e6-d456-d1112e37df0e">
-      <Execution id="92bf040b-9d12-4d5c-82f7-cc195ff13259" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests6" name="corpus case" />
-    </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests0.corpus case(path: &quot;run/borrow-loop-call-result/backedge-call-store-re&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="134b932a-eac7-1380-9dae-3ca3b75aa4b5">
-      <Execution id="0a8999b2-19e0-45b2-8e19-489bfa341470" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests0" name="corpus case" />
-    </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests10.corpus case(path: &quot;fail/borrow-loop-call-result/call-chain.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="bd0affea-60ff-a08a-1b5b-e3568fa3e533">
-      <Execution id="4a0d2e9f-10b9-4c27-92de-90cd174119a4" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests10" name="corpus case" />
-    </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests3.corpus case(path: &quot;run/borrow-loop-call-result/for-loop-read-first.bu&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="2aaa94fc-40e2-d633-7937-14ed1947cdb0">
-      <Execution id="ae931707-5ce7-474b-8438-173681130b40" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests3" name="corpus case" />
-    </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests5.corpus case(path: &quot;run/borrow-loop-call-result/generic-call-read-firs&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="09c1dc48-35a7-cca2-8087-d5f9295869ae">
-      <Execution id="9d9e788e-24e8-478b-b94d-ad365b41b566" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests5" name="corpus case" />
-    </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests2.corpus case(path: &quot;run/borrow-loop-call-result/callable-call-read-fir&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="95ee0a9e-0a8f-2027-5e36-aaa28b05a1cd">
-      <Execution id="0666daad-b09d-421f-b240-952327d06f16" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests2" name="corpus case" />
-    </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests0.corpus case(path: &quot;fail/borrow-loop-call-result/nested-call.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="ef929276-ff2d-d4a5-4af9-65a273dfc2e0">
-      <Execution id="5198f38c-a6a6-4486-9394-dff95ad14b06" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests0" name="corpus case" />
-    </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests4.corpus case(path: &quot;run/borrow-loop-call-result/fresh-view-each-trip.b&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="4fc10aa0-3ed2-7e05-973d-702cd6333fb7">
-      <Execution id="a2846d8e-4280-4a50-b864-d90f601c7c11" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests4" name="corpus case" />
-    </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests11.corpus case(path: &quot;run/borrow-loop-call-result/straight-call-read-fir&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="2234cf4c-1cf6-ecad-ac08-574e816dd2aa">
-      <Execution id="95499d3f-5c1d-4c94-9f76-949a8291cf3b" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests11" name="corpus case" />
-    </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests9.corpus case(path: &quot;run/borrow-loop-call-result/nested-call-read-first&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="281246c8-4320-146a-e6e7-5c328323f0c9">
-      <Execution id="24ed1fe6-a49b-404c-9202-3ca1e4f077af" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests9" name="corpus case" />
-    </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests10.corpus case(path: &quot;run/borrow-loop-call-result/result-dead-before-cha&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="bbc4793a-c357-c178-b676-6871539111bc">
-      <Execution id="e7d6680e-1495-40ec-84e5-253fd56d65f6" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests10" name="corpus case" />
-    </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests1.corpus case(path: &quot;fail/borrow-loop-call-result/straight-call.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="3a44391b-c097-9b49-9d95-0a95b9ebed27">
-      <Execution id="28462ffb-3086-4037-876c-44d7ffab238d" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests1" name="corpus case" />
-    </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests14.corpus case(path: &quot;fail/borrow-loop-call-result/method-call.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="db118ef2-c18a-75aa-7456-4c011900e424">
-      <Execution id="e256a14e-f38a-4793-8a1d-11eb5de1427e" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests14" name="corpus case" />
-    </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests15.corpus case(path: &quot;fail/borrow-loop-call-result/mutable-result-carrie&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="24cdd372-c417-9cfa-fe3b-ee7d91d20969">
-      <Execution id="534753b3-58f6-4d41-9a78-52e9fc9e516c" />
+    <UnitTest name="Buk.Tests.CorpusTests15.corpus case(path: &quot;fail/borrow-loop-call-result/result-through-call-a&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="cf6f5481-9b52-73b9-0c69-e9f74203623f">
+      <Execution id="8765a6eb-8c5e-4cba-bc50-27c0265b9e55" />
       <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests15" name="corpus case" />
     </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests12.corpus case(path: &quot;run/borrow-loop-call-result/unrelated-backedge-vie&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="041af39f-1e1d-b4de-e42c-88860e1914ca">
-      <Execution id="a67f494d-6fa9-4d1b-8d41-80775d4c2956" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests12" name="corpus case" />
+    <UnitTest name="Buk.Tests.CorpusTests10.corpus case(path: &quot;run/borrow-loop-call-result/result-read-at-its-cal&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="100f193d-de82-65eb-da37-41df6275e5e1">
+      <Execution id="104b2ccc-c6e9-44f7-a59e-2647590b1b44" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests10" name="corpus case" />
     </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests13.corpus case(path: &quot;fail/borrow-loop-call-result/generic-call.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="487ee121-cf41-b940-754d-50b62bbaf548">
-      <Execution id="debdf5e8-ce4f-4619-af79-58055fa7a77f" />
+    <UnitTest name="Buk.Tests.CorpusTests10.corpus case(path: &quot;fail/borrow-loop-call-result/method-call.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="0fe24c95-968a-47e8-3691-4a5506908458">
+      <Execution id="34b9b4a0-87c0-493a-953a-42a509fafc27" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests10" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests8.corpus case(path: &quot;run/borrow-loop-call-result/copy-through-earlier-r&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="ff7da381-b235-dc90-6ef3-d95b1080041f">
+      <Execution id="f6d7ceec-5e79-4a43-9bcd-9e128dd7502e" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests8" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests15.corpus case(path: &quot;run/borrow-loop-call-result/aggregate-result-read-&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="715ac6a3-065e-ce53-6e31-f0d50aa16cfe">
+      <Execution id="451a0a99-7b93-4823-b832-281bf1313244" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests15" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests13.corpus case(path: &quot;fail/borrow-loop-call-result/callable-call.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="97403841-1038-4b2a-c105-f384c45b8fbe">
+      <Execution id="4aede62c-65b2-4ffb-a85e-61fb58caa759" />
       <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests13" name="corpus case" />
     </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests1.corpus case(path: &quot;run/borrow-loop-call-result/call-chain-read-first.&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="7676ac5c-70f1-7865-5488-4eed6360cbf7">
-      <Execution id="efd2db44-5b66-476d-9e9b-b6237c5d7b1d" />
-      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests1" name="corpus case" />
+    <UnitTest name="Buk.Tests.CorpusTests2.corpus case(path: &quot;run/borrow-loop-call-result/method-call-read-first&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="0752ea81-6306-3413-ad42-565770fea4c5">
+      <Execution id="2ad33312-d2e6-470b-b9ec-2a57df38cdd9" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests2" name="corpus case" />
     </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests11.corpus case(path: &quot;fail/borrow-loop-call-result/callable-call.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="d13c7b87-bae7-ecb9-5d3c-de67a5be205b">
-      <Execution id="358ec4af-6d89-4871-a6d7-339e865e2c3a" />
+    <UnitTest name="Buk.Tests.CorpusTests12.corpus case(path: &quot;run/borrow-loop-call-result/generic-call-read-firs&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="03efd127-1875-6286-3944-6ff39b9ad915">
+      <Execution id="b4b6273b-1d66-41c0-9397-400a771fe2eb" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests12" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests9.corpus case(path: &quot;run/borrow-loop-call-result/result-dead-before-cha&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="781bd972-257c-5e0d-b77e-70ada1937bb3">
+      <Execution id="3eaa133f-260c-4b91-aca2-c809c59de3de" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests9" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests9.corpus case(path: &quot;fail/borrow-loop-call-result/match-merge-store.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="4d2c3f18-30a2-2fbe-9ff3-4d38da34ab47">
+      <Execution id="1c610e14-bcac-43e7-ba00-a0e222dccd4d" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests9" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests11.corpus case(path: &quot;run/borrow-loop-call-result/straight-call-read-fir&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="2234cf4c-1cf6-ecad-ac08-574e816dd2aa">
+      <Execution id="1a1d8778-8ea0-4042-8c23-c434b1dda790" />
       <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests11" name="corpus case" />
     </UnitTest>
-    <UnitTest name="Buk.Tests.CorpusTests9.corpus case(path: &quot;fail/borrow-loop-call-result/backedge-call-store.b&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="3ade5a54-e674-88f2-d0a5-c28db7b19ecd">
-      <Execution id="59070bbc-64db-4463-80d7-9b37a35e0f93" />
+    <UnitTest name="Buk.Tests.CorpusTests9.corpus case(path: &quot;fail/borrow-loop-call-result/aggregate-result.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="bed51925-598e-5f1e-1d64-4174fc4c7092">
+      <Execution id="b7cc4d75-d83f-47d8-9de8-dbc26bd83481" />
       <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests9" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests14.corpus case(path: &quot;fail/borrow-loop-call-result/change-argument-resul&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="9c4e2763-b292-840c-a751-5fb48ebef8c8">
+      <Execution id="b6f46a3e-2f34-4aed-a3c8-eec55c60975f" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests14" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests0.corpus case(path: &quot;fail/borrow-loop-call-result/continue-store.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="df26e0e8-b9d4-5624-c0a0-7f382ae684ea">
+      <Execution id="b20565a5-d359-4453-b05c-fa51bcb7b317" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests0" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests11.corpus case(path: &quot;fail/borrow-loop-call-result/backedge-local-copy.b&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="da23a4c8-edb3-efc5-87b8-95c3222c6a00">
+      <Execution id="9ab2d9ad-0f03-4438-95e4-a1d79f65ce73" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests11" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests12.corpus case(path: &quot;fail/borrow-loop-call-result/nested-call.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="9108cb4f-5ebb-9d0f-77be-c15e3ed900a3">
+      <Execution id="1cfa6ec8-1ba2-49b7-b905-90f464da8079" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests12" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests5.corpus case(path: &quot;run/borrow-loop-call-result/closure-reads-result-r&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="2657e8e9-2fa0-c83c-a811-2a464a531003">
+      <Execution id="0d0c1163-f9cf-41c7-a920-8177bfddac93" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests5" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests14.corpus case(path: &quot;run/borrow-loop-call-result/if-value-call-read-fir&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="eb30025c-738b-d87a-654f-aaa506de0726">
+      <Execution id="a4950982-0d77-4fba-bc30-1aca3bebc787" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests14" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests1.corpus case(path: &quot;run/borrow-loop-call-result/backedge-local-copy-re&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="4a0ba846-4c46-bd22-52f4-49debdadbb1b">
+      <Execution id="83be042c-d477-4b96-9987-e96cfb935a53" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests1" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests4.corpus case(path: &quot;fail/borrow-loop-call-result/for-loop.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="091cac2e-f8a1-4ef2-be37-b15bab8269c2">
+      <Execution id="014cbe34-6d02-4036-bedc-e38fafd12184" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests4" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests15.corpus case(path: &quot;fail/borrow-loop-call-result/closure-reads-result.&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="f5b26279-bf33-fbf4-843f-6bf013be3177">
+      <Execution id="29dd53f9-28df-45d2-ba3b-26076073ea66" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests15" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests13.corpus case(path: &quot;fail/borrow-loop-call-result/nested-inner-call.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="2c630849-c2d0-1dbd-456b-2775ce505486">
+      <Execution id="13e22675-99ea-4a8a-bdf2-20b09d506ecd" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests13" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests4.corpus case(path: &quot;run/borrow-loop-call-result/change-argument-result&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="5f97b27a-3cdb-ac6e-9de7-6fc37509b400">
+      <Execution id="da2dd822-eac0-4627-8ff1-7412dc7a448a" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests4" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests6.corpus case(path: &quot;fail/borrow-loop-call-result/if-merge-store.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="a4b6ca25-e7fc-6542-0090-7e249e628b0a">
+      <Execution id="e21c500e-e2f2-414c-a9a7-ad291c7f1e92" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests6" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests7.corpus case(path: &quot;run/borrow-loop-call-result/copy-of-result-read-fi&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="3adf590d-953c-eb2b-3492-a72a848ede26">
+      <Execution id="fd5a2476-1cbc-494b-b86c-ea897bc97370" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests7" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests7.corpus case(path: &quot;fail/borrow-loop-call-result/if-value-call.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="78da2884-f347-d35e-b3b3-fd51d084ece0">
+      <Execution id="4f7d4edb-986a-4e21-aaff-d85e5cdbacec" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests7" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests6.corpus case(path: &quot;run/borrow-loop-call-result/nested-inner-change-re&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="637c8439-7797-6871-23b7-aaf852831cad">
+      <Execution id="ecb03728-46c2-408f-a9fd-858016825c67" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests6" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests9.corpus case(path: &quot;run/borrow-loop-call-result/escape-after-loop-read&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="f14c7fbb-dbe5-15f5-1fe1-00264a7762ab">
+      <Execution id="d95c6657-653f-4ba5-bc71-ef6ff03c87a2" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests9" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests2.corpus case(path: &quot;run/borrow-loop-call-result/call-chain-read-first.&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="086f4806-c724-a372-e51f-4b27e7615d0f">
+      <Execution id="cbbf7543-b6ca-4e9c-acba-4a79ba49261d" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests2" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests12.corpus case(path: &quot;run/borrow-loop-call-result/unrelated-backedge-vie&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="041af39f-1e1d-b4de-e42c-88860e1914ca">
+      <Execution id="c93b1c5a-9059-4770-93dc-7d43e9748e2a" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests12" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests6.corpus case(path: &quot;run/borrow-loop-call-result/continue-store-read-fi&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="51a1ea9c-f638-f3d1-e86c-f5ee2300c82d">
+      <Execution id="e651622d-9011-4580-83a9-b56a83b1095b" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests6" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests0.corpus case(path: &quot;fail/borrow-loop-call-result/straight-call.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="ec7e7b70-6ed3-8aa7-5ec2-4355e91962e7">
+      <Execution id="11110f06-007c-4640-9b3f-34d639b135db" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests0" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests11.corpus case(path: &quot;fail/borrow-loop-call-result/mutable-result-carrie&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="3562101b-00d7-c6fe-60e7-717e6662a04a">
+      <Execution id="edb510fb-ed4a-47dc-937f-39cb526c5389" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests11" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests12.corpus case(path: &quot;fail/borrow-loop-call-result/call-chain.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="f06d44ae-1e4e-d898-a8d0-2eef367f739f">
+      <Execution id="5b94e2fb-ddb7-409c-a8a2-cc76f270d0ba" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests12" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationNativeTests.a loop-carried copied descriptor from another package keeps its backedge loans" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="a16a3e94-470e-1dab-0044-be9f9ac42999">
+      <Execution id="0b0ca480-b370-4ca1-9a61-f0d9b16d85f5" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationNativeTests" name="a loop-carried copied descriptor from another package keeps its backedge loans" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests10.corpus case(path: &quot;run/borrow-loop-call-result/for-loop-read-first.bu&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="bf4b1588-79c5-618a-4f58-bd4b2359c615">
+      <Execution id="160b4c35-139f-4039-ab6e-20d1c5d7087e" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests10" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests1.corpus case(path: &quot;run/borrow-loop-call-result/match-merge-store-read&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="8aeb988f-820e-84c9-b0bd-dc116c22cb71">
+      <Execution id="e7c6cef0-1564-472a-a5ef-e48072a8866a" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests1" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests0.corpus case(path: &quot;run/borrow-loop-call-result/backedge-call-store-re&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="134b932a-eac7-1380-9dae-3ca3b75aa4b5">
+      <Execution id="6f164707-f699-4d9b-8119-0efa3967a57b" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests0" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests3.corpus case(path: &quot;run/borrow-loop-call-result/mutable-result-carrier&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="19cd7ebf-6795-91f3-d783-4b802546822c">
+      <Execution id="b2a58350-ed8c-4a28-9374-22f450e21df6" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests3" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests10.corpus case(path: &quot;fail/borrow-loop-call-result/backedge-call-store.b&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="1990c439-98af-e937-902f-14eb10c19a14">
+      <Execution id="200b3671-165c-4df2-942e-1b67d9df6a0c" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests10" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests11.corpus case(path: &quot;run/borrow-loop-call-result/fresh-view-each-trip.b&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="a0fe792c-0939-ef38-6910-658eb4bac807">
+      <Execution id="87756cae-513c-4ce3-b1ae-bac28be557ef" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests11" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests5.corpus case(path: &quot;fail/borrow-loop-call-result/generic-call.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="18f40003-1fef-3e46-39ed-8ba518970d0a">
+      <Execution id="d380c23a-8718-46e9-86c2-dffdeb554ae2" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests5" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests4.corpus case(path: &quot;run/borrow-loop-call-result/nested-call-read-first&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="c4f514f6-ddd9-0ef4-21fe-699223cca933">
+      <Execution id="79023686-0eeb-401e-ad21-8e9e06bc49d3" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests4" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests1.corpus case(path: &quot;fail/borrow-loop-call-result/copy-of-result.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="4cebb4f8-6cf3-b107-7071-c1ecd1f25a9a">
+      <Execution id="c4be5a73-93ee-413e-806f-5c84bd47cd66" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests1" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests14.corpus case(path: &quot;fail/borrow-loop-call-result/nested-inner-change.b&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="3a5c9239-4461-75db-9666-4e5060fe9471">
+      <Execution id="2a9ea598-0d46-44cc-9ca7-5842af703576" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests14" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests13.corpus case(path: &quot;run/borrow-loop-call-result/if-merge-store-read-fi&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="02c6a8f1-cabd-27f0-9dfe-30aecf2da439">
+      <Execution id="5ede4dbb-ea73-4fbc-90d8-c71d588df215" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests13" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests15.corpus case(path: &quot;run/borrow-loop-call-result/later-store-outside-lo&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="02f7bb29-22eb-516c-e1f4-52b75ee26b27">
+      <Execution id="c860bf65-9fa2-43d8-990a-2da2f6d8324c" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests15" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests2.corpus case(path: &quot;fail/borrow-loop-call-result/copy-through-earlier-&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="62ea29bd-7f0b-9607-df32-e35730a809a9">
+      <Execution id="75692ce9-3172-4146-99b6-49bd5baf912e" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests2" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests3.corpus case(path: &quot;fail/borrow-loop-call-result/escape-after-loop.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="7fc0166d-f038-ef60-2ad1-c856ce215399">
+      <Execution id="b2ce5d85-0933-4933-b996-4f4b9d484365" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests3" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests0.corpus case(path: &quot;run/borrow-loop-call-result/loop-break-read-first.&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="d6df9fbe-6ae5-8b81-048f-e1ead242e056">
+      <Execution id="4c5e5479-a7c0-4c4c-8b5f-bc19ee0b0283" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests0" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests8.corpus case(path: &quot;run/borrow-loop-call-result/overwritten-source-eac&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="e7cd5039-1a5e-ed36-9b35-f14ed3b6aebf">
+      <Execution id="8f85c7cc-975f-4923-bfcb-303ad752c716" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests8" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests3.corpus case(path: &quot;run/borrow-loop-call-result/callable-call-read-fir&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="fce33472-bfd0-eabf-358a-e809cca34593">
+      <Execution id="a7cce1b5-6570-4f7d-afd9-ee3649f4cd98" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests3" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests8.corpus case(path: &quot;fail/borrow-loop-call-result/loop-break.buk&quot;)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="489860b4-c1d3-ebe5-ab75-08c1a86a3679">
+      <Execution id="6ebacc7b-8d6b-4da8-86a5-f054ac4b7c35" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests8" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests5.corpus case(path: &quot;run/borrow-loop-call-result/nested-inner-call-read&quot;···)" storage="f:\buk-worktrees\loop-call-result-origins-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="7d05d5dd-113c-0f91-46e7-7c2941394359">
+      <Execution id="7c500484-d9ff-4052-9d34-778cc10c326f" />
+      <TestMethod codeBase="F:\Buk-worktrees\loop-call-result-origins-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests5" name="corpus case" />
     </UnitTest>
   </TestDefinitions>
   <TestEntries>
-    <TestEntry testId="487ee121-cf41-b940-754d-50b62bbaf548" executionId="debdf5e8-ce4f-4619-af79-58055fa7a77f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="bd0affea-60ff-a08a-1b5b-e3568fa3e533" executionId="4a0d2e9f-10b9-4c27-92de-90cd174119a4" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="7425bd3c-3af0-4f8a-f334-ee1eeefc2062" executionId="5e562f63-65de-44ab-a76d-6e600a03fabe" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="2aaa94fc-40e2-d633-7937-14ed1947cdb0" executionId="ae931707-5ce7-474b-8438-173681130b40" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="bbc4793a-c357-c178-b676-6871539111bc" executionId="e7d6680e-1495-40ec-84e5-253fd56d65f6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="041af39f-1e1d-b4de-e42c-88860e1914ca" executionId="a67f494d-6fa9-4d1b-8d41-80775d4c2956" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="134b932a-eac7-1380-9dae-3ca3b75aa4b5" executionId="0a8999b2-19e0-45b2-8e19-489bfa341470" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="c172bcfd-170b-b4e6-d456-d1112e37df0e" executionId="92bf040b-9d12-4d5c-82f7-cc195ff13259" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="3a44391b-c097-9b49-9d95-0a95b9ebed27" executionId="28462ffb-3086-4037-876c-44d7ffab238d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="09c1dc48-35a7-cca2-8087-d5f9295869ae" executionId="9d9e788e-24e8-478b-b94d-ad365b41b566" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="ac14baf5-281f-930a-fe32-f44f9f00a170" executionId="aa888d7a-bcbf-4464-8e2a-94f9081f46fe" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="3ade5a54-e674-88f2-d0a5-c28db7b19ecd" executionId="59070bbc-64db-4463-80d7-9b37a35e0f93" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="95ee0a9e-0a8f-2027-5e36-aaa28b05a1cd" executionId="0666daad-b09d-421f-b240-952327d06f16" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="2234cf4c-1cf6-ecad-ac08-574e816dd2aa" executionId="95499d3f-5c1d-4c94-9f76-949a8291cf3b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="ef929276-ff2d-d4a5-4af9-65a273dfc2e0" executionId="5198f38c-a6a6-4486-9394-dff95ad14b06" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="d13c7b87-bae7-ecb9-5d3c-de67a5be205b" executionId="358ec4af-6d89-4871-a6d7-339e865e2c3a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="4fc10aa0-3ed2-7e05-973d-702cd6333fb7" executionId="a2846d8e-4280-4a50-b864-d90f601c7c11" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="7676ac5c-70f1-7865-5488-4eed6360cbf7" executionId="efd2db44-5b66-476d-9e9b-b6237c5d7b1d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="0996f03a-42b9-0ce1-bb67-babdd1a1aae1" executionId="1f54a84b-9ac8-4fcb-bb47-450a7f4a3019" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="24cdd372-c417-9cfa-fe3b-ee7d91d20969" executionId="534753b3-58f6-4d41-9a78-52e9fc9e516c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="db118ef2-c18a-75aa-7456-4c011900e424" executionId="e256a14e-f38a-4793-8a1d-11eb5de1427e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="281246c8-4320-146a-e6e7-5c328323f0c9" executionId="24ed1fe6-a49b-404c-9202-3ca1e4f077af" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="bed51925-598e-5f1e-1d64-4174fc4c7092" executionId="b7cc4d75-d83f-47d8-9de8-dbc26bd83481" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="100f193d-de82-65eb-da37-41df6275e5e1" executionId="104b2ccc-c6e9-44f7-a59e-2647590b1b44" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="2234cf4c-1cf6-ecad-ac08-574e816dd2aa" executionId="1a1d8778-8ea0-4042-8c23-c434b1dda790" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4d2c3f18-30a2-2fbe-9ff3-4d38da34ab47" executionId="1c610e14-bcac-43e7-ba00-a0e222dccd4d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3adf590d-953c-eb2b-3492-a72a848ede26" executionId="fd5a2476-1cbc-494b-b86c-ea897bc97370" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="fce33472-bfd0-eabf-358a-e809cca34593" executionId="a7cce1b5-6570-4f7d-afd9-ee3649f4cd98" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5f97b27a-3cdb-ac6e-9de7-6fc37509b400" executionId="da2dd822-eac0-4627-8ff1-7412dc7a448a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f14c7fbb-dbe5-15f5-1fe1-00264a7762ab" executionId="d95c6657-653f-4ba5-bc71-ef6ff03c87a2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9108cb4f-5ebb-9d0f-77be-c15e3ed900a3" executionId="1cfa6ec8-1ba2-49b7-b905-90f464da8079" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0fe24c95-968a-47e8-3691-4a5506908458" executionId="34b9b4a0-87c0-493a-953a-42a509fafc27" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="eb30025c-738b-d87a-654f-aaa506de0726" executionId="a4950982-0d77-4fba-bc30-1aca3bebc787" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="03efd127-1875-6286-3944-6ff39b9ad915" executionId="b4b6273b-1d66-41c0-9397-400a771fe2eb" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f5b26279-bf33-fbf4-843f-6bf013be3177" executionId="29dd53f9-28df-45d2-ba3b-26076073ea66" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4a0ba846-4c46-bd22-52f4-49debdadbb1b" executionId="83be042c-d477-4b96-9987-e96cfb935a53" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="df26e0e8-b9d4-5624-c0a0-7f382ae684ea" executionId="b20565a5-d359-4453-b05c-fa51bcb7b317" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ec7e7b70-6ed3-8aa7-5ec2-4355e91962e7" executionId="11110f06-007c-4640-9b3f-34d639b135db" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="637c8439-7797-6871-23b7-aaf852831cad" executionId="ecb03728-46c2-408f-a9fd-858016825c67" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="78da2884-f347-d35e-b3b3-fd51d084ece0" executionId="4f7d4edb-986a-4e21-aaff-d85e5cdbacec" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="bf4b1588-79c5-618a-4f58-bd4b2359c615" executionId="160b4c35-139f-4039-ab6e-20d1c5d7087e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="cf6f5481-9b52-73b9-0c69-e9f74203623f" executionId="8765a6eb-8c5e-4cba-bc50-27c0265b9e55" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3562101b-00d7-c6fe-60e7-717e6662a04a" executionId="edb510fb-ed4a-47dc-937f-39cb526c5389" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="086f4806-c724-a372-e51f-4b27e7615d0f" executionId="cbbf7543-b6ca-4e9c-acba-4a79ba49261d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1990c439-98af-e937-902f-14eb10c19a14" executionId="200b3671-165c-4df2-942e-1b67d9df6a0c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a4b6ca25-e7fc-6542-0090-7e249e628b0a" executionId="e21c500e-e2f2-414c-a9a7-ad291c7f1e92" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="041af39f-1e1d-b4de-e42c-88860e1914ca" executionId="c93b1c5a-9059-4770-93dc-7d43e9748e2a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="091cac2e-f8a1-4ef2-be37-b15bab8269c2" executionId="014cbe34-6d02-4036-bedc-e38fafd12184" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="02c6a8f1-cabd-27f0-9dfe-30aecf2da439" executionId="5ede4dbb-ea73-4fbc-90d8-c71d588df215" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="51a1ea9c-f638-f3d1-e86c-f5ee2300c82d" executionId="e651622d-9011-4580-83a9-b56a83b1095b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ff7da381-b235-dc90-6ef3-d95b1080041f" executionId="f6d7ceec-5e79-4a43-9bcd-9e128dd7502e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="02f7bb29-22eb-516c-e1f4-52b75ee26b27" executionId="c860bf65-9fa2-43d8-990a-2da2f6d8324c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9c4e2763-b292-840c-a751-5fb48ebef8c8" executionId="b6f46a3e-2f34-4aed-a3c8-eec55c60975f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d6df9fbe-6ae5-8b81-048f-e1ead242e056" executionId="4c5e5479-a7c0-4c4c-8b5f-bc19ee0b0283" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a16a3e94-470e-1dab-0044-be9f9ac42999" executionId="0b0ca480-b370-4ca1-9a61-f0d9b16d85f5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e7cd5039-1a5e-ed36-9b35-f14ed3b6aebf" executionId="8f85c7cc-975f-4923-bfcb-303ad752c716" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3a5c9239-4461-75db-9666-4e5060fe9471" executionId="2a9ea598-0d46-44cc-9ca7-5842af703576" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="97403841-1038-4b2a-c105-f384c45b8fbe" executionId="4aede62c-65b2-4ffb-a85e-61fb58caa759" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7d05d5dd-113c-0f91-46e7-7c2941394359" executionId="7c500484-d9ff-4052-9d34-778cc10c326f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4cebb4f8-6cf3-b107-7071-c1ecd1f25a9a" executionId="c4be5a73-93ee-413e-806f-5c84bd47cd66" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="2657e8e9-2fa0-c83c-a811-2a464a531003" executionId="0d0c1163-f9cf-41c7-a920-8177bfddac93" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="18f40003-1fef-3e46-39ed-8ba518970d0a" executionId="d380c23a-8718-46e9-86c2-dffdeb554ae2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c4f514f6-ddd9-0ef4-21fe-699223cca933" executionId="79023686-0eeb-401e-ad21-8e9e06bc49d3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="489860b4-c1d3-ebe5-ab75-08c1a86a3679" executionId="6ebacc7b-8d6b-4da8-86a5-f054ac4b7c35" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7fc0166d-f038-ef60-2ad1-c856ce215399" executionId="b2ce5d85-0933-4933-b996-4f4b9d484365" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f06d44ae-1e4e-d898-a8d0-2eef367f739f" executionId="5b94e2fb-ddb7-409c-a8a2-cc76f270d0ba" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="781bd972-257c-5e0d-b77e-70ada1937bb3" executionId="3eaa133f-260c-4b91-aca2-c809c59de3de" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="62ea29bd-7f0b-9607-df32-e35730a809a9" executionId="75692ce9-3172-4146-99b6-49bd5baf912e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="134b932a-eac7-1380-9dae-3ca3b75aa4b5" executionId="6f164707-f699-4d9b-8119-0efa3967a57b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="2c630849-c2d0-1dbd-456b-2775ce505486" executionId="13e22675-99ea-4a8a-bdf2-20b09d506ecd" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5dfd7993-56d9-f8bc-0919-cbb806855a61" executionId="4124a6b2-1148-4c8f-aaff-99427fc88ef1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="8aeb988f-820e-84c9-b0bd-dc116c22cb71" executionId="e7c6cef0-1564-472a-a5ef-e48072a8866a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a0fe792c-0939-ef38-6910-658eb4bac807" executionId="87756cae-513c-4ce3-b1ae-bac28be557ef" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="da23a4c8-edb3-efc5-87b8-95c3222c6a00" executionId="9ab2d9ad-0f03-4438-95e4-a1d79f65ce73" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="715ac6a3-065e-ce53-6e31-f0d50aa16cfe" executionId="451a0a99-7b93-4823-b832-281bf1313244" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="19cd7ebf-6795-91f3-d783-4b802546822c" executionId="b2a58350-ed8c-4a28-9374-22f450e21df6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0752ea81-6306-3413-ad42-565770fea4c5" executionId="2ad33312-d2e6-470b-b9ec-2a57df38cdd9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
   </TestEntries>
   <TestLists>
     <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
     <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
   </TestLists>
   <ResultSummary outcome="Failed">
-    <Counters total="22" executed="22" passed="13" failed="9" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Counters total="55" executed="55" passed="27" failed="28" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
     <Output>
       <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.12)&#xD;
-[xUnit.net 00:00:00.19]   Discovering: Buk.Tests&#xD;
-[xUnit.net 00:00:02.82]   Discovered:  Buk.Tests&#xD;
-[xUnit.net 00:00:02.85]   Starting:    Buk.Tests&#xD;
-[xUnit.net 00:00:15.06]       System.Exception : fail/borrow-loop-call-result/call-chain.buk: expected compilation to fail, but it succeeded&#xD;
-[xUnit.net 00:00:15.06]       Stack Trace:&#xD;
-[xUnit.net 00:00:15.06]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
-[xUnit.net 00:00:15.06]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
-[xUnit.net 00:00:15.06]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
-[xUnit.net 00:00:15.06]         /_//tests/Buk.Tests/CorpusTests.fs(712,0): at Buk.Tests.CorpusTests10.corpus case(String path)&#xD;
-[xUnit.net 00:00:15.06]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
-[xUnit.net 00:00:15.06]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
-[xUnit.net 00:00:15.44]       System.Exception : fail/borrow-loop-call-result/straight-call.buk: expected compilation to fail, but it succeeded&#xD;
-[xUnit.net 00:00:15.44]       Stack Trace:&#xD;
-[xUnit.net 00:00:15.44]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
-[xUnit.net 00:00:15.44]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
-[xUnit.net 00:00:15.44]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
-[xUnit.net 00:00:15.44]         /_//tests/Buk.Tests/CorpusTests.fs(640,0): at Buk.Tests.CorpusTests1.corpus case(String path)&#xD;
-[xUnit.net 00:00:15.44]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
-[xUnit.net 00:00:15.44]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
-[xUnit.net 00:00:16.17]       System.Exception : fail/borrow-loop-call-result/for-loop.buk: expected compilation to fail, but it succeeded&#xD;
-[xUnit.net 00:00:16.17]       Stack Trace:&#xD;
-[xUnit.net 00:00:16.17]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
-[xUnit.net 00:00:16.17]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
-[xUnit.net 00:00:16.17]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
-[xUnit.net 00:00:16.17]         /_//tests/Buk.Tests/CorpusTests.fs(728,0): at Buk.Tests.CorpusTests12.corpus case(String path)&#xD;
-[xUnit.net 00:00:16.17]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
-[xUnit.net 00:00:16.17]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
-[xUnit.net 00:00:16.44]       System.Exception : fail/borrow-loop-call-result/method-call.buk: expected compilation to fail, but it succeeded&#xD;
-[xUnit.net 00:00:16.44]       Stack Trace:&#xD;
-[xUnit.net 00:00:16.44]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
-[xUnit.net 00:00:16.44]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
-[xUnit.net 00:00:16.44]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
-[xUnit.net 00:00:16.44]         /_//tests/Buk.Tests/CorpusTests.fs(744,0): at Buk.Tests.CorpusTests14.corpus case(String path)&#xD;
-[xUnit.net 00:00:16.44]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
-[xUnit.net 00:00:16.44]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
-[xUnit.net 00:00:16.72]       System.Exception : fail/borrow-loop-call-result/backedge-call-store.buk: expected compilation to fail, but it succeeded&#xD;
-[xUnit.net 00:00:16.72]       Stack Trace:&#xD;
-[xUnit.net 00:00:16.72]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
-[xUnit.net 00:00:16.72]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
-[xUnit.net 00:00:16.72]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
-[xUnit.net 00:00:16.72]         /_//tests/Buk.Tests/CorpusTests.fs(704,0): at Buk.Tests.CorpusTests9.corpus case(String path)&#xD;
-[xUnit.net 00:00:16.72]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
-[xUnit.net 00:00:16.72]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
-[xUnit.net 00:00:18.49]       System.Exception : fail/borrow-loop-call-result/nested-call.buk: expected compilation to fail, but it succeeded&#xD;
-[xUnit.net 00:00:18.49]       Stack Trace:&#xD;
-[xUnit.net 00:00:18.49]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
-[xUnit.net 00:00:18.49]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
-[xUnit.net 00:00:18.49]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
-[xUnit.net 00:00:18.49]         /_//tests/Buk.Tests/CorpusTests.fs(632,0): at Buk.Tests.CorpusTests0.corpus case(String path)&#xD;
-[xUnit.net 00:00:18.49]            at InvokeStub_CorpusTests0.corpus case(Object, Span`1)&#xD;
-[xUnit.net 00:00:18.49]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
-[xUnit.net 00:00:18.54]       System.Exception : fail/borrow-loop-call-result/generic-call.buk: expected compilation to fail, but it succeeded&#xD;
-[xUnit.net 00:00:18.54]       Stack Trace:&#xD;
-[xUnit.net 00:00:18.54]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
-[xUnit.net 00:00:18.54]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
-[xUnit.net 00:00:18.54]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
-[xUnit.net 00:00:18.54]         /_//tests/Buk.Tests/CorpusTests.fs(736,0): at Buk.Tests.CorpusTests13.corpus case(String path)&#xD;
-[xUnit.net 00:00:18.54]            at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)&#xD;
-[xUnit.net 00:00:18.54]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
-[xUnit.net 00:00:18.54]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
-[xUnit.net 00:00:18.60]       System.Exception : fail/borrow-loop-call-result/mutable-result-carrier.buk: expected compilation to fail, but it succeeded&#xD;
-[xUnit.net 00:00:18.60]       Stack Trace:&#xD;
-[xUnit.net 00:00:18.60]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
-[xUnit.net 00:00:18.60]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
-[xUnit.net 00:00:18.60]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
-[xUnit.net 00:00:18.60]         /_//tests/Buk.Tests/CorpusTests.fs(752,0): at Buk.Tests.CorpusTests15.corpus case(String path)&#xD;
-[xUnit.net 00:00:18.60]            at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)&#xD;
-[xUnit.net 00:00:18.60]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
-[xUnit.net 00:00:18.60]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
-[xUnit.net 00:00:19.66]       System.Exception : fail/borrow-loop-call-result/callable-call.buk: expected compilation to fail, but it succeeded&#xD;
-[xUnit.net 00:00:19.66]       Stack Trace:&#xD;
-[xUnit.net 00:00:19.66]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
-[xUnit.net 00:00:19.66]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
-[xUnit.net 00:00:19.66]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
-[xUnit.net 00:00:19.66]         /_//tests/Buk.Tests/CorpusTests.fs(720,0): at Buk.Tests.CorpusTests11.corpus case(String path)&#xD;
-[xUnit.net 00:00:19.66]            at InvokeStub_CorpusTests11.corpus case(Object, Span`1)&#xD;
-[xUnit.net 00:00:19.66]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
-[xUnit.net 00:00:19.66]   Finished:    Buk.Tests&#xD;
+[xUnit.net 00:00:00.16]   Discovering: Buk.Tests&#xD;
+[xUnit.net 00:00:02.57]   Discovered:  Buk.Tests&#xD;
+[xUnit.net 00:00:02.61]   Starting:    Buk.Tests&#xD;
+[xUnit.net 00:00:11.95]       System.Exception : run/borrow-loop-call-result/result-read-at-its-call.buk: expected compilation to succeed, got:
+  SEM202 @ src/main.buk:20:5: 'list' is changed here while 'v', which borrows from it, is still live&#xD;
+[xUnit.net 00:00:11.95]       Stack Trace:&#xD;
+[xUnit.net 00:00:11.95]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:11.95]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:11.95]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:11.95]         /_//tests/Buk.Tests/CorpusTests.fs(712,0): at Buk.Tests.CorpusTests10.corpus case(String path)&#xD;
+[xUnit.net 00:00:11.95]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:11.95]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:12.43]       System.Exception : fail/borrow-loop-call-result/change-argument-result.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:12.43]       Stack Trace:&#xD;
+[xUnit.net 00:00:12.43]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:12.43]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:12.43]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:12.43]         /_//tests/Buk.Tests/CorpusTests.fs(744,0): at Buk.Tests.CorpusTests14.corpus case(String path)&#xD;
+[xUnit.net 00:00:12.43]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:12.43]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:12.76]       System.Exception : a loop-carried view reached v through another package's Pass and was not borrowed&#xD;
+[xUnit.net 00:00:12.76]       Stack Trace:&#xD;
+[xUnit.net 00:00:12.76]         /_//tests/Buk.Tests/BorrowRelationNativeTests.fs(285,0): at Buk.Tests.BorrowRelationNativeTests.a loop-carried copied descriptor from another package keeps its backedge loans()&#xD;
+[xUnit.net 00:00:12.76]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:12.76]            at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:12.92]       System.Exception : fail/borrow-loop-call-result/loop-break.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:12.92]       Stack Trace:&#xD;
+[xUnit.net 00:00:12.92]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:12.92]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:12.92]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:12.92]         /_//tests/Buk.Tests/CorpusTests.fs(696,0): at Buk.Tests.CorpusTests8.corpus case(String path)&#xD;
+[xUnit.net 00:00:12.92]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:12.92]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:12.92]       System.Exception : fail/borrow-loop-call-result/generic-call.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:12.92]       Stack Trace:&#xD;
+[xUnit.net 00:00:12.92]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:12.92]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:12.92]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:12.92]         /_//tests/Buk.Tests/CorpusTests.fs(672,0): at Buk.Tests.CorpusTests5.corpus case(String path)&#xD;
+[xUnit.net 00:00:12.92]            at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)&#xD;
+[xUnit.net 00:00:12.92]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:12.92]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:13.12]       System.Exception : fail/borrow-loop-call-result/backedge-call-store.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:13.12]       Stack Trace:&#xD;
+[xUnit.net 00:00:13.12]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:13.12]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:13.12]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:13.12]         /_//tests/Buk.Tests/CorpusTests.fs(712,0): at Buk.Tests.CorpusTests10.corpus case(String path)&#xD;
+[xUnit.net 00:00:13.12]            at InvokeStub_CorpusTests10.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:13.12]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:13.71]       System.Exception : fail/borrow-loop-call-result/if-merge-store.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:13.72]       Stack Trace:&#xD;
+[xUnit.net 00:00:13.72]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:13.72]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:13.72]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:13.72]         /_//tests/Buk.Tests/CorpusTests.fs(680,0): at Buk.Tests.CorpusTests6.corpus case(String path)&#xD;
+[xUnit.net 00:00:13.72]            at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)&#xD;
+[xUnit.net 00:00:13.72]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:13.72]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:13.77]       System.Exception : fail/borrow-loop-call-result/escape-after-loop.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:13.77]       Stack Trace:&#xD;
+[xUnit.net 00:00:13.77]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:13.77]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:13.77]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:13.77]         /_//tests/Buk.Tests/CorpusTests.fs(656,0): at Buk.Tests.CorpusTests3.corpus case(String path)&#xD;
+[xUnit.net 00:00:13.77]            at InvokeStub_CorpusTests3.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:13.77]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:13.93]       System.Exception : fail/borrow-loop-call-result/copy-of-result.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:13.93]       Stack Trace:&#xD;
+[xUnit.net 00:00:13.93]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:13.93]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:13.94]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:13.94]         /_//tests/Buk.Tests/CorpusTests.fs(640,0): at Buk.Tests.CorpusTests1.corpus case(String path)&#xD;
+[xUnit.net 00:00:13.94]            at InvokeStub_CorpusTests1.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:13.94]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:14.19]       System.Exception : fail/borrow-loop-call-result/for-loop.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:14.19]       Stack Trace:&#xD;
+[xUnit.net 00:00:14.19]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:14.19]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:14.19]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:14.19]         /_//tests/Buk.Tests/CorpusTests.fs(664,0): at Buk.Tests.CorpusTests4.corpus case(String path)&#xD;
+[xUnit.net 00:00:14.19]            at InvokeStub_CorpusTests4.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:14.19]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:14.46]       System.Exception : fail/borrow-loop-call-result/method-call.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:14.46]       Stack Trace:&#xD;
+[xUnit.net 00:00:14.46]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:14.46]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:14.46]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:14.46]         /_//tests/Buk.Tests/CorpusTests.fs(712,0): at Buk.Tests.CorpusTests10.corpus case(String path)&#xD;
+[xUnit.net 00:00:14.46]            at InvokeStub_CorpusTests10.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:14.46]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:14.86]       System.Exception : run/borrow-loop-call-result/overwritten-source-each-trip.buk: expected compilation to succeed, got:
+  SEM202 @ src/main.buk:22:9: 'list' is changed here while 'v', which borrows from it, is still live&#xD;
+[xUnit.net 00:00:14.86]       Stack Trace:&#xD;
+[xUnit.net 00:00:14.86]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:14.86]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:14.86]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:14.86]         /_//tests/Buk.Tests/CorpusTests.fs(696,0): at Buk.Tests.CorpusTests8.corpus case(String path)&#xD;
+[xUnit.net 00:00:14.86]            at InvokeStub_CorpusTests8.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:14.86]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:14.96]       System.Exception : fail/borrow-loop-call-result/nested-inner-change.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:14.96]       Stack Trace:&#xD;
+[xUnit.net 00:00:14.96]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:14.96]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:14.96]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:14.96]         /_//tests/Buk.Tests/CorpusTests.fs(744,0): at Buk.Tests.CorpusTests14.corpus case(String path)&#xD;
+[xUnit.net 00:00:14.96]            at InvokeStub_CorpusTests14.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:14.96]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:15.11]       System.Exception : fail/borrow-loop-call-result/call-chain.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:15.11]       Stack Trace:&#xD;
+[xUnit.net 00:00:15.11]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:15.11]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:15.11]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:15.11]         /_//tests/Buk.Tests/CorpusTests.fs(728,0): at Buk.Tests.CorpusTests12.corpus case(String path)&#xD;
+[xUnit.net 00:00:15.11]            at InvokeStub_CorpusTests12.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:15.11]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:15.97]       System.Exception : fail/borrow-loop-call-result/copy-through-earlier-result.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:15.97]       Stack Trace:&#xD;
+[xUnit.net 00:00:15.97]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:15.97]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:15.97]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:15.97]         /_//tests/Buk.Tests/CorpusTests.fs(648,0): at Buk.Tests.CorpusTests2.corpus case(String path)&#xD;
+[xUnit.net 00:00:15.97]            at InvokeStub_CorpusTests2.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:15.97]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:16.18]       System.Exception : fail/borrow-loop-call-result/mutable-result-carrier.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:16.18]       Stack Trace:&#xD;
+[xUnit.net 00:00:16.18]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:16.18]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:16.18]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:16.18]         /_//tests/Buk.Tests/CorpusTests.fs(720,0): at Buk.Tests.CorpusTests11.corpus case(String path)&#xD;
+[xUnit.net 00:00:16.18]            at InvokeStub_CorpusTests11.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:16.18]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:16.19]       System.Exception : fail/borrow-loop-call-result/aggregate-result.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:16.19]       Stack Trace:&#xD;
+[xUnit.net 00:00:16.19]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:16.19]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:16.19]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:16.19]         /_//tests/Buk.Tests/CorpusTests.fs(704,0): at Buk.Tests.CorpusTests9.corpus case(String path)&#xD;
+[xUnit.net 00:00:16.19]            at InvokeStub_CorpusTests9.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:16.19]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:16.61]       System.Exception : fail/borrow-loop-call-result/if-value-call.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:16.61]       Stack Trace:&#xD;
+[xUnit.net 00:00:16.61]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:16.61]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:16.61]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:16.61]         /_//tests/Buk.Tests/CorpusTests.fs(688,0): at Buk.Tests.CorpusTests7.corpus case(String path)&#xD;
+[xUnit.net 00:00:16.61]            at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)&#xD;
+[xUnit.net 00:00:16.61]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:16.61]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:16.90]       System.Exception : run/borrow-loop-call-result/overwritten-source-before-call.buk: expected compilation to succeed, got:
+  SEM202 @ src/main.buk:19:5: 'list' is changed here while 'v', which borrows from it, is still live&#xD;
+[xUnit.net 00:00:16.90]       Stack Trace:&#xD;
+[xUnit.net 00:00:16.90]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:16.90]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:16.90]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:16.90]         /_//tests/Buk.Tests/CorpusTests.fs(688,0): at Buk.Tests.CorpusTests7.corpus case(String path)&#xD;
+[xUnit.net 00:00:16.90]            at InvokeStub_CorpusTests7.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:16.90]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:17.05]       System.Exception : fail/borrow-loop-call-result/backedge-local-copy.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:17.05]       Stack Trace:&#xD;
+[xUnit.net 00:00:17.05]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:17.05]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:17.05]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:17.05]         /_//tests/Buk.Tests/CorpusTests.fs(720,0): at Buk.Tests.CorpusTests11.corpus case(String path)&#xD;
+[xUnit.net 00:00:17.05]            at InvokeStub_CorpusTests11.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:17.05]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:17.05]       System.Exception : fail/borrow-loop-call-result/result-through-call-argument.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:17.05]       Stack Trace:&#xD;
+[xUnit.net 00:00:17.05]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:17.05]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:17.05]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:17.05]         /_//tests/Buk.Tests/CorpusTests.fs(752,0): at Buk.Tests.CorpusTests15.corpus case(String path)&#xD;
+[xUnit.net 00:00:17.05]            at InvokeStub_CorpusTests15.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:17.05]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:17.25]       System.Exception : fail/borrow-loop-call-result/match-merge-store.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:17.25]       Stack Trace:&#xD;
+[xUnit.net 00:00:17.25]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:17.25]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:17.25]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:17.25]         /_//tests/Buk.Tests/CorpusTests.fs(704,0): at Buk.Tests.CorpusTests9.corpus case(String path)&#xD;
+[xUnit.net 00:00:17.25]            at InvokeStub_CorpusTests9.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:17.25]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:17.53]       System.Exception : fail/borrow-loop-call-result/callable-call.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:17.53]       Stack Trace:&#xD;
+[xUnit.net 00:00:17.53]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:17.53]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:17.53]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:17.53]         /_//tests/Buk.Tests/CorpusTests.fs(736,0): at Buk.Tests.CorpusTests13.corpus case(String path)&#xD;
+[xUnit.net 00:00:17.53]            at InvokeStub_CorpusTests13.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:17.53]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:17.60]       System.Exception : fail/borrow-loop-call-result/nested-call.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:17.60]       Stack Trace:&#xD;
+[xUnit.net 00:00:17.61]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:17.61]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:17.61]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:17.61]         /_//tests/Buk.Tests/CorpusTests.fs(728,0): at Buk.Tests.CorpusTests12.corpus case(String path)&#xD;
+[xUnit.net 00:00:17.61]            at InvokeStub_CorpusTests12.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:17.61]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:18.28]       System.Exception : fail/borrow-loop-call-result/nested-inner-call.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:18.28]       Stack Trace:&#xD;
+[xUnit.net 00:00:18.28]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:18.28]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:18.28]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:18.28]         /_//tests/Buk.Tests/CorpusTests.fs(736,0): at Buk.Tests.CorpusTests13.corpus case(String path)&#xD;
+[xUnit.net 00:00:18.28]            at InvokeStub_CorpusTests13.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:18.28]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:18.66]       System.Exception : fail/borrow-loop-call-result/closure-reads-result.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:18.66]       Stack Trace:&#xD;
+[xUnit.net 00:00:18.66]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:18.66]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:18.66]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:18.66]         /_//tests/Buk.Tests/CorpusTests.fs(752,0): at Buk.Tests.CorpusTests15.corpus case(String path)&#xD;
+[xUnit.net 00:00:18.66]            at InvokeStub_CorpusTests15.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:18.66]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:18.67]       System.Exception : fail/borrow-loop-call-result/continue-store.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:18.67]       Stack Trace:&#xD;
+[xUnit.net 00:00:18.67]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:18.67]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:18.67]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:18.67]         /_//tests/Buk.Tests/CorpusTests.fs(632,0): at Buk.Tests.CorpusTests0.corpus case(String path)&#xD;
+[xUnit.net 00:00:18.67]            at InvokeStub_CorpusTests0.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:18.67]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:19.38]       System.Exception : fail/borrow-loop-call-result/straight-call.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:19.38]       Stack Trace:&#xD;
+[xUnit.net 00:00:19.38]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:19.38]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:19.38]         /_//tests/Buk.Tests/CorpusTests.fs(518,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:19.38]         /_//tests/Buk.Tests/CorpusTests.fs(632,0): at Buk.Tests.CorpusTests0.corpus case(String path)&#xD;
+[xUnit.net 00:00:19.38]            at InvokeStub_CorpusTests0.corpus case(Object, Span`1)&#xD;
+[xUnit.net 00:00:19.38]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:19.39]   Finished:    Buk.Tests&#xD;
 </StdOut>
     </Output>
     <RunInfos>
-      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T05:12:17.4409259+04:00">
-        <Text>[xUnit.net 00:00:15.06]     Buk.Tests.CorpusTests10.corpus case(path: "fail/borrow-loop-call-result/call-chain.buk") [FAIL]</Text>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:44.6198434+04:00">
+        <Text>[xUnit.net 00:00:11.95]     Buk.Tests.CorpusTests10.corpus case(path: "run/borrow-loop-call-result/result-read-at-its-cal"···) [FAIL]</Text>
       </RunInfo>
-      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T05:12:17.8237679+04:00">
-        <Text>[xUnit.net 00:00:15.44]     Buk.Tests.CorpusTests1.corpus case(path: "fail/borrow-loop-call-result/straight-call.buk") [FAIL]</Text>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:45.1012219+04:00">
+        <Text>[xUnit.net 00:00:12.43]     Buk.Tests.CorpusTests14.corpus case(path: "fail/borrow-loop-call-result/change-argument-resul"···) [FAIL]</Text>
       </RunInfo>
-      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T05:12:18.5503513+04:00">
-        <Text>[xUnit.net 00:00:16.17]     Buk.Tests.CorpusTests12.corpus case(path: "fail/borrow-loop-call-result/for-loop.buk") [FAIL]</Text>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:45.4327487+04:00">
+        <Text>[xUnit.net 00:00:12.76]     Buk.Tests.BorrowRelationNativeTests.a loop-carried copied descriptor from another package keeps its backedge loans [FAIL]</Text>
       </RunInfo>
-      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T05:12:18.8232546+04:00">
-        <Text>[xUnit.net 00:00:16.44]     Buk.Tests.CorpusTests14.corpus case(path: "fail/borrow-loop-call-result/method-call.buk") [FAIL]</Text>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:45.5908065+04:00">
+        <Text>[xUnit.net 00:00:12.92]     Buk.Tests.CorpusTests8.corpus case(path: "fail/borrow-loop-call-result/loop-break.buk") [FAIL]</Text>
       </RunInfo>
-      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T05:12:19.0980243+04:00">
-        <Text>[xUnit.net 00:00:16.72]     Buk.Tests.CorpusTests9.corpus case(path: "fail/borrow-loop-call-result/backedge-call-store.b"···) [FAIL]</Text>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:45.5930554+04:00">
+        <Text>[xUnit.net 00:00:12.92]     Buk.Tests.CorpusTests5.corpus case(path: "fail/borrow-loop-call-result/generic-call.buk") [FAIL]</Text>
       </RunInfo>
-      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T05:12:20.8698650+04:00">
-        <Text>[xUnit.net 00:00:18.49]     Buk.Tests.CorpusTests0.corpus case(path: "fail/borrow-loop-call-result/nested-call.buk") [FAIL]</Text>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:45.7926530+04:00">
+        <Text>[xUnit.net 00:00:13.12]     Buk.Tests.CorpusTests10.corpus case(path: "fail/borrow-loop-call-result/backedge-call-store.b"···) [FAIL]</Text>
       </RunInfo>
-      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T05:12:20.9170866+04:00">
-        <Text>[xUnit.net 00:00:18.53]     Buk.Tests.CorpusTests13.corpus case(path: "fail/borrow-loop-call-result/generic-call.buk") [FAIL]</Text>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:46.3860289+04:00">
+        <Text>[xUnit.net 00:00:13.71]     Buk.Tests.CorpusTests6.corpus case(path: "fail/borrow-loop-call-result/if-merge-store.buk") [FAIL]</Text>
       </RunInfo>
-      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T05:12:20.9831031+04:00">
-        <Text>[xUnit.net 00:00:18.60]     Buk.Tests.CorpusTests15.corpus case(path: "fail/borrow-loop-call-result/mutable-result-carrie"···) [FAIL]</Text>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:46.4397226+04:00">
+        <Text>[xUnit.net 00:00:13.77]     Buk.Tests.CorpusTests3.corpus case(path: "fail/borrow-loop-call-result/escape-after-loop.buk") [FAIL]</Text>
       </RunInfo>
-      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T05:12:22.0426827+04:00">
-        <Text>[xUnit.net 00:00:19.66]     Buk.Tests.CorpusTests11.corpus case(path: "fail/borrow-loop-call-result/callable-call.buk") [FAIL]</Text>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:46.6055995+04:00">
+        <Text>[xUnit.net 00:00:13.93]     Buk.Tests.CorpusTests1.corpus case(path: "fail/borrow-loop-call-result/copy-of-result.buk") [FAIL]</Text>
       </RunInfo>
-      <RunInfo computerName="NULLPTRXDE" outcome="Warning" timestamp="2026-10-15T05:12:22.1377005+04:00">
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:46.8570434+04:00">
+        <Text>[xUnit.net 00:00:14.19]     Buk.Tests.CorpusTests4.corpus case(path: "fail/borrow-loop-call-result/for-loop.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:47.1273079+04:00">
+        <Text>[xUnit.net 00:00:14.46]     Buk.Tests.CorpusTests10.corpus case(path: "fail/borrow-loop-call-result/method-call.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:47.5303939+04:00">
+        <Text>[xUnit.net 00:00:14.86]     Buk.Tests.CorpusTests8.corpus case(path: "run/borrow-loop-call-result/overwritten-source-eac"···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:47.6340466+04:00">
+        <Text>[xUnit.net 00:00:14.96]     Buk.Tests.CorpusTests14.corpus case(path: "fail/borrow-loop-call-result/nested-inner-change.b"···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:47.7834414+04:00">
+        <Text>[xUnit.net 00:00:15.11]     Buk.Tests.CorpusTests12.corpus case(path: "fail/borrow-loop-call-result/call-chain.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:48.6446126+04:00">
+        <Text>[xUnit.net 00:00:15.97]     Buk.Tests.CorpusTests2.corpus case(path: "fail/borrow-loop-call-result/copy-through-earlier-"···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:48.8476934+04:00">
+        <Text>[xUnit.net 00:00:16.18]     Buk.Tests.CorpusTests11.corpus case(path: "fail/borrow-loop-call-result/mutable-result-carrie"···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:48.8586402+04:00">
+        <Text>[xUnit.net 00:00:16.19]     Buk.Tests.CorpusTests9.corpus case(path: "fail/borrow-loop-call-result/aggregate-result.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:49.2807022+04:00">
+        <Text>[xUnit.net 00:00:16.61]     Buk.Tests.CorpusTests7.corpus case(path: "fail/borrow-loop-call-result/if-value-call.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:49.5701626+04:00">
+        <Text>[xUnit.net 00:00:16.90]     Buk.Tests.CorpusTests7.corpus case(path: "run/borrow-loop-call-result/overwritten-source-bef"···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:49.7169042+04:00">
+        <Text>[xUnit.net 00:00:17.05]     Buk.Tests.CorpusTests11.corpus case(path: "fail/borrow-loop-call-result/backedge-local-copy.b"···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:49.7179263+04:00">
+        <Text>[xUnit.net 00:00:17.05]     Buk.Tests.CorpusTests15.corpus case(path: "fail/borrow-loop-call-result/result-through-call-a"···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:49.9219682+04:00">
+        <Text>[xUnit.net 00:00:17.25]     Buk.Tests.CorpusTests9.corpus case(path: "fail/borrow-loop-call-result/match-merge-store.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:50.2036316+04:00">
+        <Text>[xUnit.net 00:00:17.53]     Buk.Tests.CorpusTests13.corpus case(path: "fail/borrow-loop-call-result/callable-call.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:50.2758915+04:00">
+        <Text>[xUnit.net 00:00:17.60]     Buk.Tests.CorpusTests12.corpus case(path: "fail/borrow-loop-call-result/nested-call.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:50.9490203+04:00">
+        <Text>[xUnit.net 00:00:18.28]     Buk.Tests.CorpusTests13.corpus case(path: "fail/borrow-loop-call-result/nested-inner-call.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:51.3301125+04:00">
+        <Text>[xUnit.net 00:00:18.66]     Buk.Tests.CorpusTests15.corpus case(path: "fail/borrow-loop-call-result/closure-reads-result."···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:51.3407405+04:00">
+        <Text>[xUnit.net 00:00:18.67]     Buk.Tests.CorpusTests0.corpus case(path: "fail/borrow-loop-call-result/continue-store.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T07:05:52.0540902+04:00">
+        <Text>[xUnit.net 00:00:19.38]     Buk.Tests.CorpusTests0.corpus case(path: "fail/borrow-loop-call-result/straight-call.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Warning" timestamp="2026-10-15T07:05:52.1270098+04:00">
         <Text>Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.</Text>
       </RunInfo>
     </RunInfos>

@@ -1,0 +1,29 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 23:9
+// LOOP-CALL-RESULT-ORIGINS-001: `w = Pass(s)` copies the descriptor `s` holds, which from the
+// second trip on is the backedge view of `list`; `v = w` keeps it after `s` is overwritten.
+// The reallocating `list.Add` frees what `v` reads after it. The base accepted it (use after
+// free under the oracle).
+module Main;
+import Std.Kernel.{Rejected};
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Pass(values: Span[i32]): Span[i32] { return values; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var other: [i32; 1] = [5; 1];
+    var n = 0;
+    var total = 0;
+    var s = other.AsSpan();
+    while n < 3 {
+        let w = Pass(s);
+        s = other.AsSpan();
+        let v = w;
+        list.Add(7) catch { _ => trap, };
+        total = total + Head(v);
+        s = list.AsSpan();
+        n = n + 1;
+    }
+    return total;
+}
