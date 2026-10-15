@@ -6,7 +6,7 @@
 | Minimum review tier | C (borrow relations, a new loan-minting core, projection) |
 | Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; DECL-VIEWS-001 (`View` and `MutView` are Kernel declarations with a declaration-keyed member table); RELATION-SOURCE-001 (relation facts written in source); E1's borrow facts (MEMORY-SAFETY-003). Borrow outcomes: write-token retention at calls and the scratch-escape rule (BORROW-CORE-001, its C33 work). It takes from BORROW-QUALIFY-001's assessment whether place lending is qualified; if it is not, this slice builds it under its own Tier-C gate (plan §4). |
 | Unblocks | STD-TEXT-001 M1 (the Utf8Writer step: `writer.AsText()` holds the exclusive loan of its byte writer); STD-DATA-001 M2 (a JSON writer value that holds its text sink) |
-| Decisions | the plan §4 row of the [Std rewrite plan](../stdlib-rewrite-plan.md); SR5 and SR17 (Utf8Writer in Std.IO); `language/borrowing.md` (only compiler or trusted-Std place operations mint views); this slice's design gate, a `proposed` entry that adds Kernel vocabulary and so waits for owner ratification |
+| Decisions | the plan §4 row of the [Std rewrite plan](../stdlib-rewrite-plan.md); SR5 and SR17 (Utf8Writer in Std.IO); `language/borrowing.md` (only compiler or trusted-Std place operations mint views); this slice's design gate, a `proposed` entry that adds Kernel vocabulary; its recommended default is approved by the owner, 2026-10-15 (plan §4) |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3) |
 | Status | proposed (readiness slice of the Std rewrite plan) |
 

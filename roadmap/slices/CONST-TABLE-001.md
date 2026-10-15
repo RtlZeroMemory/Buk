@@ -6,7 +6,7 @@
 | Minimum review tier | C (constant semantics, static backing, projection, LLVM data emission) |
 | Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; TEXT-CONST-001 (entry gate E3: the literal-constant route and its projection, which tables extend); BKI-ENCODING-001 (entry gate E4: the encoding of table contents); PANIC-REPORT-001 (the built-in reason of the out-of-range panic, acceptance 2; bundle (e) lands before bundle (a)) |
 | Unblocks | STD-CORE-001 M4 (the integer-text digit-pair table; the byte-frequency rank of the substring prefilter); STD-TEXT-001 M2 (generated Unicode tables) and M4 (Ryu and Eisel–Lemire power tables); every later generated or hand-written Std table |
-| Decisions | F2 and OC10 (literal-only constants, extended here from text to tables); SR7; SR19; D5; SB5 (generated files and their freshness); this slice's design gate, a `proposed` entry that fixes constant semantics and so waits for owner ratification |
+| Decisions | F2 and OC10 (literal-only constants, extended here from text to tables); SR7; SR19; D5; SB5 (generated files and their freshness); this slice's design gate, a `proposed` entry that fixes constant semantics; its recommended default is approved by the owner, 2026-10-15 (plan §4) |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3), stdlib-core before |
 | Status | proposed (readiness slice of the [Std rewrite plan](../stdlib-rewrite-plan.md)) |
 

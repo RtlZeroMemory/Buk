@@ -33,8 +33,11 @@ rewrite's start (ruling BP-R67).
      ruling BP-R67); SR35 stays proposed (ruling BP-R69); every other entry stays proposed. Each entry a sprint
      implements is ratified before that sprint's M1; public-semantics entries
      need explicit owner ratification, with no 48-hour default.
+     [STD-REWRITE-RATIFY-001](STD-REWRITE-RATIFY-001.md) later recorded the
+     owner's ratification of SR1–SR39, SR35 included, on 15 October 2026
+     (coordinator ruling BP-R76).
    - SR17's implementation cell names INTERP-002 and records the entry as a
-     proposed amendment of IB1.
+     proposed amendment of IB1 (ratified with SR17 on 15 October 2026).
    - A rejected or amended entry later changes the plan and the specs in the
      slice that records the disposition.
 2. **Plan and specs.**

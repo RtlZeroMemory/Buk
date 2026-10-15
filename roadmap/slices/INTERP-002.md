@@ -6,9 +6,9 @@
 | Minimum review tier | C |
 | Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; INTERP-001 (landed in ERA1 under IB1–IB3: `$"…"` lowers to the `FormatValue`, `FormatPair` and `FormatSpecValue` products, written by `Output.WriteFormat`, `ErrorOutput.WriteFormat` and `StringBuilder.AppendFormat`; `String.Format` materializes); FLOAT-001 (landed; float specifiers); TEXT-DEBUG-001 (`Debug` for `?`); IFACE-GENERIC-DEFAULT-001 (method-generic TextWriter defaults); STD-CORE-001 M4 (the TextWriter defaults and integer text) |
 | Unblocks | STD-TEXT-001 M3 (formatting breadth) and every later Std message, test failure text and log line |
-| Decisions | SR17 (settles this slice's design; a proposed amendment of IB1); IB2 and IB3 (kept); P2; T1, T2 (amended: `Hex`/`Binary` become specs); T3 and D4 as SR17 amends them; SR35 (proposed: holes read Copy views) |
+| Decisions | SR17 (settles this slice's design; an amendment of IB1, ratified by the owner on 15 October 2026); IB2 and IB3 (kept); P2; T1, T2 (amended: `Hex`/`Binary` become specs); T3 and D4 as SR17 amends them; SR35 (ratified: holes read Copy views) |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3) |
-| Status | queued (readiness slice of the [Std rewrite plan](../stdlib-rewrite-plan.md); split from the v3 draft's rewrite of INTERP-001, which landed first, coordinator ruling BP-R67; design settled by SR17 when ratified) |
+| Status | queued (readiness slice of the [Std rewrite plan](../stdlib-rewrite-plan.md); split from the v3 draft's rewrite of INTERP-001, which landed first, coordinator ruling BP-R67; design settled by SR17, ratified by the owner on 15 October 2026) |
 
 ## Starting point and migration
 
