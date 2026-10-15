@@ -862,7 +862,11 @@ module internal BorrowExports =
                     | Some token when
                         (carries retention.Target carrier || carries carrier retention.Target)
                         && (issue.Point = retention.IssuePoint
-                            || (match context.State.CarrierOrigins.ForwardedAt.TryGetValue((issue.Loan, retention.Target.Root)) with
+                            || (match
+                                    context.State.CarrierOrigins.ForwardedAt.TryGetValue(
+                                        (issue.Loan, retention.Target.Root)
+                                    )
+                                with
                                 | true, points -> points.Contains retention.Point
                                 | _ -> false))
                         ->

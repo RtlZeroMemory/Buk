@@ -1401,7 +1401,17 @@ module internal BorrowRecovery =
           mutable ElementDepth: int
           // The loads whose whole value a growth-cycle cut already recovered (FR1 B2),
           // shared with that nested recovery so a cycle it meets again stops.
-          Flattened: HashSet<FunctionId * PointId * LocalId> }
+          Flattened: HashSet<FunctionId * PointId * LocalId>
+          // The loads this recovery already expanded into their reaching definitions,
+          // with the carrier, selection and fallback they were expanded for.
+          Expanded:
+              HashSet<
+                  PointId *
+                  LocalId *
+                  PlaceProjection list *
+                  PlaceProjection list *
+                  (MirValue * PlaceProjection list * PlaceProjection list) option
+               > }
 
     let private elementType
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
@@ -2080,7 +2090,8 @@ module internal BorrowRecovery =
               Found = ResizeArray<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin>()
               ElementStorageCache = Dictionary<PointId option * MirValue, (MirValue * PointId option) list option>()
               ElementDepth = 0
-              Flattened = flattened }
+              Flattened = flattened
+              Expanded = HashSet(HashIdentity.Structural) }
 
         let recoveryProblem = context.Problem
         let pending = recovery.Pending
@@ -2448,7 +2459,21 @@ module internal BorrowRecovery =
 
                 for nested, _, nestedSelection, origin in whole do
                     found.Add(nested, prefix, nestedSelection, origin)
-        | Some at, _ when not (Set.contains (at, local, selection) visiting) ->
+        // A load already expanded for the same carrier, selection and fallback (reached
+        // again on another path, so with other `visiting` entries) adds nothing, in every
+        // body, cyclic ones included. Its first expansion pushed every reaching definition
+        // and mutation; a step that expansion later cut by `visiting` is an ancestor on its
+        // path, whose own expansion pushed all of its definitions, so by induction over the
+        // walk nothing reachable from the load is left out (the FR-14 revisit rule below).
+        // Only a real expansion is recorded: a load cut by `visiting` or by a growth cycle
+        // is not, so a later path still expands it. Without this, a chain of calls each
+        // backed by two copies of the previous link (`let p2 = Choose(c, p1, p1)`) doubles
+        // the work at every link; the pending-step `taken` set above cannot dedup a cyclic
+        // body, where `visiting` cuts depend on the path (FfiTests alias-diamond-loop).
+        | Some at, _ when
+            not (Set.contains (at, local, selection) visiting)
+            && recovery.Expanded.Add((at, local, prefix, selection, fallback))
+            ->
             let definitions, unknown, incoming, mutations, _ =
                 storesReaching recovery.Graph at local selection
 

@@ -1964,7 +1964,7 @@ type AllocationBackingEscapeKind =
     /// As PastScratchRegion, where the value reached what leaves through the referent of a
     /// write token passed to a call (BorrowIssue.writeTokenRetentions): the token and the
     /// call's location, named in a related note.
-    | RetainedPastScratchRegion of writeToken: LocalId * retainedAt: BlockId * int
+    | RetainedPastScratchRegion of writeToken: LocalId * retainedAt: (BlockId * int)
 
 type MirSourceRule =
     /// The relation solver found a conflicting loan, access or invalidated backing but no

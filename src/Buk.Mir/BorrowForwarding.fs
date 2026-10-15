@@ -1524,7 +1524,12 @@ module internal BorrowForwarding =
                                    stored
                                    |> List.exists (fun source ->
                                        carries carrier source
-                                       && carrierReaches recovery check.Context.State.CarrierOrigins issue source pointId))
+                                       && carrierReaches
+                                           recovery
+                                           check.Context.State.CarrierOrigins
+                                           issue
+                                           source
+                                           pointId))
                         then
                             Some issue.Place.Root
                         else
@@ -1544,10 +1549,7 @@ module internal BorrowForwarding =
                     recovery.PointIds
                     |> Seq.tryFind (fun pair -> pair.Value = pointId)
                     |> Option.map _.Key
-                  SourceLocal =
-                    allocationBacking
-                    |> Option.map _.LocalId
-                    |> Option.orElse localRegion }
+                  SourceLocal = allocationBacking |> Option.map _.LocalId |> Option.orElse localRegion }
                 $"MIR061 borrowed result cannot escape into {destination}"
 
     // A call result whose only dependency is the storage of this body's own allocator

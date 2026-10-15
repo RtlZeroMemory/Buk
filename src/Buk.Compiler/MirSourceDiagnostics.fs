@@ -468,6 +468,7 @@ module internal MirSourceDiagnostics =
                 | AllocationBackingEscape(RetainedPastScratchRegion _) ->
                     quoted "the write token" (nameIn tokens sourced.TargetOrigin)
                 | _ -> quoted "the Change input" (nameIn tokens sourced.TargetOrigin)
+
             let lentArgument = quoted "an argument" (nameIn tokens sourced.SourceOrigin)
             let holder = quoted "an owner" (nameIn tokens sourced.SourceOrigin)
 
@@ -520,12 +521,12 @@ module internal MirSourceDiagnostics =
                     (match writeToken, sourceMode with
                      // No contract names a write token's referent (OD2b); its caller retains
                      // only the backing of another token's referent, never a callable it leads to.
-                     | true, _ ->
-                         "build the stored value from inputs the caller can retain, or store it in the caller"
+                     | true, _ -> "build the stored value from inputs the caller can retain, or store it in the caller"
                      | false, Change ->
                          "pass the source by look or take, so the contract can retain it, or store the value in the caller (decision CB1, a Change input as a retention source of allocation backing, is open)"
                      | false, Look
-                     | false, Take -> $"state the retention in the contract ({stated}), or store the value in the caller")
+                     | false, Take ->
+                         $"state the retention in the contract ({stated}), or store the value in the caller")
                 | AllocationBackingEscape PastScratchRegion
                 | AllocationBackingEscape(RetainedPastScratchRegion _) ->
                     let region = quoted "a scratch region" (nameIn tokens sourced.SourceOrigin)
