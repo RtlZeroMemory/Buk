@@ -6643,5 +6643,8 @@ export func Main(): i32 {{
         Assert.True(refines plainHoldsNoView stated stated)
 
         Assert.False(
-            refines plainHoldsNoView stated (descriptor [ Owned { Root = ResultRoot; Path = [] }; BackedBy(result, [ receiver ]) ])
+            refines
+                plainHoldsNoView
+                stated
+                (descriptor [ Owned { Root = ResultRoot; Path = [] }; BackedBy(result, [ receiver ]) ])
         )

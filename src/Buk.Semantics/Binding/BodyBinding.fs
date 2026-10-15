@@ -1037,6 +1037,7 @@ module internal BodyBinding =
                     bodyState.ActiveUnsafeReason
                 |> Result.map (fun operation ->
                     bodyRecordUnsafeOperation operation
+
                     create (
                         ForeignExpressionBinding.reconstructionEvidence
                             bodyTree

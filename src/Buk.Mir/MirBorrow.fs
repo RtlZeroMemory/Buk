@@ -292,8 +292,7 @@ module internal MirBorrow =
 
                 let checkedAtTemplate locals =
                     locals
-                    |> List.filter (fun local ->
-                        Map.tryFind local localTypes |> Option.exists (independent Set.empty))
+                    |> List.filter (fun local -> Map.tryFind local localTypes |> Option.exists (independent Set.empty))
 
                 { stripped with
                     AwaitPlan =

@@ -656,7 +656,9 @@ module RelationDescriptor =
 
         refinesConformance
             signature
-            (fun place -> BoundarySignature.item hasReceiver place parameterTypes |> Option.exists holdsNoViewType)
+            (fun place ->
+                BoundarySignature.item hasReceiver place parameterTypes
+                |> Option.exists holdsNoViewType)
             expected
             actual
 

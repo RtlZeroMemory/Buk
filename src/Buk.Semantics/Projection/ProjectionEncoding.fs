@@ -432,7 +432,8 @@ module internal ProjectionCodec =
         let indexes = rows |> List.map fst
 
         indexes = List.distinct indexes
-        && (rows |> List.forall (fun (_, dispositions) -> dispositions = List.distinct dispositions))
+        && (rows
+            |> List.forall (fun (_, dispositions) -> dispositions = List.distinct dispositions))
         && rows = canonicalTakeFailures rows
 
     /// Decoded take-failure rows in canonical parameter order: indexes increasing, each at most

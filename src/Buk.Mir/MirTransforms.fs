@@ -1232,6 +1232,11 @@ module internal MirTransforms =
         // export check verifies its body refines it.
         Ok functions
         |> Result.bind (fun functions ->
+            // Every symbolic head a body or signature can mention: template and conformance
+            // parameters, and each interface's Self, parameters, associated-type slots and
+            // associated constructors. An interface member's signature (an imported default's
+            // `Self.Error | AllocError`) depends on Self even when no template of this package
+            // binds it, so the type stays out of the concrete set (TV-11).
             let functionParameters =
                 [ yield!
                       generic.FunctionTemplates
@@ -1245,9 +1250,12 @@ module internal MirTransforms =
                   yield!
                       generic.Interfaces
                       |> List.collect (fun interface' ->
-                          (interface'.Parameters |> List.map _.TypeId)
-                          @ (interface'.Methods
-                             |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId))) ]
+                          interface'.SelfTypeId
+                          :: ((interface'.Parameters |> List.map _.TypeId)
+                              @ (interface'.AssociatedTypes |> List.map fst)
+                              @ (interface'.AssociatedConstructors |> List.map (fst >> _.TypeId))
+                              @ (interface'.Methods
+                                 |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId)))) ]
                 |> Set.ofList
 
             let interfaceSlots =
@@ -1473,6 +1481,11 @@ module internal MirTransforms =
                 let functions = (generic.Functions |> List.filter concreteFunction) @ functions
                 let noCode = functions.IsEmpty
 
+                // A body-free package keeps no interfaces (below); the metadata its interfaces
+                // would root is dropped with them, so no kept type names a slot or an
+                // application that left with its interface (TV-11).
+                let keptInterfaces = if noCode then [] else generic.Interfaces
+
                 let typeDefinitions =
                     types
                     |> List.map (fun definition -> definition.TypeId, definition)
@@ -1592,7 +1605,7 @@ module internal MirTransforms =
                                   @ (conformance.AssociatedConsts |> List.map _.Type)
                                   @ (conformance.Parameters |> List.map _.TypeId)))
                       yield!
-                          generic.Interfaces
+                          keptInterfaces
                           |> List.collect (fun interface' ->
                               interface'.SelfTypeId
                               :: ((interface'.Parameters |> List.map _.TypeId)
@@ -1924,7 +1937,7 @@ module internal MirTransforms =
                     ImportedFunctions =
                         generic.ImportedFunctions
                         |> List.filter (fun imported -> referencedFunctions.Contains imported.FunctionId)
-                    Interfaces = if noCode then [] else generic.Interfaces
+                    Interfaces = keptInterfaces
                     Conformances = conformances
                     OpaqueInterfaces = if noCode then [] else generic.OpaqueInterfaces
                     TypeApplications =

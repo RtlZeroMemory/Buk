@@ -1,0 +1,18 @@
+module Lib;
+import Std.Kernel.{Iterator};
+
+export func Count[I](change iterator: I): i32 fails I.Error
+    requires I: Iterator
+{
+    var n = 0;
+    var more = true;
+    while more
+    {
+        more = try match (await I.Next(change iterator))
+        {
+            .None => false,
+            .Some(_) => { n = n + 1; true },
+        };
+    }
+    return n;
+}

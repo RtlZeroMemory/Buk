@@ -7045,11 +7045,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
     // an empty slot (a Self result) with CONFREF1's one member rule. A member whose relations
     // were forged past P6 to back its result by the receiver is MIR027; an Owned fact is the
     // carve-out every route admits, and the genuine member stays admitted.
-    [<Theory;
-      InlineData("genuine");
-      InlineData("owned");
-      InlineData("backed");
-      Trait("Category", "MIR")>]
+    [<Theory; InlineData("genuine"); InlineData("owned"); InlineData("backed"); Trait("Category", "MIR")>]
     member _.``MIR conformance invariant compares an empty slot reading with the Owned carve-out``(scenario: string) =
         let source =
             "module Main; struct Cell { State: i32; } interface Duplicate { func Again(self): Self; } conform Cell to Duplicate { func Again(self): Cell { return Cell { State: self.State }; } } export func Main(): i32 { return Cell { State: 42 }.Again().State; }"
@@ -7075,7 +7071,12 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                 match scenario with
                 | "owned" -> Some [ Owned result ]
                 | "backed" ->
-                    Some [ BackedBy({ result with Path = [ "State" ] }, [ { Root = ReceiverRoot; Path = [ "State" ] } ]) ]
+                    Some
+                        [ BackedBy(
+                              { result with Path = [ "State" ] },
+                              [ { Root = ReceiverRoot
+                                  Path = [ "State" ] } ]
+                          ) ]
                 | _ -> None
 
             match relations with
@@ -7102,7 +7103,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
             (Pipeline.lower builtins verified)
         |> Helpers.get
 
-        match MirVerification.verifyUnchecked SemanticGeneric builtins Map.empty Map.empty (forge captured.Value), scenario with
+        match
+            MirVerification.verifyUnchecked SemanticGeneric builtins Map.empty Map.empty (forge captured.Value),
+            scenario
+        with
         | Ok _, ("genuine" | "owned") -> ()
         | Error problem, ("genuine" | "owned") ->
             failwith $"{scenario} empty-slot member was rejected: {MirRejection.message problem}"

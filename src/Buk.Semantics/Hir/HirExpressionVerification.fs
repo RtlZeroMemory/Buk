@@ -147,6 +147,9 @@ module internal HirExpressionVerification =
         | HirInterfaceCall _
         | HirBoxCreate _
         | HirAwait _
+        // An exchange yields the slot's previous payload; its replacement is a Take argument
+        // that the ownership verifier checks like any call argument.
+        | HirBinary(_, HirViewReplace, _)
         // A Result re-entry consumes its Result container and yields its Ok payload.
         | HirTryResult _
         | HirBinary({ Kind = HirTransfer(true, _, _) }, HirFixedArrayIntoIter, _) -> true

@@ -452,9 +452,7 @@ module internal BorrowExports =
                 context.Template
                 && (RelationDescriptor.relations function'.Relations
                     |> List.forall RelationDescriptor.isRetention
-                    || BorrowCalls.callsUnselectedAssociatedRelation
-                        context.Origins.Boundary
-                        function')
+                    || BorrowCalls.callsUnselectedAssociatedRelation context.Origins.Boundary function')
                 ->
                 ()
             | None ->
