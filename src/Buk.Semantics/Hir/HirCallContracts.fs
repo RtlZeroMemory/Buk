@@ -72,6 +72,9 @@ module internal HirCallContracts =
         // An operand passed by `change`: lent for the call, and a place the callee may keep a taken
         // argument in (BA8 retention), so a `take owner` beside it may stay in the caller's storage.
         | Changed of HirExpression
+        // A field read of its operand; `take` of a field of a local moves its single-field owner
+        // (SEM124), so the taken field is a move of that local.
+        | Projected of HirExpression
         // Operands whose values become part of this value.
         | Carried of HirExpression list
         // Operands consumed as temporaries of this expression.
@@ -104,8 +107,8 @@ module internal HirCallContracts =
         | HirPass(index, Take, retires, _, nested) -> takenStep (Some index) retires nested
         | HirTransfer(_, _, nested) -> takenStep None false nested
         | HirPass(_, Change, _, _, nested) -> Changed nested
+        | HirField(nested, _) -> Projected nested
         | HirPass(_, Look, _, _, nested)
-        | HirField(nested, _)
         | HirIs(nested, _, _, _, _) -> Lent nested
         | HirUnary(operator, nested) ->
             if operator = HirOwnedArrayFromList || operator = HirBoxIntoInner then
@@ -162,10 +165,22 @@ module internal HirCallContracts =
         | HirPanic
         | HirTrap -> Leaf
 
-    // A `take`/transfer of a local is a move; of a closure literal, a taken thunk argument.
+    // The local a field chain reads from, if it is one.
+    and private projectedRoot value =
+        match ownerStep value with
+        | BareLocal local -> Some local
+        | Projected nested -> projectedRoot nested
+        | _ -> None
+
+    // A `take`/transfer of a local is a move, as is a retiring `take` of a field of a local (its
+    // single-field owner moves); of a closure literal, a taken thunk argument.
     and private takenStep index retires nested =
         match ownerStep nested with
         | BareLocal local -> MovedLocal(local, (if retires then index else None))
+        | Projected owner when retires ->
+            match projectedRoot owner with
+            | Some local -> MovedLocal(local, index)
+            | None -> Carried [ nested ]
         | Closure(thunk, captures) when index.IsSome -> TakenThunk(index.Value, thunk, captures)
         | _ -> Carried [ nested ]
 
@@ -208,7 +223,8 @@ module internal HirCallContracts =
         | BareLocal local
         | MovedLocal(local, _) -> walk.Parameters.Contains local
         | Lent nested
-        | Changed nested -> reachesParameter walk nested
+        | Changed nested
+        | Projected nested -> reachesParameter walk nested
         | _ -> false
 
     // A direct `take owner` argument of a call: the callee's disposition (Committed or Discharged, or
@@ -266,7 +282,8 @@ module internal HirCallContracts =
         | BareLocal _
         | Leaf -> ()
         | Lent nested
-        | Changed nested ->
+        | Changed nested
+        | Projected nested ->
             if not (moved walk nested) then
                 kept nested
         | Carried values

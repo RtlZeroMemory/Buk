@@ -1420,6 +1420,9 @@ module internal FunctionSummaries =
         // An operand passed by `change`: lent for the call, and a place the callee may keep a taken
         // argument in (BA8 retention), so a `take owner` beside it may stay in the caller's storage.
         | Changed of BoundExpression
+        // A field read of its operand; `take` of a field of a local moves its single-field owner
+        // (SEM124), so the taken field is a move of that local.
+        | Projected of BoundExpression
         // Operands whose values become part of this value.
         | Carried of BoundExpression list
         // Operands consumed as temporaries of this expression.
@@ -1456,8 +1459,8 @@ module internal FunctionSummaries =
         | BoundPass(index, Take, retires, _, nested) -> takenStep (Some index) retires nested
         | BoundTransfer(_, _, nested) -> takenStep None false nested
         | BoundPass(_, Change, _, _, nested) -> Changed nested
+        | BoundField(nested, _) -> Projected nested
         | BoundPass(_, Look, _, _, nested)
-        | BoundField(nested, _)
         | BoundIs(nested, _, _, _, _) -> Lent nested
         | BoundUnary(operator, nested) ->
             if operator = BoundOwnedArrayFromList || operator = BoundBoxIntoInner then
@@ -1514,10 +1517,22 @@ module internal FunctionSummaries =
         | BoundPanic
         | BoundTrap -> Leaf
 
-    // A `take`/transfer of a local is a move; of a closure literal, a taken thunk argument.
+    // The local a field chain reads from, if it is one.
+    and private projectedRoot value =
+        match ownerStep value with
+        | BareLocal local -> Some local
+        | Projected nested -> projectedRoot nested
+        | _ -> None
+
+    // A `take`/transfer of a local is a move, as is a retiring `take` of a field of a local (its
+    // single-field owner moves); of a closure literal, a taken thunk argument.
     and private takenStep index retires nested =
         match ownerStep nested with
         | BareLocal local -> MovedLocal(local, (if retires then index else None))
+        | Projected owner when retires ->
+            match projectedRoot owner with
+            | Some local -> MovedLocal(local, index)
+            | None -> Carried [ nested ]
         | Closure(thunk, captures) when index.IsSome -> TakenThunk(index.Value, thunk, captures)
         | _ -> Carried [ nested ]
 
@@ -1560,7 +1575,8 @@ module internal FunctionSummaries =
         | BareLocal local
         | MovedLocal(local, _) -> walk.Parameters.Contains local
         | Lent nested
-        | Changed nested -> reachesParameter walk nested
+        | Changed nested
+        | Projected nested -> reachesParameter walk nested
         | _ -> false
 
     // A direct `take owner` argument of a call: the callee's disposition (Committed or Discharged, or
@@ -1618,7 +1634,8 @@ module internal FunctionSummaries =
         | BareLocal _
         | Leaf -> ()
         | Lent nested
-        | Changed nested ->
+        | Changed nested
+        | Projected nested ->
             if not (moved walk nested) then
                 kept nested
         | Carried values

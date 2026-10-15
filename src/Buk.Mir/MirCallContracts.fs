@@ -199,6 +199,10 @@ module internal MirCallContracts =
         let dispositionTakenLocal (value: MirValue) =
             match value.Kind with
             | MirPass(index, Take, true, _, { Kind = MirLoadLocal local }) -> Some(index, local)
+            // A retiring `take` of a field of a local moves its single-field owner (SEM124), as
+            // FunctionSummaries.takenStep reads it.
+            | MirPass(index, Take, true, _, ({ Kind = MirField _ } as field)) ->
+                MirValue.argumentWindowRoot field |> Option.map (fun local -> index, local)
             | _ -> None
 
         let dispositionFunction functionId =

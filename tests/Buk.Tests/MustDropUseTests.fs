@@ -18,6 +18,14 @@ open Xunit
 
 [<Trait("Slice", "semantics")>]
 type MustDropUseTests() =
+    // Callees that keep a taken argument: in their result (a callable, or an aggregate holding one)
+    // or in a `change` argument (BP-R57 N1, BP-R58).
+    static let retainingCallees =
+        "func Hold(take f: func take()): func take() { return f; } "
+        + "struct FH { F: func take(); } func HoldS(take f: func take()): FH { return FH { F: f }; } "
+        + "func Stash(change box: Holder, take l: List[i32]) { box.L = take l; } "
+        + "func Push(change into: List[List[i32]], take l: List[i32]) { into.AddReserved(take l); } "
+
 
     let source consume =
         $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Make(): Resource {{ return Resource {{ Value: 42 }}; }} export func Main(): i32 {{ use resource = Make(); {consume} return 42; }}"
@@ -1912,6 +1920,14 @@ type MustDropUseTests() =
     // BP-R43 J3: a callee that hands the owner back in its result is not the caller's disposition
     // (join-r1 F3: wrapcall); the owner then sits in a local.
     [<InlineData("let held = Wrap(take l);")>]
+    // BP-R57 N1 (join-r2 thunkhold, thunkholdS): a taken thunk capturing the owner passed into a
+    // callee that hands it back (a callable result, or an aggregate holding one).
+    [<InlineData("let g = Hold([take l] || Eat(take l));")>]
+    [<InlineData("let g = HoldS([take l] || Eat(take l));")>]
+    // BP-R58 (join-r2 stash, smap): a callee that may keep the owner in a `change` argument rooted
+    // in a caller local; the call-site rule, since owner types carry no retention fact.
+    [<InlineData("var hh = Holder { L: Make() }; Stash(change hh, take l);")>]
+    [<InlineData("var items = List[List[i32]].Create(2) catch { _ => trap, }; Push(change items, take l);")>]
     member _.``a fallible Take owner stored into an aggregate local on one path is SEM174``(stored: string) =
         let source =
             "module Main; enum A { X } struct Holder { L: List[i32]; } func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
@@ -1919,6 +1935,7 @@ type MustDropUseTests() =
             + "func Eat(take l: List[i32]) { return; } func Id(take h: Holder): Holder { return h; } "
             + "func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; } "
             + "@must_drop struct CH { L: List[i32]; @cleanup func Close(take self) { return; } } "
+            + retainingCallees
             + "func Save(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } "
             + stored
             + " return try FA(v); } export func Main(): i32 { return 42; }"
@@ -1949,6 +1966,9 @@ type MustDropUseTests() =
             + "func CountedThenFail(v: i32, take l: List[i32]): i32 fails A { let n = Count(take l); return try FA(v) + n; } "
             + "func IntoParameter(v: i32, change into: List[List[i32]], take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } into.AddReserved(take l); return try FA(v); } "
             + "func HolderIntoParameter(v: i32, change into: List[Holder], take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } into.AddReserved(Holder { L: take l }); return try FA(v); } "
+            + "func Stash(change box: Holder, take l: List[i32]) { box.L = take l; } func EatH(take h: Holder) { return; } "
+            + "func StashIntoParameter(v: i32, change box: Holder, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } Stash(change box, take l); return try FA(v); } "
+            + "func FieldMove(v: i32, take h: Holder): i32 fails A { if v == 0 { EatH(take h); return try FA(v); } Eat(take h.L); return try FA(v); } "
             + "export func Main(): i32 { return 42; }"
 
         let bound = Helpers.bind source |> Helpers.get
@@ -1977,7 +1997,85 @@ type MustDropUseTests() =
         expect [ 2, set [ Committed eat ] ] "IntoParameter"
         // An aggregate holding the owner inserted into a caller's container (Std StringMap.Add).
         expect [ 2, set [ Committed eat ] ] "HolderIntoParameter"
+        // A callee keeping the owner in a parameter-reached `change` argument stays its disposition
+        // (BP-R58, join-r2 smapparam); a taken field of a single-field owner moves the owner, so the
+        // call that consumes it is recorded (BP-R57 N5, join-r2 fieldmove2).
+        expect [ 2, set [ Committed eat; Committed (functionNamed "Stash").FunctionId ] ] "StashIntoParameter"
+        expect [ 1, set [ Committed eat; Committed (functionNamed "EatH").FunctionId ] ] "FieldMove"
         bound |> Hir.lower |> Hir.verify builtins |> Helpers.get |> ignore
+
+    // MIR authenticates an imported Committed disposition against its target (BP-R57 N4): a callee
+    // that hands the owner back in its result (Wrap, a callable result Hold) is never one, so an
+    // import publishing it is MIR057, while the same import committing to a consuming callee (Eat)
+    // passes that validation. The import is a synthetic library twin of `Save`.
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "MIR")>]
+    [<InlineData("Eat", true)>]
+    [<InlineData("Wrap", false)>]
+    [<InlineData("Hold", false)>]
+    member _.``MIR refuses an imported Committed disposition naming a hands-back callee``
+        (target: string, admitted: bool)
+        =
+        let source =
+            "module Main; enum A { X } struct Holder { L: List[i32]; } "
+            + "func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
+            + "func Eat(take l: List[i32]) { return; } "
+            + "func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; } "
+            + "func Hold(take f: func take()): func take() { return f; } "
+            + "func Save(v: i32, take l: List[i32]): i32 fails A { Eat(take l); return try FA(v); } "
+            + "export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let functionNamed name =
+            bound.Module.Functions |> List.find (_.Name >> (=) name)
+
+        let committed = (functionNamed target).FunctionId
+        let save = (functionNamed "Save").FunctionId
+        let erased = Helpers.codegenReadySource source |> Pipeline.value
+
+        let forge (body: UncheckedMir) =
+            let prototype = body.Functions |> List.find (_.FunctionId >> (=) save)
+
+            let imported: MirImportedFunction =
+                { FunctionId = FunctionId.create 900001
+                  Name = "SaveImported"
+                  LinkName = "save_imported"
+                  Ffi = None
+                  UnsafeCallerObligation = false
+                  OwnerTypeId = None
+                  ConcurrencyPrimitive = None
+                  RuntimeLinkRole = None
+                  IsCleanup = false
+                  HasReceiver = false
+                  ParameterRoles = prototype.Parameters |> List.map _.Role
+                  ParameterModes = prototype.Parameters |> List.map _.Mode
+                  ParameterTypes = prototype.Parameters |> List.map _.Type
+                  TakeFailureDispositions = [ 1, [ Committed committed ] ]
+                  ResultType = prototype.ResultType
+                  FailureType = prototype.FailureType
+                  Pure = prototype.Pure
+                  NoAlloc = prototype.NoAlloc
+                  NonBlocking = prototype.NonBlocking
+                  Effects = prototype.Effects
+                  Blocking = prototype.Blocking
+                  MayPanic = true
+                  MayTrap = true
+                  Execution = prototype.PublishedExecution
+                  AsyncAbiDigest = None
+                  Relations = prototype.Relations
+                  AccessSummary = prototype.AccessSummary
+                  OpaqueAccess = None }
+
+            { body with
+                ImportedFunctions = imported :: body.ImportedFunctions }
+
+        match Pipeline.tryAdmitUnchecked builtins (forge erased) with
+        | Ok _ -> Assert.True(admitted, $"MIR admitted an imported Committed({target})")
+        // The honest import passes the disposition validation (MIR057); this unchecked admission
+        // then stops at its authority gate (MIR064), which follows it.
+        | Error problem when admitted -> Assert.StartsWith("MIR064", problem)
+        | Error problem -> Assert.Equal("MIR057 invalid fallible Take disposition", problem)
 
     // The independent HIR derivation (HirCallContracts) applies the same rule. Each row is a valid
     // twin whose second path keeps a fresh `Make()` value somewhere and then commits `l` with
@@ -1994,6 +2092,12 @@ type MustDropUseTests() =
     [<InlineData("let held = Id(Holder { L: Make() });")>]
     [<InlineData("let held = Wrap(Make());")>]
     [<InlineData("var items = List[List[i32]].Create(2) catch { _ => trap, }; items.AddReserved(Make());")>]
+    // BP-R58: a callee keeping the owner in a caller-local `change` argument (stash, smap).
+    [<InlineData("var hh = Holder { L: Make() }; Stash(change hh, Make());")>]
+    [<InlineData("var items = List[List[i32]].Create(2) catch { _ => trap, }; Push(change items, Make());")>]
+    // BP-R57 N1: the forgery moves `l` into the last taken capture of a thunk the callee hands back.
+    [<InlineData("let m = Make(); let g = Hold([take m] || Eat(take m));")>]
+    [<InlineData("let m = Make(); let g = HoldS([take m] || Eat(take m));")>]
     member _.``HIR refuses a published disposition for a path that stores the owner``(shape: string) =
         let source =
             "module Main; enum A { X } struct Holder { L: List[i32]; } union Slot { Full(List[i32]), Empty } "
@@ -2002,6 +2106,7 @@ type MustDropUseTests() =
             + "func Eat(take l: List[i32]) { return; } func Id(take h: Holder): Holder { return h; } "
             + "func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; } "
             + "@must_drop struct CH { L: List[i32]; @cleanup func Close(take self) { return; } } "
+            + retainingCallees
             + "func Save(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } "
             + shape
             + " Eat(take l); return try FA(v); } export func Main(): i32 { return 42; }"
@@ -2070,6 +2175,21 @@ type MustDropUseTests() =
                             HirCatch(expression nested, local, expression handler, result)
                         | HirListAdd(flag, receiver, added, typeId, first, second, failure) ->
                             HirListAdd(flag, expression receiver, expression added, typeId, first, second, failure)
+                        // A taken capture of a local counts as a `Make()` position.
+                        | HirClosedThunk(thunk, captures, typeId, environment) ->
+                            HirClosedThunk(
+                                thunk,
+                                captures
+                                |> List.map (fun (field, capture) ->
+                                    match capture.Kind with
+                                    | HirPass(index, Take, _, _, { Kind = HirLocal _ }) when next () ->
+                                        field,
+                                        { capture with
+                                            Kind = HirPass(index, Take, true, cleanup, owner) }
+                                    | _ -> field, capture),
+                                typeId,
+                                environment
+                            )
                         | other -> other
 
                     { value with Kind = kind }
