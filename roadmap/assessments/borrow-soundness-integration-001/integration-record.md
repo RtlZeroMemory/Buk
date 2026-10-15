@@ -16,6 +16,8 @@ corrections belong to this branch.
 | --- | --- | --- | --- | --- |
 | 1 | C33 SCRATCH-CLAIM-CONTAINER-ESCAPE-001 | `53b7f2695` | `a3ded82ab` | 2, docs only |
 | 2 | C06 COINCIDENT-USE-LIVENESS-001 | `260794407` | `19d02df7f` | 1 file, 2 hunks (tests) |
+| 3 | JOIN FALLIBLE-JOIN-DISPOSITION-001 | `5a3b9b371` | `70171d2d2` | none |
+| 4 | LOOP LOOP-CALL-RESULT-ORIGINS-001 | `2d04bbcf2` | `745542c97` | none |
 
 ## Conflict resolutions
 
@@ -82,3 +84,65 @@ census keys.
 - The four failures are the Sprint 1 BP-R32 pins of the C06 cohort (`bp-r32-c06-coincident-uaf`,
   `bp-r44-c06-f1`, `-f6`, `-f8`): expected `accepted`, got `rejected` with SEM202 in both modes. C06
   is the owning repair. Resolution: those cases now assert SEM202 rejection in both modes.
+
+### JOIN (merge `70171d2d2`)
+
+No textual conflict. Focused run under `BUK_VERIFY=shadow-assert` (JOIN's round-3 selection without
+the full corpus: MustDropUseTests, MirVerifierTests, MirBorrowTests, FactProducerGate,
+CapsuleDispatch, HirCallSummary, GenericCopyBound, OwnershipDefinitionGate, MirLocalNumbering,
+CompilerPrimitiveInventory, CorpusHeader, RuntimeOracleTests, and the corpus cases whose path names
+`control/` or `memory-safety`). TRX `.buk/test-results/a9ab51368c704a7494cacefa3efcec88/…_18_57_19_net10.0.trx`:
+2,942 executed, 2,934 passed, 8 failed.
+
+- Seven failures are the Sprint 1 BP-R32 pins of the Join(a) cohort (`join-a-p-assign`, `-letty`,
+  `-match`, `-nested`, `-struct`, `-tuple`, `-var`): Sprint 1 pinned the published
+  `Committed(Eat)` and exit 42. JOIN is the owning repair: each Save is now SEM174 in both modes and
+  publishes no disposition. Resolution: those cases assert SEM174 and no published facts.
+  `join-a-p-let` (SEM149 first) and `bp-r61-mutview-retention` (the open BB1 row) still hold.
+- One failure is an interaction between C33 and JOIN (below, BP-R85).
+
+### Interaction C33 x JOIN: a write token inside a taken aggregate (BP-R85)
+
+JOIN's new run pin `run/control/fallible-take-mutable-alias-open-row` (the BP-R61 R3-1 open row,
+exit 42) is SEM351 on the merged tree at `Keep3` (`func Keep3(take vh: VH, take l: List[i32])
+{ vh.V.Set(...) }`, `VH` a struct with a `MutView[Holder]` field): C33's callee rule fails closed
+because it cannot see a write token inside an aggregate argument.
+
+C33's record says this shape is "not expressible today" ("a token inside an aggregate argument
+(`take h: Slot` with a MutView field is SEM173 ...)"). That is wrong: origin/main accepts
+`take vh: VH` when the owner argument is a local (SEM173 is only the call-result-argument form). The
+C33 record sentence is corrected here, not in the member record (member branches stay frozen).
+
+Executed on both compilers (base: origin/main `62e65c837` in the temporary worktree
+`F:/Buk-worktrees/sound-int-base`; candidate: this branch), runner `.buk/int-s1/probe-run.sh`:
+
+| Probe | origin/main | Candidate | Pinned as |
+| --- | --- | --- | --- |
+| i1: Keep3 shape, the list allocated in `scratch as temp`, stored into the outer `arr` | accepted; native 42; oracle exit `0xDDDDDDDE` (poison read: use-after-free) | SEM351 at Keep3 | `fail/memory-safety/scratch-claim-container-token-aggregate-scratch` |
+| i2: the direct-token twin (`Keep(w, take l2)`) | accepted; native 42; oracle `0xDDDDDDDE` (use-after-free) | SEM329 at the scratch region | `fail/memory-safety/scratch-claim-container-token-direct-scratch` |
+| i3: the Keep3 shape with an outer-allocated list (sound) | accepted; native 42; oracle 42, no violation | SEM351 at Keep3 (false rejection, fail-closed) | `fail/memory-safety/scratch-claim-container-token-aggregate-outer` |
+
+Ruling BP-R85:
+- The Keep3/SaveViewStruct shape leaves JOIN's run case and becomes
+  `fail/control/fallible-take-mutable-alias-aggregate-token` (SEM351 at Keep3). The run case keeps
+  the other three R3-1 shapes (Keep, Keep2, StashSp) and exit 42 (the SaveSpan fallback becomes 22
+  so the sum stays 42).
+- i1, i2 and i3 are pinned as above. All four new pins are mirrored in `tests/borrow-matrix/g10b`
+  (borrow-matrix run 4/4 ok, `.buk/int-s1/matrix-bpr85b`); the corpus selection passed 39/39
+  (TRX `a1818553…`).
+- Census row `residual/token-inside-aggregate-callee-store`: C33 fails closed on a write token
+  inside a taken aggregate; re-admitting i3 needs a NEW mechanism (caller-side retention through
+  aggregate token fields); owner BORROW-PRECISION-001; reproduced by i3, unsafe twin i1.
+- The BP-R61 R3-1 open BB1 row keeps its other shapes and notes that the Keep3 shape is now covered
+  by the C33 rejection plus the new residual.
+- i1 and i2 are wrong code on origin/main fixed by the bundle (verdict-move table).
+
+### LOOP (merge `745542c97`)
+
+No textual conflict (`compiler/borrow-solver.md` merged C06's and LOOP's sections automatically).
+Focused run under `BUK_VERIFY=shadow-assert`: BorrowRelationNativeTests 76, BorrowRelationTests
+152, DenseParityTests 9, RuntimeOracleTests 80, and the corpus `borrow-loop-call-result` (54) and
+`borrow-solver` (14) cases. TRX `.buk/test-results/10e6ec0b819a415a82b0236155c76c42/…_19_07_21_net10.0.trx`:
+385 executed, 382 passed, 3 failed: the Sprint 1 BP-R32 pins of the loop cohort
+(`bp-r45-loop-call-result-f9`, `-f9b`, `-f9c`), now SEM202 in both modes. LOOP is the owning repair;
+those cases assert SEM202. With that, every BP-R32 case except BP-R61 asserts its rejection.
