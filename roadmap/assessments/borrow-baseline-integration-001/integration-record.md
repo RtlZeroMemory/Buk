@@ -1091,3 +1091,52 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
   (BorrowBaselineReplayConsumerTests, a class my earlier runs had not selected). Ejection is not closure, so
   the guard now admits `ejected` rows that stay programme-owned. Ledger + Replay classes 110/110 after the fix
   (TRX `.buk/test-results/881c4a7d…`).
+
+## Claude INT-B4: main merge, H08 control (i) and the D command list
+
+- Main merge: `git merge --no-ff origin/main` (`92b77b247`, STD-REWRITE-PLAN-001, docs only: CONTEXT.md,
+  roadmap/roadmap.md, development/decision-log.md, new roadmap/slices and plan files) at `8ccccbeff`, no
+  conflicts; `check` PASS; build reused (no compiler input changed), plain restore, no NuGetAudit override.
+- H08 control (i), re-executed under BP-R60 with today's `#if` define (no new harness command). Scripts in
+  [evidence/int-b4-d](evidence/int-b4-d/):
+  1. `pwsh -NoProfile -File .buk/int-b4/prepare-image.ps1 -Kind h08` (copy: `prepare-image.ps1`): `git archive`
+     of HEAD (`8ccccbeff`, tree `5bd20056`, `roadmap/assessments` excluded) into the ignored
+     `.buk/int-b4/img-h08`, then `git apply --ignore-whitespace` of the tracked H08-window-002 patch
+     (`call-access-control.patch`, SHA-256 `794274ff…`; the only delta is the Mir project's
+     `DefineConstants` += `BUK_ORACLE_CALL_ACCESS_CONTROL`, [image-h08.diff](evidence/int-b4-d/image-h08.diff)),
+     then `dotnet build Buk.sln -c Release` there (0 warnings, 0 errors). Control Mir DLL `50849234…`
+     differs from the production Mir DLL `6819b48d…`.
+  2. `pwsh -NoProfile -File .buk/int-b4/h08-control.ps1 -Out .buk/int-b4/h08` (copy: `h08-control.ps1`), through
+     heavy.ps1: on the control image, `BUK_ORACLE_CONTROL_EXPECTED=1 dotnet test Buk.sln -c Release --no-build
+     --filter "FullyQualifiedName~H08 production sibling"` passed 1/1 (asserts ordinary exit 42 and oracle exit
+     221; [h08-control-image.trx](evidence/int-b4-d/h08-control-image.trx)); on the worktree's production image,
+     `pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~H08 production sibling"` passed 1/1 (SEM202 in both
+     modes; [h08-production.trx](evidence/int-b4-d/h08-production.trx)).
+  3. Liveness of the define: the control image with the expectation absent fails the production assertion
+     (1/1 failed, [h08-control-image-inverse.trx](evidence/int-b4-d/h08-control-image-inverse.trx)).
+  Control (i) is caught. Executed at `8ccccbeff`; H re-runs it only if a compiler source, the Mir project or
+  RuntimeOracleTests changes before the landing candidate.
+- D command list (BP-R10/R11/R31; runner [d-run.ps1](evidence/int-b4-d/d-run.ps1); every timed command through
+  `pwsh -NoProfile -File F:/Buk/.buk/orchestration/borrow-programme/tools/heavy-exclusive.ps1 -Command "<cmd>"`,
+  no processor cap; quiet snapshots before, after each group and after the last
+  ([quiet-snapshot.ps1](evidence/int-b4-d/quiet-snapshot.ps1): process population, busy processes, CPU noise
+  over 10 s, free commit and physical memory)). Each command was smoke-run once untimed (-Repeat 1, machine not
+  quiet) through heavy.ps1:
+
+  | Group | Gate rows | Command (output under `.buk/int-b4/d/`) | Smoke |
+  | --- | --- | --- | --- |
+  | borrow | Loan count, Summary SCCs | `./tools/buk.ps1 scale -Workloads borrow -LoanCounts @(8,32,64) -SummaryMembers @(2,8,32) -Repeat 5 -Seed 1 -SkipRust -Output <d>/borrow` | exit 0, 1.1 min |
+  | pathology | Chained generics, Large functions, C11 refutation | `./tools/buk.ps1 scale -Workloads pathology -PathologyGrowth -Repeat 5 -Seed 1 -SkipRust -Output <d>/pathology` | exit 0, 1.7 min; chained-generic-4000/8000 end in the C11 refusal (CMP001 BND001 relation budget in `Relations.solve`) after 7.7 s / 21.4 s, not ~92 s |
+  | dogfood | bsum, Rift (client and host routes) | `./tools/buk.ps1 scale -Workloads @('bsum','rift') -Repeat 5 -Seed 1 -OrdinaryBuilds -SkipRust [-ViaHost] -Output <d>/dogfood-cli` / `dogfood-host` | exit 0, 2.2 / 1.3 min |
+  | calibration | relation, borrow-program, bki-relation fuzz (R1, R2, P1, P2, B1, B2) | 5 × `./tools/buk.ps1 test -Filter '<the six calibration selections>'`; per-test durations from each TRX | 8/8 passed, 1.6 min |
+  | c11trace | C11 attribution (M-F3) | 3 × `./tools/buk.ps1 measure -Mode native -Manifest <d>/pathology/programs/pathology/chained-generic-4000/buk.toml -Trace -Output <d>/c11-trace-r<n>.json`, then `python attribute-trace.py <speedscope>` (on-CPU thread time per phase) | complete nettrace and Speedscope; measure exits 1 with the compiler's refusal (exit 2), as designed; smoke attribution: 78.5 % of on-CPU time inclusive in MirBorrow boundary verification (access collection), 0 % in `Relations.solve`, which refuses at its budget check |
+  | oracle | Memory-error oracle suite (BP-R10(c)) | 5 ABBA-interleaved pairs of `suite-side.ps1 -Side normal|oracle -Filter 'Category=Corpus'` | oracle side = the harness `test` route; normal side = the private image of `prepare-image.ps1 -Kind normal` (the suite request selects `none`), same `dotnet test` arguments; subset smoke 126/126 both sides, full normal corpus below |
+
+  The paired population is the corpus (every executed corpus program). The borrow-matrix sample cannot run
+  without the oracle: its artifact engines require a captured oracle completion, and the normal image fails 3 of 22
+  tests with tool-error (TRX `c7be8946…`). So the matrix sample has no separable normal side today; its row cell
+  states that reason instead of a number. Memory peaks come from the compiler reports in the scale results
+  (compiler peak working set; client-route peaks stay null, never substituted).
+  Full normal-corpus smoke: 4831/4831 passed, host interval 637 s (TRX `23ed232c…`, private image; untimed,
+  machine not quiet). Estimated quiet window: about 2.5 h (scale groups and calibration about 40 min, three
+  C11 traces about 2 min, five corpus pairs about 110 min, snapshots about 3 min).
