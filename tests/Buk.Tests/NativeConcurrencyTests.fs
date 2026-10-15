@@ -318,11 +318,16 @@ type NativeConcurrencyTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
-    // The caller constructs each Resources and passes it with `take source`: the former constructor-result form
-    // (`use source = Resources.Create(take state)` inside a fallible Take function) is the pinned BB1 false rejection
-    // fail/control/fallible-take-use-constructor-result-owner (soundness integration, BP-R87).
+    // Soundness integration (BP-R87, BP-R88). The caller constructs each Resources and passes it with
+    // `take source`: the former constructor-result form (`use source = Resources.Create(take state)` inside a
+    // fallible Take function) is the pinned BB1 false rejection fail/control/fallible-take-use-constructor-result-owner.
+    // Each Resource that Next yields retains a claim of the iterator's Shared State, so Std.Kernel's CollectStep
+    // stores one Change input's allocation backing into another: SEM351 under BA8 as ratified (census row
+    // residual/CB1/g10b-collect-shared-claim-change-helper; pin fail/memory-safety/collect-claim-retaining-resources-discharge).
+    // The program is sound (origin/main runs it, 42). This asserts today's rejection; restore the native discharge
+    // assertion (build, run, 42) when CB1 lands (Sprint 4).
     [<Fact; Trait("Category", "Native"); Trait("Category", "StdCore")>]
-    member _.``Iterator Collect discharges each materialized resource``() =
+    member _.``Iterator Collect over claim-retaining resources is rejected today (CB1)``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
         let root = Helpers.testArtifactRoot "iterator-collect-discharge"
@@ -436,8 +441,7 @@ func Materialize(take source: Resources, using policy: ResourcePolicy, in storag
 func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
 {
     use state = try Shared[State].Create(State { Closed: Atomic[i32].Create(0) });
-    let source = Resources.Create(take state.Retain());
-    let result = try await Materialize(take source, in: storage);
+    let result = try await Materialize(take Resources.Create(take state.Retain()), in: storage);
     let closed = state.Get().Closed.Load(LoadOrder.SeqCst);
     if result == 42 and closed == 2 { return 42; }
     return 0;
@@ -453,8 +457,7 @@ func TryFailure(take source: FailingResources, using policy: ResourcePolicy, in 
 func RunFailure(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
 {
     use state = try Shared[State].Create(State { Closed: Atomic[i32].Create(0) });
-    let source = FailingResources.Create(take state.Retain());
-    let result = await TryFailure(take source, in: storage) catch { .Failed => 7, };
+    let result = await TryFailure(take FailingResources.Create(take state.Retain()), in: storage) catch { .Failed => 7, };
     let closed = state.Get().Closed.Load(LoadOrder.SeqCst);
     if result == 7 and closed == 1 { return 42; }
     return 0;
@@ -475,11 +478,15 @@ export func Main(in storage: Allocator): i32
         |> Helpers.get
         |> ignore
 
-        let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
-            |> Helpers.get
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) ->
+            Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
 
-        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic -> diagnostic.Message.Contains("'Std.Kernel.CollectStep' stores a value", StringComparison.Ordinal)
+            )
+        | other -> failwithf "expected today's CB1 rejection (SEM351 in CollectStep), got %A" other
 
     // The RwLock is registered directly (`use lock = take incoming`): the former `Keep(take incoming)` hand-back is
     // the pinned BB1 false rejection fail/control/fallible-take-use-handed-back-owner (soundness integration, BP-R87).

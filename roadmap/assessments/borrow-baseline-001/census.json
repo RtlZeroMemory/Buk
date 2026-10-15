@@ -9362,6 +9362,31 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fallible-take-use-constructor-\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/collect-claim-retaining-resources-discharge.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/collect-claim-retaining-resources-discharge.buk",
+      "variant": "retained",
+      "inputSha256": "37ebcb200d1121a5731fa0ce97114b5777e0d2c8642ab4c0ebacb2fca0aafe1a",
+      "sourceSha256": "205f9097b090af36f878c5ec9b2c0076a86de1cc31e1c0c611726ec05c4a9d8c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Sync"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~collect-claim-retaining-resour\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -45977,7 +46002,8 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/memory-safety/g10b-collect-shared-claim-change-helper.buk"
+        "tests/corpus/fail/memory-safety/g10b-collect-shared-claim-change-helper.buk",
+        "tests/corpus/fail/memory-safety/collect-claim-retaining-resources-discharge.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -45986,7 +46012,7 @@
       "owner": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CB1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound.",
+        "reason": "NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CB1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound. Soundness integration (BP-R88): NativeConcurrencyTests \"Iterator Collect discharges each materialized resource\" (origin/main: accepted, 42) is this class; it now asserts today's SEM351 and is pinned as tests/corpus/fail/memory-safety/collect-claim-retaining-resources-discharge.buk. Restore the native Collect discharge test when CB1 lands.",
         "trigger": "owner ratification of CB1",
         "stdImpact": "Collect over claim-retaining iterators is rejected"
       },
@@ -47420,7 +47446,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 581,
-    "canonicalCases": 335,
+    "canonicalCases": 336,
     "applicableOpenSourceRows": 417,
     "linkedOpenObligationIds": 417,
     "nonCensusSourceRows": 164,

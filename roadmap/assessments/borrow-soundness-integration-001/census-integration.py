@@ -103,6 +103,7 @@ new_case_paths = [
     'tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk',
     'tests/corpus/fail/control/fallible-take-use-handed-back-owner-mutex.buk',
     'tests/corpus/fail/control/fallible-take-use-constructor-result-owner.buk',
+    'tests/corpus/fail/memory-safety/collect-claim-retaining-resources-discharge.buk',
     'roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk',
     'roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk',
 ]
@@ -372,6 +373,17 @@ new_row('internal-error/c06-review-h27-loop-pattern-binding-HIR027', 'internal-e
         '(C06 review r2 probe h27); the same on origin/main. Fail-closed. Expected: a located user outcome. Pinned by '
         + LEDGER_PINS + '.', 'BORROW-CORE-001 TOTAL-VERIFY (Sprint 2)', 'none', [H27], [],
         ['owning-mechanism-adjudication'], 'C06 review r2, pre-existing internal error.', INT_RECORD)
+
+# BP-R88: the NativeConcurrencyTests Collect program is the CB1 Collect class; its pin joins the CB1 row.
+CB1_COLLECT = rows['residual/CB1/g10b-collect-shared-claim-change-helper']
+COLLECT_PIN = 'tests/corpus/fail/memory-safety/collect-claim-retaining-resources-discharge.buk'
+if COLLECT_PIN not in CB1_COLLECT['caseRefs']:
+    CB1_COLLECT['caseRefs'].append(COLLECT_PIN)
+    CB1_COLLECT['mechanism']['reason'] += (
+        ' Soundness integration (BP-R88): NativeConcurrencyTests "Iterator Collect discharges each materialized resource" '
+        "(origin/main: accepted, 42) is this class; it now asserts today's SEM351 and is pinned as " + COLLECT_PIN
+        + '. Restore the native Collect discharge test when CB1 lands.')
+    report.append('pin ' + COLLECT_PIN)
 
 # 4. Accounting.
 accounting = census['provisionalAccounting']

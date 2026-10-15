@@ -344,3 +344,38 @@ Ruling BP-R87 (JOIN is not ejected):
 - The constructor-result form (`use x = T.Create(take owner)` inside a fallible Take function) is a
   common async and Std idiom. Sprint 4's BB1 must treat it as a priority shape; Std rewrite authors
   avoid it until then (std-rewrite-interface item 3).
+
+### BP-R88: the migrated Collect test meets CB1
+
+After the BP-R87 migration, NativeConcurrencyTests' Collect program (resources constructed in the
+caller) fails at the borrow stage with SEM351: "'Std.Kernel.CollectStep' stores a value that keeps the
+allocation backing of one Change input into another Change input". Each Resource that `Next` yields
+retains a claim of the iterator's `Shared[State]`; this is C33's documented CB1 class (BA8 as
+ratified; Std impact "Collect over claim-retaining iterators is rejected", BP-R21), a fail-closed
+precision loss. On origin/main the same program is accepted and runs 42 under the poison-quarantine
+oracle with no violation (borrow-matrix snapshot on both compilers, `.buk/int-s1/csnap-*`; the
+success-only reduction behaves the same, so one SEM351 per program is the first-error report, not a
+missed path).
+
+Why pre-check 1 did not show it: JOIN's binder-stage SEM174 on the original constructor-result form
+is reported before the borrow stage runs, so it masked the SEM351. C33's own selections never ran
+NativeConcurrencyTests.
+
+Ruling BP-R88 (C33 is not ejected):
+- The program is pinned as `fail/memory-safety/collect-claim-retaining-resources-discharge` (SEM351)
+  with a `g10b` mirror, on census row `residual/CB1/g10b-collect-shared-claim-change-helper`.
+- The NativeConcurrencyTests case becomes "Iterator Collect over claim-retaining resources is
+  rejected today (CB1)" and asserts that SEM351.
+
+Remaining coverage of Collect's discharge:
+- `run/memory-safety/collect-fail-path-closes-valid` (corpus, built under the poison-quarantine
+  oracle): a real iterator fails after yielding one Resource, and the collected item is discharged
+  exactly once on the failure path (C33 A1; its items hold a raw counter pointer, not a claim).
+- IteratorTests "Collect materializes MustDrop items with an explicit policy": native success-path
+  materialization of MustDrop items through a real iterator; it does not count discharges.
+- The RuntimeOracle tests do not exercise Collect.
+
+Not covered any more: native discharge counting of every collected resource on the success path,
+the awaited (`await … Collect`) form, and items that hold a `Shared` claim. Sprint 4 CB1 intake:
+restore the native Collect discharge test (the original NativeConcurrencyTests program, now the
+pin above) when CB1 lands.
