@@ -212,3 +212,109 @@ Member reviews copied (never moved): C33 `sound-r4`, `precision-r4` (final `53b7
 Ledger run after the script, under `BUK_VERIFY=shadow-assert` (BorrowBaselineLedgerTests, the Replay
 classes, RuntimeOracleTests): TRX `.buk/test-results/f65fe60bc8744cc581659a0d2658329f/…_19_37_44_net10.0.trx`,
 269 executed, 269 passed.
+
+## Interactions and verdict moves against origin/main (BP-R38)
+
+Both compilers executed every case: the base is origin/main `62e65c837`, built in the temporary
+worktree `F:/Buk-worktrees/sound-int-base` (left in place for the owner's cleanup); the candidate is
+this branch. Borrow-matrix runs execute every accepted case under
+`BUK_RUNTIME_ORACLE=poison-quarantine-v1` (a run exit of 125 with the marker is a detected violation;
+`0xDDDDDDxx` exits are poison reads).
+
+### Borrow-matrix store snapshot
+
+`tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix` on both compilers (3,154 cases each,
+all common; `.buk/int-s1/snap-base`, `.buk/int-s1/snap-cand`; comparison script
+`.buk/int-s1/snapdiff.py`):
+- 50 verdict moves, every one in a case file that is new on this branch (absent on origin/main):
+  C33's `g10b` pins and the four BP-R85 mirrors. No case that exists on origin/main moved.
+  - 48 move from accepted to rejected:
+    - 36 C33 wrong-code pins: oracle exit 125 with the marker on origin/main;
+    - 2 BP-R85 pins i1 and i2: poison reads (`0xDDDDDDDE`) on origin/main;
+    - 10 sound programs that the members pin as rejected, each a documented residual:
+      `claim-change-to-change-store`, `g10b-collect-…`, `g10b-loop-…` and
+      `g3c/default-collect-claim-change-helper` (exit 41; `residual/CB1/*`), the four `-unstored`
+      token pins (`residual/token-allocator-or-look-claim-retained`,
+      `residual/token-referent-buffer-backing`), and BP-R85's `token-aggregate-outer` and
+      `fallible-take-mutable-alias-aggregate-token` (`residual/token-inside-aggregate-callee-store`).
+  - 2 move from rejected to accepted: `scratch-claim-container-closure-call-retention-valid` and
+    `token-callable-frame-store-valid` (C33 precision gains, oracle exit 42, no violation).
+- 35 cases change diagnostic text or related spans only (verdict, codes and positions equal except
+  one related-span change in `g10b/token-callable-frame-store`). All come from C33 commits (the only
+  member that touched `MirSourceDiagnostics`): the PastScratchRegion wording ("keeps the allocation
+  backing of scratch region …", BP-R30 P1), the dependency-generic anchor (BP-R24), the closure
+  subject (BP-R30 P2), the CONFREF1 refine text and the write-token authority text.
+
+### Reviewer probe sets
+
+The reviewers' probes, copied into `.buk/int-s1/rprobes` with a deps header (234 cases: C33 sound
+and precision 73, C06 66, JOIN round 4 61, LOOP 34), snapshotted on both compilers
+(`.buk/int-s1/rsnap*`):
+
+| Set | Unchanged | Moved | Moves |
+| --- | --- | --- | --- |
+| C33 (sound, precision, source-free) | 47 | 26 | 19 accepted with oracle 125 -> SEM351 (wrong code fixed); 2 internal errors -> SEM351 (t6, t17); precision costs p06 (CB1), q4, q5, r4 (`residual/token-allocator-…`), r3b (`residual/token-referent-buffer-backing`), all documented |
+| C06 | 52 | 14 | 12 accepted with poison reads -> SEM202 (f1, f2, f6, f8, f9, r2 f1/f2/f6/f8/f9/g1/g2); 2 rejected -> accepted (r2 m5, m6: the documented BP-R52 gains, oracle 42) |
+| JOIN | 20 | 41 | 36 accepted -> SEM174 (the documented defect shapes and the BB1 sound rows); mutviewstruct -> SEM351 (BP-R85); mutviewparam -> SEM351 (see below); hold2, ifacedirect, ifacegeneric change code only (below) |
+| LOOP | 17 | 17 | 14 accepted with poison reads (or 15 for p12) -> SEM202; q07, q08 rejected -> accepted (documented gains, oracle 42); p17-async code only (below) |
+
+Unchanged internal errors on both compilers: ABI002 (`sf/n1`, `sf2/n1b`, census BP-R28 row, TV-11),
+MIR032 (c2, q1, census BP-R28 MIR032 row), MIR061 (C06 m1, census BP-R44) and HIR027 (C06 r2 h27).
+
+Findings outside the member records:
+- JOIN probe `mutviewparam` (`Save(v, change out, take l)` storing `l` into `out` through a token):
+  origin/main accepts it (42); the candidate rejects it with SEM351 (C33's BA8 rule: a callee that
+  stores a Take input's allocation backing into a Change input must state it). With
+  `[backed_by(out, l)]` stated, the candidate accepts it (native 42, oracle 42). This is C33's
+  ratified contract requirement, not a residual.
+- Code-only moves on probes rejected by both compilers: JOIN `hold2` SEM351 -> SEM174 and
+  `ifacedirect`/`ifacegeneric` SEM356 -> SEM174 (JOIN's binder rule fires before the borrow stage;
+  re-run without the mixed path, still SEM174 on the candidate and SEM351/SEM356 on the base), and
+  LOOP `p17-async` SEM349 -> SEM202 (the loop-carried origin conflict is found first).
+- C06 review probe h27 fails ConsumerVerification HIR027 on both compilers: a pre-existing,
+  fail-closed internal error, now census row `internal-error/c06-review-h27-loop-pattern-binding-HIR027`
+  (owner TOTAL-VERIFY), pinned in BorrowBaselineLedgerTests.
+
+### Verdict-move table against origin/main (wrong code on main fixed by the bundle)
+
+| Program | origin/main | Candidate | Fixed by |
+| --- | --- | --- | --- |
+| Sprint 1 BP-R28 probes (closure x4, stated-contract Look input, failure payload r1/r3) | accepted; oracle 125 with the marker (natively 42, 139 or 7) | SEM351 | C33 |
+| `bp-r49-closure-token-scratch-escape` | accepted; native 103, oracle 125 | SEM351 | C33 |
+| `bp-r22-holder-from-scratch-mir062` | internal error MIR062 | SEM351 | C33 |
+| C33's 36 g10b wrong-code pins | accepted; oracle 125 | SEM351/SEM329 | C33 |
+| i1 `scratch-claim-container-token-aggregate-scratch` (BP-R85) | accepted; native 42, oracle `0xDDDDDDDE` | SEM351 | C33 |
+| i2 `scratch-claim-container-token-direct-scratch` (BP-R85) | accepted; native 42, oracle `0xDDDDDDDE` | SEM329 | C33 |
+| `bp-r32-c06-coincident-uaf`, `bp-r44-c06-f1`/`f6`/`f8` and the C06 review shapes | accepted; oracle poison read | SEM202 | C06 |
+| `join-a-*` (7) and the JOIN review shapes | accepted; false `Committed(Eat)` published | SEM174 | JOIN |
+| `bp-r45-loop-call-result-f9`/`f9b`/`f9c` and the LOOP review shapes | accepted; oracle poison (f9c native 89) | SEM202 | LOOP |
+
+Probe runner for the single programs: `.buk/int-s1/probe-run.sh` (results
+`.buk/int-s1/s1probes.txt`).
+
+## n9 triage (BP-R67)
+
+`roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk` on the
+merged tree: accepted, native exit 1, poison-quarantine oracle exit 1, no violation marker. The same
+on origin/main. It is still wrong code (expected SEM202): the token written through `for x in take
+xs` points into `a`, a stack array that died; the heap oracle does not track stack storage, so it
+reports nothing. Not fixed here. It is census row `soundness/era1-n9-list-token-for-take`, owner
+BORROW-CORE-001 TOTAL-MIR (AddReserved as a definition of element places, plus the for-take yield),
+pinned at today's outcome by BorrowBaselineLedgerTests "soundness integration census probes retain
+today's outcome", which TOTAL-MIR must flip.
+
+## BP-R28 pin under Paranoid
+
+BorrowBaselineLedgerTests "BP-R28 census probes retain today's internal failures" (with the new
+BP-R28 cohort theory) under `BUK_VERIFY=paranoid`: 8/8 passed, TRX
+`.buk/test-results/7f4333023ab14dafb9deba6facb111d4/…_20_36_40_net10.0.trx`. The Paranoid branch
+expects `MIR019 invalid type definitions` for the n1 consumer, so every mode's expectation (Production,
+shadow-assert, Paranoid) has now run once.
+
+Ledger run with the n9 and h27 rows, shadow-assert: BorrowBaselineLedgerTests and the Replay classes,
+TRX `.buk/test-results/f92b2b0485bf4f36a100e097f6546b17/…_20_33_14_net10.0.trx`, 190/190.
+
+## Evidence claims
+
+No status ledger (`status/*.json`) changes on this branch (`git diff 62e65c837 -- status/` is
+empty), so the bundle claims no new evidence id or state and has no evidence-claims file.
