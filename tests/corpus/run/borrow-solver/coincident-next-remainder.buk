@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// COINCIDENT-USE-LIVENESS-001: each `it.Next()` reads the cursor, so the unvisited remainder it
+// held stays live up to that call. A write through an earlier item is still allowed: the item
+// and the remainder are disjoint partition siblings.
+module Main;
+
+struct P { X: u8; }
+export func Main(): i32
+{
+    var a: [P; 4] = [P { X: 42 }; 4];
+    var v = a.AsMutableSpan();
+    var it = v.Mut();
+    var seen: u8 = 0;
+    if it.Next() is .Some(first)
+    {
+        if it.Next() is .Some(second)
+        {
+            first.X = 7;
+            seen = second.X;
+            if it.Next() is .Some(third) { third.X = 1; }
+        }
+    }
+    return i32.From(seen);
+}

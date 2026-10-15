@@ -1,4 +1,5 @@
 {
+  "#coincident-use-liveness": "COINCIDENT-USE-LIVENESS-001 (ruling BP-R32): a loan used at its own kill point is live from its issue up to that point, and the witness search finds that use. Only relations/4, relations/89 moved; each is a seed with an ordinary loan used at its own kill point (14 seeds have one: 4, 19, 22, 45, 57, 58, 62, 66, 68, 78, 83, 85, 89, 96). A seed without one cannot move, since then no kill is also a use. Previous hashes: relations/4 f11595c999f69c122069a2c8052e408a44da664444a3e6cb04e0919a779d15cb, relations/89 58062085bb08fb1428f96c7493f4b657f21058cc692ec290b4fe20975721fb25. Corpus rows unchanged.",
   "#decided-delta": "PERF-IDENTITY-001 FP1 (rulings R8, R90, R91): re-captured once on the combined tree at PHASE1 MERGED 737476b3; every moved row moves only by the decided changes: DS1 (DIAG T4.4, R87 amended, R88): canonical first error and conflict order (multi-error programs only; Relations.solve reports its errors in canonical order); MIR renumbering (MIRID T4.5, R54): locals are numbered per function, so sealed MIR and the LLVM local names (local_N, load_N) follow function-local numbers. Proof: DenseParityTests recompute the 100 relation rows with errors in a fixed order and equal tests/fixtures/perf-parity/t4-4.json (the parent 68061041); the DS1 corpus rows are listed in MirRenumberingParityTests and the integration record (DIAG-alone dumps reproduce them). Proof: MirRenumberingParityTests recomputes every sealed-MIR row in rank form with the stable-key fields omitted and generated names erased, and equals tests/fixtures/perf-parity/t4-5.json (the same form of the parent 68061041) except the listed DS1 and C5 rows.",
   "#history": "t4-5-over-t3-7: PERF-IDENTITY-001 T4.5 (R54): MIR locals are numbered per function. These rows move by that renumbering only: tests/fixtures/perf-parity/t4-5.json pins the rank form (each local replaced by its rank within its function) of every row at the parent 68061041, and MirRenumberingParityTests shows the head's rank forms equal it.",
   "#c33-round1": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001 round 1 (ruling BP-R30 P1): a value that keeps a scratch region's allocation backing and leaves it is reported as AllocationBackingEscape PastScratchRegion (\"a value in 'F' keeps the allocation backing of scratch region 'temp' and leaves the region\") instead of the borrowed-value template. Only the diagnostic text moves: with that rule rendered in the old text, every row below equals its golden (executed); the verdicts, first problems, witnesses and work charges are unchanged. Rows: fail/borrow-precision/scratch-exit-ordinary-allocator-let-result.buk (old 7234f1148b1f35605e54413b29642b0355936e816d5ead9c919bf2833bdeb235, new b91cae32fc7b04b1dbdf695f0993a8349e6d184b148827ce98e4758eb79a86ec).",
@@ -106,7 +107,7 @@
   "relations/1": "6908861f2a00f912de7aeecf20b0f68d7084d3414cc0b344cf534b02998ff561",
   "relations/2": "30b9b7f8fa0e9a99f52c6a79a47f65609ed3ac6238ad3a7255c3b8b678208127",
   "relations/3": "978d7a864b603f8ad701fd5f01b32eca9fb72242e7b4fee922066696a2f78f5a",
-  "relations/4": "f11595c999f69c122069a2c8052e408a44da664444a3e6cb04e0919a779d15cb",
+  "relations/4": "3f7e0a161dc6043ce16f4d4193301995e8d1b0851b9d17731bdb9b63c3ef212a",
   "relations/5": "4e8353ad746276d6a65413af0c7c942eacb3ee2808dc18df378a5a8b193d3eee",
   "relations/6": "5a653c8b27b75d51270064e682c89bc89e9d01c605f49fd43ba3282711a89de7",
   "relations/7": "7acf96ed1415adcc9301d8228cf0c0adb7db1404bd462b9bce9d3b28fc45f15e",
@@ -191,7 +192,7 @@
   "relations/86": "0c0e5b0c5560805d3d950855ed10fffee32db077db090215031c4ac7bc489cfd",
   "relations/87": "ce9c996f3037e3da87f024f22b7bc771a3c66440c206f4e2c1f3def24893d64b",
   "relations/88": "67e888e046c59e1f86743e36c61ec5e5f8b810eda60228df3cdf7672b0e82059",
-  "relations/89": "58062085bb08fb1428f96c7493f4b657f21058cc692ec290b4fe20975721fb25",
+  "relations/89": "18dc7607520e5719315e6e35e468d432f3bb590c54bb953de7381452107fb426",
   "relations/90": "1a1a87cf548f19bf39f688a3852dc8a4ff6d9d472b96e5c907139f5ecbfb0bf0",
   "relations/91": "57e3497de3fd6d6475fd9fbedf062ce879e24efb3e73484f11c201fec8f2f735",
   "relations/92": "0a68cb02ad6548f841e9a6a73ecd87ea9a65ae053984bb202ab8f47d15c4ea5b",
