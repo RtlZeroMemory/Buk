@@ -5,10 +5,10 @@
 | Lane | C |
 | Minimum review tier | C (borrow relations, projection) |
 | Depends on | VIEW-SELF-COPY-001 (landed; receiver relations are sound first); MEMORY-SAFETY-001 (lane order) |
-| Unblocks | MIGRATE-HEAP-001, MIGRATE-HEAP-002 (Std containers state the same facts as today's builtins) |
-| Decisions | SB11, P5 |
-| Profile | stdlib-core |
-| Status | queued |
+| Unblocks | STD-CORE-001 M4 (Kernel view iterators and forwarding defaults state their facts in source); STD-MEMORY-001 M3–M7 (Std containers state the same facts as today's builtins); PLACE-LOAN-001 (`borrows(result, param)` at boundaries) |
+| Decisions | SB11, P5; the plan §4 row of the [Std rewrite plan](../stdlib-rewrite-plan.md) |
+| Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3), stdlib-core before |
+| Status | queued (readiness slice of the Std rewrite plan) |
 
 ## Goal
 
@@ -20,9 +20,11 @@ which is designed but not yet admitted, and `GetDisjointMut`'s disjointness.
 
 ## Why now
 
-SB11 phase 2: MIGRATE-HEAP-001 must re-express List's contract exactly
-(`AsSpan` backing, `Mut` lending, growth invalidation). If a fact exists only as
-a builtin special case, the Std List would be weaker than the builtin.
+SB11 phase 2: STD-MEMORY-001 must re-express List's contract exactly
+(`AsSpan` backing, `Mut` lending, growth invalidation), and STD-CORE-001 M4
+moves the view iterators, whose facts are loan-table rows today
+(`MirModel.fs`), into Kernel source. If a fact exists only as a builtin special
+case, the Std types would be weaker than the builtins they replace.
 
 ## Scope
 
@@ -32,12 +34,15 @@ a builtin special case, the Std List would be weaker than the builtin.
 - Admit the missing presentations, including `ExclusivePartition`, through the
   existing relation algebra and projection; no new relation atoms beyond the
   accepted design.
-- A user package reproduces List's relation contract on a RawStorage-backed
-  type (test).
+- A user package reproduces List's relation contract on a raw-pointer-backed
+  type (test). RawStorage arrives only in STD-MEMORY-001 M2, so the acceptance
+  type is built over the raw-pointer family and an allocator capability.
 
 ## Out of scope
 
-Migrating any container (MIGRATE-HEAP-001/002).
+Migrating any container (STD-MEMORY-001), and Arena region invalidation, whose
+model has no production producer today (`BorrowSolve.fs` passes empty marks and
+rewinds; STD-MEMORY-001 M3 decides its form).
 
 ## Acceptance
 

@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C (binder type identity, HIR/MIR contract checks) |
-| Depends on | IFACE-GENERIC-001; follows ALLOC-PROTOCOL-001 in lane G |
+| Depends on | IFACE-GENERIC-001 (the Std rewrite plan's R1 order puts this slice first in lane G) |
 | Unblocks | Std default bodies that build nested `Self` projections (for example `Option[Self.Item]` values handed to siblings) |
 | Decisions | IG3 |
 | Profile | stdlib-core |

@@ -5,7 +5,7 @@
 | Lane | L2 |
 | Minimum review tier | C |
 | Depends on | SCALAR-001 |
-| Unblocks | Linux native FFI claims (LINUX-LANE-001 evidence for narrow C scalars) |
+| Unblocks | Linux native FFI claims (LINUX-LANE-001 evidence for narrow C scalars); FFI-VARIADIC-001 (variadic promotion reuses the integer-extension record) |
 | Decisions | SC5 |
 | Profile | stdlib-core |
 | Status | queued |

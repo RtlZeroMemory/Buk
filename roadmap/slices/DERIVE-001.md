@@ -1,18 +1,18 @@
-# DERIVE-001: compiler-known derives (`From`, `Eq`, `Hash`, `Ord`)
+# DERIVE-001: compiler-known derives (`From`, `Eq`, `Hash`, `Ord`, `Debug`, `Clone`)
 
 | Field | Value |
 | --- | --- |
 | Lane | L2 |
 | Minimum review tier | C |
-| Depends on | none |
-| Unblocks | HASH-001, HASHMAP-001 keys, error-union ergonomics, a later derive slice for `Clone` and `Format` (not yet filed) |
-| Decisions | D4 |
-| Profile | stdlib-core |
-| Status | queued |
+| Depends on | TEXT-DEBUG-001 (the `Debug` interface, for the Debug derive) |
+| Unblocks | STD-CORE-001 M5 and every later sprint of the [Std rewrite plan](../stdlib-rewrite-plan.md) (derived Eq, Hash, Ord, Debug and Clone in Std); STD-COLLECTIONS-001 (keys, Debug); error-union ergonomics |
+| Decisions | D4 (amended by SR17: Debug and Clone join this slice); SR13; SR27 |
+| Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3), stdlib-core before |
+| Status | queued (readiness slice of the Std rewrite plan) |
 
 ## Goal
 
-`@derive(From, Eq, Hash, Ord)` works now through the compiler-known derive stage
+`@derive(From, Eq, Hash, Ord, Debug, Clone)` works now through the compiler-known derive stage
 already cemented in `language/source-ergonomics.md` §7 and
 `language/derivation.md`, without waiting for general Meta (Era 2 M3).
 
@@ -36,12 +36,26 @@ already cemented in `language/source-ergonomics.md` §7 and
   - Enums already have intrinsic Eq/Hash (S15). Derive on an enum is accepted as
     redundant only if the design gate says so (recommended: reject as redundant
     with a canonical fix).
-- **`Hash`**: requires `Eq` (derived or explicit). Mixes fields in declaration
-  order through the Kernel hashing protocol (current `HashState`; HASH-001 will
-  switch to the 64-bit hasher, so keep the generated code's dependency on the
-  protocol, not on `HashState` internals).
+- **`Hash`**: requires `Eq` (derived or explicit). Feeds fields in declaration
+  order through the Kernel hashing protocol. Keep the generated code's
+  dependency on the protocol surface, not on `HashState` internals. If this
+  slice lands before STD-CORE-001 M3, that milestone moves the synthesizer to
+  the `Hasher` protocol (SR13) and adds `@derive(Key)` (SR27). If it lands
+  after M3, it targets `Hasher` itself and adds `@derive(Key)`, which gives
+  Key, plus HashKey and OrderedKey where the type has Hash or Ord.
 - **`Ord`**: lexicographic in declaration order. Unions order by case index, then
   payload. Requires `Eq`.
+- **`Debug`**: field-wise and case-wise presentation through the Kernel `Debug`
+  interface with TEXT-DEBUG-001's format and OD7 escaping. Every field or
+  payload must conform to `Debug`.
+- **`Clone`**: field-wise `Clone(self, in storage: Allocator): Self fails
+  AllocError`; a Copy field is copied. This slice implements the reject half of
+  [Clone backing](../../language/derivation.md#clone-backing-acceptance): a view
+  of external data is copied and keeps its backing, but a field that refers
+  into a sibling owned field (an internal reference) rejects with the field and
+  the missing proof. Reconstruction of such views stays with
+  CORE-CLONE-BACKING-001. A partial allocation failure releases only the newly
+  created state.
 - Generated conformances are ordinary declarations for HIR, MIR and projection:
   - they appear in `.bki` exactly as hand-written ones would;
   - they are explainable (`bukc explain` shows them);
@@ -52,8 +66,8 @@ already cemented in `language/source-ergonomics.md` §7 and
 
 ## Out of scope
 
-`Clone` (waits for the CLONE-BACKING rule), `Format`/`Debug` (after TEXT-001, in a
-later derive slice that is not yet filed), and user-defined derives (Meta).
+Clone reconstruction of internal views (CORE-CLONE-BACKING-001), `FormatWith`,
+serialization derives (Era 2, META-JSON-001), and user-defined derives (Meta).
 
 ## Design notes and known code sites
 
@@ -90,6 +104,12 @@ later derive slice that is not yet filed), and user-defined derives (Meta).
   `Eq`, `Hash` and `Ord`. Requirement synthesis terminates (no unbounded
   `requires` expansion), and comparing and hashing two deep values works at
   run time.
+- `Debug` output of nested structs, unions and escaped text matches
+  TEXT-DEBUG-001's format exactly.
+- `Clone` of a struct of owners clones each field into the given storage; a
+  type with an internal reference is rejected naming the field; an allocation failure
+  midway leaves the original intact and leaks nothing (FailingAllocator once
+  STD-MEMORY-001 M1 exists, a corpus fixture before).
 - Source-free: a derived conformance in a library is usable by a consumer with
   source deleted.
 - Explain output lists the generated conformances.
