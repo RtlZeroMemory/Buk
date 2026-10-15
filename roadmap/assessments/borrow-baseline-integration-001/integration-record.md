@@ -1059,3 +1059,10 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
   token plus a scratch Shared (`probes/bp-r49-closure-token-scratch-escape.buk`) is accepted, and the BP-R32
   theory asserts the oracle violation (exit 125 with the marker). Not yet anchored (gap
   `bp-r49-cohort-unanchored`). Census 563 rows / 309 cases / 399 open.
+- BP-R53 (recorded only): false-rejection row `integration-observation/BP-R53/x-field-loop-view-SEM351`
+  (programme-owned, BORROW-PRECISION-001, Sprint 4). The writer's x-field reads `v = Pass(h.S)` after the
+  reallocating `list.Add`, so as written it is unsafe and its rejection is right; it is pinned as the unsafe
+  twin (`probes/bp-r53-x-field.buk`, contract SEM202 at the Add). The pinned false rejection is its
+  read-first sibling (`probes/bp-r53-x-field-read-first.buk`: v read before the Add, exit 89 if accepted),
+  which is also rejected SEM351 at the field store today. The BP-R22 probe test asserts SEM351 for both.
+  Census 564 rows / 311 cases / 400 open.

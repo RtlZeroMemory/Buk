@@ -8707,6 +8707,66 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R32 confirmed\""
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r53-x-field-read-first.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r53-x-field-read-first.buk",
+      "variant": "reconstructed",
+      "route": "source",
+      "execution": null,
+      "inputSha256": "02b1e15847991c488a0fabd3faba2ed764e051f136528c8ac7ea122792697c09",
+      "sourceSha256": "c20459e7b3ab1b3bbbd9fade948f27f5f8ae74fc150ff209d4e3b37563448d10",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 89,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R22 census probes\""
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r53-x-field.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r53-x-field.buk",
+      "variant": "reconstructed",
+      "route": "source",
+      "execution": null,
+      "inputSha256": "badd16f22961c29977ee2dcb477a51949553cba7c3f0fe7a647577793727a2ac",
+      "sourceSha256": "5e735ae68143a2e5853709cf67ad59393fc5002678de6e66d192647964d8c16e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R22 census probes\""
     }
   ],
   "rows": [
@@ -44652,6 +44712,72 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "integration-observation/BP-R53/x-field-loop-view-SEM351",
+      "sourceKey": "integration-observation/BP-R53/x-field-loop-view-SEM351",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/BP-R53/x-field-loop-view-SEM351",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "BP-R53: LOOP-CALL-RESULT-ORIGINS-001 writer probe x-field; rejected SEM351 on the base and the loop-origins fix.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM351"
+        ]
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r53-x-field-read-first.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Buk Borrowing (argument)",
+        "text": "Argument, not a quotation: h is a local, so storing a view of list in h.S escapes nothing; the stored span is read through Pass(h.S) before the next reallocating Add and overwritten before any later read, so no use follows an invalidation. The read-first program is safe (exit 89)."
+      },
+      "unsafeTwinRefs": [
+        {
+          "caseId": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r53-x-field.buk",
+          "mechanism": "BORROW-PRECISION-001 (Sprint 4)",
+          "reviewed": false,
+          "distinction": "The writer's x-field reads v = Pass(h.S) after the reallocating Add (a use after free); it must be rejected (contract SEM202 at the Add), and today it is also SEM351 at the field store."
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 (Sprint 4)",
+      "mechanism": {
+        "verdict": "unresolved",
+        "reason": "A loop view stored in a local struct field (h.S = list.AsSpan()) and later passed through Pass(h.S) is rejected SEM351 \"escapes into storage\" at the store although the value never leaves Main.",
+        "trigger": "owning sprint member adjudication",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger",
+        "owning-mechanism-adjudication",
+        "unsafe-twin-review"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "integration-observation/BP-R53/x-field-loop-view-SEM351"
+        ],
+        "reason": "Integration observation (BP-R53); retained open until its owning member adjudicates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -45310,23 +45436,23 @@
   "baselineCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
   "provisionalAccounting": {
     "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 563,
-    "canonicalCases": 309,
-    "applicableOpenSourceRows": 399,
-    "linkedOpenObligationIds": 399,
+    "sourceRows": 564,
+    "canonicalCases": 311,
+    "applicableOpenSourceRows": 400,
+    "linkedOpenObligationIds": 400,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
       "diagnostic-stage": 40,
       "experiment": 1,
-      "false-rejection": 114,
+      "false-rejection": 115,
       "historical": 164,
       "internal-error": 64,
       "soundness": 43,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 128,
+      "programme-owned": 129,
       "residual": 0,
       "shrinkage": 0,
       "unassigned": 435

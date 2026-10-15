@@ -616,7 +616,8 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "integration-observation/BP-R37/export-returned-committed-BKI201"
           "integration-observation/BP-R45/loop-call-result-origins"
           "integration-observation/BP-R49/replace-struct-literal-HIR004"
-          "integration-observation/BP-R49/closure-token-scratch-escape" ]
+          "integration-observation/BP-R49/closure-token-scratch-escape"
+          "integration-observation/BP-R53/x-field-loop-view-SEM351" ]
 
     // Confirmed or contract-unsound soundness rows that stay open through Sprint 1 (BP-R22,
     // BP-R28, BP-R32); their repairs land in the soundness bundle after it.
@@ -1686,7 +1687,12 @@ type BorrowBaselineLedgerTests() =
             Assert.Fail($"the BP-R49 HIR004 probe now reports user diagnostics: %A{diagnostics}")
         | Error failure -> Assert.Contains("HIR004 malformed statement", $"%A{failure}")
 
-        for name in [ "bp-r22-owned-method-result-return"; "bp-r22-plus-chain-view-recursion" ] do
+        // BP-R53: the read-first field-store loop (false rejection) and its unsafe twin are both SEM351 today.
+        for name in
+            [ "bp-r22-owned-method-result-return"
+              "bp-r22-plus-chain-view-recursion"
+              "bp-r53-x-field-read-first"
+              "bp-r53-x-field" ] do
             match build name with
             | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
                 Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
