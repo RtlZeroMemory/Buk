@@ -94,7 +94,8 @@ row belongs to Sprint 1's integration.
 | `residual/CB1/claim-change-to-change-store` | false-rejection | residual | NEW | same (the rule's intended pin: ran 42 on `63c0cb476`, sound, now SEM351) | same | none (user helper) |
 | `precision/v11-call-result-backing-loan` | false-rejection | programme-owned | REPAIR | caller-side backing loan of a non-transfer `BackedBy` source loans the source place, not its allocation backing: `return source.One()` with a local `source` (claim in outer storage) is SEM351 "outlives 'source'"; a Change-parameter `source` is accepted | BORROW-PRECISION-001 (CB1 narrowing) | none |
 | `internal-error/v6-holder-mir062` | internal-error | programme-owned | REPAIR | MIR062 "relation contract of function was not produced" for a must_drop holder of a call result returned from scratch | TOTAL-VERIFY (TV-10) | none |
-| `residual/token-allocator-or-look-claim-retained` | false-rejection | residual | NEW | a token referent that can hold allocation backing retains a scratch allocator or a scratch-backed Look argument the callee never stores (q4, q5; unsafe twins u4b, u5b ran oracle 125 on `6d694f7a4`); needs a callee store fact for token referents, which OD2b leaves unstatable | OD2b follow-up, BORROW-PRECISION-001 | none (user helpers) |
+| `residual/token-allocator-or-look-claim-retained` | false-rejection | residual | NEW | a token referent that can hold allocation backing retains a scratch allocator, a scratch-backed Look argument, or another token's referent, read only, that the callee never stores (q4, q5, r4; pins `token-allocator-unstored`, `token-look-unstored`, `token-referent-unstored`; unsafe twins u4b, u5b, u1 ran oracle 125 on `6d694f7a4`); needs a callee store fact for token referents, which OD2b leaves unstatable | OD2b follow-up, BORROW-PRECISION-001 | none (user helpers) |
+| `residual/token-referent-buffer-backing` | false-rejection | residual | NEW mechanism | another token's referent place retains its container's own buffer backing with its contents' (r3b: a span over a list allocated in `temp` whose elements live in outer storage; pin `token-buffer-unstored`, unsafe twin u1): a backing loan names the scratch region, not the allocation, so the split needs a per-allocation "own buffer only" backing fact issued from the producer's stated contract (ruling BP-R82; no special case for builtin constructors) | BORROW-PRECISION-001 (Sprint 4) | none (user helpers) |
 | `diagnostic/scope-end-first-carrier-name` | wrong-diagnostic text | programme-owned | REPAIR | a scope-end conflict names the loan's first carrier (`BorrowSolve.addConflict`, `Seq.tryHead`), not the holder live at the witness use: u1 (`scratch-claim-container-token-two-token-swap`) names the inner list `xs` where the outer `ys` holds the owner; pre-existing | Sprint 3 BORROW-WITNESS-001 | none |
 
 ## Located diagnostics in dependency generics (ruling BP-R24)
@@ -323,8 +324,8 @@ token-holding sources (OD2b), and its callee rule followed only entry origins, w
 origin is a view read inside the callee. The caller now owns the check:
 - Another token input keeps none of its own loans in the target referent. OD2b holds: a token is
   no retention source of view loans.
-- The target referent does retain the allocation backing that the other token's referent contents
-  carry, whenever the target referent can hold backing (`RetainedDependencies.ReferentBacking`,
+- The target referent does retain the allocation backing the other token's referent place carries
+  (its container's and its contents'), whenever both referent types can hold backing (round 4) (`RetainedDependencies.ReferentBacking`,
   forwarded from the places that token views). A claim of one token's referent, or an owner moved
   out of it, stored through another token is therefore checked where both referents are known:
   BA8's caller-side check.
@@ -424,6 +425,48 @@ accepted with oracle exit 125 on the INT base. Telling the two apart needs a cal
 token referents, which no contract can state today (OD2b). q1 is accepted now, so the planned row
 `residual/token-to-token-move` is dropped. The precision review's P2-1 class (a view or Copy
 argument beside a referent that cannot hold it) is resolved by BP-R74.
+
+## Round 4: referent backing by type (rulings BP-R79, BP-R81, BP-R82)
+
+**BP-R79, the source token's referent.** Round 3 retained another token's referent backing
+whatever that referent's type was. r1 (`Look2(a: MutView[Resource], b: MutView[i32])`, with `b`
+into a list allocated in `temp`) was therefore SEM329, although an `i32` referent can hold no
+allocation backing. `keeps` (BorrowIssue `writeTokenRetentions`) now gives `ReferentBacking` only
+when the source token's referent type can hold backing. It uses the same capacity test as the
+target: `AllocationBackedTypes`, `CallableTypes`, the unknown holders (type parameters, erased
+interfaces) and the Allocator holders. A holder of a token, whose referent this rule does not read,
+counts as able to hold everything (fail closed). r1 is accepted and exits 42 natively and under the
+oracle, pinned as `run/memory-safety/scratch-claim-container-token-int-referent-read-valid`.
+
+**BP-R82, what stays.** r3b (the other token spans a list allocated in `temp`, whose elements'
+Shared values live in outer storage) stays SEM329. A backing loan names the scratch region, not the
+allocation. The list buffer's loan and an element's loan reach the token's viewed places alike
+(executed trace: r3b's buffer loan is issued at the list's definition, u1's element loan at the
+Shared's definition and forwarded into the list). Typing a loan by its first carrier would drop
+real escapes: a coarse carrier, such as a wrapper or a call result backed whole by an ordinary
+allocator argument, out of which an element is later moved; and a `Make(in: temp): List[T]`
+whose elements are in the region too. So the record's wording is now exact: the referent place's
+backing, its container's and its contents'. The precise split is a NEW mechanism (a per-allocation
+"own buffer only" fact from the producer's stated contract), routed to BORROW-PRECISION-001 as
+census row `residual/token-referent-buffer-backing`, pinned `token-buffer-unstored`. r4 (the same
+shape with the elements in `temp`, only counted) joins `residual/token-allocator-or-look-claim-retained`
+(P3-2), pinned `token-referent-unstored`. Both have u1 as their unsafe twin.
+
+**BP-R81, MirVerifierTests.** "field storage verifies owner transfer independently of availability"
+(mutation `borrowed`) expected MIR032 but got MIR061. Run alone, it failed under Production and
+shadow-assert alike, on `2b50f778e` and on round 3, and passed on `6d694f7a4`. It had not been in
+the slice's selections. The move came from round 1's BA8 callee rule: storing a Look OwnedArray into
+a Change field is a callee escape (MIR061), a source violation the verifier reports before an
+invariant (DS1). The test now stores into a local holder's field, so the BA8 rule has nothing to
+reject and availability alone answers (MIR032). It also asserts that the full admission rejects
+every forgery. The theory passes 5/5 in both modes.
+
+Soundness on the trial tree (TV-1 and TV-13 staged, executed under the oracle; accepted twins also
+native): wt9 in both forms, h1–h4, sib-iter, sib-literal, sib-nested-call, the round-2 `wt-*`
+family, t6, t6b, t16 and t17 are SEM351. u1, u4b and u5b are SEM329, and every valid twin exits 42:
+the same verdicts as round 3 (78 probes). r1, r1c and r1d are accepted. r3b and r4 are SEM329.
+
+ROUND4-MOVES
 
 ## Evidence (interim builds, BP-R19)
 
