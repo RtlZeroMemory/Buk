@@ -385,3 +385,13 @@ Replay classes, the corpus `control/` cases and the new Collect pin): Production
 299/299, TRX `.buk/test-results/c2ab89c18287451294560b674f978f01/…_21_22_10_net10.0.trx`;
 shadow-assert 299/299, TRX `.buk/test-results/1d22802d1e6341d0b6c8bc4958421034/…_21_25_31_net10.0.trx`.
 The g10b mirror runs ok (`.buk/int-s1/matrix-bpr88`).
+
+## Pre-check 2
+
+The second full pre-check (`test -Affected -AllowFullSuite` under `BUK_VERIFY=shadow-assert`,
+through heavy.ps1) on commit `2317ccec2` passed: TRX
+`.buk/test-results/dc7f960645a946f981c557f774c22e1b/k3nig_NULLPTRXDE_2026-10-15_21_30_13_net10.0.trx`
+(SHA-256 `78f7c578d4f0bfe7…`), 11,609 executed, 11,609 passed, 0 skipped, 228 classes, counted from
+the TRX (`.buk/int-s1/trxcount.py`): the 16 corpus shards 4,956, the four borrow-matrix sample shards,
+BorrowBaselineLedgerTests 92, NativeConcurrencyTests 14 and every other class. After it, only this
+record changed (docs), then `check`.
