@@ -5,7 +5,7 @@
 | Lane | L1 |
 | Minimum review tier | C (union declarations, construction, patterns and projection) |
 | Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; none across lanes otherwise |
-| Unblocks | STD-CORE-001 M3 (the compare-exchange results, for example `Exchanged { Previous: T }`) |
+| Unblocks | STD-CORE-001 M3 (the compare-exchange results, for example `Exchanged { Previous: T }`); STD-COLLECTIONS-001 M1; STD-PLATFORM-002 (for example `FlushAndClose { Flush: IoError, Close: IoError }`) |
 | Decisions | SR2 (the E2 items the rewrite requires) |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3), stdlib-core before |
 | Status | queued (stub; readiness slice of the Std rewrite plan, split from DEFAULT-PARAM-001 by coordinator ruling BP-R70, because ERA1's SYNTAX-ERGO-001 bundle did not deliver this E2 item; bundle (e); design gate open) |

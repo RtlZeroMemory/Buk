@@ -347,7 +347,7 @@ brackets):
 | [CONST-TABLE-001](slices/CONST-TABLE-001.md) (new) [L1] | STD-CORE-001 M4 | literal constant tables of scalars in read-only data, with static-backed views: digit pairs, prefilter ranks, Unicode and float tables |
 | [RELATION-SOURCE-001](slices/RELATION-SOURCE-001.md) [C] | STD-CORE-001 M4 | builtin relation facts in source. Acceptance is re-scoped to a raw-pointer-backed type. |
 | [STD-HARNESS-001](slices/STD-HARNESS-001.md) (new) [H] | STD-CORE-001 M4 (benchmarks); STD-PLATFORM-002 M1 (lanes) | `bench/` with pinned Rust and C baselines; a non-root Linux lane on a digest-pinned image; ConPTY and IPv6 probes |
-| [DERIVE-002](slices/DERIVE-002.md) (new; DERIVE-001 landed From, Eq, Hash and Ord in ERA1) [L2] | STD-CORE-001 M5 | derived Debug and Clone (the Clone half after CORE-CLONE-BACKING-001). Moving DERIVE-001's Hash synthesizer to the Hasher protocol and adding the `Key` and `OrderedKey` derives belong to whichever of DERIVE-002 and STD-CORE-001 M3 lands second: M3 under this schedule |
+| [DERIVE-002](slices/DERIVE-002.md) (new; DERIVE-001 landed From, Eq, Hash and Ord in ERA1) [L2] | STD-CORE-001 M5 | derived Debug and Clone (the Clone half after CORE-CLONE-BACKING-001). STD-CORE-001 M3 is the sole owner of moving DERIVE-001's Hash synthesizer to the Hasher protocol and of the `Key` and `OrderedKey` derives, because it deletes `HashState` (ruling BP-R71) |
 | [CORE-CLONE-BACKING-001](slices/CORE-CLONE-BACKING-001.md) (new stub) [L2] | DERIVE-002's Clone half | the Clone backing rule of `language/derivation.md`, a prerequisite of Clone derivation |
 | [ALLOC-PROTOCOL-001](slices/ALLOC-PROTOCOL-001.md) [G] | STD-MEMORY-001 M1 | `AllocatorProvider`; the capability built from adapter thunks; the extended provider table (SR9) |
 | [RAWCELL-001](slices/RAWCELL-001.md) (new) [C] | STD-MEMORY-001 M1 | RawCell; address-sensitive passing; `synchronized-owner`; MutCell and CacheCell |
@@ -370,22 +370,24 @@ still be missing at E0: a member that its sprint ejected (OR5), an owner-only
 decision that was not ratified, or a facility that the qualification does not
 cover. The table gives each borrow outcome the rewrite relies on, with its
 owning sprint, its Std consumers and the rule a consumer follows if it is
-missing. On 15 October 2026 none of these outcomes is on origin/main.
+missing. On 15 October 2026 none of these outcomes is on origin/main. Each
+outcome has an ID (BO1–BO12) that the sprint specs' borrow-outcome tables use
+unchanged.
 
-| Borrow outcome | Owner in the programme | Std consumers | If it is missing at E0 |
-| --- | --- | --- | --- |
-| Scratch and allocation backing cannot escape through Change inputs (BA8; C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001; SEM351, SEM356) | BORROW-CORE-001 (Sprint 2), soundness row | STD-MEMORY-001 (Arena- and Scratch-backed values, builders); STD-CORE-001 M5 (`Collect`, adapters); STD-COLLECTIONS-001 (Collect targets) | Not optional, because wrong code is never deferred. `Collect` over a claim-retaining iterator stays rejected, and such an iterator declares a non-independent ItemRelation. |
-| The proposed Change-input retention source for allocation backing | Owner row pending in the borrow programme. Its implementing slice is named when it is decided. | STD-CORE-001 M5 and STD-COLLECTIONS-001 (`Collect` and `Extend` over claim-retaining iterators) | The rule of the row above applies, and the consuming milestone records the exclusion in its acceptance. |
-| Write-token retention at calls: each MutView argument's referent conservatively retains every other argument | BORROW-CORE-001 (its C33 work, SCRATCH-CLAIM-CONTAINER-ESCAPE-001) | VIEW-PLACES-001, PLACE-LOAN-001, OWNER-INDEX-001; STD-TEXT-001 M1 (Utf8Writer); STD-SYSTEM-001 M3 (`WithLock` over tokens); every MutView token API | The rule itself is conservative and sound: a scratch-backed value is never written through a token into longer-lived storage. `slot.Replace(take next)` with heap values stays valid. |
-| One total disposition join for fallible Take | BORROW-CORE-001 (its fallible-join disposition work) | STD-MEMORY-001 (`Box.Create`, `Shared.Create` and List insertion failing `Rejected[T, AllocError]`); REJECTED-PROPAGATION-001; STD-COLLECTIONS-001 (fallible insertion) | Not optional, because it removes false Committed facts. |
-| Sound fallible-Take shapes re-admitted by FALLIBLE-TAKE-RECLAIM-001's `Reclaimed` disposition (its owner row prepared by BORROW-BASELINE-001 T1.10): ThenCommit, FailViaLocal, ChangeParam, UseCleanup, StoreThenReturn, Keep hand-back, ChangeLocalConsume, ThunkIntoResultCallee and mutable-alias retention | BORROW-PRECISION-001 (Sprint 4), owner-only decision | The consumers of the row above | Std code avoids these shapes. A milestone that cannot avoid one is blocked on FALLIBLE-TAKE-RECLAIM-001 and records the blocker (§7.1). |
-| Generic forwarding of associated item relations (qualification residual RR15) | BORROW-PRECISION-001 T4.2 (REPAIR or NEW) | STD-CORE-001 M5 (iterator adapters over borrowed items); the iterators of STD-COLLECTIONS-001 and STD-TEXT-001 | Adapters over borrowed items stay within the qualified scope. NEW rows keep their design gate. |
-| `prior_backed_by(result, slot)` for Replace (FN2, REPLACE-RESULT-BACKING-001) | BORROW-PRECISION-001 | Kernel `MutView.Replace` (STD-CORE-001); `Replace(index, take value)` on owners (SR36, OWNER-INDEX-001); VIEW-PLACES-001 | The Replace result keeps today's conservative backing. |
-| Field-store loans (FIELD-STORE-LOAN-001) | BORROW-PRECISION-001 | View-holding structs, iterators and cursors (STD-CORE-001 M2 on; STD-TEXT-001; STD-DATA-001's JSON reader) | Such a struct is built whole, never by storing a view into a field of a local holder. |
-| BORROW-PRECISION-SURVIVORS-001 (generic wrappers that return parts, `Items(arr[i].L)`), EMPTY-CASE-EVIDENCE-001, PARTIAL-MOVE-RECLAIM-001, GENERIC-PANIC-EDGE-001 | BORROW-PRECISION-001 | Option and Result combinators (STD-CORE-001 M3); container accessors (STD-MEMORY-001); tree and node code (STD-COLLECTIONS-001 OrderedMap); generic element writes (STD-CORE-001 M4) | The milestone uses the qualified shapes and records the blocker. It never adds a Std workaround (§13). |
-| Disjoint-sibling writes through authenticated DisjointLoans facts (FN7); coincident-use liveness; call-result origins in loops | BORROW-BASELINE-001 and BORROW-CORE-001 | `SplitAtMut`, `GetDisjointMut` and chunk iterators (STD-CORE-001) | No fallback: not optional. |
-| The qualified scope. BORROW-QUALIFY-001's assessment says, for each facility this plan relies on, whether it is qualified: place lending, views as places, owner indexing, generic iterator item relations and relation facts in source | BORROW-QUALIFY-001 | Every readiness row of §4. RELATION-SOURCE-001, VIEW-PLACES-001, PLACE-LOAN-001 and OWNER-INDEX-001 are Std-rewrite work built on the qualified checker (borrow plan §7). | A facility outside the qualified scope is built by its readiness slice, under that slice's own Tier-C gate. |
-| The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Every milestone that designs around "the checker rejects this" | The milestone cites the census row, or adds one. |
+| ID | Borrow outcome | Owner in the programme | Std consumers | If it is missing at E0 |
+| --- | --- | --- | --- | --- |
+| BO1 | Scratch and allocation backing cannot escape through Change inputs (BA8; C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001; SEM351, SEM356) | BORROW-CORE-001 (Sprint 2), soundness row | STD-MEMORY-001 (Arena- and Scratch-backed values, builders); STD-CORE-001 M5 (`Collect`, adapters); STD-COLLECTIONS-001 (Collect targets) | Not optional, because wrong code is never deferred. `Collect` over a claim-retaining iterator stays rejected, and such an iterator declares a non-independent ItemRelation. |
+| BO2 | The proposed Change-input retention source for allocation backing | Owner row pending in the borrow programme. Its implementing slice is named when it is decided. | STD-CORE-001 M5 and STD-COLLECTIONS-001 (`Collect` and `Extend` over claim-retaining iterators) | The rule of the row above applies, and the consuming milestone records the exclusion in its acceptance. |
+| BO3 | Write-token retention at calls: each MutView argument's referent conservatively retains every other argument | BORROW-CORE-001 (its C33 work, SCRATCH-CLAIM-CONTAINER-ESCAPE-001) | VIEW-PLACES-001, PLACE-LOAN-001, OWNER-INDEX-001; STD-TEXT-001 M1 (Utf8Writer); STD-SYSTEM-001 M3 (`WithLock` over tokens); every MutView token API | The rule itself is conservative and sound: a scratch-backed value is never written through a token into longer-lived storage. `slot.Replace(take next)` with heap values stays valid. |
+| BO4 | One total disposition join for fallible Take | BORROW-CORE-001 (its fallible-join disposition work) | STD-MEMORY-001 (`Box.Create`, `Shared.Create` and List insertion failing `Rejected[T, AllocError]`); REJECTED-PROPAGATION-001; STD-COLLECTIONS-001 (fallible insertion) | Not optional, because it removes false Committed facts. |
+| BO5 | Sound fallible-Take shapes re-admitted by FALLIBLE-TAKE-RECLAIM-001's `Reclaimed` disposition (its owner row prepared by BORROW-BASELINE-001 T1.10): ThenCommit, FailViaLocal, ChangeParam, UseCleanup, StoreThenReturn, Keep hand-back, ChangeLocalConsume, ThunkIntoResultCallee and mutable-alias retention | BORROW-PRECISION-001 (Sprint 4), owner-only decision | The consumers of the row above | Std code avoids these shapes. A milestone that cannot avoid one is blocked on FALLIBLE-TAKE-RECLAIM-001 and records the blocker (§7.1). |
+| BO6 | Generic forwarding of associated item relations (qualification residual RR15) | BORROW-PRECISION-001 T4.2 (REPAIR or NEW) | STD-CORE-001 M5 (iterator adapters over borrowed items); the iterators of STD-COLLECTIONS-001 and STD-TEXT-001 | Adapters over borrowed items stay within the qualified scope. NEW rows keep their design gate. |
+| BO7 | `prior_backed_by(result, slot)` for Replace (FN2, REPLACE-RESULT-BACKING-001) | BORROW-PRECISION-001 | Kernel `MutView.Replace` (STD-CORE-001); `Replace(index, take value)` on owners (SR36, OWNER-INDEX-001); VIEW-PLACES-001 | The Replace result keeps today's conservative backing. |
+| BO8 | Field-store loans (FIELD-STORE-LOAN-001) | BORROW-PRECISION-001 | View-holding structs, iterators and cursors (STD-CORE-001 M2 on; STD-TEXT-001; STD-DATA-001's JSON reader) | Such a struct is built whole, never by storing a view into a field of a local holder. |
+| BO9 | BORROW-PRECISION-SURVIVORS-001 (generic wrappers that return parts, `Items(arr[i].L)`), EMPTY-CASE-EVIDENCE-001, PARTIAL-MOVE-RECLAIM-001, GENERIC-PANIC-EDGE-001 | BORROW-PRECISION-001 | Option and Result combinators (STD-CORE-001 M3); container accessors (STD-MEMORY-001); tree and node code (STD-COLLECTIONS-001 OrderedMap); generic element writes (STD-CORE-001 M4) | The milestone uses the qualified shapes and records the blocker. It never adds a Std workaround (§13). |
+| BO10 | Disjoint-sibling writes through authenticated DisjointLoans facts (FN7); coincident-use liveness; call-result origins in loops | BORROW-BASELINE-001 and BORROW-CORE-001 | `SplitAtMut`, `GetDisjointMut` and chunk iterators (STD-CORE-001) | No fallback: not optional. |
+| BO11 | The qualified scope. BORROW-QUALIFY-001's assessment says, for each facility this plan relies on, whether it is qualified: place lending, views as places, owner indexing, generic iterator item relations and relation facts in source | BORROW-QUALIFY-001 | Every readiness row of §4. RELATION-SOURCE-001, VIEW-PLACES-001, PLACE-LOAN-001 and OWNER-INDEX-001 are Std-rewrite work built on the qualified checker (borrow plan §7). | A facility outside the qualified scope is built by its readiness slice, under that slice's own Tier-C gate. |
+| BO12 | The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Every milestone that designs around "the checker rejects this" | The milestone cites the census row, or adds one. |
 
 **Readiness per sprint.** A sprint's M1 starts when E0, E0b, the E1–E6 items
 it needs and the rows below have landed. A later milestone waits only for its
@@ -393,10 +395,10 @@ own rows (the "Needed by" column above).
 
 | Sprint | Readiness rows before M1 | Rows before later milestones | Borrow outcomes it relies on (owning borrow sprint) |
 | --- | --- | --- | --- |
-| 1 STD-CORE-001 | TEXT-DEBUG-001, MODULE-ALIAS-001 and the other M1 rows of its spec | M2: STD-LINT-001, DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001, DECL-VIEWS-001. M3: OPAQUE-BOUNDS-001, SEALED-INTERFACE-001, PANIC-REPORT-001, NAMED-PAYLOAD-001. M4: DEFAULT-WITNESS-IDENTITY-001 → IFACE-GENERIC-DEFAULT-001, GENERIC-EFFECT-001, GENERIC-PANIC-EDGE-001, INLINE-CAPSULE-001, CONST-TABLE-001, RELATION-SOURCE-001, STD-HARNESS-001. M5: VIEW-PLACES-001, DERIVE-002 | DisjointLoans (1, 2); scratch backing and the proposed Change-input retention source for `Collect` (2); RR15, FN2, field-store loans and the survivors (4) |
+| 1 STD-CORE-001 | TEXT-DEBUG-001, MODULE-ALIAS-001 and the other M1 rows of its spec; STD-LINT-001 (scheduled before M1, first used by M2) | M2: DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001, DECL-VIEWS-001. M3: OPAQUE-BOUNDS-001, SEALED-INTERFACE-001, PANIC-REPORT-001, NAMED-PAYLOAD-001. M4: DEFAULT-WITNESS-IDENTITY-001 → IFACE-GENERIC-DEFAULT-001, GENERIC-EFFECT-001, GENERIC-PANIC-EDGE-001, INLINE-CAPSULE-001, CONST-TABLE-001, RELATION-SOURCE-001, STD-HARNESS-001. M5: VIEW-PLACES-001, DERIVE-002 | DisjointLoans (1, 2); scratch backing and the proposed Change-input retention source for `Collect` (2); RR15, FN2, field-store loans and the survivors (4) |
 | 2 STD-MEMORY-001 | ALLOC-PROTOCOL-001, RAWCELL-001, ABI-INTEXT-001, FFI-SYMBOL-LINK-001, OWNER-FACTS-001 | M4: OWNER-INDEX-001, REJECTED-PROPAGATION-001, DEFAULT-PARAM-001. M7: GENERIC-SEND-BOUND-001 | Scratch backing and the disposition join (2); FALLIBLE-TAKE-RECLAIM-001, FN2 and the survivors (4) |
 | 3 STD-SYSTEM-001 | FFI-VARIADIC-001, TEST-POINTS-001 | M3: EXIT-CLEANUP-001, CLOSURE-ASSIGN-001, VIEW-PLACES-001, ASYNC-PROTOCOL-001 M2–M5. M4: DEFAULT-PARAM-001 | Write-token retention (2) |
-| 4 STD-TEXT-001 | PLACE-LOAN-001 (or M1 lands at its fallback); OWNER-INDEX-001 | M2: CONST-TABLE-001. M3: INTERP-002 and DERIVE-002's Debug derive. M4: CONST-TABLE-001 | Write-token retention (2); field-store loans and RR15 (4) |
+| 4 STD-TEXT-001 | PLACE-LOAN-001 (or M1 lands at its fallback); OWNER-INDEX-001 | M2: CONST-TABLE-001. M3: INTERP-002 and DERIVE-002's Debug derive | Write-token retention (2); field-store loans and RR15 (4) |
 | 5 STD-COLLECTIONS-001 | DERIVE-002, DEFAULT-PARAM-001, VIEW-PLACES-001 | — | Scratch backing and the proposed Change-input retention source (2); FALLIBLE-TAKE-RECLAIM-001, RR15 and PARTIAL-MOVE-RECLAIM-001 (4) |
 | 6 STD-PLATFORM-002 | STD-HARNESS-001 (lanes) | M3: MODULE-ALIAS-001 | The disposition join (2); FALLIBLE-TAKE-RECLAIM-001 for fallible handle construction (4) |
 | 7 STD-DATA-001 | PLACE-LOAN-001 | M2: MODULE-ALIAS-001 | Field-store loans (4) |
@@ -416,7 +418,7 @@ members.
 | (b) views and places | RELATION-SOURCE-001, VIEW-PLACES-001 (after DECL-VIEWS-001, so after bundle (a)), PLACE-LOAN-001, CLOSURE-ASSIGN-001 (its test bodies assign through write tokens) | STD-CORE-001 M4 (RELATION-SOURCE-001) | the borrow-adjacent place and relation work over the declaration-keyed member table |
 | (c) owner facts | RAWCELL-001, ALLOC-PROTOCOL-001 and OWNER-FACTS-001 (one candidate, see below), ABI-INTEXT-001, FFI-SYMBOL-LINK-001, REJECTED-PROPAGATION-001, GENERIC-SEND-BOUND-001, OWNER-INDEX-001 | STD-MEMORY-001 M1 | ownership, allocation and crossing facts; OWNER-INDEX-001 joins because it needs STD-CORE-001 M4 and is first used by STD-MEMORY-001 M4 |
 | (d) system | FFI-VARIADIC-001 → TEST-POINTS-001, EXIT-CLEANUP-001 | STD-SYSTEM-001 M1 | test-point, variadic-call and cleanup-exit machinery; it follows bundle (c) (FFI-VARIADIC-001 needs ABI-INTEXT-001 and FFI-SYMBOL-LINK-001, EXIT-CLEANUP-001 extends OWNER-FACTS-001) and STD-CORE-001 (TEST-POINTS-001 needs `bukc test`) |
-| (f) derives | CORE-CLONE-BACKING-001, DERIVE-002 | STD-CORE-001 M5 (Debug); DERIVE-002's Clone half waits for CORE-CLONE-BACKING-001 inside the bundle | derivation |
+| (f) derives | CORE-CLONE-BACKING-001, DERIVE-002 | STD-CORE-001 M5 (Debug); DERIVE-002's Clone half waits for CORE-CLONE-BACKING-001 inside the bundle | derivation. If CORE-CLONE-BACKING-001's design gate has not converged when the bundle is ready, the bundle lands DERIVE-002's Debug half without its Clone half (W4, OR5), and the Clone half follows with CORE-CLONE-BACKING-001 |
 
 The writer of each bundle adjusts membership where a dependency requires it
 and records the change. Solo landings remain where the merge-train rule
@@ -431,9 +433,9 @@ demand. Their combined acceptance includes two COR fail cases: a List backed by
 a user provider escaping the provider's scope, and a List whose provider is not
 Share crossing into a thread.
 
-**Real size.** The phase is 38 readiness slices (34 in the §4 table, of which
+**Real size.** The phase is 38 readiness slices (35 in the §4 table, of which
 GENERIC-PANIC-EDGE-001 lands inside the borrow programme, plus DEFAULT-PARAM-001,
-NAMED-PAYLOAD-001, CLOSURE-ASSIGN-001 and CORE-CLONE-BACKING-001), E0b, the five
+NAMED-PAYLOAD-001 and CLOSURE-ASSIGN-001), E0b, the five
 E4–E6 slices and async Sprint 1's M2–M5: about 44 slices. Bundled, they are
 about 16 landings.
 
@@ -868,7 +870,8 @@ Era moves recorded by STD-REWRITE-OWNERS-001:
   about 16 bundled landings, precede or accompany the
   sprints. Each one is either a real gap the verifiers found or an existing
   queued spec. A milestone that can run without its row never waits for it,
-  and Sprint 1 starts after TEXT-DEBUG-001.
+  and Sprint 1 starts after the R0 and R1 entries of the schedule (E4–E6,
+  bundles (a) and (e), and STD-LINT-001).
 - **Corpus churn.**
   - SR8 keeps names stable; signatures change through a mechanical script.
   - About 700 corpus files need dependency or `Main` header changes, and the

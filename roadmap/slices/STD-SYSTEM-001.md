@@ -95,13 +95,13 @@ projected crossing facts of every Std.Runtime export (the M1 SF baseline).
 borrow sprint before this sprint starts. A row can still be missing at E0: a
 member its sprint ejected, an owner-only decision not ratified, or a facility
 outside the qualified scope. A milestone that meets a missing row follows its
-rule and records it. This sprint uses them in: `WithLock` and the other token-taking lock members (C).
+rule and records it. This sprint uses them in: `WithLock` and the other token-taking lock members (BO3).
 
-| Borrow outcome | Owning borrow sprint | If it is missing at E0 |
-| --- | --- | --- |
-| Write-token retention at calls: each MutView argument's referent conservatively retains every other argument | BORROW-CORE-001 (its C33 work, SCRATCH-CLAIM-CONTAINER-ESCAPE-001) | The rule is conservative and sound: a scratch-backed value is never written through a token into longer-lived storage. `slot.Replace(take next)` with heap values stays valid. |
-| The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
-| The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
+| ID | Borrow outcome | Owning borrow sprint | If it is missing at E0 |
+| --- | --- | --- | --- |
+| BO3 | Write-token retention at calls: each MutView argument's referent conservatively retains every other argument | BORROW-CORE-001 (its C33 work, SCRATCH-CLAIM-CONTAINER-ESCAPE-001) | The rule is conservative and sound: a scratch-backed value is never written through a token into longer-lived storage. `slot.Replace(take next)` with heap values stays valid. |
+| BO11 | The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
+| BO12 | The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
 
 ## Milestones and technical design
 

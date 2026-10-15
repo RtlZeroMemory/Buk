@@ -77,8 +77,10 @@ The owner ratifies questions 1–3 and the amendment texts. Item 4 is decided.
   parameter on every failure edge (`language/ownership.md`; GC4, BF-G5C).
   The unwrap is never that disposition. `Push` below stays SEM174; to
   return the owner it declares `fails Rejected[String, AllocError]`.
-- Alternative: a projected `Reclaimed` disposition for obligation-free owners.
-  That amends the ownership disposition law and is not part of SR31.
+- Alternative: extend FALLIBLE-TAKE-RECLAIM-001's `Reclaimed` disposition
+  (BORROW-PRECISION-001) to the unwrap's reclaim, so an obligation-free owner
+  reclaimed by the unwrap counts as disposed. It is not part of SR31; the
+  default stays SEM174.
 
 ```buk
 func Push(change names: List[String], take name: String) fails AllocError
@@ -225,8 +227,8 @@ func Push(change names: List[String], take name: String) fails AllocError
   captured policy during propagation.
 - `From` followed by injection for an ordinary `E` (IT2 unchanged there), and
   any second unwrap.
-- A `Reclaimed` disposition for Take parameters (gate 3), unless the owner
-  ratifies the alternative.
+- Extending FALLIBLE-TAKE-RECLAIM-001's `Reclaimed` disposition to the
+  unwrap's reclaim (gate 3's alternative); the default stays SEM174.
 - Implicit conversion of `Rejected` inside `Result` or other data; only failure
   edges convert.
 

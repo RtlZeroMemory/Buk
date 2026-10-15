@@ -92,17 +92,17 @@ symbol, the routes it deletes (Greenfield).
 borrow sprint before this sprint starts. A row can still be missing at E0: a
 member its sprint ejected, an owner-only decision not ratified, or a facility
 outside the qualified scope. A milestone that meets a missing row follows its
-rule and records it. This sprint uses them in: Arena- and Scratch-backed values and builders (A); `Box.Create`, `Shared.Create` and List insertion failing `Rejected[T, AllocError]` (D, E); `Replace(index, take value)` on owners (G); container accessors (I).
+rule and records it. This sprint uses them in: Arena- and Scratch-backed values and builders (BO1); `Box.Create`, `Shared.Create` and List insertion failing `Rejected[T, AllocError]` (BO4, BO5); `Replace(index, take value)` on owners (BO7); container accessors (BO9).
 
-| Borrow outcome | Owning borrow sprint | If it is missing at E0 |
-| --- | --- | --- |
-| Scratch and allocation backing cannot escape through Change inputs (BA8; C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001; SEM351, SEM356) | BORROW-CORE-001 | Not optional (soundness). `Collect` over a claim-retaining iterator stays rejected; such an iterator declares a non-independent ItemRelation. |
-| One total disposition join for fallible Take | BORROW-CORE-001 (its fallible-join disposition work) | Not optional (it removes false Committed facts). |
-| Sound fallible-Take shapes re-admitted by FALLIBLE-TAKE-RECLAIM-001's `Reclaimed` disposition | BORROW-PRECISION-001 (its owner row prepared by BORROW-BASELINE-001 T1.10) | Std code avoids ThenCommit, FailViaLocal, ChangeParam, UseCleanup, StoreThenReturn, Keep hand-back, ChangeLocalConsume, ThunkIntoResultCallee and mutable-alias retention. A milestone that cannot avoid one is blocked on FALLIBLE-TAKE-RECLAIM-001 and records it. |
-| `prior_backed_by(result, slot)` for Replace (FN2, REPLACE-RESULT-BACKING-001) | BORROW-PRECISION-001 | The Replace result keeps today's conservative backing. |
-| BORROW-PRECISION-SURVIVORS-001, EMPTY-CASE-EVIDENCE-001, PARTIAL-MOVE-RECLAIM-001, GENERIC-PANIC-EDGE-001 | BORROW-PRECISION-001 | The milestone uses the qualified shapes and records the blocker; never a Std workaround (plan §13). |
-| The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
-| The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
+| ID | Borrow outcome | Owning borrow sprint | If it is missing at E0 |
+| --- | --- | --- | --- |
+| BO1 | Scratch and allocation backing cannot escape through Change inputs (BA8; C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001; SEM351, SEM356) | BORROW-CORE-001 | Not optional (soundness). `Collect` over a claim-retaining iterator stays rejected; such an iterator declares a non-independent ItemRelation. |
+| BO4 | One total disposition join for fallible Take | BORROW-CORE-001 (its fallible-join disposition work) | Not optional (it removes false Committed facts). |
+| BO5 | Sound fallible-Take shapes re-admitted by FALLIBLE-TAKE-RECLAIM-001's `Reclaimed` disposition | BORROW-PRECISION-001 (its owner row prepared by BORROW-BASELINE-001 T1.10) | Std code avoids ThenCommit, FailViaLocal, ChangeParam, UseCleanup, StoreThenReturn, Keep hand-back, ChangeLocalConsume, ThunkIntoResultCallee and mutable-alias retention. A milestone that cannot avoid one is blocked on FALLIBLE-TAKE-RECLAIM-001 and records it. |
+| BO7 | `prior_backed_by(result, slot)` for Replace (FN2, REPLACE-RESULT-BACKING-001) | BORROW-PRECISION-001 | The Replace result keeps today's conservative backing. |
+| BO9 | BORROW-PRECISION-SURVIVORS-001, EMPTY-CASE-EVIDENCE-001, PARTIAL-MOVE-RECLAIM-001, GENERIC-PANIC-EDGE-001 | BORROW-PRECISION-001 | The milestone uses the qualified shapes and records the blocker; never a Std workaround (plan §13). |
+| BO11 | The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
+| BO12 | The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
 
 ## Milestones and technical design
 

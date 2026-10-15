@@ -6,7 +6,7 @@
 | Sprint | 5 of 8 in the [Std rewrite plan](../stdlib-rewrite-plan.md) |
 | Minimum review tier | C (unsafe Std cores; crossing roles) |
 | Pre-review | required after M1 |
-| Depends on | STD-MEMORY-001 (Sprint 2: List, String, RawStorage, the test allocators, the leak-check build, and the ProcessSeed and FreshIdentity cells of its M3, which gate M1; through it STD-CORE-001's Key, OrderedKey, Hasher, HashSeed, Bound, Reversed, Debug, forwarding interfaces and FromIterator builder); DERIVE-002 (gates M1: the Debug derive; DERIVE-001's Eq, Hash and Ord derives landed in ERA1, and `@derive(Key)` for user keys comes from whichever of STD-CORE-001 M3 and DERIVE-002 lands second, M3 under the R1 schedule). Readiness rows of plan §4: DEFAULT-PARAM-001 (M1: the `seed` default of `HashMap.Create`) and VIEW-PLACES-001 (M1: compound assignment and destructuring through views). |
+| Depends on | STD-MEMORY-001 (Sprint 2: List, String, RawStorage, the test allocators, the leak-check build, and the ProcessSeed and FreshIdentity cells of its M3, which gate M1; through it STD-CORE-001's Key, OrderedKey, Hasher, HashSeed, Bound, Reversed, Debug, forwarding interfaces and FromIterator builder); DERIVE-002 (gates M1: the Debug derive; DERIVE-001's Eq, Hash and Ord derives landed in ERA1, and `@derive(Key)` for user keys comes from STD-CORE-001 M3). Readiness rows of plan §4: DEFAULT-PARAM-001 (M1: the `seed` default of `HashMap.Create`) and VIEW-PLACES-001 (M1: compound assignment and destructuring through views). |
 | Unblocks | STD-DATA-001 (needs M1 and M2: JSON object maps and the collection serialization conformances); STD-QUALIFY-001; the Era 1 criterion "groups with a HashMap". No async sprint depends on this sprint (plan §6). |
 | Decisions | SR1, SR3, SR8, SR11, SR12, SR13, SR14, SR15, SR18, SR21, SR26, SR27, SR29, SR31, SR32, SR33, SR34; SB8, SB11, SB15; BF-G3, BA8, OD6; D5; P3, P5, P6; W4 |
 | Profile | advanced-concurrency |
@@ -46,9 +46,9 @@ HashMap, which meets the Era 1 criterion.
 
 | # | Probe | Gates | Owner if it fails |
 | --- | --- | --- | --- |
-| P1 | Kernel `Key` has `type Lookup` and `EqualsLookup`; `HashKey` adds `HashLookup[H]`; `OrderedKey` adds `CompareLookup` (SR27). Generated conformances exist for every integer width, `bool` and `Rune`, and tag-only enums get synthesized ones. `@derive(Eq, Hash, Key)` on a struct that holds a String gives `Lookup = Self`. | M1 (OrderedKey: M2) | STD-CORE-001 M3 (the Key derive, under DERIVE-002's second-lander rule); DERIVE-001 (Eq, Hash) |
+| P1 | Kernel `Key` has `type Lookup` and `EqualsLookup`; `HashKey` adds `HashLookup[H]`; `OrderedKey` adds `CompareLookup` (SR27). Generated conformances exist for every integer width, `bool` and `Rune`, and tag-only enums get synthesized ones. `@derive(Eq, Hash, Key)` on a struct that holds a String gives `Lookup = Self`. | M1 (OrderedKey: M2) | STD-CORE-001 M3 (the Key derive); DERIVE-001 (Eq, Hash) |
 | P2 | `Hasher`, `Hash.Hash[H]`, `DefaultHasher`, `HashSeed.Fixed`, `Fold` and `MultiplyWide` exist; the Kernel cells `ProcessSeed()` and `FreshIdentity()` return values | M1 | STD-CORE-001 M3; STD-MEMORY-001 M3 |
-| P3 | A defaulted parameter whose default is a call is evaluated at every call that omits it; named union payloads construct and match | M1 | the E2 readiness row of plan §4 |
+| P3 | A defaulted parameter whose default is a call is evaluated at every call that omits it; named union payloads construct and match | M1 | DEFAULT-PARAM-001 (defaults) and NAMED-PAYLOAD-001 (named payloads), both in readiness bundle (e) |
 | P4 | A failure set that names a method generic parameter (`fails AllocError \| E`) binds and propagates | M1 | ERROR-COMPOSE-001 or E2 |
 | P5 | OWNER-FACTS-001: a generic opaque with `@cleanup` is MustDrop exactly when its parameters carry obligations; `List[String]` releases every String when it dies, with no `use` (CountingAllocator balanced): this is the owner release this sprint's collections use; a Std owner over raw storage can take the `unique-owner` crossing role | M1 | OWNER-FACTS-001; STD-MEMORY-001 |
 | P6 | `try values.Add(take item);` propagates `AllocError` for an obligation-free item (SR31) | M1 | REJECTED-PROPAGATION-001 |
@@ -66,17 +66,17 @@ HashMap, which meets the Era 1 criterion.
 borrow sprint before this sprint starts. A row can still be missing at E0: a
 member its sprint ejected, an owner-only decision not ratified, or a facility
 outside the qualified scope. A milestone that meets a missing row follows its
-rule and records it. This sprint uses them in: M4 Collect targets (A, B); fallible insertion (E); map and set iterators (F); OrderedMap node code (I: PARTIAL-MOVE-RECLAIM-001).
+rule and records it. This sprint uses them in: M4 Collect targets (BO1, BO2); fallible insertion (BO5); map and set iterators (BO6); OrderedMap node code (BO9: PARTIAL-MOVE-RECLAIM-001).
 
-| Borrow outcome | Owning borrow sprint | If it is missing at E0 |
-| --- | --- | --- |
-| Scratch and allocation backing cannot escape through Change inputs (BA8; C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001; SEM351, SEM356) | BORROW-CORE-001 | Not optional (soundness). `Collect` over a claim-retaining iterator stays rejected; such an iterator declares a non-independent ItemRelation. |
-| The proposed Change-input retention source for allocation backing | owner row pending in the borrow programme; its implementing slice is named when decided | Row A's rule applies, and the consuming milestone records the exclusion in its acceptance. |
-| Sound fallible-Take shapes re-admitted by FALLIBLE-TAKE-RECLAIM-001's `Reclaimed` disposition | BORROW-PRECISION-001 (its owner row prepared by BORROW-BASELINE-001 T1.10) | Std code avoids ThenCommit, FailViaLocal, ChangeParam, UseCleanup, StoreThenReturn, Keep hand-back, ChangeLocalConsume, ThunkIntoResultCallee and mutable-alias retention. A milestone that cannot avoid one is blocked on FALLIBLE-TAKE-RECLAIM-001 and records it. |
-| Generic forwarding of associated item relations (RR15) | BORROW-PRECISION-001 T4.2 (REPAIR or NEW) | Adapters and iterators over borrowed items stay within the qualified scope; NEW rows keep their design gate. |
-| BORROW-PRECISION-SURVIVORS-001, EMPTY-CASE-EVIDENCE-001, PARTIAL-MOVE-RECLAIM-001, GENERIC-PANIC-EDGE-001 | BORROW-PRECISION-001 | The milestone uses the qualified shapes and records the blocker; never a Std workaround (plan §13). |
-| The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
-| The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
+| ID | Borrow outcome | Owning borrow sprint | If it is missing at E0 |
+| --- | --- | --- | --- |
+| BO1 | Scratch and allocation backing cannot escape through Change inputs (BA8; C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001; SEM351, SEM356) | BORROW-CORE-001 | Not optional (soundness). `Collect` over a claim-retaining iterator stays rejected; such an iterator declares a non-independent ItemRelation. |
+| BO2 | The proposed Change-input retention source for allocation backing | owner row pending in the borrow programme; its implementing slice is named when decided | BO1's rule applies, and the consuming milestone records the exclusion in its acceptance. |
+| BO5 | Sound fallible-Take shapes re-admitted by FALLIBLE-TAKE-RECLAIM-001's `Reclaimed` disposition | BORROW-PRECISION-001 (its owner row prepared by BORROW-BASELINE-001 T1.10) | Std code avoids ThenCommit, FailViaLocal, ChangeParam, UseCleanup, StoreThenReturn, Keep hand-back, ChangeLocalConsume, ThunkIntoResultCallee and mutable-alias retention. A milestone that cannot avoid one is blocked on FALLIBLE-TAKE-RECLAIM-001 and records it. |
+| BO6 | Generic forwarding of associated item relations (RR15) | BORROW-PRECISION-001 T4.2 (REPAIR or NEW) | Adapters and iterators over borrowed items stay within the qualified scope; NEW rows keep their design gate. |
+| BO9 | BORROW-PRECISION-SURVIVORS-001, EMPTY-CASE-EVIDENCE-001, PARTIAL-MOVE-RECLAIM-001, GENERIC-PANIC-EDGE-001 | BORROW-PRECISION-001 | The milestone uses the qualified shapes and records the blocker; never a Std workaround (plan §13). |
+| BO11 | The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
+| BO12 | The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
 
 ## Milestones and technical design
 

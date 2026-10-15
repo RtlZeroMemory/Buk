@@ -64,9 +64,12 @@ Wildcard imports, re-exports (SB3) and nested module aliasing.
 4. `import P.M;` is rejected with a located diagnostic when `M` is not an
    exported module of `P`, and when `P` is not a direct dependency of the
    importing package.
-5. A module alias that has the same name as a prelude name (for example a
-   module `Std.Result` imported as `Result`) is a located collision, not a
-   silent shadow, per Design 3.
+5. A module alias that has the same name as a prelude name shadows the
+   prelude name in that module (Design 4: explicit imports, aliases included,
+   resolve before the prelude; `language/modules-packages.md`). It is not a
+   collision: a run case imports a module whose last segment is `Result` and
+   resolves `Result.…` to the module, while another module of the same package
+   still sees the prelude `Result`.
 
 ## Tests
 

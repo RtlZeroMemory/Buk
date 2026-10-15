@@ -39,8 +39,8 @@ Text and number text are final, fast and honest about allocation.
 
 | Gate | Needed by | What this sprint uses |
 | --- | --- | --- |
-| STD-MEMORY-001 (landed) | M1 | The Buk `List` with `AddSpan` (one memcpy) under String, StringBuilder, ByteBuilder and OwnedBytes (its List milestone, plan §5). `CountingAllocator`, `FailingAllocator` and the leak-check build (SR12). `IoError`, `IoErrorKind` and `NativeErrorCode` in Std.IO (SR21). The `Clone` and `ToOwned` protocols. REJECTED-PROPAGATION-001 (SR31). |
-| STD-CORE-001 (landed before STD-MEMORY-001) | M1 | `TextSource`, `SpanSource[T]` and `MutableSpanSource[T]` with their forwarding defaults (SR32). The `TextWriter` defaults `WriteRune` and `WriteLine`. `StringView.FromBytes` with `Utf8Error`; `IsRuneBoundary`, `RuneCount` and `Find`. The sealed `Integer`. `Key`, `OrderedKey` and `Hasher`. The integer text core and `NumberParseError`. Std.Testing with `Expect`, Arbitrary and `bukc test` overlays (SR25). Std lint with the generated-file freshness rule (STD-LINT-001). |
+| STD-MEMORY-001 (landed) | M1 | The Buk `List` with `AddSpan` (one memcpy) under String, StringBuilder, ByteBuilder and OwnedBytes (its List milestone, plan §5). `CountingAllocator`, `FailingAllocator` and the leak-check build (SR12). `IoError`, `IoErrorKind` and `NativeErrorCode` in Std.IO (SR21). REJECTED-PROPAGATION-001 (SR31). |
+| STD-CORE-001 (landed before STD-MEMORY-001) | M1 | `TextSource`, `SpanSource[T]` and `MutableSpanSource[T]` with their forwarding defaults (SR32). The `TextWriter` defaults `WriteRune` and `WriteLine`. `StringView.FromBytes` with `Utf8Error`; `IsRuneBoundary`, `RuneCount` and `Find`. The sealed `Integer`. `Key`, `OrderedKey` and `Hasher`. The integer text core and `NumberParseError`. Std.Testing with `Expect`, Arbitrary and `bukc test` overlays (SR25). Std lint with the generated-file freshness rule (STD-LINT-001). The `Clone` and `ToOwned` protocols, which M3 moves into the `Std.Kernel` root. |
 | FLOAT-001 (landed in ERA1) | M3 (static checks over float operands), M4 | `f32`, `f64`, literals, arithmetic, `IsNaN`, `IsInfinite`, `IsFinite`, `Abs` and the exact `f32 → f64` widening |
 | INTERP-002 (SR17 over INTERP-001's landed IB1 surface) | M3 | Each `$"…"` is a compiler-generated anonymous type conforming to Kernel `FormatSource { WriteTo[W](self, change writer: W) }`. `FormatWith`, `FormatSpec` and `IsoFormat`. The static spec checks. The placeholder route: `?` goes to Debug, a type with `FormatWith` gets the spec, and any other `DisplayFormat` type gets generic fill, alignment and width. The TextWriter defaults `Print` and `PrintLine`. `String.Format`. |
 
@@ -81,15 +81,15 @@ probe stops that milestone with the exact blocker recorded (plan §7.1).
 borrow sprint before this sprint starts. A row can still be missing at E0: a
 member its sprint ejected, an owner-only decision not ratified, or a facility
 outside the qualified scope. A milestone that meets a missing row follows its
-rule and records it. This sprint uses them in: M1 Utf8Writer and the builders (C); text and Unicode iterators (F, H).
+rule and records it. This sprint uses them in: M1 Utf8Writer and the builders (BO3); text and Unicode iterators (BO6, BO8).
 
-| Borrow outcome | Owning borrow sprint | If it is missing at E0 |
-| --- | --- | --- |
-| Write-token retention at calls: each MutView argument's referent conservatively retains every other argument | BORROW-CORE-001 (its C33 work, SCRATCH-CLAIM-CONTAINER-ESCAPE-001) | The rule is conservative and sound: a scratch-backed value is never written through a token into longer-lived storage. `slot.Replace(take next)` with heap values stays valid. |
-| Generic forwarding of associated item relations (RR15) | BORROW-PRECISION-001 T4.2 (REPAIR or NEW) | Adapters and iterators over borrowed items stay within the qualified scope; NEW rows keep their design gate. |
-| Field-store loans (FIELD-STORE-LOAN-001) | BORROW-PRECISION-001 | A view-holding struct, iterator or cursor is built whole, never by storing a view into a field of a local holder. |
-| The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
-| The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
+| ID | Borrow outcome | Owning borrow sprint | If it is missing at E0 |
+| --- | --- | --- | --- |
+| BO3 | Write-token retention at calls: each MutView argument's referent conservatively retains every other argument | BORROW-CORE-001 (its C33 work, SCRATCH-CLAIM-CONTAINER-ESCAPE-001) | The rule is conservative and sound: a scratch-backed value is never written through a token into longer-lived storage. `slot.Replace(take next)` with heap values stays valid. |
+| BO6 | Generic forwarding of associated item relations (RR15) | BORROW-PRECISION-001 T4.2 (REPAIR or NEW) | Adapters and iterators over borrowed items stay within the qualified scope; NEW rows keep their design gate. |
+| BO8 | Field-store loans (FIELD-STORE-LOAN-001) | BORROW-PRECISION-001 | A view-holding struct, iterator or cursor is built whole, never by storing a view into a field of a local holder. |
+| BO11 | The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
+| BO12 | The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
 
 ## Milestones and technical design
 
@@ -942,9 +942,10 @@ export func Approx(expected: f64, actual: f64, tolerance: f64) fails TestError;
      `+inf`.
    - **`0`.** Zeros after the sign, for finite values. A non-finite value pads
      with the fill.
-   - **Exponent forms.** `e` and `E` without precision use the shortest digits
-     in scientific form (`1.5e0`, `1.5E0`). With `.p` they write p mantissa
-     fraction digits.
+   - **Exponent forms** (as landed). `e` and `E` without precision use C's
+     default precision of 6 with a signed exponent (`1.500000e+0`,
+     `1.500000E+0`). With `.p` they write p mantissa fraction digits
+     (`{1.25:.2e}` is `1.25e+0`).
    - **Fixed precision.** `.p` alone writes fixed notation with p fraction
      digits; `.0` writes no point.
    - **Alignment.** Numbers are right-aligned by default.
@@ -1216,8 +1217,11 @@ The absorbed acceptance rows are inputs:
       the full 2^32 sweep is a recorded qualification run);
     - so do 10^6 random `f64` values and the edge set: subnormals, extremes,
       powers of two and ten, halfway cases, and 2^53 ± k (DIF);
-    - the Display thresholds (x = −7, −6, 20, 21), `-0`, `inf`, `-inf`, `NaN`
-      and the exponent form hold;
+    - the FB5 Display boundaries (x = −5, −4, 15, 16), `-0`, `inf`, `-inf`,
+      the landed `nan` and the signed exponent form hold;
+    - the landed outputs of `tests/corpus/run/interpolation/static-presentations.buk`
+      and `bare-defaults-and-maximum-precision.buk` are preserved byte for
+      byte;
     - Debug equals Display.
 26. [M4] Exact output:
     - precision and exponent forms equal the exact oracle and the C library's

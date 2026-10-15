@@ -87,19 +87,19 @@ recorded (plan §7.1); the other milestones proceed if they do not need it.
 borrow sprint before this sprint starts. A row can still be missing at E0: a
 member its sprint ejected, an owner-only decision not ratified, or a facility
 outside the qualified scope. A milestone that meets a missing row follows its
-rule and records it. This sprint uses them in: M5 `Collect` and the adapters (A, B, F); the view and span members (G, J); view-holding iterators and cursors (H); Option and Result combinators and generic element writes (I).
+rule and records it. This sprint uses them in: M5 `Collect` and the adapters (BO1, BO2, BO6); the view and span members (BO7, BO10); view-holding iterators and cursors (BO8); Option and Result combinators and generic element writes (BO9).
 
-| Borrow outcome | Owning borrow sprint | If it is missing at E0 |
-| --- | --- | --- |
-| DisjointLoans facts (FN7); coincident-use liveness; call-result origins in loops | BORROW-BASELINE-001, BORROW-CORE-001 | Not optional. |
-| Scratch and allocation backing cannot escape through Change inputs (BA8; C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001; SEM351, SEM356) | BORROW-CORE-001 | Not optional (soundness). `Collect` over a claim-retaining iterator stays rejected; such an iterator declares a non-independent ItemRelation. |
-| The proposed Change-input retention source for allocation backing | owner row pending in the borrow programme; its implementing slice is named when decided | Row A's rule applies, and the consuming milestone records the exclusion in its acceptance. |
-| Generic forwarding of associated item relations (RR15) | BORROW-PRECISION-001 T4.2 (REPAIR or NEW) | Adapters and iterators over borrowed items stay within the qualified scope; NEW rows keep their design gate. |
-| `prior_backed_by(result, slot)` for Replace (FN2, REPLACE-RESULT-BACKING-001) | BORROW-PRECISION-001 | The Replace result keeps today's conservative backing. |
-| Field-store loans (FIELD-STORE-LOAN-001) | BORROW-PRECISION-001 | A view-holding struct, iterator or cursor is built whole, never by storing a view into a field of a local holder. |
-| BORROW-PRECISION-SURVIVORS-001, EMPTY-CASE-EVIDENCE-001, PARTIAL-MOVE-RECLAIM-001, GENERIC-PANIC-EDGE-001 | BORROW-PRECISION-001 | The milestone uses the qualified shapes and records the blocker; never a Std workaround (plan §13). |
-| The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
-| The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
+| ID | Borrow outcome | Owning borrow sprint | If it is missing at E0 |
+| --- | --- | --- | --- |
+| BO10 | Disjoint-sibling writes through authenticated DisjointLoans facts (FN7); coincident-use liveness; call-result origins in loops | BORROW-BASELINE-001 and BORROW-CORE-001 | Not optional. |
+| BO1 | Scratch and allocation backing cannot escape through Change inputs (BA8; C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001; SEM351, SEM356) | BORROW-CORE-001 | Not optional (soundness). `Collect` over a claim-retaining iterator stays rejected; such an iterator declares a non-independent ItemRelation. |
+| BO2 | The proposed Change-input retention source for allocation backing | owner row pending in the borrow programme; its implementing slice is named when decided | BO1's rule applies, and the consuming milestone records the exclusion in its acceptance. |
+| BO6 | Generic forwarding of associated item relations (RR15) | BORROW-PRECISION-001 T4.2 (REPAIR or NEW) | Adapters and iterators over borrowed items stay within the qualified scope; NEW rows keep their design gate. |
+| BO7 | `prior_backed_by(result, slot)` for Replace (FN2, REPLACE-RESULT-BACKING-001) | BORROW-PRECISION-001 | The Replace result keeps today's conservative backing. |
+| BO8 | Field-store loans (FIELD-STORE-LOAN-001) | BORROW-PRECISION-001 | A view-holding struct, iterator or cursor is built whole, never by storing a view into a field of a local holder. |
+| BO9 | BORROW-PRECISION-SURVIVORS-001, EMPTY-CASE-EVIDENCE-001, PARTIAL-MOVE-RECLAIM-001, GENERIC-PANIC-EDGE-001 | BORROW-PRECISION-001 | The milestone uses the qualified shapes and records the blocker; never a Std workaround (plan §13). |
+| BO11 | The qualified scope: place lending, views as places, owner indexing, generic iterator item relations, relation facts in source | BORROW-QUALIFY-001 (its assessment) | A facility outside it is built by its readiness slice under that slice's own Tier-C gate. |
+| BO12 | The census of false rejections (`roadmap/assessments/borrow-baseline-001/census.json`) | BORROW-BASELINE-001, kept live by every sprint | Before designing around a rejection, cite its census row or add one. |
 
 ## Milestones and technical design
 
@@ -986,15 +986,13 @@ let digest = HashSeed.Fixed(TestSeed).HashOf(("ab", 3));
      `K.HashLookup(q, change h)` write the same sequence, and that
      `k.CompareLookup(q)` agrees with `Compare` on the corresponding keys.
 10. **Derive synthesizers.** DERIVE-001 landed in ERA1, so its `Hash` derive
-    targets today's `HashState` surface. Moving it to `Hash[H]` (F22) and
-    adding `@derive(Key)` belong to whichever of M3 and DERIVE-002 lands
-    second (DERIVE-002's rule), because the Hasher protocol does not exist
-    before M3. Under the R1 schedule DERIVE-002 lands first, so M3 is the
-    effective owner: it moves that synthesizer and adds `@derive(Key)`. The
-    derive sets `Lookup = Self` and implements `EqualsLookup` through `Eq`; it
-    also gives `HashKey` (through `Hash`) when the type has Hash and
-    `OrderedKey` (through `Ord`) when it has Ord (SR27). One synthesizer
-    remains either way.
+    targets today's `HashState` surface. M3 is the sole owner of moving that
+    synthesizer to `Hash[H]` (F22) and of adding `@derive(Key)`, because M3
+    deletes `HashState` and keeping it for a later slice would be a parallel
+    route (coordinator ruling BP-R71). The derive sets `Lookup = Self` and
+    implements `EqualsLookup` through `Eq`; it also gives `HashKey` (through
+    `Hash`) when the type has Hash and `OrderedKey` (through `Ord`) when it has
+    Ord (SR27). DERIVE-002 covers only Debug and Clone.
 
 **Compiler work.**
 - `Builtins.fs`:
@@ -1856,8 +1854,7 @@ Absorbed acceptance maps as follows; it is input and never lowers this list
     to `Key` and `HashKey` (and `OrderedKey` where ordered). The Hash law across
     `K` and `K.Lookup` holds (PROP). `@derive(Key)` synthesizes Key, plus
     HashKey and OrderedKey where the type has Hash or Ord, and rejects a type
-    without Eq (the derive of whichever of M3 and DERIVE-002 lands second;
-    M3 under the R1 schedule).
+    without Eq (M3's derive).
 27. [M3] Every Kernel panic site listed in M3 design item 2 prints its static
     reason (corpus `test` outcomes `panic "<reason>"`).
 28. [M3] Tuples of arity 2 to 4 have Eq, Ord, Hash, Key, HashKey and OrderedKey when
