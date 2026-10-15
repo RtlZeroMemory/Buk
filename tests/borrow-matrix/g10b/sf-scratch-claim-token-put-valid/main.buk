@@ -1,0 +1,27 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// C33 BP-R46 (B), source-free valid twin: the Shared lives in outer storage.
+module Main;
+import Lib.{State, Resource, ResourcePolicy, Put, SwapG};
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    use outer = try Shared[State].Create(State { Value: 2 }, in: storage);
+    use items = try List[Resource].Create(0, discharge: policy);
+    try items.Reserve(2);
+    items.AddReserved(Resource { State: outer.Retain() });
+    items.AddReserved(Resource { State: outer.Retain() });
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+        let span = items.AsMutableSpan();
+        match span.GetMutChecked(0) { .None => {}, .Some(slot) => { Put(slot, Resource { State: state.Retain() }); }, };
+        match span.GetMutChecked(1) { .None => {}, .Some(slot) => { use old = SwapG[Resource](slot, Resource { State: state.Retain() }); }, };
+    }
+    return take items;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

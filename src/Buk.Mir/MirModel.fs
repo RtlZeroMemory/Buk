@@ -1951,6 +1951,22 @@ type ArgumentConflictAdvice =
       CopyLookParameter: bool
       WholeRootCapture: bool }
 
+/// Where a value that keeps an allocation's backing is stored or taken (AllocationBackingEscape).
+type AllocationBackingEscapeKind =
+    /// A body stores a value that keeps one input's allocation backing (a claim retained from
+    /// it, an owner moved out of it) into another, Change input outside its stated or inferred
+    /// retention (BA8). The violation's SourceLocal is the input whose backing the value keeps.
+    /// A store through a write token is never one: its caller retains the inputs it can carry
+    /// into the token's referent and checks them there (BorrowIssue.writeTokenRetentions).
+    | IntoChangeInput of target: LocalId * sourceMode: PassingMode
+    /// A value that keeps a scratch region's allocation backing leaves the body past the
+    /// region's end. The violation's SourceLocal is the region's allocator.
+    | PastScratchRegion
+    /// As PastScratchRegion, where the value reached what leaves through the referent of a
+    /// write token passed to a call (BorrowIssue.writeTokenRetentions): the token and the
+    /// call's location, named in a related note.
+    | RetainedPastScratchRegion of writeToken: LocalId * retainedAt: (BlockId * int)
+
 type MirSourceRule =
     /// The relation solver found a conflicting loan, access or invalidated backing but no
     /// witness pair for it.
@@ -1960,6 +1976,9 @@ type MirSourceRule =
     /// A borrowed value escapes into storage, a result or a failure without an authenticated
     /// relation to what it borrows from.
     | BorrowedResultEscape
+    /// A value that keeps an allocation's backing (not a borrow: it lends nothing) is stored
+    /// or taken where that backing cannot follow (C33, BA8; decision CB1 is open).
+    | AllocationBackingEscape of AllocationBackingEscapeKind
     /// A return, failure or Panic exit leaves a scratch block while an owner declared
     /// outside it still holds storage allocated in the region (SEM329 on that exit).
     | ScratchRegionExitHolder
@@ -2018,6 +2037,11 @@ type SourcedRuleViolation =
         SourceOrigin: TextRange option
         /// The violation's source local is a statement temporary (see BorrowConflictOrigins).
         SourceIsStatementTemporary: bool
+        /// The Change input an allocation-backing escape stores into (IntoChangeInput), or the write token
+        /// a retained scratch escape went through (RetainedPastScratchRegion).
+        TargetOrigin: TextRange option
+        /// The call that retained the value through that write token (RetainedPastScratchRegion).
+        RetentionOrigin: TextRange option
         EnclosingFunctionOrigin: TextRange option
         InstantiationOrigin: TextRange option
         TemplateName: string option

@@ -1,0 +1,93 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// Mirror of the corpus case tests/corpus/fail/memory-safety/scratch-claim-container-box-holder.buk.
+// C33 round-1 F4 (j): the claim reaches the outer List inside a Box.
+module Main;
+import Std.Kernel.{Discharge};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+func Step(change source: Resources, change items: List[Box[Resource]], in storage: Allocator): bool
+{
+    return match source.Next()
+    {
+        .None => false,
+        .Some(item) => { items.AddReserved(Box[Resource].Create(take item) catch { _ => trap, }); true },
+    };
+}
+enum BoxPolicy { Active }
+conform BoxPolicy to Discharge[Box[Resource]]
+{
+    func Discharge(take value: Box[Resource]) [noalloc, no_panic, no_trap]
+    {
+        value.IntoInner().Close();
+        return;
+    }
+}
+func Run2(using policy: BoxPolicy, in storage: Allocator): List[Box[Resource]] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use source = Resources.Create(take state.Retain());
+        use items = try List[Box[Resource]].Create(0, discharge: policy);
+        try items.Reserve(1);
+        Step(change source, change items);
+        return take items;
+    }
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    let bp = BoxPolicy.Active;
+    use boxes = try Run2(policy: bp);
+    return try List[Resource].Create(0, discharge: policy);
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

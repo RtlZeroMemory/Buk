@@ -153,7 +153,7 @@ module internal FactProducerGateAllowlist =
               "issuePartitionLoans", 3, absent
               "issueCompilerKnownLoans", 1, absent
               "issueCallResultLoans/initialized", 1, absent
-              "issueStoredLoans", 3, all [ byOther; absent ]
+              "issueStoredLoansWith", 3, all [ byOther; absent ]
               "collectLoans", 1, absent
               "carriesImportedLoan/detachedScalar", 1, absent ]
         @ inFile

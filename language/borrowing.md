@@ -238,7 +238,12 @@ lives, and a conflicting write or move in that time is SEM202.
   that are not write tokens. A Change source, a write-token source, a Look or
   Take target and a path target are rejected at the declaration (SEM201). A
   value moved between two Change inputs is not retention and stays an escape
-  in the callee.
+  in the callee. Allocation backing is such a dependency: a value that carries
+  a Change input's allocation backing (a `Shared` claim retained from it,
+  although it lends nothing of it, or an owner moved out of it) is derived from
+  that input, so storing it into another Change input is that escape (SEM351;
+  C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001; decision CB1 proposes admitting it
+  as retention).
 - **It lends nothing.** Retention does not describe a borrowed result path, so
   it never creates a loan by itself; it moves the retained input's existing
   dependencies onto the container.

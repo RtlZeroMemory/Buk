@@ -1,0 +1,40 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C33 round 3 valid twin of token-look-claim: the claimed Shared lives in `storage`.
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Mk(other: Resource): Resource { return Resource { State: other.State.Retain() }; }
+func Store(slot: MutView[Resource], other: Resource): i32
+{
+    use made = Mk(other);
+    use old = slot.Replace(take made);
+    return 1;
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use s = try Shared[State].Create(State { Value: 40 });
+    use xs = try List[Resource].Create(1, discharge: policy);
+    xs.AddReserved(Resource { State: s.Retain() });
+    var n = 0;
+    scratch 256 as temp
+    {
+        use local = try Shared[State].Create(State { Value: 2 }, in: storage);
+        use r = Resource { State: local.Retain() };
+        let span = xs.AsMutableSpan();
+        match span.GetMutChecked(0) { .None => {}, .Some(slot) => { n = Store(slot, r); }, };
+    }
+    return s.Get().Value + n + 1;
+}
+export func Main(in storage: Allocator): i32 { let policy = ResourcePolicy.Active; return Run(policy: policy) catch { _ => 0, }; }

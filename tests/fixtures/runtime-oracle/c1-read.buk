@@ -1,7 +1,11 @@
-// O03 c1 twin observes the State payload through the escaped Resource claim.
+// O03 control (iii): the scratch-escape twin of C33 probe c1 that reads through the escaped claim.
+// SCRATCH-CLAIM-CONTAINER-ESCAPE-001 rejects every safe escape of the claim (SEM351), so the claim's
+// scratch address leaves the region only through the unsafe native observer, which keeps it; reading
+// it after the scratch region ended is the use-after-free the oracle must catch.
 @link(oracle_observe) module Main;
 import Std.Kernel.{Discharge, Iterator};
 export extern unsafe func oracle_observe(value: Ptr[C.Void]): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func oracle_report(): i32 [noalloc, no_panic, no_trap];
 
 struct State { Value: i32; }
 
@@ -49,23 +53,36 @@ struct Resources
 }
 conform Resources to Iterator;
 
-func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+func Run(using policy: ResourcePolicy): i32 fails AllocError
 {
     scratch 256 as temp
     {
         use state = Shared[State].Create(State { Value: 40 }, in: temp) catch { _ => panic, };
         use source = Resources.Create(take state.Retain());
-        use items = try source.Collect(in: storage);
-        return take items;
+        use items = try List[Resource].Create(0, discharge: policy, in: temp);
+        var more = true;
+        while more
+        {
+            try items.Reserve(1);
+            more = match source.Next()
+            {
+                .None => false,
+                .Some(item) => { items.AddReserved(take item); true },
+            };
+        }
+        unsafe "keep the claim's scratch address past its region for the escape control"
+        {
+            _ = oracle_observe(items.AsSpan().AsPointer().Reinterpret[C.Void]());
+        }
+    }
+    unsafe "read through the escaped scratch claim after its region ended"
+    {
+        return oracle_report() + 2;
     }
 }
 
-export func Main(in storage: Allocator): i32
+export func Main(): i32
 {
     let policy = ResourcePolicy.Active;
-    use items = Run(policy: policy) catch { _ => trap, };
-    unsafe "observe the actual escaped claim payload before normal cleanup"
-    {
-        return oracle_observe(items.AsSpan().AsPointer().Reinterpret[C.Void]()) + 2;
-    }
+    return Run(policy: policy) catch { _ => trap, };
 }

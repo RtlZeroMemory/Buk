@@ -194,7 +194,7 @@ type RuntimeOracleTests() =
     let portableLink = NativeSupport.portableLink
     let captureLink = NativeSupport.captureLink
 
-    let build mode source =
+    let buildResult mode source =
         let root = Helpers.tempKernelSourcePackage source
         let output = Path.Combine(root, "out")
 
@@ -205,7 +205,8 @@ type RuntimeOracleTests() =
                 "baseline"
                 (Path.Combine(root, "buk.toml"))
                 output)
-        |> Helpers.get
+
+    let build mode source = buildResult mode source |> Helpers.get
 
     let assertMode mode (artifact: BuildArtifact) =
         Assert.Contains("|" + mode + "|", artifact.CodegenIdentity)
@@ -747,8 +748,12 @@ type RuntimeOracleTests() =
     let observedScratch mode source =
         // LayoutPlan represents Shared as one address; Resource's sole field is at zero.
         // AbiPlan/LlvmTypes put State's i32 payload after the four i64 control words.
+        // oracle_observe keeps the escaped claim's control address inside the scratch region;
+        // oracle_report reads its payload after the region and performs the escaped claim's
+        // release (the strong-count decrement normal cleanup would do), the write the oracle's
+        // quarantine sweep must catch.
         let observer =
-            "#include <stddef.h>\ntypedef unsigned long long U; struct StatePayload { int value; }; struct SharedStateControl { U strong; U weak; U provider; U context; struct StatePayload payload; }; struct Resource { struct SharedStateControl* state; }; _Static_assert(sizeof(int)==4 && sizeof(struct Resource)==8 && offsetof(struct Resource,state)==0, \"Resource/State ABI\"); _Static_assert(offsetof(struct SharedStateControl,payload)==32 && sizeof(struct SharedStateControl)==40 && offsetof(struct StatePayload,value)==0, \"Shared State payload ABI\"); __declspec(dllimport) void* GetStdHandle(unsigned int); __declspec(dllimport) int WriteFile(void*,const void*,unsigned int,unsigned int*,void*); int oracle_observe(const struct Resource* items){ int value=items[0].state->payload.value; char out[9]; unsigned int bits=(unsigned int)value; const char hex[]=\"0123456789abcdef\"; for(int i=0;i<8;i++) out[i]=hex[(bits >> ((7-i)*4)) & 15]; out[8]='\\n'; unsigned int written=0; WriteFile(GetStdHandle((unsigned int)-11),out,9,&written,0); return value; }"
+            "#include <stddef.h>\ntypedef unsigned long long U; struct StatePayload { int value; }; struct SharedStateControl { U strong; U weak; U provider; U context; struct StatePayload payload; }; struct Resource { struct SharedStateControl* state; }; _Static_assert(sizeof(int)==4 && sizeof(struct Resource)==8 && offsetof(struct Resource,state)==0, \"Resource/State ABI\"); _Static_assert(offsetof(struct SharedStateControl,payload)==32 && sizeof(struct SharedStateControl)==40 && offsetof(struct StatePayload,value)==0, \"Shared State payload ABI\"); __declspec(dllimport) void* GetStdHandle(unsigned int); __declspec(dllimport) int WriteFile(void*,const void*,unsigned int,unsigned int*,void*); static struct SharedStateControl* captured; int oracle_observe(const struct Resource* items){ captured=items[0].state; return 0; } int oracle_report(void){ int value=captured->payload.value; captured->strong-=1; char out[9]; unsigned int bits=(unsigned int)value; const char hex[]=\"0123456789abcdef\"; for(int i=0;i<8;i++) out[i]=hex[(bits >> ((7-i)*4)) & 15]; out[8]='\\n'; unsigned int written=0; WriteFile(GetStdHandle((unsigned int)-11),out,9,&written,0); return value; }"
 
         let artifact, objects = sourceWithNative mode "oracle_observe" source observer
         let raw = artifact.RawLlvmText.Value |> Helpers.get
@@ -1890,55 +1895,20 @@ type RuntimeOracleTests() =
                 | Error _ -> Assert.Fail("H08 failed outside the borrow contract")
                 | Ok _ -> Assert.Fail("the production compiler lost H08 CALL-ACCESS rejection")
 
+    // SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (ruling BP-R21): the original probes were accepted, and
+    // c3 crashed natively (0xC0000005) while the oracle caught c1 (exit 125 with the marker). Both
+    // are now rejected at compile time with SEM351 in either instrumentation mode, so neither builds.
     [<Theory; InlineData("c1"); InlineData("c3")>]
-    member _.``C33 original probes retain contract unsoundness independently of detection``(case: string) =
+    member _.``C33 original probes are rejected at compile time``(case: string) =
         let source =
             File.ReadAllText(Path.Combine(repository, "tests/fixtures/runtime-oracle/" + case + ".buk"))
 
-        let results =
-            [ for mode in [ "none"; "poison-quarantine-v1" ] do
-                  let artifact = build mode source
-                  assertMode mode artifact
-                  let directory = Path.GetDirectoryName artifact.ObjectPaths.Head
-                  let result = observeSource mode ("O20-O21-" + case) source artifact
-
-                  use record =
-                      JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "observation.json")))
-
-                  let stderr = record.RootElement.GetProperty("stderr").GetString()
-                  let marker = NativeSupport.hasRuntimeOracleViolation stderr
-
-                  let classification =
-                      if marker && result = 125 then
-                          "oracle-violation"
-                      elif not marker && result = 42 then
-                          "constant-return-non-detection"
-                      elif not marker && OperatingSystem.IsWindows() && result = -1073741819 then
-                          "observed-access-violation"
-                      else
-                          "unresolved"
-
-                  // Original probes are observations; the separate read-through control must be caught.
-                  File.WriteAllText(
-                      Path.Combine(directory, "c33-classification.json"),
-                      JsonSerializer.Serialize(
-                          {| caseId = case
-                             instrumentation = mode
-                             exitCode = result
-                             stdout = record.RootElement.GetProperty("stdout").GetString()
-                             stderr = stderr
-                             classification = classification
-                             contractStatus = "C33 remains contract-unsound independently of detection" |},
-                          JsonSerializerOptions(WriteIndented = true)
-                      )
-                  )
-
-                  yield result, stderr ]
-
-        // Complete both runs before checking marker coherence; no guessed exit is a golden.
-        for result, stderr in results do
-            if NativeSupport.hasRuntimeOracleViolation stderr then
-                assertViolation (result, stderr)
+        for mode in [ "none"; "poison-quarantine-v1" ] do
+            match buildResult mode source with
+            | Error(UserDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM351")
+            | Error failure -> Assert.Fail($"C33 {case} failed outside the borrow contract: %A{failure}")
+            | Ok _ -> Assert.Fail($"C33 {case} escapes its scratch region and must not build")
 
     // BP-R32: two confirmed contract violations stay open in Sprint 1, which changes no verdict.
     // C06 coincident liveness accepts a read through a span whose list reallocated, and the oracle
@@ -2109,9 +2079,13 @@ type RuntimeOracleTests() =
             let canonical =
                 File.ReadAllText(Path.Combine(repository, "tests/fixtures/runtime-oracle/c1.buk"))
 
+            // The control shares c1's types and iterator; since SCRATCH-CLAIM-CONTAINER-ESCAPE-001
+            // rejects c1's safe escape (SEM351), its claim leaves the scratch region only through
+            // the unsafe native observer, which keeps the address and reads it after the region.
             let recipe (text: string) =
                 let start = text.IndexOf("struct State", StringComparison.Ordinal)
-                text.Substring(start, text.IndexOf("export func Main", StringComparison.Ordinal) - start)
+                let ending = "conform Resources to Iterator;"
+                text.Substring(start, text.IndexOf(ending, StringComparison.Ordinal) + ending.Length - start)
 
             Assert.Equal(recipe canonical, recipe source)
 

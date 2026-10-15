@@ -249,6 +249,15 @@ module internal BorrowDiagnostics =
             |> Option.orElse instantiation
           SourceOrigin = violation.SourceLocal |> Option.bind localOrigin
           SourceIsStatementTemporary = violation.SourceLocal |> Option.exists (statementTemporary None)
+          TargetOrigin =
+            match violation.Rule with
+            | AllocationBackingEscape(IntoChangeInput(target, _))
+            | AllocationBackingEscape(RetainedPastScratchRegion(target, _)) -> localOrigin target
+            | _ -> None
+          RetentionOrigin =
+            match violation.Rule with
+            | AllocationBackingEscape(RetainedPastScratchRegion(_, at)) -> sourcePoint true at
+            | _ -> None
           EnclosingFunctionOrigin =
             body.FunctionOrigins
             |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction)
@@ -259,6 +268,27 @@ module internal BorrowDiagnostics =
             body.ImportedFunctions
             |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction)
             |> Option.map _.Name
+            // A dependency's generic template is named by its declaration key
+            // (StableKey.declarationName: `Std.Kernel.CollectStep`, a method's
+            // `<module>.<Type>.<member>`), a type application's member by its owner type.
+            |> Option.orElse (
+                body.FunctionTemplates
+                |> List.tryFind (fun template -> template.Function.FunctionId = sourceFunction)
+                |> Option.bind (fun template ->
+                    let key = template.Function.StableKey.Declaration
+
+                    StableKey.declarationName key
+                    // A member of a type application (`buk.structural/type-application/…`)
+                    // is named by its owner type, when known, and its member step.
+                    |> Option.orElse (
+                        StableKey.memberName key
+                        |> Option.map (fun memberName ->
+                            template.Function.OwnerTypeId
+                            |> Option.bind (fun owner -> body.Types |> List.tryFind (fun t -> t.TypeId = owner))
+                            |> Option.map (fun (owner: MirTypeDefinition) -> owner.Name + "." + memberName)
+                            |> Option.defaultValue memberName)
+                    ))
+            )
           ContractOrigin =
             contract
             |> Option.bind _.ContractFunction

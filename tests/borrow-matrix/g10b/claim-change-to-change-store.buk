@@ -1,0 +1,51 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// Mirror of the corpus case tests/corpus/fail/memory-safety/claim-change-to-change-store.buk.
+// BA8 pin without scratch: a claim retained from one Change input stored into another Change input
+// is a callee escape; no contract can state it (a Change input is never a retention source).
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func Create(take state: Shared[State]): Resources { return Resources { Remaining: 2, State: take state }; }
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+    func One(change self): Resource { return Resource { State: self.State.Retain() }; }
+}
+func Move(change source: Resources, change items: List[Resource]): bool
+{
+    items.AddReserved(Resource { State: source.State.Retain() });
+    return true;
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    use state = try Shared[State].Create(State { Value: 40 });
+    use source = Resources.Create(take state.Retain());
+    use items = try List[Resource].Create(1, discharge: policy);
+    let moved = Move(change source, change items);
+    return take items;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}
