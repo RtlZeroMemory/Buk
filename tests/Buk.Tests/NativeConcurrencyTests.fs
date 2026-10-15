@@ -48,6 +48,8 @@ type NativeConcurrencyTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    // The Mutex is registered directly (`use mutex = take incoming`): the former `Keep(take incoming)` hand-back is
+    // the pinned BB1 false rejection fail/control/fallible-take-use-handed-back-owner-mutex (soundness integration, BP-R87).
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
     member _.``Std Sync Mutex scopes mutable access over the native mutex``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
@@ -66,7 +68,7 @@ type NativeConcurrencyTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{Mutex}; union Error { Bad } struct Cell { Value: i32; } func Write(value: MutView[Cell]): i32 { value.Value = 20; return value.Value; } func Set(change value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; } func Keep(take value: Mutex[Cell]): Mutex[Cell] { return take value; } func Use(take incoming: Mutex[Cell]): i32 fails Error { use mutex = Keep(take incoming); { use guard = mutex.Lock(); let first = Write(guard.Value()); } let result = try mutex.WithLock(Set); mutex.Release(); return result; } export func Main(): i32 { return match Mutex[Cell].Create(Cell { Value: 0 }) { .Created(mutex) => Use(take mutex) catch { .Bad => 0, }, .NotCreated(failure) => failure.Error, }; }"
+            "module Main; import Std.Sync.{Mutex}; union Error { Bad } struct Cell { Value: i32; } func Write(value: MutView[Cell]): i32 { value.Value = 20; return value.Value; } func Set(change value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; } func Use(take incoming: Mutex[Cell]): i32 fails Error { use mutex = take incoming; { use guard = mutex.Lock(); let first = Write(guard.Value()); } let result = try mutex.WithLock(Set); mutex.Release(); return result; } export func Main(): i32 { return match Mutex[Cell].Create(Cell { Value: 0 }) { .Created(mutex) => Use(take mutex) catch { .Bad => 0, }, .NotCreated(failure) => failure.Error, }; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
@@ -316,6 +318,9 @@ type NativeConcurrencyTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    // The caller constructs each Resources and passes it with `take source`: the former constructor-result form
+    // (`use source = Resources.Create(take state)` inside a fallible Take function) is the pinned BB1 false rejection
+    // fail/control/fallible-take-use-constructor-result-owner (soundness integration, BP-R87).
     [<Fact; Trait("Category", "Native"); Trait("Category", "StdCore")>]
     member _.``Iterator Collect discharges each materialized resource``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
@@ -421,33 +426,35 @@ conform FailingResources to Iterator
     type Error = IterationError;
 }
 
-func Materialize(take state: Shared[State], using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+func Materialize(take source: Resources, using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
 {
-    use source = Resources.Create(take state);
-    use values = try await source.Collect(in: storage);
+    use owned = take source;
+    use values = try await owned.Collect(in: storage);
     return 42;
 }
 
 func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
 {
     use state = try Shared[State].Create(State { Closed: Atomic[i32].Create(0) });
-    let result = try await Materialize(take state.Retain(), in: storage);
+    let source = Resources.Create(take state.Retain());
+    let result = try await Materialize(take source, in: storage);
     let closed = state.Get().Closed.Load(LoadOrder.SeqCst);
     if result == 42 and closed == 2 { return 42; }
     return 0;
 }
 
-func TryFailure(take state: Shared[State], using policy: ResourcePolicy, in storage: Allocator): i32 fails IterationError
+func TryFailure(take source: FailingResources, using policy: ResourcePolicy, in storage: Allocator): i32 fails IterationError
 {
-    use source = FailingResources.Create(take state);
-    use values = try source.Collect(in: storage);
+    use owned = take source;
+    use values = try owned.Collect(in: storage);
     return 0;
 }
 
 func RunFailure(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
 {
     use state = try Shared[State].Create(State { Closed: Atomic[i32].Create(0) });
-    let result = await TryFailure(take state.Retain(), in: storage) catch { .Failed => 7, };
+    let source = FailingResources.Create(take state.Retain());
+    let result = await TryFailure(take source, in: storage) catch { .Failed => 7, };
     let closed = state.Get().Closed.Load(LoadOrder.SeqCst);
     if result == 7 and closed == 1 { return 42; }
     return 0;
@@ -474,6 +481,8 @@ export func Main(in storage: Allocator): i32
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    // The RwLock is registered directly (`use lock = take incoming`): the former `Keep(take incoming)` hand-back is
+    // the pinned BB1 false rejection fail/control/fallible-take-use-handed-back-owner (soundness integration, BP-R87).
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
     member _.``Std Sync RwLock scopes native shared and exclusive access``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
@@ -492,7 +501,7 @@ export func Main(in storage: Allocator): i32
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{RwLock}; union Error { Bad } struct Cell { Value: i32; } func Write(value: MutView[Cell], replacement: i32): i32 { value.Value = replacement; return value.Value; } func Set(change value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; } func Read(value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { return value.Value; } func Keep(take value: RwLock[Cell]): RwLock[Cell] { return take value; } func Use(take incoming: RwLock[Cell]): i32 fails Error { use lock = Keep(take incoming); { use readGuard = lock.ReadLock(); let first = readGuard.Value().Value; } { use writeGuard = lock.WriteLock(); let second = Write(writeGuard.Value(), 20); } let changed = try lock.WithWrite(Set); let observed = try lock.WithRead(Read); let inner = lock.IntoInner(); return match inner { .Healthy(value) => changed + observed + value.Value - 84, .Poisoned(value) => value.Value, }; } export func Main(): i32 { return match RwLock[Cell].Create(Cell { Value: 0 }) { .Created(lock) => Use(take lock) catch { .Bad => 1, }, .NotCreated(failure) => failure.Error, }; }"
+            "module Main; import Std.Sync.{RwLock}; union Error { Bad } struct Cell { Value: i32; } func Write(value: MutView[Cell], replacement: i32): i32 { value.Value = replacement; return value.Value; } func Set(change value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; } func Read(value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { return value.Value; } func Use(take incoming: RwLock[Cell]): i32 fails Error { use lock = take incoming; { use readGuard = lock.ReadLock(); let first = readGuard.Value().Value; } { use writeGuard = lock.WriteLock(); let second = Write(writeGuard.Value(), 20); } let changed = try lock.WithWrite(Set); let observed = try lock.WithRead(Read); let inner = lock.IntoInner(); return match inner { .Healthy(value) => changed + observed + value.Value - 84, .Poisoned(value) => value.Value, }; } export func Main(): i32 { return match RwLock[Cell].Create(Cell { Value: 0 }) { .Created(lock) => Use(take lock) catch { .Bad => 1, }, .NotCreated(failure) => failure.Error, }; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages

@@ -9313,6 +9313,55 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c06-review-h27-loop-pattern-bi\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/control/fallible-take-use-handed-back-owner-mutex.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/control/fallible-take-use-handed-back-owner-mutex.buk",
+      "variant": "retained",
+      "inputSha256": "b0a37a58a554f2c4cebf67d7bc794b467465ade827017d2f907451a12ae35c5e",
+      "sourceSha256": "04be49b6d3b336f934c534049f87e1550c453dda839c61b9460c2ad530bcd384",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Sync"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fallible-take-use-handed-back-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/control/fallible-take-use-constructor-result-owner.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/control/fallible-take-use-constructor-result-owner.buk",
+      "variant": "retained",
+      "inputSha256": "14e9cfb1744ac2f72e9e3c70bc370b06ac5a494281f31830f8afb46e51f2f982",
+      "sourceSha256": "1daa05e53420ad6a81dda3ba04e40a7128f29b147420315fd4d8fba987853ca2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fallible-take-use-constructor-\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -46523,7 +46572,9 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk"
+        "tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk",
+        "tests/corpus/fail/control/fallible-take-use-handed-back-owner-mutex.buk",
+        "tests/corpus/fail/control/fallible-take-use-constructor-result-owner.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -46532,7 +46583,7 @@
       "owner": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "`use lock = Keep(take incoming)`, where Keep hands its Take parameter back, is sound but SEM174: recognising a handed-back owner needs a call-result identity fact (BP-R51).",
+        "reason": "`use lock = Keep(take incoming)`, where Keep hands its Take parameter back, is sound but SEM174: recognising a handed-back owner needs a call-result identity fact (BP-R51). Soundness integration (BP-R87): the constructor-result form `use x = T.Create(take owner)` inside a fallible Take function is the same class and a common async/Std idiom; BB1 must treat it as a priority shape.",
         "trigger": "BB1 (Sprint 4)",
         "stdImpact": "none"
       },
@@ -47369,7 +47420,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 581,
-    "canonicalCases": 333,
+    "canonicalCases": 335,
     "applicableOpenSourceRows": 417,
     "linkedOpenObligationIds": 417,
     "nonCensusSourceRows": 164,

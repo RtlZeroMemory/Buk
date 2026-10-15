@@ -318,3 +318,29 @@ TRX `.buk/test-results/f92b2b0485bf4f36a100e097f6546b17/…_20_33_14_net10.0.trx
 
 No status ledger (`status/*.json`) changes on this branch (`git diff 62e65c837 -- status/` is
 empty), so the bundle claims no new evidence id or state and has no evidence-claims file.
+
+## Pre-check 1 and BP-R87
+
+The first full pre-check (`test -Affected -AllowFullSuite` under `BUK_VERIFY=shadow-assert`, through
+heavy.ps1) on commit `04edd9f19` failed 3 of 11,604: TRX
+`.buk/test-results/3e71e7c865f14215a172242bcc55f7b2/k3nig_NULLPTRXDE_2026-10-15_20_40_11_net10.0.trx`
+(SHA-256 `df0a898f61749712…`), 11,601 passed. All three are NativeConcurrencyTests (categories
+AdvancedConcurrency and Native, outside JOIN's own selections), each SEM174 from JOIN's total Join(a)
+rule on a sound handed-back-owner shape, the BB1 class of BP-R51 (fail-closed, not wrong code):
+- "Std Sync Mutex scopes mutable access over the native mutex": `use mutex = Keep(take incoming)`;
+- "Std Sync RwLock scopes native shared and exclusive access": `use lock = Keep(take incoming)`;
+- "Iterator Collect discharges each materialized resource": `use source = Resources.Create(take state)`
+  (and the same with `FailingResources`) inside a fallible Take function.
+
+Ruling BP-R87 (JOIN is not ejected):
+- The tests migrate as BP-R51 did and keep their runtime coverage: the Mutex and RwLock are
+  registered directly (`use mutex = take incoming`, `use lock = take incoming`); the Collect test
+  constructs each Resources in the caller and passes it with `take source`.
+- The original shapes are pinned in census row `false-rejection/BB1/fallible-take-use-handed-back-owner`:
+  the existing RwLock pin `fail/control/fallible-take-use-handed-back-owner`, and the new
+  `fail/control/fallible-take-use-handed-back-owner-mutex` and
+  `fail/control/fallible-take-use-constructor-result-owner` (SEM174; origin/main accepts the latter,
+  native 42, oracle 42). The fallible-take control pins have no g10b mirrors (JOIN's convention).
+- The constructor-result form (`use x = T.Create(take owner)` inside a fallible Take function) is a
+  common async and Std idiom. Sprint 4's BB1 must treat it as a priority shape; Std rewrite authors
+  avoid it until then (std-rewrite-interface item 3).

@@ -101,6 +101,8 @@ new_case_paths = [
     'tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk',
     'tests/corpus/fail/control/fallible-take-sound-false-rejections.buk',
     'tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk',
+    'tests/corpus/fail/control/fallible-take-use-handed-back-owner-mutex.buk',
+    'tests/corpus/fail/control/fallible-take-use-constructor-result-owner.buk',
     'roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk',
     'roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk',
 ]
@@ -338,6 +340,18 @@ new_row('false-rejection/BB1/fallible-take-use-handed-back-owner', 'false-reject
         'handed-back owner needs a call-result identity fact (BP-R51).',
         'BB1 (Sprint 4)', 'none', ['tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk'], [],
         ['owner-decision-BB1'], 'JOIN flip list (BP-R51).', JOIN_RECORD)
+# BP-R87: the full pre-check found two more forms of this class in NativeConcurrencyTests (Mutex hand-back,
+# constructor result); their original shapes are pinned in the same row.
+HANDED = rows['false-rejection/BB1/fallible-take-use-handed-back-owner']
+for pin in ['tests/corpus/fail/control/fallible-take-use-handed-back-owner-mutex.buk',
+            'tests/corpus/fail/control/fallible-take-use-constructor-result-owner.buk']:
+    if pin not in HANDED['caseRefs']:
+        HANDED['caseRefs'].append(pin)
+        report.append('pin ' + pin)
+EXTRA = (' Soundness integration (BP-R87): the constructor-result form `use x = T.Create(take owner)` inside a fallible '
+         'Take function is the same class and a common async/Std idiom; BB1 must treat it as a priority shape.')
+if EXTRA not in HANDED['mechanism']['reason']:
+    HANDED['mechanism']['reason'] += EXTRA
 
 N9 = 'roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk'
 H27 = 'roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk'
