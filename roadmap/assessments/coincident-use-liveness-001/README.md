@@ -81,7 +81,33 @@ method-receiver and copy-carrier shapes accepted with an oracle use-after-free (
   are no errors, matching the reviewer's probe. With the issue at p0, the write at p1
   conflicts.
 
-## Evidence
+## Evidence (round 2, commit `d5a93f651` sources)
+
+Builds use `NuGetAudit=false` per command (BP-R19, disclosed). The rows marked "base" ran on
+the base sources of `Relations.fs` and `BorrowAccesses.fs` (`5886b4a5c`), rebuilt in this
+worktree at `d2ac0ef92` and restored afterwards.
+
+| Item | Base | Round 2 |
+| --- | --- | --- |
+| f1 field store (`fail/borrow-solver/coincident-field-store-loop`) | build 0; native 42; oracle `0xDDDDDDDD` | SEM202 at `list.Add` |
+| f6 method reads `self.S` (`coincident-method-self-loop`) | build 0; native 42; oracle `0xDDDDDDDD` | SEM202 at `list.Add` |
+| f8 copy carrier (`coincident-copy-carrier-loop`) | build 0; native 42; oracle `0xDDDDDDDD` | SEM202 at `list.Add` |
+| Valid twins (`run/borrow-solver/coincident-{field-store,method-self}-loop-unborrowed`, `coincident-copy-carrier-loop-reborrowed`) | — | native 42; oracle 42 |
+| `run/borrow-solver/coincident-next-remainder` (pn2) | SEM202 at `first.X = 7` (a sound program the base rejected) | native 42; oracle 42 |
+| Reviewer controls f2, f8b, f3, f4, f10, i1, i2, ch1, l4 | — | rejected (unchanged) |
+| c1 | SEM202 at 17:9 and 19:9 | same two diagnostics |
+| Before-fix selection: the new corpus cases, the two flipped run cases, the new raw theories | 6 of 22 fail (`evidence/before-fix-r2.trx`): the three fail cases, `coincident-next-remainder`, raw `disjoint`, raw `issueAtKill=false` | — |
+| Focused (BorrowRelation, DenseParity, BorrowBaselineProduction, `borrow-solver/`, the 17-case smoke) | — | 324/325 (`evidence/focused-after.trx`); the one failure is WireClosureParity T3.13, pre-existing (below) |
+| DenseParity | — | all pass; no further golden moved |
+| Corpus-wide | 4834/4834 at round 1 | 4841/4841, 16 shard classes (TRX `ff879a287b0d77f5…`, `.buk/test-results/9f47ead1…`, kept locally) |
+| Borrow-matrix sample (base seed `5886b4a5c`) | — | 4/4 (`evidence/matrix-sample-after.trx`) |
+| Std grants; bsum, Rift, Weave | — | all pass |
+| `Slice=architecture` | — | 192/192 (`evidence/architecture-after.trx`) |
+
+The round-2 TRX files replace the round-1 after-files of the same names. Round-1 hashes:
+focused `1177f831`, matrix `5ab74ed6`, architecture `32563e03`.
+
+## Evidence (round 1)
 
 The before-fix rows ran on base `5886b4a5c`. The after-fix rows ran on commit `05e2191e1`
 (sources equal to the READY commit).
@@ -123,5 +149,20 @@ change only affects kills that are also uses.
 | --- | --- | --- | --- |
 | l4 / `fail/borrow-solver/coincident-use-kill-reallocation` | accepted, oracle UAF | SEM202 | the defect's own shape |
 | p4 / `fail/borrow-solver/coincident-use-kill-loop` | accepted, oracle UAF | SEM202 | the defect's own shape |
+| f1 / `fail/borrow-solver/coincident-field-store-loop` | accepted, oracle UAF | SEM202 | the defect's own shape (review F1) |
+| f6 / `fail/borrow-solver/coincident-method-self-loop` | accepted, oracle UAF | SEM202 | the defect's own shape (review F1) |
+| f8 / `fail/borrow-solver/coincident-copy-carrier-loop` | accepted, oracle UAF | SEM202 | the defect's own shape (review F1) |
+| pn2 / `run/borrow-solver/coincident-next-remainder` | rejected (SEM202) | accepted, native 42, oracle 42 | base-rejected, now accepted: the disjoint sibling rule (BP-R47) |
 
-Corpus, matrix sample and dogfood: no other flip.
+f9 is not on the list: it moved to LOOP-CALL-RESULT-ORIGINS-001 (BP-R45) and is still accepted.
+
+**Safety argument for pn2.** `first` is the item that the first `Next` yields. The cursor's
+remainder after the second `Next` lies inside the remainder after the first `Next`, and
+`partitionNext` publishes that remainder as disjoint from the first item. `inheritAuthority`
+carries the fact to the child remainder. Writing `first.X` therefore stays inside the first
+item's part, which no later remainder covers. The program also runs under the oracle.
+
+The 17 cases of round 1's first form (TRX `187c19d9`) all pass with their base verdicts. They
+are inside the focused 17-case smoke and the corpus-wide run.
+
+Corpus, matrix sample and dogfood: no other flip in either direction.

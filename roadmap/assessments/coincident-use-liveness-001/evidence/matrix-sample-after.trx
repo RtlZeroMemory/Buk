@@ -1,90 +1,90 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
-<TestRun id="424cfeab-1d60-4fcd-8607-da1d56493f88" name="k3nig@NULLPTRXDE 2026-10-15 03:28:08" runUser="nullptrxde\k3nig" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
-  <Times creation="2026-10-15T03:28:08.8696921+04:00" queuing="2026-10-15T03:28:08.8696923+04:00" start="2026-10-15T03:22:11.7613086+04:00" finish="2026-10-15T03:28:24.4585383+04:00" />
-  <TestSettings name="default" id="1710b98a-7f49-4303-9297-0bd2261fa805">
-    <Deployment runDeploymentRoot="k3nig_NULLPTRXDE_2026-10-15_03_28_08" />
+<TestRun id="3db37fee-3137-4a56-8bb2-ee59126d2759" name="k3nig@NULLPTRXDE 2026-10-15 05:08:34" runUser="nullptrxde\k3nig" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-10-15T05:08:34.7819881+04:00" queuing="2026-10-15T05:08:34.7819883+04:00" start="2026-10-15T04:59:46.6005579+04:00" finish="2026-10-15T05:08:46.7250582+04:00" />
+  <TestSettings name="default" id="d11f79d1-1092-4a51-9e8b-79efd8bf4e8b">
+    <Deployment runDeploymentRoot="k3nig_NULLPTRXDE_2026-10-15_05_08_34" />
   </TestSettings>
   <Results>
-    <UnitTestResult executionId="29b64683-3353-4f3c-8453-4f5d8e250abd" testId="fc376f10-7fd7-af34-7dd5-0397cb3933c4" testName="Buk.Tests.BorrowMatrixSampleShard3Tests.the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error" computerName="NULLPTRXDE" duration="00:06:02.0684427" startTime="2026-10-15T03:22:14.3617111+04:00" endTime="2026-10-15T03:28:16.3861346+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="29b64683-3353-4f3c-8453-4f5d8e250abd">
+    <UnitTestResult executionId="c17710f2-180c-40e6-8909-cbe77d5f0628" testId="eac6b895-0dac-17cb-d850-0214cd64103f" testName="Buk.Tests.BorrowMatrixSampleShard2Tests.the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error" computerName="NULLPTRXDE" duration="00:08:55.7332043" startTime="2026-10-15T04:59:50.9254764+04:00" endTime="2026-10-15T05:08:46.5980171+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c17710f2-180c-40e6-8909-cbe77d5f0628">
       <Output>
-        <StdOut>generate-borrow-matrix: 214 case(s) (0 twin(s)), 265 skipped, selection pairs, seed 1 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-fa97214573994f549f9e84a6c455e153\run\programs\pairs&#xD;
-generate-borrow-matrix: 100 case(s) (0 twin(s)), 0 skipped, selection sample:100, seed 1485223077 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-fa97214573994f549f9e84a6c455e153\run\programs\sample&#xD;
-borrow-matrix plan s3: 3005 case(s) (pairs 214, sample 100, store 2691 of which 2558 outside audit/), 4 shards, 8 worker(s), base 5886b4a5cf8777f5044e78c27c02aa275f575c3c, seed 1485223077, generator 421418c4c3bdb977 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-fa97214573994f549f9e84a6c455e153\run&#xD;
+        <StdOut>generate-borrow-matrix: 214 case(s) (0 twin(s)), 265 skipped, selection pairs, seed 1 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-34671824a81940b09ca82a25916201af\run\programs\pairs&#xD;
+generate-borrow-matrix: 100 case(s) (0 twin(s)), 0 skipped, selection sample:100, seed 1485223077 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-34671824a81940b09ca82a25916201af\run\programs\sample&#xD;
+borrow-matrix plan s3: 3005 case(s) (pairs 214, sample 100, store 2691 of which 2558 outside audit/), 4 shards, 8 worker(s), base 5886b4a5cf8777f5044e78c27c02aa275f575c3c, seed 1485223077, generator 421418c4c3bdb977 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-34671824a81940b09ca82a25916201af\run&#xD;
 &#xD;
-shard 3 of 4: built 751 case(s) in-process in 338 s; 8 worker(s) shared by all shards; case limit 360 s, 0 timed out in the run so far&#xD;
-borrow-matrix classify: 751 case(s), ok 749, known-failure 2 (plan s3, base 5886b4a5cf8777f5044e78c27c02aa275f575c3c, seed 1485223077, generator 421418c4c3bdb977, shard 3 of 4, runner 0caf92ede596d49f, compiler in-process 886506e2a5d99fbbe09ab7d34b56b603871eb0faab31ce348eb942f62317287d)&#xD;
-report: F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-fa97214573994f549f9e84a6c455e153\run\shard-3\report.md&#xD;
+shard 2 of 4: built 751 case(s) in-process in 499 s; 8 worker(s) shared by all shards; case limit 360 s, 0 timed out in the run so far&#xD;
+borrow-matrix classify: 751 case(s), ok 749, known-failure 2 (plan s3, base 5886b4a5cf8777f5044e78c27c02aa275f575c3c, seed 1485223077, generator 421418c4c3bdb977, shard 2 of 4, runner 0caf92ede596d49f, compiler in-process 254be926fd4ef3713ce44ff3202130d7ff1a2a7efdbc5fbf1f6f0ffdd3758130)&#xD;
+report: F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-34671824a81940b09ca82a25916201af\run\shard-2\report.md&#xD;
 PASS borrow-matrix classify&#xD;
 &#xD;
-Slowest compile: 2.7 s (`tests/borrow-matrix/g1b/loop-n-parent-local-look-capture.buk`); the case limit is 360 s.</StdOut>
+Slowest compile: 23.6 s (`generated/pairs/m-closure-varalias-read-plain-after-same.buk`); the case limit is 360 s.</StdOut>
       </Output>
     </UnitTestResult>
-    <UnitTestResult executionId="1bf67b54-c782-4acf-9243-0d0acb6b0586" testId="eac6b895-0dac-17cb-d850-0214cd64103f" testName="Buk.Tests.BorrowMatrixSampleShard2Tests.the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error" computerName="NULLPTRXDE" duration="00:06:06.0366608" startTime="2026-10-15T03:22:14.3624700+04:00" endTime="2026-10-15T03:28:20.3539831+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1bf67b54-c782-4acf-9243-0d0acb6b0586">
+    <UnitTestResult executionId="bb953aaf-7990-4a51-9b04-3afeb0f7058d" testId="95ff2c0d-6a5b-9f77-d474-66f27890d597" testName="Buk.Tests.BorrowMatrixSampleShard0Tests.the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error" computerName="NULLPTRXDE" duration="00:08:43.1422131" startTime="2026-10-15T04:59:50.9244300+04:00" endTime="2026-10-15T05:08:34.0100850+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="bb953aaf-7990-4a51-9b04-3afeb0f7058d">
       <Output>
-        <StdOut>generate-borrow-matrix: 214 case(s) (0 twin(s)), 265 skipped, selection pairs, seed 1 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-fa97214573994f549f9e84a6c455e153\run\programs\pairs&#xD;
-generate-borrow-matrix: 100 case(s) (0 twin(s)), 0 skipped, selection sample:100, seed 1485223077 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-fa97214573994f549f9e84a6c455e153\run\programs\sample&#xD;
-borrow-matrix plan s3: 3005 case(s) (pairs 214, sample 100, store 2691 of which 2558 outside audit/), 4 shards, 8 worker(s), base 5886b4a5cf8777f5044e78c27c02aa275f575c3c, seed 1485223077, generator 421418c4c3bdb977 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-fa97214573994f549f9e84a6c455e153\run&#xD;
+        <StdOut>generate-borrow-matrix: 214 case(s) (0 twin(s)), 265 skipped, selection pairs, seed 1 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-34671824a81940b09ca82a25916201af\run\programs\pairs&#xD;
+generate-borrow-matrix: 100 case(s) (0 twin(s)), 0 skipped, selection sample:100, seed 1485223077 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-34671824a81940b09ca82a25916201af\run\programs\sample&#xD;
+borrow-matrix plan s3: 3005 case(s) (pairs 214, sample 100, store 2691 of which 2558 outside audit/), 4 shards, 8 worker(s), base 5886b4a5cf8777f5044e78c27c02aa275f575c3c, seed 1485223077, generator 421418c4c3bdb977 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-34671824a81940b09ca82a25916201af\run&#xD;
 &#xD;
-shard 2 of 4: built 751 case(s) in-process in 343 s; 8 worker(s) shared by all shards; case limit 360 s, 0 timed out in the run so far&#xD;
-borrow-matrix classify: 751 case(s), ok 749, known-failure 2 (plan s3, base 5886b4a5cf8777f5044e78c27c02aa275f575c3c, seed 1485223077, generator 421418c4c3bdb977, shard 2 of 4, runner 0caf92ede596d49f, compiler in-process 886506e2a5d99fbbe09ab7d34b56b603871eb0faab31ce348eb942f62317287d)&#xD;
-report: F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-fa97214573994f549f9e84a6c455e153\run\shard-2\report.md&#xD;
+shard 0 of 4: built 752 case(s) in-process in 486 s; 8 worker(s) shared by all shards; case limit 360 s, 0 timed out in the run so far&#xD;
+borrow-matrix classify: 752 case(s), ok 746, unsupported 2, known-failure 4 (plan s3, base 5886b4a5cf8777f5044e78c27c02aa275f575c3c, seed 1485223077, generator 421418c4c3bdb977, shard 0 of 4, runner 0caf92ede596d49f, compiler in-process 254be926fd4ef3713ce44ff3202130d7ff1a2a7efdbc5fbf1f6f0ffdd3758130)&#xD;
+report: F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-34671824a81940b09ca82a25916201af\run\shard-0\report.md&#xD;
 PASS borrow-matrix classify&#xD;
 &#xD;
-Slowest compile: 2.1 s (`generated/pairs/m-fnview-direct-method-closure-before-helper.buk`); the case limit is 360 s.</StdOut>
+Slowest compile: 22.1 s (`generated/pairs/m-fnexcl-alias-nestedread-loop-before-same.buk`); the case limit is 360 s.</StdOut>
       </Output>
     </UnitTestResult>
-    <UnitTestResult executionId="adc01188-fdcb-49a9-b27f-d57721cfd21b" testId="95ff2c0d-6a5b-9f77-d474-66f27890d597" testName="Buk.Tests.BorrowMatrixSampleShard0Tests.the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error" computerName="NULLPTRXDE" duration="00:05:53.1894764" startTime="2026-10-15T03:22:14.3625217+04:00" endTime="2026-10-15T03:28:07.5096472+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="adc01188-fdcb-49a9-b27f-d57721cfd21b">
+    <UnitTestResult executionId="52a63962-e643-48f5-b28a-3ff63c438be5" testId="4b6e4d53-dbb7-a517-af4a-23cd5530c3a0" testName="Buk.Tests.BorrowMatrixSampleShard1Tests.the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error" computerName="NULLPTRXDE" duration="00:08:50.9787605" startTime="2026-10-15T04:59:50.9254269+04:00" endTime="2026-10-15T05:08:41.8436541+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="52a63962-e643-48f5-b28a-3ff63c438be5">
       <Output>
-        <StdOut>generate-borrow-matrix: 214 case(s) (0 twin(s)), 265 skipped, selection pairs, seed 1 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-fa97214573994f549f9e84a6c455e153\run\programs\pairs&#xD;
-generate-borrow-matrix: 100 case(s) (0 twin(s)), 0 skipped, selection sample:100, seed 1485223077 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-fa97214573994f549f9e84a6c455e153\run\programs\sample&#xD;
-borrow-matrix plan s3: 3005 case(s) (pairs 214, sample 100, store 2691 of which 2558 outside audit/), 4 shards, 8 worker(s), base 5886b4a5cf8777f5044e78c27c02aa275f575c3c, seed 1485223077, generator 421418c4c3bdb977 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-fa97214573994f549f9e84a6c455e153\run&#xD;
+        <StdOut>generate-borrow-matrix: 214 case(s) (0 twin(s)), 265 skipped, selection pairs, seed 1 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-34671824a81940b09ca82a25916201af\run\programs\pairs&#xD;
+generate-borrow-matrix: 100 case(s) (0 twin(s)), 0 skipped, selection sample:100, seed 1485223077 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-34671824a81940b09ca82a25916201af\run\programs\sample&#xD;
+borrow-matrix plan s3: 3005 case(s) (pairs 214, sample 100, store 2691 of which 2558 outside audit/), 4 shards, 8 worker(s), base 5886b4a5cf8777f5044e78c27c02aa275f575c3c, seed 1485223077, generator 421418c4c3bdb977 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-34671824a81940b09ca82a25916201af\run&#xD;
 &#xD;
-shard 0 of 4: built 752 case(s) in-process in 329 s; 8 worker(s) shared by all shards; case limit 360 s, 0 timed out in the run so far&#xD;
-borrow-matrix classify: 752 case(s), ok 746, unsupported 2, known-failure 4 (plan s3, base 5886b4a5cf8777f5044e78c27c02aa275f575c3c, seed 1485223077, generator 421418c4c3bdb977, shard 0 of 4, runner 0caf92ede596d49f, compiler in-process 886506e2a5d99fbbe09ab7d34b56b603871eb0faab31ce348eb942f62317287d)&#xD;
-report: F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-fa97214573994f549f9e84a6c455e153\run\shard-0\report.md&#xD;
+shard 1 of 4: built 751 case(s) in-process in 495 s; 8 worker(s) shared by all shards; case limit 360 s, 0 timed out in the run so far&#xD;
+borrow-matrix classify: 751 case(s), ok 748, unsupported 1, known-failure 2 (plan s3, base 5886b4a5cf8777f5044e78c27c02aa275f575c3c, seed 1485223077, generator 421418c4c3bdb977, shard 1 of 4, runner 0caf92ede596d49f, compiler in-process 254be926fd4ef3713ce44ff3202130d7ff1a2a7efdbc5fbf1f6f0ffdd3758130)&#xD;
+report: F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-34671824a81940b09ca82a25916201af\run\shard-1\report.md&#xD;
 PASS borrow-matrix classify&#xD;
 &#xD;
-Slowest compile: 4.7 s (`tests/borrow-matrix/g1a/wc14-runtime-scope-view-dead-valid.buk`); the case limit is 360 s.</StdOut>
+Slowest compile: 22.4 s (`generated/pairs/m-closure-option-write-closure-before-same.buk`); the case limit is 360 s.</StdOut>
       </Output>
     </UnitTestResult>
-    <UnitTestResult executionId="2877a9f3-b1fe-4501-966d-604cfe6d5b44" testId="4b6e4d53-dbb7-a517-af4a-23cd5530c3a0" testName="Buk.Tests.BorrowMatrixSampleShard1Tests.the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error" computerName="NULLPTRXDE" duration="00:06:09.9890061" startTime="2026-10-15T03:22:14.3624974+04:00" endTime="2026-10-15T03:28:24.3062922+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2877a9f3-b1fe-4501-966d-604cfe6d5b44">
+    <UnitTestResult executionId="b5568f58-eee7-47fb-b815-ed0bb74975cd" testId="fc376f10-7fd7-af34-7dd5-0397cb3933c4" testName="Buk.Tests.BorrowMatrixSampleShard3Tests.the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error" computerName="NULLPTRXDE" duration="00:08:50.2438519" startTime="2026-10-15T04:59:50.9254632+04:00" endTime="2026-10-15T05:08:41.1089476+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b5568f58-eee7-47fb-b815-ed0bb74975cd">
       <Output>
-        <StdOut>generate-borrow-matrix: 214 case(s) (0 twin(s)), 265 skipped, selection pairs, seed 1 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-fa97214573994f549f9e84a6c455e153\run\programs\pairs&#xD;
-generate-borrow-matrix: 100 case(s) (0 twin(s)), 0 skipped, selection sample:100, seed 1485223077 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-fa97214573994f549f9e84a6c455e153\run\programs\sample&#xD;
-borrow-matrix plan s3: 3005 case(s) (pairs 214, sample 100, store 2691 of which 2558 outside audit/), 4 shards, 8 worker(s), base 5886b4a5cf8777f5044e78c27c02aa275f575c3c, seed 1485223077, generator 421418c4c3bdb977 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-fa97214573994f549f9e84a6c455e153\run&#xD;
+        <StdOut>generate-borrow-matrix: 214 case(s) (0 twin(s)), 265 skipped, selection pairs, seed 1 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-34671824a81940b09ca82a25916201af\run\programs\pairs&#xD;
+generate-borrow-matrix: 100 case(s) (0 twin(s)), 0 skipped, selection sample:100, seed 1485223077 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-34671824a81940b09ca82a25916201af\run\programs\sample&#xD;
+borrow-matrix plan s3: 3005 case(s) (pairs 214, sample 100, store 2691 of which 2558 outside audit/), 4 shards, 8 worker(s), base 5886b4a5cf8777f5044e78c27c02aa275f575c3c, seed 1485223077, generator 421418c4c3bdb977 -&gt; F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-34671824a81940b09ca82a25916201af\run&#xD;
 &#xD;
-shard 1 of 4: built 751 case(s) in-process in 344 s; 8 worker(s) shared by all shards; case limit 360 s, 0 timed out in the run so far&#xD;
-borrow-matrix classify: 751 case(s), ok 748, unsupported 1, known-failure 2 (plan s3, base 5886b4a5cf8777f5044e78c27c02aa275f575c3c, seed 1485223077, generator 421418c4c3bdb977, shard 1 of 4, runner 0caf92ede596d49f, compiler in-process 886506e2a5d99fbbe09ab7d34b56b603871eb0faab31ce348eb942f62317287d)&#xD;
-report: F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-fa97214573994f549f9e84a6c455e153\run\shard-1\report.md&#xD;
+shard 3 of 4: built 751 case(s) in-process in 495 s; 8 worker(s) shared by all shards; case limit 360 s, 0 timed out in the run so far&#xD;
+borrow-matrix classify: 751 case(s), ok 749, known-failure 2 (plan s3, base 5886b4a5cf8777f5044e78c27c02aa275f575c3c, seed 1485223077, generator 421418c4c3bdb977, shard 3 of 4, runner 0caf92ede596d49f, compiler in-process 254be926fd4ef3713ce44ff3202130d7ff1a2a7efdbc5fbf1f6f0ffdd3758130)&#xD;
+report: F:\Buk-worktrees\coincident-use-liveness-001\.buk\test-artifacts\borrow-matrix-sample-34671824a81940b09ca82a25916201af\run\shard-3\report.md&#xD;
 PASS borrow-matrix classify&#xD;
 &#xD;
-Slowest compile: 7.9 s (`generated/pairs/m-closure-matchjoin-method-if-before-library`); the case limit is 360 s.</StdOut>
+Slowest compile: 23.6 s (`generated/pairs/m-gcall-generic-read-catch-after-helper.buk`); the case limit is 360 s.</StdOut>
       </Output>
     </UnitTestResult>
   </Results>
   <TestDefinitions>
     <UnitTest name="Buk.Tests.BorrowMatrixSampleShard3Tests.the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="fc376f10-7fd7-af34-7dd5-0397cb3933c4">
-      <Execution id="29b64683-3353-4f3c-8453-4f5d8e250abd" />
+      <Execution id="b5568f58-eee7-47fb-b815-ed0bb74975cd" />
       <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowMatrixSampleShard3Tests" name="the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error" />
     </UnitTest>
     <UnitTest name="Buk.Tests.BorrowMatrixSampleShard2Tests.the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="eac6b895-0dac-17cb-d850-0214cd64103f">
-      <Execution id="1bf67b54-c782-4acf-9243-0d0acb6b0586" />
+      <Execution id="c17710f2-180c-40e6-8909-cbe77d5f0628" />
       <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowMatrixSampleShard2Tests" name="the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error" />
     </UnitTest>
     <UnitTest name="Buk.Tests.BorrowMatrixSampleShard1Tests.the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="4b6e4d53-dbb7-a517-af4a-23cd5530c3a0">
-      <Execution id="2877a9f3-b1fe-4501-966d-604cfe6d5b44" />
+      <Execution id="52a63962-e643-48f5-b28a-3ff63c438be5" />
       <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowMatrixSampleShard1Tests" name="the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error" />
     </UnitTest>
     <UnitTest name="Buk.Tests.BorrowMatrixSampleShard0Tests.the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="95ff2c0d-6a5b-9f77-d474-66f27890d597">
-      <Execution id="adc01188-fdcb-49a9-b27f-d57721cfd21b" />
+      <Execution id="bb953aaf-7990-4a51-9b04-3afeb0f7058d" />
       <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowMatrixSampleShard0Tests" name="the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error" />
     </UnitTest>
   </TestDefinitions>
   <TestEntries>
-    <TestEntry testId="fc376f10-7fd7-af34-7dd5-0397cb3933c4" executionId="29b64683-3353-4f3c-8453-4f5d8e250abd" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="eac6b895-0dac-17cb-d850-0214cd64103f" executionId="1bf67b54-c782-4acf-9243-0d0acb6b0586" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="95ff2c0d-6a5b-9f77-d474-66f27890d597" executionId="adc01188-fdcb-49a9-b27f-d57721cfd21b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="4b6e4d53-dbb7-a517-af4a-23cd5530c3a0" executionId="2877a9f3-b1fe-4501-966d-604cfe6d5b44" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="eac6b895-0dac-17cb-d850-0214cd64103f" executionId="c17710f2-180c-40e6-8909-cbe77d5f0628" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="95ff2c0d-6a5b-9f77-d474-66f27890d597" executionId="bb953aaf-7990-4a51-9b04-3afeb0f7058d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4b6e4d53-dbb7-a517-af4a-23cd5530c3a0" executionId="52a63962-e643-48f5-b28a-3ff63c438be5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="fc376f10-7fd7-af34-7dd5-0397cb3933c4" executionId="b5568f58-eee7-47fb-b815-ed0bb74975cd" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
   </TestEntries>
   <TestLists>
     <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
@@ -94,14 +94,14 @@ Slowest compile: 7.9 s (`generated/pairs/m-closure-matchjoin-method-if-before-li
     <Counters total="4" executed="4" passed="4" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
     <Output>
       <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.12)&#xD;
-[xUnit.net 00:00:00.18]   Discovering: Buk.Tests&#xD;
-[xUnit.net 00:00:01.98]   Discovered:  Buk.Tests&#xD;
-[xUnit.net 00:00:02.03]   Starting:    Buk.Tests&#xD;
-[xUnit.net 00:06:12.04]   Finished:    Buk.Tests&#xD;
+[xUnit.net 00:00:00.29]   Discovering: Buk.Tests&#xD;
+[xUnit.net 00:00:03.11]   Discovered:  Buk.Tests&#xD;
+[xUnit.net 00:00:03.18]   Starting:    Buk.Tests&#xD;
+[xUnit.net 00:08:58.94]   Finished:    Buk.Tests&#xD;
 </StdOut>
     </Output>
     <RunInfos>
-      <RunInfo computerName="NULLPTRXDE" outcome="Warning" timestamp="2026-10-15T03:28:24.4319087+04:00">
+      <RunInfo computerName="NULLPTRXDE" outcome="Warning" timestamp="2026-10-15T05:08:46.7031849+04:00">
         <Text>Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.</Text>
       </RunInfo>
     </RunInfos>
