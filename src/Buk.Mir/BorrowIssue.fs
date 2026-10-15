@@ -646,56 +646,97 @@ module internal BorrowIssue =
 
     let internal viewedAliases origins target = viewedAliasesWith true origins target
 
-    // A write token's referent is caller storage no contract can name (OD2b). A call
-    // may store any of its other arguments through a write-token argument, so that
-    // token's referent retains each of them (ruling BP-R46 B, as BA1/BA8 treat an
-    // unverifiable boundary); the callee admits such stores
-    // (BorrowForwarding.incomingDependencies). A closure invoked here, or handed to a
-    // call that may invoke it, may store any capture through a captured token, which
-    // its body admits as a store between captures (ruling BP-R49), so a captured
-    // token's referent retains every other capture. An input that holds a write token
-    // is no retention source (OD2b): the callee may store nothing it leads to
-    // (BorrowForwarding keeps that an escape). A referent that can hold nothing
-    // (`MutableSpan[u8]`) keeps nothing. A token this body cannot name as a place
+    // A write token's referent is caller storage no contract can name (OD2b). A call may
+    // store any of its other arguments through a write-token argument, and a closure invoked
+    // here, or handed to a call that may invoke it, any capture through a captured token
+    // (its body admits a store between captures, ruling BP-R49), so the referent retains
+    // each other input (ruling BP-R46 B, as BA1/BA8 treat an unverifiable boundary; the
+    // callee admits such stores, BorrowForwarding.incomingDependencies). BA8's law keeps it
+    // to the referent's reachable storage (ruling BP-R74): an input's view loans only when
+    // the referent's type can hold a view or a callable, its allocation backing only when
+    // it can hold an allocation-backed owner, a callable or an allocator. A referent whose
+    // type can hold a type parameter or an erased interface can hold anything (fail
+    // closed), and one that can hold neither keeps nothing (`MutableSpan[u8]`). Another
+    // token input keeps no loan of its own there (OD2b); the backing its referent's
+    // contents carry, which the callee may move or claim through it, is retained when the
+    // referent can hold backing (ruling BP-R75). A token this body cannot name as a place
     // keeps that dependency unseen, so the call is rejected (fail closed).
     let private writeTokenRetentions
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
-        canHold
+        (unknownHolders: Lazy<Set<TypeId>>)
+        (allocatorHolders: Lazy<Set<TypeId>>)
         argumentPlace
         point
         issuePoint
         (inputs: MirValue list)
         =
-        let referentHolds (token: MirValue) =
-            MirParameterPassing.writeToken origins.Boundary.Calls.Definitions token.Type
-            && Map.tryFind token.Type origins.Boundary.Calls.Definitions
-               |> Option.exists (fun definition ->
-                   match definition.Kind with
-                   | MirMutView payload
-                   | MirMutableSpan payload -> canHold payload
-                   | _ -> true)
+        let definitions = origins.Boundary.Calls.Definitions
+
+        // What a token's referent can hold: (view loans, allocation backing).
+        let capacity (token: MirValue) =
+            match Map.tryFind token.Type definitions with
+            | Some { Kind = MirMutView payload }
+            | Some { Kind = MirMutableSpan payload } ->
+                let unknown = unknownHolders.Value.Contains payload
+                let callable = recovery.CallableTypes.Contains payload
+
+                Some(
+                    unknown || callable || canCarryView recovery payload,
+                    unknown
+                    || callable
+                    || recovery.AllocationBackedTypes.Contains payload
+                    || allocatorHolders.Value.Contains payload
+                )
+            | Some _
+            | None -> None
+
+        let keeps (views, backing) (value: MirValue) =
+            if holdsWriteToken origins value.Type then
+                if backing then
+                    Some RetainedDependencies.ReferentBacking
+                else
+                    None
+            else
+                let viewLoans =
+                    views
+                    && (canCarryView recovery value.Type || recovery.CallableTypes.Contains value.Type)
+
+                let allocationBacking =
+                    backing
+                    && (recovery.AllocationBackedTypes.Contains value.Type
+                        || recovery.CallableTypes.Contains value.Type
+                        || value.Type = recovery.Builtins.Allocator)
+
+                match viewLoans, allocationBacking with
+                | true, true -> Some RetainedDependencies.Everything
+                | true, false -> Some RetainedDependencies.ViewLoans
+                | false, true -> Some RetainedDependencies.AllocationBacking
+                | false, false -> None
 
         [ for index, token in List.indexed inputs do
-              if referentHolds token then
+              match capacity token with
+              | Some held when held <> (false, false) ->
                   let sources =
                       inputs
                       |> List.indexed
-                      |> List.filter (fun (other, value) ->
-                          other <> index
-                          && not (holdsWriteToken origins value.Type)
-                          && (canHold value.Type || value.Type = recovery.Builtins.Allocator))
-                      |> List.map snd
+                      |> List.choose (fun (other, value) ->
+                          if other = index then
+                              None
+                          else
+                              keeps held value |> Option.map (fun kept -> value, kept))
 
                   match argumentPlace token with
                   | Some targetPlace ->
-                      for value in sources do
+                      for value, kept in sources do
                           for alias in viewedAliasesWith (not (holdsWriteToken origins value.Type)) origins targetPlace do
                               yield
                                   { Point = point
                                     IssuePoint = issuePoint
                                     Target = alias
-                                    Value = value }
+                                    Value = value
+                                    Keeps = kept
+                                    WriteToken = Some targetPlace.Root }
                   | None when not sources.IsEmpty ->
                       RecoveryProblem.setRule
                           recovery.Problem
@@ -704,7 +745,9 @@ module internal BorrowIssue =
                               BorrowedResultEscape
                               (BorrowRecoveryFacts.locationOf recovery point))
                           "MIR061 a store through an unnamed write token is not admitted"
-                  | None -> () ]
+                  | None -> ()
+              | Some _
+              | None -> () ]
 
     // Every retention of one body's calls (CARRIED-LOAN-CONTAINERS-001): a target
     // argument whose type can hold a borrow or a callable keeps each source argument
@@ -737,7 +780,16 @@ module internal BorrowIssue =
                     (affineValueFor origins.Blocks origins.Affine)
                     [])
 
-        let tokenRetained = writeTokenRetentions origins recovery canHold argumentPlace
+        let typeHolders roots =
+            lazy (MirFacts.typesHoldingAny ignore origins.Boundary.Calls.Definitions origins.Boundary.FixedArrays roots)
+
+        let tokenRetained =
+            writeTokenRetentions
+                origins
+                recovery
+                (typeHolders recovery.TypeParameters)
+                (typeHolders (Set.singleton recovery.Builtins.Allocator))
+                argumentPlace
 
         let environmentRetained point issuePoint =
             [ for _, captures in DenseMap.tryFind point graph.Environments |> Option.defaultValue [] do
@@ -783,7 +835,9 @@ module internal BorrowIssue =
                            { Point = point
                              IssuePoint = issuePoint
                              Target = alias
-                             Value = value })
+                             Value = value
+                             Keeps = RetainedDependencies.Everything
+                             WriteToken = None })
                    | _ -> []))
 
         let payloadRetained point issuePoint roots =
@@ -796,7 +850,9 @@ module internal BorrowIssue =
                                   { Point = point
                                     IssuePoint = issuePoint
                                     Target = alias
-                                    Value = incoming }
+                                    Value = incoming
+                                    Keeps = RetainedDependencies.Everything
+                                    WriteToken = None }
                       | None -> () ]
 
         [ for pointId, afterPoint, instruction, roots in entries do
@@ -812,7 +868,9 @@ module internal BorrowIssue =
                               { Point = pointId
                                 IssuePoint = issuePoint
                                 Target = alias
-                                Value = incoming }
+                                Value = incoming
+                                Keeps = RetainedDependencies.Everything
+                                WriteToken = None }
                   | MirDeclareLocal _
                   | MirInitializeLocal _
                   | MirStoreLocal _
@@ -2687,7 +2745,9 @@ module internal BorrowIssue =
     // The loans one value issues for the carrier it is stored into (LoanCarrier):
     // capture loans, held write-token reborrows, partitions, compiler-known views and
     // borrowing call results, recovered through every local the value loads.
-    let private issueStoredLoans
+    // With `withBacking` false, only what the value lends: no scratch backing loan.
+    let private issueStoredLoansWith
+        withBacking
         (context: LoanIssueContext)
         pointId
         afterPoint
@@ -2705,7 +2765,8 @@ module internal BorrowIssue =
         afterPoint
         |> Option.iter (fun issuePoint -> issueCaptureDependencies context pointId issuePoint storedIn loanValue)
 
-        issueScratchBackingLoans context pointId afterPoint storedIn value
+        if withBacking then
+            issueScratchBackingLoans context pointId afterPoint storedIn value
 
         // The retirement verifier authenticates complete decomposition at this
         // exact store. Its descriptor moves; only held reads reborrow the shell.
@@ -2733,6 +2794,12 @@ module internal BorrowIssue =
 
         for recoveredValue in recoveredValues do
             issueCallResultLoans context pointId afterPoint storedIn recoveredValue
+
+    let private issueStoredLoans context pointId afterPoint movesDescriptor storedIn value =
+        issueStoredLoansWith true context pointId afterPoint movesDescriptor storedIn value
+
+    let private issueStoredViewLoans context pointId afterPoint movesDescriptor storedIn value =
+        issueStoredLoansWith false context pointId afterPoint movesDescriptor storedIn value
 
     // A closure invoked here that stores a compiler-known view of one capture into a
     // Change capture (`chosen = (change right)[0..1]`) takes that view for the
@@ -2949,14 +3016,20 @@ module internal BorrowIssue =
                         value
             | _ -> ()
 
+        // A retention issues what it keeps (RetainedDependencies): a token input's
+        // referent backing is forwarded from the carriers of what it views
+        // (BorrowForwarding.forwardRetentions), so it issues nothing of its own.
         for retention in retentions do
-            issueStoredLoans
-                context
-                retention.Point
-                (Some retention.IssuePoint)
-                false
-                (RetainedInto retention.Target)
-                retention.Value
+            let carrier = RetainedInto retention.Target
+
+            match retention.Keeps with
+            | RetainedDependencies.Everything ->
+                issueStoredLoans context retention.Point (Some retention.IssuePoint) false carrier retention.Value
+            | RetainedDependencies.ViewLoans ->
+                issueStoredViewLoans context retention.Point (Some retention.IssuePoint) false carrier retention.Value
+            | RetainedDependencies.AllocationBacking ->
+                issueScratchBackingLoans context retention.Point (Some retention.IssuePoint) carrier retention.Value
+            | RetainedDependencies.ReferentBacking -> ()
 
         issueCopiedCaptureLoans context
 

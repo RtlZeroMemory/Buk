@@ -853,11 +853,30 @@ module internal BorrowExports =
         | false, first :: _, false ->
             let issue, carrier = scratchBacking |> Option.defaultValue first
 
+            // A backing that reached the returned carrier through a write token's referent
+            // names that token and the call that retained it (writeTokenRetentions).
+            let retainedThrough =
+                context.Retentions
+                |> List.tryPick (fun retention ->
+                    match retention.WriteToken with
+                    | Some token when
+                        (carries retention.Target carrier || carries carrier retention.Target)
+                        && (issue.Point = retention.IssuePoint
+                            || (match context.State.CarrierOrigins.ForwardedAt.TryGetValue((issue.Loan, retention.Target.Root)) with
+                                | true, points -> points.Contains retention.Point
+                                | _ -> false))
+                        ->
+                        recovery.PointIds
+                        |> Seq.tryFind (fun pair -> pair.Value = retention.Point)
+                        |> Option.map (fun pair -> token, pair.Key)
+                    | Some _
+                    | None -> None)
+
             let rule =
-                if scratchBacking.IsSome then
-                    AllocationBackingEscape PastScratchRegion
-                else
-                    BorrowedResultEscape
+                match scratchBacking, retainedThrough with
+                | Some _, Some(token, at) -> AllocationBackingEscape(RetainedPastScratchRegion(token, at))
+                | Some _, None -> AllocationBackingEscape PastScratchRegion
+                | None, _ -> BorrowedResultEscape
 
             RecoveryProblem.setRule
                 recoveryProblem

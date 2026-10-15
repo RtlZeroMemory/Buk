@@ -1954,12 +1954,17 @@ type ArgumentConflictAdvice =
 /// Where a value that keeps an allocation's backing is stored or taken (AllocationBackingEscape).
 type AllocationBackingEscapeKind =
     /// A body stores a value that keeps one input's allocation backing (a claim retained from
-    /// it, an owner moved out of it) into another, Change input outside its stated or inferred
-    /// retention (BA8). The violation's SourceLocal is the input whose backing the value keeps.
-    | IntoChangeInput of target: LocalId * sourceMode: PassingMode
+    /// it, an owner moved out of it) into another input outside its stated or inferred
+    /// retention (BA8): a Change input, or the referent of a write token (`writeToken`). The
+    /// violation's SourceLocal is the input whose backing the value keeps.
+    | IntoInput of target: LocalId * writeToken: bool * sourceMode: PassingMode
     /// A value that keeps a scratch region's allocation backing leaves the body past the
     /// region's end. The violation's SourceLocal is the region's allocator.
     | PastScratchRegion
+    /// As PastScratchRegion, where the value reached what leaves through the referent of a
+    /// write token passed to a call (BorrowIssue.writeTokenRetentions): the token and the
+    /// call's location, named in a related note.
+    | RetainedPastScratchRegion of writeToken: LocalId * retainedAt: BlockId * int
 
 type MirSourceRule =
     /// The relation solver found a conflicting loan, access or invalidated backing but no
@@ -2031,8 +2036,11 @@ type SourcedRuleViolation =
         SourceOrigin: TextRange option
         /// The violation's source local is a statement temporary (see BorrowConflictOrigins).
         SourceIsStatementTemporary: bool
-        /// The Change input an allocation-backing escape stores into (IntoChangeInput).
+        /// The input an allocation-backing escape stores into (IntoInput), or the write token
+        /// a retained scratch escape went through (RetainedPastScratchRegion).
         TargetOrigin: TextRange option
+        /// The call that retained the value through that write token (RetainedPastScratchRegion).
+        RetentionOrigin: TextRange option
         EnclosingFunctionOrigin: TextRange option
         InstantiationOrigin: TextRange option
         TemplateName: string option

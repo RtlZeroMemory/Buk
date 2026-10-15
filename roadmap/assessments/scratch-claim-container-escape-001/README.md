@@ -101,8 +101,8 @@ Before, a rule broken inside a dependency's generic body (Std.Kernel's `CollectS
 `Iterator.Collect`) was reported with no span ("in a closure"): the applications a capsule body
 demands for an already-existing key never inherited the consumer call that started the chain.
 `ImportedGenericHir` now records each application's first demander (new or existing) and gives an
-application without its own anchor the nearest anchored ancestor's call; `MirMaterialization`
-stamps the demanding application's anchor on applications it interns. `BorrowDiagnostics` names a
+application without its own anchor the nearest anchored ancestor's call (round 1's A2 removed the
+`MirMaterialization` stamp: no case needed it). `BorrowDiagnostics` names a
 dependency template by its declaration key and `MirSourceDiagnostics` adds the note "the operation
 is in the body of 'Std.Kernel.CollectStep', instantiated by this call".
 
@@ -258,14 +258,19 @@ temporary worktree outside this one):
 | the 11 new `-valid` token twins (corpus and `sf-scratch-claim-token-put-valid`) | SEM351 (false rejection) | accepted, exit 42 | precision restored by (B) |
 | the 12 new token fail pins and `write-token` | SEM351 in the helper or the closure | SEM351 at the caller (`callee-region`: in the helper) | location only |
 
-Census: no sound program in the corpus, the borrow-matrix store run below, the borrow-matrix
-sample, Std (grants) or the dogfood programs is newly rejected, so the round adds no census row.
+Census: no existing case (corpus, the borrow-matrix store run below, the borrow-matrix sample,
+Std through grants, the dogfood programs) is newly rejected. The rule does newly reject three
+classes of sound programs that no existing case covers (round-2 precision review, P2-1); round 3
+below narrows it to the type-directed form and records what remains.
 Not expressible today, so not pinned: a token inside an aggregate argument (`take h: Slot` with a
 MutView field is SEM173, a Look holder SEM202) keeps the callee rejection (fail closed); a store of
 a claim read from another token's referent needs `r.State.Retain()` through a View, an internal
 error (HIR054 "invalid Copy read through View"); and `slot.Replace(Resource { ... })` with a
 struct-literal argument is an internal error (HIR004 "malformed statement", also at `d1ef98941`).
-Both internal errors are front-end, routed by the coordinator to the census and TOTAL-VERIFY.
+Both are front-end and join census rows: HIR054 is `internal/SPAN-INDEX-VIEW-COPY-001`, fixed on
+Sprint 2 TOTAL-VERIFY's branch by TV-1; HIR004 is TOTAL-VERIFY's TV-13
+(`HirExpressionVerification.freshUseInitializer` with `HirViewReplace`). What HIR054 masked is a
+round-3 finding (BP-R75, below).
 
 **A hang the slice had introduced.** Since `c61c268d1` the backing recovery follows every
 non-transfer `BackedBy` source. FfiTests "initialized pointer arrays preserve original backing
@@ -273,9 +278,10 @@ after extraction" (alias-diamond and alias-depth: `let p2 = Choose(true, p1, p1)
 doubled its work at every link and never finished (bisected and executed: `ef13ad251` and
 `63c0cb476` pass in 6 s, `c61c268d1` and `d99bbaf78` run past 4 min at full CPU). Round 1's heavy
 filter did not select the test. The two copies of each link reach the same steps with different
-`visiting` sets, so the recovery now takes a step met again (same value, carrier, selection,
-point and fallback) once in a body whose flow has no cycle, where `visiting` never cuts a path
-(`BorrowRecovery.flowAcyclic`). The test passes again (15/15). Two t3-7 rows and their t4-5 decided
+`visiting` sets, so the origin recovery (the borrow recovery and the backing recovery share its
+loop) now takes a step met again (same value, carrier, selection, point and fallback) once in a
+body whose flow has no cycle, where `visiting` never cuts a path (`BorrowRecovery.flowAcyclic`).
+A cyclic body keeps the FR-14 walk unchanged. The test passes again (15/15). Two t3-7 rows and their t4-5 decided
 forms move by loan numbering only (`#c33-round2`: a match with two identical arms issued its
 origin twice); admission, diagnostics, conflict kinds, points, places and work are equal (texts
 compared on both compilers).
@@ -290,8 +296,9 @@ candidate `306f402db` (round 2; later commits change only this record).
   `.buk/test-results/80dffba4fd5443e5b2a33fecd23a219b/k3nig_NULLPTRXDE_2026-10-15_09_08_42_net10.0.trx`,
   5,985 executed, 5,985 passed. The FfiTests pointer-array theory and the seven
   `run/recursive-storage/deep-*` oracle cases are among them.
-- The same selection at `ed973fe28` (before the gate refactor, no behavior change):
-  5,957 executed, 5,955 passed; `WorkerEmissionTests` (jobs 8) and the oracle cons-list
+- The round-2 selection at `ed973fe28` (before the gate refactor, no behavior change; it lacked
+  FactProducerGateTests, which failed 2 of 28 at that code, TRX `dab6a365…`, before `306f402db`
+  fixed them): 5,957 executed, 5,955 passed; `WorkerEmissionTests` (jobs 8) and the oracle cons-list
   linearity timing failed under machine load and passed on rerun (8/8), recorded as
   infrastructure.
 - Parity rows after `#c33-round2`: DenseParity and MirRenumbering Dense 11/11 (also in the heavy run).

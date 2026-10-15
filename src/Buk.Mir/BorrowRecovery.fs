@@ -1401,17 +1401,7 @@ module internal BorrowRecovery =
           mutable ElementDepth: int
           // The loads whose whole value a growth-cycle cut already recovered (FR1 B2),
           // shared with that nested recovery so a cycle it meets again stops.
-          Flattened: HashSet<FunctionId * PointId * LocalId>
-          // The loads this recovery already expanded into their reaching definitions,
-          // with the carrier, selection and fallback they were expanded for.
-          Expanded:
-              HashSet<
-                  PointId *
-                  LocalId *
-                  PlaceProjection list *
-                  PlaceProjection list *
-                  (MirValue * PlaceProjection list * PlaceProjection list) option
-               > }
+          Flattened: HashSet<FunctionId * PointId * LocalId> }
 
     let private elementType
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
@@ -2090,8 +2080,7 @@ module internal BorrowRecovery =
               Found = ResizeArray<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin>()
               ElementStorageCache = Dictionary<PointId option * MirValue, (MirValue * PointId option) list option>()
               ElementDepth = 0
-              Flattened = flattened
-              Expanded = HashSet(HashIdentity.Structural) }
+              Flattened = flattened }
 
         let recoveryProblem = context.Problem
         let pending = recovery.Pending
@@ -2459,16 +2448,7 @@ module internal BorrowRecovery =
 
                 for nested, _, nestedSelection, origin in whole do
                     found.Add(nested, prefix, nestedSelection, origin)
-        // A load already expanded for the same carrier, selection and fallback (reached
-        // again on another path, so with other `visiting` entries) adds nothing: its
-        // first expansion follows every reaching definition and mutation, as a revisit
-        // along one path does (FR-14 below). Without this, a chain of calls each backed
-        // by two copies of the previous link (`let p2 = Choose(c, p1, p1)`) doubles the
-        // work at every link.
-        | Some at, _ when
-            not (Set.contains (at, local, selection) visiting)
-            && recovery.Expanded.Add((at, local, prefix, selection, fallback))
-            ->
+        | Some at, _ when not (Set.contains (at, local, selection) visiting) ->
             let definitions, unknown, incoming, mutations, _ =
                 storesReaching recovery.Graph at local selection
 
