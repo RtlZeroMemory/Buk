@@ -28,9 +28,9 @@ rewrite's start (ruling BP-R67).
 ## Scope
 
 1. **Decisions.**
-   - `development/decision-log.md` records SR1–SR39. SR35 and SR38 are
-     ratified (owner position relayed by the coordinator, 15 October 2026,
-     ruling BP-R67); every other entry stays proposed. Each entry a sprint
+   - `development/decision-log.md` records SR1–SR39. SR38 is ratified
+     (owner-agreed position relayed by the coordinator, 15 October 2026,
+     ruling BP-R67); SR35 stays proposed (ruling BP-R69); every other entry stays proposed. Each entry a sprint
      implements is ratified before that sprint's M1; public-semantics entries
      need explicit owner ratification, with no 48-hour default.
    - SR17's implementation cell names INTERP-002 and records the entry as a

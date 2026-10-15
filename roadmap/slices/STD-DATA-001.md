@@ -632,8 +632,8 @@ text names the kind and the byte index.
      run between escapes is found with the reader's SWAR mask: one core in
      `Std.Json.Scan`.
    - **Numbers.** Integers use Kernel Display. Floats use the shortest
-     round-trip Display (Ryu; STD-TEXT-001 M4), whose forms (`1e21`,
-     `1.5e-7`, `-0`) are valid JSON. A non-finite value fails
+     round-trip Display (FB5; STD-TEXT-001 M4), whose forms (`1e+16`,
+     `1.5e-7`, `100`) are valid JSON. A non-finite value fails
      `NonFiniteNumber`.
    - **Option.** `WriteSome` sets a pending flag; a `WriteNone` while the flag
      is set fails `AmbiguousOption`. JSON writes None as `null` and Some as

@@ -758,6 +758,8 @@ conform String to FormatWith { … }
    | `.precision` | no | yes | no | no |
    | `x`, `X`, `b`, `o` | yes | no | no | — |
    | `e`, `E` | no | yes | no | — |
+   | `f` | no | yes | no | — |
+   | `g` (and `.Ng`, N significant digits) | no | yes | no | — |
    | `iso` | no | no | only for `IsoFormat` types (STD-DATA-001 M3) | — |
 
    Each rejection diagnoses at its placeholder with INTERP-002's diagnostic.
@@ -846,12 +848,27 @@ to `Print`.
 - every listed type formats;
 - the acceptance rows marked [M3] hold.
 
-Float specs pass the static checks now; their output arrives with M4.
+Float specs pass the static checks. Float output already exists: INTERP-001
+landed it in `Std.Kernel.FloatText` and the `f32`/`f64` `DisplayFormat` and
+`StaticFormatValue` conformances (decision FB5). M3 keeps that output byte for
+byte; M4 takes over its owner.
 
 ### M4. Float text
 
+**Starting point.** Float text is not new in this milestone. INTERP-001
+landed `Std.Kernel.FloatText` (`lib/Std.Kernel/src/float-text.buk`: an exact
+1,280-bit shortest and precision renderer with the Shortest, Fixed, Scientific
+and General styles) and the `f32`/`f64` `DisplayFormat` and
+`StaticFormatValue` conformances in `format.buk`, under decision FB5. They are
+the single float output owner. M4 builds on them: it may replace their digit
+cores (Ryu for shortest output) and restructure or move them (into
+`Std.Kernel.Floats`, or Std.Text), but whatever it moves it deletes at the old
+symbol in the same milestone, after a DIF run of the new code against the
+landed output. It never adds a second float formatter beside them.
+
 Owners:
-- `lib/Std.Kernel`: new internal `Std.Kernel.Floats`, the generated
+- `lib/Std.Kernel`: the landed `Std.Kernel.FloatText` and the float
+  conformances of `format.buk` (above); new internal `Std.Kernel.Floats`, the generated
   `Std.Kernel.FloatTables`, the generated `f32`/`f64` shells in
   `Std.Kernel.Scalars`, and `Iterator.Sum` in the root module;
 - `tools/generate-float-tables.ps1`;
@@ -888,15 +905,23 @@ export func Approx(expected: f64, actual: f64, tolerance: f64) fails TestError;
    - Every threshold and bias is a named constant (D5).
 2. **Shortest output** (Ryu; Adams, PLDI 2018) for `f64` and `f32`, with
    `MultiplyWide` for the 128-bit products.
-   - **Display rule** (tech #49). With shortest digits d₁…dₖ and scientific
-     exponent x (value = d₁.d₂…dₖ × 10^x, not Ryu's last-digit exponent),
-     Display writes fixed notation when −6 ≤ x < 21 (the ECMAScript
-     `Number.prototype.toString` thresholds). Otherwise it writes
-     `d₁.d₂…dₖe<x>`.
-   - **Chosen forms.**
-     - The exponent has no `+` and no leading zeros: `1e21`, `1.5e-7`.
+   - **Display rule** (FB5, landed and decided; SR19 adopts it). With
+     shortest digits d₁…dₖ and decimal exponent x (value = d₁.d₂…dₖ × 10^x,
+     not Ryu's last-digit exponent), Display writes plain notation when
+     −4 ≤ x < 16 and scientific notation otherwise.
+   - **Chosen forms** (exactly the landed output):
+     - The exponent keeps an explicit sign and has no padding: `1e+16`,
+       `1.5e-7`.
      - An integral value has no fraction: `100`.
-     - It writes `-0`, `inf`, `-inf` and `NaN`; NaN never has a sign.
+     - `g` and `.Ng` follow C `%g`: N significant digits (default 6, zero
+       normalized to 1), scientific when the exponent of the value rounded to
+       N digits is below −4 or at least N, plain otherwise; trailing zeros are
+       removed.
+     - Non-finite values are written as the landed renderer writes them
+       (`inf`, `-inf`, `nan`).
+   - The ECMAScript window (−6 ≤ x < 21, `1e21`) of the 7 October draft is not
+     adopted. Changing the output is a proposed amendment of FB5 and SR19
+     that needs explicit owner ratification.
    - **Debug equals Display.** Every non-NaN value round-trips through Parse.
    - **Buffer.** The text is built in a `ShortestTextBytes` (32) stack buffer.
      The width is known before the first write, so padding needs one pass.
@@ -981,9 +1006,17 @@ export func Approx(expected: f64, actual: f64, tolerance: f64) fails TestError;
 **Compiler work.** None. The bit conversions landed with FLOAT-001 (see "Needs with no
 plan row").
 
-**Deletes.** No code. testing.md's `Expect.FloatApprox` spelling (plan §11).
+**Deletes.** Every landed `Std.Kernel.FloatText` symbol or float conformance
+body that M4 replaces or moves, by symbol, in this milestone; a structural test
+finds one float output owner. testing.md's `Expect.FloatApprox` spelling
+(plan §11).
 
-**Migration.** None: no float text exists before this milestone.
+**Migration.** Float text exists since INTERP-001 (FB5). M4 keeps its output
+byte for byte: a DIF run compares the new code with the landed renderer over
+the EXH sample and the oracle before the old symbols are deleted. The
+interpolation float corpus (`tests/corpus/run/interpolation/`, including
+`notation-thresholds.buk` and `static-presentations.buk`) migrates with the
+M3/M4 script; its expected outputs do not change.
 
 **Landable.** Yes. At the boundary:
 - one float output owner and one float parser exist;
