@@ -2456,7 +2456,6 @@ name = "{sdkName}"
 
         let mutable compilations = 0
         let mutable computations = 0
-        let mutable completed = false
 
         let work token =
             Helpers.compilationWork
@@ -2513,8 +2512,10 @@ name = "{sdkName}"
                 )
             )
 
+        // The owner and the waiters run on dedicated threads: the gates below need them running
+        // at the same time, which the thread pool of a saturated test process cannot promise.
         let owner =
-            Task.Run(fun () ->
+            Helpers.dedicated (fun () ->
                 obtain ownerWork (fun () ->
                     Interlocked.Increment(&compilations) |> ignore
                     ownerEntered.Set()
@@ -2538,7 +2539,7 @@ name = "{sdkName}"
 
         let waiters =
             Array.init capacity (fun _ ->
-                Task.Run(fun () ->
+                Helpers.dedicated (fun () ->
                     Assert.True(ownerEntered.Wait timeout)
                     let work = work waiterStop.Token
 
@@ -2549,7 +2550,16 @@ name = "{sdkName}"
                             obtain work compile |> Helpers.get
                     )))
 
-        try
+        let tasks () =
+            Seq.append (waiters |> Seq.map (fun task -> task :> Task)) [ owner :> Task ]
+
+        let cleanup completed =
+            releaseOwner.Set()
+
+            if not completed then
+                waiterStop.Cancel()
+
+        Helpers.runGated timeout tasks cleanup (fun () ->
             Assert.True(callers.Wait timeout)
             Assert.True(SpinWait.SpinUntil((fun () -> budget.Active = 0), timeout))
             releaseOwner.Set()
@@ -2569,22 +2579,7 @@ name = "{sdkName}"
                 match owner.GetAwaiter().GetResult() with
                 | Error CompilationCancelled -> Assert.True(ownerStop.IsCancellationRequested)
                 | _ -> failwith "the query owner must report the original request cancellation"
-            | _ -> owner.GetAwaiter().GetResult() |> Helpers.get |> assertProduct
-
-            completed <- true
-        finally
-            releaseOwner.Set()
-
-            if not completed then
-                waiterStop.Cancel()
-
-            Task.WhenAll(waiters).GetAwaiter().GetResult() |> ignore
-
-            try
-                owner.GetAwaiter().GetResult() |> ignore
-            with
-            | :? OperationCanceledException when outcome = "cancel" -> ()
-            | error when Object.ReferenceEquals(error, failure) -> ()
+            | _ -> owner.GetAwaiter().GetResult() |> Helpers.get |> assertProduct)
 
         Assert.Equal((if outcome = "success" then 1 else 2), compilations)
         Assert.Equal(1, computations)
@@ -3022,14 +3017,14 @@ name = "{sdkName}"
         let published = Collections.Concurrent.ConcurrentBag<bool>()
 
         let writer index =
-            Task.Run(fun () ->
+            Helpers.dedicatedAction (fun () ->
                 start.SignalAndWait()
 
                 for _ in 1..rounds do
                     published.Add(Result.isOk (LibraryArtifactStore.publish store libraryKey (entry index))))
 
         let reader () =
-            Task.Run(fun () ->
+            Helpers.dedicatedAction (fun () ->
                 start.SignalAndWait()
 
                 for _ in 1 .. rounds * 4 do

@@ -594,7 +594,8 @@ next request (ruling R46).
 - **Pipe.** The default name is `buk-<user SID (Windows) or effective uid
   (Linux)>-<identity>`, where the identity is the first 16 lowercase hex digits of
   SHA-256 over the exact bytes of `ready-to-run.json` in the host executable's
-  directory (`AppContext.BaseDirectory`, under its apphost or `dotnet`), or,
+  directory (`AppContext.BaseDirectory`; the host starts only under its self-contained
+  apphost), or,
   without that file, over UTF-8 lines
   `<file name>:<lowercase hex SHA-256 of the file>\n` for the directory's top-level
   `*.dll` and `*.json` files (ordinal, case-sensitive extensions) and the host

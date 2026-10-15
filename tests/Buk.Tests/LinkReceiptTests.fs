@@ -684,7 +684,7 @@ type LinkReceiptTests() =
                         match event with
                         | "output-lock-contended" -> contended.Set()
                         | "linked" when Interlocked.Exchange(&started.contents, 1) = 0 ->
-                            concurrent.Value <- Task.Run(fun () -> buildIn second output |> ignore)
+                            concurrent.Value <- Helpers.dedicatedAction (fun () -> buildIn second output |> ignore)
 
                             WaitHandle.WaitAny(
                                 [| contended.WaitHandle; (concurrent.Value :> IAsyncResult).AsyncWaitHandle |],

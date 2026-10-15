@@ -17,9 +17,9 @@
     <PublishReadyToRunEmitSymbols>false</PublishReadyToRunEmitSymbols>
     <Crossgen2TasksOverriden>false</Crossgen2TasksOverriden>
     <UsePackageDownload>true</UsePackageDownload>
-    <BukR2RPackVersion>10.0.11</BukR2RPackVersion>
-    <RuntimeFrameworkVersion>$(BukR2RPackVersion)</RuntimeFrameworkVersion>
-    <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
+    <!-- The host carries the pinned runtime pack (BukRuntimePackVersion) and starts through its
+         apphost, so it runs without any installed .NET runtime (decision RUNTIME-PATCH1). -->
+    <SelfContained>true</SelfContained>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Buk.Backend.Llvm\Buk.Backend.Llvm.fsproj" />
@@ -29,10 +29,10 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
-    <PackageReference Include="Microsoft.NETCore.App.Crossgen2.win-x64" Version="$(BukR2RPackVersion)" IsImplicitlyDefined="true" PrivateAssets="all" ExcludeAssets="all" />
-    <PackageReference Include="Microsoft.NETCore.App.Crossgen2.linux-x64" Version="$(BukR2RPackVersion)" IsImplicitlyDefined="true" PrivateAssets="all" ExcludeAssets="all" />
-    <PackageReference Include="Microsoft.NETCore.App.Runtime.win-x64" Version="$(BukR2RPackVersion)" IsImplicitlyDefined="true" PrivateAssets="all" ExcludeAssets="all" />
-    <PackageReference Include="Microsoft.NETCore.App.Runtime.linux-x64" Version="$(BukR2RPackVersion)" IsImplicitlyDefined="true" PrivateAssets="all" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.NETCore.App.Crossgen2.win-x64" Version="$(BukRuntimePackVersion)" IsImplicitlyDefined="true" PrivateAssets="all" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.NETCore.App.Crossgen2.linux-x64" Version="$(BukRuntimePackVersion)" IsImplicitlyDefined="true" PrivateAssets="all" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.NETCore.App.Runtime.win-x64" Version="$(BukRuntimePackVersion)" IsImplicitlyDefined="true" PrivateAssets="all" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.NETCore.App.Runtime.linux-x64" Version="$(BukRuntimePackVersion)" IsImplicitlyDefined="true" PrivateAssets="all" ExcludeAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="BuildRequest.fs" />

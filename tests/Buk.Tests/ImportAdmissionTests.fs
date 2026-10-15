@@ -949,7 +949,7 @@ type ImportAdmissionTests() =
 
             let consumers =
                 [| for _ in 1..8 ->
-                       Task.Run(fun () ->
+                       Helpers.dedicated (fun () ->
                            let queries = ImportAdmissionFixture.queries ()
                            let session = ImportAdmissionFixture.session cache
                            start.SignalAndWait()
@@ -1481,7 +1481,7 @@ type ImportAdmissionTests() =
 
             let handles =
                 [| for _ in 1..consumers ->
-                       Task.Run(fun () ->
+                       Helpers.dedicated (fun () ->
                            let queries = ImportAdmissionFixture.queries ()
                            start.SignalAndWait()
                            ImportAdmissionFixture.admit session queries bundlePath |> Helpers.get) |]
