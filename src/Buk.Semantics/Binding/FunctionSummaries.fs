@@ -1417,6 +1417,9 @@ module internal FunctionSummaries =
         | BareLocal of LocalId
         // An operand only lent or read in place.
         | Lent of BoundExpression
+        // An operand passed by `change`: lent for the call, and a place the callee may keep a taken
+        // argument in (BA8 retention), so a `take owner` beside it may stay in the caller's storage.
+        | Changed of BoundExpression
         // Operands whose values become part of this value.
         | Carried of BoundExpression list
         // Operands consumed as temporaries of this expression.
@@ -1452,7 +1455,8 @@ module internal FunctionSummaries =
         | BoundLocal local -> BareLocal local
         | BoundPass(index, Take, retires, _, nested) -> takenStep (Some index) retires nested
         | BoundTransfer(_, _, nested) -> takenStep None false nested
-        | BoundPass(_, (Look | Change), _, _, nested)
+        | BoundPass(_, Change, _, _, nested) -> Changed nested
+        | BoundPass(_, Look, _, _, nested)
         | BoundField(nested, _)
         | BoundIs(nested, _, _, _, _) -> Lent nested
         | BoundUnary(operator, nested) ->
@@ -1555,7 +1559,8 @@ module internal FunctionSummaries =
         match ownerStep value with
         | BareLocal local
         | MovedLocal(local, _) -> walk.Parameters.Contains local
-        | Lent nested -> reachesParameter walk nested
+        | Lent nested
+        | Changed nested -> reachesParameter walk nested
         | _ -> false
 
     // A direct `take owner` argument of a call: the callee's disposition (Committed or Discharged, or
@@ -1580,6 +1585,28 @@ module internal FunctionSummaries =
             if handsBack then
                 place walk StoredSite
 
+    // A taken thunk argument capturing `take owner`: the callee's disposition when it invokes the
+    // thunk (its own, or its published invocation dispositions), under the same hands-back gate and
+    // site rule as a direct argument (consumedBy): a callee that may return the thunk is not its
+    // disposition, and the owner continues in the call's value.
+    let private invokedBy (walk: OwnerWalk) target (position, thunk, captureIndex) site =
+        let handsBack = walk.Sites.HandsBack target
+
+        match walk.Sites.Direct target with
+        | Some disposition when not handsBack -> dispose walk disposition
+        | Some _ -> ()
+        | None ->
+            walk.Flow <-
+                { walk.Flow with
+                    Invocations = Set.add ((target, position), (thunk, captureIndex)) walk.Flow.Invocations }
+
+        match site with
+        | ReturnedSite -> ()
+        | PayloadSite
+        | StoredSite ->
+            if handsBack then
+                place walk StoredSite
+
     let rec private ownerExpression (walk: OwnerWalk) site (value: BoundExpression) =
         let expression = ownerExpression walk
         let kept = ownerExpression walk StoredSite
@@ -1590,7 +1617,8 @@ module internal FunctionSummaries =
         | MovedLocal _
         | BareLocal _
         | Leaf -> ()
-        | Lent nested ->
+        | Lent nested
+        | Changed nested ->
             if not (moved walk nested) then
                 kept nested
         | Carried values
@@ -1640,21 +1668,35 @@ module internal FunctionSummaries =
                 else
                     kept scoped)
 
+    // A call's arguments. A `take owner` argument (direct, or captured by a taken thunk) beside a
+    // `change` argument the caller does not reach through a parameter may be kept in that local
+    // storage by the callee (BA8 retention, read from the call site alone since owner types carry no
+    // retention fact; BP-R58), so the path is incomplete. Beside only parameter-reached `change`
+    // arguments it survives the caller's failure edges as a parameter-reached insertion does, and the
+    // callee's disposition stands.
     and private ownerArguments (walk: OwnerWalk) site target values =
+        let retainedLocally =
+            values
+            |> List.exists (fun argument ->
+                match ownerStep argument with
+                | Changed nested -> not (reachesParameter walk nested)
+                | _ -> false)
+
         for argument in values do
             match ownerStep argument with
-            | MovedLocal(local, Some position) when local = walk.Owner -> consumedBy walk target position site
+            | MovedLocal(local, Some position) when local = walk.Owner ->
+                if retainedLocally then
+                    place walk StoredSite
+                else
+                    consumedBy walk target position site
             | TakenThunk(position, thunk, captures) ->
                 for capture in captures do
                     match ownerStep capture with
                     | MovedLocal(local, Some captureIndex) when local = walk.Owner ->
-                        match walk.Sites.Direct target with
-                        | Some disposition -> dispose walk disposition
-                        | None ->
-                            walk.Flow <-
-                                { walk.Flow with
-                                    Invocations =
-                                        Set.add ((target, position), (thunk, captureIndex)) walk.Flow.Invocations }
+                        if retainedLocally then
+                            place walk StoredSite
+                        else
+                            invokedBy walk target (position, thunk, captureIndex) site
                     | _ -> ownerExpression walk StoredSite capture
             | _ -> ownerExpression walk StoredSite argument
 

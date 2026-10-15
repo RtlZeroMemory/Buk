@@ -457,6 +457,51 @@ module internal MirValue =
         | MirAwait _
         | MirScratchAllocator _ -> None
 
+    /// A `change` argument's root (FALLIBLE-JOIN-DISPOSITION-001, BP-R58): `Some root` for a
+    /// Change pass, whose root is the frame local its place names (argumentWindowRoot), and
+    /// None for every other value. A taken owner beside a Change argument the caller does not
+    /// reach through a parameter may stay in that local storage (BA8 retention).
+    let changePassRoot (value: MirValue) =
+        match value.Kind with
+        | MirPass(_, Change, _, _, nested) -> Some(argumentWindowRoot nested)
+        | MirPass _
+        | MirLoadLocal _
+        | MirErasedPack _
+        | MirOpaquePack _
+        | MirField _
+        | MirCasePayload _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirFloatConstant _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirFloatOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
+
     /// Where a callable value comes from, through passing and transfer wrappers: the body
     /// function of the closure literal it is (Choice1Of2), or the local it reads
     /// (Choice2Of2). Any other value is no closure literal's.
