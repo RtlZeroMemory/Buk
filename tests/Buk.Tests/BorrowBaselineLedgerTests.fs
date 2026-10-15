@@ -1187,7 +1187,8 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
 
                 // BP-R32: contract-unsound rows Sprint 1 rules open (C33 and its family, Join(a),
                 // C06 coincident liveness) close only through a reviewed contract repair, never by
-                // adjudication or shrinkage on an observation alone.
+                // adjudication or shrinkage on an observation alone. Programme ejection (OR5) is not closure:
+                // an ejected row stays a programme-owned open obligation with its reentry.
                 if sprintOneOpenSoundness key then
                     let repair = row.["contractRepair"]
 
@@ -1206,7 +1207,8 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                             && hash (Path.Combine(root, evidence)) = field "reviewEvidenceSha256" repair)
 
                     check
-                        (repaired || (status = "open" && partition = "programme-owned"))
+                        (repaired
+                         || ((status = "open" || status = "ejected") && partition = "programme-owned"))
                         ("sprint 1 open soundness row " + id)
 
                 let mechanism = row.["mechanism"]

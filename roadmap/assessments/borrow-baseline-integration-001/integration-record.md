@@ -1078,3 +1078,16 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
   (from rev-join r3 mutview): the BP-R32 theory asserts acceptance with exit 42 in both modes, no oracle
   violation, and the published `Save: fallible-take-dispositions = parameter[1]=Committed(Eat)|Committed(Keep)`.
   The siblings mutviewtake, mutviewstruct and spanalias stay unpinned (gap). Census 566 rows / 312 cases / 402 open.
+- C (re-merge of BUILD-RUNTIME-PATCH-001): `git merge --no-ff origin/main` (575622cc2) at `7b46c0751`,
+  tree `337d4826`; 27 files (build definition, lock files, `tools/buk.ps1`, test hardening), no conflicts.
+  The interim `NuGetAudit=false` override (BP-R5/R19) is dropped: the plain `pwsh ./tools/buk.ps1 build`
+  restore passed the audit, full Release rebuild 0 warnings/0 errors, `grants` PASS. Focused run through
+  heavy.ps1 (filter in `.buk/int-b3/c-filter.txt`: the merged test classes CompileHost, CompilerClient,
+  ImportAdmission, ImportFacts, LibraryArtifactCache, LibraryCompilationMemo, LinkReceipt, NativeImage,
+  Query, WorkerBudget, plus WireClosure, BorrowMatrixTool, BorrowRelation, DenseParity, RuntimeOracle and the
+  BorrowBaseline Ledger/Replay/Contract/Experiment and BorrowMatrix categories): 895/896, TRX
+  `.buk/test-results/7c8b926c…`. The one failure was mine, not the merge's: the BP-R32 closure guard refused
+  a programme ejection (OR5) of a Join(a) row in "raw failed cases stay open … accept programme ejection"
+  (BorrowBaselineReplayConsumerTests, a class my earlier runs had not selected). Ejection is not closure, so
+  the guard now admits `ejected` rows that stay programme-owned. Ledger + Replay classes 110/110 after the fix
+  (TRX `.buk/test-results/881c4a7d…`).
