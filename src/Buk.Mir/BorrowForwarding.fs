@@ -1080,10 +1080,11 @@ module internal BorrowForwarding =
     // A store through a write-token parameter (`slot.Replace(take next)`, throughToken with
     // the target a MutView or MutableSpan parameter) lands in the caller's referent, which
     // no contract can name as a retention target (OD2b): the caller's call retains every
-    // argument into that referent (BorrowCalls.retainingCalls, ruling BP-R46 B), a callable
+    // argument into that referent (BorrowIssue.callRetentions, ruling BP-R46 B), a callable
     // with its capture loans included, and checks them there, so an input's allocation
-    // backing or callable stored through it is admitted. A callee-local region's backing
-    // stays storesLocalAllocation's.
+    // backing or callable stored through it is admitted. An input that holds a write token
+    // is not retained there (a token is no retention source, OD2b), so what it leads to
+    // stays an escape, as does a callee-local region's backing (storesLocalAllocation).
     // The result: each offending parameter, and whether the stored value is its callable.
     let private incomingDependencies (check: RetentionCheck) target throughToken pointId value =
         let context = check.Context
@@ -1121,20 +1122,31 @@ module internal BorrowForwarding =
 
             let allocationBacked = recovery.AllocationBackedTypes.Contains nested.Type
 
-            if origin = EntryOrigin && not tokenReferent && (callable || allocationBacked) then
+            if origin = EntryOrigin && (callable || allocationBacked) then
                 place [] nested
                 |> Option.bind (fun source ->
                     let source =
                         { source with
                             Projections = source.Projections @ selection }
 
-                    if
-                        source.Root <> target
-                        && not (capturedTogether source)
-                        && not (retainedSource check target source)
-                    then
+                    let parameter =
                         function'.Parameters
                         |> List.tryFind (fun (parameter: MirParameter) -> parameter.LocalId = source.Root)
+
+                    // What another token input leads to is never retained into a token's
+                    // referent, by a caller or a closure's creator alike.
+                    let fromToken =
+                        tokenReferent
+                        && parameter
+                           |> Option.exists (fun parameter -> holdsWriteToken context.Origins parameter.Type)
+
+                    if
+                        source.Root <> target
+                        && (fromToken || not (capturedTogether source))
+                        && not (retainedSource check target source)
+                    then
+                        parameter
+                        |> Option.filter (fun _ -> not tokenReferent || fromToken)
                         |> Option.map (fun parameter -> parameter, callable)
                     else
                         None)

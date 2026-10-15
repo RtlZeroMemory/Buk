@@ -1401,7 +1401,17 @@ module internal BorrowRecovery =
           mutable ElementDepth: int
           // The loads whose whole value a growth-cycle cut already recovered (FR1 B2),
           // shared with that nested recovery so a cycle it meets again stops.
-          Flattened: HashSet<FunctionId * PointId * LocalId> }
+          Flattened: HashSet<FunctionId * PointId * LocalId>
+          // The loads this recovery already expanded into their reaching definitions,
+          // with the carrier, selection and fallback they were expanded for.
+          Expanded:
+              HashSet<
+                  PointId *
+                  LocalId *
+                  PlaceProjection list *
+                  PlaceProjection list *
+                  (MirValue * PlaceProjection list * PlaceProjection list) option
+               > }
 
     let private elementType
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
@@ -1972,6 +1982,54 @@ module internal BorrowRecovery =
         | Some resultType, Some sourceType -> resultType = sourceType
         | _ -> false
 
+    // Whether a body's flow graph has no cycle (Kahn's algorithm over its flow edges),
+    // computed once per graph shape.
+    let private acyclicShapes =
+        System.Runtime.CompilerServices.ConditionalWeakTable<MirFunctionGraph, obj>()
+
+    let private flowAcyclic (graph: BorrowStoreGraph) =
+        match acyclicShapes.TryGetValue graph.Shape with
+        | true, known -> unbox<bool> known
+        | _ ->
+            let indegree = Dictionary<PointId, int>()
+            let successors = Dictionary<PointId, ResizeArray<PointId>>()
+
+            for source, target in graph.FlowEdges do
+                if not (indegree.ContainsKey source) then
+                    indegree[source] <- 0
+
+                indegree[target] <-
+                    (match indegree.TryGetValue target with
+                     | true, count -> count
+                     | _ -> 0)
+                    + 1
+
+                match successors.TryGetValue source with
+                | true, list -> list.Add target
+                | _ -> successors[source] <- ResizeArray [ target ]
+
+            let ready =
+                Stack<PointId>(indegree |> Seq.filter (fun entry -> entry.Value = 0) |> Seq.map _.Key)
+
+            let mutable ordered = 0
+
+            while ready.Count > 0 do
+                let point = ready.Pop()
+                ordered <- ordered + 1
+
+                match successors.TryGetValue point with
+                | true, list ->
+                    for next in list do
+                        indegree[next] <- indegree[next] - 1
+
+                        if indegree[next] = 0 then
+                            ready.Push next
+                | _ -> ()
+
+            let acyclic = ordered = indegree.Count
+            acyclicShapes.AddOrUpdate(graph.Shape, box acyclic)
+            acyclic
+
     let rec private recoverValues
         (context: BorrowRecoveryFacts)
         allocationBackingOnly
@@ -2027,36 +2085,47 @@ module internal BorrowRecovery =
               Found = ResizeArray<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin>()
               ElementStorageCache = Dictionary<PointId option * MirValue, (MirValue * PointId option) list option>()
               ElementDepth = 0
-              Flattened = flattened }
+              Flattened = flattened
+              Expanded = HashSet(HashIdentity.Structural) }
 
         let recoveryProblem = context.Problem
         let pending = recovery.Pending
         pending.Push(root, [], [], at, None, visiting)
 
         // `visiting` stops a cycle of reaching definitions on one path; the work
-        // count bounds the paths, which may share definitions across joins.
+        // count bounds the paths, which may share definitions across joins. In a body
+        // whose flow has no cycle `visiting` never stops a path, so a step met again on
+        // another path (the same value, carrier, selection, point and fallback) finds
+        // nothing new and is taken once: a chain of calls each backed by two copies of
+        // the previous link (`let p2 = Choose(c, p1, p1)`) would otherwise double the
+        // work at every link.
+        let acyclic = flowAcyclic graph
+        let taken = HashSet(HashIdentity.Structural)
+
         while pending.Count > 0 && work.Value <= QueryLimits.defaults.MaxMirWork do
             let value, prefix, selection, at, fallback, visiting = pending.Pop()
-            work.Value <- work.Value + 1
 
-            if work.Value > QueryLimits.defaults.MaxMirWork then
-                RecoveryProblem.set recoveryProblem
-                <| Some "MIR061 borrow origin recovery exceeds the bounded work limit"
+            if not acyclic || taken.Add((value, prefix, selection, at, fallback)) then
+                work.Value <- work.Value + 1
 
-            // A terminator-produced value read its operands at that terminator, before a
-            // Take there moved them: boundary producers and the allocation backing
-            // (a scratch-allocated payload moved into a Shared owner) read them there.
-            // A point-free recovery stays point-free.
-            let at =
-                if producersOnly || (allocationBackingOnly && at.IsSome) then
-                    valueProducerPoint graph at value
-                else
-                    at
+                if work.Value > QueryLimits.defaults.MaxMirWork then
+                    RecoveryProblem.set recoveryProblem
+                    <| Some "MIR061 borrow origin recovery exceeds the bounded work limit"
 
-            let value =
-                checkedPredecessorValue graph.BlocksById value |> Option.defaultValue value
+                // A terminator-produced value read its operands at that terminator, before a
+                // Take there moved them: boundary producers and the allocation backing
+                // (a scratch-allocated payload moved into a Shared owner) read them there.
+                // A point-free recovery stays point-free.
+                let at =
+                    if producersOnly || (allocationBackingOnly && at.IsSome) then
+                        valueProducerPoint graph at value
+                    else
+                        at
 
-            recoverValue recovery value (prefix, selection, at, fallback, visiting)
+                let value =
+                    checkedPredecessorValue graph.BlocksById value |> Option.defaultValue value
+
+                recoverValue recovery value (prefix, selection, at, fallback, visiting)
 
         if pending.Count > 0 then
             RecoveryProblem.set recoveryProblem
@@ -2385,7 +2454,16 @@ module internal BorrowRecovery =
 
                 for nested, _, nestedSelection, origin in whole do
                     found.Add(nested, prefix, nestedSelection, origin)
-        | Some at, _ when not (Set.contains (at, local, selection) visiting) ->
+        // A load already expanded for the same carrier, selection and fallback (reached
+        // again on another path, so with other `visiting` entries) adds nothing: its
+        // first expansion follows every reaching definition and mutation, as a revisit
+        // along one path does (FR-14 below). Without this, a chain of calls each backed
+        // by two copies of the previous link (`let p2 = Choose(c, p1, p1)`) doubles the
+        // work at every link.
+        | Some at, _ when
+            not (Set.contains (at, local, selection) visiting)
+            && recovery.Expanded.Add((at, local, prefix, selection, fallback))
+            ->
             let definitions, unknown, incoming, mutations, _ =
                 storesReaching recovery.Graph at local selection
 

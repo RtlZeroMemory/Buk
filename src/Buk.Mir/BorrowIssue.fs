@@ -684,7 +684,9 @@ module internal BorrowIssue =
         // (BorrowForwarding.incomingDependencies). A closure invoked here, or handed to a
         // call that may invoke it, may store any capture through a captured token, which
         // its body admits as a store between captures (ruling BP-R49), so a captured
-        // token's referent retains every other capture. A referent that can hold nothing
+        // token's referent retains every other capture. An input that holds a write token
+        // is no retention source (OD2b): the callee may store nothing it leads to
+        // (BorrowForwarding keeps that an escape). A referent that can hold nothing
         // (`MutableSpan[u8]`) keeps nothing. A token this body cannot name as a place
         // keeps that dependency unseen, so the call is rejected (fail closed).
         let tokenRetained point issuePoint (inputs: MirValue list) =
@@ -704,6 +706,7 @@ module internal BorrowIssue =
                           |> List.indexed
                           |> List.filter (fun (other, value) ->
                               other <> index
+                              && not (holdsWriteToken origins value.Type)
                               && (canHold value.Type || value.Type = recovery.Builtins.Allocator))
                           |> List.map snd
 
