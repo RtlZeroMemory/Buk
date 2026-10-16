@@ -2029,11 +2029,11 @@ module BorrowClassifier =
     /// admission (MirSummaryScheduler) and every caller through the slot (BorrowCalls)
     /// read this one function, so source and source-free consumers agree.
     let instantiatedSlotReading
-        (classifier: BorrowClassifier)
+        (classifier: BorrowClassifierOf<'Type>)
         hasReceiver
         (modes: PassingMode list)
-        (types: TypeId list)
-        resultType
+        (types: 'Type list)
+        (resultType: 'Type)
         (stated: RelationDescriptor)
         =
         let statedRelations = RelationDescriptor.relations stated

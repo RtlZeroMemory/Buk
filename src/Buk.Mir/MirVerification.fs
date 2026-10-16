@@ -183,9 +183,17 @@ module internal MirVerification =
         // Type parameters a `requires T: Copy` bound proves Copy (decision GC4).
         let copyBoundTypes = MirFacts.copyBoundTypes body
 
-        let invalidSnapshots = MirContracts.invalidSnapshots expectedPhase body
+        // A malformed value is rejected before any pass reads one (ruling BP-R93).
+        let malformed =
+            body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+            |> List.exists MirValueVerification.malformedFunction
 
-        if invalidSnapshots then
+        let invalidSnapshots =
+            not malformed && MirContracts.invalidSnapshots expectedPhase body
+
+        if malformed then
+            Error(InvariantViolation MirValueVerification.malformedValueMessage)
+        elif invalidSnapshots then
             Error(InvariantViolation "MIR015 invalid deferred Copy snapshot")
         elif body.Phase <> expectedPhase then
             Error(InvariantViolation $"MIR007 phase mismatch: expected {expectedPhase}, found {body.Phase}")

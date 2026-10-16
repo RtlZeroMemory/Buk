@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 9:12
+// FN2 twin: a rebound token names another referent, so the Replace result cannot claim
+// the entry slot's payload; the returned payload escapes the stated contract.
+module Main;
+func Swap(change slot: MutView[Span[u8]], take replacement: MutView[Span[u8]], empty: Span[u8]): Span[u8] [prior_backed_by(result, slot), backed_by(slot, replacement)] {
+    slot = replacement;
+    return slot.Replace(empty);
+}
+export func Main(): i32 { return 42; }

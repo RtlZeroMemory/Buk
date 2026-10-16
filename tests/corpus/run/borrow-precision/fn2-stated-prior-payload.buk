@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FN2: the stated spelling, prior_backed_by(result, slot) with the retention of `next`,
+// is admitted where inference proves it and reads like the inferred one at the caller.
+module Main;
+func Swap(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] [prior_backed_by(result, slot), backed_by(slot, next)] {
+    return slot.Replace(next);
+}
+export func Main(): i32 {
+    var first: [u8; 1] = [42];
+    var second: [u8; 1] = [7];
+    var holders: [Span[u8]; 1] = [first.AsSpan()];
+    var slot = match holders.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+    let old = Swap(change slot, second.AsSpan());
+    second[0] = 1;
+    return i32.From(old[0]);
+}

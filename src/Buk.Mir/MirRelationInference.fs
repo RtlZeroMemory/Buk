@@ -1976,7 +1976,11 @@ module internal MirRelationInference =
                                 blockValues block |> List.exists (loadsLocal parameter.LocalId) && cyclic block)
                         )
                         ->
-                        Some(parameter.LocalId, { Root = BoundarySignature.indexRoot function'.HasReceiver index; Path = [] })
+                        Some(
+                            parameter.LocalId,
+                            { Root = BoundarySignature.indexRoot function'.HasReceiver index
+                              Path = [] }
+                        )
                     | _ -> None)
                 |> Map.ofList
 

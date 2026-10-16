@@ -1,7 +1,7 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel
-// expect-error: SEM202 @ 15:5
-// Precision regression accepted for soundness (coordinator ruling, 8 October 2026); reopened by REPLACE-RESULT-BACKING-001. The retained `second` view now lands on the token aliases, and the Replace result is inferred to borrow the token, so `old` keeps it live. PR66 accepted only because the retained loan sat on a dead carrier.
+// expect-exit: 42
+// FN2 (REPLACE-RESULT-BACKING-001): Swap is inferred as prior_backed_by(result, slot), the payload the token's referent held at entry, so `old` keeps `first`'s loan and no loan of the token; `second`, retained only in the retired holders, may change (was SEM202, the precision regression PR69 accepted for soundness). Twins: fail/borrow-precision/fn2-*.
 module Main;
 func Swap(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] {
     return slot.Replace(next);
