@@ -204,6 +204,105 @@ export func Make(change s: Two): P { return P { Value: Pair { A: G(s), B: s.Y.As
                 Assert.Contains("'Make'", diagnostic.Message)
             | other -> failwithf "%s producer did not reject before publication: %A" expected other
 
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``imported callables refine a callable type with fewer atoms from source and source-free``() =
+        // FN3 stage 2, class A (BP-R114) across packages: an imported function coerced to a
+        // callable type whose reading borrows more paths, and a value of an imported narrower
+        // callable type passed where the wider one is required. Callers loan by the callable
+        // type, so a write of a source while the wider-only path is used stays SEM202.
+        let consumer =
+            """module Main;
+import Joins.Api.{Mk, Two, Byte, Narrow};
+func Read(t: Two): i32 { return match t.B { .Some(s) => i32.From(Byte(s)), .None => i32.From(Byte(t.A)), }; }
+func Use(f: func(Span[u8]): Two): i32 { var y: [u8; 2] = [40; 2]; let u = f(y.AsSpan()); return Read(u); }
+export func Main(): i32 {
+    var x: [u8; 2] = [42; 2];
+    let f: func(Span[u8]): Two = Mk; let t = f(x.AsSpan());
+    let n: Narrow = Mk;
+    return Read(t) + Use(n) - 40;
+}"""
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "joins")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "src", "api.buk"),
+            """module Joins.Api;
+
+export view struct Two { A: Span[u8]; B: Option[Span[u8]]; }
+export type Narrow = func(a: Span[u8]): (Two) [borrows(result.A, a), backed_by(result.A, a)];
+export func Mk(a: Span[u8]): Two { return Two { A: a, B: Option[Span[u8]].None }; }
+export func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+"""
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"joins\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "joins = { path = \"joins\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        // The twins: a write of x while only t.B, which the callable type's reading borrows
+        // and Mk's own contract does not, is used; and a write of y inside the wider callable's
+        // caller while u.B is used.
+        let twins =
+            [ consumer.Replace(
+                  "    return Read(t) + Use(n) - 40;",
+                  "    x[0] = 7; let k = match t.B { .Some(s) => i32.From(Byte(s)), .None => 42, }; return k + Use(n) - 40;"
+              )
+              consumer.Replace(
+                  "let u = f(y.AsSpan()); return Read(u);",
+                  "let u = f(y.AsSpan()); y[0] = 7; return match u.B { .Some(s) => i32.From(Byte(s)), .None => 40, };"
+              ) ]
+
+        for twin in twins do
+            File.WriteAllText(Path.Combine(root, "src", "main.buk"), twin)
+
+            match Service.build manifest (Path.Combine(root, "twin-out")) with
+            | Error(UserDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+            | other -> failwithf "callable-type loan was lost from source: %A" other
+
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), consumer)
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        Directory.Delete(Path.Combine(library, "src"), true)
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        let compile source =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(source: string))
+                [ StableKey.create "joins" |> Helpers.get, Path.Combine(output, "joins.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled = compile consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        for twin in twins do
+            match compile twin with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+            | other -> failwithf "callable-type loan was lost source-free: %A" other
+
     [<Theory; InlineData("mixed-opaque-valid", 42); InlineData("mixed-opaque-write", 0); Trait("Category", "BorrowCore")>]
     member _.``mixed opaque producer is the mixed-authority pair and a live shared-source write is located``
         (name: string, expected: int)

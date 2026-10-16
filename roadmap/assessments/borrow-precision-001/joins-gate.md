@@ -259,6 +259,24 @@ cross-package forms to `BorrowRelationNativeTests`:
 
 **Verdict: PROVEN-FINITE, conditional on T2.12b.**
 
+**T4.4 outcome (implemented after MERGE-BASE `728524c42`, EXITS T2.12b).** `refinesWith` gains the
+callable-type mode, reached only through `refines` (so `CallableContract.admits`, `satisfies` and
+`argumentAdmits`); `refinesConformance` keeps the equal-count rule, and its mismatch presentation reads
+the conformance mode (`refinesConformanceShape`). Rule 2's cross-kind arm carries the writability key:
+a required shared atom of a writable place is met by a supplied `Owned` only through its exclusive
+partner. Verdicts against the table above:
+- `callable-fewer-atoms{,-closure,-parameter}`, `callable-owned-leaf` and
+  `recursive-type-callable-fewer-atoms` moved to `run/borrow-joins`: 42 natively and in an oracle build.
+- The twins `callable-fewer-atoms-twin` and `recursive-type-callable-fewer-atoms-twin` are SEM202; the
+  other twins keep their verdicts; `callable-scratch-list-only-stated` is rejected with SEM351 at its
+  producer (the id moved with T2.12b, rev-a N2); the rev-a probes a04, a10 and a12 are SEM351.
+- `callable-owned-for-borrowing-reading` stays SEM359: `Mk`'s own body fails with the MIR061
+  static-bytes view error (rev-method F9, TOTAL-MIR), so it has no contract to refine.
+- g02 is NOT fixed by A (§7, rev-a F3): the instance closure carries a whole-result borrow atom.
+- Cross-package: `BorrowRelationNativeTests` "imported callables refine a callable type with fewer
+  atoms from source and source-free" (an imported function coerced, a value of an imported narrower
+  callable type passed as a wider one, both SEM202 twins, from source and source-free).
+
 ## 4. Class B: mixed shared/exclusive authority on one public path, and sub-case B0
 
 ### 4.1 Shape and admitted places
@@ -567,7 +585,7 @@ plus the census caseRefs; rev-method F7):
 | O5 | SEM359's text lists "the captured environment" for a named function | DIAG |
 | O6 | SEM410 names the `internal func Make` of module `Parts.Api` "a closure" (`fail/modules-joins-opaque-mixed`) | DIAG |
 | rev-a F1 | Wrong code on base: a04, a10 and a12 (callable and slot refinement drop allocation backing that callers never loan) | EXITS (T2.12b) |
-| rev-a F3 | Internal error MIR079 on g02 (a generic closure coercion with `T = Span[u8]`) | fixed by A at the refinement owner; recorded until then |
+| rev-a F3 | Internal error MIR079 on g02 (a generic closure coercion with `T = Span[u8]`). Not fixed by A (T4.4): the closure's relations at the instance carry a whole-result `SharedBorrow(result, [a])` that no atom of the instance reading covers, and rule 2 admits only an `Owned` path. Valid program; fails closed. Probe `probes/generic-closure-instance-whole-result-MIR079.buk`, census row `internal/generic-closure-instance-whole-result-MIR079` | PLACES S2 family (generic instance precision; BORROW-PRECISION-SURVIVORS-001, programme-owned and open) |
 | rev-b P3-2 | Internal error MIR027 on b15m (forwarding a holder downgrade into a token callee) | RELATIONS |
 | rev-method F9 | Internal error MIR061 on i6 (a static string-bytes view stored in a view struct; also i1, i3 and rev-method a4) | TOTAL-MIR |
 | O7 (new) | Internal error MIR032 on `.buk/jp/p/bl0-leaf-projection-call-result.buk`, a field-visible `return Make(change s, a).B;` (no mix involved) | TOTAL-MIR (internal errors) |

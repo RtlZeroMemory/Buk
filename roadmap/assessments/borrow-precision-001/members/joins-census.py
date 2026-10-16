@@ -6,7 +6,7 @@ Run from the worktree root: python roadmap/assessments/borrow-precision-001/memb
    byte-identical to <base>. No observation and no compiler, assembly or driver identity is written.
 2. Re-projects the file cases whose corpus file this branch changed (header and hashes) through
    tools/borrow-matrix.ps1 census.
-3. Adds the two internal-error rows class B unmasks (BP-R129): both fail closed, both reproduce on main
+3. Adds the internal-error rows: the two class B unmasks (BP-R129) and g02, which class A does not fix: both fail closed, both reproduce on main
    without any mix, both stay programme-owned and open.
 Idempotent: a second run changes nothing.
 """
@@ -120,6 +120,16 @@ NEW_ROWS = [
      'Class B unmasks it on the former gate pin opaque-mixed-holder-forward (SEM410 before T4.4 masked it).',
      ['look-holder-write-token-forward-exclusive.buk', 'look-holder-write-token-forward-visible.buk',
       'opaque-mixed-holder-forward.buk']),
+    ('internal/generic-closure-instance-whole-result-MIR079', ['MIR079'],
+     'BORROW-PRECISION-001 PLACES S2 family (generic instance precision; BORROW-PRECISION-SURVIVORS-001, '
+     'programme-owned and open, BP-R110)',
+     'rev-a g02: a closure coerced to func(Span[u8]): Two[T] inside a generic body fails closed (MIR079 invalid '
+     'callable closure) at the Use[Span[u8]] instance. The relations of the closure there carry a whole-result '
+     'SharedBorrow(result, [a]) beside result.A, which no atom of the instance reading (result.A, result.B.Some) '
+     'covers, so CallableContract.admits refuses it. A valid program: the T = i32 form and the concrete '
+     'Two[Span[u8]] closure run 42. The gate record expected FN3 class A to fix it; class A (implemented in T4.4) '
+     'does not, because rule 2 admits only an Owned path and the whole-result atom is a borrow.',
+     ['generic-closure-instance-whole-result-MIR079.buk']),
 ]
 
 rows = {row['id']: row for row in census['rows']}

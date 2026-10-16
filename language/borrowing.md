@@ -224,6 +224,20 @@ declaration's stated contract is read as exact by its direct callers, so it
 must state every Take transfer and backing of an allocation-backed result
 (SEM358).
 
+A callable type's contract is an upper bound (FN3 stage 2, class A): a value
+coerced to a callable type may borrow on fewer result paths, or on narrower
+paths from fewer sources, than the type's reading, because callers through the
+type loan by the type's contract, never by the value's. Every relation the value
+has must lie within one of the type's: a borrow or backing within a covering
+borrow or backing, an owned result path within any borrow or backing of a
+covering path (a shared requirement of a writable path only through its
+exclusive partner), and a `NoSuspendWhileLive` on or under a required one. The
+type's guarantees, every `Disjoint` and every owned path it states, must be met
+exactly, and a supplied `Disjoint` the type does not state, or an owned path no relation of the type
+covers, is refused. A direct call stays
+path-precise. Conformance refinement is unchanged: a member keeps its slot's
+fact count (CONFREF1).
+
 In particular, `Disjoint(A.Inner, B.Inner)` does not imply `Disjoint(A, B)`.
 Disjoint whole regions do imply disjoint contained regions when containment is
 established under the same region interpretation. Endpoint order is immaterial.

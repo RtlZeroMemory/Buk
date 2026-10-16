@@ -542,9 +542,14 @@ module RelationDescriptor =
                 | NoSuspendWhileLive left, NoSuspendWhileLive right ->
                     if upperBound then covers left right else covers right left
                 // Class A, rule 2: an owned supplied path refines any upper-bound requirement
-                // covering it; callers of the wider contract only loan more than needed.
-                | (SharedBorrow(leftTarget, _) | ExclusiveBorrow(leftTarget, _) | BackedBy(leftTarget, _)),
-                  Owned right when upperBound -> covers leftTarget right
+                // covering it; callers of the wider contract only loan more than needed. The
+                // writability key goes with this cross-kind match as with every other (BP-R114):
+                // a required shared atom of a writable place is met only through its exclusive
+                // partner, which covers the same owned path.
+                | SharedBorrow(leftTarget, _), Owned right when upperBound ->
+                    not (requiredWritable leftTarget) && covers leftTarget right
+                | (ExclusiveBorrow(leftTarget, _) | BackedBy(leftTarget, _)), Owned right when upperBound ->
+                    covers leftTarget right
                 | SharedBorrow(leftTarget, leftSources), SharedBorrow(rightTarget, rightSources)
                 | BackedBy(leftTarget, leftSources), BackedBy(rightTarget, rightSources) ->
                     covers leftTarget rightTarget && sourcesCover leftSources rightSources

@@ -1,9 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM359 @ 11:53
+// expect-error: SEM202 @ 12:110
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): class C/A unsafe twin: under class A
 // this write to x while n is live must be SEM202 (today SEM359).
+// FN3 stage 2 implemented (T4.4, BP-R114, class A): the coercion is admitted and callers loan by the type, so the write is SEM202.
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 struct Node { V: Span[u8]; Next: Option[Box[Node]]; }

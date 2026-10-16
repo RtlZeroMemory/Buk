@@ -1,11 +1,12 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM359 @ 13:53
+// expect-exit: 42
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): class C specimen. A recursive type
 // reaches itself only through an owner (Box), where EL1 stops, so the recursion cut is not
 // reached; the rejection is class A's (the reading also borrows result.Next.Some). SEM359 today;
 // under class A it runs 42.
+// FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114, class A): accepted; runs 42 natively and in an oracle build.
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 struct Node { V: Span[u8]; Next: Option[Box[Node]]; }

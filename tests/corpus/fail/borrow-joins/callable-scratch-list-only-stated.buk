@@ -1,11 +1,12 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM359 @ 17:22
+// expect-error: SEM351 @ 21:9
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): class A twin (rev-a a06): a closure
 // whose result lives in a scratch allocation, coerced to .SharedFrom(a). SEM359 today only through
 // the equal-count rule. It must stay rejected under A, which is conditional on the EXITS fix
 // T2.12b (rev-a F1).
+// FN3 stage 2 implemented (T4.4, BP-R114, class A) after EXITS T2.12b: still rejected; the closure's scratch backing is now SEM351 at its producer (the id moved, rev-a N2).
 module Main;
 type Mk = func(a: Span[u32]): List[u32] [relation result = .SharedFrom(a)];
 func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
