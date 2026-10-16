@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// FIELD-STORE-LOAN-001: the whole holder is copied out after the field store and read after the write (SEM202 at the write).
+module Main;
+struct Holder { S: Span[u8]; N: i32; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+export func Main(): i32
+{
+    var a: [u8; 2] = [42; 2];
+    let b: [u8; 1] = [7; 1];
+    var h = Holder { S: b.AsSpan(), N: 0 };
+    h.S = a.AsSpan();
+    let g = h;
+    a[0] = 7;
+    return i32.From(Head(g.S));
+}

@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 12:5
+// FIELD-STORE-LOAN-001 escape twin: a local holder whose field holds a local array's view is stored into a Change parameter (SEM351).
+module Main;
+struct Holder { S: Span[u8]; }
+func Put(change out: Holder)
+{
+    let a: [u8; 2] = [42; 2];
+    var h = Holder { S: out.S };
+    h.S = a.AsSpan();
+    out = h;
+}
+export func Main(): i32 { let b: [u8; 1] = [7; 1]; var o = Holder { S: b.AsSpan() }; Put(change o); return i32.Truncate(o.S.Count()); }

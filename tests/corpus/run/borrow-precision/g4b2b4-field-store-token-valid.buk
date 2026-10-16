@@ -1,9 +1,8 @@
-// corpus: fail
+// corpus: run
 // deps:
-// expect-error: SEM351 @ 11:180
-// FIELD-STORE-LOAN-001: this pins today's conservative SEM351 at the local field store. The
-// follow-up carries the stored view's loans onto the holder's field place, and flips it to run/ (exit 42).
-// Exact surviving probe: tests/borrow-matrix/g4b2b4/field-store-token-valid.buk
+// expect-exit: 42
+// FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a held token stored into a local holder's field moves it there (SEM117 if the old field is read again);
+// the field place carries its loans. Exact surviving probe: tests/borrow-matrix/g4b2b4/field-store-token-valid.buk
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
 struct Holder { Span: MutableSpan[u8]; }
