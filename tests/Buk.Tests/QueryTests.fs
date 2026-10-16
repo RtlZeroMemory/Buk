@@ -1654,9 +1654,11 @@ type QueryTests() =
         with
         | Error(CompilationCapacity capacity) ->
             Assert.Equal("mir-work", capacity.Limit)
-            // The borrow explanation lowers Echo first, whose relation inference now
-            // charges mir-work (BORROW-PRECISION-CLOSEOUT-001), so it stops there.
-            Assert.StartsWith("MirGeneric:", capacity.Key)
+            // The borrow explanation's semantic request first computes the package interface,
+            // which lowers Echo, whose relation inference charges mir-work
+            // (BORROW-PRECISION-CLOSEOUT-001), so it stops there (the deleted text route
+            // started at MirGeneric; EXPLAIN-BORROW-QUERY-001).
+            Assert.StartsWith("PackageInterface:", capacity.Key)
         | other -> failwithf "expected lowering capacity, got %A" other
 
         // Without an export whose lowering infers relations, lowering charges no mir-work,
