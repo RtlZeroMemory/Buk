@@ -1,24 +1,42 @@
-borrow: snapshot 7320295645974123fdd6da278d22d314a4356c9010738f333cc39b7ccf6b6c6f
+borrow: snapshot <snapshot>
 file: <case>\src\main.buk
 locations: zero-based UTF-16 offsets, start:length
-SEM202 (7320295645974123fdd6da278d22d314a4356c9010738f333cc39b7ccf6b6c6f:SEM202:44:9)
-  source-rejection.diagnostic: SEM202
-  source-rejection.owner: binding
-  source-rejection.category: Semantic
-  cause: indexed mutation requires MutableSpan rather than Span[u8]
-  primary: 44:9
-  consequence: The source is rejected by the named compiler stage.
-  unknown: The diagnostic owner did not supply a verified public contract or an equivalent repair.
-SEM202 (7320295645974123fdd6da278d22d314a4356c9010738f333cc39b7ccf6b6c6f:SEM202:93:9)
-  source-rejection.diagnostic: SEM202
-  source-rejection.owner: binding
-  source-rejection.category: Semantic
-  cause: indexed mutation requires MutableSpan rather than Span[u8]
-  primary: 93:9
-  consequence: The source is rejected by the named compiler stage.
-  unknown: The diagnostic owner did not supply a verified public contract or an equivalent repair.
-SEM202: indexed mutation requires MutableSpan rather than Span[u8]
-  primary: 44:9
-SEM202: indexed mutation requires MutableSpan rather than Span[u8]
-  primary: 93:9
-unknown: Source rejection prevented a verified public contract; no repair equivalence was proven.
+Main (test/Main/function/Main)
+  cause: verified public declaration contract
+  consequence: Consumers must satisfy this normalized public contract.
+  unknown: The public contract does not retain the private operation that introduced an inferred fact.
+conflicting borrow activation (<snapshot>:borrow:activation:373:19,borrow-issued:344:28,later-use:393:22,source-place:314:29,borrowed-item:344:28)
+  borrow-conflict.relations: ResetInvalidationLoan
+  borrow-conflict.witness-use: reachable after activation
+  cause: Conflicting reset while the borrowed item remains live.
+  activation: 373:19
+  borrow-issued: 344:28
+  later-use: 393:22
+  source-place: 314:29
+  borrowed-item: 344:28
+  consequence: The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.
+  unknown: No semantics-preserving repair has been proven for this conflict.
+conflicting borrow activation (<snapshot>:borrow:activation:496:20,borrow-issued:470:25,later-use:517:18,source-place:439:30,borrowed-item:470:25)
+  borrow-conflict.relations: ResetInvalidationLoan
+  borrow-conflict.witness-use: reachable after activation
+  cause: Conflicting reset while the borrowed item remains live.
+  activation: 496:20
+  borrow-issued: 470:25
+  later-use: 517:18
+  source-place: 439:30
+  borrowed-item: 470:25
+  consequence: The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.
+  unknown: No semantics-preserving repair has been proven for this conflict.
+SEM202: 'cell' is reset here while 'borrowed', which borrows from it, is still live
+  primary: 373:19
+  related: 344:28
+  related: 393:22
+  related: 314:29
+  note: 'borrowed' borrows from 'cell' until 'cell' is reset; end that use of 'borrowed' before 'cell' is reset
+SEM202: 'other' is reset here while 'held', which borrows from it, is still live
+  primary: 496:20
+  related: 470:25
+  related: 517:18
+  related: 439:30
+  note: 'held' borrows from 'other' until 'other' is reset; end that use of 'held' before 'other' is reset
+unknown: Private operation history is unavailable except for reported borrow and execution witnesses; repairs are limited to authenticated canonical candidates.

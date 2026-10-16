@@ -1,45 +1,84 @@
 {
   "schemaVersion": 1,
   "subject": "borrow",
-  "snapshotIdentity": "79fbdf0bffb734aed099e40b1748e5093e0b0c6a45ebd06ed486048959d1e786",
+  "snapshotIdentity": "<snapshot>",
   "fileIdentity": "<case>\\src\\main.buk",
-  "publicContractHash": null,
+  "publicContractHash": "097cfdb982ec14c1fa852f1c2b26d09c46c8b5e024aa93ef39cd29406e580e72",
   "explanations": [
     {
-      "subjectIdentity": "79fbdf0bffb734aed099e40b1748e5093e0b0c6a45ebd06ed486048959d1e786:SEM202:42:9",
-      "name": "SEM202",
+      "subjectIdentity": "test/Main/function/Main",
+      "name": "Main",
       "truth": [
         {
-          "kind": "source-rejection",
-          "subject": "79fbdf0bffb734aed099e40b1748e5093e0b0c6a45ebd06ed486048959d1e786:SEM202:42:9",
+          "kind": "access",
+          "subject": "test/Main/function/Main",
+          "properties": []
+        }
+      ],
+      "cause": "verified public declaration contract",
+      "witnesses": [],
+      "consequence": "Consumers must satisfy this normalized public contract.",
+      "unsupportedReason": "The public contract does not retain the private operation that introduced an inferred fact."
+    },
+    {
+      "subjectIdentity": "<snapshot>:borrow:activation:379:19,borrow-issued:350:28,later-use:399:22,source-place:320:29,borrowed-item:350:28",
+      "name": "conflicting borrow activation",
+      "truth": [
+        {
+          "kind": "borrow-conflict",
+          "subject": "<snapshot>:borrow:activation:379:19,borrow-issued:350:28,later-use:399:22,source-place:320:29,borrowed-item:350:28",
           "properties": [
             {
-              "item1": "diagnostic",
-              "item2": "SEM202"
+              "item1": "relations",
+              "item2": "ResetInvalidationLoan"
             },
             {
-              "item1": "owner",
-              "item2": "binding"
-            },
-            {
-              "item1": "category",
-              "item2": "Semantic"
+              "item1": "witness-use",
+              "item2": "reachable after activation"
             }
           ]
         }
       ],
-      "cause": "indexed mutation requires MutableSpan rather than Span[u8]",
+      "cause": "Conflicting reset while the borrowed item remains live.",
       "witnesses": [
         {
-          "role": "primary",
+          "role": "activation",
           "range": {
-            "start": 42,
-            "length": 9
+            "start": 379,
+            "length": 19
+          }
+        },
+        {
+          "role": "borrow-issued",
+          "range": {
+            "start": 350,
+            "length": 28
+          }
+        },
+        {
+          "role": "later-use",
+          "range": {
+            "start": 399,
+            "length": 22
+          }
+        },
+        {
+          "role": "source-place",
+          "range": {
+            "start": 320,
+            "length": 29
+          }
+        },
+        {
+          "role": "borrowed-item",
+          "range": {
+            "start": 350,
+            "length": 28
           }
         }
       ],
-      "consequence": "The source is rejected by the named compiler stage.",
-      "unsupportedReason": "The diagnostic owner did not supply a verified public contract or an equivalent repair."
+      "consequence": "The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.",
+      "unsupportedReason": "No semantics-preserving repair has been proven for this conflict."
     }
   ],
   "diagnostics": [
@@ -48,16 +87,31 @@
       "file": null,
       "severity": "error",
       "category": "Semantic",
-      "stage": "binding",
+      "stage": "borrow",
       "range": {
-        "start": 42,
-        "length": 9
+        "start": 379,
+        "length": 19
       },
-      "message": "indexed mutation requires MutableSpan rather than Span[u8]",
-      "related": [],
-      "notes": []
+      "message": "\u0027cell\u0027 is reset here while \u0027borrowed\u0027, which borrows from it, is still live",
+      "related": [
+        {
+          "start": 350,
+          "length": 28
+        },
+        {
+          "start": 399,
+          "length": 22
+        },
+        {
+          "start": 320,
+          "length": 29
+        }
+      ],
+      "notes": [
+        "\u0027borrowed\u0027 borrows from \u0027cell\u0027 until \u0027cell\u0027 is reset; end that use of \u0027borrowed\u0027 before \u0027cell\u0027 is reset"
+      ]
     }
   ],
   "repairs": [],
-  "unsupportedReason": "Source rejection prevented a verified public contract; no repair equivalence was proven."
+  "unsupportedReason": "Private operation history is unavailable except for reported borrow and execution witnesses; repairs are limited to authenticated canonical candidates."
 }

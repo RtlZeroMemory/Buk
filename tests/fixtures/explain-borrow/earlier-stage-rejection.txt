@@ -1,7 +1,7 @@
-borrow: snapshot b3a00e4478ee3a72e935901e81a5c0f1d6be579436086bacd38c2701e4e59459
+borrow: snapshot <snapshot>
 file: <case>\src\main.buk
 locations: zero-based UTF-16 offsets, start:length
-SEM019 (b3a00e4478ee3a72e935901e81a5c0f1d6be579436086bacd38c2701e4e59459:SEM019:46:4)
+SEM019 (<snapshot>:SEM019:46:4)
   source-rejection.diagnostic: SEM019
   source-rejection.owner: binding
   source-rejection.category: Semantic

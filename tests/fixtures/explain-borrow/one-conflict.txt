@@ -1,14 +1,25 @@
-borrow: snapshot 79fbdf0bffb734aed099e40b1748e5093e0b0c6a45ebd06ed486048959d1e786
+borrow: snapshot <snapshot>
 file: <case>\src\main.buk
 locations: zero-based UTF-16 offsets, start:length
-SEM202 (79fbdf0bffb734aed099e40b1748e5093e0b0c6a45ebd06ed486048959d1e786:SEM202:42:9)
-  source-rejection.diagnostic: SEM202
-  source-rejection.owner: binding
-  source-rejection.category: Semantic
-  cause: indexed mutation requires MutableSpan rather than Span[u8]
-  primary: 42:9
-  consequence: The source is rejected by the named compiler stage.
-  unknown: The diagnostic owner did not supply a verified public contract or an equivalent repair.
-SEM202: indexed mutation requires MutableSpan rather than Span[u8]
-  primary: 42:9
-unknown: Source rejection prevented a verified public contract; no repair equivalence was proven.
+Main (test/Main/function/Main)
+  cause: verified public declaration contract
+  consequence: Consumers must satisfy this normalized public contract.
+  unknown: The public contract does not retain the private operation that introduced an inferred fact.
+conflicting borrow activation (<snapshot>:borrow:activation:379:19,borrow-issued:350:28,later-use:399:22,source-place:320:29,borrowed-item:350:28)
+  borrow-conflict.relations: ResetInvalidationLoan
+  borrow-conflict.witness-use: reachable after activation
+  cause: Conflicting reset while the borrowed item remains live.
+  activation: 379:19
+  borrow-issued: 350:28
+  later-use: 399:22
+  source-place: 320:29
+  borrowed-item: 350:28
+  consequence: The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.
+  unknown: No semantics-preserving repair has been proven for this conflict.
+SEM202: 'cell' is reset here while 'borrowed', which borrows from it, is still live
+  primary: 379:19
+  related: 350:28
+  related: 399:22
+  related: 320:29
+  note: 'borrowed' borrows from 'cell' until 'cell' is reset; end that use of 'borrowed' before 'cell' is reset
+unknown: Private operation history is unavailable except for reported borrow and execution witnesses; repairs are limited to authenticated canonical candidates.

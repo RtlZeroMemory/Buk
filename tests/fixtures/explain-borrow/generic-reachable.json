@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "subject": "borrow",
-  "snapshotIdentity": "568f81e8991f223b9b06f3403cafcee13a21260015e76523ba92fef91f77c367",
+  "snapshotIdentity": "<snapshot>",
   "fileIdentity": "<case>\\src\\main.buk",
   "publicContractHash": "097cfdb982ec14c1fa852f1c2b26d09c46c8b5e024aa93ef39cd29406e580e72",
   "explanations": [
@@ -21,12 +21,12 @@
       "unsupportedReason": "The public contract does not retain the private operation that introduced an inferred fact."
     },
     {
-      "subjectIdentity": "568f81e8991f223b9b06f3403cafcee13a21260015e76523ba92fef91f77c367:borrow:activation:428:22,borrow-issued:396:31,later-use:451:22,source-place:351:44,borrowed-item:396:31",
+      "subjectIdentity": "<snapshot>:borrow:activation:428:22,borrow-issued:396:31,later-use:451:22,source-place:351:44,borrowed-item:396:31",
       "name": "conflicting borrow activation",
       "truth": [
         {
           "kind": "borrow-conflict",
-          "subject": "568f81e8991f223b9b06f3403cafcee13a21260015e76523ba92fef91f77c367:borrow:activation:428:22,borrow-issued:396:31,later-use:451:22,source-place:351:44,borrowed-item:396:31",
+          "subject": "<snapshot>:borrow:activation:428:22,borrow-issued:396:31,later-use:451:22,source-place:351:44,borrowed-item:396:31",
           "properties": [
             {
               "item1": "relations",
@@ -81,12 +81,12 @@
       "unsupportedReason": "No semantics-preserving repair has been proven for this conflict."
     },
     {
-      "subjectIdentity": "568f81e8991f223b9b06f3403cafcee13a21260015e76523ba92fef91f77c367:borrow:activation:428:22,borrow-issued:396:31,later-use:451:22,source-place:351:44,borrowed-item:396:31",
+      "subjectIdentity": "<snapshot>:borrow:activation:428:22,borrow-issued:396:31,later-use:451:22,source-place:351:44,borrowed-item:396:31",
       "name": "conflicting borrow activation",
       "truth": [
         {
           "kind": "borrow-conflict",
-          "subject": "568f81e8991f223b9b06f3403cafcee13a21260015e76523ba92fef91f77c367:borrow:activation:428:22,borrow-issued:396:31,later-use:451:22,source-place:351:44,borrowed-item:396:31",
+          "subject": "<snapshot>:borrow:activation:428:22,borrow-issued:396:31,later-use:451:22,source-place:351:44,borrowed-item:396:31",
           "properties": [
             {
               "item1": "relations",

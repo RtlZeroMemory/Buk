@@ -1,4 +1,4 @@
-borrow: snapshot aea06dd20ae04bf9d63b12c729c4102ca69308618d8ce5b57e979b4f7b05d2c4
+borrow: snapshot <snapshot>
 file: <case>\src\main.buk
 locations: zero-based UTF-16 offsets, start:length
 Main (test/Main/function/Main)

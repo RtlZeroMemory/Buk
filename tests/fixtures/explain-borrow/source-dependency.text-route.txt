@@ -1,10 +1,5 @@
-failure: UserDiagnostics
-  [{ Id = "SEM202"
-     Category = Semantic
-     Stage = "binding"
-     FileId = Some SourceFileId 1
-     Range = Some { Start = 66
-                    Length = 9 }
-     Message = "indexed mutation requires MutableSpan rather than Span[u8]"
-     Related = []
-     Notes = [] }]
+SEM202 [borrow] file1:403+19: 'cell' is reset here while 'borrowed', which borrows from it, is still live
+  related: 374+28: 'cell' is borrowed here
+  related: 423+22: 'borrowed' is used later here
+  related: 344+29: 'cell' is declared here
+  note: 'borrowed' borrows from 'cell' until 'cell' is reset; end that use of 'borrowed' before 'cell' is reset

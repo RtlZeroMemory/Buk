@@ -1,81 +1,144 @@
 {
   "schemaVersion": 1,
   "subject": "borrow",
-  "snapshotIdentity": "7320295645974123fdd6da278d22d314a4356c9010738f333cc39b7ccf6b6c6f",
+  "snapshotIdentity": "<snapshot>",
   "fileIdentity": "<case>\\src\\main.buk",
-  "publicContractHash": null,
+  "publicContractHash": "5f1521fa0e1b1c990cc23cac4269ac5578845efe8f1e07dfb5972269b83c1ec1",
   "explanations": [
     {
-      "subjectIdentity": "7320295645974123fdd6da278d22d314a4356c9010738f333cc39b7ccf6b6c6f:SEM202:44:9",
-      "name": "SEM202",
+      "subjectIdentity": "test/Main/function/Main",
+      "name": "Main",
       "truth": [
         {
-          "kind": "source-rejection",
-          "subject": "7320295645974123fdd6da278d22d314a4356c9010738f333cc39b7ccf6b6c6f:SEM202:44:9",
-          "properties": [
-            {
-              "item1": "diagnostic",
-              "item2": "SEM202"
-            },
-            {
-              "item1": "owner",
-              "item2": "binding"
-            },
-            {
-              "item1": "category",
-              "item2": "Semantic"
-            }
-          ]
+          "kind": "access",
+          "subject": "test/Main/function/Main",
+          "properties": []
         }
       ],
-      "cause": "indexed mutation requires MutableSpan rather than Span[u8]",
-      "witnesses": [
-        {
-          "role": "primary",
-          "range": {
-            "start": 44,
-            "length": 9
-          }
-        }
-      ],
-      "consequence": "The source is rejected by the named compiler stage.",
-      "unsupportedReason": "The diagnostic owner did not supply a verified public contract or an equivalent repair."
+      "cause": "verified public declaration contract",
+      "witnesses": [],
+      "consequence": "Consumers must satisfy this normalized public contract.",
+      "unsupportedReason": "The public contract does not retain the private operation that introduced an inferred fact."
     },
     {
-      "subjectIdentity": "7320295645974123fdd6da278d22d314a4356c9010738f333cc39b7ccf6b6c6f:SEM202:93:9",
-      "name": "SEM202",
+      "subjectIdentity": "<snapshot>:borrow:activation:373:19,borrow-issued:344:28,later-use:393:22,source-place:314:29,borrowed-item:344:28",
+      "name": "conflicting borrow activation",
       "truth": [
         {
-          "kind": "source-rejection",
-          "subject": "7320295645974123fdd6da278d22d314a4356c9010738f333cc39b7ccf6b6c6f:SEM202:93:9",
+          "kind": "borrow-conflict",
+          "subject": "<snapshot>:borrow:activation:373:19,borrow-issued:344:28,later-use:393:22,source-place:314:29,borrowed-item:344:28",
           "properties": [
             {
-              "item1": "diagnostic",
-              "item2": "SEM202"
+              "item1": "relations",
+              "item2": "ResetInvalidationLoan"
             },
             {
-              "item1": "owner",
-              "item2": "binding"
-            },
-            {
-              "item1": "category",
-              "item2": "Semantic"
+              "item1": "witness-use",
+              "item2": "reachable after activation"
             }
           ]
         }
       ],
-      "cause": "indexed mutation requires MutableSpan rather than Span[u8]",
+      "cause": "Conflicting reset while the borrowed item remains live.",
       "witnesses": [
         {
-          "role": "primary",
+          "role": "activation",
           "range": {
-            "start": 93,
-            "length": 9
+            "start": 373,
+            "length": 19
+          }
+        },
+        {
+          "role": "borrow-issued",
+          "range": {
+            "start": 344,
+            "length": 28
+          }
+        },
+        {
+          "role": "later-use",
+          "range": {
+            "start": 393,
+            "length": 22
+          }
+        },
+        {
+          "role": "source-place",
+          "range": {
+            "start": 314,
+            "length": 29
+          }
+        },
+        {
+          "role": "borrowed-item",
+          "range": {
+            "start": 344,
+            "length": 28
           }
         }
       ],
-      "consequence": "The source is rejected by the named compiler stage.",
-      "unsupportedReason": "The diagnostic owner did not supply a verified public contract or an equivalent repair."
+      "consequence": "The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.",
+      "unsupportedReason": "No semantics-preserving repair has been proven for this conflict."
+    },
+    {
+      "subjectIdentity": "<snapshot>:borrow:activation:496:20,borrow-issued:470:25,later-use:517:18,source-place:439:30,borrowed-item:470:25",
+      "name": "conflicting borrow activation",
+      "truth": [
+        {
+          "kind": "borrow-conflict",
+          "subject": "<snapshot>:borrow:activation:496:20,borrow-issued:470:25,later-use:517:18,source-place:439:30,borrowed-item:470:25",
+          "properties": [
+            {
+              "item1": "relations",
+              "item2": "ResetInvalidationLoan"
+            },
+            {
+              "item1": "witness-use",
+              "item2": "reachable after activation"
+            }
+          ]
+        }
+      ],
+      "cause": "Conflicting reset while the borrowed item remains live.",
+      "witnesses": [
+        {
+          "role": "activation",
+          "range": {
+            "start": 496,
+            "length": 20
+          }
+        },
+        {
+          "role": "borrow-issued",
+          "range": {
+            "start": 470,
+            "length": 25
+          }
+        },
+        {
+          "role": "later-use",
+          "range": {
+            "start": 517,
+            "length": 18
+          }
+        },
+        {
+          "role": "source-place",
+          "range": {
+            "start": 439,
+            "length": 30
+          }
+        },
+        {
+          "role": "borrowed-item",
+          "range": {
+            "start": 470,
+            "length": 25
+          }
+        }
+      ],
+      "consequence": "The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.",
+      "unsupportedReason": "No semantics-preserving repair has been proven for this conflict."
     }
   ],
   "diagnostics": [
@@ -84,30 +147,60 @@
       "file": null,
       "severity": "error",
       "category": "Semantic",
-      "stage": "binding",
+      "stage": "borrow",
       "range": {
-        "start": 44,
-        "length": 9
+        "start": 373,
+        "length": 19
       },
-      "message": "indexed mutation requires MutableSpan rather than Span[u8]",
-      "related": [],
-      "notes": []
+      "message": "\u0027cell\u0027 is reset here while \u0027borrowed\u0027, which borrows from it, is still live",
+      "related": [
+        {
+          "start": 344,
+          "length": 28
+        },
+        {
+          "start": 393,
+          "length": 22
+        },
+        {
+          "start": 314,
+          "length": 29
+        }
+      ],
+      "notes": [
+        "\u0027borrowed\u0027 borrows from \u0027cell\u0027 until \u0027cell\u0027 is reset; end that use of \u0027borrowed\u0027 before \u0027cell\u0027 is reset"
+      ]
     },
     {
       "id": "SEM202",
       "file": null,
       "severity": "error",
       "category": "Semantic",
-      "stage": "binding",
+      "stage": "borrow",
       "range": {
-        "start": 93,
-        "length": 9
+        "start": 496,
+        "length": 20
       },
-      "message": "indexed mutation requires MutableSpan rather than Span[u8]",
-      "related": [],
-      "notes": []
+      "message": "\u0027other\u0027 is reset here while \u0027held\u0027, which borrows from it, is still live",
+      "related": [
+        {
+          "start": 470,
+          "length": 25
+        },
+        {
+          "start": 517,
+          "length": 18
+        },
+        {
+          "start": 439,
+          "length": 30
+        }
+      ],
+      "notes": [
+        "\u0027held\u0027 borrows from \u0027other\u0027 until \u0027other\u0027 is reset; end that use of \u0027held\u0027 before \u0027other\u0027 is reset"
+      ]
     }
   ],
   "repairs": [],
-  "unsupportedReason": "Source rejection prevented a verified public contract; no repair equivalence was proven."
+  "unsupportedReason": "Private operation history is unavailable except for reported borrow and execution witnesses; repairs are limited to authenticated canonical candidates."
 }

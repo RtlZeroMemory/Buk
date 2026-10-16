@@ -1,0 +1,1 @@
+borrow: no conflicting live loans

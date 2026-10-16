@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
   "subject": "borrow",
-  "snapshotIdentity": "b3a00e4478ee3a72e935901e81a5c0f1d6be579436086bacd38c2701e4e59459",
+  "snapshotIdentity": "<snapshot>",
   "fileIdentity": "<case>\\src\\main.buk",
   "publicContractHash": null,
   "explanations": [
     {
-      "subjectIdentity": "b3a00e4478ee3a72e935901e81a5c0f1d6be579436086bacd38c2701e4e59459:SEM019:46:4",
+      "subjectIdentity": "<snapshot>:SEM019:46:4",
       "name": "SEM019",
       "truth": [
         {
           "kind": "source-rejection",
-          "subject": "b3a00e4478ee3a72e935901e81a5c0f1d6be579436086bacd38c2701e4e59459:SEM019:46:4",
+          "subject": "<snapshot>:SEM019:46:4",
           "properties": [
             {
               "item1": "diagnostic",
