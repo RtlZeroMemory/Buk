@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207 @ 15:64
+// expect-error: SEM207 @ 15:71
+// BORROW-CORE-001 T2.10 (C20) cannot-target pin, whole-parameter neighbour of
+// c20-change-field-pending-take: a whole Change parameter moved into a pending suspending call.
+module Main;
+struct Cell { Value: i32; }
+@must_drop struct Resource
+{
+    Target: MutView[Cell];
+    @cleanup func Close(take self) { self.Target.Value = 7; }
+}
+interface Waiter { func Wait(self, take value: Resource): i32 suspends always [pure, noalloc, no_panic, no_trap]; }
+func Run(waiter: erased Waiter, change value: Resource): i32 { return await waiter.Wait(take value); }
+export func Main(): i32 { return 42; }
