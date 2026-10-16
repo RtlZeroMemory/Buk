@@ -1,0 +1,116 @@
+"""BORROW-CORE-001 integration: census adjudications that only the integrated tree can record.
+
+Run from the integration worktree root, after the merges and before the integrated re-pin:
+
+    python roadmap/assessments/borrow-core-001/integration-census-adjudicate.py
+
+1. integration-observation/BP-R28/move-replace-slot-MIR032 (owner TOTAL-MIR): with TM-34 and
+   EXITS's T2.12c both on this tree (BP-R123, BP-R146), the reduced probe is SEM351 in Production
+   and shadow-assert (BorrowBaselineLedgerTests), and c2, q1, into-list and returned-scratch-escape
+   are pinned SEM351 corpus cases.
+2. SOLVER's member-record adjudications (members/solver.md, "Census adjudications"): claim/C05/T2b,
+   the C09 raw rows and plan-disposition/RELATION-BUDGET-CAPACITY-001.
+
+Rows stay `open` with the one gap `current-execution-in-ledger` (the TOTAL-MIR pattern): the
+ledger execution of the cited cases is recorded at S3. New corpus case entries take their identity
+and header from the ledger test's own projection owner (`tools/borrow-matrix.ps1 census`).
+Idempotent.
+"""
+import json
+import os
+import subprocess
+
+CENSUS = 'roadmap/assessments/borrow-baseline-001/census.json'
+FAIL = 'tests/corpus/fail/borrow-core/'
+REPLACE_CASES = [FAIL + 'view-replace-result-scratch-escape-c2.buk',
+                 FAIL + 'view-replace-result-scratch-escape-q1.buk',
+                 FAIL + 'view-replace-result-into-list.buk',
+                 FAIL + 'view-replace-result-returned-scratch-escape.buk']
+GAPS = ['current-execution-in-ledger']
+
+ADJUDICATIONS = {
+    'integration-observation/BP-R28/move-replace-slot-MIR032': {
+        'owner': 'BORROW-CORE-001 TOTAL-MIR',
+        'reason': 'Fixed on the BORROW-CORE-001 integration (BP-R123, BP-R146): TM-34 (MirLowering.freshResultOwner, '
+                  'MutView.Replace is a fresh result owner, side branch ddfaf4acd) removes MIR032, and EXITS T2.12c '
+                  '(BorrowRecovery: the Replace result keeps its referent\'s allocation backing, 8a024e01a) rejects what '
+                  'MIR032 masked. The reduced probe is the located SEM351 (a Change-to-Change backing store, the CRS1 '
+                  'residual) in Production and shadow-assert (BorrowBaselineLedgerTests BP-R28 census probes); the '
+                  'BP-R28 probes c2 and q1 and the twins into-list (SEM351 @ 62:26, CRS1 residual beside '
+                  'fail/memory-safety/claim-change-to-change-store, owned by RESIDUALS) and returned-scratch-escape are '
+                  'SEM351 corpus pins.',
+        'trigger': 'BORROW-CORE-001 integration (TM-34 with T2.12c)',
+        'caseRefs': REPLACE_CASES},
+    'claim/C05/T2b': {
+        'owner': 'BORROW-CORE-001 SOLVER',
+        'reason': 'Repaired by BORROW-CORE-001 SOLVER T2.2 (members/solver.md): the authority conjunct of the write-through '
+                  'rule (T2.2a/b) rejects the dead-alias and reserved-but-not-active probes, while the kill-at-write twin '
+                  'and the live-self control stay accepted (the C05 raw rows of BorrowRelationTests). Corpus and matrix '
+                  'verdict parity (T2.5f) show no production verdict moved.',
+        'trigger': 'BORROW-CORE-001 SOLVER T2.2'},
+    'member-observation/SOLVER/raw/C09-product': {
+        'owner': 'BORROW-CORE-001 SOLVER',
+        'reason': 'Linked to BORROW-CORE-001 SOLVER T2.6c/T2.7b: at the cap the input is admitted as before; one over is the '
+                  'typed relation-retained-facts refusal (RelationCapacity), and the C09 pin asserts the metered charge '
+                  'tracks word operations.',
+        'trigger': 'BORROW-CORE-001 SOLVER T2.6/T2.7'},
+    'member-observation/SOLVER/raw/C09-ceiling': {
+        'owner': 'BORROW-CORE-001 SOLVER',
+        'reason': 'Linked to BORROW-CORE-001 SOLVER T2.6c/T2.7b: at the cap the input is admitted as before; one over is the '
+                  'typed relation-retained-facts refusal (RelationCapacity), and the C09 pin asserts the metered charge '
+                  'tracks word operations.',
+        'trigger': 'BORROW-CORE-001 SOLVER T2.6/T2.7'},
+    'plan-disposition/RELATION-BUDGET-CAPACITY-001': {
+        'owner': 'BORROW-CORE-001 SOLVER',
+        'reason': 'Absorbed by BORROW-CORE-001 SOLVER T2.6: relation admission limits are a typed RelationCapacity refusal '
+                  'mapped to a located capacity failure; the stub is marked implemented by T2.6e and lands with the sprint.',
+        'trigger': 'BORROW-CORE-001 SOLVER T2.6'},
+}
+
+with open(CENSUS, encoding='utf-8') as handle:
+    census = json.load(handle)
+
+os.makedirs('.buk/int2', exist_ok=True)
+paths_file = '.buk/int2/adjudicate-paths.json'
+projection_file = '.buk/int2/adjudicate-projection.json'
+with open(paths_file, 'w', encoding='utf-8') as handle:
+    json.dump(REPLACE_CASES, handle)
+subprocess.run(['pwsh', '-NoProfile', '-File', 'tools/borrow-matrix.ps1', 'census', '-Path', REPLACE_CASES[0],
+                '-CensusPaths', paths_file, '-Output', projection_file], check=True, capture_output=True)
+with open(projection_file, encoding='utf-8-sig') as handle:
+    projected = {case['id']: case for case in json.load(handle)['cases']}
+
+present = {case['id']: case for case in census['cases']}
+for path in REPLACE_CASES:
+    entry = projected[path]
+    assert not entry['header']['problems'], (path, entry['header']['problems'])
+    if path in present:
+        for name in ['inputSha256', 'sourceSha256', 'header']:
+            present[path][name] = entry[name]
+        continue
+    census['cases'].append({'id': path, 'kind': 'file', 'path': path, 'variant': 'retained',
+                            'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
+                            'header': entry['header'],
+                            'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "DisplayName~'
+                                                   + path.split('tests/corpus/', 1)[-1][:-4] + '"',
+                            'route': 'source', 'execution': None})
+    print('case ' + path)
+
+rows = {row['id']: row for row in census['rows']}
+for key, adjudication in ADJUDICATIONS.items():
+    row = rows[key]
+    row['owner'] = adjudication['owner']
+    row['mechanism'] = {'verdict': 'REPAIR', 'reason': adjudication['reason'], 'trigger': adjudication['trigger'],
+                        'stdImpact': 'none'}
+    row['openGaps'] = list(GAPS)
+    for ref in adjudication.get('caseRefs', []):
+        if ref not in row['caseRefs']:
+            row['caseRefs'].append(ref)
+    print('adjudicated ' + key)
+
+# The ledger test re-derives the counters; canonicalCases counts the case entries.
+census['provisionalAccounting']['canonicalCases'] = len(census['cases'])
+
+with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
+    json.dump(census, handle, indent=2, ensure_ascii=False)
+    handle.write('\n')

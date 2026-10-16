@@ -11569,6 +11569,102 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~t212b-slot-described-scratch-l\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/view-replace-result-scratch-escape-c2.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/view-replace-result-scratch-escape-c2.buk",
+      "variant": "retained",
+      "inputSha256": "90f698aaecf1e72fee27cdd4ebdfbdbc1c3975857048a7c998fd0a33c4c64b54",
+      "sourceSha256": "56de0587e0170831c5a45dd50954cb73489621466948dc34e1995051e4c2f384",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/view-replace-result-scratch-escape-c2\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/view-replace-result-scratch-escape-q1.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/view-replace-result-scratch-escape-q1.buk",
+      "variant": "retained",
+      "inputSha256": "bd8cdc0f82d5392591377cb480b0bcac887636e385d737bc01130c82438e9a25",
+      "sourceSha256": "d53956a8f2a7ac64ff33ea82b5bdd047baf3723f68c00b9481e769c07f8291d3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/view-replace-result-scratch-escape-q1\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/view-replace-result-into-list.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/view-replace-result-into-list.buk",
+      "variant": "retained",
+      "inputSha256": "52e683c687d6a13254be01dd5c2cc8a04a370f55db168f2a6f0a2f7ecf4a5fa4",
+      "sourceSha256": "8105cb7fefd753a33d2077004546a636b55631851b8c79adf46fb698b6c5c85d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/view-replace-result-into-list\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/view-replace-result-returned-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/view-replace-result-returned-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "b82130b4dd757cea9fbf6a2f083a2e7b2d5d7f5afc8b3eb2b68e0bb866349c19",
+      "sourceSha256": "6491babe26250c350921c4e89854b1ee8130349a2118206abb33d7e2b2447c2c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/view-replace-result-returned-scratch-escape\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -22921,17 +23017,16 @@
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-BASELINE-001 T1.8 / BORROW-CORE-001 T2.1-T2.3",
+      "owner": "BORROW-CORE-001 SOLVER",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Accepted-unsound raw probe (claims-register C05: \"executed raw probes accepted-unsound\", K1 T2b; carrier authority dead, errors empty). REV-BB-SOLVER final r1 F2 restored soundness from an unreasoned control label; its use-at-kill mechanism is reachable in production (BP-R32 C06 row).",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Repaired by BORROW-CORE-001 SOLVER T2.2 (members/solver.md): the authority conjunct of the write-through rule (T2.2a/b) rejects the dead-alias and reserved-but-not-active probes, while the kill-at-write twin and the live-self control stay accepted (the C05 raw rows of BorrowRelationTests). Corpus and matrix verdict parity (T2.5f) show no production verdict moved.",
+        "trigger": "BORROW-CORE-001 SOLVER T2.2",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "solver-promoted-pin-and-affirmative-pipeline-facts"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -28506,16 +28601,16 @@
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "owner": "BORROW-CORE-001 SOLVER",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Absorbed by BORROW-CORE-001 SOLVER T2.6: relation admission limits are a typed RelationCapacity refusal mapped to a located capacity failure; the stub is marked implemented by T2.6e and lands with the sprint.",
+        "trigger": "BORROW-CORE-001 SOLVER T2.6",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -43850,16 +43945,15 @@
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-BASELINE-001",
+      "owner": "BORROW-CORE-001 SOLVER",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Named current-behavior raw/method assertion, not a source/native soundness classification or timing claim.",
-        "trigger": "Post-performance owning-fact reconciliation and independent review.",
-        "stdImpact": "No Std or verdict change; only the named existing input is evidenced."
+        "verdict": "REPAIR",
+        "reason": "Linked to BORROW-CORE-001 SOLVER T2.6c/T2.7b: at the cap the input is admitted as before; one over is the typed relation-retained-facts refusal (RelationCapacity), and the C09 pin asserts the metered charge tracks word operations.",
+        "trigger": "BORROW-CORE-001 SOLVER T2.6/T2.7",
+        "stdImpact": "none"
       },
       "openGaps": [
-        "current-canonical-input-qualification",
-        "contract-classification-review"
+        "current-execution-in-ledger"
       ],
       "status": "open",
       "observations": [],
@@ -43932,16 +44026,15 @@
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-BASELINE-001",
+      "owner": "BORROW-CORE-001 SOLVER",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Named current-behavior raw/method assertion, not a source/native soundness classification or timing claim.",
-        "trigger": "Post-performance owning-fact reconciliation and independent review.",
-        "stdImpact": "No Std or verdict change; only the named existing input is evidenced."
+        "verdict": "REPAIR",
+        "reason": "Linked to BORROW-CORE-001 SOLVER T2.6c/T2.7b: at the cap the input is admitted as before; one over is the typed relation-retained-facts refusal (RelationCapacity), and the C09 pin asserts the metered charge tracks word operations.",
+        "trigger": "BORROW-CORE-001 SOLVER T2.6/T2.7",
+        "stdImpact": "none"
       },
       "openGaps": [
-        "current-canonical-input-qualification",
-        "contract-classification-review"
+        "current-execution-in-ledger"
       ],
       "status": "open",
       "observations": [],
@@ -46925,7 +47018,11 @@
       "censusKind": "internal-error",
       "rowKind": "internal-error",
       "caseRefs": [
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-move-replace-slot-mir032.buk"
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-move-replace-slot-mir032.buk",
+        "tests/corpus/fail/borrow-core/view-replace-result-scratch-escape-c2.buk",
+        "tests/corpus/fail/borrow-core/view-replace-result-scratch-escape-q1.buk",
+        "tests/corpus/fail/borrow-core/view-replace-result-into-list.buk",
+        "tests/corpus/fail/borrow-core/view-replace-result-returned-scratch-escape.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -46934,15 +47031,13 @@
       "owner": "BORROW-CORE-001 TOTAL-MIR",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "TM-34 (BP-R123): the MutView.Replace arm in MirLowering.freshResultOwner removes MIR032 but unmasks the BP-R28 probes c2-replace-move-out-outer-spare and q1 (oracle 125: the scratch-backed Shared escapes through slot.Replace). The fix is parked on slice/borrow-core-tm34-001 (ddfaf4acd); it masks c2/q1 (BP-R73) and lands with the C33 Replace-result retention fix (EXITS T2.12c).",
-        "trigger": "BORROW-CORE-001 integration, after EXITS T2.12c",
+        "reason": "Fixed on the BORROW-CORE-001 integration (BP-R123, BP-R146): TM-34 (MirLowering.freshResultOwner, MutView.Replace is a fresh result owner, side branch ddfaf4acd) removes MIR032, and EXITS T2.12c (BorrowRecovery: the Replace result keeps its referent's allocation backing, 8a024e01a) rejects what MIR032 masked. The reduced probe is the located SEM351 (a Change-to-Change backing store, the CRS1 residual) in Production and shadow-assert (BorrowBaselineLedgerTests BP-R28 census probes); the BP-R28 probes c2 and q1 and the twins into-list (SEM351 @ 62:26, CRS1 residual beside fail/memory-safety/claim-change-to-change-store, owned by RESIDUALS) and returned-scratch-escape are SEM351 corpus pins.",
+        "trigger": "BORROW-CORE-001 integration (TM-34 with T2.12c)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication",
-        "sibling-and-source-free-boundaries"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -50330,7 +50425,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 589,
-    "canonicalCases": 428,
+    "canonicalCases": 432,
     "applicableOpenSourceRows": 425,
     "linkedOpenObligationIds": 425,
     "nonCensusSourceRows": 164,
