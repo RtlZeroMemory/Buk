@@ -535,6 +535,10 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
             "initialization"
             "alignment"
             "change-authority" ]
+          // BP-R129: internal errors FN3 class B unmasks (JOINS T4.4); programs in
+          // roadmap/assessments/borrow-precision-001/probes, no pin until the owner's fix.
+          "generic-take-identity-view-struct-MIR061", [ "executed-regression" ]
+          "look-holder-write-token-forward-MIR027", [ "executed-regression" ]
           "DIAG-003/item13",
           [ "historical-MIR061-imported-place"
             "present-source-SEM354"

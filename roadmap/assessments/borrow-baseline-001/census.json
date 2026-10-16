@@ -47552,7 +47552,8 @@
       "status": "open",
       "openGaps": [
         "missing-executable-pin",
-        "current-execution-in-ledger"
+        "current-execution-in-ledger",
+        "variant:executed-regression"
       ],
       "observations": [],
       "shrinkage": null,
@@ -47613,7 +47614,8 @@
       "status": "open",
       "openGaps": [
         "missing-executable-pin",
-        "current-execution-in-ledger"
+        "current-execution-in-ledger",
+        "variant:executed-regression"
       ],
       "observations": [],
       "shrinkage": null,

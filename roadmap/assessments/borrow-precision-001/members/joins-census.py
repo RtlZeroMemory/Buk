@@ -141,7 +141,7 @@ for key, ids, owner, reason, probes in NEW_ROWS:
            'caseRefs': [], 'historicalPins': [], 'contractArgument': None, 'unsafeTwinRefs': [],
            'partition': 'programme-owned', 'owner': owner,
            'mechanism': {'verdict': 'REPAIR', 'reason': reason, 'trigger': 'BP-R129', 'stdImpact': 'none'},
-           'status': 'open', 'openGaps': ['missing-executable-pin', 'current-execution-in-ledger'],
+           'status': 'open', 'openGaps': ['missing-executable-pin', 'current-execution-in-ledger', 'variant:executed-regression'],
            'observations': [], 'shrinkage': None,
            'sourceInspection': dict(SOURCE_INSPECTION),
            'applicability': {'state': 'pending', 'candidateKind': 'internal-error', 'censusRefs': [key],
