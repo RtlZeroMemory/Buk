@@ -1,10 +1,10 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel
-// expect-error: SEM203 @ 13:55
-// FR2 R2-10 limitation, owned by EMPTY-CASE-EVIDENCE-001: a match guard `if self.Item is .None` is not
-// yet empty-case evidence for the arm (guards are folded as effects, never refined on their true edge),
-// so this valid guarded update is SEM203. The `if` form (run/memory-safety/c10-generic-option-field-
-// update-guarded) is admitted.
+// expect-exit: 42
+// EMPTY-CASE-EVIDENCE-001 (FR2 R2-10, formerly a SEM203 limitation cell): the match guard
+// `if self.Item is .None` refines its arm on the guard's true edge, as the `if` form
+// (run/memory-safety/c10-generic-option-field-update-guarded) does. Fail twins:
+// fail/memory-safety/c10-empty-case-guard-{other-place,change}.
 module Main;
 struct Bag[T] {
     Item: Option[T];

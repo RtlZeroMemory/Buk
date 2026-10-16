@@ -1,9 +1,9 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel
-// expect-error: SEM203 @ 16:13
-// FR2 R2-10 limitation, owned by EMPTY-CASE-EVIDENCE-001: a loop between the `is` test and the update
-// clears the empty-case facts (a loop body starts with none and the join keeps none), although the loop
-// does not touch the field, so this valid update is SEM203.
+// expect-exit: 42
+// EMPTY-CASE-EVIDENCE-001 (FR2 R2-10, formerly a SEM203 limitation cell): a loop between the `is`
+// test and the update keeps the facts every back edge keeps (here all: the body touches no part of
+// `self`). Fail twins: fail/memory-safety/c10-empty-case-loop-{store-end,store-break,store-continue,change}.
 module Main;
 struct Bag[T] {
     Item: Option[T];

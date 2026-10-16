@@ -2030,6 +2030,8 @@ module internal BorrowForwarding =
                 | Returned
                 | Transferred _
                 | Committed _
+                // A compiler reclaim proves no discharge of the borrows the owner carries.
+                | Reclaimed _
                 | Invoked _ -> false)
         | _ -> false
 

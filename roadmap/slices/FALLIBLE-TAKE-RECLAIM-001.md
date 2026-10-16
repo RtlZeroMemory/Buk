@@ -6,9 +6,9 @@
 | Minimum review tier | C (published ownership contract, projection schema) |
 | Depends on | ERA1-INTEGRATION-001 (the `_ =` owner move, FR1 C1) |
 | Unblocks | `_ = owner` as the disposition of a concrete fallible Take owner |
-| Decisions | K58 (`_ =` reclaims), the ERA1 final review ruling on FR1 C2 (9 October 2026); [BB1](../../development/decision-log.md#2026-10-13-sprint-1-ownership-proposals-borrow-baseline-001), proposed — explicit owner ratification required, never auto-ratifies (published schema) |
+| Decisions | K58 (`_ =` reclaims), the ERA1 final review ruling on FR1 C2 (9 October 2026); [BB1](../../development/decision-log.md#2026-10-13-sprint-1-ownership-proposals-borrow-baseline-001), ratified by ruling BP-R94 (owner delegation of 2026-10-15) |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | implemented on the BORROW-PRECISION-001 OWNERSHIP member branch (Sprint 4); lands with the sprint |
 | Deferral verdict | NEW (published disposition vocabulary); ERA1 final review ruling on FR1 C2 (9 October 2026) |
 
 > **Final Borrow Checker plan (accepted 13 October 2026):** member OWNERSHIP of [BORROW-PRECISION-001](BORROW-PRECISION-001.md) (Sprint 4). Its owner decision is prepared as a `proposed` row by [BORROW-BASELINE-001](BORROW-BASELINE-001.md) T1.10. If that row is still unratified when Sprint 4 integrates, this member is ejected (OR5); its census rows stay programme-owned and open, and it re-enters as plan §8 states.

@@ -420,6 +420,7 @@ module internal ProjectionCodec =
         | EnvironmentDischargedContract key -> "e:" + StableKey.value key
         | CommittedContract key -> "c:" + StableKey.value key
         | InvokedContract key -> "i:" + StableKey.value key
+        | ReclaimedContract key -> "k:" + StableKey.value key
 
     /// The canonical order of take-failure dispositions (decision ID1b): parameters by index and
     /// each parameter's dispositions by their stable-key spelling, never by a dense semantic ID.
@@ -1323,6 +1324,7 @@ module internal ProjectionCodec =
                                         | 'e' -> Ok(EnvironmentDischargedContract key)
                                         | 'c' -> Ok(CommittedContract key)
                                         | 'i' -> Ok(InvokedContract key)
+                                        | 'k' -> Ok(ReclaimedContract key)
                                         | _ -> invalid ())
                                 | _ -> invalid ())
                             >> collect
@@ -2630,6 +2632,7 @@ module internal ProjectionCodec =
                                         | 'e' -> Ok(EnvironmentDischargedContract key)
                                         | 'c' -> Ok(CommittedContract key)
                                         | 'i' -> Ok(InvokedContract key)
+                                        | 'k' -> Ok(ReclaimedContract key)
                                         | _ -> Error(Malformed "BKI154 invalid take-failure disposition"))
                                 | _ -> Error(Malformed "BKI154 invalid take-failure disposition"))
                             >> collect

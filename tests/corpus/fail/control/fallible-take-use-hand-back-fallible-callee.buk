@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174 @ 17:14
+// expect-error: SEM174 @ 18:18
+// FALLIBLE-TAKE-RECLAIM-001 unsafe twin (BB1): a fallible hand-back callee is no infallible consumer, so `use h = try CreateF(take l)` is no disposition (and CreateF itself returns the owner on success only).
+module Main;
+enum A { X }
+@must_drop struct Holder
+{
+    L: List[i32];
+    func Create(take l: List[i32]): Holder { return Holder { L: take l }; }
+    @cleanup func Close(take self) { return; }
+}
+struct Plain { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func CreateF(take l: List[i32]): Holder fails A { return Holder { L: take l }; }
+func Use(v: i32, take l: List[i32]): i32 fails A { use h = try CreateF(take l); return try FA(v); }
+export func Main(in storage: Allocator): i32 { return Use(1, Make()) catch { _ => 42, }; }

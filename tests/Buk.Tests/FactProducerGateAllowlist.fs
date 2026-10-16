@@ -440,7 +440,7 @@ module internal FactProducerGateAllowlist =
             [ "emptyCasePlace", 1, absent
               "verifyEmptyCaseUpdatesWithFacts/effects", 1, delegates
               "verifyEmptyCaseUpdatesWithFacts/refine", 1, delegates
-              "verifyEmptyCaseUpdatesWithFacts/sequence/next/storedType", 1, fallsBack
+              "emptyCaseFieldUpdate/storedType", 1, fallsBack
               "verifyEmptyCaseUpdatesWithFacts/sequence/next", 1, accepts
               "constructedCase", 1, failSafe
               "hasCapturedExit", 1, absent
@@ -753,8 +753,7 @@ module internal FactProducerGateAllowlist =
         @ oversizedIn (hir "HirModel") [ "unaryEffect" ]
         @ oversizedIn
             (hir "HirOwnershipVerification")
-            [ "verifyEmptyCaseUpdatesWithFacts/sequence"
-              "ownershipExpressionCoreWithFacts"
+            [ "ownershipExpressionCoreWithFacts"
               "verifyCleanupExpressionCoreWithFacts"
               "verifyCleanupStatementsWithFacts/next"
               "verifyOwnershipStatementsWithFacts"

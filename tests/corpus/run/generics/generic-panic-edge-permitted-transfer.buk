@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// GENERIC-PANIC-EDGE-001 (BB3): with the existing permission `requires T: MustDrop`, a panic-free
+// generic that transfers its permitted root (`return take value`) admits a @must_drop argument; the
+// caller's `use` discharges it once. Fail twins: fail/generics/generic-panic-edge-permitted-panic
+// (the same body with a Panic edge) and fail/generics/generic-panic-edge-unbounded-pass.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Pass[T](take value: T): T requires T: MustDrop { return take value; }
+export func Main(): i32 { use c = Pass(Cell { Value: 42 }); return c.Value; }

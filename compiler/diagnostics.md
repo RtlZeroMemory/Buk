@@ -276,7 +276,7 @@ Buk `[T; N]` value layout distinct from Clang-adjusted array parameters/pointer
 decay and reject assuming default Buk fixed-array layout is a C ABI contract.
 
 Ownership diagnostics reject every fallible Take whose failure edge does not
-prove exactly one Returned, Transferred, Discharged, or Committed disposition.
+prove exactly one Returned, Transferred, Discharged, Committed, or Reclaimed disposition.
 They identify the owner, operation, edge, and surviving owner/failure field or
 Discharge plan. Storage diagnostics distinguish compiler-owned automatic
 StorageReclaim from MustDrop semantic cleanup and explicit graceful

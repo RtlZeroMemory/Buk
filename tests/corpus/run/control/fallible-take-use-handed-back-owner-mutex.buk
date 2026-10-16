@@ -1,12 +1,9 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel, Std.Sync
-// expect-error: SEM174 @ 17:10
-// FALLIBLE-JOIN-DISPOSITION-001 false-rejection pin (soundness integration, ruling BP-R87): the Mutex
-// form of fail/control/fallible-take-use-handed-back-owner, the former program of NativeConcurrencyTests
-// "Std Sync Mutex scopes mutable access over the native mutex". `Keep` hands its Take parameter back
-// and `use mutex` discharges it on every failure edge, so the program is sound; recognising it needs a
-// call-result identity fact (BP-R51). Census row false-rejection/BB1/fallible-take-use-handed-back-owner,
-// not a known-failure mark; the native test keeps its coverage with `use mutex = take incoming`.
+// expect-exit: 42
+// FALLIBLE-TAKE-RECLAIM-001 (BB1, BP-R87; formerly a SEM174 false-rejection pin): the Mutex form of
+// run/control/fallible-take-use-handed-back-owner, the former program of NativeConcurrencyTests "Std Sync
+// Mutex scopes mutable access over the native mutex".
 module Main;
 import Std.Sync.{Mutex};
 union Error { Bad }

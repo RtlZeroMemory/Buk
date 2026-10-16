@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM203 @ 11:56
+// EMPTY-CASE-EVIDENCE-001 unsafe twin: the guard tests another field, which proves nothing about the updated one.
+module Main;
+struct Bag[T] {
+    Item: Option[T];
+    Other: Option[T];
+    func F(change self, k: i32, take t: T): i32
+    {
+        return match k { 1 if self.Other is .None => { self.Item = .Some(take t); 1 }, _ => { Drop[T](take t); 0 }, };
+    }
+}
+func Drop[T](take t: T) { return; }
+func Touch[T](change b: Bag[T]) { return; }
+export func Main(): i32 { var b = Bag[i32] { Item: .None, Other: .None }; return b.F(1, 20) + 41; }

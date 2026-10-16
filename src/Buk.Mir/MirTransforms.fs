@@ -1674,6 +1674,7 @@ module internal MirTransforms =
                         | Returned
                         | Transferred _
                         | EnvironmentDischarged _
+                        | Reclaimed _
                         | Invoked _ -> None)
 
                 let referencedFunctions =

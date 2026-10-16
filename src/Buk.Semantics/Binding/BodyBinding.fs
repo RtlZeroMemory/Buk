@@ -3075,11 +3075,11 @@ module internal BodyBinding =
             // body's flow facts do not prove would discard an old value with an obligation
             // (SEM203), where the HIR verifier fails closed (HIR044, FR1 C10).
             let reportUnprovenEmptyCaseUpdates statements =
-                let emptyCase typeId caseId =
+                let caseShapes typeId =
                     tryDefinition typeId
-                    |> Option.exists (fun definition ->
-                        definition.Cases
-                        |> List.exists (fun case -> case.CaseId = caseId && case.Fields.IsEmpty))
+                    |> Option.map (fun definition ->
+                        definition.Cases |> List.map (fun case -> case.CaseId, case.Fields.IsEmpty))
+                    |> Option.defaultValue []
 
                 let changesEnvironment typeId =
                     match tryDefinition typeId with
@@ -3089,7 +3089,7 @@ module internal BodyBinding =
                 for range, typeId in
                     BoundFlow.unprovenEmptyCaseUpdates
                         (canImplicitlyRetire >> not)
-                        emptyCase
+                        caseShapes
                         changesEnvironment
                         statements do
                     bodyState.Errors.Add(
@@ -3097,7 +3097,7 @@ module internal BodyBinding =
                             "SEM203"
                             bodyTree
                             range
-                            $"assignment would discard the old {describeType typeId} value, whose cleanup is a semantic or unproven obligation; prove the field holds an empty case here (an `is` test of it in an enclosing `if`, with no loop, block or call that can change the field between the test and the update), move the old value out first, or use a replacement method that returns it"
+                            $"assignment would discard the old {describeType typeId} value, whose cleanup is a semantic or unproven obligation; prove the field holds an empty case here (an `is` test of it in an enclosing `if` or match guard, or the false edge of a test that excludes every case with fields, with no store, move or call that can change the field between the test and the update), move the old value out first, or use a replacement method that returns it"
                     )
 
             let completeBodyStatements name resultType range statements =

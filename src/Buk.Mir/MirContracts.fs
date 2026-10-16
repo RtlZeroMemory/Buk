@@ -674,6 +674,7 @@ module internal MirContracts =
                             | Discharged _
                             | EnvironmentDischarged _
                             | Committed _
+                            | Reclaimed _
                             | Invoked _ -> true
                             | Returned
                             | Transferred _ -> false))
@@ -2830,7 +2831,11 @@ module internal MirContracts =
                                                   | Some { Kind = MirCallable contract } ->
                                                       typeId <> method'.ParameterTypes[index]
                                                       || contract.Invocation <> Take
-                                                  | _ -> true)))
+                                                  | _ -> true
+                                              | Reclaimed typeId ->
+                                                  typeId <> method'.ParameterTypes[index]
+                                                  || not (validTypes.Contains typeId)
+                                                  || types.RequiresCleanup typeId)))
                             || method'.RelationApplications.Length
                                <> (method'.RelationApplications |> List.map _.Name |> Set.ofList |> Set.count)
                             || (RelationDescriptor.validateSignature

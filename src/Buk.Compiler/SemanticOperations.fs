@@ -407,6 +407,7 @@ module internal SemanticOperations =
                     + (Map.tryFind functionId functionNames |> Option.defaultValue "commit")
                     + ")"
                 | Invoked typeId -> $"Invoked({typeName typeId})"
+                | Reclaimed typeId -> $"Reclaimed({typeName typeId})"
 
             bound.Functions
             |> List.filter (fun function' ->

@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported current internal error MIR022 (invalid case payload projection), census row internal-error/generic-payload-projection-change-receiver-MIR022
+module Main;
+struct Bag[T] {
+    Item: Option[T];
+    func F(change self, take t: T): i32
+    {
+        let k = match self.Item { .Some(x) => 1, .None => 0, }; if k == 1 { Drop[T](take t); return 1 + k - 1; }
+        Drop[T](take t);
+        return 1;
+    }
+}
+func Drop[T](take t: T) { return; }
+func Seen[T](v: T): i32 { return 0; }
+export func Main(): i32 { var b = Bag[i32] { Item: .Some(5) }; return b.F(1) + 40; }

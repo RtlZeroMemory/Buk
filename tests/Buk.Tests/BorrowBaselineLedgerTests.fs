@@ -1828,6 +1828,13 @@ type BorrowBaselineLedgerTests() =
             Assert.Equal<string list>([ "SEM123" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the h27 probe must be rejected with SEM123 (TV-17): %A{other}")
 
+        // BP-R112: an unused generic payload binding through `change self` (OWNERSHIP trace).
+        match build "roadmap/assessments/borrow-precision-001/members/probes/mir022-is-binding.buk" with
+        | Ok _ -> Assert.Fail "the MIR022 probe compiled; re-adjudicate its census row"
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Fail($"the MIR022 probe now reports user diagnostics: %A{diagnostics}")
+        | Error failure -> Assert.Contains("MIR022 invalid case payload projection", $"%A{failure}")
+
     [<Fact>]
     member _.``retained sources live marks stubs and pins reconcile``() =
         let failures =

@@ -199,6 +199,63 @@ type ClosureContextTests() =
         | Error problem -> Assert.Contains("HIR044 field update discarding an obligation", problem)
         | Ok _ -> failwith "an empty-case fact of one arm proved another arm's replacement"
 
+    // EMPTY-CASE-EVIDENCE-001 (E5): the HIR verifier re-derives the new evidence forms itself
+    // and trusts nothing the binder proved. A loop between the `is` test and the replacement
+    // keeps the fact, and the false edge of `is .Ready(_)` on a two-case union proves `.Empty`;
+    // both verify. With the evidence removed from the lowered HIR (the guarding `if` flattened,
+    // or the early-return test deleted) the replacement discards an unproven old value (HIR044).
+    [<Theory; Trait("Category", "Callable"); Trait("Category", "HirVerifier")>]
+    [<InlineData("loop")>]
+    [<InlineData("complement")>]
+    member _.``empty case evidence through a loop and a complement is re-derived in HIR verification``(form: string) =
+        let update =
+            if form = "loop" then
+                "func Update(change holder: Holder, n: i32) { var i = 0; if holder.State is .Empty { while i < n { i = i + 1; } holder.State = State.Ready(Resource { Value: 2 }); } return; }"
+            else
+                "func Update(change holder: Holder) { if holder.State is .Ready(_) { return; } holder.State = State.Ready(Resource { Value: 2 }); return; }"
+
+        let source =
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } union State { Empty, Ready(Resource) } struct Holder { State: State; @cleanup func Close(take self) { Drop(take self.State); return; } } func Noop() { return; } func Drop(take state: State) { return match state { .Empty => Noop(), .Ready(value) => value.Close(), }; } "
+            + update
+            + " export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let program = Hir.lower bound
+        Hir.verify builtins program |> Helpers.get |> ignore
+        let mutable forged = 0
+
+        let hasUpdate =
+            List.exists (function
+                | HirFieldAssignment _ -> true
+                | _ -> false)
+
+        let statements list =
+            list
+            |> List.collect (function
+                | HirIf(_, yes, [], _) when form = "loop" && hasUpdate yes ->
+                    forged <- forged + 1
+                    yes
+                | HirIf(_, _, [], _) when form = "complement" ->
+                    forged <- forged + 1
+                    []
+                | statement -> [ statement ])
+
+        let bodies =
+            program.Bodies
+            |> List.map (fun body ->
+                if body.Name = "Update" then
+                    { body with
+                        Statements = statements body.Statements }
+                else
+                    body)
+
+        Assert.Equal(1, forged)
+
+        match Hir.verify builtins { program with Bodies = bodies } with
+        | Error problem -> Assert.Contains("HIR044 field update discarding an obligation", problem)
+        | Ok _ -> failwith "a field replacement verified without its empty-case evidence"
+
     [<Theory; Trait("Category", "Callable")>]
     [<InlineData(false)>]
     [<InlineData(true)>]

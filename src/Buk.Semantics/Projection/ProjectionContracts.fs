@@ -172,6 +172,7 @@ type TakeFailureDispositionContract =
     | EnvironmentDischargedContract of StableKey
     | CommittedContract of StableKey
     | InvokedContract of StableKey
+    | ReclaimedContract of StableKey
 
 type InterfaceMethodContract =
     { MemberKey: StableKey
