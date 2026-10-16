@@ -29,7 +29,9 @@ T2.12 (C33) is delivered by the soundness bundle and not redone.
   the same lookup as TOTAL-VERIFY TV-3's `targetShape`, which replaces it at integration.
 - **T2.12c (BP-R123).** A `MutView.Replace` result is the owner moved out of the token's referent: the allocation
   backing recovery follows it into that referent (`BorrowRecovery` Replace arm) also when it holds no view, so the
-  C33 store check sees it. Verified in a temporary tree with TOTAL-MIR's TM-34 side branch `ddfaf4acd`.
+  C33 store check sees it; `elementStorage` resolves span/list GetChecked tokens to their operand's element
+  storage, so the referent is `from`'s elements. Verified in a temporary tree with TM-34 (`ddfaf4acd`); the
+  TM-34-dependent cases go to CORE-INT (BP-R146).
 - **Needs from others.** SOLVER: the `relationInput` region stays mergeable. TOTAL-MIR: `c20-take-callable-field`
   (MIR051) is theirs. No mirWork change expected; any delta reported with attribution.
 - **Risks / KILL.** A C20 witness would need the repair in shared owners (QUESTION first). Any verdict flip outside

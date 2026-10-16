@@ -1520,6 +1520,11 @@ module internal BorrowRecovery =
                 Some [ storage, at ]
             else
                 elementStorage visiting at storage
+        // A span or list element token reaches its operand's element storage (T2.12c: a Replace
+        // through `span.GetMutChecked(i)` moves the old element out of that storage).
+        | MirBinary(storage, (MirSpanGetChecked | MirMutableSpanGetChecked | MirMutableSpanGetMutChecked), _) ->
+            elementStorage visiting at storage
+        | MirBinary(storage, MirListGetChecked, _) -> Some [ storage, at ]
         | MirUnary((MirListAsSpan | MirListAsMutableSpan | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan), storage)
         | MirUnary(MirOwnedArrayAsPointer, storage) -> Some [ storage, at ]
         | _ ->
