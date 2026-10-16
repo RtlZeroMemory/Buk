@@ -930,23 +930,34 @@ module FfiBindgen =
         else
             let requests, granted, path, grantExists, grantFailure = inputs
 
+            // Only the binder consults authority: its declaration and constant-evaluation
+            // diagnostics in this package's sources, located or package-level, are the
+            // cascade PRJ032 explains. PRJ032 is reported only when that cascade is not
+            // empty: with nothing to explain (only syntax errors, say) the missing grant
+            // is reported once the package binds (DIAG-003 item 6).
+            let entryFile = Text.fileId (PackageSources.text snapshot.Sources)
+
+            let authorityDependent (diagnostic: Diagnostic) =
+                diagnostic.Category = Semantic
+                && (diagnostic.Stage = "binding" || diagnostic.Stage = "const-evaluation")
+                && (diagnostic.FileId = Some entryFile || diagnostic.FileId.IsNone)
+
             match
                 requests
                 |> List.tryFind (fun request -> request.ManifestPath = snapshot.ManifestPath && not request.Covered)
             with
-            | None -> diagnostics
-            | Some missing ->
-                // Only the binder consults authority: its declaration and constant-evaluation
-                // diagnostics in this package's sources, located or package-level, are the
-                // cascade PRJ032 explains.
-                let entryFile = Text.fileId (PackageSources.text snapshot.Sources)
+            | Some missing when diagnostics |> List.exists authorityDependent ->
+                // A package whose only request is owned canonical identities binds every
+                // declaration it does not own as ordinary source, so its located binder
+                // diagnostics (SEM022, say) are genuine and stay beside PRJ032; only its
+                // package-level ones are the cascade.
+                let canonicalOnly = missing.Reasons = [ "canonical semantics" ]
 
-                let authorityDependent (diagnostic: Diagnostic) =
-                    diagnostic.Category = Semantic
-                    && (diagnostic.Stage = "binding" || diagnostic.Stage = "const-evaluation")
-                    && (diagnostic.FileId = Some entryFile || diagnostic.FileId.IsNone)
-
-                let cascade, retained = diagnostics |> List.partition authorityDependent
+                let cascade, retained =
+                    diagnostics
+                    |> List.partition (fun diagnostic ->
+                        authorityDependent diagnostic
+                        && not (canonicalOnly && diagnostic.Range.IsSome))
 
                 // A grant replaces the previous one, so the command names every package with an
                 // intrinsic request plus those the current valid grant already covers.
@@ -994,6 +1005,7 @@ module FfiBindgen =
                       else
                           $"no grant exists at {path}" ] }
                 :: retained
+            | _ -> diagnostics
 
     /// A deferred inspection reports the authority state of the successful build,
     /// rather than reading grants, receipts or native files after staging is gone.

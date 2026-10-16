@@ -27,7 +27,7 @@ module Binding =
     /// Syntax-owned rejection fixes survive even when a declaration cannot bind.
     let derivationFixCandidates tree = (CompilerDerivation.expand tree).Fixes
 
-    let private bindModuleCore
+    let rec private bindModuleCore
         (observeBody: (DeclarationCompletion.State -> BinderNodes.BodyProduct -> unit) option)
         (reuse: BodyReuseInputs option)
         (execution: BodyExecutionInputs)
@@ -57,7 +57,34 @@ module Binding =
         let importedClosureEnvironmentTemplates = imports.ClosureEnvironmentTemplates
 
         if not (List.isEmpty tree.Diagnostics) then
-            Error(syntaxDiagnostics tree)
+            // The declarations that parsed cleanly are still bound, so unrelated semantic
+            // errors are reported beside the syntax errors; a diagnostic that depends on a
+            // broken region is suppressed (DIAG-003 item 1). The result is an error either way.
+            let semantic =
+                match recoverableTree tree with
+                | None -> []
+                | Some(recovered, droppedNames) ->
+                    match
+                        bindModuleCore
+                            None
+                            None
+                            execution
+                            imports
+                            rawFfiPackage
+                            rawFfiAuthority
+                            trustedAuthority
+                            canonicalStdAuthority
+                            context
+                            recovered
+                    with
+                    | Ok _ -> []
+                    | Error(diagnostics: Diagnostic list) ->
+                        diagnostics
+                        |> List.filter (fun (diagnostic: Diagnostic) ->
+                            diagnostic.Category <> DiagnosticCategory.Syntax
+                            && not (dependsOnBrokenRegion tree droppedNames diagnostic))
+
+            Error(syntaxDiagnostics tree @ semantic)
         else
             match tree.ModulePath with
             | [] -> Error [ packageDiagnostic "SEM007" "module declaration is missing" ]

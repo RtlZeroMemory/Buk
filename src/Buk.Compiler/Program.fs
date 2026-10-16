@@ -457,6 +457,14 @@ module Program =
             Service.semanticReportFor request "concurrency" manifest
             |> Result.map Service.renderSemanticReport
             |> printText (Some manifest)
+        // A diagnostic code (`SEM202`) is matched before the subjects, which are lowercase
+        // words and never take a code's shape (DIAG-003 item 2).
+        | [ "explain" ], [ code ] when DiagnosticExplanations.isCode code ->
+            match DiagnosticExplanations.tryFind code with
+            | Some entry ->
+                request.Output.Write(DiagnosticExplanations.render entry)
+                0
+            | None -> usageError format (DiagnosticExplanations.missing code)
         | [ "explain" ], [ subject; manifest ] ->
             Service.semanticExplanationFor request subject manifest
             |> Result.map (Service.renderSemanticExplanation json)

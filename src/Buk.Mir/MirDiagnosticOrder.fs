@@ -153,7 +153,7 @@ module MirDiagnosticOrder =
         | UnwitnessedBorrowConflict -> 2
         | ArgumentBorrowConflict _ -> 3
         | AccessOutsideStatedSummary -> 4
-        | UnprovenCrossingRequirement -> 5
+        | UnprovenCrossingRequirement _ -> 5
         | UninferredBoundaryEvent -> 6
         | BorrowedResultEscape -> 7
         | AllocationBackingEscape _ -> 8

@@ -3,6 +3,7 @@
   "description": "Maps changed repository paths (Git spelling, case-sensitive regexes) to xUnit filter fragments over the existing Slice and Category traits for `buk.ps1 test -Affected`. Every matching rule contributes its filters; fragments are joined with '|'. A fullSuite rule, or a path matching no rule and no noTests entry, cannot be narrowed and requires -AllowFullSuite. This is an inner-loop accelerator: S3 profiles still run the full suite.",
   "rules": [
     { "pattern": "^tests/Buk\\.Tests/RuntimeOracleTests\\.fs$", "filters": ["Category=RuntimeOracle"] },
+    { "pattern": "^(tests/Buk\\.Tests/DiagnosticExplanationTests|src/Buk\\.Compiler/DiagnosticExplanations)\\.fs$", "filters": ["Category=DiagnosticExplanations"] },
     { "pattern": "^tests/Buk\\.Tests/BorrowBaselineLedgerTests\\.fs$", "filters": ["Category=BorrowBaselineLedger"] },
     { "pattern": "^(tests/Buk\\.Tests/BorrowBaselineReplayTests\\.fs|tools/borrow-matrix\\.ps1)$", "filters": ["Category=BorrowBaselineReplay"] },
     { "pattern": "^roadmap/assessments/borrow-baseline-001/census\\.json$", "filters": ["Category=BorrowBaselineLedger"] },

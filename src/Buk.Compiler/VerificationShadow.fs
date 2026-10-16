@@ -117,7 +117,7 @@ module internal VerificationShadow =
     let private ruleName =
         function
         | UnwitnessedBorrowConflict -> "UnwitnessedBorrowConflict"
-        | UnprovenCrossingRequirement -> "UnprovenCrossingRequirement"
+        | UnprovenCrossingRequirement _ -> "UnprovenCrossingRequirement"
         | BorrowedResultEscape -> "BorrowedResultEscape"
         | AllocationBackingEscape _ -> "AllocationBackingEscape"
         | ScratchRegionExitHolder -> "ScratchRegionExitHolder"

@@ -131,6 +131,17 @@ module internal MirSourceDiagnostics =
         | ShareRequired
         | SyncRequired -> "must be shareable between threads"
 
+    // The crossing fact as a crossing requirement names it (`crossing_requirement(value, send)`).
+    let private crossingFactName =
+        function
+        | ShareRequired -> "share"
+        | SendRequired -> "send"
+        | SyncRequired -> "sync"
+        | ThreadLocalRequired -> "thread_local"
+        | NoSendRequired -> "no_send"
+        | NoSuspendRequired -> "no_suspend"
+        | StableAddressRequired -> "stable_address"
+
     // One span keeps the first label that claims it, so a declaration that is also the
     // borrow site is not listed twice.
     let private related (spans: (TextRange option * string) list) =
@@ -477,10 +488,13 @@ module internal MirSourceDiagnostics =
                     "SEM202",
                     $"a borrowed value in {functionName} is still live when what it borrows from is changed",
                     "end the borrow before the conflicting change"
-                | UnprovenCrossingRequirement ->
+                // The crossing value and the fact its type lacks (DIAG-003 item 9).
+                | UnprovenCrossingRequirement fact ->
+                    let value = quoted "a value" (nameIn tokens sourced.SourceOrigin)
+
                     "SEM350",
-                    $"a value in {functionName} crosses a thread or task boundary without proof that it may",
-                    "cross only values whose type allows the crossing, or keep the value on this side"
+                    $"{value} in {functionName} crosses a thread or task boundary without proof that it {crossingText fact} ({crossingFactName fact})",
+                    $"cross only a value whose type proves `{crossingFactName fact}`, or keep {value} on this side"
                 // A view of a statement temporary (a hidden local with no source
                 // declaration) returned or stored past its statement.
                 | BorrowedResultEscape when sourced.SourceIsStatementTemporary ->
@@ -575,10 +589,14 @@ module internal MirSourceDiagnostics =
                     $"a closure in {functionName} escapes into storage, a result or a failure that outlives the function, but its captured environment lives in the function's frame",
                     "use the closure within the function, or pass it down to a call; a capturing closure cannot leave the frame that builds it"
                 | BorrowedTemporaryResult -> "SEM354", temporaryResultMessage functionName, temporaryResultAdvice
+                // The owner the failure edge leaves live (DIAG-003 item 11); the primary span
+                // is the failing exit.
                 | FallibleTakeOwnerEscape ->
+                    let owner = quoted "an owner" (nameIn tokens sourced.SourceOrigin)
+
                     "SEM352",
-                    $"an owner taken by a fallible call in {functionName} is still live when the call fails",
-                    "every failure path must return, transfer, discharge or commit the taken owner"
+                    $"{owner}, taken by a fallible call in {functionName}, is still live when the call fails here",
+                    $"on this failure path, return, transfer, discharge or commit {owner} before the failure leaves {functionName}"
                 | UninferredBoundaryEvent ->
                     "SEM353",
                     $"bukc cannot yet infer that {functionName} invalidates a borrowed parameter through this call",

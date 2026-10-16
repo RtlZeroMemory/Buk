@@ -230,17 +230,20 @@ module internal BorrowSolve =
         let rules =
             solution.Errors
             |> List.choose (function
-                | UnsatisfiedCrossingDemand(point, _, _) -> Some(UnprovenCrossingRequirement, point)
+                // The crossing names the value whose type lacks the fact (DIAG-003 item 9).
+                | UnsatisfiedCrossingDemand(point, place, fact) ->
+                    Some(UnprovenCrossingRequirement fact, point, Some place.Root)
                 | ConflictingLoans(point, _, _)
                 | ConflictingAccess(point, _, _)
-                | InvalidatedLiveBacking(point, _, _) when conflicts.Count = 0 -> Some(UnwitnessedBorrowConflict, point)
+                | InvalidatedLiveBacking(point, _, _) when conflicts.Count = 0 ->
+                    Some(UnwitnessedBorrowConflict, point, None)
                 | _ -> None)
             |> List.distinct
-            |> List.map (fun (rule, point) ->
+            |> List.map (fun (rule, point, sourceLocal) ->
                 { Rule = rule
                   FunctionId = function'.FunctionId
                   Location = pointIds |> Seq.tryFind (fun pair -> pair.Value = point) |> Option.map _.Key
-                  SourceLocal = None })
+                  SourceLocal = sourceLocal })
 
         problem,
         { Borrows = conflicts |> Seq.toList

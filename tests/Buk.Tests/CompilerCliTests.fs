@@ -1448,7 +1448,33 @@ type CompilerCliTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "NativeSpine")>]
-    member _.``an ungranted package keeps its located syntax errors beside the grant command``() =
+    member _.``a canonical-ownership-only request keeps a located binder error beside the grant command``() =
+        // Declaring a builtin protocol name is the package's only (canonical) request, so the
+        // located SEM022 is a genuine binder error, not an authority cascade (DIAG-003 item 6).
+        let text =
+            "module Main; interface Iterator { } export func Main(): i32 { let x: i32 = true; return 42; }"
+
+        let package = Helpers.tempSourcePackage text
+
+        match Service.emitHir (Path.Combine(package, "buk.toml")) with
+        | Error(UserDiagnostics diagnostics) ->
+            let typed =
+                diagnostics |> List.filter (fun diagnostic -> diagnostic.Id = "SEM022")
+
+            match typed with
+            | [ diagnostic ] ->
+                Assert.True(diagnostic.FileId.IsSome)
+                Assert.Equal(Some(text.IndexOf("x: i32", StringComparison.Ordinal)), diagnostic.Range |> Option.map _.Start)
+            | other -> failwithf "expected the located SEM022, got %A" other
+
+            Assert.All(
+                diagnostics,
+                fun diagnostic -> Assert.True(diagnostic.Id = "SEM022" || diagnostic.Id = "PRJ032", diagnostic.Id)
+            )
+        | result -> failwithf "expected the located SEM022, got %A" result
+
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``an ungranted package with only syntax errors reports them without a grant command``() =
         let text =
             "module Main; export trusted func Boundary(value: i32): i32 { return value; } export func Main(): i32 { let x: i32 = ; return Boundary(x); }"
 
@@ -1456,34 +1482,22 @@ type CompilerCliTests() =
 
         match Service.emitHir (Path.Combine(package, "buk.toml")) with
         | Error(UserDiagnostics diagnostics) ->
-            // Binding never ran, so nothing was replaced: the syntax error keeps its location
-            // and PRJ032 still names the grant the package will need.
-            let syntax, rest =
-                diagnostics |> List.partition (fun diagnostic -> diagnostic.Category = Syntax)
+            // No binder diagnostic was replaced, so PRJ032 has nothing to explain (DIAG-003
+            // item 6): the located syntax errors are the report, and the grant is named once
+            // the package binds.
+            Assert.NotEmpty diagnostics
 
-            Assert.NotEmpty syntax
-
-            for diagnostic in syntax do
+            for diagnostic in diagnostics do
+                Assert.Equal(DiagnosticCategory.Syntax, diagnostic.Category)
                 Assert.Equal("syntax", diagnostic.Stage)
                 Assert.True(diagnostic.FileId.IsSome)
                 Assert.True(diagnostic.Range.IsSome)
 
             Assert.Contains(
-                syntax,
+                diagnostics,
                 fun diagnostic -> diagnostic.Range.Value.Start = text.IndexOf("= ;", StringComparison.Ordinal) + 2
             )
-
-            match rest with
-            | [ grant ] ->
-                Assert.Equal("PRJ032", grant.Id)
-                Assert.Contains("test needs trusted primitives authority", grant.Notes)
-
-                Assert.DoesNotContain(
-                    grant.Notes,
-                    fun note -> note.StartsWith("binding test without it", StringComparison.Ordinal)
-                )
-            | other -> failwithf "expected PRJ032 beside the syntax diagnostics, got %A" other
-        | result -> failwithf "expected syntax diagnostics plus PRJ032, got %A" result
+        | result -> failwithf "expected only the syntax diagnostics, got %A" result
 
     // D1 of the 2026-09-24 review: a Flag whose spelling the parser tables miss would be
     // dropped silently. The arity tables derive from Flag; the command table spells flags,

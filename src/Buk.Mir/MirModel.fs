@@ -2072,8 +2072,9 @@ type MirSourceRule =
     /// The relation solver found a conflicting loan, access or invalidated backing but no
     /// witness pair for it.
     | UnwitnessedBorrowConflict
-    /// A value crosses a thread or task boundary without proof of the required crossing fact.
-    | UnprovenCrossingRequirement
+    /// A value crosses a thread or task boundary without proof of the required crossing fact
+    /// (the fact it lacks; the violation's SourceLocal is the crossing value).
+    | UnprovenCrossingRequirement of CrossingFact
     /// A borrowed value escapes into storage, a result or a failure without an authenticated
     /// relation to what it borrows from.
     | BorrowedResultEscape
