@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CORE-001 T2.11 valid twin of field-carrier-branch-reassigned: `h` is reassigned on
+// both branches, so no definition carrying the loan of `a` reaches the read; the write to `a`
+// is accepted.
+module Main;
+struct Holder { S: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 2] = [35; 2];
+    let b: [u8; 1] = [42; 1];
+    let c: [u8; 1] = [9; 1];
+    var h = Holder { S: a.AsSpan() };
+    if Head(b.AsSpan()) == 42 { h = Holder { S: b.AsSpan() }; } else { h = Holder { S: c.AsSpan() }; }
+    a[0] = 7;
+    return i32.From(Head(h.S));
+}

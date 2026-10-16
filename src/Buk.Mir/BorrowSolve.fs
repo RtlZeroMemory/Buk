@@ -336,6 +336,13 @@ module internal BorrowSolve =
 
         backingClaimByLocal
 
+    /// The one production suspension-resume policy (C21). It is sound only while the runtime
+    /// runs one worker (`Std.Runtime` `MaximumSupportedWorkers` is 1): every resume then stays on
+    /// the suspending native thread, so NoSend and ThreadLocal demands hold. A tripwire test reads
+    /// this binding and the runtime bound together; deriving it from runtime facts belongs to the
+    /// sprint that introduces multi-worker execution.
+    let internal productionResumePolicy = SameExecutionContextSameNativeThread
+
     /// The sole production RelationInput construction, after forwarding, export checks
     /// and access generation. Raw evidence reads this owner without recreating its facts.
     let internal relationInput
@@ -371,7 +378,7 @@ module internal BorrowSolve =
             |> Seq.toList
           CrossingEvidence = generated.CrossingEvidence
           CrossingDemands = generated.Pass.CrossingDemands |> Seq.toList
-          SuspensionResumePolicy = SameExecutionContextSameNativeThread
+          SuspensionResumePolicy = productionResumePolicy
           SuspensionDemands = generated.Pass.SuspensionDemands |> Seq.toList
           Backings = []
           PlaceBackings = []

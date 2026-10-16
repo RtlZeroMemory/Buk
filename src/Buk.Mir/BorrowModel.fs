@@ -212,7 +212,14 @@ module internal BorrowModel =
           CallableRelations: CallableContract -> RelationDescriptor
           // A slot's relations at one conformance, from its member's types (BA11,
           // BorrowClassifier.instantiatedSlotReading; MirFacts.slotCallRelationsFor).
-          SlotRelations: bool -> PassingMode list -> TypeId list -> TypeId -> RelationDescriptor -> RelationDescriptor }
+          SlotRelations: bool -> PassingMode list -> TypeId list -> TypeId -> RelationDescriptor -> RelationDescriptor
+          // Whether a value of the type is allocation-backed, and whether an argument of the
+          // type can hold allocation backing a contract does not state: an allocation-backed
+          // value or a callable's captures (the catalog's AllocationBackedTypes and
+          // CallableTypes). The backing a call through a contract reads
+          // (BorrowCalls.contractBacking).
+          AllocationBacked: TypeId -> bool
+          CarriesBacking: TypeId -> bool }
 
     // Boundary resolution consumes concrete tables; imported fallback rules stay here.
     type BorrowBoundaryFacts =

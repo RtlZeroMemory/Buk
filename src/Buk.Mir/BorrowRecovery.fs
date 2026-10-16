@@ -1704,9 +1704,12 @@ module internal BorrowRecovery =
             []
         else
             match resultCall recovery.Facts.Boundary recovery.Graph value with
+            // A required contract (a callable type's or a slot's) never states its
+            // implementations' allocation backing, described result or not (BP-R105).
             | Some(_, resultType, relations, _, arguments) when
                 facts.AllocationBackedTypes.Contains resultType
-                && not (describesResult relations)
+                && (not (describesResult relations)
+                    || readsContract (fun block -> Map.tryFind block recovery.Graph.BlocksById) value)
                 ->
                 arguments @ callee
                 |> List.filter (fun argument -> carriesBacking recovery argument.Type)

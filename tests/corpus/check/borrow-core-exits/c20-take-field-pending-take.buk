@@ -1,0 +1,16 @@
+// corpus: check
+// deps: Std.Kernel
+// BORROW-CORE-001 T2.10 (C20) positive neighbour: a field of a Take parameter moved into a
+// pending suspending call is accepted. Its cancellation place cleanup targets `holder.Value`,
+// a place the same call moves, so the function's access summary already takes `holder`.
+module Main;
+struct Cell { Value: i32; }
+@must_drop struct Resource
+{
+    Target: MutView[Cell];
+    @cleanup func Close(take self) { self.Target.Value = 7; }
+}
+struct Holder { Value: Resource; }
+interface Waiter { func Wait(self, take value: Resource): i32 suspends always [pure, noalloc, no_panic, no_trap]; }
+func Run(waiter: erased Waiter, take holder: Holder): i32 { return await waiter.Wait(take holder.Value); }
+export func Main(): i32 { return 42; }
