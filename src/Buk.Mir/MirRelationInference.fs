@@ -900,7 +900,8 @@ module internal MirRelationInference =
             | AccessOrigin(Look | Change) when allocators.Contains source.Root -> target, (source, BackingOrigin)
             | AccessOrigin _
             | BackingOrigin
-            | TransferOrigin -> target, (source, origin))
+            | TransferOrigin
+            | PriorPayloadOrigin -> target, (source, origin))
         |> List.distinct
 
     // Shared Copy descriptors retain the precise carried paths of their source.
@@ -1891,6 +1892,101 @@ module internal MirRelationInference =
         let joinedAt (at: PointId option) value =
             if at.IsNone then joinedOrigin value else None
 
+        // FN2 (REPLACE-RESULT-BACKING-001): the Change token parameter whose entry payload a
+        // Replace moves out, when its entry lineage is proven: the parameter's local is
+        // never stored, its one use in the body is this Replace's operand, and that use
+        // lies in no block on a cycle. Then no store, Replace or write-through reaches the
+        // referent between entry and the move-out on any path, and the token still names
+        // its entry referent. Every other shape keeps the token's exclusive reading.
+        let priorPayloadTokens =
+            let loads = Dictionary<LocalId, int>()
+
+            let rec count (value: MirValue) =
+                match value.Kind with
+                | MirLoadLocal local ->
+                    loads[local] <-
+                        (match loads.TryGetValue local with
+                         | true, seen -> seen + 1
+                         | false, _ -> 1)
+                | _ -> ()
+
+                MirValue.children value |> List.iter count
+
+            let blockValues (block: MirBlock) =
+                (block.Instructions |> List.collect MirInstruction.values)
+                @ (block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [])
+
+            for block in function'.Blocks do
+                blockValues block |> List.iter count
+
+            let stored =
+                function'.Blocks
+                |> List.collect (fun block ->
+                    block.Instructions
+                    |> List.choose (function
+                        | MirStoreLocal(local, _)
+                        | MirInitializeLocal(local, _)
+                        | MirSnapshotLocal(local, _) -> Some local
+                        | _ -> None))
+                |> Set.ofList
+
+            let successors (block: MirBlock) =
+                block.Terminator
+                |> Option.map MirTerminator.successors
+                |> Option.defaultValue []
+
+            let blocksById =
+                function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+            // A block on a cycle reaches itself.
+            let cyclic (start: MirBlock) =
+                let seen = HashSet<BlockId>()
+                let pending = Stack<BlockId>(successors start)
+                let mutable found = false
+
+                while not found && pending.Count > 0 do
+                    let current = pending.Pop()
+
+                    if current = start.Id then
+                        found <- true
+                    elif seen.Add current then
+                        Map.tryFind current blocksById
+                        |> Option.iter (successors >> List.iter pending.Push)
+
+                found
+
+            let rec loadsLocal local (value: MirValue) =
+                value.Kind = MirLoadLocal local
+                || (MirValue.children value |> List.exists (loadsLocal local))
+
+            let tokens =
+                function'.Parameters
+                |> List.indexed
+                |> List.choose (fun (index, parameter) ->
+                    match Map.tryFind parameter.Type typeDefinitions with
+                    | Some { Kind = MirMutView _ } when
+                        parameter.Mode = Change
+                        && not (stored.Contains parameter.LocalId)
+                        && (match loads.TryGetValue parameter.LocalId with
+                            | true, 1 -> true
+                            | _ -> false)
+                        && not (
+                            function'.Blocks
+                            |> List.exists (fun block ->
+                                blockValues block |> List.exists (loadsLocal parameter.LocalId) && cyclic block)
+                        )
+                        ->
+                        Some(parameter.LocalId, { Root = BoundarySignature.indexRoot function'.HasReceiver index; Path = [] })
+                    | _ -> None)
+                |> Map.ofList
+
+            tokens
+
+        let priorPayloadToken (value: MirValue) =
+            match value.Kind with
+            | MirBinary({ Kind = MirLoadLocal local }, MirViewReplace, _) -> Map.tryFind local priorPayloadTokens
+            | _ -> None
+
         let entryFacts =
             parameterEntryOrigins
             |> Map.map (fun _ origin -> [ { Root = ResultRoot; Path = [] }, origin ])
@@ -2045,6 +2141,19 @@ module internal MirRelationInference =
                             (fun accumulated (origin, prefix, selection, kind) ->
                                 let producer, remainingSelection =
                                     match kind with
+                                    // FN2: a proven-lineage token is reached only through its one
+                                    // Replace, so its entry value here is that Replace's moved-out
+                                    // payload: what the referent held at entry (priorPayloadTokens).
+                                    | BorrowModel.EntryOrigin when
+                                        (match origin.Kind with
+                                         | MirLoadLocal local -> priorPayloadTokens.ContainsKey local
+                                         | _ -> false)
+                                        ->
+                                        (match origin.Kind with
+                                         | MirLoadLocal local ->
+                                             Some [ resultRoot, (priorPayloadTokens[local], PriorPayloadOrigin) ]
+                                         | _ -> None),
+                                        []
                                     | BorrowModel.EntryOrigin ->
                                         // Recovery has selected each carried entry field.
                                         // Interpret that typed value once: expanding the
@@ -2083,6 +2192,8 @@ module internal MirRelationInference =
             let at = producerPoint at value
 
             match place [] value with
+            | _ when mayCarryRelation Set.empty value.Type && (priorPayloadToken value).IsSome ->
+                Some [ target, ((priorPayloadToken value).Value, PriorPayloadOrigin) ]
             | _ when at.IsSome && payloadObservation value ->
                 pointRead (readEntry true) factsAt at.Value target value |> deriveOrigins value
             | Some source when at.IsSome && BorrowPlaces.isStoredPlace value ->
@@ -2359,6 +2470,8 @@ module internal MirRelationInference =
             let at = producerPoint at value
 
             match place [] value with
+            | _ when mayCarryRelation Set.empty value.Type && (priorPayloadToken value).IsSome ->
+                Some [ target, ((priorPayloadToken value).Value, PriorPayloadOrigin) ]
             | _ when at.IsSome && payloadObservation value ->
                 pointRead (readEntry false) sourceFactsAt at.Value target value
                 |> deriveOrigins value

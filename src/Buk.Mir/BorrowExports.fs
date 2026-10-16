@@ -66,6 +66,13 @@ module internal BorrowExports =
                         covered (coversPlace target inferredTarget) inferredSources sources
                     | BackedBy(target, sources), BackedBy(inferredTarget, inferredSources) ->
                         covered (coversPlace target inferredTarget) inferredSources sources
+                    // FN2: a prior payload is covered by the identical atom, or by an
+                    // exclusive borrow of its token, whose callers keep everything the
+                    // token carries live, its payload's dependencies included.
+                    | PriorBackedBy(target, source), PriorBackedBy(inferredTarget, inferredSource) ->
+                        target = inferredTarget && source = inferredSource
+                    | ExclusiveBorrow(target, sources), PriorBackedBy(inferredTarget, inferredSource) ->
+                        covered (coversPlace target inferredTarget) [ inferredSource ] sources
                     | _ -> false))
 
     /// One function's export verification: the relation catalog and contract state it
@@ -634,6 +641,15 @@ module internal BorrowExports =
              | GenerationBound(({ Root = ResultRoot } as target), source) when issue.Kind = GenerationBoundLoan ->
                  targetCovered target && sourceCovered source
              | _ -> false))
+        // FN2: the moved-out entry payload carries what the token's referent held, which
+        // the callee sees as the token parameter's incoming dependencies. The stated atom
+        // is admitted only where inference proves it (statedCovers), so these loans are the
+        // payload's, not a view of the token.
+        || (issue.Kind = ExclusiveLoan
+            || issue.Kind = SharedLoan
+            || issue.Kind = BackingLoan)
+           && (RelationDescriptor.priorPayloads function'.Relations
+               |> List.exists (fun (target, source) -> targetCovered target && sourceCovered source))
 
     // A Take parameter's storage dies with the callee: a result backed by it
     // escapes, although its supplied value's dependencies may transfer (BA1).

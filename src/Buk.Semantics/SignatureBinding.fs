@@ -43,6 +43,7 @@ module internal SignatureBinding =
               "invalidated_by"
               "retained_until"
               "generation_bound"
+              "prior_backed_by"
               "disjoint"
               "no_suspend_while_live"
               "crossing_requirement" ]
@@ -321,6 +322,12 @@ module internal SignatureBinding =
                         exact 2
                         |> Result.bind (fun () ->
                             map2 (fun target source -> GenerationBound(target, source)) (place 0) (place 1))
+                    // FN2: `prior_backed_by(result, slot)`, the payload a Change token's referent
+                    // held at entry; its admission is the signature check's and the body's.
+                    | "prior_backed_by" ->
+                        exact 2
+                        |> Result.bind (fun () ->
+                            map2 (fun target source -> PriorBackedBy(target, source)) (place 0) (place 1))
                     | "disjoint" ->
                         exact 2
                         |> Result.bind (fun () -> map2 (fun left right -> Disjoint(left, right)) (place 0) (place 1))

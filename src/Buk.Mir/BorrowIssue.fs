@@ -1632,6 +1632,9 @@ module internal BorrowIssue =
         | InvalidatedBy _
         | RetainedUntil _
         | GenerationBound _
+        // FN2: the token does not flow into the result; its referent's prior payload
+        // does, which the payload recovery follows (BorrowRecovery.priorPayloadArguments).
+        | PriorBackedBy _
         | Disjoint _
         | NoSuspendWhileLive _
         | CrossingRequirement _ -> []
