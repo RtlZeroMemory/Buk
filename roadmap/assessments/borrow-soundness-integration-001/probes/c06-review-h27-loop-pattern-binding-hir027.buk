@@ -1,7 +1,8 @@
 // deps: Std.Kernel
-// expect-verdict: unsupported current internal error HIR027 (loop body retires outer local), census row internal-error/c06-review-h27-loop-pattern-binding-HIR027
-// C06 review r2 probe h27 (pre-existing on origin/main 62e65c837 and on the merged tree): `var kk = k` on a pattern
-// binding inside a loop fails ConsumerVerification. Fail-closed; owner BORROW-CORE-001 TOTAL-VERIFY.
+// expect-verdict: reject SEM123
+// C06 review r2 probe h27: `var kk = k` on a pattern binding inside a loop was ConsumerVerification HIR027. TV-17
+// (BodyBinding.matchedOwners): the `is` pattern moves the write token out of the local `keep`, so the next iteration's
+// test reads a retired outer binding: SEM123 (census row internal-error/c06-review-h27-loop-pattern-binding-HIR027).
 module Main;
 struct P { X: u8; }
 export func Main(): i32 {

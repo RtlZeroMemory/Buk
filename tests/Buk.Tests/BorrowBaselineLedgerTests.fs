@@ -1780,8 +1780,9 @@ type BorrowBaselineLedgerTests() =
     //   TOTAL-MIR closed census row soundness/era1-n9-list-token-for-take: container element stores
     //   define element places and a List or SmallList IntoIter holds its source's elements, so it is
     //   SEM202 and never builds.
-    // - C06 review probe h27: ConsumerVerification HIR027 on `var kk = k` of a loop pattern binding
-    //   (fail-closed internal error, census row internal-error/c06-review-h27-loop-pattern-binding-HIR027).
+    // - C06 review probe h27: was ConsumerVerification HIR027 on `var kk = k` of a loop pattern binding;
+    //   TV-17 retires the local on the matched edge, so it is SEM123 (census row
+    //   internal-error/c06-review-h27-loop-pattern-binding-HIR027).
     [<Fact>]
     member _.``soundness integration census probes retain today's outcome``() =
         let build (path: string) =
@@ -1804,10 +1805,9 @@ type BorrowBaselineLedgerTests() =
             build
                 "roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk"
         with
-        | Ok _ -> Assert.Fail "the h27 HIR027 probe compiled; re-adjudicate its census row"
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            Assert.Fail($"the h27 HIR027 probe now reports user diagnostics: %A{diagnostics}")
-        | Error failure -> Assert.Contains("HIR027 loop body retires outer local", $"%A{failure}")
+            Assert.Equal<string list>([ "SEM123" ], diagnostics |> List.map _.Id |> List.distinct)
+        | other -> Assert.Fail($"the h27 probe must be rejected with SEM123 (TV-17): %A{other}")
 
     [<Fact>]
     member _.``retained sources live marks stubs and pins reconcile``() =
