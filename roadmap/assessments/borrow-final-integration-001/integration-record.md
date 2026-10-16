@@ -50,7 +50,9 @@ RELATIONS also in ProjectionHostileTests; PLACES, REPAIRS, PARITY, FORGERY and T
   Plan: `ContextRequirement fact` maps to `UnprovenCrossingRequirement fact`; the other
   requirements (NoSuspend, RetainedSharedBacking, ClosureEnvironment) carry no crossing fact and
   map to `UnwitnessedBorrowConflict`, located at the enclosing function as BP-R17.5 requires
-  (forged input only; fails closed either way). Asked of `main` with the PLANNED event.
+  (forged input only; fails closed either way). **Ruled BP-R144: accepted.** Pin one
+  forged-input test per arm unless an existing test already reaches it; the pins and their
+  TRX are recorded at the WITNESS/DIAG merges.
 
 **C2. `src/Buk.Compiler/MirSourceDiagnostics.fs` (WITNESS vs DIAG).** DIAG merged an older
 WITNESS (`54fcf9e63`). Three hunks: two new helpers (WITNESS `allocatorDeclaration`, DIAG
@@ -116,6 +118,9 @@ the native Collect discharge test (BP-R88), which runs 42.
   (no hand edit).
 - `development/test-affinity.json`: one pattern both sides extended; take the union.
 - JOINS stays ejectable (OR5) if this does not converge.
+- **Ruled BP-R145:** RELATIONS merges before JOINS. JOINS merges RELATIONS' READY head itself
+  (MERGE-BASE) and resolves MirSummaryScheduler, SemanticModel and the sem410 re-capture on its
+  branch with both focused selections; this integration then merges JOINS clean.
 
 **C12. `development/test-affinity.json` (PARITY).** Adjacent rule lines; keep both rules.
 
@@ -149,6 +154,46 @@ selection rerun, and the interaction check runs every member's corpus and matrix
 | Sprint 5 record names the heap-only oracle limit and RUNTIME-ORACLE-STACK-001 | BP-R121 | T5.6 |
 | Sprint 5 qualification lists the MustDrop-walk exhaustion bound | BP-R83 | T5.6 |
 
-## 3. Merge log
+## 3. Prepared intake text
+
+**T5.6 dated record.** TRUST already ships the skeleton
+`roadmap/assessments/borrow-qualify-001/README.md` (every gate `open`); T5.6 fills it on this
+tree. No second skeleton is written.
+
+**VC1 boundary line for `compiler/trusted-base.md` (BP-R130 d, e).** To add at the TRUST merge,
+at the end of §2, after the TRUST text is on the tree; the wording of (e) is checked against
+FORGERY's test before it is committed:
+
+> **Forged input after SemanticGeneric (VC1 boundary).** Production admits MIR at
+> SemanticGeneric; a CodegenReady (CR) body is produced only by the transforms above and is
+> never admitted from input, so a forgery that is well formed at SemanticGeneric and wrong only
+> at CR is outside Production's admission, not a verifier gap. The forgery suite pins the
+> boundary as such: a CR-only forgery whose defect is visible at SemanticGeneric is refused
+> there (MIR022), and the other is refused by the fingerprint check, which the test names as
+> the refusing owner. Paranoid runs the CR verifier over both.
+
+**trust.md row T5.4-8 (rev-trust r2 N1).** Replace its evidence cell with: "inventory §8: all
+justified; the empty-slot class is the every-mode note of §2, owned by
+VERIFIER-CONFORMANCE-EMPTY-SLOT-001 (pending in §10)". When TOTAL-VERIFY's TV-3 is on the tree
+(through CORE-INT), the §10 empty-slot row and the §2 note are updated with the other §10 rows.
+
+**Header flips after the OWNERSHIP merge (TV-19, total-verify-4 note).** TOTAL-VERIFY's TV-19
+fix (MirLowering.patternProjectionType, `0bcbee785`) arrives through CORE-INT. The three
+OWNERSHIP probes, pinned today as `unsupported` (current MIR022), become `run` cases with their
+measured exits, executed natively and under an oracle build (BP-R139) in both verification
+modes:
+
+| Probe (OWNERSHIP branch) | Expected exit (TV-19 report) |
+| --- | --- |
+| `roadmap/assessments/borrow-precision-001/members/probes/mir022-is-binding.buk` | 42 |
+| `roadmap/assessments/borrow-precision-001/members/probes/mir022-match-binding.buk` | 41 |
+| `roadmap/assessments/borrow-precision-001/members/probes/mir022-nested-branch.buk` | 41 |
+
+The exit-to-probe pairing is confirmed by running them; the report gives only "42/41/41". Then
+census row `internal-error/generic-payload-projection-change-receiver-MIR022` (owner
+BORROW-CORE-001 TOTAL-VERIFY) is closed with the run evidence, its three cases re-pinned, and
+the ledger tests rerun.
+
+## 4. Merge log
 
 (Filled at each `MERGE` order.)
