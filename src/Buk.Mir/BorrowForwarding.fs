@@ -1097,15 +1097,30 @@ module internal BorrowForwarding =
         match projections with
         | [] -> Some typeId
         | projection :: rest ->
-            match Map.tryFind typeId typeDefinitions with
-            | Some { Kind = MirBox payload } when payload <> typeId -> referentTypeAt context payload projections
-            | definition ->
-                match typeAtPlace typeDefinitions fixedArrays typeId [ projection ], definition with
-                | Some next, _ -> referentTypeAt context next rest
-                | None, Some { Kind = MirView payload }
-                | None, Some { Kind = MirMutView payload } when payload <> typeId ->
+            let definition = Map.tryFind typeId typeDefinitions
+
+            let box, view =
+                match definition with
+                | Some { Kind = MirBox payload } -> Some payload, None
+                | Some { Kind = MirView payload }
+                | Some { Kind = MirMutView payload } -> None, Some payload
+                | _ -> None, None
+
+            match box with
+            | Some payload ->
+                if payload <> typeId then
                     referentTypeAt context payload projections
-                | None, _ -> None
+                else
+                    None
+            | None ->
+                match typeAtPlace typeDefinitions fixedArrays typeId [ projection ], view with
+                | Some next, _ -> referentTypeAt context next rest
+                | None, Some payload ->
+                    if payload <> typeId then
+                        referentTypeAt context payload projections
+                    else
+                        None
+                | None, None -> None
 
     // The write tokens on a place's path: each prefix length whose type is a MutView or
     // MutableSpan, with that type.
@@ -1772,26 +1787,28 @@ module internal BorrowForwarding =
                 { Rule =
                     match allocationBacking, localRegion with
                     | _ when frameEnvironment -> FrameEnvironmentEscape
-                    | Some parameter, _ when throughToken ->
-                        // Through a write token: no contract can name its referent (OD2b), so the
-                        // escape names the token and its holder (rulings BP-R89, BP-R92).
-                        let holders = lazy (tokenHolders check.Context)
+                    | Some parameter, _ ->
+                        if throughToken then
+                            // Through a write token: no contract can name its referent (OD2b), so the
+                            // escape names the token and its holder (rulings BP-R89, BP-R92).
+                            let holders = lazy (tokenHolders check.Context)
 
-                        let path =
-                            match tokenStore check.Context holders target throughToken written with
-                            | TokenStore.HeldToken(Some token) -> tokenPathText check.Context written token
-                            | _ -> ""
+                            let path =
+                                match tokenStore check.Context holders target throughToken written with
+                                | TokenStore.HeldToken(Some token) -> tokenPathText check.Context written token
+                                | _ -> ""
 
-                        let nested = throughNestedToken check.Context holders written
+                            let nested = throughNestedToken check.Context holders written
 
-                        let holderMode =
-                            function'.Parameters
-                            |> List.tryFind (fun candidate -> candidate.LocalId = target)
-                            |> Option.map _.Mode
-                            |> Option.defaultValue Look
+                            let holderMode =
+                                function'.Parameters
+                                |> List.tryFind (fun candidate -> candidate.LocalId = target)
+                                |> Option.map _.Mode
+                                |> Option.defaultValue Look
 
-                        AllocationBackingEscape(ThroughWriteToken(target, path, nested, parameter.Mode, holderMode))
-                    | Some parameter, _ -> AllocationBackingEscape(IntoChangeInput(target, parameter.Mode))
+                            AllocationBackingEscape(ThroughWriteToken(target, path, nested, parameter.Mode, holderMode))
+                        else
+                            AllocationBackingEscape(IntoChangeInput(target, parameter.Mode))
                     | None, Some _ -> AllocationBackingEscape PastScratchRegion
                     | None, None -> BorrowedResultEscape
                   FunctionId = function'.FunctionId
