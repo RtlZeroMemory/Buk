@@ -62,6 +62,15 @@ has no mutation, no unknown or entry value, and only whole stores; otherwise the
 its flow-insensitive fact (a Change pass, a field store, a parameter's entry value). Escapes
 (`TokenReach.escape`, `handOff`, `lentStore`) are unchanged.
 
+The per-definition reading refines the flow-insensitive fact and never coarsens it: it is
+used only when every reaching value is one of the local's recorded `TokenReachBody.Stores`.
+A value the body omits (a Copy store, whose destination is fresh storage) keeps the local's own
+fact. Without that rule the reading took `var b = a` (a Copy array copied from a Look
+parameter) as the parameter's lent token and rejected `run/memory-safety/g9-copy-array-snapshot-projected-change-valid`
+with SEM202 (found by the 17:50 corpus and matrix runs on `5dc39de36`; base runs 7). Fixed in
+`TokenReach.reachAtUse`; pins: that case (7 natively and under the oracle) and
+`run/borrow-precision/token-reach-copy-definition-fresh` (7).
+
 HIR (`HirTokenReach`, which checks only imported generic bodies, HIR086) defers a local stored
 whole more than once to MIR, whose `BorrowTokenReach` runs on every checked instance.
 
@@ -76,6 +85,10 @@ rr21's value is 7, worked out by hand: `Main` makes `a` and `b` `[42; 4]` and
 `h.Span = a.AsMutableSpan()`. In `F`, `W(cur)` writes 7 into `own[0]`, that is `b[0]`; then
 `cur = h.Span` and `ReadS(cur.AsSpan())` returns `a[0] = 42`. `Main` returns
 `42 - 42 + b[0] = 7`. Had the write not happened, `b[0]` would be 42 and the exit 42.
+BP-R110 item 1, discriminating variants (`.buk/places/rr21v`, candidate, native and oracle
+equal): writing 5 instead of 7 exits 5; returning `r` alone exits 42 (the read sees `a[0]`
+untouched); returning `a[0] + b[0] - 42` exits 7. So 7 is `b[0]` after the write, not a
+corrupted constant: F1's corrupted-42 signature would change `a[0]` or `r`, and both read 42.
 `token-reach-redirected-to-direct` is 7 the same way (`r = a[0] = 42`, `W` writes `b[0] = 7`).
 
 ## Survivor 2 (killed, BP-R110)
@@ -106,6 +119,10 @@ open.
   `W(h.Span)` (9:212) now: the verdict is preserved and the located conflict is the new
   mechanism's answer (the aggregate stored into `o.In` carries `h.Span`'s loan). Accepted by
   BP-R110 item 2; pinned in both modes.
+- `tests/borrow-matrix/g4b/s7-product-holder-overwritten-live` (expected SEM351 on base, for parity
+  with its direct twin) is SEM202 at `h.Span = b.AsMutableSpan()` (10:155) while `c`, which
+  reborrows `h.Span`, is live: the same class as the item above (verdict kept, located conflict).
+  Its expectation is SEM202 now.
 
 ## Evidence
 

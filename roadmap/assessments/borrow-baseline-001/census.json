@@ -10624,6 +10624,30 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-reach-redirected-to-dire\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/token-reach-copy-definition-fresh.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/token-reach-copy-definition-fresh.buk",
+      "variant": "retained",
+      "inputSha256": "790ab936a72e55f629477b15cd7a28d13efaaed8442e271946eb2aac1bd1a2ac",
+      "sourceSha256": "44c84f99dce54d692d68d4d012f7e676e94fd0d9a315f0716385888b8ee0cea1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-reach-copy-definition-fr\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -49681,7 +49705,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 581,
-    "canonicalCases": 388,
+    "canonicalCases": 389,
     "applicableOpenSourceRows": 417,
     "linkedOpenObligationIds": 417,
     "nonCensusSourceRows": 164,

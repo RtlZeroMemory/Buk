@@ -327,7 +327,8 @@ module TokenReach =
     // use (BORROW-PRECISION-SURVIVORS-001): `definitions` gives every value stored in a
     // local on the paths into the use, or None when the paths hold an unknown value (a
     // mutation, a field store, an entry value), which keeps the local's flow-insensitive
-    // fact. The definitions' own reads use the flow-insensitive facts. A merge of several
+    // fact, as does a value that is not one of the local's recorded stores. The
+    // definitions' own reads use the flow-insensitive facts. A merge of several
     // definitions keeps the strongest shared source, so a path that may hold a downgraded
     // token stays shared.
     let rec private reachAtUse<'Local, 'Value when 'Local: comparison and 'Value: equality>
@@ -339,17 +340,24 @@ module TokenReach =
         =
         match body.Step value with
         | ReachStep.Local local when body.Holder local = TokenHolder.UniqueHolder ->
+            let recorded stored =
+                body.Stores
+                |> List.filter (fun store -> store.Local = local && store.Value = stored)
+
             match definitions local with
-            | Some values ->
+            // The reading refines the flow-insensitive fact and never coarsens it: every
+            // reaching value must be one of the local's recorded stores. A value the body
+            // omits (a Copy store, whose destination storage is fresh) keeps the local's
+            // own fact.
+            | Some values when values |> List.forall (recorded >> List.isEmpty >> not) ->
                 // A definition keeps its own store's retirement evidence (TokenReachStore.Moves).
                 let moved stored =
-                    moves
-                    || body.Stores
-                       |> List.exists (fun store -> store.Local = local && store.Value = stored && store.Moves)
+                    moves || recorded stored |> List.exists _.Moves
 
                 values
                 |> List.map (fun stored -> reachWith body downgraded (moved stored) stored)
                 |> strongest
+            | Some _
             | None -> reachWith body downgraded moves value
         | ReachStep.Through inner -> reachAtUse body downgraded definitions moves inner
         | ReachStep.RetiringTransfer inner -> reachAtUse body downgraded definitions true inner

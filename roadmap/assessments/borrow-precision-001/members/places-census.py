@@ -102,7 +102,7 @@ TOKEN_TWINS = [
 RUN_PINS = [RUN + name + '.buk' for name in [
     'field-store-overwrite-ends-loan', 'field-store-sibling-field-live', 'field-store-loop-read-before-write',
     'field-store-through-local-held-token', 'field-store-view-local-var', 'field-store-view-fresh',
-    'token-reach-per-definition', 'token-reach-redirected-to-direct']]
+    'token-reach-per-definition', 'token-reach-redirected-to-direct', 'token-reach-copy-definition-fresh']]
 new_case_paths = [path for path, _ in FIELD_TWINS + TOKEN_TWINS] + RUN_PINS
 
 projected_paths = sorted({case['path'] for case in census['cases']
