@@ -485,6 +485,7 @@ module internal MirSourceDiagnostics =
                 | _ -> quoted "the Change input" (nameIn tokens sourced.TargetOrigin)
 
             let lentArgument = quoted "an argument" (nameIn tokens sourced.SourceOrigin)
+            let escapingValue = quoted "the borrowed value" (nameIn tokens sourced.ValueOrigin)
             let holder = quoted "an owner" (nameIn tokens sourced.SourceOrigin)
 
             let id, message, advice =
@@ -705,7 +706,7 @@ module internal MirSourceDiagnostics =
                 related
                     [ sourced.SourceOrigin, $"{backing} is declared here"
                       sourced.TargetOrigin, $"{targetInput} is declared here"
-                      sourced.ValueOrigin, $"{quoted "the borrowed value" (nameIn tokens sourced.ValueOrigin)} is declared here"
+                      sourced.ValueOrigin, $"{escapingValue} is declared here"
                       sourced.RetentionOrigin,
                       $"""the value is retained through write token {quoted "a write token" (nameIn tokens sourced.TargetOrigin)} here"""
                       sourced.InstantiationOrigin, "this call instantiates the generic body"

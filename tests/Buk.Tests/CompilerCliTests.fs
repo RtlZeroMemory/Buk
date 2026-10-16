@@ -1449,7 +1449,7 @@ type CompilerCliTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "NativeSpine")>]
-    member _.``an ungranted package with only syntax errors reports them without a grant command``() =
+    member _.``an ungranted package keeps its located syntax errors beside the grant command``() =
         let text =
             "module Main; export trusted func Boundary(value: i32): i32 { return value; } export func Main(): i32 { let x: i32 = ; return Boundary(x); }"
 
@@ -1457,22 +1457,30 @@ type CompilerCliTests() =
 
         match Service.emitHir (Path.Combine(package, "buk.toml")) with
         | Error(UserDiagnostics diagnostics) ->
-            // No binder diagnostic was replaced, so PRJ032 has nothing to explain (DIAG-003
-            // item 6): the located syntax errors are the report, and the grant is named once
-            // the package binds.
-            Assert.NotEmpty diagnostics
+            // The broken `Main` is dropped and the clean `trusted` declaration still binds
+            // (DIAG-003 item 1); its authority cascade is what PRJ032 explains (item 6).
+            let syntax, rest =
+                diagnostics
+                |> List.partition (fun diagnostic -> diagnostic.Category = DiagnosticCategory.Syntax)
 
-            for diagnostic in diagnostics do
-                Assert.Equal(DiagnosticCategory.Syntax, diagnostic.Category)
+            Assert.NotEmpty syntax
+
+            for diagnostic in syntax do
                 Assert.Equal("syntax", diagnostic.Stage)
                 Assert.True(diagnostic.FileId.IsSome)
                 Assert.True(diagnostic.Range.IsSome)
 
             Assert.Contains(
-                diagnostics,
+                syntax,
                 fun diagnostic -> diagnostic.Range.Value.Start = text.IndexOf("= ;", StringComparison.Ordinal) + 2
             )
-        | result -> failwithf "expected only the syntax diagnostics, got %A" result
+
+            match rest with
+            | [ grant ] ->
+                Assert.Equal("PRJ032", grant.Id)
+                Assert.Contains("test needs trusted primitives authority", grant.Notes)
+            | other -> failwithf "expected PRJ032 beside the syntax diagnostics, got %A" other
+        | result -> failwithf "expected syntax diagnostics plus PRJ032, got %A" result
 
     // D1 of the 2026-09-24 review: a Flag whose spelling the parser tables miss would be
     // dropped silently. The arity tables derive from Flag; the command table spells flags,

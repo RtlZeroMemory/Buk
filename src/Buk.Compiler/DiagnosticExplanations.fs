@@ -50,8 +50,8 @@ module internal DiagnosticExplanations =
               [ "A view, span or other borrowed value keeps the place it borrows from under a loan until its last use."
                 "Writing, moving or ending that place while the loan is live would leave the borrowed value pointing at changed or freed storage."
                 "The diagnostic is located at the conflicting operation; its notes name the borrow and the later use that keeps it live." ]
-              "module Main;\nexport func Main(): i32\n{\n    var values = [1, 2, 3];\n    let view = values.AsSpan();\n    values[0] = 42;\n    return view[0];\n}\n"
-              "module Main;\nexport func Main(): i32\n{\n    var values = [1, 2, 3];\n    let view = values.AsSpan();\n    let first = view[0];\n    values[0] = 42;\n    return values[0] + first - 1;\n}\n"
+              "module Main;\nexport func Main(): i32\n{\n    var values = [1, 2, 3];\n    let items = values.AsSpan();\n    values[0] = 42;\n    return items[0];\n}\n"
+              "module Main;\nexport func Main(): i32\n{\n    var values = [1, 2, 3];\n    let items = values.AsSpan();\n    let first = items[0];\n    values[0] = 42;\n    return values[0] + first - 1;\n}\n"
           entry
               "SEM351"
               "a borrowed value escapes past what it borrows from"
@@ -164,7 +164,7 @@ module internal DiagnosticExplanations =
               [ "Cleanup runs on every exit, failure and Panic paths included, so a `defer` block or `@cleanup` body must be infallible, noalloc, no_panic and no_trap."
                 "Do the fallible work before the scope ends." ]
               "module Main;\nexport func Main(): i32 { defer { panic; } return 42; }\n"
-              "module Main;\nexport func Main(): i32 { var count = 41; defer { count = count + 1; } return 42; }\n"
+              "module Main;\nexport func Main(): i32 { var count = 41; defer { count = 42; } return 42; }\n"
           (entry
                 "SEM363"
                 "a declaration is not visible here"
@@ -215,8 +215,8 @@ module internal DiagnosticExplanations =
               "a borrowed result outlives the temporary it borrows from"
               [ "A computed value that is not stored in a local (a call result used as a receiver) lives only until its statement ends; a view of it cannot be used afterwards."
                 "Bind the value to a local first, then borrow from that local." ]
-              "module Main;\nstruct Buffer { Bytes: [u8; 4]; func Tail(self): Span[u8] { return self.Bytes.AsSpan(); } }\nfunc Make(): Buffer { return Buffer { Bytes: [7; 4] }; }\nexport func Main(): i32 { let tail = Make().Tail(); return i32.Truncate(tail.Count()) + 38; }\n"
-              "module Main;\nstruct Buffer { Bytes: [u8; 4]; func Tail(self): Span[u8] { return self.Bytes.AsSpan(); } }\nfunc Make(): Buffer { return Buffer { Bytes: [7; 4] }; }\nexport func Main(): i32 { let buffer = Make(); let tail = buffer.Tail(); return i32.Truncate(tail.Count()) + 38; }\n"
+              "module Main;\nstruct Buffer { Bytes: [u8; 8]; }\nfunc Make(): Buffer { return Buffer { Bytes: [7; 8] }; }\nexport func Main(): i32 { let bytes = Make().Bytes.AsSpan(); return i32.Truncate(bytes.Count()) + 34; }\n"
+              "module Main;\nstruct Buffer { Bytes: [u8; 8]; }\nfunc Make(): Buffer { return Buffer { Bytes: [7; 8] }; }\nexport func Main(): i32 { let buffer = Make(); let bytes = buffer.Bytes.AsSpan(); return i32.Truncate(bytes.Count()) + 34; }\n"
           entry
               "SYN203"
               "a pattern or interpolation is malformed"
