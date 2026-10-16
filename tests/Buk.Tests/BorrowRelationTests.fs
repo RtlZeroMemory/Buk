@@ -6842,7 +6842,7 @@ export func Main(): i32 {{
 
         Assert.Equal(
             descriptor [ ExclusiveBorrow(result, [ other ]) ],
-            descriptor [ ExclusiveBorrow(result, [ bytes ]); ExclusiveBorrow(result, [ other ]) ]
+            descriptor [ ExclusiveBorrow(result, [ bytes; other ]) ]
         )
 
         let siblings = descriptor [ SharedBorrow(result, [ bytes; count; second ]) ]

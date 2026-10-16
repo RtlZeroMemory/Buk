@@ -9,7 +9,8 @@ func Get(other: O): Span[u8] [relation result = .SharedFrom(other, other.Bytes)]
 export func Main(): i32
 {
     var o = O { Bytes: [42; 4] };
-    let view = Get(o);
+    let got = Get(o);
     o.Bytes[0] = 7;
-    return match view.GetChecked(0) { .None => 0, .Some(x) => i32.From(x), };
+    let item: u8 = match got.GetChecked(0) { .None => 0, .Some(x) => x, };
+    return i32.From(item);
 }

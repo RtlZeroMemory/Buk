@@ -1,6 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM015 @ 12:45
+// expect-error: SEM015 @ 14:45
+// expect-error: SEM357 @ 15:13
+// expect-error: SEM357 @ 16:13
 // RELATION-ANY-SOURCE-002 (DQ-11, ra04): a closure that captures a write token by Look
 // and returns a SplitAtMut half of it would alias two live MutableSpans. It is rejected,
 // located at the closure (a Look-captured token is a shared downgrade: the closure cannot

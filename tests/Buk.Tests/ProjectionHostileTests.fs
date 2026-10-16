@@ -3738,9 +3738,15 @@ type ProjectionHostileTests() =
             // descriptor no longer matches its identity at emission, and a rehashed narrowing
             // by the shipped body's verification when the capsule is loaded.
             let refusals =
-                [ "narrowed-same-identity", sameIdentity narrowed, "FORGED_EXPECT_1"
-                  "widened-same-identity", sameIdentity widened, "FORGED_EXPECT_2"
-                  "narrowed-outside-body", rehashed, "FORGED_EXPECT_3" ]
+                [ "narrowed-same-identity",
+                  sameIdentity narrowed,
+                  "BKI206 companion identity does not match canonical content"
+                  "widened-same-identity",
+                  sameIdentity widened,
+                  "BKI206 companion identity does not match canonical content"
+                  "narrowed-outside-body",
+                  rehashed,
+                  "BKI229 generic public contract disagrees with its executable definition" ]
                 |> List.map (fun (name, forged, expected) ->
                     let path = Path.Combine(root, name + ".bki")
 
