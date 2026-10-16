@@ -1655,12 +1655,13 @@ entry = \"src/main.buk\"
             let session, _ =
                 PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
 
-            match session.MirGeneric() with
+            // The session's diagnostics run the verified MIR spine, where the borrow solve runs.
+            match session.Diagnostics() with
             | Error(CompilationCapacity capacity) ->
                 Assert.Equal("relation-retained-facts", capacity.Limit)
                 Assert.True(capacity.Location.IsSome)
                 located ("capacity: " + QueryCapacity.describe capacity)
-            | other -> failwithf "expected the relation capacity outcome, got %A" other)
+            | other -> failwithf "expected the relation capacity outcome, got %A" (other |> Result.map List.length))
 
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``the CLI writes usage and infrastructure failures as one JSON object``() =
