@@ -4816,7 +4816,10 @@ type MirVerifierTests() =
                                                         { Kind = MirLoadLocal retiredLocal
                                                           Type = builtins.I32 } ] }) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins useAfterTake |> Helpers.rejectedBeforeAuthority)
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins useAfterTake
+            |> Helpers.rejectedBeforeAuthority
+        )
 
         let changed =
             Helpers.codegenReadySource
@@ -4840,7 +4843,10 @@ type MirVerifierTests() =
                                                     MirDeclareLocal(local, false, type')
                                                 | instruction -> instruction) }) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins immutableChange |> Helpers.rejectedBeforeAuthority)
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins immutableChange
+            |> Helpers.rejectedBeforeAuthority
+        )
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``MIR authenticates complete product retirement until CodegenReady``() =
@@ -5517,7 +5523,10 @@ type MirVerifierTests() =
                                         else
                                             block) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins missingFailureTarget |> Helpers.rejectedBeforeAuthority)
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins missingFailureTarget
+            |> Helpers.rejectedBeforeAuthority
+        )
 
         let sharedOutcomeTarget =
             { valid with
@@ -5542,7 +5551,10 @@ type MirVerifierTests() =
                                         else
                                             block) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins sharedOutcomeTarget |> Helpers.rejectedBeforeAuthority)
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins sharedOutcomeTarget
+            |> Helpers.rejectedBeforeAuthority
+        )
 
         let failureType =
             valid.Functions
@@ -5774,10 +5786,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                 "module Main; union E { Bad } union Result[T,E] { Ok(T), Err(E) } func F(): Result[i32,E] { return Result[i32,E].Ok(42); } func G(): i32 fails E { return try F(); } export func Main(): i32 { return G() catch { .Bad => 0, }; }"
             |> Pipeline.value
 
-        let forged =
-            { valid with
+        let forgeFieldIds (body: UncheckedMir) =
+            { body with
                 TypeApplications =
-                    valid.TypeApplications
+                    body.TypeApplications
                     |> List.map (fun application ->
                         match application.FieldIds with
                         | (source, _) :: rest ->
@@ -5785,7 +5797,24 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                 FieldIds = (source, FieldId.create 999) :: rest }
                         | [] -> application) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Helpers.rejectedBeforeAuthority)
+        // SemanticGeneric is Production's one admission (VC1); CodegenReady's structural check
+        // trusts the transforms and does not re-check payload field IDs (BP-R130 (d)).
+        let generic =
+            Helpers.bindKernelFixture
+                context
+                "module Main; union E { Bad } union Result[T,E] { Ok(T), Err(E) } func F(): Result[i32,E] { return Result[i32,E].Ok(42); } func G(): i32 fails E { return try F(); } export func Main(): i32 { return G() catch { .Bad => 0, }; }"
+            |> Helpers.get
+            |> Helpers.lowerHir
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        Assert.Equal(Ok(), Pipeline.tryAdmitSemanticGenericUnchecked id generic)
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked forgeFieldIds generic
+            |> Helpers.refusedWith "MIR022 invalid case payload projection"
+        )
 
         let duplicateParameters =
             { valid with
@@ -5801,7 +5830,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                         else
                             template) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins duplicateParameters |> Helpers.rejectedBeforeAuthority)
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins duplicateParameters
+            |> Helpers.rejectedBeforeAuthority
+        )
 
         let application = valid.TypeApplications |> List.head
 
@@ -5814,7 +5846,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                         Concrete = false }
                     :: valid.TypeApplications }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins builtinApplication |> Helpers.rejectedBeforeAuthority)
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins builtinApplication
+            |> Helpers.rejectedBeforeAuthority
+        )
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``MIR verifier authenticates Panic call continuations``() =
@@ -5856,7 +5891,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                                         Type = main.ResultType }
                                               ) } ] }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins missingEdge |> Helpers.rejectedBeforeAuthority)
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins missingEdge
+            |> Helpers.rejectedBeforeAuthority
+        )
 
         let swallowed =
             { panicking with
@@ -5926,7 +5964,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                                     ) }
                                         | _ -> block) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins nestedForgery |> Helpers.rejectedBeforeAuthority)
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins nestedForgery
+            |> Helpers.rejectedBeforeAuthority
+        )
 
         let nonPanicking =
             Helpers.codegenReadySource
@@ -5965,7 +6006,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                         Instructions = []
                                         Terminator = Some MirPanic } ] }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins forgedEdge |> Helpers.rejectedBeforeAuthority)
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins forgedEdge
+            |> Helpers.rejectedBeforeAuthority
+        )
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``MIR verifier intersects definite assignment at joins``() =
@@ -6197,7 +6241,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                     else
                                         block) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins phaseEscape |> Helpers.rejectedBeforeAuthority)
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins phaseEscape
+            |> Helpers.rejectedBeforeAuthority
+        )
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``defer runs for Fail and Panic but bypasses Trap``() =
@@ -6291,7 +6338,11 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                                 | _ -> [ instruction ]) }) }) }
 
         Assert.True duplicated
-        Assert.True(Pipeline.tryAdmitUnchecked builtins doubleReclaim |> Helpers.rejectedBeforeAuthority)
+
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins doubleReclaim
+            |> Helpers.rejectedBeforeAuthority
+        )
 
     // FR2 R2-5: the empty-case update exception is one decision. A union that reaches a Box
     // through a MustDrop payload is eligible on its DECLARED roots; the HIR verifier used to
@@ -6630,7 +6681,8 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                     builtins
                     { ready with
                         Types = ready.Types @ [ forged ] }
-                |> Helpers.rejectedBeforeAuthority,
+                |> Helpers.refusedWith
+                    $"MIR019 type definition {forged.Name} (type#{TypeId.value forged.TypeId}) carries the builtin type identity {BuiltinTypeIdentity.name identity}",
                 $"forged builtin {identity} reached verified MIR"
             )
 
@@ -6639,17 +6691,23 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                 builtins
                 { ready with
                     Types = ready.Types @ [ forgedMirScalar ] }
-            |> Helpers.rejectedBeforeAuthority,
+            |> Helpers.refusedWith
+                $"MIR019 type definition ForgedI32 (type#{TypeId.value builtins.I32}) carries the builtin type identity i32",
             "forged scalar identity reached verified MIR"
         )
 
+        // This proves only CodegenReady fingerprint authentication: under VC1 CodegenReady trusts
+        // the transforms, and its structural check accepts the holder (BP-R130 (e)).
         Assert.True(
-            Pipeline.tryAdmitUnchecked
-                builtins
-                { ready with
-                    Types = ready.Types @ [ holder ] }
-            |> Helpers.rejectedBeforeAuthority,
-            "forged Box holder reached verified MIR"
+            Pipeline.tryAdmitCodegenReadyUnchecked
+                (fun body ->
+                    { body with
+                        Types = body.Types @ [ holder ] })
+                (Helpers.codegenReadySource
+                    "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { let box = try Box[i32].Create(42); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }")
+            |> Result.map ignore
+            |> Helpers.refusedWith "MIR064 CodegenReady body differs from authenticated content",
+            "forged Box holder passed CodegenReady fingerprint authentication"
         )
 
         let duplicate = LocalId.create 999
@@ -6945,7 +7003,12 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                     Terminator = Some(MirGoto(BlockId.create 99)) } ] } ] }
 
         Assert.True(Pipeline.tryAdmitUnchecked builtins badTarget |> Helpers.rejectedBeforeAuthority)
-        Assert.True(Pipeline.tryAdmitUnchecked builtins valid |> Helpers.rejectedBeforeAuthority)
+
+        Assert.True(
+            match Pipeline.tryAdmitUnchecked builtins valid with
+            | Error problem -> problem.StartsWith "MIR064"
+            | Ok() -> false
+        )
 
         let missingTerminator =
             { valid with
@@ -6953,7 +7016,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                     [ { function' with
                           Blocks = [ { block with Terminator = None } ] } ] }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins missingTerminator |> Helpers.rejectedBeforeAuthority)
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins missingTerminator
+            |> Helpers.rejectedBeforeAuthority
+        )
 
         let invalidResult =
             { valid with
@@ -6961,7 +7027,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                     [ { function' with
                           ResultType = TypeId.create 0 } ] }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidResult |> Helpers.rejectedBeforeAuthority)
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins invalidResult
+            |> Helpers.rejectedBeforeAuthority
+        )
 
         let invalidMainParameter =
             { valid with
@@ -6973,7 +7042,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                   Mode = Look
                                   Type = builtins.Allocator } ] } ] }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidMainParameter |> Helpers.rejectedBeforeAuthority)
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins invalidMainParameter
+            |> Helpers.rejectedBeforeAuthority
+        )
 
         let allocatorReady =
             Helpers.codegenReadySource "module Main; export func Main(in storage: Allocator): i32 { return 42; }"
@@ -6997,7 +7069,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                                 Type = builtins.Allocator }
                                           ) ] } ] } ] }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidAllocatorLocal |> Helpers.rejectedBeforeAuthority)
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins invalidAllocatorLocal
+            |> Helpers.rejectedBeforeAuthority
+        )
 
         let transportedAllocatorReady =
             Helpers.codegenReadySource
@@ -7018,21 +7093,18 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                         else
                             candidate) }
 
-        let invalidAllocatorParameter =
-            replaceInspect
-                { inspectFunction with
-                    Parameters =
-                        inspectFunction.Parameters
-                        |> List.map (fun parameter -> { parameter with Role = Ordinary }) }
-
-        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidAllocatorParameter |> Helpers.rejectedBeforeAuthority)
+        // The Role relabel of an allocator parameter is a carried verifier gap, pinned by
+        // ``VerifierGap allocator-role-relabel is accepted at SemanticGeneric`` (BP-R130 (c)).
 
         let invalidAllocatorFailure =
             replaceInspect
                 { inspectFunction with
                     FailureType = Some builtins.Allocator }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidAllocatorFailure |> Helpers.rejectedBeforeAuthority)
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins invalidAllocatorFailure
+            |> Helpers.rejectedBeforeAuthority
+        )
 
         let recursiveTypeId = TypeId.create 999
 
@@ -7058,7 +7130,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                         Cases = []
                         FiniteScalar = None } ] }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidRecursive |> Helpers.rejectedBeforeAuthority)
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins invalidRecursive
+            |> Helpers.rejectedBeforeAuthority
+        )
 
     // A conformance member of a generic interface method is a template whose
     // parameters are the conformance parameters followed by the member's own
@@ -7929,3 +8004,63 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
         match forged with
         | Error error -> Assert.Contains("MIR061 borrowed result cannot escape into Change storage", error)
         | Ok _ -> failwith "a terminal exchange retained local backing in caller storage"
+
+    // A carried verifier gap, not evidence of refusal (census row
+    // verifier-gap/allocator-role-relabel, REPAIR, owner MirContracts; BP-R130 (c)). HIR has no
+    // rule tying a parameter's Role to its declaration, and no authenticated MIR fact records a
+    // local function's declared roles, so SemanticGeneric admits an `in storage: Allocator`
+    // parameter relabelled Ordinary. This pin fails when the gap is closed: then delete it with
+    // the census row and assert the new refusal instead.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``VerifierGap allocator-role-relabel is accepted at SemanticGeneric``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.parse
+                "module Main; func Inspect(in storage: Allocator): i32 { return 42; } export func Main(in storage: Allocator): i32 { return Inspect(in: storage); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Helpers.lowerHir
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let relabel (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if Some function'.FunctionId = body.MainFunctionId then
+                            function'
+                        else
+                            { function' with
+                                Parameters =
+                                    function'.Parameters
+                                    |> List.map (fun parameter ->
+                                        if parameter.Role = StorageDestination then
+                                            { parameter with Role = Ordinary }
+                                        else
+                                            parameter) }) }
+
+        let mutable relabelled = 0
+
+        let counted (body: UncheckedMir) =
+            let forged = relabel body
+
+            relabelled <-
+                List.zip body.Functions forged.Functions
+                |> List.sumBy (fun (before, after) ->
+                    List.zip before.Parameters after.Parameters
+                    |> List.filter (fun (parameter, forgedParameter) ->
+                        parameter.Type = builtins.Allocator
+                        && parameter.Role = StorageDestination
+                        && forgedParameter.Role = Ordinary)
+                    |> List.length)
+
+            forged
+
+        Assert.Equal(Ok(), Pipeline.tryAdmitSemanticGenericUnchecked id generic)
+        Assert.Equal(Ok(), Pipeline.tryAdmitSemanticGenericUnchecked counted generic)
+        Assert.Equal(1, relabelled)

@@ -82,6 +82,13 @@ module internal Helpers =
         | Error problem -> not (problem.StartsWith "MIR064")
         | Ok() -> false
 
+    /// A rejection with exactly this known text (a known code where the generic
+    /// `rejectedBeforeAuthority` would be too weak or too strong).
+    let refusedWith (expected: string) (result: Result<unit, string>) =
+        match result with
+        | Error problem -> problem.StartsWith expected
+        | Ok() -> false
+
     /// One request's compilation work (the request's verification policy must be valid).
     let compilationWorkMeasured request limits measure =
         Buk.Compiler.CompilationHost.compilationWorkMeasured request limits measure
