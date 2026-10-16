@@ -1,0 +1,27 @@
+# BORROW-PRECISION-001 member JOINS: completion matrix
+
+Tasks: T4.3 (the boundary-join gate, FN3 stage 1; C12, C13), the FN3 stage-2 checkpoint (BP-R94
+item 2), then T4.4 for exactly the ratified classes. Base `ffe430cce`; every verdict move is
+reported against it (BP-R38). Design note: [joins-design.md](joins-design.md). Gate record:
+[../joins-gate.md](../joins-gate.md).
+
+| Id | Item | Disposition | Evidence |
+| --- | --- | --- | --- |
+| G1 | Re-derive the boundary-inference surface from code: descriptor canonicalisation (`RelationDescriptor.create`), refinement (`refinesWith`, the equal-count rule), EL1 (`BodylessReading`) and its recursion cut | open | |
+| G2 | Inference joins (`InferredBorrowOrigin.relationsOf` / `inferredRelations`, `MirRelationInference.publicPath`) and SCC budgets (`MirSummaryScheduler`) | open | |
+| G3 | Every reduction-failure channel: SEM356, SEM358, SEM359, SEM410 (and SEM355/SEM357 at EL1) | open | |
+| G4 | Unspecified versus independent in every `.bki` container (descriptor codec, slots, callable types, associated relations) | open | |
+| G5 | Class A, split-atom refinement: specimen set (rejected today with exact diagnostic, safety argument, unsafe twin, proposed summary and `.bki` form) and a verdict | open | |
+| G6 | Class B, mixed shared/exclusive authority on one opaque path: specimens incl. `visible-pair` (43) vs its opaque collapse (SEM410), the twin `mixed-opaque-write` (must stay SEM202 under any join), and a cross-package source-free specimen | open | |
+| G7 | Class C, the EL1 recursion-cut repair: specimens and a verdict | open | |
+| G8 | Coordinator addition: the soundness bundle's token-inside-aggregate shapes (j1/j2, x11/x8, n1-n5, z1-z10 and their `-outer` twins) assessed as a candidate join class | open | |
+| G9 | Specimens land as corpus pins with today's verdicts | open | |
+| G10 | Gate record lists every class PROVEN-FINITE / REFUTED / UNRESOLVED; draft FN3 stage-2 row names only PROVEN-FINITE classes | open | |
+| G11 | `IMPLEMENTED JOINS T4.3 <sha>`; Tier-C pre-review clear; coordinator ruling recorded | open | |
+| J1 | T4.4 per ratified class: caller loaning, `.bki` canonicalisation, forged-descriptor refusal, `compiler-primitives.json` entry for any new atom | open | |
+| J2 | Per ratified class: specimen runs natively and under the oracle; unsafe twin rejected from source and source-free; generic, capsule and callable forms agree; failure and panic exits keep verdicts | open | |
+| J3 | FN3 decision-log row edit (stage 2 ratified classes, or struck) | open | |
+| J4 | If no class qualifies: member struck and recorded (plan §8) | open | |
+| E1 | Soundness bundle unsafe sets rerun on both compilers, every one still rejected (C33 escape sets; j1/j2, x11/x8, n1-n5, z1-z10; the bundle's corpus fail pins) | open | |
+| E2 | Focused selections in Production and `BUK_VERIFY=shadow-assert`; corpus slices; matrix sample with BP-R38 moves; job-count parity where width matters | open | |
+| E3 | `Slice=architecture`; `check` passing; TRX counted | open | |
