@@ -196,4 +196,7 @@ the ledger tests rerun.
 
 ## 4. Merge log
 
-(Filled at each `MERGE` order.)
+| Order | Merged | Merge commit | Conflicts | Build / checks |
+| --- | --- | --- | --- | --- |
+| stacked base | CORE-INT `8daef0c51` | `22518a6cc` | none | not built |
+| MERGE 1 | CORE-INT `630977f90` (SOLVER, EXITS T2.12b, TOTAL-MIR, TOTAL-VERIFY; integrated census re-pin) | `7ed765394` | none (this branch had only docs) | full Release build through machine.ps1 light 0W/0E (226 s); grants PASS |
