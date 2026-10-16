@@ -31,6 +31,7 @@ type BorrowRelationTests() =
 
     // No input of the relation tests is known to hold no view: every transfer is compared.
     let noView (_: BoundaryPlace) = false
+    let readOnly (_: BoundaryPlace) = false
 
     let place local projections =
         { Root = LocalId.create local
@@ -2992,7 +2993,7 @@ type BorrowRelationTests() =
         for actualPair, actualDescriptor in validPairs do
             for requiredPair, requiredDescriptor in validPairs do
                 let production =
-                    RelationDescriptor.refines lookSignature noView requiredDescriptor actualDescriptor
+                    RelationDescriptor.refines lookSignature noView readOnly requiredDescriptor actualDescriptor
 
                 Assert.False(
                     production && not (implies actualPair requiredPair),
@@ -3009,6 +3010,7 @@ type BorrowRelationTests() =
             RelationDescriptor.refines
                 lookSignature
                 noView
+                readOnly
                 (descriptor (leftParent, rightParent))
                 (descriptor (leftChild, rightChild))
         )
@@ -3017,6 +3019,7 @@ type BorrowRelationTests() =
             RelationDescriptor.refines
                 lookSignature
                 noView
+                readOnly
                 (descriptor (leftChild, rightChild))
                 (descriptor (rightChild, leftChild))
         )
@@ -3034,6 +3037,7 @@ type BorrowRelationTests() =
             RelationDescriptor.satisfies
                 lookSignature
                 noView
+                readOnly
                 (descriptor (leftChild, rightChild))
                 RelationDescriptor.independent
         )
@@ -3042,6 +3046,7 @@ type BorrowRelationTests() =
             RelationDescriptor.satisfies
                 lookSignature
                 noView
+                readOnly
                 (descriptor (leftChild, rightChild))
                 RelationDescriptor.unspecified
         )
@@ -3063,7 +3068,7 @@ type BorrowRelationTests() =
         Assert.True(RelationDescriptor.isUnspecified joinedWithUnknown)
 
         Assert.False(
-            RelationDescriptor.satisfies lookSignature noView (descriptor (leftChild, rightChild)) joinedWithUnknown
+            RelationDescriptor.satisfies lookSignature noView readOnly (descriptor (leftChild, rightChild)) joinedWithUnknown
         )
 
         let interactionRequired =
@@ -3074,7 +3079,7 @@ type BorrowRelationTests() =
             RelationDescriptor.create [ Owned leftParent; Disjoint(leftParent, rightParent) ]
             |> Helpers.get
 
-        Assert.False(RelationDescriptor.refines lookSignature noView interactionRequired interactionActual)
+        Assert.False(RelationDescriptor.refines lookSignature noView readOnly interactionRequired interactionActual)
 
         let owned place =
             RelationDescriptor.create [ Owned place ] |> Helpers.get
@@ -3082,10 +3087,10 @@ type BorrowRelationTests() =
         let noSuspend place =
             RelationDescriptor.create [ NoSuspendWhileLive place ] |> Helpers.get
 
-        Assert.False(RelationDescriptor.refines lookSignature noView (owned leftParent) (owned leftChild))
-        Assert.True(RelationDescriptor.refines lookSignature noView (owned leftChild) (owned leftParent))
-        Assert.False(RelationDescriptor.refines lookSignature noView (noSuspend leftParent) (noSuspend leftChild))
-        Assert.True(RelationDescriptor.refines lookSignature noView (noSuspend leftChild) (noSuspend leftParent))
+        Assert.False(RelationDescriptor.refines lookSignature noView readOnly (owned leftParent) (owned leftChild))
+        Assert.True(RelationDescriptor.refines lookSignature noView readOnly (owned leftChild) (owned leftParent))
+        Assert.False(RelationDescriptor.refines lookSignature noView readOnly (noSuspend leftParent) (noSuspend leftChild))
+        Assert.True(RelationDescriptor.refines lookSignature noView readOnly (noSuspend leftChild) (noSuspend leftParent))
 
         // Independent finite property oracle: an owned/no-suspend parent guarantees
         // the contained child, but a child fact does not establish its ancestor.
@@ -3101,12 +3106,12 @@ type BorrowRelationTests() =
         let checkProperty make =
             Assert.Equal(
                 propertyImplies leftParent leftChild,
-                RelationDescriptor.refines lookSignature noView (make leftChild) (make leftParent)
+                RelationDescriptor.refines lookSignature noView readOnly (make leftChild) (make leftParent)
             )
 
             Assert.Equal(
                 propertyImplies leftChild leftParent,
-                RelationDescriptor.refines lookSignature noView (make leftParent) (make leftChild)
+                RelationDescriptor.refines lookSignature noView readOnly (make leftParent) (make leftChild)
             )
 
         checkProperty owned
@@ -3248,7 +3253,7 @@ type BorrowRelationTests() =
             |> Map.map (fun _ relations -> RelationDescriptor.create relations |> Helpers.get)
 
         for method' in interface'.Methods do
-            Assert.True(RelationDescriptor.refines lookSignature noView expected[method'.Name] method'.Relations)
+            Assert.True(RelationDescriptor.refines lookSignature noView readOnly expected[method'.Name] method'.Relations)
 
     [<Theory; Trait("Category", "BorrowCore")>]
     [<InlineData("module Main; interface Bad { func Read(self): i32 [relation result = .ExclusiveFrom(self)]; } export func Main(): i32 { return 42; }")>]
@@ -5954,28 +5959,29 @@ export func Main(): i32 {{
         let sharedUntil = untilChange (fun sources -> SharedBorrow(result, sources))
 
         // The first descriptor is the required contract; the second is supplied.
-        Assert.True(RelationDescriptor.refines lookSignature noView (exclusive [ left; right ]) (exclusive [ left ]))
-        Assert.False(RelationDescriptor.refines lookSignature noView (exclusive [ left ]) (exclusive [ left; right ]))
-        Assert.True(RelationDescriptor.refines lookSignature noView (shared [ left; right ]) (shared [ right ]))
-        Assert.False(RelationDescriptor.refines lookSignature noView (shared [ right ]) (shared [ left; right ]))
-        Assert.True(RelationDescriptor.refines lookSignature noView (exclusive [ left; right ]) (shared [ left ]))
-        Assert.False(RelationDescriptor.refines lookSignature noView (shared [ left ]) (exclusive [ left; right ]))
+        Assert.True(RelationDescriptor.refines lookSignature noView readOnly (exclusive [ left; right ]) (exclusive [ left ]))
+        Assert.False(RelationDescriptor.refines lookSignature noView readOnly (exclusive [ left ]) (exclusive [ left; right ]))
+        Assert.True(RelationDescriptor.refines lookSignature noView readOnly (shared [ left; right ]) (shared [ right ]))
+        Assert.False(RelationDescriptor.refines lookSignature noView readOnly (shared [ right ]) (shared [ left; right ]))
+        Assert.True(RelationDescriptor.refines lookSignature noView readOnly (exclusive [ left; right ]) (shared [ left ]))
+        Assert.False(RelationDescriptor.refines lookSignature noView readOnly (shared [ left ]) (exclusive [ left; right ]))
 
         Assert.True(
-            RelationDescriptor.refines lookSignature noView (sharedUntil [ left; right ]) (sharedUntil [ left ])
+            RelationDescriptor.refines lookSignature noView readOnly (sharedUntil [ left; right ]) (sharedUntil [ left ])
         )
 
         Assert.False(
-            RelationDescriptor.refines lookSignature noView (sharedUntil [ left ]) (sharedUntil [ left; right ])
+            RelationDescriptor.refines lookSignature noView readOnly (sharedUntil [ left ]) (sharedUntil [ left; right ])
         )
         // A supplied borrow of a listed source keeps that source's invalidation, so
         // stable and lending contracts stay distinct.
-        Assert.False(RelationDescriptor.refines lookSignature noView (sharedUntil [ left; right ]) (shared [ left ]))
+        Assert.False(RelationDescriptor.refines lookSignature noView readOnly (sharedUntil [ left; right ]) (shared [ left ]))
 
         Assert.False(
             RelationDescriptor.refines
                 lookSignature
                 noView
+                readOnly
                 RelationDescriptor.sharedLend
                 RelationDescriptor.stableShared
         )
@@ -6513,8 +6519,8 @@ export func Main(): i32 {{
 
         // A body bound never turns a transfer into a borrow, and a backing-only reading
         // widens without an empty shared borrow.
-        Assert.Equal<BoundaryRelation list>(
-            [ BackedBy(result [], [ a ]) ],
+        Assert.Equal<BoundaryRelation list option>(
+            Some [ BackedBy(result [], [ a ]) ],
             BodylessReading.bodyBound [ source a (TransferSource true) ] [ BackedBy(result [], [ a ]) ]
         )
 
@@ -6614,9 +6620,9 @@ export func Main(): i32 {{
         // A stated retention is an upper bound; retaining more does not refine it.
         let stated = create [ BackedBy(receiver, [ parameter 0 ]) ]
         let none = create []
-        Assert.True(RelationDescriptor.refines lookSignature noView stated none)
-        Assert.True(RelationDescriptor.refines lookSignature noView stated stated)
-        Assert.False(RelationDescriptor.refines lookSignature noView none stated)
+        Assert.True(RelationDescriptor.refines lookSignature noView readOnly stated none)
+        Assert.True(RelationDescriptor.refines lookSignature noView readOnly stated stated)
+        Assert.False(RelationDescriptor.refines lookSignature noView readOnly none stated)
 
         // A transfer into the result is compared unless its input holds no view: then it
         // is allocation backing, which every contract admits (G10R).
@@ -6628,22 +6634,23 @@ export func Main(): i32 {{
                       [ parameter 0 ]
                   ) ]
 
-        Assert.False(RelationDescriptor.refines signature noView none transfer)
-        Assert.True(RelationDescriptor.refines signature ((=) (parameter 0)) none transfer)
-        Assert.False(RelationDescriptor.refines signature ((=) (parameter 1)) none transfer)
-        Assert.True(RelationDescriptor.refines signature ((=) (parameter 0)) transfer none)
+        Assert.False(RelationDescriptor.refines signature noView readOnly none transfer)
+        Assert.True(RelationDescriptor.refines signature ((=) (parameter 0)) readOnly none transfer)
+        Assert.False(RelationDescriptor.refines signature ((=) (parameter 1)) readOnly none transfer)
+        Assert.True(RelationDescriptor.refines signature ((=) (parameter 0)) readOnly transfer none)
 
         Assert.False(
             RelationDescriptor.refines
                 lookSignature
                 noView
+                readOnly
                 stated
                 (create [ BackedBy(receiver, [ parameter 0; parameter 1 ]) ])
         )
 
         // An unstated contract reads no retention, so a retaining supply does not meet it.
-        Assert.False(RelationDescriptor.satisfies lookSignature noView RelationDescriptor.unspecified stated)
-        Assert.True(RelationDescriptor.satisfies lookSignature noView RelationDescriptor.unspecified none)
+        Assert.False(RelationDescriptor.satisfies lookSignature noView readOnly RelationDescriptor.unspecified stated)
+        Assert.True(RelationDescriptor.satisfies lookSignature noView readOnly RelationDescriptor.unspecified none)
 
         // An unverifiable boundary retains every Take and Look input in every Change input.
         Assert.Equal<(BoundaryPlace * BoundaryPlace) list>(
@@ -6747,14 +6754,14 @@ export func Main(): i32 {{
 
         let valid = descriptor [ BackedBy(result, [ input ]) ]
         Assert.Empty(RelationDescriptor.validateSignatureWithEnvironment false (Some Look) [ Take ] [ false ] valid)
-        Assert.True(RelationDescriptor.refines signature (fun _ -> false) required valid)
+        Assert.True(RelationDescriptor.refines signature (fun _ -> false) readOnly required valid)
 
         for malformed in
             [ descriptor [ Owned result ]
               descriptor [ BackedBy(result, [ environment ]) ]
               descriptor [ BackedBy({ result with Path = [ "Part" ] }, [ input ]) ]
               descriptor [ ExclusiveBorrow(result, [ input ]); BackedBy(result, [ input ]) ] ] do
-            Assert.False(RelationDescriptor.refines signature (fun _ -> false) required malformed)
+            Assert.False(RelationDescriptor.refines signature (fun _ -> false) readOnly required malformed)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``conformance refinement compares allocation backing that callable refinement admits``() =
@@ -6781,22 +6788,22 @@ export func Main(): i32 {{
 
         for source in [ receiver; look ] do
             let backed = descriptor [ BackedBy(result, [ source ]) ]
-            Assert.True(RelationDescriptor.refines signature noView RelationDescriptor.independent backed)
-            Assert.False(RelationDescriptor.refinesConformance signature noView RelationDescriptor.independent backed)
-            Assert.True(RelationDescriptor.refinesConformance signature noView backed backed)
+            Assert.True(RelationDescriptor.refines signature noView readOnly RelationDescriptor.independent backed)
+            Assert.False(RelationDescriptor.refinesConformance signature noView readOnly RelationDescriptor.independent backed)
+            Assert.True(RelationDescriptor.refinesConformance signature noView readOnly backed backed)
 
             // A stated whole-input backing covers a member's field backing of that input.
             let whole =
                 descriptor [ BackedBy({ result with Path = [ "Some" ] }, [ { source with Path = [] } ]) ]
 
-            Assert.True(RelationDescriptor.refinesConformance signature noView whole backed)
-            Assert.False(RelationDescriptor.refinesConformance signature noView backed whole)
+            Assert.True(RelationDescriptor.refinesConformance signature noView readOnly whole backed)
+            Assert.False(RelationDescriptor.refinesConformance signature noView readOnly backed whole)
 
         let transferred = descriptor [ BackedBy(result, [ take ]) ]
-        Assert.True(RelationDescriptor.refinesConformance signature noView RelationDescriptor.independent transferred)
+        Assert.True(RelationDescriptor.refinesConformance signature noView readOnly RelationDescriptor.independent transferred)
 
         Assert.False(
-            RelationDescriptor.refinesConformance signature (fun _ -> false) RelationDescriptor.independent transferred
+            RelationDescriptor.refinesConformance signature (fun _ -> false) readOnly RelationDescriptor.independent transferred
         )
 
         // Lent backing was compared before CONFREF1 and still is, in both modes.
@@ -6804,5 +6811,5 @@ export func Main(): i32 {{
             descriptor [ SharedBorrow(result, [ receiver ]); BackedBy(result, [ receiver ]) ]
 
         let borrowOnly = descriptor [ SharedBorrow(result, [ receiver ]) ]
-        Assert.False(RelationDescriptor.refines signature noView borrowOnly lent)
-        Assert.False(RelationDescriptor.refinesConformance signature noView borrowOnly lent)
+        Assert.False(RelationDescriptor.refines signature noView readOnly borrowOnly lent)
+        Assert.False(RelationDescriptor.refinesConformance signature noView readOnly borrowOnly lent)

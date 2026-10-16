@@ -622,8 +622,8 @@ module internal MirSourceDiagnostics =
                         + (target.Path |> List.map (fun name -> "." + name) |> String.concat "")
 
                     "SEM410",
-                    $"{functionName} cannot infer a reducible public relation for {path}: shared and exclusive borrows occupy the same public path",
-                    "return a field-visible result with separate shared and exclusive paths, return ownership, or use an authenticated unsafe/trusted boundary; a relation annotation cannot represent this mix"
+                    $"{functionName} cannot infer a reducible public relation for {path}: shared and exclusive borrows occupy the same public path, and a shared source contains an exclusive one",
+                    "borrow the containing source exclusively, return a field-visible result with separate shared and exclusive paths, return ownership, or use an authenticated unsafe/trusted boundary; a relation annotation cannot represent a shared source that contains an exclusive one"
                 | ConformanceRelationNotRefined witness
                 | CallableRelationNotRefined witness -> contractDiagnostic tokens sourced functionName witness
                 | AccessOutsideStatedSummary ->

@@ -1216,6 +1216,20 @@ module internal MirContracts =
                     (targetFunction.Parameters |> List.map _.Type)
             | None -> fun _ -> false
 
+        // Writability of a target's result place, for kind-for-kind refinement (FN3 stage 2).
+        let targetWritable target =
+            match Map.tryFind target functionsById with
+            | Some(targetFunction: MirFunction) ->
+                BodylessReading.writableResultPlace
+                    (MirParameterPassing.borrowClassifier
+                        facts.Types.Builtins.StringView
+                        (MirFacts.typeParameters body).Contains
+                        typeDefinitions
+                        facts.Types.FixedArrays)
+                        .BorrowShape
+                    targetFunction.ResultType
+            | None -> fun _ -> false
+
         let invalidSpecializedTarget target =
             (Map.tryFind target functionRoles <> Some method'.ParameterRoles
              || Map.tryFind target functionDispositions
@@ -1251,6 +1265,7 @@ module internal MirContracts =
                                         None
                                         method'.ParameterModes)
                                     (targetHoldsNoView target)
+                                    (targetWritable target)
                                     expected
                             )
                             |> not)))

@@ -1235,6 +1235,11 @@ module internal ProjectionConformanceVerify =
                                                     None
                                                     (bound.Parameters |> List.map _.Mode))
                                                 holdsNoView
+                                                // A projected slot satisfies RE5, so its shared
+                                                // borrow of a writable place is always paired:
+                                                // the required exclusive partner witnesses
+                                                // writability for kind-for-kind refinement.
+                                                (fun _ -> false)
                                                 expected
                                                 actual
                                         // An omitted slot ceiling remains unconstrained; once a

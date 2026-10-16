@@ -40,7 +40,8 @@ type InferredBorrowOrigin =
     /// on, never a borrow of the input's storage.
     | TransferOrigin
 
-/// Fully resolved origins that cannot normalize on one public result path.
+/// Fully resolved origins that cannot normalize on one public result path: a Look source
+/// place above a Change source place (FN3 stage 2 reduces every other Look/Change mix).
 /// Unresolved provenance and other inference failures do not establish this fact.
 type InferredRelationFailure = MixedBorrowAuthorities of BoundaryPlace
 
@@ -135,8 +136,10 @@ module InferredBorrowOrigin =
     /// owned. Independent backing and transfer sources add backing facts beside an
     /// access relation (BA1).
     /// `addressBacked` says whether the path's type holds an address, which then
-    /// backs a borrow too. A known Look/Change mix is irreducible; other missing
-    /// normalizations remain unavailable, rather than becoming a source proof.
+    /// backs a borrow too. A Look/Change mix is the mixed-authority pair, after dropping
+    /// each Look place on or under a Change place (FN3 stage 2, classes B and B0); a Look
+    /// place above a Change place is irreducible. Other missing normalizations remain
+    /// unavailable, rather than becoming a source proof.
     let relationsOf addressBacked target (sources: (BoundaryPlace * InferredBorrowOrigin) list) =
         let transferred, others =
             sources |> List.distinct |> List.partition (snd >> (=) TransferOrigin)
@@ -163,7 +166,37 @@ module InferredBorrowOrigin =
                 origins
                 |> List.forall (fun (_, origin) -> origin = AccessOrigin Look || origin = AccessOrigin Change)
             then
-                Error(MixedBorrowAuthorities target)
+                // A Look/Change mix (FN3 stage 2). B0: a Look place on or under a Change place
+                // is subsumed by the exclusive borrow. B: the remaining Look places are the
+                // shared half of the mixed-authority pair. A Look place above a Change place is
+                // not subsumed by it, so that mix stays irreducible.
+                let sourcesOf mode =
+                    origins
+                    |> List.filter (snd >> (=) (AccessOrigin mode))
+                    |> List.map fst
+                    |> List.distinct
+                    |> List.sort
+
+                let covers (broader: BoundaryPlace) (narrower: BoundaryPlace) =
+                    broader.Root = narrower.Root
+                    && broader.Path.Length <= narrower.Path.Length
+                    && List.take broader.Path.Length narrower.Path = broader.Path
+
+                let exclusiveSources = sourcesOf Change
+
+                let sharedSources =
+                    sourcesOf Look
+                    |> List.filter (fun look -> not (exclusiveSources |> List.exists (fun change -> covers change look)))
+
+                if
+                    sharedSources
+                    |> List.exists (fun look -> exclusiveSources |> List.exists (covers look))
+                then
+                    Error(MixedBorrowAuthorities target)
+                elif sharedSources.IsEmpty then
+                    Ok(Some [ ExclusiveBorrow(target, exclusiveSources) ])
+                else
+                    Ok(Some [ SharedBorrow(target, sharedSources); ExclusiveBorrow(target, exclusiveSources) ])
             else
                 Ok None
 
@@ -2116,9 +2149,20 @@ module CallableContract =
                         | ExclusiveBorrow({ Root = ResultRoot } as target, _) -> Some target
                         | _ -> None)
 
+                // A stated mixed-authority pair names its writable place itself (FN3 stage 2):
+                // its shared half is not counted here, and refinement matches it kind for kind
+                // through the stated exclusive partner.
+                let paired target =
+                    stated
+                    |> List.exists (function
+                        | ExclusiveBorrow(partner, _) -> partner = target
+                        | _ -> false)
+
                 stated
                 |> List.choose (function
-                    | SharedBorrow({ Root = ResultRoot } as target, _) when exclusive |> List.exists (overlaps target) ->
+                    | SharedBorrow({ Root = ResultRoot } as target, _) when
+                        not (paired target) && exclusive |> List.exists (overlaps target)
+                        ->
                         Some target
                     | _ -> None)
 
@@ -2126,6 +2170,7 @@ module CallableContract =
         && RelationDescriptor.satisfies
             (BoundarySignature.create false (Some required.Invocation) required.ParameterModes)
             (BorrowClassifier.holdsNoView classifier false required.ParameterTypes)
+            (BodylessReading.writableResultPlace classifier.BorrowShape required.ResultType)
             (completed classifier required).Relations
             actualRelations
 

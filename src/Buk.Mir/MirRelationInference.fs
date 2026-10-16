@@ -1280,17 +1280,21 @@ module internal MirRelationInference =
         // A Take parameter's origin stays Take through views of what it carries and
         // through fields; a view of its own storage has no origin (BA1, the MIR loan
         // check reports that escape).
+        // The one derivation table both origin readers use (FN3 stage 2, obligation 7): how a
+        // value's origin reads through the operation that derives it from its operand.
+        let derivedMode (value: MirValue) mode =
+            match operationBacking value with
+            | Some _ -> BackingOrigin
+            | None when catalog.SharedCopyTypes.Contains value.Type -> AccessOrigin Look
+            | None ->
+                match value.Kind with
+                | MirUnary((MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirSpanUtf8View | MirFixedArrayAsSpan | MirListAsSpan | MirSmallListAsSpan | MirBoxGet),
+                           _) -> AccessOrigin Look
+                | _ when copiedRawDescriptor value -> BackingOrigin
+                | _ -> mode
+
         let originMode (value: MirValue) mode =
-            let derived =
-                match operationBacking value with
-                | Some _ -> BackingOrigin
-                | None when catalog.SharedCopyTypes.Contains value.Type -> AccessOrigin Look
-                | None ->
-                    match value.Kind with
-                    | MirUnary((MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirSpanUtf8View | MirFixedArrayAsSpan | MirListAsSpan | MirSmallListAsSpan | MirBoxGet),
-                               _) -> AccessOrigin Look
-                    | _ when copiedRawDescriptor value -> BackingOrigin
-                    | _ -> mode
+            let derived = derivedMode value mode
 
             if storageView value then
                 InferredBorrowOrigin.deriveStorageView derived mode
@@ -1523,18 +1527,7 @@ module internal MirRelationInference =
         let mutable inferenceDiverged = false
 
         let joinedMode (value: MirValue) mode =
-            let derived =
-                match operationBacking value with
-                | Some _ -> BackingOrigin
-                | None ->
-                    if catalog.SharedCopyTypes.Contains value.Type then
-                        AccessOrigin Look
-                    elif copiedRawDescriptor value then
-                        BackingOrigin
-                    else
-                        mode
-
-            InferredBorrowOrigin.derive derived mode
+            InferredBorrowOrigin.derive (derivedMode value mode) mode
 
         let rec joinedOrigin (value: MirValue) =
             checkWork ()

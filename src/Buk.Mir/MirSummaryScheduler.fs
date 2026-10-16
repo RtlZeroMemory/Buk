@@ -524,10 +524,13 @@ module internal MirSummaryScheduler =
         match BorrowClassifier.conservativeReading classifier sources stated resultType with
         | [] -> Ok None
         | added ->
-            stated @ BodylessReading.bodyBound (sources |> Option.defaultValue []) added
-            |> RelationDescriptor.create
-            |> Result.map Some
-            |> Result.mapError (fun _ -> "reading is not canonical")
+            match BodylessReading.bodyBound (sources |> Option.defaultValue []) added with
+            | None -> Error "reading is not canonical"
+            | Some bound ->
+                stated @ bound
+                |> RelationDescriptor.create
+                |> Result.map Some
+                |> Result.mapError (fun _ -> "reading is not canonical")
 
     // P3c, the forwarded dependency of a Copy value of parameter type: a Change input
     // whose template type is a `requires T: Copy` parameter and whose substituted type is
@@ -778,6 +781,7 @@ module internal MirSummaryScheduler =
         RelationDescriptor.refinesConformance
             (MirFacts.functionSignature function')
             (BorrowClassifier.holdsNoView classifier function'.HasReceiver (function'.Parameters |> List.map _.Type))
+            (BodylessReading.writableResultPlace classifier.BorrowShape function'.ResultType)
             expected
             actual
 
@@ -2425,7 +2429,7 @@ module internal MirSummaryScheduler =
     // Presentation reads the same canonical refinement predicate as admission.
     // Removing retention atoms isolates the result contract; it does not change
     // the admitted contract or replace any verifier policy.
-    let private contractMismatch signature holdsNoView expected actual =
+    let private contractMismatch signature holdsNoView writable expected actual =
         let resultOnly descriptor =
             if RelationDescriptor.isUnspecified descriptor then
                 descriptor
@@ -2440,7 +2444,7 @@ module internal MirSummaryScheduler =
             |> List.collect RelationDescriptor.places
             |> List.distinct
 
-        if not (RelationDescriptor.satisfies signature holdsNoView (resultOnly expected) (resultOnly actual)) then
+        if not (RelationDescriptor.satisfies signature holdsNoView writable (resultOnly expected) (resultOnly actual)) then
             ResultRelationMismatch(List.distinct (places actual @ places expected))
         else
             RetentionMismatch(
@@ -2460,9 +2464,12 @@ module internal MirSummaryScheduler =
         let holdsNoView =
             BorrowClassifier.holdsNoView classifier false contract.ParameterTypes
 
+        let writable =
+            BodylessReading.writableResultPlace classifier.BorrowShape contract.ResultType
+
         let mismatch =
             if not (CallableContract.admits classifier contract relations) then
-                if RelationDescriptor.satisfies signature holdsNoView expected relations then
+                if RelationDescriptor.satisfies signature holdsNoView writable expected relations then
                     UninhabitableCallable(
                         RelationDescriptor.relations contract.Relations
                         |> List.choose (function
@@ -2470,7 +2477,7 @@ module internal MirSummaryScheduler =
                             | _ -> None)
                     )
                 else
-                    contractMismatch signature holdsNoView expected relations
+                    contractMismatch signature holdsNoView writable expected relations
             else
                 let access = AccessSummary.closureParametersAsEnvironment captureCount access
 
@@ -2488,6 +2495,9 @@ module internal MirSummaryScheduler =
 
         let holdsNoView =
             BorrowClassifier.holdsNoView classifier member'.HasReceiver (member'.Parameters |> List.map _.Type)
+
+        let writable =
+            BodylessReading.writableResultPlace classifier.BorrowShape member'.ResultType
 
         let covers (broader: BoundaryPlace) (narrower: BoundaryPlace) =
             broader.Root = narrower.Root
@@ -2517,8 +2527,9 @@ module internal MirSummaryScheduler =
                 | _ -> None)
 
         match unstatedBacking () with
-        | Some mismatch when RelationDescriptor.satisfies signature holdsNoView expected member'.Relations -> mismatch
-        | _ -> contractMismatch signature holdsNoView expected member'.Relations
+        | Some mismatch when RelationDescriptor.satisfies signature holdsNoView writable expected member'.Relations ->
+            mismatch
+        | _ -> contractMismatch signature holdsNoView writable expected member'.Relations
 
     let private witness target captures contract mismatch =
         { Mismatch = mismatch
