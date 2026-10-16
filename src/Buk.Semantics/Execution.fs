@@ -79,6 +79,11 @@ module Execution =
         | AdmitsSelectable -> Selectable
         | RequiresSuspending -> Suspending
 
+    // A first-class callable type fixes its value's published execution: a Selectable
+    // (`suspends`) contract admits any body, a Direct or Suspending one only the same kind.
+    let satisfiesCallable required actual =
+        required = Selectable || required = actual
+
     let awaitViability execution =
         match execution with
         | Direct -> AwaitImpossible

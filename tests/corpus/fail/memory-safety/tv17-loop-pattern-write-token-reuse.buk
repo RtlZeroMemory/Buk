@@ -1,0 +1,27 @@
+// TV-17 (C06 review h27): `if keep is .Some(k)` moves the MutableSpan write token out of the local `keep`, so a
+// second decomposition in a later loop iteration is a use of a retired outer binding (SEM123). The program was a
+// ConsumerVerification internal error (HIR027). Twins: fail/memory-safety/tv17-pattern-write-token-reuse (SEM117),
+// fail/memory-safety/tv17-match-write-token-reuse (SEM117), run/memory-safety/tv17-pattern-write-token-once (42).
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM123 @ 16:5
+module Main;
+struct P { X: u8; }
+export func Main(): i32 {
+    var a: [P; 4] = [P { X: 1 }; 4];
+    var w = a.AsMutableSpan();
+    var keep: Option[MutableSpan[P]] = .None;
+    var n: usize = 0;
+    var seen: u8 = 0;
+    while n < 2 {
+        let (h, t) = w.SplitAtMut(n + 1);
+        if keep is .Some(k) {
+            var kk = k;
+            var ki = kk.Mut();
+            if ki.Next() is .Some(e) { e.X = 7; seen = e.X; }
+        }
+        if n == 0 { keep = .Some(t); }
+        n = n + 1;
+    }
+    return i32.From(seen);
+}

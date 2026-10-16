@@ -1,0 +1,26 @@
+// FORWARDED-LENDING-DEFAULT-ICE-001: an application of a default body whose stated contract its
+// conformance's forwarded relation violates is the source's SEM358 at the template's return
+// (an application of an Explicit template states its contract), never MIR062.
+// corpus: fail
+// expect-error: SEM358 @ 11:99
+module Main;
+interface Src
+{
+    relation R = .Independent;
+    func Get(change self): Span[i32] [applies(Self.R, result, self)];
+    func Again(change self, other: Span[i32]): Span[i32] [relation result = .SharedFrom(other)] { return self.Get(); }
+}
+struct H { A: [i32; 3]; }
+conform H to Src
+{
+    relation R = .Forwarded;
+    func Get(change self): Span[i32] { return self.A.AsSpan(); }
+}
+export func Main(): i32
+{
+    var h = H { A: [1, 2, 3] };
+    let b = [7, 8];
+    let s = h.Get();
+    h.A[0] = 40;
+    return 39;
+}

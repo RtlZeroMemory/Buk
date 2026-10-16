@@ -345,6 +345,29 @@ module internal ExecutionBinding =
             Execution.redundantAwaitFix range
             |> Option.iter inputs.CanonicalFixCandidates.Add
 
+        // A closure or function value takes the execution its callable type states (TV-14):
+        // a Direct or Suspending contract admits only a body that publishes that same kind.
+        let validateCallableValue (expression: BoundExpression) description target =
+            match SemanticTypeCatalog.tryCallable inputs.Catalog expression.Type with
+            | Some contract ->
+                let actual = Map.tryFind target publishedExecutions |> Option.defaultValue Direct
+
+                if not (Execution.satisfiesCallable contract.Execution actual) then
+                    let required =
+                        match contract.Execution with
+                        | Direct -> "Direct execution (no 'suspends' marker)"
+                        | Selectable -> "Selectable execution ('suspends')"
+                        | Suspending -> "Suspending execution ('suspends always')"
+
+                    inputs.Errors.Add(
+                        diagnostic
+                            "SEM229"
+                            inputs.Tree
+                            expression.Origin
+                            $"{description} has {actual} execution, but its callable type requires {required}"
+                    )
+            | None -> ()
+
         let rec validateAwaitExpression owner awaitFor awaited (expression: BoundExpression) =
             let many values =
                 values |> List.iter (validateAwaitExpression owner awaitFor None)
@@ -450,7 +473,14 @@ module internal ExecutionBinding =
                             "Runtime Scope.Spawn work runs to completion inside Spawn and cannot suspend"
                     )
 
-                many [ left; right ]
+                // SEM231 states the Spawn rule; the work's captures are still checked.
+                many (left :: BoundFlow.expressionChildren right)
+            | BoundClosedThunk(work, _, _, _) ->
+                validateCallableValue expression "closure" work
+
+                BoundFlow.expressionChildren expression
+                |> List.iter (validateAwaitExpression owner awaitFor None)
+            | BoundFunctionAddress target -> validateCallableValue expression (executionName target) target
             | BoundListReserve(left, right, _)
             | BoundBinary(left, _, right)
             | BoundCatch(left, _, right, _) -> many [ left; right ]

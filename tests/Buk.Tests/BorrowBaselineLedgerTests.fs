@@ -519,6 +519,8 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "FORWARDED-LENDING-DEFAULT-ICE-001", [ "q1-default-Again"; "q1d-direct-Get"; "live-after-write-unsafe" ]
           "SPAN-INDEX-VIEW-COPY-001", [ "indexed-list-Shared-State-Get-Value"; "binding-HIR-validity" ]
           "CLOSURE-RAW-VIEW-EVIDENCE-001", [ "existing-GeneratedName-method"; "forged-owner-sibling" ]
+          // BP-R83: TOTAL-VERIFY TV-14's member-observed internal error.
+          "closure-await-nonsuspends-HIR079", [ "located-diagnostic" ]
           "VERIFIER-CONFORMANCE-EMPTY-SLOT-001",
           [ "empty-slot-forgery"
             "g10b-generic-wrapper"
@@ -636,6 +638,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "integration-observation/BP-R45/"
           "integration-observation/BP-R61/"
           "integration-observation/BP-R49/closure-token-scratch-escape"
+          "integration-observation/BP-R28/consumer-generic-step-ABI002"
           "integration-observation/BP-R28/closure-capture-scratch-escape"
           "integration-observation/BP-R28/stated-contract-look-input-escape"
           "integration-observation/BP-R28/failure-payload-scratch-escape"
@@ -1608,10 +1611,12 @@ type BorrowBaselineLedgerTests() =
     // BP-R22: the reduced probes pinned by the integration-observation rows keep today's outcome.
     // The internal error is asserted as the internal error it is (never a known-failure mark); the
     // two false rejections are asserted as SEM351 and the split neighbour as accepted, exit 42.
-    // BP-R28: the three internal failures found by the C33 soundness review keep today's outcome,
-    // asserted as internal failures (never a known-failure mark). BP-R37 adds the Returned|Committed
-    // library export the consumer refuses with BKI201 (TOTAL-VERIFY TV-12b). Library cases build as a real
-    // two-package graph (source-path mode): lib.buk is the library, main.buk its consumer.
+    // BP-R28: the MIR032 internal failure found by the C33 soundness review keeps today's outcome,
+    // asserted as an internal failure (never a known-failure mark). TOTAL-VERIFY re-adjudicated the
+    // other three (BP-R73/BP-R77): the two BKI201 library exports (TV-12, TV-12b) are accepted and run
+    // 42; the ABI002 consumer (TV-11) is the C33 n1 scratch escape, now pinned with the confirmed
+    // soundness probes (RuntimeOracleTests, BP-R32). Library cases build as a real two-package graph
+    // (source-path mode): lib.buk is the library, main.buk its consumer.
     [<Fact>]
     member _.``BP-R28 census probes retain today's internal failures``() =
         let probes =
@@ -1651,42 +1656,18 @@ type BorrowBaselineLedgerTests() =
 
             app
 
-        // BP-R80: the n1 consumer probe's library fails a later-only MIR019 type-definition invariant, which
-        // Production skips; Production then reports the consumer's ABI002. Paranoid reports the MIR019
-        // failure itself and shadow-assert reports its shadow record. Every mode fails closed; the pin is
-        // exact per policy, read through the request's VerificationPolicy (BUK_VERIFY, as the harness sets it).
-        let abi002 =
-            match
-                Buk.Compiler.BuildRequest.ofProcess ()
-                |> Buk.Compiler.BuildRequest.verification
-                |> Helpers.get
-            with
-            | Buk.Base.Shadow Buk.Base.ShadowAssert ->
-                [ "shadow-assert: "
-                  "\"phase\":\"Instantiated\",\"rule\":\"invariant\",\"id\":\"MIR019\"" ]
-            | Buk.Base.Paranoid -> [ "MIR019 invalid type definitions" ]
-            | Buk.Base.Production
-            | Buk.Base.Shadow Buk.Base.ShadowRecord -> [ "ABI002 layout references an unknown type" ]
+        match build (single "bp-r28-move-replace-slot-mir032") with
+        | Ok _ -> Assert.Fail("bp-r28-move-replace-slot-mir032 compiled; re-adjudicate its census row")
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Fail($"bp-r28-move-replace-slot-mir032 now reports user diagnostics: %A{diagnostics}")
+        | Error failure -> Assert.Contains("MIR032", $"%A{failure}")
 
-        for name, app, expected in
-            [ "bp-r28-move-replace-slot-mir032", single "bp-r28-move-replace-slot-mir032", [ "MIR032" ]
-              "bp-r28-consumer-generic-step-abi002", pair "bp-r28-consumer-generic-step-abi002", abi002
-              "bp-r28-export-cleanup-without-mustdrop-bki201",
-              pair "bp-r28-export-cleanup-without-mustdrop-bki201",
-              [ "BKI201" ]
-              "bp-r37-export-returned-committed-bki201",
-              pair "bp-r37-export-returned-committed-bki201",
-              [ "BKI201 invalid callable contract: Reject" ] ] do
-            match build app with
-            | Ok _ -> Assert.Fail($"{name} compiled; re-adjudicate its census row")
-            | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-                Assert.Fail($"{name} now reports user diagnostics: %A{diagnostics}")
-            | Error failure ->
-                // %A escapes the quotes inside the failure message; compare the unescaped text.
-                let text = $"%A{failure}".Replace("\\\"", "\"")
-
-                for part in expected do
-                    Assert.Contains(part, text)
+        for name in
+            [ "bp-r28-export-cleanup-without-mustdrop-bki201"
+              "bp-r37-export-returned-committed-bki201" ] do
+            match build (pair name) with
+            | Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+            | other -> Assert.Fail($"{name}: expected the TOTAL-VERIFY admission (accepted, exit 42), got %A{other}")
 
     [<Fact>]
     member _.``BP-R22 census probes retain today's internal error and false rejections``() =
@@ -1726,19 +1707,20 @@ type BorrowBaselineLedgerTests() =
             Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the BP-R44 SplitAtMut probe: expected the reallocation conflict SEM202, got %A{other}")
 
-        // BP-R49: a struct-literal Replace argument through a MutView token fails consumer verification.
+        // BP-R49: the reduced HIR004 probe (a struct-literal Replace argument through a MutView token, in
+        // an uncalled helper, no scratch) is sound; TOTAL-VERIFY TV-13 admits it and it runs 42. The C33
+        // wt-look program it was reduced from is SEM351 (corpus fail/memory-safety/c33-wt-look-replace-scratch-claim).
         match build "bp-r49-replace-struct-literal-hir004" with
-        | Ok _ -> Assert.Fail "the BP-R49 HIR004 probe compiled; re-adjudicate its census row"
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            Assert.Fail($"the BP-R49 HIR004 probe now reports user diagnostics: %A{diagnostics}")
-        | Error failure -> Assert.Contains("HIR004 malformed statement", $"%A{failure}")
+        | Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | other ->
+            Assert.Fail($"the BP-R49 HIR004 probe: expected the TV-13 admission (accepted, exit 42), got %A{other}")
 
-        // H: the C33 writer's two-token probe (scratch Shared stored through slot.Replace) fails consumer verification.
+        // H: the C33 writer's two-token probe wt9 (scratch Shared stored through slot.Replace). TV-1 removed the
+        // HIR054 that masked it; with C33 it is the located rejection SEM351, never acceptance (BP-R73/BP-R75).
         match build "h-hir054-two-token-fn" with
-        | Ok _ -> Assert.Fail "the HIR054 two-token probe compiled; re-adjudicate its census row"
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            Assert.Fail($"the HIR054 two-token probe now reports user diagnostics: %A{diagnostics}")
-        | Error failure -> Assert.Contains("HIR054 invalid Copy read through View", $"%A{failure}")
+            Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
+        | other -> Assert.Fail($"the HIR054 two-token probe: expected the C33 rejection SEM351, got %A{other}")
 
         // BP-R53: the read-first field-store loop (false rejection) and its unsafe twin are both SEM351 today.
         for name in
@@ -1804,8 +1786,9 @@ type BorrowBaselineLedgerTests() =
     //   TOTAL-MIR closed census row soundness/era1-n9-list-token-for-take: container element stores
     //   define element places and a List or SmallList IntoIter holds its source's elements, so it is
     //   SEM202 and never builds.
-    // - C06 review probe h27: ConsumerVerification HIR027 on `var kk = k` of a loop pattern binding
-    //   (fail-closed internal error, census row internal-error/c06-review-h27-loop-pattern-binding-HIR027).
+    // - C06 review probe h27: was ConsumerVerification HIR027 on `var kk = k` of a loop pattern binding;
+    //   TV-17 retires the local on the matched edge, so it is SEM123 (census row
+    //   internal-error/c06-review-h27-loop-pattern-binding-HIR027).
     [<Fact>]
     member _.``soundness integration census probes retain today's outcome``() =
         let build (path: string) =
@@ -1828,10 +1811,9 @@ type BorrowBaselineLedgerTests() =
             build
                 "roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk"
         with
-        | Ok _ -> Assert.Fail "the h27 HIR027 probe compiled; re-adjudicate its census row"
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            Assert.Fail($"the h27 HIR027 probe now reports user diagnostics: %A{diagnostics}")
-        | Error failure -> Assert.Contains("HIR027 loop body retires outer local", $"%A{failure}")
+            Assert.Equal<string list>([ "SEM123" ], diagnostics |> List.map _.Id |> List.distinct)
+        | other -> Assert.Fail($"the h27 probe must be rejected with SEM123 (TV-17): %A{other}")
 
     [<Fact>]
     member _.``retained sources live marks stubs and pins reconcile``() =

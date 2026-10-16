@@ -1,0 +1,20 @@
+// TEMPLATE-SUSPENSION-FACTS-001 (review P3-2): the same dependent await applied with a direct
+// callable does not suspend, so the parameter-free Span may stay live across it.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+
+func Cross[T](s: Span[u32], get: func(): i32, value: T): i32
+{
+    let marker = await get();
+    if s.Count() == 1 { return 42 + marker; }
+    return 0;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var values = List[u32].Create(4) catch { _ => panic, };
+    values.AddReserved(7);
+    return Cross[i32](values.AsSpan(), || 0, 1);
+}

@@ -1,0 +1,16 @@
+// CLOSURE-RAW-VIEW-EVIDENCE-001 (ruling BP-R62): a closure body is not implicitly unsafe
+// (language/unsafe-ffi.md), so a raw reconstruction inside it cannot use the enclosing unsafe
+// function's caller obligation; the site authenticates under the closure's thunk and the
+// missing proof is a located SEM397, never the infrastructure HIR083.
+// corpus: fail
+// expect-error: SEM397 @ 12:94
+module Main;
+unsafe func Rebuild(values: Span[i32]): i32
+{
+    let outer: func(): i32 = || {
+        let callback: func(View[i32]): i32 = |value| value;
+        unsafe "the pointer comes from this live initialized aligned span" { return callback(View.FromRaw(values.AsPointer())); }
+    };
+    return outer();
+}
+export func Main(): i32 { var values = [42, 0]; return unsafe "the span holds two live initialized aligned elements" { Rebuild(values.AsSpan()) }; }

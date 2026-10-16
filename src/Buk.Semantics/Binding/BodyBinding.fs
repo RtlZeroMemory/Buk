@@ -1037,7 +1037,15 @@ module internal BodyBinding =
                     bodyState.ActiveUnsafeReason
                 |> Result.map (fun operation ->
                     bodyRecordUnsafeOperation operation
-                    create (ForeignExpressionBinding.reconstructionEvidence bodyTree header range operation.Reason))
+
+                    create (
+                        ForeignExpressionBinding.reconstructionEvidence
+                            bodyTree
+                            header
+                            bodyState.GeneratedBody
+                            range
+                            operation.Reason
+                    ))
 
             // A member call on a concrete owner selects among its inherent and conformance members
             // (decisions MR1-MR3); an owner with no such member falls back to the generic owner route.
@@ -2925,13 +2933,15 @@ module internal BodyBinding =
             // payloads into the bindings where the pattern matches: the subject is retired
             // there (MIR retires it on the matched edge), so a later use is SEM117 and a
             // second decomposition in a loop is SEM123. A borrowed subject lends its
-            // payloads and keeps its owner.
+            // payloads and keeps its owner. The subject is a local, never a held place, so a
+            // write-token payload moves out of it too: the reborrow of a held token (OD2b)
+            // does not apply, and HIR and MIR retire the local on that edge (h27, TV-17).
             let rec matchedOwners (condition: BoundExpression) =
                 match PlaceBinding.conditionPattern condition with
                 | Choice1Of2(subject, pattern, _) ->
                     if
                         PatternBinding.decomposes pattern
-                        && ownedPatternBinding pattern
+                        && nonCopyPatternBinding pattern
                         && not (borrowedBound subject)
                         && not (isCopy subject.Type)
                         && completeOwnerPattern false true subject.Type pattern
@@ -3378,8 +3388,15 @@ module internal BodyBinding =
 
                             let bodyParameters = List.ofSeq parameters @ payloads
 
+                            // The thunk's steps name the body before it binds: its unsafe
+                            // evidence names the thunk (CLOSURE-RAW-VIEW-EVIDENCE-001).
+                            let closureSteps =
+                                GeneratedNames.closure bodyState.GeneratedOrigins closureRange
+                                |> generatedSteps bodyState bodyTree closureRange (ClosureStep 0)
+
                             BodyState.enterClosureBody
                                 bodyState
+                                closureSteps
                                 expectedFailureType
                                 inferFailureType
                                 resultType
@@ -3632,9 +3649,7 @@ module internal BodyBinding =
 
                                 let generated =
                                     { Declaration = header.FunctionId
-                                      Steps =
-                                        GeneratedNames.closure bodyState.GeneratedOrigins closureRange
-                                        |> generatedSteps bodyState bodyTree closureRange (ClosureStep 0) }
+                                      Steps = closureSteps }
 
                                 generatedFunctions.Add(functionId, generated)
 
@@ -12974,9 +12989,17 @@ module internal BodyBinding =
                     let beforeUses = bodyState.ArmedUses
                     let beforeErrors = bodyState.Errors.Count
                     let outerDefer = bodyState.InDeferActions
+                    let outerGenerated = bodyState.GeneratedBody
+                    // The actions bind as the defer thunk's body (its unsafe evidence names it).
+                    let deferSteps =
+                        GeneratedNames.deferAt bodyState.GeneratedOrigins range
+                        |> generatedSteps bodyState bodyTree range (DeferStep 0)
+
                     bodyState.InDeferActions <- true
+                    bodyState.GeneratedBody <- Some deferSteps
                     let boundActions = bindNestedStatements loopDepth actions
                     bodyState.InDeferActions <- outerDefer
+                    bodyState.GeneratedBody <- outerGenerated
                     let actionsFailed = bodyState.Errors.Count > beforeErrors
 
                     let demands =
@@ -13060,9 +13083,7 @@ module internal BodyBinding =
 
                         let generated =
                             { Declaration = header.FunctionId
-                              Steps =
-                                GeneratedNames.deferAt bodyState.GeneratedOrigins range
-                                |> generatedSteps bodyState bodyTree range (DeferStep 0) }
+                              Steps = deferSteps }
 
                         generatedFunctions.Add(functionId, generated)
 

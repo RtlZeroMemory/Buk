@@ -1,0 +1,27 @@
+// TEMPLATE-SUSPENSION-FACTS-001 type-dependent neighbour (R35(2), unchanged): a guard whose type
+// depends on the type argument is checked per application, so the unapplied template stays
+// accepted; generic-guard-across-await pins its application's rejection.
+// corpus: run
+// deps: Std.Kernel, Std.Runtime, Std.Sync
+// expect-exit: 42
+module Main;
+
+import Std.Runtime.{Operation};
+import Std.Sync.{MutexGuard};
+
+struct Cell
+{
+    Value: i32;
+}
+
+func Cross[T](take guard: MutexGuard[T], take operation: Operation[i32]): i32
+{
+    let marker = await operation.Await();
+    guard.Release();
+    return 42 + marker;
+}
+
+export func Main(): i32
+{
+    return 42;
+}

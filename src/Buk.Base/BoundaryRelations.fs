@@ -626,6 +626,42 @@ module RelationDescriptor =
     let refinesConformance signature holdsNoView expected actual =
         refinesWith true signature holdsNoView expected actual
 
+    /// CONFREF1's one member-against-slot rule, which P6 (MirSummaryScheduler), the MIR
+    /// verifier (MirContracts.invalidConformanceTarget) and BKI202
+    /// (ProjectionConformanceVerify) all apply (VERIFIER-CONFORMANCE-EMPTY-SLOT-001). An input
+    /// root holds no view when `holdsNoViewType` admits its type (`parameterTypes`, the
+    /// receiver at zero); a type a reader cannot place may hold one. An empty slot reading (a
+    /// generic Self result) cannot name the Owned fact a member's body infers for a result
+    /// that can carry a borrow: that fact only adds the guarantee that the result holds none,
+    /// so it refines the empty reading. Every other fact, and a stated slot reading, is
+    /// compared exactly.
+    let refinesConformanceMember
+        signature
+        hasReceiver
+        (parameterTypes: 'Type list)
+        (holdsNoViewType: 'Type -> bool)
+        expected
+        actual
+        =
+        let actual =
+            match expected, actual with
+            | RelationDescriptor [], RelationDescriptor members ->
+                members
+                |> List.filter (function
+                    | Owned _ -> false
+                    | _ -> true)
+                |> create
+                |> Result.defaultValue actual
+            | _ -> actual
+
+        refinesConformance
+            signature
+            (fun place ->
+                BoundarySignature.item hasReceiver place parameterTypes
+                |> Option.exists holdsNoViewType)
+            expected
+            actual
+
     // An omitted requirement imposes no boundary constraint; it never becomes an
     // independence fact. A specified requirement may only be met by a completed
     // descriptor, so unresolved bodyless contracts cannot cross that boundary.

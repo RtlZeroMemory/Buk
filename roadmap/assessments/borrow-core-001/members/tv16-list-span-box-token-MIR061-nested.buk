@@ -1,0 +1,20 @@
+// BP-R117 (b), TOTAL-VERIFY probe for TOTAL-MIR TM-35: MutView[Box[i32]] tokens from two List spans, nested exchange
+// in a called helper; ConsumerVerification "MIR061 forwarded relation cannot weaken its source loan" on 32bc851ae+.
+// expect-verdict: accept 42 (valid program)
+// deps: Std.Kernel
+module Main;
+func Mv(a: MutView[Box[i32]], b: MutView[Box[i32]], take e: Box[i32]): Box[i32] { return a.Replace(b.Replace(take e)); }
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+    var ys = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    ys.AddReserved(Box[i32].Create(2, in: storage) catch { _ => trap, });
+    let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+    var h = xs.AsMutableSpan();
+    var t = ys.AsMutableSpan();
+    let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    let b = match t.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    let o = Mv(a, b, take e);
+    return o.Get() + 1;
+}
