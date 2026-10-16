@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM201 @ 13:19
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class B refinement-form swapped twin,
+// conformance slot form (BP-R114, R2-3). SEM201 today at the slot; under B the member does not
+// refine the slot (SEM356).
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }
+opaque P: Pair;
+struct Impl { Arr: [u8; 2]; }
+interface Maker { func Make(self, t: MutableSpan[u8], change s: Impl): P [borrows(result, t), borrows(result, s), backed_by(result, t, s)]; }
+struct M { K: i32; }
+conform M to Maker { func Make(self, t: MutableSpan[u8], change s: Impl): P { let (first, rest) = t.SplitAtMut(1); return P { Value: Pair { A: s.Arr.AsSpan(), B: first } }; } }
+func Use[T](m: T, t: MutableSpan[u8], change s: Impl): P requires T: Maker { return m.Make(t, change s); }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; var i = Impl { Arr: [1; 2] }; var mm = x.AsMutableSpan(); let p = Use(M { K: 1 }, mm, change i); mm[0] = 7; return i32.From(Byte(p.Value.A)); }

@@ -5,6 +5,12 @@ file S4 for the boundary-inference surface. It gives every candidate class a ver
 specimens, and drafts the FN3 stage-2 row. It changes no compiler code and no verdict: every
 specimen is pinned at today's outcome.
 
+**Ratified (BP-R114, 2026-10-16).** FN3 stage 2 is ratified for classes A, B and B0 as §8 states
+them, each with its twins, by the coordinator under the owner's delegation of 2026-10-15. The
+round-2 rechecks are `.buk/reviews/borrow-precision-001/joins-gate-{a,b,method}-r2.md`; their
+text conditions (rev-a N1/N2, rev-b N1, rev-method R2-1 to R2-4) are written into this record and
+the row.
+
 **Round 2 (ruling BP-R106).** This revision answers the three Tier-C pre-reviews of `ce36e7bda`.
 They are saved in the member worktree as `.buk/reviews/borrow-precision-001/joins-gate-{a,b,method}.md`
 and are cited below as rev-a, rev-b and rev-method with their finding ids. Every finding is
@@ -155,8 +161,9 @@ That holds only while callers keep the dropped backing.
 - Under A, a06 (a scratch-allocated result against `.SharedFrom(a)`) would join them: today only the
   equal-count rule refuses it.
 
-EXITS fixes this as T2.12b, in `withoutAllocationBacking` and `undescribedBacking`, with a04, a10
-and a12 as its regressions. **Class A is conditional on that fix.** JOINS implements A only after
+EXITS fixes this as T2.12b. BP-R111 widened it, with a13, to one rule across callable refinement,
+slot refinement and the declaration export check (`statedCovers`); a04, a10, a12 and a13 are its
+regressions. **Class A is conditional on that fix.** JOINS implements A only after
 the `MERGE-BASE` that carries it. The `borrowing.md` sentence that states the premise is corrected by
 that fix, not here.
 
@@ -174,8 +181,8 @@ that fix, not here.
 1. Every supplied atom is matched by a required atom (the existing `matches`, with the
    NoSuspendWhileLive direction corrected below). Retention keeps its existing rule.
 2. A supplied `Owned(p)` refines any required upper-bound atom (`SharedBorrow`, `ExclusiveBorrow`,
-   `BackedBy`) whose target covers `p` (rev-method F1). `MirSummaryScheduler.refinesContract`'s
-   empty-reading Owned exemption is folded into this rule: one owner.
+   `BackedBy`) whose target covers `p` (rev-method F1). `MirSummaryScheduler.refinesContract` and
+   its empty-reading Owned exemption are conformance-mode and stay UNCHANGED (rev-method R2-2).
 3. Every required `Disjoint` and every required `Owned` is matched exactly by a supplied atom.
    These are the guarantees callers rely on.
 4. Required upper-bound atoms need no supplied match. These are `SharedBorrow`, `ExclusiveBorrow`,
@@ -237,7 +244,7 @@ Also:
 | `fail/borrow-joins/callable-closure-env-outside-reading` (rev-a a01: environment outside the ceiling) | SEM359 | SEM359 |
 | `fail/borrow-joins/callable-closure-env-mixed` (rev-a a02) | SEM359 | SEM359 |
 | `fail/borrow-joins/generic-closure-outside-reading` (the g02 twin) | SEM359 | SEM359 |
-| `fail/borrow-joins/callable-scratch-list-only-stated` (rev-a a06) | SEM359 | SEM359 (requires T2.12b) |
+| `fail/borrow-joins/callable-scratch-list-only-stated` (rev-a a06) | SEM359 | rejected (requires T2.12b; the id may move with it, rev-a N2) |
 | a04, a10, a12 (rev-a; recorded only, wrong code today) | accepted, oracle poison | rejected by T2.12b |
 | **Neighbours** | | |
 | `run/borrow-joins/{callable-equal-count-accepted,callable-subset-sources}` | 42 | 42 |
@@ -282,8 +289,16 @@ does not depend on where the place is.
   under a place of `X` (rev-b P3-3).
 
 **B0 (overlap normalisation, separately ratifiable, rev-method F4).**
-- When a Look source place overlaps a Change source place, the Look place is dropped from `S`: the
-  exclusive borrow subsumes it.
+- When a Look source place lies ON or UNDER a Change source place, the Look place is dropped from
+  `S`: the exclusive borrow subsumes it.
+- A Look source place ABOVE a Change source place (an ancestor) is not subsumed: an exclusive loan
+  of `s.Y` does not cover a shared read of `s.X`. That case stays irreducible (SEM410); it is never
+  widened (rev-a N1, rev-b N1, rev-method R2-1). Specimens: `b0-look-above-change` and its twin
+  (rev-b c4, c4t, reachable through a join across two returns) and `b0-look-above-change-field`
+  (rev-method r2-b0-above), all SEM351 today and rejected under B0.
+- The UNDER direction is pinned by `b0-look-under-change` (42 under B0) and its twin
+  `b0-look-under-change-twin` (SEM202 under B0); the ON direction by
+  `opaque-look-token-split-and-view` and its token-write twin.
 - When `S` becomes empty, the result is the existing single `ExclusiveBorrow(p, X)`: no new public
   form.
 - The authority is valid, because the exclusive source is exclusive-capable.
@@ -388,7 +403,11 @@ path on or under it (the `sharedOnWritable` definition).
   `[Exclusive(p,[t]), Shared(p,[s])]`.
 - Today's `matches` would accept it as soon as `create` admits pairs, even without A. Callers would
   loan `t` shared while the value writes `t`'s referent.
-- Its source form is pinned (`opaque-stated-pair-swapped-authority`: SEM201 today, refused under B).
+- Its declaration form is pinned (`opaque-stated-pair-swapped-authority`: SEM201 today, refused
+  under B). That form is enforced by P6's kind-exact `statedCovers`, not by refinement (rev-method
+  R2-3), so the refinement forms are pinned too: `callable-stated-pair-swapped` (a callable type
+  stating the pair, an implementation coerced to it: SEM311 today, SEM359 under B) and
+  `slot-stated-pair-swapped` (the conformance slot form: SEM201 today, SEM356 under B).
 - T4.4 adds it as a raw descriptor test (`BorrowRelationTests`) and as a source-free test.
 
 ### 4.5 Specimens
@@ -432,7 +451,8 @@ swapped-authority twin there.
 1. **Canonical form.** `create` admits the pair only on one exact place, with non-empty sets whose
    places do not overlap. Refused, from source and from a forged `.bki` alike: an ancestor or
    descendant place overlap; a shared place on, above or under an exclusive place (B0 runs before
-   `create`); two exclusive atoms.
+   `create` and removes only the on-or-under cases, so an above case is reported as the irreducible
+   SEM410); two exclusive atoms.
 2. **RE5.** RE5 is amended to "a shared atom never describes a writable path, except as the shared
    half of the canonical pair on that exact place". It is enforced through one classifier at all
    three sites: `BodylessReading.sharedOnWritable`, `CallableContract.admits`, and
@@ -446,9 +466,10 @@ swapped-authority twin there.
    - Failure and panic exits of a mixed producer and of its consumer keep their verdicts.
    - Generic, capsule, callable, closure-environment (b10, b11) and async (b12) forms agree.
    - The leaf-composition and descendant twins hold.
-6. **`bodyBound`** (rev-b P2-2). T4.4 decides what `bodyBound` produces under B, so that no
-   currently accepted program is rejected: `generic-readonly-look-change-read-source` stays 42. It
-   adds before-and-after tests for an exhausted read-only component with mixed sources (an F# test
+6. **`bodyBound`** (rev-b P2-2, rev-method R2-4, ruled in BP-R114). On a read-only path `bodyBound`
+   never emits the pair; today's fallback stands (an exhausted component stays Unavailable, an
+   application contract falls back to its template's relations), so
+   `generic-readonly-look-change-read-source` stays 42. T4.4 adds before-and-after tests for an exhausted read-only component with mixed sources (an F# test
    that drives `MirSummaryScheduler.produceWithBudgetAndWork` with a small pass budget; no probe
    reaches the route) and for a generic application.
 7. **One derivation table.** `originMode` and `joinedMode` read one operation table. The P6
@@ -552,60 +573,55 @@ plus the census caseRefs; rev-method F7):
 | O7 (new) | Internal error MIR032 on `.buk/jp/p/bl0-leaf-projection-call-result.buk`, a field-visible `return Make(change s, a).B;` (no mix involved) | TOTAL-MIR (internal errors) |
 | O8 (new) | Internal error MIR056 in `Main` on `.buk/jp/p/bl1-leaf-composition-of-mixed.buk`, an opaque `return Make(change s, a).Value.B;`; the producer's SEM410 is not reported | TOTAL-MIR |
 
-## 8. Draft FN3 stage-2 row (for the coordinator's ruling under BP-R94 item 2)
+## 8. FN3 stage-2 row (ratified, BP-R114)
 
-> **FN3 stage 2:** joined boundary summaries are ratified for exactly the classes below, each with
-> its named twins still rejected. There is no general principal-summary promise.
+> **FN3 stage 2: ratified, decided by the coordinator under the owner's delegation of 2026-10-15
+> (2026-10-16), for classes A, B and B0 exactly as named here, each with its twins.** There is no
+> general principal-summary promise.
 >
-> **(A) Upper-bound refinement for callable types.** Conditional on EXITS T2.12b (refinement no
-> longer drops allocation backing that callers do not loan).
-> - Scope: callable types only (`refines`, through `CallableContract.admits` and `satisfies`).
->   `refinesConformance` keeps CONFREF1, the equal-count rule and its exemptions, in a
->   conformance-only mode.
-> - A supplied contract refines when every supplied atom is covered by a required one. A supplied
->   `Owned(p)` refines any required upper-bound atom that covers `p`, which absorbs
->   `refinesContract`'s Owned exemption. Every required `Disjoint` and `Owned` is matched exactly.
->   `NoSuspendWhileLive` is matched in the restriction direction.
-> - The instance check MIR079 stays in production.
-> - Twins:
->   - the consumer SEM202 cases `callable-fewer-atoms-twin`,
->     `recursive-type-callable-fewer-atoms-twin`, `callable-subset-sources-twin`,
->     `callable-closure-env-el1-source-write` and `slot-fewer-atoms-member-generic-twin`;
->   - atoms outside the ceiling, which stay SEM359: `callable-closure-env-outside-reading`,
->     `callable-closure-env-mixed`, `generic-closure-outside-reading`;
->   - `callable-scratch-list-only-stated`, which stays rejected;
->   - a missing required `Disjoint` or `Owned`, refused (raw descriptor tests).
+> **(A) Callable types only.**
+> - Scope: `refines` and `CallableContract.admits` (with `CallableContract.satisfies`, which reaches
+>   `refines`). `refinesConformance` and `MirSummaryScheduler.refinesContract` are UNCHANGED.
+> - Every supplied atom must be covered by a required one. A supplied `Owned(p)` refines a covering
+>   required upper-bound atom. Required `Disjoint` and `Owned` stay exact. `NoSuspendWhileLive` is
+>   matched in the restriction direction. The writability key (B) goes with every cross-kind match.
+> - MIR079, the instance check, stays in production.
+> - Precondition: EXITS T2.12b (BP-R111, with a13) is merged before A is implemented (MERGE-BASE).
+> - Twins: `callable-fewer-atoms-twin`, `recursive-type-callable-fewer-atoms-twin`,
+>   `callable-subset-sources-twin`, `callable-closure-env-el1-source-write` and
+>   `slot-fewer-atoms-member-generic-twin` (SEM202); `callable-closure-env-outside-reading`,
+>   `callable-closure-env-mixed` and `generic-closure-outside-reading` (SEM359);
+>   `callable-scratch-list-only-stated` (rejected); a missing required `Disjoint` or `Owned`
+>   (refused, raw descriptor tests).
 >
-> **(B0) Overlap normalisation.** On one result place, a Look source place on, above or under a
-> Change source place is dropped; with no Look source left, the result is the existing single
-> `ExclusiveBorrow`. No new public form. Twin: `opaque-look-token-split-and-view-token-write`
-> (SEM202 under B0).
+> **(B) Any result place.**
+> - The form is `SharedBorrow(p, S)` plus `ExclusiveBorrow(p, X)` on one place `p`, with `S` and `X`
+>   non-empty and no source of `S` on, above or under a source of `X`. It is inferred where a place's
+>   origins mix, accepted when stated, and projected with the existing `.bki` atoms. Callers loan `S`
+>   shared and `X` exclusive.
+> - RE5 is amended (a shared atom never describes a writable path, except as the shared half of this
+>   pair on that exact place) at all three sites through one classifier: `sharedOnWritable`,
+>   `CallableContract.admits` and `DeclarationCompletion.statedFactValid`. `callables.md` and
+>   `borrowing.md` change with it.
+> - Kind for kind: a required shared atom is never met by a supplied exclusive one when the required
+>   atom's target is writable, descendants included. This applies in `refines`, `refinesConformance`
+>   and the None branch of `admits`.
+> - `bodyBound` never emits the pair on a read-only path; today's fallback stands.
+> - Obligations 1-8 of the gate record (§4.6) apply.
+> - Twins: `mixed-opaque-write`, `opaque-mixed-exclusive-source-read-live`,
+>   `opaque-mixed-exclusive-source-twice` and `leaf-projection-of-mixed-exclusive-read-live`
+>   (SEM202); `opaque-stated-pair-swapped-authority` (refused); the refinement-form swapped-pair twins
+>   `callable-stated-pair-swapped` (SEM311 today, SEM359 under B) and `slot-stated-pair-swapped`
+>   (SEM201 today, SEM356 under B), with their raw-descriptor and source-free forms;
+>   `opaque-mixed-holder-forward` (rejected); forged `.bki` forms (refused).
 >
-> **(B) Mixed authority on one result place.**
-> - One `SharedBorrow(p, S)` and one `ExclusiveBorrow(p, X)` on the same place `p`, on any result
->   place, with `S` and `X` non-empty, canonical and non-overlapping. It is inferred where a path's
->   origins mix, and accepted when stated. It is projected with the existing `.bki` atoms.
-> - Callers loan `S` shared and `X` exclusive.
-> - Overlapping places, overlapping sources and two exclusive atoms stay conflicting, from source and
->   from `.bki`.
-> - **RE5 is amended:** a shared atom never describes a writable path, except as the shared half of
->   this pair on that exact place. `callables.md` and `borrowing.md` change with it, and one
->   classifier enforces the rule at `sharedOnWritable`, `CallableContract.admits` and
->   `DeclarationCompletion.statedFactValid`.
-> - Refinement refuses a required shared atom met by a supplied exclusive one whenever the required
->   target is writable, in both refinement modes and in `admits`.
-> - The EL1 reading never produces the pair. `bodyBound` may, and the T4.4 rule keeps every
->   currently accepted program accepted.
-> - Twins:
->   - `mixed-opaque-write`, `opaque-mixed-exclusive-source-read-live`,
->     `opaque-mixed-exclusive-source-twice` and `leaf-projection-of-mixed-exclusive-read-live`
->     (SEM202);
->   - `opaque-stated-pair-swapped-authority` and its raw-descriptor and source-free forms (refused);
->   - `opaque-mixed-holder-forward` (rejected);
->   - forged `.bki` forms (refused).
+> **(B0) Overlap normalisation.** Only a Look place ON or UNDER a Change place is dropped; with no
+> Look place left, the result is the existing single `ExclusiveBorrow`. A Look place ABOVE a Change
+> place stays irreducible (SEM410); it is not widened. Twins: `b0-look-above-change`,
+> `b0-look-above-change-twin` and `b0-look-above-change-field` (rejected);
+> `b0-look-under-change-twin` and `opaque-look-token-split-and-view-token-write` (SEM202 under B0).
 >
-> **Not ratified:** the EL1 recursion cut (C) is refuted. Write tokens inside aggregates (D) need a
-> NEW retention mechanism outside FN3.
+> **C is refuted. D is not a join class**; it stays the T4.2 residual (NEW).
 >
 > Evidence: `roadmap/assessments/borrow-precision-001/joins-gate.md`.
 
@@ -630,3 +646,13 @@ plus the census caseRefs; rev-method F7):
 | rev-method F7 | §6 specimen list; `slot-fewer-atoms-member` header; `callable-subset-sources-twin` pinned; cross-package scope stated in §3 and §4.5 |
 | rev-method F8 | §7 owners |
 | rev-b P3-2, rev-method F9 | §7 (RELATIONS, TOTAL-MIR) |
+
+## 10. Ratification conditions (BP-R114) and where they are written
+
+| Condition | Where |
+| --- | --- |
+| rev-method R2-2: no claim that A absorbs `refinesContract`'s exemption | §3 rule 2; §8 (A) scope |
+| rev-a N2: cite BP-R111 and a13; a06 reads "rejected" | §3 corrected premise and table |
+| rev-a N1, rev-b N1, rev-method R2-1: B0 drops only ON or UNDER; ABOVE stays SEM410 | §4.2; §4.6 obligation 1; §8 (B0); pins `b0-look-above-change{,-twin,-field}`, `b0-look-under-change{,-twin}` |
+| rev-method R2-3: refinement-form swapped-pair twins | §4.4; §8 (B); pins `callable-stated-pair-swapped`, `slot-stated-pair-swapped` |
+| rev-method R2-4: `bodyBound` never emits the pair on a read-only path | §4.6 obligation 6; §8 (B) |

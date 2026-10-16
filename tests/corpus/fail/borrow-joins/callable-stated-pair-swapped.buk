@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM311 @ 14:11
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class B refinement-form swapped twin
+// (BP-R114, R2-3): a callable type states the pair (t shared, s exclusive) and an implementation
+// returning s shared and t exclusive is coerced to it. SEM311 today (the pair is refused at the
+// type); under B the kind-for-kind rule refuses the coercion (SEM359).
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }
+opaque P: Pair;
+struct Impl { Arr: [u8; 2]; }
+type Mk = func(t: MutableSpan[u8], change s: Impl): (P) [borrows(result, t), borrows(result, s), backed_by(result, t, s)];
+func Make(t: MutableSpan[u8], change s: Impl): P { let (first, rest) = t.SplitAtMut(1); return P { Value: Pair { A: s.Arr.AsSpan(), B: first } }; }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; var i = Impl { Arr: [1; 2] }; var m = x.AsMutableSpan(); let f: Mk = Make; let p = f(m, change i); m[0] = 7; return i32.From(Byte(p.Value.A)); }
