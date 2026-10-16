@@ -2194,10 +2194,16 @@ module internal BorrowRecovery =
 
         match compilerKnownLoan value, value.Kind with
         | _, MirUnary((MirPointerRead | MirViewRead), operand)
-        | _, MirBinary(operand, MirViewReplace, _) when canCarryBorrow Set.empty value.Type ->
+        | _, MirBinary(operand, MirViewReplace, _) when
+            canCarryBorrow Set.empty value.Type
+            || recovery.AllocationBackingOnly && carriesBacking recovery value.Type
+            ->
             // Payload observations recover the old reached payload even when the
             // caller requests producers only. The operation is not its payload's
             // producer, and its descriptor address is not a carried dependency.
+            // A Replace result is the owner moved out of the token's referent, so it
+            // also carries that referent's allocation backing when it holds no view
+            // (T2.12c, BP-R123): storing it into another Change input escapes (C33).
             let strict = value.Kind = MirUnary(MirPointerRead, operand)
             recoverPayloadRead recovery strict (prefix, selection, at, fallback, visiting) operand
         // A shared partition of a span (`src[0..1]`) produces no borrow of its own: it
