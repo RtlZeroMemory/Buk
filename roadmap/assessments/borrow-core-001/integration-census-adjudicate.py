@@ -108,6 +108,65 @@ for key, adjudication in ADJUDICATIONS.items():
             row['caseRefs'].append(ref)
     print('adjudicated ' + key)
 
+# New rows found by the integration gate (coordinator, Sprint 2 INT gate).
+P17 = 'roadmap/assessments/borrow-core-001/probes/p17-map-collect-captured-claim.buk'
+NEW_ROWS = [
+    ('internal/p17-map-collect-captured-claim-shadow-instantiated', 'BORROW-PRECISION-001 REPAIRS', ['SEM351'],
+     'c33-precision p17 (OWNERSHIP w3 probes): Production accepts the map-collect captured claim and it runs 42 natively '
+     'and in an oracle build; BUK_VERIFY=shadow-assert fails closed at the Instantiated phase (rule:BorrowedResultEscape, '
+     'SEM351), the same on ffe430cce and on the BORROW-CORE-001 integration tree, in source-path and published-artifact '
+     'modes. A Production/Instantiated disagreement, fail-closed; REPAIR inside the current contract (the BP-R137 family).',
+     [P17])]
+paths_file2 = '.buk/int2/adjudicate-new-paths.json'
+projection_file2 = '.buk/int2/adjudicate-new-projection.json'
+with open(paths_file2, 'w', encoding='utf-8') as handle:
+    json.dump([refs[0] for *_, refs in NEW_ROWS], handle)
+subprocess.run(['pwsh', '-NoProfile', '-File', 'tools/borrow-matrix.ps1', 'census', '-Path', P17,
+                '-CensusPaths', paths_file2, '-Output', projection_file2], check=True, capture_output=True)
+with open(projection_file2, encoding='utf-8-sig') as handle:
+    projected2 = {case['id']: case for case in json.load(handle)['cases']}
+present = {case['id']: case for case in census['cases']}
+for key, owner, ids, reason, refs in NEW_ROWS:
+    for path in refs:
+        entry = projected2[path]
+        assert not entry['header']['problems'], (path, entry['header']['problems'])
+        if path not in present:
+            census['cases'].append({'id': path, 'kind': 'file', 'path': path, 'variant': 'retained',
+                                    'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
+                                    'header': entry['header'], 'reproductionCommand':
+                                        'BUK_VERIFY=shadow-assert pwsh ./tools/borrow-matrix.ps1 snapshot -Path ' + path,
+                                    'route': 'source', 'execution': None})
+            print('case ' + path)
+    if key in rows:
+        continue
+    rows[key] = row = {
+        'id': key, 'sourceKey': key,
+        'sourceRecord': {'sourceKey': key, 'sourcePath': 'roadmap/assessments/borrow-core-001/integration-record.md',
+                         'historicalDescription': 'Sprint 2 integration gate observation routed to ' + owner + '.',
+                         'historicalTree': None, 'historicalDiagnosticIds': ids},
+        'censusKind': 'internal-error', 'rowKind': 'internal-error', 'caseRefs': refs, 'historicalPins': [],
+        'contractArgument': None, 'unsafeTwinRefs': [], 'partition': 'programme-owned', 'owner': owner,
+        'mechanism': {'verdict': 'REPAIR', 'reason': reason, 'trigger': 'BORROW-PRECISION-001 REPAIRS',
+                      'stdImpact': 'none'},
+        'status': 'open', 'openGaps': ['owning-mechanism-adjudication'], 'observations': [], 'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': 'f542889c50698bcf42873b74bb2dd5ba39918eeb', 'sourceChanges': True,
+                             'baseTree': 'c01502c169d941a9742deec307f39015dfa36c8f'},
+        'applicability': {'state': 'pending', 'candidateKind': 'internal-error', 'censusRefs': [key],
+                          'reason': 'Integration gate observation; open until its owner repairs it.',
+                          'reviewEvidence': None},
+        'historicalObservations': [],
+        'requiredVariants': [{'id': 'executed-regression', 'caseRefs': refs, 'status': 'open',
+                              'reason': 'The probe is the regression once the owner repairs it.'}],
+        'presentSourceAssertions': []}
+    census['rows'].append(row)
+    accounting = census['provisionalAccounting']
+    for counter in ['sourceRows', 'applicableOpenSourceRows', 'linkedOpenObligationIds']:
+        accounting[counter] += 1
+    accounting['partitionCounts']['programme-owned'] += 1
+    accounting['candidateSourceRowsByKind']['internal-error'] += 1
+    print('row ' + key)
+
 # The ledger test re-derives the counters; canonicalCases counts the case entries.
 census['provisionalAccounting']['canonicalCases'] = len(census['cases'])
 

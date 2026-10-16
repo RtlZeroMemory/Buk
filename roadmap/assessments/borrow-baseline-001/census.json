@@ -11665,6 +11665,35 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/view-replace-result-returned-scratch-escape\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-core-001/probes/p17-map-collect-captured-claim.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-core-001/probes/p17-map-collect-captured-claim.buk",
+      "variant": "retained",
+      "inputSha256": "306f45b29de2f48d5b5224ceefbe1d08fbaf07b8ddf94f01691833a6358a6b69",
+      "sourceSha256": "5e0ab676616f7c2a0432dce6dd9d9aefc316c136325de02c5a719796b0f8e90c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "BUK_VERIFY=shadow-assert pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-core-001/probes/p17-map-collect-captured-claim.buk",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -49722,6 +49751,70 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "internal/p17-map-collect-captured-claim-shadow-instantiated",
+      "sourceKey": "internal/p17-map-collect-captured-claim-shadow-instantiated",
+      "sourceRecord": {
+        "sourceKey": "internal/p17-map-collect-captured-claim-shadow-instantiated",
+        "sourcePath": "roadmap/assessments/borrow-core-001/integration-record.md",
+        "historicalDescription": "Sprint 2 integration gate observation routed to BORROW-PRECISION-001 REPAIRS.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM351"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "roadmap/assessments/borrow-core-001/probes/p17-map-collect-captured-claim.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "c33-precision p17 (OWNERSHIP w3 probes): Production accepts the map-collect captured claim and it runs 42 natively and in an oracle build; BUK_VERIFY=shadow-assert fails closed at the Instantiated phase (rule:BorrowedResultEscape, SEM351), the same on ffe430cce and on the BORROW-CORE-001 integration tree, in source-path and published-artifact modes. A Production/Instantiated disagreement, fail-closed; REPAIR inside the current contract (the BP-R137 family).",
+        "trigger": "BORROW-PRECISION-001 REPAIRS",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-mechanism-adjudication"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/p17-map-collect-captured-claim-shadow-instantiated"
+        ],
+        "reason": "Integration gate observation; open until its owner repairs it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": [],
+      "requiredVariants": [
+        {
+          "id": "executed-regression",
+          "caseRefs": [
+            "roadmap/assessments/borrow-core-001/probes/p17-map-collect-captured-claim.buk"
+          ],
+          "status": "open",
+          "reason": "The probe is the regression once the owner repairs it."
+        }
+      ],
+      "presentSourceAssertions": []
     }
   ],
   "evidenceAnchors": [
@@ -50424,10 +50517,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 589,
-    "canonicalCases": 432,
-    "applicableOpenSourceRows": 425,
-    "linkedOpenObligationIds": 425,
+    "sourceRows": 590,
+    "canonicalCases": 433,
+    "applicableOpenSourceRows": 426,
+    "linkedOpenObligationIds": 426,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -50435,12 +50528,12 @@
       "experiment": 1,
       "false-rejection": 126,
       "historical": 164,
-      "internal-error": 71,
+      "internal-error": 72,
       "soundness": 48,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 146,
+      "programme-owned": 147,
       "residual": 8,
       "shrinkage": 0,
       "unassigned": 435
