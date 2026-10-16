@@ -48,6 +48,9 @@ module internal BorrowAccesses =
             /// The solver's loan uses: at a loan's own kill point, only a use before that
             /// kill (BorrowAccesses.usesBeforeKill).
             LoanUses: (LoanId * PointId) list
+            /// The carrier each loan use reads (the first that overlaps the use), for the
+            /// witness a diagnostic names (BORROW-WITNESS-001 T3.1); no verdict reads it.
+            UseCarriers: Lazy<IReadOnlyDictionary<LoanId * PointId, Place>>
             SharedBackingReleases: ResizeArray<PointId * Place * Place * BackingId>
             CrossingEvidence: CrossingEvidence list
         }
@@ -543,24 +546,32 @@ module internal BorrowAccesses =
                               else
                                   Set.empty
 
-                          let usesCarrier (used: Place list) =
+                          let usedCarrier (used: Place list) =
                               carriers
-                              |> Seq.exists (fun (supportingIssue, carrier) ->
-                                  used |> List.exists (Relations.placeOverlaps carrier)
-                                  && carrierReaches
-                                      accessPass.Recovery
-                                      accessPass.State.CarrierOrigins
-                                      supportingIssue
-                                      carrier
-                                      pointId)
+                              |> Seq.tryPick (fun (supportingIssue, carrier) ->
+                                  if
+                                      used |> List.exists (Relations.placeOverlaps carrier)
+                                      && carrierReaches
+                                          accessPass.Recovery
+                                          accessPass.State.CarrierOrigins
+                                          supportingIssue
+                                          carrier
+                                          pointId
+                                  then
+                                      Some carrier
+                                  else
+                                      None)
 
-                          if usesCarrier (pointUses accessPass issue moved instruction rootPlaces.Value) then
+                          match usedCarrier (pointUses accessPass issue moved instruction rootPlaces.Value) with
+                          | Some carrier ->
                               let killed =
                                   Map.tryFind issue.Loan lifetimeKills |> Option.exists (Set.contains pointId)
 
-                              let beforeKill = not killed || usesCarrier (usesBeforeKill moved rootPlaces.Value)
+                              let beforeKill =
+                                  not killed || (usedCarrier (usesBeforeKill moved rootPlaces.Value)).IsSome
 
-                              yield issue.Loan, pointId, beforeKill ]
+                              yield issue.Loan, pointId, beforeKill, carrier
+                          | None -> () ]
 
         uses
 
@@ -2567,6 +2578,7 @@ module internal BorrowAccesses =
                     |> List.map (fun conflict ->
                         { conflict with
                             IssuedLocation = at conflict.IssuedLocation
+                            ActivatedLocation = Option.map at conflict.ActivatedLocation
                             WitnessUseLocation = Option.map at conflict.WitnessUseLocation
                             ConflictLocation = at conflict.ConflictLocation })
                 Suspensions =
@@ -2603,15 +2615,25 @@ module internal BorrowAccesses =
         let argumentWindows = addArgumentWindows accessPass
 
         let loanUses =
-            (pointLoanUses |> List.map (fun (loan, point, _) -> loan, point))
+            (pointLoanUses |> List.map (fun (loan, point, _, _) -> loan, point))
             @ argumentWindows
 
         // The solver reads a use at the loan's own kill point as one before the kill, so it
         // receives only those uses there (usesBeforeKill); the others stay the accesses' own.
         let liveUses =
             (pointLoanUses
-             |> List.choose (fun (loan, point, beforeKill) -> if beforeKill then Some(loan, point) else None))
+             |> List.choose (fun (loan, point, beforeKill, _) -> if beforeKill then Some(loan, point) else None))
             @ argumentWindows
+
+        // Forced only when a conflict is reported.
+        let witnessCarriers =
+            lazy
+                (let carriers = Dictionary<LoanId * PointId, Place>()
+
+                 for loan, point, _, carrier in pointLoanUses do
+                     carriers.TryAdd((loan, point), carrier) |> ignore
+
+                 carriers :> IReadOnlyDictionary<_, _>)
 
         addEntryAccesses (callAccessRules accessPass structuredWork) loanUses
         let sharedBackingReleases = addStableOwnerAccesses accessPass
@@ -2625,5 +2647,6 @@ module internal BorrowAccesses =
 
         { Pass = accessPass
           LoanUses = liveUses
+          UseCarriers = witnessCarriers
           SharedBackingReleases = sharedBackingReleases
           CrossingEvidence = crossingEvidence accessPass }

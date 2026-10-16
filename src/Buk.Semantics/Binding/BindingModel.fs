@@ -326,6 +326,7 @@ module internal BindingModel =
           Range = None
           Message = message
           Related = []
+          Fixes = []
           Notes = [] }
 
     // A located binder problem. The synthetic origin of a declaration without source is not a
@@ -342,6 +343,7 @@ module internal BindingModel =
               Range = Some range
               Message = message
               Related = []
+              Fixes = []
               Notes = [] }
 
     /// A compiler invariant the binder detects (a generated function or environment without
@@ -355,6 +357,7 @@ module internal BindingModel =
           Range = Some range
           Message = message
           Related = []
+          Fixes = []
           Notes = [] }
 
     /// A problem at `range` when the producer has one, otherwise package-level.
@@ -507,6 +510,7 @@ module internal BindingModel =
               Range = Some problem.Range
               Message = problem.Message
               Related = []
+              Fixes = []
               Notes = [] })
 
     // Grouping parentheses are transparent: `(s)` names the same place as `s`.

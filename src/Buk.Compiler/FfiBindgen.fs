@@ -994,6 +994,7 @@ module FfiBindgen =
                   Message =
                     $"package '{missing.Package}' requires a resolved-authority grant for this build graph; run: {command}"
                   Related = []
+                  Fixes = []
                   Notes =
                     [ $"{missing.Package} needs {reasons} authority"
                       match Diagnostics.order cascade with

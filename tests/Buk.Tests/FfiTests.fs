@@ -3254,6 +3254,7 @@ name = "{sdkName}"
                   Range = None
                   Message = "missing trusted authority"
                   Related = []
+                  Fixes = []
                   Notes = [] }
 
             let explanation =

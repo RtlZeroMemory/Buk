@@ -290,6 +290,7 @@ module internal MirMaterialization =
                               Range = None
                               Message = "associated default contains an invalid scalar recipe"
                               Related = []
+                              Fixes = []
                               Notes = [] }
 
             TypeNormalization.registerAssociatedConstantDefaults
@@ -333,6 +334,7 @@ module internal MirMaterialization =
                           Range = None
                           Message = "associated conformance contains an invalid scalar recipe"
                           Related = []
+                          Fixes = []
                           Notes = [] }
             | _ -> ()
 
@@ -398,6 +400,7 @@ module internal MirMaterialization =
               Range = None
               Message = message
               Related = []
+              Fixes = []
               Notes = [] }
 
     // The independent verifier uses the same normalized conformance proof as
@@ -434,6 +437,7 @@ module internal MirMaterialization =
               Range = None
               Message = message
               Related = []
+              Fixes = []
               Notes = [] }
 
     let normalizeConstant (catalog: MirSubstitutionCatalog) substitution term =
@@ -459,6 +463,7 @@ module internal MirMaterialization =
                   Range = None
                   Message = "associated constant requires missing semantic reconstruction facts"
                   Related = []
+                  Fixes = []
                   Notes = [] }
 
     // Signature, parameter ownership and prerequisite evidence are independent

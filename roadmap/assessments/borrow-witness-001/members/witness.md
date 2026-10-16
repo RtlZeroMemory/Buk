@@ -1,0 +1,43 @@
+# BORROW-WITNESS-001 member WITNESS: completion matrix
+
+Member WITNESS of [BORROW-WITNESS-001](../../../slices/BORROW-WITNESS-001.md) (Sprint 3). Base
+`ffe430cce`. Scope: T3.1–T3.5 (including DIAG-003 items 7 and 8), the soundness-bundle intake
+(R3-1, the allocator naming nit, rev-c33-sound F-b), the census rows owned by WITNESS, and the
+stack-scope oracle question. Design note: [witness-design.md](witness-design.md).
+
+States: `open`, `done` (evidence named), `carried` (REPAIR/NEW verdict, owner), `obsolete`.
+
+| Row | Item | State | Evidence / disposition |
+| --- | --- | --- | --- |
+| W1-1 | T3.1 `BorrowConflict` carries the loan identity and the full carrier chain (place projections) | open | |
+| W1-2 | T3.1 / DIAG-003 8: each distinct unwitnessed conflict is reported beside witnessed ones | open | |
+| W1-3 | T3.1 reservation conflicts are structured, not the coarse MIR061 text | open | |
+| W1-4 | T3.1 DONE: one witnessed + one unwitnessed conflict both reported; verdicts unchanged | open | |
+| W2-1 | T3.2 field-path place names | open | |
+| W2-2 | T3.2 issued, invalidated and last-use spans for every family; SEM349 shows the later use | open | |
+| W2-3 | T3.2 soundness facts separate from suggestions | open | |
+| W2-4 | T3.2 total order with a message tiebreak | open | |
+| W2-5 | T3.2 DONE: snapshot corpus re-pinned, before/after diff reviewed line by line | open | |
+| W3-1 | T3.3 advice derived from the case, not a per-kind template | open | |
+| W3-2 | T3.3 / C25 SEM354 names the actual temporary (the receiver whose result dies) | open | |
+| W3-3 | T3.3 every snapshot advice string has an executed-repair test | open | |
+| W4-1 | T3.4 bind-the-temporary fix built from witness facts, applicability per candidate | open | |
+| W4-2 | T3.4 ambiguous shapes (SEM202 A/B, C26) offer no fix and say why | open | |
+| W4-3 | T3.4 DONE: every offered fix applies, recompiles and keeps its runtime result | open | |
+| W5-1 | T3.5 / DIAG-003 7: `SemanticDiagnosticV1` carries related labels and true severity | open | |
+| W5-2 | T3.5 DONE: DTO and CLI JSON parity test over the snapshot corpus | open | |
+| WI-1 | R3-1: ThroughWriteToken top-level-token text states the source token's cause (n5) | open | |
+| WI-2 | R3-1 nit: an allocator source is named "allocator 'storage'" | open | |
+| WI-3 | rev-c33-sound F-b: hand-back escape names the scratch region, not "storage" | open | |
+| WI-4 | stack-scope extension of the T1.4 oracle: QUESTION with a recommendation | open | |
+| WC-1 | census `diagnostic/scope-end-first-carrier-name` (SEM329 names the first carrier) | open | |
+| WC-2 | census `diagnostic/sf-default-body-application-unlocated` (Sprint 2 TOTAL-VERIFY row) | open | |
+| WC-3 | census `integration-observation/BP-R55/x-field-wrong-diagnostic` (BP-R95: WITNESS) | open | |
+| WC-4 | matrix `g1c/ie40-scope-fail-span-escape` wrong-diagnostic mark: repaired or adjudicated | open | |
+| WE-1 | evidence: focused selections, Production and shadow-assert | open | |
+| WE-2 | evidence: corpus slices of the touched owners (heavy) | open | |
+| WE-3 | evidence: borrow-matrix sample, verdict moves against `ffe430cce` (BP-R38) | open | |
+| WE-4 | evidence: BUK_JOBS 1/2/8 and fresh vs incremental diagnostic determinism | open | |
+| WE-5 | evidence: census re-pin (BP-R77), `BorrowBaselineLedgerTests` | open | |
+| WE-6 | evidence: `Slice=architecture`, `check` | open | |
+| WD-1 | docs: `compiler/diagnostics.md`, `language/borrowing.md` examples, ledger rows | open | |

@@ -593,6 +593,7 @@ module internal MirAdmission =
 
                                         { conflict with
                                             IssuedLocation = relocate conflict.IssuedLocation
+                                            ActivatedLocation = conflict.ActivatedLocation |> Option.map relocate
                                             WitnessUseLocation = conflict.WitnessUseLocation |> Option.map relocate
                                             ConflictLocation = relocate conflict.ConflictLocation })
                                 Suspensions =
