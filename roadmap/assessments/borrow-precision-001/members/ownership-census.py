@@ -173,8 +173,8 @@ for name, effect in [
 
 adjudicate('internal/FALLIBLE-TAKE-RECLAIM-001', 'REPAIR',
            'FALLIBLE-TAKE-RECLAIM-001 under BB1 (ratified BP-R94): Reclaimed of TypeId for the explicit `_ = owner;` '
-           'discard, derived independently by the binder, HIR (HIR049) and MIR (MIR057), projected as `k:` (cohort '
-           'projection-21) and preserved source-free. Join rows: (a) and (b) stay SEM174 (FALLIBLE-JOIN-DISPOSITION-001); '
+           'discard, derived independently by the binder, HIR (HIR049) and MIR (MIR057), projected as `k:` (the cohort step '
+           'is the one format step of the integration) and preserved source-free. Join rows: (a) and (b) stay SEM174 (FALLIBLE-JOIN-DISPOSITION-001); '
            '(c) r4 runs 42; (d) r6 was the internal error MIR057 and now re-derives Committed(Count) because MIR reads '
            'the operands of a checked operation; a forged HIR Reclaimed is HIR049 and a forged imported Reclaimed '
            '(another type, a MustDrop owner) is MIR057.',
