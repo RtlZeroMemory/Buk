@@ -827,16 +827,21 @@ function Save-ExecutionIdentity([string] $RunDirectory, $Compiler) {
     [IO.File]::WriteAllText((Join-Path $RunDirectory 'execution-identity.json'), ($script:ExecutionIdentity | ConvertTo-Json -Depth 8), $utf8)
 }
 
-function Read-ExecutionIdentity([string] $RunDirectory) {
+# With $Stored (parity-rejudge) the runner may differ, since a later runner judges the stored
+# outcomes and names itself as judgeRevision; every other part of the identity (compiler,
+# engine binary, drivers, Std input, generator, instrumentation) must still be the current one.
+function Read-ExecutionIdentity([string] $RunDirectory, [bool] $Stored = $false) {
     $file = Join-Path $RunDirectory 'execution-identity.json'
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "$RunDirectory has no captured execution identity" }
     $captured = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -Depth 12
     $current = Get-ExecutionIdentity (Get-CompilerIdentity $captured.compiler.engine $captured.compiler.compiler) $captured.engineBinary.path
-    if ($captured.PSObject.Properties.Name -contains 'runtimeInstrumentation' -and $captured.runtimeInstrumentation -cne $current.runtimeInstrumentation) { throw 'execution runtime instrumentation changed after the run' }
+    $rerun = if ($Stored) { '; the stored outcomes are from another compiler or driver: rerun parity' } else { '' }
+    if ($captured.PSObject.Properties.Name -contains 'runtimeInstrumentation' -and $captured.runtimeInstrumentation -cne $current.runtimeInstrumentation) { throw "execution runtime instrumentation changed after the run$rerun" }
     foreach ($name in @('engineBinary', 'libraryInputSha256', 'driverSources', 'runnerRevision', 'generatorRevision')) {
-        if (($captured.$name | ConvertTo-Json -Depth 8 -Compress) -cne ($current[$name] | ConvertTo-Json -Depth 8 -Compress)) { throw "execution identity changed after the run: $name" }
+        if ($Stored -and $name -ceq 'runnerRevision') { continue }
+        if (($captured.$name | ConvertTo-Json -Depth 8 -Compress) -cne ($current[$name] | ConvertTo-Json -Depth 8 -Compress)) { throw "execution identity changed after the run: $name$rerun" }
     }
-    if ($captured.compiler.compilerSha256 -cne $current.compiler.compilerSha256) { throw 'execution compiler identity changed after the run' }
+    if ($captured.compiler.compilerSha256 -cne $current.compiler.compilerSha256) { throw "execution compiler identity changed after the run$rerun" }
     return $captured
 }
 
@@ -1502,8 +1507,9 @@ function Compare-ParitySides($Records) {
 # Judges a planned parity run: rebuilds each entry's case from its file (refusing changed input),
 # reads the engine's outcomes, pairs the sides and writes parity.json and parity.md. With
 # $Stored (parity-rejudge) the outcomes are a preserved run's: their captured execution identity
-# is kept as their provenance instead of being matched against the current binaries, the report
-# goes to $ReportDirectory beside the run, and judgeRevision names the runner that judged them.
+# must still equal the current compiler, engine binary, drivers and inputs (only the runner may
+# differ), the report goes to $ReportDirectory beside the run, and judgeRevision names the runner
+# that judged them.
 function Invoke-ParityJudge([string] $RunDirectory, [string] $ReportDirectory = $RunDirectory, [bool] $Stored = $false) {
     $planPath = Join-Path $RunDirectory 'plan.json'
     if (-not (Test-Path -LiteralPath $planPath -PathType Leaf)) { throw "$RunDirectory holds no plan.json" }
@@ -1512,12 +1518,7 @@ function Invoke-ParityJudge([string] $RunDirectory, [string] $ReportDirectory = 
     $enginePath = Join-Path $RunDirectory 'engine.json'
     if (-not (Test-Path -LiteralPath $enginePath -PathType Leaf)) { throw "$RunDirectory holds no engine.json: no engine built this plan" }
     $engine = Get-Content -LiteralPath $enginePath -Raw | ConvertFrom-Json -Depth 4
-    $script:ExecutionIdentity = if ($Stored) {
-        $identityPath = Join-Path $RunDirectory 'execution-identity.json'
-        if (-not (Test-Path -LiteralPath $identityPath -PathType Leaf)) { throw "$RunDirectory has no captured execution identity" }
-        Get-Content -LiteralPath $identityPath -Raw | ConvertFrom-Json -Depth 12
-    }
-    else { Read-ExecutionIdentity $RunDirectory }
+    $script:ExecutionIdentity = Read-ExecutionIdentity $RunDirectory $Stored
     if ($engine.engine -cne $script:ExecutionIdentity.compiler.engine -or [IO.Path]::GetFullPath($engine.compiler) -cne [IO.Path]::GetFullPath($script:ExecutionIdentity.compiler.compiler)) { throw 'engine differs from captured execution identity' }
     if ($plan.runnerRevision -cne $script:ExecutionIdentity.runnerRevision) { throw 'plan differs from captured tool identity' }
     $script:GeneratedRoot = $plan.generatedRoot
@@ -2216,6 +2217,32 @@ function Test-ParitySelf([scriptblock] $Check) {
     & $Check 'parity sample: a sample above the ceiling is refused' $threw
 }
 
+# parity-rejudge provenance (review r2 F1): a stored run's captured identity must equal the
+# current compiler and driver; only the runner may differ, and only in stored mode.
+function Test-ParityProvenanceSelf([scriptblock] $Check) {
+    $run = Join-Path ([IO.Path]::GetTempPath()) ('buk-borrow-matrix-provenance-' + [guid]::NewGuid().ToString('N'))
+    try {
+        $compiler = Join-Path $run 'compiler'
+        New-Item -ItemType Directory -Force -Path $compiler | Out-Null
+        foreach ($name in @(Get-CompilerAssemblyNames) + @('engine.dll')) { [IO.File]::WriteAllText((Join-Path $compiler $name), "selftest $name", $utf8) }
+        $identity = Get-ExecutionIdentity (Get-CompilerIdentity 'selftest' $compiler)
+        $write = { param($Mutate) $copy = $identity | ConvertTo-Json -Depth 8 | ConvertFrom-Json -Depth 8; if ($Mutate) { & $Mutate $copy }; [IO.File]::WriteAllText((Join-Path $run 'execution-identity.json'), ($copy | ConvertTo-Json -Depth 8), $utf8) }
+        $refused = { param([bool] $Stored) try { $null = Read-ExecutionIdentity $run $Stored; $null } catch { $_.Exception.Message } }
+        & $write $null
+        & $Check 'provenance: a stored run of the current compiler and driver is judged' ($null -eq (& $refused $true))
+        & $write { param($c) $c.compiler.compilerSha256 = '0' * 64 }
+        & $Check 'provenance: a stored run of another compiler is refused' ("$(& $refused $true)" -cmatch 'compiler identity changed.*rerun parity')
+        & $write { param($c) $c.driverSources.'tests/Buk.Tests/BorrowMatrixArtifact.fs' = '0' * 64 }
+        & $Check 'provenance: a stored run of another source-free driver is refused' ("$(& $refused $true)" -cmatch 'driverSources.*rerun parity')
+        & $write { param($c) $c.engineBinary.sha256 = '0' * 64 }
+        & $Check 'provenance: a stored run of another engine binary is refused' ("$(& $refused $true)" -cmatch 'engineBinary.*rerun parity')
+        & $write { param($c) $c.runnerRevision = '0' * 64 }
+        & $Check 'provenance: a stored run judged by a later runner is judged' ($null -eq (& $refused $true))
+        & $Check 'provenance: an ordinary classify still refuses another runner' ("$(& $refused $false)" -cmatch 'runnerRevision')
+    }
+    finally { if (Test-Path -LiteralPath $run) { Remove-Item -LiteralPath $run -Recurse -Force } }
+}
+
 function Test-SafeNameSelf([scriptblock] $Check) {
     $store = Join-Path $RepositoryRoot 'tests/borrow-matrix'
     $ids = [Collections.Generic.List[string]]::new()
@@ -2348,6 +2375,7 @@ function Invoke-SelfTest {
     Test-EngineGuardSelf $check
     Test-SafeNameSelf $check
     Test-ParitySelf $check
+    Test-ParityProvenanceSelf $check
     if ($failures.Count) { $failures | ForEach-Object { Write-Host "FAIL $_" }; exit 1 }
     Write-Host 'PASS borrow-matrix selftest'
 }
