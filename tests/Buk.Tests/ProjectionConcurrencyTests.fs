@@ -1182,6 +1182,7 @@ type ProjectionConcurrencyTests() =
                                                     EnvironmentDischargedContract(rewriteReusedKey key)
                                                 | CommittedContract key -> CommittedContract(rewriteReusedKey key)
                                                 | InvokedContract key -> InvokedContract(rewriteReusedKey key)
+                                                | ReclaimedContract key -> ReclaimedContract(rewriteReusedKey key)
                                                 | ReturnedContract -> ReturnedContract))
                                     Body = definition.Body |> List.map rewriteReusedNode })
                         Applications =

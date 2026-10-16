@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM203 @ 15:13
+// EMPTY-CASE-EVIDENCE-001 unsafe twin: a `break` leaves the loop right after storing `.Some` into the field, so
+// the facts after the loop (every exit joined) keep no case.
+module Main;
+struct Bag[T] {
+    Item: Option[T];
+    func F(change self, take t: T, make: func(): T, flag: bool): i32
+    {
+        var go = true;
+        if self.Item is .None
+        {
+            loop { if flag { self.Item = .Some(make()); break; } break; }
+            self.Item = .Some(take t);
+            return 1;
+        }
+        Drop[T](take t);
+        return 0;
+    }
+}
+func Drop[T](take t: T) { return; }
+func Seven(): i32 { return 7; }
+export func Main(): i32 { var b = Bag[i32] { Item: .None }; return b.F(1, Seven, true) + 41; }

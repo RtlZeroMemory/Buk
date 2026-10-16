@@ -931,7 +931,8 @@ module internal SourceFreeDependencies =
                                      | CommittedContract key -> Some key
                                      | ReturnedContract
                                      | TransferredContract _
-                                     | InvokedContract _ -> None))))
+                                     | InvokedContract _
+                                     | ReclaimedContract _ -> None))))
                   for application in capsule.PrivateTypeApplications do
                       yield application.TypeKey
                       yield application.TemplateKey
@@ -1142,7 +1143,8 @@ module internal SourceFreeDependencies =
                                            | DischargedContract key
                                            | EnvironmentDischargedContract key
                                            | CommittedContract key
-                                           | InvokedContract key -> Some key
+                                           | InvokedContract key
+                                           | ReclaimedContract key -> Some key
                                            | ReturnedContract -> None)))
                                 @ (function'.Constraints
                                    |> List.collect (fun constraint' ->
@@ -1175,7 +1177,8 @@ module internal SourceFreeDependencies =
                                                   | DischargedContract key
                                                   | EnvironmentDischargedContract key
                                                   | CommittedContract key
-                                                  | InvokedContract key -> Some key
+                                                  | InvokedContract key
+                                                  | ReclaimedContract key -> Some key
                                                   | ReturnedContract -> None)))))
 
                         prerequisites
@@ -1600,7 +1603,8 @@ module internal SourceFreeDependencies =
                                                       | DischargedContract key
                                                       | EnvironmentDischargedContract key
                                                       | CommittedContract key
-                                                      | InvokedContract key -> Some key)) ]
+                                                      | InvokedContract key
+                                                      | ReclaimedContract key -> Some key)) ]
                                     | InterfaceDeclaration interface' ->
                                         [ yield interface'.SelfTypeKey
                                           yield! interface'.GenericParameters |> List.map snd

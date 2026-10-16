@@ -32,6 +32,7 @@ module internal SemanticExplanations =
         | EnvironmentDischargedContract key -> "EnvironmentDischarged: " + StableKey.value key
         | CommittedContract key -> "Committed: " + StableKey.value key
         | InvokedContract key -> "Invoked: " + StableKey.value key
+        | ReclaimedContract key -> "Reclaimed: " + StableKey.value key
 
     let targetStorageFootprint snapshot (unit: CodegenUnit) =
         let body = Pipeline.value unit.Mir

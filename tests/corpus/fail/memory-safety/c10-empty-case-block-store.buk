@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM203 @ 14:13
+// EMPTY-CASE-EVIDENCE-001 unsafe twin: the block stores `.Some` into the field before the update, so the block
+// keeps `.Some`, not `.None`.
+module Main;
+struct Bag[T] {
+    Item: Option[T];
+    func F(change self, take t: T, take u: T): i32
+    {
+        if self.Item is .None
+        {
+            { self.Item = .Some(take u); }
+            self.Item = .Some(take t);
+            return 1;
+        }
+        Drop[T](take t); Drop[T](take u);
+        return 0;
+    }
+}
+func Drop[T](take t: T) { return; }
+func Touch[T](change b: Bag[T]) { return; }
+export func Main(): i32 { var b = Bag[i32] { Item: .None }; return b.F(1, 2) + 41; }

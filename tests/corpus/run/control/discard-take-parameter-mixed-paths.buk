@@ -1,15 +1,10 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel
-// expect-error: SEM174 @ 18:19
-// expect-error: SEM174 @ 19:20
-// expect-error: SEM174 @ 21:20
-// ERA1 FR2 R2-4 ruling ("an incomplete or merely assumed disposition rejects", ownership.md):
-// a path that discards the fallible Take owner with `_ =` has no verified disposition, so the
-// function is SEM174 whatever another path publishes (`fail e`, or `Eat(take l)` committing
-// on one branch), uniformly with the plain `_ = p` form (fail/control/discard-take-parameter-before-failure),
-// until FALLIBLE-TAKE-RECLAIM-001 adds `Reclaimed`. FR1 C2 had made the generic form (HIR046
-// before) a run cell; the mixed concrete form published Committed(Eat) for a path where Eat
-// never ran. Run twin: run/control/take-parameter-committed-all-paths.buk.
+// expect-exit: 42
+// FALLIBLE-TAKE-RECLAIM-001 (BB1; formerly SEM174 x3 under ERA1 FR2 R2-4): every path that reaches a
+// failure edge has a verified disposition, Reclaimed beside Returned (`fail e`) and Committed
+// (`Eat(take l)`), and the per-path rule publishes exactly those. Generic `P[E]` reclaims an unbounded E,
+// which BF-G3 admits only without a cleanup obligation. Paths run: 10 + 11 + 2 + 9 + 4 + 5, plus 1.
 module Main;
 enum A { X }
 enum B { Y }
@@ -27,5 +22,5 @@ export func Main(in storage: Allocator): i32
     let r4 = Pb(3, B.Y) catch { a: A => 9, b: B => 0, };
     let r5 = P(4, Make()) catch { _ => 0, };
     let r6 = Mixed(5, Make()) catch { _ => 0, };
-    return r1 + r2 + r3 + r4 + r5 + r6;
+    return r1 + r2 + r3 + r4 + r5 + r6 + 1;
 }

@@ -769,6 +769,6 @@ module internal PatternBinding =
             tree
             range
             (if hasFailure then
-                 $"fallible Take owner '{parameter.Name}' has no Returned, Transferred, Discharged, or Committed disposition on this failure edge"
+                 $"fallible Take owner '{parameter.Name}' has no Returned, Transferred, Discharged, Committed, or Reclaimed disposition on this failure edge"
              else
                  $"MustDrop parameter '{parameter.Name}' is not consumed or transferred")

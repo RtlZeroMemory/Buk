@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+module Main;
+struct Bag[T] {
+    Item: Option[T];
+    func F(change self, take t: T): i32
+    {
+        if self.Item is .Some(x) { Drop[T](take t); return 0; }
+        Drop[T](take t);
+        return 1;
+    }
+}
+func Drop[T](take t: T) { return; }
+export func Main(): i32 { var b = Bag[i32] { Item: .None }; return b.F(1) + 41; }

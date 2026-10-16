@@ -162,6 +162,13 @@ defer unresolved classification to concrete MIR; this grants no Copy authority.
 Non-Copy union field replacement requires current empty-case evidence and no
 independent exact cleanup owner. Proofs respect evaluation order and invalidate
 on authority-changing effects; the destination must survive the replacement RHS.
+The evidence is a place's known case (EMPTY-CASE-EVIDENCE-001): an `is` test's
+true edge (an `if` condition or a match guard, whose arm also starts from the
+earlier guards' false edges), the other case of a two-case union on the false
+edge of an irrefutable test, and an update to a constructed case. A block keeps
+its facts; a loop's head keeps what every back edge keeps (a fixpoint), and after
+it every exit's facts are joined. The binder (SEM203), this verifier (HIR044) and
+MIR's CFG facts (MIR057) apply the same rules (`OwnershipObligations.emptyCase*`).
 Whether a union may take this exception at all is one fact,
 `HirTypeDefinition.EmptyCaseUpdateEligible`: lowering records the binder's answer
 (`OwnershipObligations.emptyCaseUpdateEligible`: a union with a fieldless case that

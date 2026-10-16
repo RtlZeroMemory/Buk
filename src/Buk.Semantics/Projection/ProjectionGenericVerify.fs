@@ -162,7 +162,8 @@ module internal ProjectionGenericVerify =
                            | DischargedContract key
                            | EnvironmentDischargedContract key
                            | CommittedContract key
-                           | InvokedContract key -> Some key)))
+                           | InvokedContract key
+                           | ReclaimedContract key -> Some key)))
             | InterfaceDeclaration shape ->
                 shape.SelfTypeKey
                 :: (shape.Constraints
@@ -354,7 +355,8 @@ module internal ProjectionGenericVerify =
                             | DischargedContract key
                             | EnvironmentDischargedContract key
                             | CommittedContract key
-                            | InvokedContract key -> Some key)))
+                            | InvokedContract key
+                            | ReclaimedContract key -> Some key)))
                  @ (definition.Body
                     |> nodes
                     |> List.collect (fun node -> node.NodeTypeKey :: node.Keys))))

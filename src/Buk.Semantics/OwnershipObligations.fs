@@ -375,6 +375,98 @@ module OwnershipObligations =
             definition.MustDropRoot
             (definition.Cases |> List.exists (fun case -> case.Fields.IsEmpty))
 
+    /// The complement rule of empty-case evidence (EMPTY-CASE-EVIDENCE-001), shared by the
+    /// three derivations that apply it independently: the binder's SEM203
+    /// (BoundFlow.unprovenEmptyCaseUpdates), HIR044
+    /// (HirOwnershipVerification.verifyEmptyCaseUpdatesWithFacts) and MIR057's CFG facts
+    /// (MirFlowVerification). The false edge of a test that excludes one case of a two-case
+    /// union (an irrefutable payload, so failing it means the other case) proves the other
+    /// case. A union with more cases proves nothing from one exclusion.
+    let emptyCaseComplement (cases: CaseId list) (excluded: CaseId) =
+        match cases with
+        | [ first; second ] when first = excluded -> Some second
+        | [ first; second ] when second = excluded -> Some first
+        | _ -> None
+
+    /// The facts of the paths that continue, joined (each keeps what every path knows); None
+    /// when no path continues.
+    let emptyCaseJoin (paths: Set<'fact> option list) =
+        match List.choose id paths with
+        | [] -> None
+        | first :: rest -> Some(List.fold Set.intersect first rest)
+
+    /// A match's facts after its arms (EMPTY-CASE-EVIDENCE-001): each arm starts from the facts
+    /// after the subject, never from another arm's (FR1 C10), refined by the earlier guards'
+    /// false edges (an arm is reached when an earlier pattern fails or its guard is false), and
+    /// its value from its own guard's true edge. `refine truth facts guard` is the twin's
+    /// condition refinement, `effects` its value walk and `stops` its divergence test.
+    let emptyCaseArms refine effects stops (subject: Set<'fact>) (arms: ('condition option * 'value) list) =
+        arms
+        |> List.mapFold
+            (fun start (condition, value) ->
+                let guarded, next =
+                    match condition with
+                    | Some condition -> refine true start condition, Set.intersect start (refine false start condition)
+                    | None -> start, start
+
+                let reached = effects guarded value
+                (if stops value then None else Some reached), next)
+            subject
+        |> fst
+        |> emptyCaseJoin
+        |> Option.defaultValue Set.empty
+
+    /// The `break` and `continue` facts of the loops enclosing a point, innermost first.
+    type EmptyCaseLoopFrames<'fact when 'fact: comparison>() =
+        let frames = Stack<ResizeArray<Set<'fact>> * ResizeArray<Set<'fact>>>()
+
+        member _.Break facts =
+            if frames.Count > 0 then
+                (fst (frames.Peek())).Add facts
+
+        member _.Continue facts =
+            if frames.Count > 0 then
+                (snd (frames.Peek())).Add facts
+
+        /// One pass of a loop body from `start`: its back-edge facts (the end and each
+        /// `continue`) and its `break` facts.
+        member _.Pass (run: Set<'fact> -> Set<'fact> option) start =
+            let breaks = ResizeArray()
+            let continues = ResizeArray()
+            frames.Push((breaks, continues))
+            let ended = run start
+            frames.Pop() |> ignore
+            Option.toList ended @ List.ofSeq continues, List.ofSeq breaks
+
+    /// A loop's facts after it (EMPTY-CASE-EVIDENCE-001). The head keeps what every back edge
+    /// keeps: passes from the entry facts shrink them until a pass keeps them all (at most one
+    /// pass per entry fact). `restart` runs before each pass (a twin discards the previous pass's
+    /// findings there), `enter` refines the head into the body (a `while` condition's true
+    /// edge), and `leave` gives the head's exit facts (its false edge; None for `loop`). The
+    /// last pass is the one from the head, so its findings and `break` facts are the loop's;
+    /// after the loop are the facts every exit keeps (a `loop` with no `break`, none).
+    let emptyCaseLoop
+        (frames: EmptyCaseLoopFrames<'fact>)
+        restart
+        (enter: Set<'fact> -> Set<'fact>)
+        (leave: Set<'fact> -> Set<'fact> option)
+        (run: Set<'fact> -> Set<'fact> option)
+        (entry: Set<'fact>)
+        =
+        let exits = ref []
+
+        let rec fixpoint head =
+            restart ()
+            let backEdges, breaks = frames.Pass run (enter head)
+            exits.Value <- breaks
+            let next = backEdges |> List.fold Set.intersect head
+            if next = head then head else fixpoint next
+
+        let head = fixpoint entry
+
+        emptyCaseJoin (leave head :: List.map Some exits.Value)
+        |> Option.defaultValue Set.empty
+
     /// The storage-owner root rule (CE1): a builtin storage owner (Box, List, OwnedArray) or
     /// an unmarked `func take` callable, whose obligation-free environment its death reclaims.
     /// MirStorageOwners.isRoot is its MIR twin and the binder's statement-discard rule (K58)
@@ -851,6 +943,7 @@ module OwnershipObligations =
                         function
                         | Invoked _ -> Invoked ownerType
                         | EnvironmentDischarged _ -> EnvironmentDischarged ownerType
+                        | Reclaimed _ -> Reclaimed ownerType
                         | disposition -> disposition
 
                     let resolved =

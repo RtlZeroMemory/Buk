@@ -201,7 +201,9 @@ module ImportedDeclarations =
                                                             Some(Committed target)
                                                         | _ -> None
                                                     | InvokedContract _ ->
-                                                        Some(Invoked(resolveType method'.Parameters[index].TypeKey)))
+                                                        Some(Invoked(resolveType method'.Parameters[index].TypeKey))
+                                                    | ReclaimedContract _ ->
+                                                        Some(Reclaimed(resolveType method'.Parameters[index].TypeKey)))
 
                                             if values |> List.forall Option.isSome then
                                                 Some(index, values |> List.choose id)
@@ -643,6 +645,13 @@ module ImportedDeclarations =
                                 |> Option.map (Invoked >> Ok)
                                 |> Option.defaultValue (
                                     Error "BKI229 generic take-failure parameter index is unavailable"
+                                )
+                            | ReclaimedContract _ ->
+                                parameterTypes
+                                |> List.tryItem index
+                                |> Option.map (Reclaimed >> Ok)
+                                |> Option.defaultValue (
+                                    Error "BKI229 generic take-failure parameter index is unavailable"
                                 ))
                         |> sequence
                         |> Result.map (fun dispositions -> index, dispositions))
@@ -1059,7 +1068,9 @@ module ImportedDeclarations =
                                         | Some(RehydratedFunction(target, _)) -> Some(Committed target)
                                         | _ -> None
                                     | InvokedContract _ ->
-                                        Some(Invoked(resolveType callable.Parameters[index].TypeKey)))
+                                        Some(Invoked(resolveType callable.Parameters[index].TypeKey))
+                                    | ReclaimedContract _ ->
+                                        Some(Reclaimed(resolveType callable.Parameters[index].TypeKey)))
                                 |> fun resolved ->
                                     if resolved |> List.forall Option.isSome then
                                         Some(index, resolved |> List.choose id)

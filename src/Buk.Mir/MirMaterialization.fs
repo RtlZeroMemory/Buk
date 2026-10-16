@@ -3691,6 +3691,7 @@ module internal MirMaterialization =
                                     | Discharged target -> Discharged(substituteFunction substitution target)
                                     | Committed target -> Committed(substituteFunction substitution target)
                                     | Invoked typeId -> Invoked(substituteType substitution typeId)
+                                    | Reclaimed typeId -> Reclaimed(substituteType substitution typeId)
                                     | Returned -> Returned))
                           ResultType = substituteType substitution template.Function.ResultType
                           FailureType =

@@ -1228,7 +1228,8 @@ module internal ProjectionIndexVerify =
                         | DischargedContract _
                         | EnvironmentDischargedContract _
                         | CommittedContract _
-                        | InvokedContract _ -> true
+                        | InvokedContract _
+                        | ReclaimedContract _ -> true
                         | ReturnedContract
                         | TransferredContract _ -> false))
 
@@ -1292,6 +1293,7 @@ module internal ProjectionIndexVerify =
         | CommittedContract key -> isInfallibleFunction key || allowUnknown
         | InvokedContract key
         | EnvironmentDischargedContract key -> key = parameterType && (isTakeCallable key || allowUnknown)
+        | ReclaimedContract key -> key = parameterType && (isType key || allowUnknown)
 
     let conformanceMatchChildren (applicationsByKey: Map<StableKey, TypeApplicationContract>) expected found =
         match Map.tryFind expected applicationsByKey, Map.tryFind found applicationsByKey with

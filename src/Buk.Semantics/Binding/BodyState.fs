@@ -969,7 +969,7 @@ module internal BodyState =
                     tree
                     parameter.Origin
                     (if state.AmbientFailureType.IsSome then
-                         $"fallible Take owner '{parameter.Name}' has no Returned, Transferred, Discharged, or Committed disposition"
+                         $"fallible Take owner '{parameter.Name}' has no Returned, Transferred, Discharged, Committed, or Reclaimed disposition"
                      else
                          $"MustDrop parameter '{parameter.Name}' is not consumed or transferred")
             ))

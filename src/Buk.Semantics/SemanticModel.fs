@@ -595,6 +595,10 @@ type TakeFailureDisposition =
     | EnvironmentDischarged of TypeId
     | Committed of FunctionId
     | Invoked of TypeId
+    /// A storage owner without a MustDrop root, reclaimed by the compiler where its explicit
+    /// `_ = parameter;` discard ends, before every later failure point on that path (BB1,
+    /// FALLIBLE-TAKE-RECLAIM-001). The type is the parameter's own type.
+    | Reclaimed of TypeId
 
 type AtomicOperation =
     | AtomicCreate

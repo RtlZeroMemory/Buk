@@ -276,6 +276,16 @@ module internal HirCallContracts =
             if handsBack then
                 place walk StoredSite
 
+    // Whether a call's `change` arguments include one the caller does not reach through a
+    // parameter, where the callee may keep a taken argument (BA8 retention, BP-R58); a
+    // disposition-Copy one cannot hold an owner (BP-R61).
+    let private retainsLocally (walk: OwnerWalk) values =
+        values
+        |> List.exists (fun (argument: HirExpression) ->
+            match ownerStep argument with
+            | Changed nested -> not (walk.Sites.Copy argument.Type) && not (reachesParameter walk nested)
+            | _ -> false)
+
     let rec private ownerExpression (walk: OwnerWalk) site (value: HirExpression) =
         let expression = ownerExpression walk
         let kept = ownerExpression walk StoredSite
@@ -346,12 +356,7 @@ module internal HirCallContracts =
     // arguments it survives the caller's failure edges as a parameter-reached insertion does, and the
     // callee's disposition stands.
     and private ownerArguments (walk: OwnerWalk) site target values =
-        let retainedLocally =
-            values
-            |> List.exists (fun argument ->
-                match ownerStep argument with
-                | Changed nested -> not (walk.Sites.Copy argument.Type) && not (reachesParameter walk nested)
-                | _ -> false)
+        let retainedLocally = retainsLocally walk values
 
         for argument in values do
             match ownerStep argument with
@@ -410,6 +415,13 @@ module internal HirCallContracts =
         | HirWhile(condition, body, _) ->
             kept condition
             statements body
+        // The explicit discard `_ = owner;` of the whole owner, lowered from the binder's discard
+        // block (its hidden local declared alone, with the statement's range): Reclaimed (BB1), as
+        // FunctionSummaries.ownerStatement reads it.
+        | HirBlock([ HirLocalDeclaration(_, false, ({ Kind = HirTransfer(true, _, _) } as value), declared) ], range) when
+            declared = range && moved walk value
+            ->
+            dispose walk (Reclaimed walk.OwnerType)
         | HirLoop(body, _)
         | HirAwaitFor(body, _)
         | HirBlock(body, _) -> statements body
@@ -437,6 +449,27 @@ module internal HirCallContracts =
             match target with
             | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)
             | CallableEnvironmentCleanupTarget typeId -> dispose walk (EnvironmentDischarged typeId)
+        // `use x = Keep(take owner)` or `use x = T.Create(take owner)` (BB1 priority shape, BP-R87):
+        // an infallible callee that may hand the owner back either consumed it or returns it inside
+        // the value `use` registers, whose cleanup then discharges it on every later edge. Beside a
+        // caller-local `change` argument the callee may keep it elsewhere, so the path stays
+        // incomplete there (ownerArguments).
+        | Called(callee, values) when
+            (match target with
+             | StaticCleanupTarget _ -> true
+             | CallableEnvironmentCleanupTarget _ -> false)
+            && walk.Sites.HandsBack callee
+            && (walk.Sites.Direct callee).IsSome
+            && List.exists (moved walk) values
+            && not (retainsLocally walk values)
+            ->
+            match target with
+            | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)
+            | CallableEnvironmentCleanupTarget _ -> ()
+
+            values
+            |> List.filter (moved walk >> not)
+            |> List.iter (ownerExpression walk StoredSite)
         | _ -> ownerExpression walk StoredSite value
 
     let private walkOwner sites (body: HirBody) index =
@@ -555,6 +588,7 @@ module internal HirCallContracts =
                                             | EnvironmentDischarged typeId ->
                                                 EnvironmentDischarged(substitute substitution typeId)
                                             | Invoked typeId -> Invoked(substitute substitution typeId)
+                                            | Reclaimed typeId -> Reclaimed(substitute substitution typeId)
                                             | disposition -> disposition))
                                 ResultType = substitute substitution template.Body.ResultType
                                 FailureType = template.Body.FailureType |> Option.map (substitute substitution) }))
@@ -1557,7 +1591,11 @@ module internal HirCallContracts =
                                                   | Some { Kind = HirCallable contract } ->
                                                       typeId <> method'.ParameterTypes[index]
                                                       || contract.Invocation <> Take
-                                                  | _ -> true)))
+                                                  | _ -> true
+                                              | Reclaimed typeId ->
+                                                  typeId <> method'.ParameterTypes[index]
+                                                  || not (validType typeId)
+                                                  || HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions) typeId)))
                             || method'.RelationApplications.Length
                                <> (method'.RelationApplications |> List.map _.Name |> Set.ofList |> Set.count)
                             || (RelationDescriptor.validateSignature
@@ -2576,6 +2614,7 @@ module internal HirCallContracts =
                                 | Discharged _
                                 | EnvironmentDischarged _
                                 | Committed _
+                                | Reclaimed _
                                 | Invoked _ -> true
                                 | Returned
                                 | Transferred _ -> false))
@@ -3026,7 +3065,11 @@ module internal HirCallContracts =
                                     match Map.tryFind typeId typeDefinitions with
                                     | Some { Kind = HirCallable contract } ->
                                         typeId = import.ParameterTypes[index] && contract.Invocation = Take
-                                    | _ -> false))))
+                                    | _ -> false
+                                | Reclaimed typeId ->
+                                    typeId = import.ParameterTypes[index]
+                                    && validType typeId
+                                    && not (isMustDrop typeId)))))
                 && (not import.IsCleanup
                     || (import.OwnerTypeId
                         |> Option.exists (fun owner -> isMustDrop owner && importedCleanup owner import.FunctionId)))

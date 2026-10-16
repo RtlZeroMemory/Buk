@@ -96,7 +96,7 @@ copies proven-Copy values and moves other
 owned values under the [ownership rules](ownership.md), retiring the source;
 borrowed ownership cannot move and MustDrop still requires explicit transfer.
 Every fallible Take has a verified
-Returned, Transferred, Discharged, or Committed disposition on every failure
+Returned, Transferred, Discharged, Committed, or Reclaimed disposition on every failure
 edge. MustDrop is a semantic ownership obligation, not a destructor or memory
 reclamation. A resource must be transferred, returned, stored, explicitly
 consumed, or bound with use.
