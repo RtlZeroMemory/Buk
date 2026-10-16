@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM356 @ 15:22
+// expect-error: SEM356 @ 16:22
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): class B refinement-form swapped twin,
 // conformance slot form (BP-R114, R2-3). SEM201 today at the slot; under B the member does not

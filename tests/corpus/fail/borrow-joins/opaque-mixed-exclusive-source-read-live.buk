@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 15:136
+// expect-error: SEM202 @ 16:136
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): class B unsafe twin. Today the producer
 // is SEM410. Under class B the exclusive source i is loaned for p's life, so this read of i before

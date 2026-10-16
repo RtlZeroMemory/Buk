@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM410 @ 15:60
+// expect-error: SEM410 @ 16:60
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): B0 overlap direction ABOVE (rev-b c4):
 // a Look source on the whole input s and a Change source on s.Y, joined across two returns. SEM351

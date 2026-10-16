@@ -5462,7 +5462,30 @@ export func Main(): i32 {{
         let mixedAccess =
             InferredBorrowOrigin.relationsOf false result [ payload, AccessOrigin Look; storage, AccessOrigin Change ]
 
-        Assert.Equal(Error(MixedBorrowAuthorities result), mixedAccess)
+        // FN3 stage 2 (BP-R114): a Look/Change mix of distinct sources is the mixed-authority pair.
+        Assert.Equal(Ok(Some [ SharedBorrow(result, [ payload ]); ExclusiveBorrow(result, [ storage ]) ]), mixedAccess)
+
+        // B0: a Look place on or under a Change place is subsumed by the exclusive borrow; a
+        // Look place above a Change place is not, so that mix stays irreducible.
+        let storageField = { storage with Path = [ "Y" ] }
+
+        Assert.Equal(
+            Ok(Some [ ExclusiveBorrow(result, [ storage ]) ]),
+            InferredBorrowOrigin.relationsOf
+                false
+                result
+                [ storage, AccessOrigin Look
+                  storageField, AccessOrigin Look
+                  storage, AccessOrigin Change ]
+        )
+
+        Assert.Equal(
+            Error(MixedBorrowAuthorities result),
+            InferredBorrowOrigin.relationsOf
+                false
+                result
+                [ storage, AccessOrigin Look; storageField, AccessOrigin Change ]
+        )
 
         // A Take mix has no proved public normalization. It is not the known
         // shared/exclusive source failure and must not be reclassified as one.

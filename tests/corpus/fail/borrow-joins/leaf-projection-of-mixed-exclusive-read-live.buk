@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 13:136
+// expect-error: SEM202 @ 14:136
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): class B leaf twin: reading the
 // exclusive source while the projected leaf is live must be SEM202 under B (today SEM410).

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM359 @ 14:133
+// expect-error: SEM359 @ 15:133
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): class B closure specimen (rev-b b10): a
 // Look-captured environment as the shared source and a change parameter as the exclusive one.

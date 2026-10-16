@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM358 @ 10:83
+// expect-error: SEM358 @ 11:83
 // FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114): rejected, SEM358 (was SEM410).
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

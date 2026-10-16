@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM359 @ 16:110
+// expect-error: SEM359 @ 17:110
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): class B refinement-form swapped twin
 // (BP-R114, R2-3): a callable type states the pair (t shared, s exclusive) and an implementation

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 14:113
+// expect-error: SEM202 @ 15:113
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): B0 UNDER twin: under B0 s is loaned
 // exclusively, so reading o.Y while the value lives must be SEM202 (today SEM351).
