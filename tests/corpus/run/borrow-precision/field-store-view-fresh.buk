@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FIELD-STORE-LOAN-001: corpus pin of census probe rr19b (a fresh view of an older local stored into a younger var holder's field).
+module Main;
+view struct Holder { S: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var h = Holder { S: b.AsSpan() };
+    h.S = a.AsSpan();
+
+    return i32.From(Head(h.S));
+}

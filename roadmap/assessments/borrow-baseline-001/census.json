@@ -127,7 +127,7 @@
     },
     {
       "path": "tests/borrow-matrix/box-take/assign-field-valid.buk",
-      "sha256": "fb610f82574275b23e9fd742e489c56cd78589385a24283fb269e87f0b7f2f8b"
+      "sha256": "d1973ea602d14e08ecf8a6d2df327c5c5478de5aea6468121955db57385e27b8"
     },
     {
       "path": "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
@@ -159,11 +159,11 @@
     },
     {
       "path": "tests/borrow-matrix/g4b2b4/field-store-product-valid.buk",
-      "sha256": "e03f0b08f9806b3a14535c081e657f726e619a0298edfdb992947875a1028096"
+      "sha256": "ccd4b511c94b418fbff808f705bba5b3c2fe060a4dc2e5911cea09072683e606"
     },
     {
       "path": "tests/borrow-matrix/g4b2b4/field-store-token-valid.buk",
-      "sha256": "5bdc75dacf6434617eca927cec7e7736dcb8073826c547343dc2ffd331270780"
+      "sha256": "049aad5c9c1bc24d11351c4707643c112ed27b5c037d6deed01fa2b34d87209e"
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
@@ -4817,8 +4817,8 @@
       "kind": "file",
       "path": "tests/borrow-matrix/box-take/assign-field-valid.buk",
       "variant": "retained",
-      "inputSha256": "baba22eb984c51e8e38504caa01379bf5eccdb73064548ee33ee47494ef93988",
-      "sourceSha256": "fb610f82574275b23e9fd742e489c56cd78589385a24283fb269e87f0b7f2f8b",
+      "inputSha256": "4c251c8ea64b9cebe190106b69185171aada6735e097a2367efabc04fde3631f",
+      "sourceSha256": "d1973ea602d14e08ecf8a6d2df327c5c5478de5aea6468121955db57385e27b8",
       "header": {
         "stage": null,
         "deps": [
@@ -4832,11 +4832,7 @@
           "reason": null
         },
         "holes": [],
-        "knownFailure": {
-          "class": "false-rejection",
-          "id": "SEM351",
-          "reason": "a local view struct's field store of a carried loan is SEM351 for every source (`v.A = s` with a Span local too); IntoInner follows that rule"
-        },
+        "knownFailure": null,
         "matrix": null,
         "twinOf": null,
         "rewrite": null,
@@ -5860,8 +5856,8 @@
       "kind": "file",
       "path": "tests/borrow-matrix/g4b2b4/field-store-product-valid.buk",
       "variant": "retained",
-      "inputSha256": "169931fa7309e4d19d9e32f1923fe56148b49ac84cc96047085e789407ffde30",
-      "sourceSha256": "e03f0b08f9806b3a14535c081e657f726e619a0298edfdb992947875a1028096",
+      "inputSha256": "1bdb967eca88347703470ad8dcdec8413f4a2bab7c261481521c7b3df8160bbf",
+      "sourceSha256": "ccd4b511c94b418fbff808f705bba5b3c2fe060a4dc2e5911cea09072683e606",
       "header": {
         "stage": null,
         "deps": [],
@@ -5872,11 +5868,7 @@
           "reason": null
         },
         "holes": [],
-        "knownFailure": {
-          "class": "false-rejection",
-          "id": "SEM351",
-          "reason": "a held token stored into a local's field is read as an escape (G4B2B3 backlog; open after G4B2B4)"
-        },
+        "knownFailure": null,
         "matrix": null,
         "twinOf": null,
         "rewrite": null,
@@ -5891,8 +5883,8 @@
       "kind": "file",
       "path": "tests/borrow-matrix/g4b2b4/field-store-token-valid.buk",
       "variant": "retained",
-      "inputSha256": "b605b29b9c771c78af7b3c28cf9795b0c799692beda7659ed5aa9430994b2b22",
-      "sourceSha256": "5bdc75dacf6434617eca927cec7e7736dcb8073826c547343dc2ffd331270780",
+      "inputSha256": "c99588e347da2204dff088c6a0b419555f68acf8cdad78adc850ba4b5d87bd75",
+      "sourceSha256": "049aad5c9c1bc24d11351c4707643c112ed27b5c037d6deed01fa2b34d87209e",
       "header": {
         "stage": null,
         "deps": [],
@@ -5903,11 +5895,7 @@
           "reason": null
         },
         "holes": [],
-        "knownFailure": {
-          "class": "false-rejection",
-          "id": "SEM351",
-          "reason": "a held token stored into a local's field is read as an escape (G4B2B3 backlog; open after G4B2B4)"
-        },
+        "knownFailure": null,
         "matrix": null,
         "twinOf": null,
         "rewrite": null,
@@ -6121,8 +6109,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-fix-g4b2b4/g4b2b4-field-store-product-holder-live.buk",
       "variant": "retained",
-      "inputSha256": "ded99aede2e762c179e42cbc0f02f79c4ebc38c1bdb8599ab5490ab08706309d",
-      "sourceSha256": "35c0efcabe051f8a56d8f5b1e24a02e7472689464b4d11e8a7980875351f30e3",
+      "inputSha256": "2d567787482e9515034ad76f818e34cc4032bf27432e63fb7608232f88e94c24",
+      "sourceSha256": "dd4ed0175e2d5cb7c11a4697f65e96c2349957e70622f27f1a61da6648272e5b",
       "header": {
         "stage": null,
         "deps": [],
@@ -6161,31 +6149,6 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/borrow-precision/box-take-assign-field-valid.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/borrow-precision/box-take-assign-field-valid.buk",
-      "variant": "retained",
-      "inputSha256": "a7c73637f63d33dc3dade788aa4ff4c11aba0dbb73d286f7028a848543e278e7",
-      "sourceSha256": "e4c7851ba48ff90ef33d6cf8ae31a978f0b234855b74d91fcf14be5ad0ecc6d4",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel",
-          "Std.Memory"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~box-take-assign-field-valid\"",
-      "route": "source",
-      "execution": null
-    },
-    {
       "id": "tests/corpus/fail/borrow-precision/call-result-span-of-indexed-element-field.buk",
       "kind": "file",
       "path": "tests/corpus/fail/borrow-precision/call-result-span-of-indexed-element-field.buk",
@@ -6212,8 +6175,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-precision/carrier-change-rearranges-field-live.buk",
       "variant": "retained",
-      "inputSha256": "304a725c5281442902d8ea26882b39038104c748133ad87cb4de1ce3b9ecfa7f",
-      "sourceSha256": "f86f7558975aa4e931bf754ba7abdf299be00873ab30704408666395cc5b305a",
+      "inputSha256": "b5d602c5c22e890c4939487cc3a0782ac8054dbe8f9b5853d444714d44fe49de",
+      "sourceSha256": "964d448ec961ab67c8d1628a124d8c99c9d73c895fec4fc9172a1c863643c183",
       "header": {
         "stage": null,
         "deps": [
@@ -6228,30 +6191,6 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carrier-change-rearranges-field-live\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/borrow-precision/carrier-change-rearranges-field.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/borrow-precision/carrier-change-rearranges-field.buk",
-      "variant": "retained",
-      "inputSha256": "1c22e31552612c1a154351a68d4251d393063938fe837978fa88747aee60c29d",
-      "sourceSha256": "abb23bfd167fa765353b340057f9b2c4096d873a910b6c76c2f8afa0fb06c463",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carrier-change-rearranges-field\"",
       "route": "source",
       "execution": null
     },
@@ -6284,8 +6223,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-precision/field-carrier-source-still-live.buk",
       "variant": "retained",
-      "inputSha256": "8e69fb2ccabf41407cad79840d3843e578573e60db369f749ce46693615792a1",
-      "sourceSha256": "ce56f6a699bf32f60fcdb631061f0492a0472a0834f5a5d0de7050268d19f074",
+      "inputSha256": "bf5a7c2172876c62a31e6e47894e8a4c94084678e8f441a67c9403870cc8b0ea",
+      "sourceSha256": "74e76fe7104584e5960ee5189827f296114718cc7bc3f5ab04f77c15873553fa",
       "header": {
         "stage": null,
         "deps": [
@@ -6300,50 +6239,6 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-carrier-source-still-live\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/borrow-precision/g4b2b4-field-store-product-valid.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/borrow-precision/g4b2b4-field-store-product-valid.buk",
-      "variant": "retained",
-      "inputSha256": "b035ee375d838ba88002cd321c7665b2dfe63ebe79419ad7ea917e4529579bcb",
-      "sourceSha256": "411868b61078ea1923f26b27987036f483f4208b7aa2dd6b3969d912caff4ac0",
-      "header": {
-        "stage": null,
-        "deps": [],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g4b2b4-field-store-product-valid\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/borrow-precision/g4b2b4-field-store-token-valid.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/borrow-precision/g4b2b4-field-store-token-valid.buk",
-      "variant": "retained",
-      "inputSha256": "6d0457cea2370f63a05cfa65bfb618bd3113bb5ccfbd5b1ec245f2eabea14330",
-      "sourceSha256": "1ddf4f60c8e4dc9210cff29b62c07c7bb6b8085130100ec84f401e7896b3878f",
-      "header": {
-        "stage": null,
-        "deps": [],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g4b2b4-field-store-token-valid\"",
       "route": "source",
       "execution": null
     },
@@ -6376,8 +6271,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/box-take/assign-field-write.buk",
       "variant": "retained",
-      "inputSha256": "d2d745e134bf5a4587b49294a7afdd8ba0b1c89b57cbe2e9962a8c1cbfdfd9dd",
-      "sourceSha256": "9484721ef9f34fb98fb87090eacc06456b0b7bd72ac0113dee1255bf3af23a74",
+      "inputSha256": "7036bf612a00c092f929dff55d334a52284a3fc374aae4f5e45c7815201a044b",
+      "sourceSha256": "680d90d779193371f8d24e0cbc3753e6f9e2f2d925069160a5dd01832768db56",
       "header": {
         "stage": null,
         "deps": [
@@ -11567,6 +11462,724 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~t212b-slot-described-scratch-l\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/box-take-assign-field-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/box-take-assign-field-valid.buk",
+      "variant": "retained",
+      "inputSha256": "fe655fe6dc620e70981e6b2667e6ac4d8cbe9ac970ee0e3b3067fc38f5a4a4ab",
+      "sourceSha256": "2613943d036cb86923b61e30ae4f5dd91513cf3da0f3268e3950cb720a9d6483",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~box-take-assign-field-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/carrier-change-rearranges-field.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/carrier-change-rearranges-field.buk",
+      "variant": "retained",
+      "inputSha256": "3a5865a83883f5a081c7c0aa9d0d31347240419b5a1b51620c208515ce850896",
+      "sourceSha256": "482dfc20167e0c8c6e0185177cc6ddc7472b355c0701b912c27e3ee2213da9a4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carrier-change-rearranges-field\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/g4b2b4-field-store-product-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/g4b2b4-field-store-product-valid.buk",
+      "variant": "retained",
+      "inputSha256": "a6fd2552417216d285e688a17dad50476ff607da024ec2b190413600b3d9f1b9",
+      "sourceSha256": "d755eacc21cd27978e0968df63a86f35fcf27f33b2a3c71867d5d2c49f794589",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g4b2b4-field-store-product-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/g4b2b4-field-store-token-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/g4b2b4-field-store-token-valid.buk",
+      "variant": "retained",
+      "inputSha256": "7922fc430f57a081f91d85a338fbaa5f2ebf6aa7a21996ca6e7af184456cda12",
+      "sourceSha256": "56b32370be3eabda83cb8ccd1532eade1a53d1a02002b8672719e34c4573f72c",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g4b2b4-field-store-token-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/field-store-holder-returned.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/field-store-holder-returned.buk",
+      "variant": "retained",
+      "inputSha256": "94e0dbdd4fdbe419c5d9b0627ffdec6f4ff8a40ebb59284ecf83c970df080c4b",
+      "sourceSha256": "07230dc8e41d3cb87193f8322bdacb0694c0f46be89063adf2d9abf89c61531e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-holder-returned\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/field-store-holder-into-change.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/field-store-holder-into-change.buk",
+      "variant": "retained",
+      "inputSha256": "11da13183e2b004c25ad51a349a777a1da284479e4adf7679da0b977e6ab8b02",
+      "sourceSha256": "a342ee8fbc8487489119c78d4628892dbe1009e911e7763a04e3777150cdfb46",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-holder-into-change\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/field-store-holder-field-into-change.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/field-store-holder-field-into-change.buk",
+      "variant": "retained",
+      "inputSha256": "b6cab9c67ee95bd86bee7ace48d4eaaa2f54be757ccfcf2d8bd296e91eedc535",
+      "sourceSha256": "b85eb99699b29914c9ee2a4ea54990899847e0340af0c9622fad311a9e111a23",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-holder-field-into-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/field-store-nested-field-returned.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/field-store-nested-field-returned.buk",
+      "variant": "retained",
+      "inputSha256": "63a58b822e5d9e768cf93d5f2c418e5902ec9ebbd417ec1a20e62e5ecc1c1202",
+      "sourceSha256": "38c487a50a6211c5f58d9090fdfb1a6c797e656b389aa79d54ec59034bdcc8a2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-nested-field-retur\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/field-store-holder-captured.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/field-store-holder-captured.buk",
+      "variant": "retained",
+      "inputSha256": "2a9dd1bf6fa44b5e2bc5264aa7849c6f6da7178593a53c630469b1b4c2ce881f",
+      "sourceSha256": "a943827809752414c25b96bc6430a188acab7ba9d22d7eceb52d6cecaf1219f7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-holder-captured\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/field-store-holder-failed.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/field-store-holder-failed.buk",
+      "variant": "retained",
+      "inputSha256": "806bf71812a6259dc47d08fbb8f8ba059f501664edf735264e599317c814d3c2",
+      "sourceSha256": "7e3099a9ea180909d94da1672a9fd5eb1588afe301d6ad57621e2d9cf07ac153",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-holder-failed\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/field-store-holder-into-list-parameter.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/field-store-holder-into-list-parameter.buk",
+      "variant": "retained",
+      "inputSha256": "a86a15422a324db6159c226c99bd8e31f0f8641c00eaa0a7bf12a99f48eed3a2",
+      "sourceSha256": "2ff97f6f4d788a50ccb6268c0883f5fca71a1c851d3770e2dabe837da7d3e4d8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-holder-into-list-p\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-escape.buk",
+      "variant": "retained",
+      "inputSha256": "759943b87470d5d965e6c83226cb0cba55f86ce3efd845334647363080e374f1",
+      "sourceSha256": "5c032a8f57e259e0b1a0d0779144c57a71341acd432feddbff65607f9188a9af",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-through-local-held\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-live.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-live.buk",
+      "variant": "retained",
+      "inputSha256": "d767906c740a799e0142ec10802260668f9ea0a18e1976987ede7231bef65ad4",
+      "sourceSha256": "c99cb15b48d45d8a95f1d1e2cf0ac332fdeb4dc1db0b88f916e07dedd50357f7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-through-local-held\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/field-store-branch-keeps-loan.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/field-store-branch-keeps-loan.buk",
+      "variant": "retained",
+      "inputSha256": "a82356c08f1ac1555ddb03a865a720c140b31e6afac16be53a002181128bda11",
+      "sourceSha256": "4e7c00826773c8fb28db4324db6533f08d86ddab8089c818e14aee544f8ec807",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-branch-keeps-loan\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/field-store-whole-copy-live.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/field-store-whole-copy-live.buk",
+      "variant": "retained",
+      "inputSha256": "5c20cfbaaaa143437159d78b78ecb5bbcca75b1e804ceeb5e90d7503bcf85b32",
+      "sourceSha256": "548b7e437017e5cf73796e288934d9725a019256af799e2fd528e72c904ba416",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-whole-copy-live\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/field-store-mutable-view-read.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/field-store-mutable-view-read.buk",
+      "variant": "retained",
+      "inputSha256": "12900e57e4703325f7c1afea7fb5d83b8db77f9eb62356cf0c0e95df8afb175e",
+      "sourceSha256": "a9d8c3b4217bde3dc3e73ee1ed4504611c958758500bd33533f09a08bfe3b9c6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-mutable-view-read\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/field-store-loop-read-after-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/field-store-loop-read-after-write.buk",
+      "variant": "retained",
+      "inputSha256": "48e4c762b173b382ce52d135c06f588f42108c3bc71585043dacbbf040d237f2",
+      "sourceSha256": "ec61b01a280c8cb64c8ed2f6d5cc896eb39ffbbd16806d6d4c78054e0a87917b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-loop-read-after-wr\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/token-reach-write-after-downgrade.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/token-reach-write-after-downgrade.buk",
+      "variant": "retained",
+      "inputSha256": "d9454f8848ae6f7bbf2ee4732cdecf7605cc1fb4bc662f15fdbc6215637545dc",
+      "sourceSha256": "4fde34173820d545f66f9419368b7e8b7036ef82486f566ad0240130b21083d9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-reach-write-after-downgr\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/token-reach-write-after-branch-join.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/token-reach-write-after-branch-join.buk",
+      "variant": "retained",
+      "inputSha256": "f90c270dc12fc982c75d68c2d2dd1946b2ada23b7c6d0a3751bf5d386be170e2",
+      "sourceSha256": "0ae51203b53d3755f07e6662fe04302629c42ca0caffb32a7db63f3269ad4ec6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-reach-write-after-branch\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/token-reach-write-loop-back-edge.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/token-reach-write-loop-back-edge.buk",
+      "variant": "retained",
+      "inputSha256": "e5f1763649e43b7935de7aa2797551cbdc99985dcc6b46c0e83bb17bdb0f2570",
+      "sourceSha256": "074c45ad0800cb8dcd1f564b045273b989ae83bfb1dc00114c741da722069eed",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-reach-write-loop-back-ed\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/token-reach-copy-of-old-definition.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/token-reach-copy-of-old-definition.buk",
+      "variant": "retained",
+      "inputSha256": "caaaac2bf96d8526b48cf0b9f68838e667107b8a27eea49fb78e6df482e0fb63",
+      "sourceSha256": "aad7c4449ea2215b2b4c9e039d71116ea9167b4a59263f757c99bc548a0934f3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-reach-copy-of-old-defini\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/field-store-overwrite-ends-loan.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/field-store-overwrite-ends-loan.buk",
+      "variant": "retained",
+      "inputSha256": "e8a78dadc68deac77e02765763e96f092f57db894003bb25dc8bbe0e6f25b6b0",
+      "sourceSha256": "50f5335515396e73bab4298e2c45f9cf601464ef588219c00fc03a627c1cac6e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-overwrite-ends-loa\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/field-store-sibling-field-live.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/field-store-sibling-field-live.buk",
+      "variant": "retained",
+      "inputSha256": "ed6cad0a7c0c2babb6a14bdd8bfb2d0b6ec2703c638503760c97ded22f734e70",
+      "sourceSha256": "79b5549a1fce4aa26aeec77c1dbfd5b4ed815300970e5e6f65c7b62758a0337f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-sibling-field-live\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/field-store-loop-read-before-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/field-store-loop-read-before-write.buk",
+      "variant": "retained",
+      "inputSha256": "277694c016d48e0a796d9f918e23a47397e95ef4a778e3e9b6e0ab06f1d1bfd6",
+      "sourceSha256": "4cef2eaa7fbf20863c4d5f4b3b8ff213e9b58eb4b0641a57d2fdc1469cf6e374",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-loop-read-before-w\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/field-store-through-local-held-token.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/field-store-through-local-held-token.buk",
+      "variant": "retained",
+      "inputSha256": "df9de1043e547b2df7183d76e0bc59a08b4d8415baa3c2c4d34031bd4df2353f",
+      "sourceSha256": "f61851f538e0035fc1adae0adc11f07c553f42678fa29b18a6fbfc4b2b2f4114",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-through-local-held\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/field-store-view-local-var.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/field-store-view-local-var.buk",
+      "variant": "retained",
+      "inputSha256": "3933b4ea330861873c2b0863c30d6750bf52531f39c9021d226491db6e36f5a6",
+      "sourceSha256": "0b2bc0dc53a46944023f559975f112a4dd697a7f4990cecc57bc6940546609cb",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-view-local-var\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/field-store-view-fresh.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/field-store-view-fresh.buk",
+      "variant": "retained",
+      "inputSha256": "a07864a9dbd99cdbcb8ea03ec8acc754d15da376adb9c4029d1f813cdfe9d952",
+      "sourceSha256": "b8823bf57906e7cd6e51757282ad997590c19f326ae05973d0229e719ec73398",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~field-store-view-fresh\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/token-reach-per-definition.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/token-reach-per-definition.buk",
+      "variant": "retained",
+      "inputSha256": "9b5443dea98138d039af1540548c133c3bb34fe53588f15501ca5cf84129e187",
+      "sourceSha256": "9c300a3927df460476b9d96ee09e719a670fbfdde52415f300df8225b7644157",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-reach-per-definition\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/token-reach-redirected-to-direct.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/token-reach-redirected-to-direct.buk",
+      "variant": "retained",
+      "inputSha256": "6055746a3940f987e9772f88c84531f96b138eff42010173814bd89f35d7638a",
+      "sourceSha256": "60bf76aa1d70074dc16d61d205814c6ef180237bbfcaa57fc4b8ca6dbbd53845",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-reach-redirected-to-dire\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/token-reach-copy-definition-fresh.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/token-reach-copy-definition-fresh.buk",
+      "variant": "retained",
+      "inputSha256": "790ab936a72e55f629477b15cd7a28d13efaaed8442e271946eb2aac1bd1a2ac",
+      "sourceSha256": "44c84f99dce54d692d68d4d012f7e676e94fd0d9a315f0716385888b8ee0cea1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-reach-copy-definition-fr\"",
       "route": "source",
       "execution": null
     }
@@ -26778,20 +27391,97 @@
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-field-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter's field (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-nested-field-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a nested field store, the holder returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-captured.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is captured by a returned closure (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-failed.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is the failure value (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-list-parameter.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is added to a Change list parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-escape.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a local view stored through a local aggregate's token into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the stored view is read after the source write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-branch-keeps-loan.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "one branch keeps the view across the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-whole-copy-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a whole copy of the holder is read after the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-mutable-view-read.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a MutableSpan in the field is live while the source is read (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-loop-read-after-write.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the next iteration reads the field after the write (SEM202)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "FIELD-STORE-LOAN-001",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so the matrix case accepts 42 and its known-failure mark is removed. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4, member PLACES; record roadmap/assessments/borrow-precision-001/members/places.md)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "safety-argument",
-        "unsafe-twin",
-        "current-execution"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -27242,20 +27932,97 @@
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-field-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter's field (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-nested-field-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a nested field store, the holder returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-captured.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is captured by a returned closure (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-failed.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is the failure value (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-list-parameter.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is added to a Change list parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-escape.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a local view stored through a local aggregate's token into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the stored view is read after the source write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-branch-keeps-loan.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "one branch keeps the view across the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-whole-copy-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a whole copy of the holder is read after the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-mutable-view-read.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a MutableSpan in the field is live while the source is read (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-loop-read-after-write.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the next iteration reads the field after the write (SEM202)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "FIELD-STORE-LOAN-001",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so the matrix case accepts 42 and its known-failure mark is removed. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4, member PLACES; record roadmap/assessments/borrow-precision-001/members/places.md)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "safety-argument",
-        "unsafe-twin",
-        "current-execution"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -27300,20 +28067,97 @@
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-field-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter's field (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-nested-field-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a nested field store, the holder returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-captured.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is captured by a returned closure (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-failed.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is the failure value (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-list-parameter.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is added to a Change list parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-escape.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a local view stored through a local aggregate's token into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the stored view is read after the source write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-branch-keeps-loan.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "one branch keeps the view across the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-whole-copy-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a whole copy of the holder is read after the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-mutable-view-read.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a MutableSpan in the field is live while the source is read (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-loop-read-after-write.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the next iteration reads the field after the write (SEM202)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "FIELD-STORE-LOAN-001",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so the matrix case accepts 42 and its known-failure mark is removed. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4, member PLACES; record roadmap/assessments/borrow-precision-001/members/places.md)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "safety-argument",
-        "unsafe-twin",
-        "current-execution"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -28962,7 +29806,8 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var.buk"
+        "roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var.buk",
+        "tests/corpus/run/borrow-precision/field-store-view-local-var.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -28970,20 +29815,97 @@
         "section": "last reachable use, finite sources, retention",
         "text": "The view/token is retained in a local holder that does not outlive its backing source. BA1/BA8 require the moved/stored descriptor to carry every source loan until the holder field last reachable use; they do not require every local field store to escape. Exact nonescape and overwrite/join boundaries still require review."
       },
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-field-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter's field (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-nested-field-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a nested field store, the holder returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-captured.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is captured by a returned closure (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-failed.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is the failure value (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-list-parameter.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is added to a Change list parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-escape.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a local view stored through a local aggregate's token into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the stored view is read after the source write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-branch-keeps-loan.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "one branch keeps the view across the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-whole-copy-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a whole copy of the holder is read after the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-mutable-view-read.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a MutableSpan in the field is live while the source is read (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-loop-read-after-write.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the next iteration reads the field after the write (SEM202)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "FIELD-STORE-LOAN-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so it runs 42 natively and under the oracle. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4, member PLACES; record roadmap/assessments/borrow-precision-001/members/places.md)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "row-specific-safety-review",
-        "unsafe-twin"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -29019,7 +29941,8 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk"
+        "roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk",
+        "tests/corpus/run/borrow-precision/field-store-view-fresh.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -29027,20 +29950,97 @@
         "section": "last reachable use, finite sources, retention",
         "text": "The view/token is retained in a local holder that does not outlive its backing source. BA1/BA8 require the moved/stored descriptor to carry every source loan until the holder field last reachable use; they do not require every local field store to escape. Exact nonescape and overwrite/join boundaries still require review."
       },
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-field-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter's field (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-nested-field-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a nested field store, the holder returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-captured.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is captured by a returned closure (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-failed.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is the failure value (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-list-parameter.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is added to a Change list parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-escape.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a local view stored through a local aggregate's token into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the stored view is read after the source write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-branch-keeps-loan.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "one branch keeps the view across the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-whole-copy-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a whole copy of the holder is read after the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-mutable-view-read.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a MutableSpan in the field is live while the source is read (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-loop-read-after-write.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the next iteration reads the field after the write (SEM202)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "FIELD-STORE-LOAN-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so it runs 42 natively and under the oracle. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4, member PLACES; record roadmap/assessments/borrow-precision-001/members/places.md)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "row-specific-safety-review",
-        "unsafe-twin"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -29076,7 +30076,8 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "roadmap/assessments/borrow-re-review-2026-09-probes/rr21-token-reach-flow-insensitive.buk"
+        "roadmap/assessments/borrow-re-review-2026-09-probes/rr21-token-reach-flow-insensitive.buk",
+        "tests/corpus/run/borrow-precision/token-reach-per-definition.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -29084,20 +30085,43 @@
         "section": "Look write-token authority / OD2b",
         "text": "W(cur) precedes the later Look-holder downgrade. A directly held write token retains exclusive authority at that earlier reaching definition; a later shared holder assignment cannot retroactively downgrade it. After-downgrade, join and backedge negatives remain required."
       },
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/token-reach-write-after-downgrade.buk",
+          "mechanism": "BORROW-PRECISION-SURVIVORS-001",
+          "distinction": "a write through the downgraded definition (SEM202 there)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/token-reach-write-after-branch-join.buk",
+          "mechanism": "BORROW-PRECISION-SURVIVORS-001",
+          "distinction": "a write after a branch that may downgrade (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/token-reach-write-loop-back-edge.buk",
+          "mechanism": "BORROW-PRECISION-SURVIVORS-001",
+          "distinction": "the back edge brings the downgraded definition (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/token-reach-copy-of-old-definition.buk",
+          "mechanism": "BORROW-PRECISION-SURVIVORS-001",
+          "distinction": "a copy of another local's downgraded definition (SEM202)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-SURVIVORS-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by BORROW-PRECISION-SURVIVORS-001 (BORROW-PRECISION-001 PLACES): a write through a reassigned local reads the exact whole definitions that reach it (TokenReach.reachAt over BorrowRecovery.storesReaching); an unknown definition keeps the flow-insensitive fact, and HIR defers reassigned locals to MIR. rr21 runs 7 natively and under the oracle (7 is its value: W writes b[0] = 7, the read returns a[0] = 42, Main returns 42 - 42 + b[0]). Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4, member PLACES; record roadmap/assessments/borrow-precision-001/members/places.md)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "row-specific-safety-review",
-        "unsafe-twin"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -29133,7 +30157,7 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/borrow-precision/box-take-assign-field-valid.buk"
+        "tests/corpus/run/borrow-precision/box-take-assign-field-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -29147,21 +30171,97 @@
           "mechanism": "FIELD-STORE-LOAN-001",
           "distinction": "later write overlaps the retained source while the holder/result is live",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-field-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter's field (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-nested-field-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a nested field store, the holder returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-captured.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is captured by a returned closure (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-failed.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is the failure value (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-list-parameter.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is added to a Change list parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-escape.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a local view stored through a local aggregate's token into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the stored view is read after the source write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-branch-keeps-loan.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "one branch keeps the view across the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-whole-copy-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a whole copy of the holder is read after the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-mutable-view-read.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a MutableSpan in the field is live while the source is read (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-loop-read-after-write.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the next iteration reads the field after the write (SEM202)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
       "owner": "FIELD-STORE-LOAN-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so it runs 42 natively and under the oracle. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4, member PLACES; record roadmap/assessments/borrow-precision-001/members/places.md)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "row-specific-safety-review",
-        "unsafe-twin-semantic-review"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -29210,7 +30310,7 @@
       "owner": "BORROW-PRECISION-SURVIVORS-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication. PLACES (BP-R110): REPAIR in the lowering of Look arguments, not in the relation owner. MIR lowers `Items(arr[i].L)` into an immutable copy local (a MirField of the checked index result) and lends that copy by address, so a relation- or export-only acceptance would return a span into the copy (the FR25 wrong-code trap) and is forbidden. The repair lends the element place (a View-typed checked index read through ViewRead), as the in-place form does. Killed for Sprint 4 (ruling BP-R110); the row stays programme-owned and open. Record: roadmap/assessments/borrow-precision-001/members/places.md.",
         "trigger": "post-performance re-anchor and evidence adjudication",
         "stdImpact": "not yet adjudicated"
       },
@@ -29262,20 +30362,97 @@
         "section": "last reachable use, finite sources, retention",
         "text": "This is an unsafe later-write row: it must remain rejected, with the conflict located at the later write instead of the conservative store."
       },
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-field-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter's field (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-nested-field-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a nested field store, the holder returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-captured.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is captured by a returned closure (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-failed.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is the failure value (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-list-parameter.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is added to a Change list parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-escape.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a local view stored through a local aggregate's token into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the stored view is read after the source write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-branch-keeps-loan.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "one branch keeps the view across the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-whole-copy-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a whole copy of the holder is read after the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-mutable-view-read.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a MutableSpan in the field is live while the source is read (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-loop-read-after-write.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the next iteration reads the field after the write (SEM202)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "FIELD-STORE-LOAN-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so the later write is SEM202 at `a[0] = 7`. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4, member PLACES; record roadmap/assessments/borrow-precision-001/members/places.md)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "row-specific-safety-review",
-        "unsafe-twin"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -29311,7 +30488,7 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/borrow-precision/carrier-change-rearranges-field.buk"
+        "tests/corpus/run/borrow-precision/carrier-change-rearranges-field.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -29319,20 +30496,97 @@
         "section": "last reachable use, finite sources, retention",
         "text": "The view/token is retained in a local holder that does not outlive its backing source. BA1/BA8 require the moved/stored descriptor to carry every source loan until the holder field last reachable use; they do not require every local field store to escape. Exact nonescape and overwrite/join boundaries still require review."
       },
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-field-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter's field (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-nested-field-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a nested field store, the holder returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-captured.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is captured by a returned closure (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-failed.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is the failure value (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-list-parameter.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is added to a Change list parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-escape.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a local view stored through a local aggregate's token into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the stored view is read after the source write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-branch-keeps-loan.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "one branch keeps the view across the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-whole-copy-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a whole copy of the holder is read after the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-mutable-view-read.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a MutableSpan in the field is live while the source is read (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-loop-read-after-write.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the next iteration reads the field after the write (SEM202)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "FIELD-STORE-LOAN-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so it runs 42 natively and under the oracle. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4, member PLACES; record roadmap/assessments/borrow-precision-001/members/places.md)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "row-specific-safety-review",
-        "unsafe-twin"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -29440,20 +30694,97 @@
         "section": "last reachable use, finite sources, retention",
         "text": "This is an unsafe later-write row: it must remain rejected, with the conflict located at the later write instead of the conservative store."
       },
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-field-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter's field (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-nested-field-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a nested field store, the holder returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-captured.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is captured by a returned closure (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-failed.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is the failure value (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-list-parameter.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is added to a Change list parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-escape.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a local view stored through a local aggregate's token into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the stored view is read after the source write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-branch-keeps-loan.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "one branch keeps the view across the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-whole-copy-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a whole copy of the holder is read after the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-mutable-view-read.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a MutableSpan in the field is live while the source is read (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-loop-read-after-write.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the next iteration reads the field after the write (SEM202)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "FIELD-STORE-LOAN-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so the later write is SEM202 at `a[0] = 7`. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4, member PLACES; record roadmap/assessments/borrow-precision-001/members/places.md)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "row-specific-safety-review",
-        "unsafe-twin"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -29489,7 +30820,7 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/borrow-precision/g4b2b4-field-store-product-valid.buk"
+        "tests/corpus/run/borrow-precision/g4b2b4-field-store-product-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -29503,21 +30834,97 @@
           "mechanism": "FIELD-STORE-LOAN-001",
           "distinction": "later write overlaps the retained source while the holder/result is live",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-field-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter's field (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-nested-field-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a nested field store, the holder returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-captured.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is captured by a returned closure (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-failed.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is the failure value (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-list-parameter.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is added to a Change list parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-escape.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a local view stored through a local aggregate's token into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the stored view is read after the source write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-branch-keeps-loan.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "one branch keeps the view across the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-whole-copy-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a whole copy of the holder is read after the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-mutable-view-read.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a MutableSpan in the field is live while the source is read (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-loop-read-after-write.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the next iteration reads the field after the write (SEM202)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
       "owner": "FIELD-STORE-LOAN-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so it runs 42 natively and under the oracle. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4, member PLACES; record roadmap/assessments/borrow-precision-001/members/places.md)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "row-specific-safety-review",
-        "unsafe-twin-semantic-review"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -29553,7 +30960,7 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/borrow-precision/g4b2b4-field-store-token-valid.buk"
+        "tests/corpus/run/borrow-precision/g4b2b4-field-store-token-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -29567,21 +30974,97 @@
           "mechanism": "FIELD-STORE-LOAN-001",
           "distinction": "later write overlaps the retained source while the holder/result is live",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-field-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter's field (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-nested-field-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a nested field store, the holder returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-captured.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is captured by a returned closure (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-failed.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is the failure value (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-list-parameter.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is added to a Change list parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-escape.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a local view stored through a local aggregate's token into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the stored view is read after the source write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-branch-keeps-loan.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "one branch keeps the view across the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-whole-copy-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a whole copy of the holder is read after the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-mutable-view-read.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a MutableSpan in the field is live while the source is read (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-loop-read-after-write.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the next iteration reads the field after the write (SEM202)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
       "owner": "FIELD-STORE-LOAN-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so it runs 42 natively and under the oracle. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4, member PLACES; record roadmap/assessments/borrow-precision-001/members/places.md)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "row-specific-safety-review",
-        "unsafe-twin-semantic-review"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -29922,7 +31405,7 @@
       "owner": "BORROW-PRECISION-SURVIVORS-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication. PLACES (BP-R110): NEW-scale: the type-mention narrowing of the application contract at P3c breaks P7 for a template that forwards to a coarse callee (a callable parameter whose EL1 reading backs the whole result), so the reading needs symbolic-template inference with type parameters as relation carriers. The generic Take identity collapse (JOINS gate O4, fail/borrow-joins/generic-transfer-mixed) is single-parameter and is not helped by the type-mention reading. Killed for Sprint 4 (ruling BP-R110); the row stays programme-owned and open. Record: roadmap/assessments/borrow-precision-001/members/places.md.",
         "trigger": "post-performance re-anchor and evidence adjudication",
         "stdImpact": "not yet adjudicated"
       },
@@ -29979,7 +31462,7 @@
       "owner": "BORROW-PRECISION-SURVIVORS-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication. PLACES (BP-R110): NEW-scale: the type-mention narrowing of the application contract at P3c breaks P7 for a template that forwards to a coarse callee (a callable parameter whose EL1 reading backs the whole result), so the reading needs symbolic-template inference with type parameters as relation carriers. The generic Take identity collapse (JOINS gate O4, fail/borrow-joins/generic-transfer-mixed) is single-parameter and is not helped by the type-mention reading. Killed for Sprint 4 (ruling BP-R110); the row stays programme-owned and open. Record: roadmap/assessments/borrow-precision-001/members/places.md.",
         "trigger": "post-performance re-anchor and evidence adjudication",
         "stdImpact": "not yet adjudicated"
       },
@@ -30043,7 +31526,7 @@
       "owner": "BORROW-PRECISION-SURVIVORS-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication. PLACES (BP-R110): NEW-scale: the type-mention narrowing of the application contract at P3c breaks P7 for a template that forwards to a coarse callee (a callable parameter whose EL1 reading backs the whole result), so the reading needs symbolic-template inference with type parameters as relation carriers. The generic Take identity collapse (JOINS gate O4, fail/borrow-joins/generic-transfer-mixed) is single-parameter and is not helped by the type-mention reading. Killed for Sprint 4 (ruling BP-R110); the row stays programme-owned and open. Record: roadmap/assessments/borrow-precision-001/members/places.md.",
         "trigger": "post-performance re-anchor and evidence adjudication",
         "stdImpact": "not yet adjudicated"
       },
@@ -47973,16 +49456,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 (Sprint 4)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "A loop view stored in a local struct field (h.S = list.AsSpan()) and later passed through Pass(h.S) is rejected SEM351 \"escapes into storage\" at the store although the value never leaves Main.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so the read-first loop runs 89 (5 + 42 + 42) natively and under the oracle; pinned by tests/Buk.Tests/BorrowBaselineLedgerTests.fs#BP-R22 census probes retain today's internal error and false rejections. Earlier reason: A loop view stored in a local struct field (h.S = list.AsSpan()) and later passed through Pass(h.S) is rejected SEM351 \"escapes into storage\" at the store although the value never leaves Main.",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4, member PLACES; record roadmap/assessments/borrow-precision-001/members/places.md)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication",
-        "unsafe-twin-review"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -48030,17 +49511,16 @@
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-WITNESS-001 (Sprint 3)",
+      "owner": "FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES, BP-R115)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Correct rejection, wrong diagnostic and location: SEM351 at the field store instead of SEM202 at the reallocating Add.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so the unsafe twin is SEM202 at the reallocating `list.Add(7)` (20:9), the located conflict; pinned by tests/Buk.Tests/BorrowBaselineLedgerTests.fs#BP-R22 census probes retain today's internal error and false rejections. Earlier reason: Correct rejection, wrong diagnostic and location: SEM351 at the field store instead of SEM202 at the reallocating Add.",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4, member PLACES; record roadmap/assessments/borrow-precision-001/members/places.md)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -50330,7 +51810,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 589,
-    "canonicalCases": 428,
+    "canonicalCases": 454,
     "applicableOpenSourceRows": 425,
     "linkedOpenObligationIds": 425,
     "nonCensusSourceRows": 164,

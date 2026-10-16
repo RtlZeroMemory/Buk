@@ -1722,16 +1722,29 @@ type BorrowBaselineLedgerTests() =
             Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the HIR054 two-token probe: expected the C33 rejection SEM351, got %A{other}")
 
-        // BP-R53: the read-first field-store loop (false rejection) and its unsafe twin are both SEM351 today.
-        for name in
-            [ "bp-r22-owned-method-result-return"
-              "bp-r22-plus-chain-view-recursion"
-              "bp-r53-x-field-read-first"
-              "bp-r53-x-field" ] do
+        for name in [ "bp-r22-owned-method-result-return"; "bp-r22-plus-chain-view-recursion" ] do
             match build name with
             | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
                 Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
             | other -> Assert.Fail($"{name}: expected today's SEM351 false rejection, got %A{other}")
+
+        // BP-R53, BP-R115: FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES) keeps a field store's loans on the
+        // holder's field place. The read-first loop runs (5 + 42 + 42); its unsafe twin is SEM202 at the
+        // reallocating Add, where it was SEM351 at the field store.
+        match build "bp-r53-x-field-read-first" with
+        | Ok artifact ->
+            let start =
+                Diagnostics.ProcessStartInfo(artifact.ExecutablePath, UseShellExecute = false)
+
+            use child = Diagnostics.Process.Start start
+            child.WaitForExit()
+            Assert.Equal(89, child.ExitCode)
+        | other -> Assert.Fail($"the BP-R53 read-first loop must be accepted: %A{other}")
+
+        match build "bp-r53-x-field" with
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
+        | other -> Assert.Fail($"bp-r53-x-field: expected SEM202 at the reallocating Add, got %A{other}")
 
         match build "bp-r22-plus-chain-view-recursion-split" with
         | Ok artifact ->

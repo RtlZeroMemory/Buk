@@ -70,7 +70,9 @@ MutableSpan[T] and similar values are MoveOnly write tokens. Passing a directly
 held token by Look lends exclusive referent authority, while Change can also
 replace its descriptor; assignment moves the token. Look access through a
 containing value yields a shared downgrade that cannot write, even after
-forwarding; a value that stores such a downgrade, or a copy of a token stored
+forwarding. A write through a reassigned local reads the values that reach the write: a
+directly held token stored there keeps its authority for the uses it reaches, and a path that
+may hold the downgrade keeps the write rejected. A value that stores such a downgrade, or a copy of a token stored
 out of a Change parameter, cannot leave the function as a
 result, a failure value or a Take or Change argument. Overlapping backing determines conflicts across aliases; proven
 disjoint subviews may write independently. A returned subview keeps the loan of

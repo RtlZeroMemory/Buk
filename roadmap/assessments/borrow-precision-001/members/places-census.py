@@ -1,0 +1,259 @@
+"""PLACES member census update (BORROW-PRECISION-001; rulings BP-R77, BP-R110).
+
+Run from the worktree root:
+    python roadmap/assessments/borrow-precision-001/members/places-census.py ffe430cce
+
+1. Re-pins every census sourceFiles hash whose file changed since the base (it must be in
+   `git diff --name-only <base>`), and every file case whose input changed, through the borrow-matrix
+   census projection (`tools/borrow-matrix.ps1 census`), never by hand. A case whose file moved
+   (git rename) takes its new path; the rows' caseRefs and unsafeTwinRefs follow it.
+2. Adds the PLACES corpus pins as cases, and as unsafe twins of the rows they guard.
+3. Adjudicates the FIELD-STORE-LOAN-001 and survivor-1 rows (verdict REPAIR, repaired by PLACES) and
+   records the survivor-2 and survivor-3 kills (rows stay programme-owned and open, BP-R110).
+4. Recomputes the accounting counters.
+Idempotent: a second run changes nothing.
+"""
+import hashlib
+import json
+import os
+import subprocess
+import sys
+
+CENSUS = 'roadmap/assessments/borrow-baseline-001/census.json'
+RECORD = 'roadmap/assessments/borrow-precision-001/members/places.md'
+base = sys.argv[1]
+
+
+def sha(path):
+    with open(path, 'rb') as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
+
+
+def git(*args):
+    return subprocess.run(['git', *args], capture_output=True, text=True, check=True, encoding='utf-8').stdout
+
+
+changed = set(git('diff', '--name-only', base).split())
+renames = {}
+for line in git('diff', '--name-status', '-M', base).splitlines():
+    parts = line.split('\t')
+    if parts[0].startswith('R'):
+        renames[parts[1]] = parts[2]
+        changed.add(parts[1])
+        changed.add(parts[2])
+
+with open(CENSUS, encoding='utf-8') as handle:
+    census = json.load(handle)
+rows = {row['id']: row for row in census['rows']}
+cases = {case['id']: case for case in census['cases']}
+report = []
+
+# 1a. Source files.
+for source in census['sourceFiles']:
+    current = sha(source['path'])
+    if source['sha256'] != current:
+        assert source['path'] in changed, 'unexplained drift ' + source['path']
+        source['sha256'] = current
+        report.append('source ' + source['path'])
+
+# 1b. Moved cases: the case keeps its record under its new path.
+for old, new in renames.items():
+    if old in cases and new not in cases:
+        case = cases.pop(old)
+        case['id'] = case['path'] = new
+        cases[new] = case
+        report.append('moved case ' + old + ' -> ' + new)
+    for row in census['rows']:
+        if old in row['caseRefs']:
+            row['caseRefs'] = [new if ref == old else ref for ref in row['caseRefs']]
+            report.append('  caseRef ' + row['id'])
+        for twin in row['unsafeTwinRefs']:
+            if twin['caseId'] == old:
+                twin['caseId'] = new
+                report.append('  twin ' + row['id'])
+        for obs in row['observations']:
+            assert obs['caseId'] != old, 'observation on a moved case ' + row['id']
+
+# 2. New pins.
+FAIL = 'tests/corpus/fail/borrow-precision/'
+RUN = 'tests/corpus/run/borrow-precision/'
+FIELD_TWINS = [
+    (FAIL + 'field-store-holder-returned.buk', 'the holder is returned (SEM351)'),
+    (FAIL + 'field-store-holder-into-change.buk', 'the holder is stored into a Change parameter (SEM351)'),
+    (FAIL + 'field-store-holder-field-into-change.buk', "the holder is stored into a Change parameter's field (SEM351)"),
+    (FAIL + 'field-store-nested-field-returned.buk', 'a nested field store, the holder returned (SEM351)'),
+    (FAIL + 'field-store-holder-captured.buk', 'the holder is captured by a returned closure (SEM351)'),
+    (FAIL + 'field-store-holder-failed.buk', 'the holder is the failure value (SEM351)'),
+    (FAIL + 'field-store-holder-into-list-parameter.buk', 'the holder is added to a Change list parameter (SEM351)'),
+    (FAIL + 'field-store-through-local-held-token-escape.buk',
+     "a local view stored through a local aggregate's token into a Change parameter (SEM351)"),
+    (FAIL + 'field-store-through-local-held-token-live.buk', 'the stored view is read after the source write (SEM202)'),
+    (FAIL + 'field-store-branch-keeps-loan.buk', 'one branch keeps the view across the write (SEM202)'),
+    (FAIL + 'field-store-whole-copy-live.buk', 'a whole copy of the holder is read after the write (SEM202)'),
+    (FAIL + 'field-store-mutable-view-read.buk', 'a MutableSpan in the field is live while the source is read (SEM202)'),
+    (FAIL + 'field-store-loop-read-after-write.buk', "the next iteration reads the field after the write (SEM202)"),
+]
+TOKEN_TWINS = [
+    (FAIL + 'token-reach-write-after-downgrade.buk', 'a write through the downgraded definition (SEM202 there)'),
+    (FAIL + 'token-reach-write-after-branch-join.buk', 'a write after a branch that may downgrade (SEM202)'),
+    (FAIL + 'token-reach-write-loop-back-edge.buk', 'the back edge brings the downgraded definition (SEM202)'),
+    (FAIL + 'token-reach-copy-of-old-definition.buk', "a copy of another local's downgraded definition (SEM202)"),
+]
+RUN_PINS = [RUN + name + '.buk' for name in [
+    'field-store-overwrite-ends-loan', 'field-store-sibling-field-live', 'field-store-loop-read-before-write',
+    'field-store-through-local-held-token', 'field-store-view-local-var', 'field-store-view-fresh',
+    'token-reach-per-definition', 'token-reach-redirected-to-direct', 'token-reach-copy-definition-fresh']]
+new_case_paths = [path for path, _ in FIELD_TWINS + TOKEN_TWINS] + RUN_PINS
+
+projected_paths = sorted({case['path'] for case in census['cases']
+                          if case['kind'] != 'test-method' and (case['path'] in changed or any(
+                              path.startswith(case['path'].rstrip('/') + '/') for path in changed))}
+                         | set(new_case_paths))
+os.makedirs('.buk/places', exist_ok=True)
+with open('.buk/places/census-paths.json', 'w', encoding='utf-8') as handle:
+    json.dump(projected_paths, handle)
+subprocess.run(['pwsh', '-NoProfile', '-Command',
+                'pwsh ./tools/borrow-matrix.ps1 census -Path ' + projected_paths[0]
+                + ' -CensusPaths .buk/places/census-paths.json -Output .buk/places/census-projection.json'],
+               check=True, capture_output=True)
+with open('.buk/places/census-projection.json', encoding='utf-8-sig') as handle:
+    projected = {case['id']: case for case in json.load(handle)['cases']}
+
+for case in census['cases']:
+    if case['id'] in projected and case['kind'] != 'test-method':
+        fresh = projected[case['id']]
+        if any(case[field] != fresh[field] for field in ['inputSha256', 'sourceSha256', 'header']):
+            old_input = case['inputSha256']
+            for field in ['inputSha256', 'sourceSha256', 'header']:
+                case[field] = fresh[field]
+            report.append('case ' + case['id'])
+            for row in census['rows']:
+                moved = [obs for obs in row['observations']
+                         if obs['caseId'] == case['id'] and obs['inputSha256'] == old_input]
+                if moved:
+                    row['observations'] = [obs for obs in row['observations'] if obs not in moved]
+                    row.setdefault('historicalObservations', []).extend(moved)
+                    report.append('  observations to history ' + row['id'] + ' (' + str(len(moved)) + ')')
+
+for path in new_case_paths:
+    if path in cases:
+        continue
+    fresh = projected[path]
+    case = {'id': path, 'kind': 'file', 'path': path, 'variant': 'retained',
+            'inputSha256': fresh['inputSha256'], 'sourceSha256': fresh['sourceSha256'], 'header': fresh['header'],
+            'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~'
+                                   + os.path.basename(path)[:-4][:30] + '"',
+            'route': 'source', 'execution': None}
+    census['cases'].append(case)
+    cases[path] = case
+    report.append('new case ' + path)
+
+
+def add_twins(row, twins, mechanism):
+    for path, distinction in twins:
+        if not any(twin['caseId'] == path for twin in row['unsafeTwinRefs']):
+            row['unsafeTwinRefs'].append({'caseId': path, 'mechanism': mechanism, 'distinction': distinction,
+                                          'reviewed': False})
+            report.append('twin ' + row['id'] + ' ' + path)
+
+
+def adjudicate(key, reason, twins, mechanism, pins=()):
+    row = rows[key]
+    for pin in pins:
+        if pin not in row['caseRefs']:
+            row['caseRefs'].append(pin)
+            report.append('pin ' + row['id'] + ' ' + pin)
+    add_twins(row, twins, mechanism)
+    if 'BORROW-PRECISION-001 PLACES' in row['mechanism']['reason']:
+        return
+    earlier = row['mechanism']['reason'].split(' Earlier reason: ')[-1]
+    row['mechanism'] = {
+        'verdict': 'REPAIR',
+        'reason': 'Repaired by ' + mechanism + ' (BORROW-PRECISION-001 PLACES): ' + reason + ' Earlier reason: ' + earlier,
+        'trigger': 'BORROW-PRECISION-001 (Sprint 4, member PLACES; record ' + RECORD + ')',
+        'stdImpact': 'none'}
+    kept = [gap for gap in row['openGaps'] if gap.startswith('missing-pin:') or gap == 'historical-body-not-retained']
+    row['openGaps'] = kept + ['current-execution-in-ledger']
+    report.append('adjudicated ' + key)
+
+
+FIELD = 'FIELD-STORE-LOAN-001'
+TOKEN = 'BORROW-PRECISION-SURVIVORS-001'
+FIELD_REASON = ("a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); "
+                "its loans live on the holder's field place (BorrowIssue.collectLoans), so ")
+RUN42 = 'it runs 42 natively and under the oracle.'
+P = 'precision/tests/corpus/fail/borrow-precision/'
+for name, effect in [
+        ('g4b2b4-field-store-product-valid', RUN42),
+        ('g4b2b4-field-store-token-valid', RUN42),
+        ('carrier-change-rearranges-field', RUN42),
+        ('box-take-assign-field-valid', RUN42),
+        ('field-carrier-source-still-live', 'the later write is SEM202 at `a[0] = 7`.'),
+        ('carrier-change-rearranges-field-live', 'the later write is SEM202 at `a[0] = 7`.')]:
+    adjudicate(P + name + '.buk', FIELD_REASON + effect, FIELD_TWINS, FIELD)
+R = 'precision/roadmap/assessments/borrow-re-review-2026-09-probes/'
+adjudicate(R + 'rr19a-view-field-store-local-var.buk', FIELD_REASON + RUN42, FIELD_TWINS, FIELD,
+           [RUN + 'field-store-view-local-var.buk'])
+adjudicate(R + 'rr19b-view-field-store-fresh.buk', FIELD_REASON + RUN42, FIELD_TWINS, FIELD,
+           [RUN + 'field-store-view-fresh.buk'])
+M = 'live-matrix-mark/tests/borrow-matrix/'
+for name in ['box-take/assign-field-valid', 'g4b2b4/field-store-product-valid', 'g4b2b4/field-store-token-valid']:
+    adjudicate(M + name + '.buk', FIELD_REASON + 'the matrix case accepts 42 and its known-failure mark is removed.',
+               FIELD_TWINS, FIELD)
+adjudicate(R + 'rr21-token-reach-flow-insensitive.buk',
+           'a write through a reassigned local reads the exact whole definitions that reach it (TokenReach.reachAt '
+           'over BorrowRecovery.storesReaching); an unknown definition keeps the flow-insensitive fact, and HIR defers '
+           'reassigned locals to MIR. rr21 runs 7 natively and under the oracle (7 is its value: W writes b[0] = 7, '
+           'the read returns a[0] = 42, Main returns 42 - 42 + b[0]).', TOKEN_TWINS, TOKEN,
+           [RUN + 'token-reach-per-definition.buk'])
+
+# BP-R115: the BP-R53 loop pair belongs to FIELD-STORE-LOAN-001 (the SEM351 came from the field-store rule).
+X = 'roadmap/assessments/borrow-baseline-integration-001/probes/'
+LEDGER = "tests/Buk.Tests/BorrowBaselineLedgerTests.fs#BP-R22 census probes retain today's internal error and false rejections"
+rows['integration-observation/BP-R55/x-field-wrong-diagnostic']['owner'] = FIELD + ' (BORROW-PRECISION-001 PLACES, BP-R115)'
+adjudicate('integration-observation/BP-R53/x-field-loop-view-SEM351',
+           FIELD_REASON + 'the read-first loop runs 89 (5 + 42 + 42) natively and under the oracle; pinned by ' + LEDGER + '.',
+           [(X + 'bp-r53-x-field.buk', 'the view is read after the reallocating Add (SEM202 at the Add)')], FIELD)
+adjudicate('integration-observation/BP-R55/x-field-wrong-diagnostic',
+           FIELD_REASON + 'the unsafe twin is SEM202 at the reallocating `list.Add(7)` (20:9), the located conflict; '
+           'pinned by ' + LEDGER + '.', [], FIELD)
+
+KILLED = ' Killed for Sprint 4 (ruling BP-R110); the row stays programme-owned and open. Record: ' + RECORD + '.'
+S3_NOTE = (' PLACES (BP-R110): REPAIR in the lowering of Look arguments, not in the relation owner. MIR lowers '
+           '`Items(arr[i].L)` into an immutable copy local (a MirField of the checked index result) and lends that '
+           'copy by address, so a relation- or export-only acceptance would return a span into the copy (the FR25 '
+           'wrong-code trap) and is forbidden. The repair lends the element place (a View-typed checked index read '
+           'through ViewRead), as the in-place form does.' + KILLED)
+S2_NOTE = (' PLACES (BP-R110): NEW-scale: the type-mention narrowing of the application contract at P3c breaks P7 '
+           'for a template that forwards to a coarse callee (a callable parameter whose EL1 reading backs the whole '
+           'result), so the reading needs symbolic-template inference with type parameters as relation carriers. The '
+           'generic Take identity collapse (JOINS gate O4, fail/borrow-joins/generic-transfer-mixed) is '
+           'single-parameter and is not helped by the type-mention reading.' + KILLED)
+killed = [(P + 'call-result-span-of-indexed-element-field.buk', S3_NOTE)] + [
+    ('precision/tests/corpus/fail/relation-completion/' + name + '.buk', S2_NOTE)
+    for name in ['parametric-tuple-swap-part-coarse', 'parametric-tuple-swap-fresh-part-coarse',
+                 'parametric-method-part-coarse']]
+for key, note in killed:
+    row = rows[key]
+    if 'BP-R110' not in row['mechanism']['reason']:
+        row['mechanism']['reason'] += note
+        report.append('killed ' + key)
+
+# 4. Accounting.
+accounting = census['provisionalAccounting']
+accounting['sourceRows'] = len(census['rows'])
+accounting['canonicalCases'] = len(census['cases'])
+open_rows = [row for row in census['rows'] if row['applicability']['state'] != 'non-census' and row['status'] == 'open']
+accounting['applicableOpenSourceRows'] = len(open_rows)
+accounting['linkedOpenObligationIds'] = len({link for row in open_rows for link in row['applicability']['censusRefs']})
+accounting['nonCensusSourceRows'] = sum(1 for row in census['rows'] if row['applicability']['state'] == 'non-census')
+kinds = {}
+for row in census['rows']:
+    kinds[row['censusKind']] = kinds.get(row['censusKind'], 0) + 1
+accounting['candidateSourceRowsByKind'] = {kind: kinds.get(kind, 0) for kind in accounting['candidateSourceRowsByKind']}
+for partition in accounting['partitionCounts']:
+    accounting['partitionCounts'][partition] = sum(1 for row in census['rows'] if row['partition'] == partition)
+
+with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
+    json.dump(census, handle, indent=2, ensure_ascii=False)
+print('\n'.join(report))

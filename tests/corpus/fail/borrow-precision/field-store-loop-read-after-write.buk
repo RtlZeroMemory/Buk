@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:9
+// FIELD-STORE-LOAN-001: the field stored in one iteration is read in the next after the write (SEM202 at the write).
+module Main;
+struct Holder { S: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+export func Main(): i32
+{
+    var a: [u8; 1] = [42];
+    let b: [u8; 1] = [1];
+    var h = Holder { S: b.AsSpan() };
+    var sum = 0;
+    var i = 0;
+    while i < 2 {
+        a[0] = 7;
+        sum = sum + i32.From(Head(h.S));
+        h.S = a.AsSpan();
+        i = i + 1;
+    }
+    return sum;
+}

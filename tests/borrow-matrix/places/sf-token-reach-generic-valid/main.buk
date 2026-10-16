@@ -1,0 +1,7 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// BORROW-PRECISION-SURVIVORS-001 survivor 1 (BORROW-PRECISION-001 PLACES), source-free: rr21 inside an imported
+// generic capsule (HIR defers the reassigned local to the instance's MIR check). 7 = 42 - 42 + b[0] after W.
+module Main;
+import Lib.{Holder, F};
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [42; 4]; let h = Holder { Span: a.AsMutableSpan() }; let r = F[i32](1, h, change b); return i32.From(r) - 42 + i32.From(b[0]); }

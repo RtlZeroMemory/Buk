@@ -2260,24 +2260,35 @@ module internal BorrowForwarding =
                               Projections = path |> List.map (snd >> FieldProjection) }
 
                     [ parameter, written, throughParameterToken context local written, pointId, value, "field storage" ]
-                | None when
-                    path.IsEmpty
-                    && (context.Retentions
-                        |> List.exists (fun retention ->
-                            retention.Point = pointId
-                            && retention.Value = value
-                            && retention.Target.Root <> local
-                            && not (writableParameter retention.Target.Root)))
-                    ->
-                    // A resolved local referent keeps the stored value's loans through its
-                    // retention carrier. The borrow solve checks its lifetime and later escapes.
-                    []
                 | None ->
                     let written =
                         { Root = local
                           Projections = path |> List.map (snd >> FieldProjection) }
 
-                    [ local, written, throughParameterToken context local written, pointId, value, "field storage" ]
+                    let throughToken = throughParameterToken context local written
+
+                    if not throughToken then
+                        // A field store into a local holder (FIELD-STORE-LOAN-001): the stored
+                        // value's loans are issued on the holder's field place (collectLoans), so
+                        // the solve keeps them live while that place is, an overwrite of the field
+                        // ends them, and a later conflicting write is SEM202 there. A holder that
+                        // escapes carries them into the returned-boundary, Change-store, retention
+                        // and capture checks, as a whole-local store does.
+                        []
+                    elif
+                        path.IsEmpty
+                        && (context.Retentions
+                            |> List.exists (fun retention ->
+                                retention.Point = pointId
+                                && retention.Value = value
+                                && retention.Target.Root <> local
+                                && not (writableParameter retention.Target.Root)))
+                    then
+                        // A resolved local referent keeps the stored value's loans through its
+                        // retention carrier. The borrow solve checks its lifetime and later escapes.
+                        []
+                    else
+                        [ local, written, throughToken, pointId, value, "field storage" ]
             | Some((MirInitializeLocal(local, value) | MirStoreLocal(local, value))) when writableParameter local ->
                 [ local, { Root = local; Projections = [] }, false, pointId, value, "whole Change storage" ]
             | _ -> []

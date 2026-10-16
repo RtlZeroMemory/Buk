@@ -546,8 +546,24 @@ module internal MirBorrow =
               RepeatedAllocations = repeatedAllocations }
 
         // A use that needs write authority from a downgraded token is the user's SEM202
-        // (OD2b); the solve still runs, but reports the rule instead of conflicts.
+        // (OD2b); the solve still runs, but reports the rule instead of conflicts. A use
+        // reads a local through the whole stores that reach it (the borrow solve's
+        // reaching definitions); a path with any other value keeps the local's
+        // flow-insensitive reach.
+        let tokenGraph =
+            graphFor recoveryFacts.Boundary recoveryFacts.Graphs recoveryFacts.Function
+
+        let definitionsAt location local =
+            match recoveryFacts.PointIds.TryGetValue location with
+            | true, at ->
+                match storesReaching recoveryFacts tokenGraph at local [] with
+                | stores, false, false, [], true when stores |> List.forall (fun (_, _, path) -> List.isEmpty path) ->
+                    Some(stores |> List.map (fun (_, value, _) -> value))
+                | _ -> None
+            | _ -> None
+
         BorrowTokenReach.firstSharedWrite
+            definitionsAt
             recoveryProblem.Order
             program.TypeDefinitions
             program.Copy.Bound
