@@ -34,12 +34,12 @@ States: `open`, `done` (evidence named), `carried` (REPAIR/NEW verdict, owner), 
 | WC-2 | census `diagnostic/sf-default-body-application-unlocated` (Sprint 2 TOTAL-VERIFY row) | MERGE-BASE | Needs TOTAL-VERIFY's located default-body application from Sprint 2; done after `MERGE-BASE`. |
 | WC-3 | census `integration-observation/BP-R55/x-field-wrong-diagnostic` (BP-R95: WITNESS) | re-owned | BP-R115: moved to PLACES (FIELD-STORE-LOAN-001); the SEM351 is rejectEscapingStores' field-store rule (safe twins also SEM351). |
 | WC-4 | matrix `g1c/ie40-scope-fail-span-escape` wrong-diagnostic mark: repaired or adjudicated | re-owned | BP-R115: RESIDUALS owns the ie40 family (BP-R96); mark and header unchanged. |
-| WE-1 | evidence: focused selections, Production and shadow-assert | open | |
-| WE-2 | evidence: corpus slices of the touched owners (heavy) | open | |
-| WE-3 | evidence: borrow-matrix sample, verdict moves against `ffe430cce` (BP-R38) | open | |
+| WE-1 | evidence: focused selections, Production and shadow-assert | done | b9e0b5958 (src identical to aea05897b): 251/251 Production `.buk/test-results/ee066848514a49aeb5b09234e56ffcb0`, 251/251 shadow-assert `3622c647271541889509cf694bbbc7ac` (BorrowDiagnostic 63, BorrowBaselineLedger 92, BorrowBaselineContract 45, WitnessDiagnostic 8, TryMarker 29, DiagnosticSelection 12, ReflectionText 2); CLI/explanation/numeric-policy batch on aea05897b 455/455 Production `33403af274eb4d46b3e9ee6e2d5ab6e5`, 455/455 shadow-assert `6a8fdd94b315410c92f56490398ed3e2` (CompilerCli 130, NumericPolicy 143, SemanticExplanation 101, BorrowBaselineProduction 32, others). |
+| WE-2 | evidence: corpus slices of the touched owners (heavy) | done | Whole corpus once under shadow-assert (BP-R142): 5024/5024 `.buk/test-results/53f2dfab1998437591a62ee01e28cfba` (CorpusTests0-15 4992, CorpusHeader 27, BorrowMatrixSampleShard0-3 4, CompileHost 1). Diagnostic moves vs `ffe430cce` (BP-R38, verdicts unchanged): exclusive-subslice-overlap 4 -> 6 SEM202 (one per live holder), g9-rr02b-is-binding-twice-var-holder 5:x -> 3 at 15:1 (holder at the witness use), structured-child-returned-work-beside-capture (reservation reported once, DS1); captured against the ffe430cce-equivalent compiler 6383be76b (b9e0b5958 message). 13 new cases (borrow-witness run cases, second-arm twin). |
+| WE-3 | evidence: borrow-matrix sample, verdict moves against `ffe430cce` (BP-R38) | done | BorrowMatrixSampleShard0-3 4/4 in the WE-2 run under shadow-assert; no verdict move. |
 | WE-4 | evidence: BUK_JOBS 1/2/8 and fresh vs incremental diagnostic determinism | open | |
-| WE-5 | evidence: census re-pin (BP-R77), `BorrowBaselineLedgerTests` | open | |
+| WE-5 | evidence: census re-pin (BP-R77), `BorrowBaselineLedgerTests` | done | `witness-census-repin.py` (e740195df); BorrowBaselineLedgerTests 92/92 in both WE-1 runs. |
 | WE-6 | evidence: `Slice=architecture`, `check` | open | |
-| WD-1 | docs: `compiler/diagnostics.md`, `language/borrowing.md` examples, ledger rows | open | |
+| WD-1 | docs: `compiler/diagnostics.md`, `language/borrowing.md` examples, ledger rows | done | `compiler/diagnostics.md` rule-family rows and the fix-it paragraph (e740195df); `language/borrowing.md` shows no diagnostic text, so nothing moves; no capability state changes in this member (evidence state moves at BORROW-QUALIFY-001). |
 
 Follow-up (BP-R99): migrate CAN022 (label parsing in `CanonicalFixes.rejectedSourceFixes`) onto `Diagnostic.Fixes`; not in this member's scope.
