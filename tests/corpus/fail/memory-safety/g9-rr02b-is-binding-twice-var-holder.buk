@@ -3,10 +3,10 @@
 // expect-error: SEM202 @ 15:1
 // expect-error: SEM202 @ 15:1
 // expect-error: SEM202 @ 15:1
-// expect-error: SEM202 @ 15:1
-// expect-error: SEM202 @ 15:1
 // expect-error: SEM202 @ 20:9
 // expect-error: SEM202 @ 21:30
+// BORROW-WITNESS-001 T3.1: the holder live at the witness use is 'r' (it carries x's loan),
+// so the function-start reports of x and r on one conflict are one report naming 'r'.
 // Two `is` bindings of the same token field of a var holder must not duplicate its write authority.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
