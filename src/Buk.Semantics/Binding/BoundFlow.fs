@@ -332,7 +332,8 @@ module internal BoundFlow =
                 match value.Kind with
                 | BoundIs(subject, _, pattern, _, _) -> patternProjectionPaths subject.Type pattern
                 | BoundMatch(subject, _, arms, _) ->
-                    arms |> List.collect (fun arm -> patternProjectionPaths subject.Type arm.Pattern)
+                    arms
+                    |> List.collect (fun arm -> patternProjectionPaths subject.Type arm.Pattern)
                 | _ -> [])
             |> List.distinct
           Intrinsic =

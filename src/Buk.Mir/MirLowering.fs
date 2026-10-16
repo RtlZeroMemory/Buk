@@ -737,7 +737,8 @@ module internal MirLowering =
 
             match template with
             | Some template when template = builtins.View || template = builtins.MutView ->
-                Map.tryFind (template, [ fieldType ]) typeApplicationsByKey |> Option.map _.TypeId
+                Map.tryFind (template, [ fieldType ]) typeApplicationsByKey
+                |> Option.map _.TypeId
             | _ -> Some fieldType
 
         // Shape queries (pattern space, Copy and cleanup questions) also ask about fields no
