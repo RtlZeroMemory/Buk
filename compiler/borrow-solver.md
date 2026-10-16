@@ -1603,11 +1603,16 @@ because they cannot target a place another loan or a caller can observe:
 - A Look parameter place cannot be moved, and a Change parameter moved out at a
   suspension is rejected (GC4, SEM207), so no place cleanup is rooted in a Look
   or Change parameter.
+- No structured child is live at a cancel edge. Cancel edges exist only at
+  suspensions, and a structured child lives only inside a `Std.Thread` Scope
+  body, which is a non-suspending callable (the `Scope` signature), joined
+  before Scope returns.
 
 `BorrowBaselineProductionTests` pins this over every await plan of the accepted
 cases (each place cleanup is rooted in a local or a Take parameter, equals a place
 its invoke moves, and the summary takes that root), with corpus negatives under
-`tests/corpus/fail/borrow-core-exits/c20-*` and the positive
+`tests/corpus/fail/borrow-core-exits/c20-*` (a live view across the pending take is
+SEM202 at the move) and the positive
 `check/borrow-core-exits/c20-take-field-pending-take.buk`. A new producer of place
 cleanups must keep this, or grafting cancellation executions as planned points
 (`BorrowAccesses.withPlannedPoints`) becomes necessary.
