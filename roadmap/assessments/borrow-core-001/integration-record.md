@@ -191,3 +191,53 @@ and with `BUK_RUNTIME_ORACLE=poison-quarantine-v1` in the test process, so the r
 oracle builds (BP-R139; `.buk/test-results/d5386bcb04844941ad945fb391e05179/k3nig_NULLPTRXDE_2026-10-17_01_29_15_net10.0.trx`).
 The SEM351 text still names `'storage'` as the outliving region (F-b's region naming); that
 wording belongs to WITNESS's diagnostics, not to this pin.
+
+### EXITS `8a024e01a` (T2.12c)
+
+- Merge commit `44f146ff0`. Conflict in `BorrowBaselineLedgerTests` (the BP-R28 probe block):
+  EXITS turned the move-replace-slot MIR032 assertion into the located SEM351 (T2.12c: the Replace
+  result keeps its referent's backing) inside the old internal-failure loop; TOTAL-VERIFY had
+  already re-adjudicated the loop's other entries (BKI201 exports accepted and run 42, ABI002
+  moved to RuntimeOracleTests). Kept EXITS's SEM351 assertion and TOTAL-VERIFY's loop; dropped
+  HEAD's MIR032 assertion and EXITS's copy of the old loop.
+
+### TM-34 side branch `ddfaf4acd` (BP-R123)
+
+- Merge commit `0881120e0` (pushed only after the proof below). It adds the
+  `MirLowering.freshResultOwner` MutView.Replace arm and the c2/q1 fail pins. In the same merge:
+  EXITS's hand-over `fail/borrow-core/view-replace-result-into-list.buk` (SEM351 @ 62:26, a CRS1
+  residual beside `fail/memory-safety/claim-change-to-change-store`, owner RESIDUALS) replaces
+  the side branch's `run/borrow-core/view-replace-result-into-list.buk` (the same program, pinned
+  42 before T2.12c), and `fail/borrow-core/view-replace-result-returned-scratch-escape.buk`
+  (SEM351) is added. The run twin `view-replace-result-returned` is not added (MIR062 under EXITS
+  triage).
+- Proof: build, grants, `DisplayName~view-replace-result|DisplayName~borrow-core-exits|Category=BorrowBaselineLedger`:
+  134/134 Production (`.buk/test-results/60248513428949a3a46e41afc93833cb/k3nig_NULLPTRXDE_2026-10-17_02_25_47_net10.0.trx`)
+  and 134/134 shadow-assert (`.buk/test-results/43f42b546eb54514b3b08b2593277a38/k3nig_NULLPTRXDE_2026-10-17_02_34_10_net10.0.trx`).
+  c2, q1, into-list and returned-scratch-escape are SEM351 in both modes; the reduced BP-R28
+  move-replace-slot probe is SEM351 with TM-34 on the tree.
+- **TM-34 positive pin (BP-R154).** `run/borrow-core/view-replace-result-local-owner.buk`: a
+  List element's `slot.Replace(take e)` passed by take to a local consumer that reads and drops
+  it (not stored, not returned). 42 in Production, shadow-assert and an oracle build
+  (`.buk/test-results/{ad0bc1597ae64236880242a4bc45125d,c82148c0ffec4d738d7b92c430916209,189dbe1d98f24d3cb150b89313fc041b}/`).
+  On origin/main (base worktree `core-int2-base-6383be76b`, borrow-matrix snapshot through its
+  `bukc-host`) the same program is the internal error MIR032 "implicit Take requires Copy", so
+  the case discriminates. Probe siblings (`.buk/int2/vr/`): the let-bound form already runs 42 on
+  both compilers; `a.Replace(take e).Get()` and a match-arm `let old = …; old.Get()` are SEM202
+  on both compilers alike (no move).
+
+### SOLVER `b91c9efd7` (READY, tree `7a9a57a8`)
+
+- Merge commit `d7fbecd8f`, clean; matrix only since `3e808359b`. Carried: the T2.6d/T2.7e
+  pathology timing (coordinator, quiet window before S3, on this tree); SOLVER's goldens
+  t3-7/t4-11d/t4-5/borrow-baseline-live are already re-captured on its branch and merged.
+
+### Census adjudications on the integrated tree
+
+`integration-census-adjudicate.py` (idempotent; its new case entries take identity and header from
+`tools/borrow-matrix.ps1 census`): `integration-observation/BP-R28/move-replace-slot-MIR032`
+(TOTAL-MIR; REPAIR, the four Replace pins cited) and SOLVER's member adjudications
+(`claim/C05/T2b`, `member-observation/SOLVER/raw/C09-product` and `C09-ceiling`,
+`plan-disposition/RELATION-BUDGET-CAPACITY-001`), each REPAIR, status open with the one gap
+`current-execution-in-ledger`. The re-pin script reports no change afterwards. Ledger
+93/93 under shadow-assert (`.buk/int2/ledger.log`); the Production rerun follows below.
