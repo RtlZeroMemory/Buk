@@ -2933,13 +2933,15 @@ module internal BodyBinding =
             // payloads into the bindings where the pattern matches: the subject is retired
             // there (MIR retires it on the matched edge), so a later use is SEM117 and a
             // second decomposition in a loop is SEM123. A borrowed subject lends its
-            // payloads and keeps its owner.
+            // payloads and keeps its owner. The subject is a local, never a held place, so a
+            // write-token payload moves out of it too: the reborrow of a held token (OD2b)
+            // does not apply, and HIR and MIR retire the local on that edge (h27, TV-17).
             let rec matchedOwners (condition: BoundExpression) =
                 match PlaceBinding.conditionPattern condition with
                 | Choice1Of2(subject, pattern, _) ->
                     if
                         PatternBinding.decomposes pattern
-                        && ownedPatternBinding pattern
+                        && nonCopyPatternBinding pattern
                         && not (borrowedBound subject)
                         && not (isCopy subject.Type)
                         && completeOwnerPattern false true subject.Type pattern
