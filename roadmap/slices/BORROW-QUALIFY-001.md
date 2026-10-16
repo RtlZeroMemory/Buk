@@ -51,9 +51,11 @@ bounded qualification that replaces BORROW-QUALIFICATION-001's assessment.
      `triples` selection with seed 1. There are 385 at `6383be76b`.
   3. Every library-shaped corpus case: a single-file corpus case with a
      non-empty `deps`. Its source-free side compiles the consumer against its
-     dependencies' published `.bki`. There are 3,789 at `6383be76b`.
-     Multi-module package cases (77) are excluded because they cross no
-     package boundary.
+     dependencies' published `.bki`. There are 3,762 at `6383be76b`, as the
+     runner counts them (`families.corpus.subset` of the plan). Multi-module
+     package cases (77) are excluded because they cross no package boundary;
+     the files inside them, entry files included, are never single-file cases.
+     The subset holds 4,228 cases, so a full run plans 8,456 builds.
 
   Rationale (BP-R119): exit gate 5 is about borrow verdicts agreeing across a
   package boundary, and Std is the main published dependency. The corpus has no

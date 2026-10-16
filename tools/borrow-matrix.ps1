@@ -1343,7 +1343,7 @@ $ParityFaultClasses = @('internal-error', 'tool-error', 'wrong-code')
 # (fixtures and focused runs) the subset is the pairs and dependency-bearing files under them.
 function Get-ParitySubset([string] $RunDirectory, [string[]] $Paths) {
     $pairKind = { param($Case) $Case.kind -cin @('source-path', 'published-artifact') }
-    if ($Paths.Count) {
+    if (@($Paths | Where-Object { $_ }).Count) {
         $named = @(Get-MatrixCases $Paths | Where-Object { (& $pairKind $_) -or ($_.kind -ceq 'file' -and @($_.header.deps).Count) })
         return @($named | ForEach-Object { [pscustomobject]@{ family = 'paths'; case = $_ } })
     }
@@ -1414,7 +1414,7 @@ function Write-ParityPlan([string] $RunDirectory, [bool] $Sampled, [string[]] $P
         $count = @($subset | Where-Object { $_.family -ceq $name }).Count
         if ($count) { $families[$name] = [ordered]@{ subset = $count; planned = @($members | Where-Object { $_.family -ceq $name }).Count } }
     }
-    $sources = if ($Paths.Count) { @($Paths | ForEach-Object { Get-RelativeName ([IO.Path]::GetFullPath($_, $RepositoryRoot)) }) } else { @('tests/borrow-matrix (pairs)', "generated/$ParityLibrarySelection seed $ParityLibrarySeed (B=library)", 'tests/corpus (single-file cases with deps)') }
+    $sources = if (@($Paths | Where-Object { $_ }).Count) { @($Paths | ForEach-Object { Get-RelativeName ([IO.Path]::GetFullPath($_, $RepositoryRoot)) }) } else { @('tests/borrow-matrix (pairs)', "generated/$ParityLibrarySelection seed $ParityLibrarySeed (B=library)", 'tests/corpus (single-file cases with deps)') }
     $document = [ordered]@{
         schemaVersion = $PlanSchema; plan = $(if ($Sampled) { 'parity-sample' } else { 'parity' }); base = $commit; seed = $drawSeed
         librarySelection = "$ParityLibrarySelection seed $ParityLibrarySeed"; sampleCeiling = $ParitySampleCeiling
