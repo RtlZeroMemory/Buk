@@ -110,6 +110,18 @@ bodies as well as at Specialize (R70). Owner:
 [VERIFIER-CONFORMANCE-EMPTY-SLOT-001](../roadmap/slices/VERIFIER-CONFORMANCE-EMPTY-SLOT-001.md)
 (pending in §10).
 
+**Forged input after SemanticGeneric (VC1 boundary, BP-R130).** Production
+admits MIR at SemanticGeneric. A CodegenReady body is produced only by the
+transforms above, and the only CodegenReady input Production accepts is the
+content it authenticated, so a forgery that is well formed at SemanticGeneric
+and wrong only at CodegenReady is outside Production's admission, not a
+verifier gap. The forgery suite pins the boundary as such
+(`MirVerifierTests`): a payload projection with forged field ids is refused at
+SemanticGeneric (MIR022, BP-R130 (d)); a forged CodegenReady type definition is
+refused only by the CodegenReady content authentication (MIR064 "CodegenReady
+body differs from authenticated content", BP-R130 (e)), which the test names as
+the refusing owner. Paranoid runs the CodegenReady verifier over both.
+
 S3 runs the test suite under Shadow-assert (decision CORPUS1), so every
 skipped check runs over the corpus and the suites at every landing, and a
 rejection that only a skipped check produces fails S3.

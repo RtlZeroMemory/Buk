@@ -13,7 +13,7 @@ States: `open`, `done` (evidence named), `pending later sprint` (added as data a
 | T5.4-5 | Platform | done | inventory §6 (SDK 10.0.303, runtime 10.0.13, FSharp.Core 10.1.301, LLVM 20.1.2, linker, OS) |
 | T5.4-6 | Production / Paranoid / Shadow contract | done | inventory §7 (VerificationPolicy, HirContractCheck, skippedCheck, VerificationShadow, CORPUS1) |
 | T5.4-7 | `MirCallContracts` re-solve disposition (FN6, VERIFY-CONSOLIDATE-001 item 4, MIR half) | done | ACCEPT (BP-R118): inventory §1 subsection; FN6 row appended; VERIFY-CONSOLIDATE-001 item 4 status |
-| T5.4-8 | Production-only trusts justified, or named follow-up stubs | done | inventory §8: all justified; the one unbacked class already owned by VERIFIER-CONFORMANCE-EMPTY-SLOT-001; no new stub |
+| T5.4-8 | Production-only trusts justified, or named follow-up stubs | done | inventory §8: all justified; the empty-slot class is the every-mode note of §2, owned by VERIFIER-CONFORMANCE-EMPTY-SLOT-001 (pending in §10); no new stub |
 | T5.4-9 | Inventory reviewed against `Get-ReviewTier` C paths; note per owner missing | done | inventory §9; script `evidence/trusted-base-tier-check.ps1` over `evidence/trusted-base-paths.txt`: 97 paths, 82 C, 15 B, each B with a note (r1 F4 added the solver, verifiers, parser and binder elaboration owners) |
 | T5.4-10 | Later-sprint trusted facts (PriorBackedBy, Reclaimed, CRS1, joins A/B/B0, T2.12b, relation meter) | pending later sprint | rows in the inventory's later-sprint table |
 | T5.4-11 | Architecture/ledger links (`compiler/architecture.md` pointer) and `check` | done | `check` passed on 1fe370e03 (truth, links, format, build reuse, architecture gates, locks, diff-check) |

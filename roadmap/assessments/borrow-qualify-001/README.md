@@ -49,6 +49,7 @@ record with its evidence.
 | MustDrop-walk exhaustion bound | When the MustDrop type walk exhausts its bound, both the binder and the verifier read the type as MustDrop (fail closed). A program at the bound may be rejected or charged as MustDrop although it is not. | BP-R83 (P3-5) | open |
 | Async-carrier probe coverage | Async-carrier variants are covered only by the probes named in each ruling (for example CRS1's closure-capture and async-carrier variants, BP-R101), not by a generated matrix. | BP-R101 conditions | open |
 | Parity scope | Gate 5 covers library-shaped corpus cases and cross-package matrix pairs only. | plan §2 gate 5 | open |
+| Source-free cleanup export without `@must_drop` | A library exporting `@cleanup export func X(take self)` on a type without `@must_drop` fails its source-free consumer with an internal BKI201 (fail closed, not wrong code; already on main `6383be76b`). Census row `internal-error/cleanup-export-without-must-drop-BKI201`, REPAIR, open. | BP-R147; [BKI-CLEANUP-CONTRACT-001](../../slices/BKI-CLEANUP-CONTRACT-001.md) | open |
 
 ## Deferred facilities
 
