@@ -208,7 +208,14 @@ module internal BorrowModel =
           InterfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>
           Definitions: Map<TypeId, MirTypeDefinition>
           // The caller's relations for a callable contract (MirFacts.callableCallRelations).
-          CallableRelations: CallableContract -> RelationDescriptor }
+          CallableRelations: CallableContract -> RelationDescriptor
+          // Whether a value of the type is allocation-backed, and whether an argument of the
+          // type can hold allocation backing a contract does not state: an allocation-backed
+          // value or a callable's captures (the catalog's AllocationBackedTypes and
+          // CallableTypes). The backing a call through a contract reads
+          // (BorrowCalls.contractBacking).
+          AllocationBacked: TypeId -> bool
+          CarriesBacking: TypeId -> bool }
 
     // Boundary resolution consumes concrete tables; imported fallback rules stay here.
     type BorrowBoundaryFacts =

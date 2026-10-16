@@ -214,7 +214,15 @@ whole-input `backed_by(result, self)` is coarser than a member's
 and the same call resolved to the member then make the same loans. Only a
 transfer from a Take input whose type holds no view is not compared: it carries
 no loan, only its own allocation. A callable type still admits allocation
-backing implicitly (its callers assume it of every allocation-backed argument).
+backing implicitly. That is sound only because every caller of a callable type
+or an interface slot assumes it: an allocation-backed result of a call through
+such a contract is backed by every argument that can hold allocation backing
+(an allocation-backed value or a callable, the callable's environment included),
+whether the contract describes the result or not. A described result fact
+(`.SharedFrom(a)`, an owned result) never makes that backing exact. A
+declaration's stated contract is read as exact by its direct callers, so it
+must state every Take transfer and backing of an allocation-backed result
+(SEM358).
 
 In particular, `Disjoint(A.Inner, B.Inner)` does not imply `Disjoint(A, B)`.
 Disjoint whole regions do imply disjoint contained regions when containment is

@@ -235,7 +235,12 @@ module internal MirBorrow =
               Imports = program.ImportedFunctions
               InterfaceMethods = program.InterfaceMethods
               Definitions = program.TypeDefinitions
-              CallableRelations = program.CallableRelations }
+              CallableRelations = program.CallableRelations
+              AllocationBacked = program.RelationCatalog.AllocationBackedTypes.Contains
+              CarriesBacking =
+                fun typeId ->
+                    program.RelationCatalog.AllocationBackedTypes.Contains typeId
+                    || program.RelationCatalog.CallableTypes.Contains typeId }
 
         let boundaryFacts: BorrowBoundaryFacts =
             { Calls = callFacts

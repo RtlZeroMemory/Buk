@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:9
+// BORROW-CORE-001 T2.11 field-carrier pin: the loop reads `h.S` before it reassigns `h`, so on
+// the first iteration the definition carrying the loan of `a` reaches the read after the write
+// to `a` in the loop body; the write is rejected.
+module Main;
+struct Holder { S: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 2] = [42; 2];
+    let b: [u8; 1] = [7; 1];
+    var h = Holder { S: a.AsSpan() };
+    var total: i32 = 0;
+    var i = 0;
+    while i < 2
+    {
+        a[0] = 7;
+        total = total + i32.From(Head(h.S));
+        h = Holder { S: b.AsSpan() };
+        i = i + 1;
+    }
+    return total;
+}

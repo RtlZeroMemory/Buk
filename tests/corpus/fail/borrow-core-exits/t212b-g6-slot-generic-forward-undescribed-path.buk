@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 25:9
+// BORROW-CORE-001 T2.12b (BP-R132, RELATIONS g6): the a14 hole through a generic that forwards the slot
+// result (PassThrough[S]); the scratch List on the undescribed path leaves the region. Before the fix:
+// accepted in Production (native 42 by luck), only shadow-assert's Instantiated phase caught it.
+module Main;
+struct Pair[T] { A: Span[T]; L: List[T]; }
+interface Passer { func Pass(self, take l: List[u32], a: Span[u32]): Pair[u32] [relation result = .SharedFrom(a)]; }
+struct Plain { Value: i32; }
+conform Plain to Passer
+{
+    func Pass(self, take l: List[u32], a: Span[u32]): Pair[u32] { return Pair[u32] { A: a, L: take l }; }
+}
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func PassThrough[S](source: S, take l: List[u32], a: Span[u32]): Pair[u32] requires S: Passer { return source.Pass(take l, a); }
+func Escape(x: Span[u32]): List[u32]
+{
+    scratch 128 as temp
+    {
+        var l = List[u32].Create(4, in: temp) catch { _ => panic, };
+        l.AddReserved(41);
+        let plain = Plain { Value: 1 };
+        let p = PassThrough(plain, take l, x);
+        return p.L;
+    }
+}
+export func Main(): i32 { let x: [u32; 1] = [1]; let l = Escape(x.AsSpan()); return i32.Truncate(Head(l.AsSpan()) + 1); }

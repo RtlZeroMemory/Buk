@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CORE-001 T2.11 valid twin of field-carrier-reassigned-old-view-live: once `h` is
+// reassigned to a view of `b`, no reaching definition carries the loan of `a`, so writing `a`
+// is accepted and `h.S` reads `b`.
+module Main;
+struct Holder { S: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 2] = [35; 2];
+    let b: [u8; 1] = [7; 1];
+    var h = Holder { S: a.AsSpan() };
+    let before = Head(h.S);
+    h = Holder { S: b.AsSpan() };
+    a[0] = 1;
+    return i32.From(before) + i32.From(Head(h.S));
+}

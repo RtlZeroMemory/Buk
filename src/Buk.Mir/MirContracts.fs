@@ -1203,17 +1203,28 @@ module internal MirContracts =
         // A transfer from a target input that holds no view is not compared
         // (RelationDescriptor.refinesConformance); an input of an unknown target, or of a
         // template target whose type is a type parameter, is compared.
-        let targetHoldsNoView target =
+        // A target's receiver and parameter types: an owned body's, or an imported member's
+        // (a source-free conformance's member is an import; T2.12b). The same lookup as
+        // TV-3's targetShape, which replaces this one at integration.
+        let targetShape target =
             match Map.tryFind target functionsById with
             | Some(targetFunction: MirFunction) ->
+                Some(targetFunction.HasReceiver, targetFunction.Parameters |> List.map _.Type)
+            | None ->
+                Map.tryFind target facts.Types.Imports
+                |> Option.map (fun (imported: MirImportedFunction) -> imported.HasReceiver, imported.ParameterTypes)
+
+        let targetHoldsNoView target =
+            match targetShape target with
+            | Some(hasReceiver, parameterTypes) ->
                 BorrowClassifier.holdsNoView
                     (MirParameterPassing.borrowClassifier
                         facts.Types.Builtins.StringView
                         (MirFacts.typeParameters body).Contains
                         typeDefinitions
                         facts.Types.FixedArrays)
-                    targetFunction.HasReceiver
-                    (targetFunction.Parameters |> List.map _.Type)
+                    hasReceiver
+                    parameterTypes
             | None -> fun _ -> false
 
         // Writability of a target's result place, for kind-for-kind refinement (FN3 stage 2).
