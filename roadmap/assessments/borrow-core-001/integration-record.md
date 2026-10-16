@@ -173,3 +173,21 @@ member's focus, both modes:
   BorrowBaselineLedgerTests 93 (with the new affinity guard), FuzzTests 16, DenseParityTests 9,
   MirBorrowTests 53, the PerfParity families and 82 corpus cases over the 16 shards.
 - `Slice=architecture` 192/192 (`.buk/test-results/d3c1dc7e2d624253856e8a0e8219e5ff/k3nig_NULLPTRXDE_2026-10-17_00_43_55_net10.0.trx`).
+
+### x1-family pins (C33 x1 family with TV-1 HIR054 on one tree)
+
+rev-c33-anchors F-b: on the soundness tree the x1 family stopped at HIR054; with C33 and
+TOTAL-VERIFY's TV-1 together it reaches the borrow checker. The reviewer's probes
+(`F:/rv1/allint/x1*`) are pinned as corpus cases:
+- `fail/borrow-core/c33-x1-token-claim-returned-scratch.buk`: SEM351 @ 74:5;
+- `fail/borrow-core/c33-x1c-shared-returned-scratch.buk`: SEM351 @ 73:5;
+- `run/borrow-core/c33-x1-token-claim-returned-valid.buk` and
+  `run/borrow-core/c33-x1c-shared-returned-valid.buk` (state in the caller's storage,
+  `Reserve(2)`): exit 42.
+
+All four pass in Production (`.buk/test-results/8d25127eeb2a4eb082c24ff830b9e861/k3nig_NULLPTRXDE_2026-10-17_01_26_58_net10.0.trx`),
+under `BUK_VERIFY=shadow-assert` (`.buk/test-results/911302375248467d885ced2a90045c88/k3nig_NULLPTRXDE_2026-10-17_01_28_06_net10.0.trx`)
+and with `BUK_RUNTIME_ORACLE=poison-quarantine-v1` in the test process, so the run cases are
+oracle builds (BP-R139; `.buk/test-results/d5386bcb04844941ad945fb391e05179/k3nig_NULLPTRXDE_2026-10-17_01_29_15_net10.0.trx`).
+The SEM351 text still names `'storage'` as the outliving region (F-b's region naming); that
+wording belongs to WITNESS's diagnostics, not to this pin.

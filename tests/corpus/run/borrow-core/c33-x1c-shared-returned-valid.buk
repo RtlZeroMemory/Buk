@@ -1,0 +1,81 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C33 x1 family, valid twin of c33-x1c-shared-returned-scratch: the shared state lives in the
+// caller's storage.
+module Main;
+import Std.Kernel.{Discharge};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+func Claim(source: MutableSpan[Resource]): Shared[State]
+{
+    return match source.GetChecked(0) { .None => trap, .Some(r) => r.State.Retain(), };
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    use outer = try Shared[State].Create(State { Value: 2 }, in: storage);
+    use items = try List[Resource].Create(0, discharge: policy);
+    try items.Reserve(2);
+    items.AddReserved(Resource { State: outer.Retain() });
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+        use inner = try List[Resource].Create(0, discharge: policy);
+        try inner.Reserve(1);
+        inner.AddReserved(Resource { State: state.Retain() });
+        let span = items.AsMutableSpan();
+        let ispan = inner.AsMutableSpan();
+        use c = Claim(ispan); items.AddReserved(Resource { State: take c });
+    }
+    return take items;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}
