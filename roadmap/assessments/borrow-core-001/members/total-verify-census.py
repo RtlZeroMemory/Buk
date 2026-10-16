@@ -305,6 +305,18 @@ new_row('internal/view-replace-allocation-backed-holder-MIR062', 'internal-error
         {'id': 'acceptance-runs', 'caseRefs': [], 'status': 'open',
          'reason': 'The valid probes (members/tv20-*-MIR062.buk without -scratch) are accepted and run; the scratch twins stay rejected (BP-R134).'})
 
+new_row('internal/imported-generic-pattern-lent-view-CMP001', 'internal-error', 'BORROW-CORE-001 TOTAL-VERIFY (carried, BP-R141)',
+        'TV-19b: a consumer instantiation of an imported generic method with an unused `is` binding through `change self` '
+        'fails CMP001 "pattern projection below a view has no lent view application" (was MIR022 on ffe430cce).',
+        'TV-19 demands the lent view from ExecutionBodyDependencies.PatternProjections; the imported template HIR '
+        '(HirFacts) names the subject by its value type, so the walk sees no view level and requests no MutView[payload]. '
+        'Repair: HirFacts states the lent level of a subject reached through a view (or the projection records it), so the '
+        'imported and source routes demand the same application. Fail closed today, never wrong code. Probe '
+        'roadmap/assessments/borrow-core-001/members/tv19b-imported-generic-change-receiver-unused-binding-CMP001.',
+        ['owning-repair-TOTAL-VERIFY', 'variant:both-library-modes'], MEMBERS, 'CMP001',
+        {'id': 'both-library-modes', 'caseRefs': [], 'status': 'open',
+         'reason': 'The probe is accepted and runs 42 in source-path and published-artifact library modes.'})
+
 kinds = {}
 for row in census['rows']:
     kinds[row['censusKind']] = kinds.get(row['censusKind'], 0) + 1

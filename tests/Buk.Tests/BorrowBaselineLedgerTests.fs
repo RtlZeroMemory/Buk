@@ -524,6 +524,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           // BP-R113 and BP-R134: TOTAL-VERIFY's member-observed internal errors.
           "opaque-call-result-field-return-MIR056", [ "located-diagnostic" ]
           "view-replace-allocation-backed-holder-MIR062", [ "acceptance-runs" ]
+          "imported-generic-pattern-lent-view-CMP001", [ "both-library-modes" ]
           "VERIFIER-CONFORMANCE-EMPTY-SLOT-001",
           [ "empty-slot-forgery"
             "g10b-generic-wrapper"

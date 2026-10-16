@@ -47670,14 +47670,13 @@
       "owner": "BORROW-CORE-001 TOTAL-VERIFY (TV-14)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Expected outcome: a located user diagnostic (callable contract mismatch: the closure suspends, the parameter type does not), never acceptance. Repro: roadmap/assessments/borrow-core-001/members/tv14-closure-await-nonsuspends.buk.",
-        "trigger": "TOTAL-VERIFY successor, before the Sprint 2 integration (BP-R83)",
+        "reason": "TV-14 (9eb3fc85c): Execution.satisfiesCallable gives SEM229 in both directions; corpus fail/callable-execution/*.",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-mechanism-adjudication",
-        "executable-pin",
+        "current-execution-in-ledger",
         "variant:located-diagnostic"
       ],
       "observations": [],
@@ -47703,8 +47702,8 @@
         {
           "id": "located-diagnostic",
           "caseRefs": [],
-          "status": "open",
-          "reason": "TV-14 adds the located diagnostic and its regression."
+          "status": "covered",
+          "reason": "TV-14: corpus fail/callable-execution/suspending-closure-direct-slot (SEM229)."
         }
       ],
       "presentSourceAssertions": [],
@@ -47827,6 +47826,67 @@
           "caseRefs": [],
           "status": "open",
           "reason": "The valid probes (members/tv20-*-MIR062.buk without -scratch) are accepted and run; the scratch twins stay rejected (BP-R134)."
+        }
+      ],
+      "presentSourceAssertions": [],
+      "historicalObservations": []
+    },
+    {
+      "id": "internal/imported-generic-pattern-lent-view-CMP001",
+      "sourceKey": "internal/imported-generic-pattern-lent-view-CMP001",
+      "sourceRecord": {
+        "sourceKey": "internal/imported-generic-pattern-lent-view-CMP001",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/total-verify.md",
+        "historicalDescription": "TV-19b: a consumer instantiation of an imported generic method with an unused `is` binding through `change self` fails CMP001 \"pattern projection below a view has no lent view application\" (was MIR022 on ffe430cce).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "CMP001"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-VERIFY (carried, BP-R141)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "TV-19 demands the lent view from ExecutionBodyDependencies.PatternProjections; the imported template HIR (HirFacts) names the subject by its value type, so the walk sees no view level and requests no MutView[payload]. Repair: HirFacts states the lent level of a subject reached through a view (or the projection records it), so the imported and source routes demand the same application. Fail closed today, never wrong code. Probe roadmap/assessments/borrow-core-001/members/tv19b-imported-generic-change-receiver-unused-binding-CMP001.",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY (carried, BP-R141)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-repair-TOTAL-VERIFY",
+        "variant:both-library-modes"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/imported-generic-pattern-lent-view-CMP001"
+        ],
+        "reason": "Member observation (TOTAL-VERIFY).",
+        "reviewEvidence": null
+      },
+      "requiredVariants": [
+        {
+          "id": "both-library-modes",
+          "caseRefs": [],
+          "status": "open",
+          "reason": "The probe is accepted and runs 42 in source-path and published-artifact library modes."
         }
       ],
       "presentSourceAssertions": [],
@@ -48533,10 +48593,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 585,
+    "sourceRows": 586,
     "canonicalCases": 367,
-    "applicableOpenSourceRows": 421,
-    "linkedOpenObligationIds": 421,
+    "applicableOpenSourceRows": 422,
+    "linkedOpenObligationIds": 422,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -48544,12 +48604,12 @@
       "experiment": 1,
       "false-rejection": 126,
       "historical": 164,
-      "internal-error": 68,
+      "internal-error": 69,
       "soundness": 46,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 142,
+      "programme-owned": 143,
       "residual": 8,
       "shrinkage": 0,
       "unassigned": 435
