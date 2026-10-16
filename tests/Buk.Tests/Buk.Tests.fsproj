@@ -180,7 +180,6 @@
     <Compile Include="HirBodyReuseTests.fs" />
     <Compile Include="MirWorkTests.fs" />
     <Compile Include="MirRenumberingParityTests.fs" />
-    <Compile Include="ExplainParityCompare.fs" />
     <Compile Include="SpecializationResidualTests.fs" />
     <Compile Include="ScalarsGeneratorTests.fs" />
     <Compile Include="BorrowMatrixArtifact.fs" />
