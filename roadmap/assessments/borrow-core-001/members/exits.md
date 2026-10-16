@@ -2,22 +2,22 @@
 
 Member EXITS of [BORROW-CORE-001](../../../slices/BORROW-CORE-001.md) owns T2.8–T2.12,
 including [SCRATCH-CLAIM-CONTAINER-ESCAPE-001](../../../slices/SCRATCH-CLAIM-CONTAINER-ESCAPE-001.md).
-Branch `slice/borrow-core-exits-001`, base `ef13ad251`. Design: [exits-design.md](exits-design.md).
+Branch `slice/borrow-core-exits-001`, base `ef13ad251`, merged with the soundness bundle tip `ffe430cce` (BP-R94) at `b4c614a45`: no conflicts (the branch held only these two documents). Design: [exits-design.md](exits-design.md).
 Every row is `open` until an executed test names it; designed is not implemented.
 
-## Re-anchor on `ef13ad251` (plan §8 census refresh)
+## Re-anchor on `ffe430cce` (plan §8 census refresh; first anchored on `ef13ad251`)
 
-| Cited site (spec, `2d5e2a3b`) | Owner on `ef13ad251` | Moved? | Claim still holds? |
-| --- | --- | --- | --- |
-| `BorrowSolve.fs` ~415 resume policy | `BorrowSolve` raw-input assembly, line 415 `SuspensionResumePolicy = SameExecutionContextSameNativeThread`; consumed by `Relations` (`Relations.fs:998`) | no (file unchanged) | yes; no other production constructor of the policy |
-| `runtime.buk` ~12 | `lib/Std.Runtime/src/runtime.buk:12` `MaximumSupportedWorkers: usize = 1`, enforced at `:135` (`UnsupportedWorkerCount`) | no | yes |
-| `BorrowSolve.collectSharedClaims` ~250-337 | same function, `BorrowSolve.fs:250`, called from `MirBorrow.fs:306` | no | yes (per-local last-store-wins `addSharedClaim`) |
-| `BorrowIssue` backing binding ~1794-1806 | `BorrowIssue.issueCompilerKnownLoans` (`retainedBackingByLocal`, `sharedLoanBackings`) | no (file unchanged) | yes |
-| `BorrowAccesses.withPlannedPoints`; `MirReclaimPlan` | `BorrowAccesses.fs:2462`, `MirFacts.withPlannedPoints:664`, `MirReclaimPlan.plannedEvents`/`plannedInstructions` | no | yes: only defer executions and reclaims are planned; cancellation snapshots are not |
-| `MirSummaryScheduler.fs` ~1281-1291 | `MirSummaryScheduler.witnessedAccesses` (from `:1021`), place-cleanup arm now `:1287-1288` | **moved** (+6 lines, PERF) | yes: `MirStatic/Intrinsic/CallablePlaceCleanup` registrations contribute no summary access |
-| `BorrowAccesses.fs` ~1841-1891 | `BorrowAccesses.addInstructionAccesses` `MirStoreField` arm | no | yes |
-| `BorrowAccesses.fs` ~530-543 | `BorrowAccesses.loanUses` carrier-reach guard (`carrierReaches`) | no | yes |
-| C33 owner (stub: carried loans in containers, `BorrowRecovery`) | not yet localized; candidates in the design note | n/a | acceptance verified by Sprint 1 T1.4 (c3 ordinary run `0xC0000005`; c1 oracle 125 + marker) |
+| Cited site (spec, `2d5e2a3b`) | Owner on `ffe430cce` | Claim still holds? |
+| --- | --- | --- |
+| `BorrowSolve.fs` ~415 resume policy | `BorrowSolve.relationInput` (`:374` before T2.8); T2.8 names it `BorrowSolve.productionResumePolicy`; consumed by `Relations.solve` (`Relations.fs:1003`) | yes; no other production constructor |
+| `runtime.buk` ~12 | `lib/Std.Runtime/src/runtime.buk:12`, guard `:135` in `RuntimeConfig.Create` | yes |
+| `BorrowSolve.collectSharedClaims` ~250-337 | same function `:250`, called from `MirBorrow.fs:306` | yes (per-local last-store-wins `addSharedClaim`) |
+| `BorrowIssue` backing binding ~1794-1806 | `BorrowIssue.issueCompilerKnownLoans` | yes |
+| `BorrowAccesses.withPlannedPoints`; `MirReclaimPlan` | `BorrowAccesses.fs:2497`; only defer executions and reclaims are planned | yes |
+| `MirSummaryScheduler.fs` ~1281-1291 | `witnessedAccesses` (`:1028`), registration arm `:1294-1295` | yes: place-cleanup registrations add no summary access |
+| `BorrowAccesses.fs` ~1841-1891 | `addInstructionAccesses` `MirStoreField` arm `:1876` | yes |
+| `BorrowAccesses.fs` ~530-543 | `loanUses` (`:501`) carrier-reach guard | yes |
+| Census C19/C20/C21 | no `claim/C19` row (claims register: REFUTED); `claim/C20/place-cleanup-summary` open, unresolved; no C21 row (register: VERIFIED dormant) | T2.9 pins only; T2.10 resolve |
 
 ## Rows
 
@@ -38,14 +38,8 @@ Every row is `open` until an executed test names it; designed is not implemented
 | T2.11a | Reaching-definition argument | argument for field-carrier reassignment without kills is in `compiler/borrow-solver.md` | doc diff | open |
 | T2.11b | Adversarial reassignment pins | pins (field carrier reassigned while old loan live, reassigned in a loop, on one branch, through MutView) pass with SEM202 on the unsafe and acceptance on the valid twins | corpus fail/run + matrix mirrors | open |
 | T2.11c | Carrier kills (only if a pin fails) | path-keyed carrier kills land and every pin passes | same pins | open (conditional) |
-| T2.12a | Localize the C33 owner | the dropped fact (relation of `Next`, `Collect`, `Step`/`AddItem` retention, or the return scan) is named from executed phase facts | design note update | open |
-| T2.12b | c1 and c3 rejected | both are SEM351 at the owning mechanism; no `Collect` special case | `fail/memory-safety` corpus cases + matrix mirrors | open |
-| T2.12c | General neighbours rejected | user struct, Box, Option, generic carrier and Weak neighbours of the container shape are SEM351 | corpus fail cases | open |
-| T2.12d | Valid neighbours stay accepted | claim kept inside the region; `g10b-collect-shared-claim-valid`, `g10b-loop-shared-claim-valid` and outer-storage neighbours accepted and run 42 | corpus run cases (native, oracle) | open |
-| T2.12e | Existing escapes unchanged | `g10-scratch-claim-direct-escape` and the generic-`Next` escape (p6) stay SEM351 | corpus | open |
-| T2.12f | T1.4 control | scratch-escape control caught by the oracle before the fix and rejected at compile time after it | oracle test row before/after | open |
-| T2.12g | Census and stub | `claim/C33/c1`, `c3`, `read-through-control` closed by executed SEM351 regressions; stub marked landed; Std rewrite must-pass note | census/matrix, stub | open |
-| EV1 | Verdict parity | corpus and matrix-sample verdicts identical apart from T2.12 (and T2.9/T2.10 if they repair) | corpus category, matrix sample (heavy wrapper) | open |
+| T2.12 | C33 SCRATCH-CLAIM-CONTAINER-ESCAPE-001 | delivered by the soundness bundle (C33 plus BP-R89–R93 hardening) | [integration record](../../borrow-soundness-integration-001/integration-record.md); not redone here | delivered (soundness bundle) |
+| EV1 | Verdict parity | corpus and matrix-sample verdicts identical to `ffe430cce` (T2.12 flips already in the base; T2.9/T2.10 only if they repair) | corpus category, matrix sample (heavy wrapper) | open |
 | EV2 | Determinism | job-count parity BUK_JOBS 1/2/8 on the new cases | parity run | open |
 | EV3 | Work | numeric policy: mirWork delta, if any, reported with attribution | numeric-policy run | open |
 | EV4 | Gate | `Slice=architecture` and `check` pass | TRX counted with `trx-summary` | open |
