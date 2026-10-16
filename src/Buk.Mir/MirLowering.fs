@@ -4956,7 +4956,7 @@ module internal MirLowering =
                     | Some _, Some _ when trueActive = falseActive -> Some joinBlock, trueActive
                     | Some _, Some _ ->
                         invalidOp
-                            $"if branches leave different cleanups armed at the join: %A{trueActive} and %A{falseActive}"
+                            $"if branches leave different cleanups armed at the join: {trueActive.Length} and {falseActive.Length} registrations"
             | HirWhile(condition, body, whileOrigin) ->
                 let conditionExpression = condition
 
