@@ -101,7 +101,9 @@ module internal BorrowParity =
         JsonNode.Parse(File.ReadAllText(Path.Combine(run, "plan.json")))
 
     let family (plan: JsonNode) (name: string) (field: string) =
-        match plan["families"][name] with
+        let families = plan["families"]
+
+        match families[name] with
         | null -> 0
         | node -> node[field].GetValue<int>()
 
@@ -185,9 +187,11 @@ type BorrowParityControlTests(output: ITestOutputHelper) =
         let row = document["rows"].AsArray() |> Seq.exactlyOne
         Assert.Equal("tests/fixtures/borrow-parity/source-only-fact", row["id"].GetValue<string>())
         Assert.Equal("source-free-accepts", row["direction"].GetValue<string>())
-        Assert.Equal("rejected", row["source"]["signature"].GetValue<string>())
-        Assert.Equal("SEM202", row["source"]["ids"].AsArray() |> Seq.head |> _.GetValue<string>())
-        Assert.Equal("accepted exit 42", row["sourceFree"]["signature"].GetValue<string>())
+        let source = row["source"]
+        let sourceFree = row["sourceFree"]
+        Assert.Equal("rejected", source["signature"].GetValue<string>())
+        Assert.Equal<string list>([ "SEM202" ], source["ids"].AsArray() |> Seq.map _.GetValue<string>() |> Seq.toList)
+        Assert.Equal("accepted exit 42", sourceFree["signature"].GetValue<string>())
 
         if Environment.GetEnvironmentVariable "BUK_KEEP_TEST_ARTIFACTS" <> "1" then
             Helpers.tryDeleteTree (DirectoryInfo root)
@@ -202,7 +206,8 @@ type BorrowParityControlTests(output: ITestOutputHelper) =
         Assert.True((exitCode = 0), judged)
         Assert.Equal(1, document["agreements"].GetValue<int>())
         let row = document["rows"].AsArray() |> Seq.exactlyOne
-        Assert.Equal("rejected", row["sourceFree"]["signature"].GetValue<string>())
+        let sourceFree = row["sourceFree"]
+        Assert.Equal("rejected", sourceFree["signature"].GetValue<string>())
 
         if Environment.GetEnvironmentVariable "BUK_KEEP_TEST_ARTIFACTS" <> "1" then
             Helpers.tryDeleteTree (DirectoryInfo root)
