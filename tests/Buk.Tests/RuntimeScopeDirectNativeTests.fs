@@ -62,6 +62,6 @@ type RuntimeScopeDirectNativeTests() =
         match RuntimeSupport.buildThread "runtime-scope-take-work" source with
         | Ok artifact when not reuse -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         | Ok _ -> failwith "Runtime Scope restored a retired Take capture"
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) when reuse ->
+        | Error(Helpers.Diagnosed diagnostics) when reuse ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
         | Error failure -> failwithf "unexpected scoped Take capture failure: %A" failure

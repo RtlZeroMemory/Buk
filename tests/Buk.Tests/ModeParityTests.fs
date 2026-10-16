@@ -68,7 +68,7 @@ module internal ModeParity =
               "executable", sha256 (File.ReadAllBytes artifact.ExecutablePath)
               "codegen", artifact.CodegenIdentity ]
             @ interfaces ()
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             ("outcome", "rejected")
             :: (diagnostics
                 |> List.mapi (fun index diagnostic ->
@@ -120,7 +120,7 @@ module internal ModeParity =
                     NativeBuild.buildWithOptionsFor (request setting) { Inspect = false } "baseline" manifest output
                 with
                 | Ok _ -> "accepted"
-                | Error(UserDiagnostics _) -> "rejected"
+                | Error(Helpers.Diagnosed _) -> "rejected"
                 | Error(CompilerInvariantFailure message) -> "internal compiler error " + message.Split(' ')[0]
                 | Error failure -> $"failure {failure}"))
 

@@ -240,7 +240,8 @@ type internal CompilerSession
     let inner =
         function
         | Ok value -> Ok(Ok value)
-        | Error(UserDiagnostics diagnostics) -> Ok(Error diagnostics)
+        | Error(UserDiagnostics diagnostics)
+        | Error(PackageDiagnostics(_, diagnostics)) -> Ok(Error diagnostics)
         | Error failure -> Error failure
 
     member _.Snapshot = snapshot
@@ -315,7 +316,8 @@ type internal CompilerSession
                         // that spine; its source errors are already localized at their boundary.
                         match this.Mir() with
                         | Ok _ -> Ok []
-                        | Error(UserDiagnostics diagnostics) -> Ok(Diagnostics.order diagnostics)
+                        | Error(UserDiagnostics diagnostics)
+                        | Error(PackageDiagnostics(_, diagnostics)) -> Ok(Diagnostics.order diagnostics)
                         | Error failure -> Error failure))
             (Diagnostics.order
              >> List.map Diagnostics.render
@@ -328,7 +330,8 @@ type internal CompilerSession
             | Ok program -> Ok program
             | Error _ ->
                 this.Diagnostics()
-                |> Result.bind (fun localized -> Error(UserDiagnostics localized)))
+                |> Result.bind (fun localized ->
+                    Error(CompilerFailure.ofPackageDiagnostics snapshot.Sources localized)))
 
     member this.BindModule() =
         this.TypecheckModule()
@@ -338,7 +341,7 @@ type internal CompilerSession
                 diagnostics
                 |> List.map (Diagnostics.localize snapshot.Sources)
                 |> Diagnostics.order
-                |> UserDiagnostics
+                |> CompilerFailure.ofPackageDiagnostics snapshot.Sources
                 |> Error)
 
     member this.HirBody() =

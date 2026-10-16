@@ -50,8 +50,7 @@ type DiagnosticSelectionTests() =
             File.WriteAllText(path, text)
 
         match Service.build manifest (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
-            let sources = Service.rootDiagnosticSource manifest
+        | Error(Helpers.DiagnosedIn(sources, diagnostics)) ->
             diagnostics, sources
         | other -> failwithf "expected user diagnostics, got %s" (string (other |> Result.isOk))
 

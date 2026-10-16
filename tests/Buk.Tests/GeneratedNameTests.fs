@@ -490,5 +490,5 @@ type GeneratedNameTests() =
         | other -> failwith $"classified as {other}"
 
         match DriverBindFailure.classify id [ user ] with
-        | UserDiagnostics [ only ] -> Assert.Equal("SEM001", only.Id)
+        | Helpers.Diagnosed [ only ] -> Assert.Equal("SEM001", only.Id)
         | other -> failwith $"classified as {other}"

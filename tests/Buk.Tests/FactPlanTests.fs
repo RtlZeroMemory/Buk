@@ -84,9 +84,9 @@ module internal FactPlans =
                 | Error rejection ->
                     match
                         MirSourceDiagnostics.failure (PackageSources.text session.Snapshot.Sources) generic rejection
+                        |> CompilerFailure.localize session.Snapshot.Sources
                     with
-                    | UserDiagnostics diagnostics ->
-                        let sources = Service.rootDiagnosticSource manifest
+                    | Helpers.DiagnosedIn(sources, diagnostics) ->
 
                         diagnostics
                         |> List.map (fun diagnostic -> diagnostic.Id, Corpus.position root sources diagnostic)
@@ -1084,8 +1084,7 @@ module internal WitnessUses =
             let manifest = Corpus.writePackage root casePath case
 
             match Service.build manifest (Path.Combine(root, "out")) with
-            | Error(UserDiagnostics diagnostics) ->
-                let sources = Service.rootDiagnosticSource manifest
+            | Error(Helpers.DiagnosedIn(sources, diagnostics)) ->
 
                 diagnostics
                 |> List.map (fun diagnostic ->

@@ -327,11 +327,11 @@ type ModulePackageTests() =
         )
 
         match Service.build manifest (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics [ diagnostic ]) ->
+        | Error(Helpers.DiagnosedIn(sources, [ diagnostic ])) ->
             Assert.Equal("SEM212", diagnostic.Id)
             Assert.Contains("internal to package 'library'", diagnostic.Message)
             Assert.Contains("src/detail.buk", diagnostic.Message)
-            let source = Service.rootDiagnosticSource manifest |> List.exactlyOne
+            let source = sources |> List.exactlyOne
             Assert.Equal(Some(Text.fileId source.Content), diagnostic.FileId)
         | other -> failwithf "expected one SEM212, got %A" other
 
@@ -348,8 +348,7 @@ type ModulePackageTests() =
         let manifest = Path.Combine(root, "buk.toml")
 
         match Service.build manifest (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics [ diagnostic ]) ->
-            let sources = Service.rootDiagnosticSource manifest
+        | Error(Helpers.DiagnosedIn(sources, [ diagnostic ])) ->
             Assert.Equal(2, sources.Length)
 
             let scale =
@@ -469,8 +468,7 @@ type ModulePackageTests() =
             let manifest = Path.Combine(root, "buk.toml")
 
             match Service.build manifest (Path.Combine(root, "out")) with
-            | Error(UserDiagnostics diagnostics) ->
-                let sources = Service.rootDiagnosticSource manifest
+            | Error(Helpers.DiagnosedIn(sources, diagnostics)) ->
                 let owner = sources |> List.find (fun source -> source.SourceFile.EndsWith(file))
 
                 let located =
@@ -537,7 +535,7 @@ type ModulePackageTests() =
                   "module Parts.Tile;\n\nstruct Tile\n{\n    size: i32;\n}\n\nfunc Hidden(): i32\n{\n    return 1;\n}\n\ninternal func Make(): Tile\n{\n    return Tile { size: 41 };\n}\n" ]
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             for id in [ "SEM363"; "SEM369" ] do
                 let diagnostic = diagnostics |> List.find (fun diagnostic -> diagnostic.Id = id)
                 Assert.Contains("module Parts.Tile (src/tile.buk)", diagnostic.Message)
@@ -765,14 +763,13 @@ type ModulePackageTests() =
 
         match Service.build manifest (Path.Combine(root, "out")), admitted with
         | Ok artifact, true -> Assert.Equal(42, run artifact.ExecutablePath)
-        | Error(UserDiagnostics diagnostics), false ->
+        | Error(Helpers.DiagnosedIn(sources, diagnostics)), false ->
             // Exactly one report, at the unauthorized module's import, naming that module.
             let diagnostic =
                 diagnostics
                 |> List.filter (fun diagnostic -> diagnostic.Id = "SEM236")
                 |> List.exactlyOne
 
-            let sources = Service.rootDiagnosticSource manifest
             let io = sources |> List.find (fun source -> source.SourceFile.EndsWith("io.buk"))
             Assert.Equal(Some(Text.fileId io.Content), diagnostic.FileId)
             Assert.Contains("App.Io", diagnostic.Message)
@@ -805,7 +802,7 @@ type ModulePackageTests() =
         | Error failure -> failwithf "the granted trusted declaration did not build: %A" failure
 
         match build false with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM306" || diagnostic.Id = "PRJ032")
         | other -> failwithf "an ungranted trusted declaration was admitted: %A" other
 
@@ -822,7 +819,7 @@ type ModulePackageTests() =
 
             match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
             | Ok _ -> []
-            | Error(UserDiagnostics diagnostics) -> diagnostics |> List.map _.Id
+            | Error(Helpers.Diagnosed diagnostics) -> diagnostics |> List.map _.Id
             | Error other -> [ $"{other}" ]
 
         Assert.Contains("PRJ032", ids "Std.Kernel")
@@ -871,7 +868,7 @@ type ModulePackageTests() =
 
         match Service.build (Path.Combine(root, "app", "buk.toml")) (Path.Combine(root, "out")), expected with
         | Ok artifact, "" -> Assert.Equal(42, run artifact.ExecutablePath)
-        | Error(UserDiagnostics diagnostics), id when id <> "" ->
+        | Error(Helpers.Diagnosed diagnostics), id when id <> "" ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = id)
         | other, _ -> failwithf "expected '%s', got %A" expected other
 
@@ -936,11 +933,10 @@ type ModulePackageTests() =
         // Every session uses import preparation, so the missing path is rejected before
         // binding and cannot leak Parts.Local's private declaration into Main.
         match Service.emitHir manifest with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.DiagnosedIn(sources, diagnostics)) ->
             let diagnostic =
                 diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM211")
 
-            let sources = Service.rootDiagnosticSource manifest
 
             let main =
                 sources |> List.find (fun source -> source.SourceFile.EndsWith("main.buk"))
@@ -1050,14 +1046,14 @@ name = "{sdkName}"
             |> ignore
 
             match Service.build libraryManifest (Path.Combine(root, "out")) with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.DiagnosedIn(sources, diagnostics)) ->
                 let diagnostic =
                     diagnostics
                     |> List.filter (fun diagnostic -> diagnostic.Id = expected)
                     |> List.exactlyOne
 
                 let native =
-                    Service.rootDiagnosticSource libraryManifest
+                    sources
                     |> List.find (fun source -> source.SourceFile.EndsWith("native.buk"))
 
                 Assert.Equal(Some(Text.fileId native.Content), diagnostic.FileId)
@@ -1093,7 +1089,7 @@ name = "{sdkName}"
 
         let built =
             match Service.build manifest (Path.Combine(root, "out")) with
-            | Error(UserDiagnostics diagnostics) -> diagnostics |> List.map _.Id
+            | Error(Helpers.Diagnosed diagnostics) -> diagnostics |> List.map _.Id
             | other -> failwithf "expected the import diagnostic, got %A" other
 
         let facts =
@@ -1135,14 +1131,14 @@ name = "{sdkName}"
 
         match Service.build manifest (Path.Combine(root, "out")), expected with
         | Ok artifact, "" -> Assert.Equal(42, run artifact.ExecutablePath)
-        | Error(UserDiagnostics diagnostics), id when id <> "" ->
+        | Error(Helpers.DiagnosedIn(sources, diagnostics)), id when id <> "" ->
             let diagnostic =
                 diagnostics
                 |> List.filter (fun diagnostic -> diagnostic.Id = id)
                 |> List.exactlyOne
 
             let main =
-                Service.rootDiagnosticSource manifest
+                sources
                 |> List.find (fun source -> source.SourceFile.EndsWith("main.buk"))
 
             Assert.Equal(Some(Text.fileId main.Content), diagnostic.FileId)
@@ -1210,7 +1206,7 @@ name = "{sdkName}"
 
         match Service.build manifest (Path.Combine(root, "out")), expected with
         | Ok artifact, "" -> Assert.Equal(42, run artifact.ExecutablePath)
-        | Error(UserDiagnostics [ diagnostic ]), id when id <> "" ->
+        | Error(Helpers.Diagnosed [ diagnostic ]), id when id <> "" ->
             Assert.Equal(id, diagnostic.Id)
 
             for part in [ "module Lib.One (src/one.buk)"; "module Lib.Two (src/two.buk)" ] do
@@ -1258,7 +1254,7 @@ name = "{sdkName}"
                   "module Main;\n\n@export(.C)\nexport func Probe(value: i32): i32 [noalloc, no_panic, no_trap] { return value; }\n\n@export(.C)\nexport func Probe(value: i64): i64 [noalloc, no_panic, no_trap] { return value; }\n\nexport func Main(): i32 { return 0; }\n" ]
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Equal<string list>([ "SEM370" ], diagnostics |> List.map _.Id)
+        | Error(Helpers.Diagnosed diagnostics) -> Assert.Equal<string list>([ "SEM370" ], diagnostics |> List.map _.Id)
         | other -> failwithf "duplicate C export: unexpected %A" other
 
     // HIR verification keys type names by declaring module (MD1 records): the same name in two
@@ -1387,7 +1383,7 @@ name = "{sdkName}"
             "module Main;\n\nimport P.{Helper};\nimport Q.{Helper};\nimport App.Other.{Two};\n\nexport func Main(): i32\n{\n    return Helper() + Two();\n}\n"
 
         match Service.build (Path.Combine(root, "app", "buk.toml")) (Path.Combine(root, "out-one")) with
-        | Error(UserDiagnostics [ diagnostic ]) ->
+        | Error(Helpers.Diagnosed [ diagnostic ]) ->
             Assert.Equal("SEM370", diagnostic.Id)
             Assert.Contains("dependency module P", diagnostic.Message)
             Assert.Contains("dependency module Q", diagnostic.Message)

@@ -216,11 +216,6 @@ module Service =
     let applySemanticFixes = CanonicalFixes.applySemanticFixes
     let applySemanticFix = CanonicalFixes.applySemanticFix
 
-    let rootDiagnosticSourceFor = CompilationHost.rootDiagnosticSource
-
-    let rootDiagnosticSource manifestPath =
-        CompilationHost.rootDiagnosticSource (BuildRequest.ofProcess ()) manifestPath
-
     let findLinker () =
         CompilationHost.findLinker (BuildRequest.ofProcess ())
 

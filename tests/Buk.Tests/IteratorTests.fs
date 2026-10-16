@@ -50,7 +50,7 @@ conform Counter to Iterator;
 
     let rejected source =
         match build source with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.DoesNotContain(diagnostics, fun diagnostic -> diagnostic.Category = DiagnosticCategory.Syntax)
             diagnostics
         | value -> failwithf "expected source diagnostics, got %A" value

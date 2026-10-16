@@ -318,12 +318,9 @@ module internal IncrementalParity =
               Work = work (Some queries) },
             Some queries
         | Error(failure, queries) ->
-            let rootSource () =
-                Service.rootDiagnosticSourceFor request pin.Manifest
-
             { Exit = Program.exitCode failure
-              Diagnostics = Program.failureDocument rootSource failure
-              Lines = Program.failureLines request.WorkingDirectory rootSource failure
+              Diagnostics = Program.failureDocument failure
+              Lines = Program.failureLines request.WorkingDirectory failure
               Warnings = error.ToString()
               Files =
                 let previous = Map.ofList before

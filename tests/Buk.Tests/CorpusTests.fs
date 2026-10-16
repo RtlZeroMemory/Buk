@@ -528,15 +528,12 @@ module internal CorpusCase =
                         manifest
                         (Path.Combine(root, "out")))
 
-            let sources () = Service.rootDiagnosticSource manifest
-
             // One resolution route: `facts check` reports exactly what the build reports.
             if Directory.Exists casePath then
                 let built =
                     match result with
                     | Ok _ -> []
-                    | Error(UserDiagnostics diagnostics) ->
-                        let sources = sources ()
+                    | Error(Helpers.DiagnosedIn(sources, diagnostics)) ->
 
                         diagnostics
                         |> List.map (fun diagnostic -> diagnostic.Id, Corpus.position root sources diagnostic)
@@ -584,12 +581,11 @@ module internal CorpusCase =
                         exitCode
                         stdout
                         stderr
-            | Corpus.Fail, Error(UserDiagnostics diagnostics) ->
+            | Corpus.Fail, Error(Helpers.DiagnosedIn(sources, diagnostics)) ->
                 match diagnostics |> List.collect Corpus.internalIdentities with
                 | [] -> ()
                 | texts -> failwithf "%s: diagnostics show internal identities:\n%s" path (String.concat "\n" texts)
 
-                let sources = sources ()
 
                 let mismatches =
                     diagnostics
@@ -612,11 +608,11 @@ module internal CorpusCase =
                         expected
                         (Corpus.describe root sources diagnostics)
             | Corpus.Fail, Ok _ -> failwithf "%s: expected compilation to fail, but it succeeded" path
-            | _, Error(UserDiagnostics diagnostics) ->
+            | _, Error(Helpers.DiagnosedIn(sources, diagnostics)) ->
                 failwithf
                     "%s: expected compilation to succeed, got:\n%s"
                     path
-                    (Corpus.describe root (sources ()) diagnostics)
+                    (Corpus.describe root sources diagnostics)
             | _, Error failure -> failwithf "%s: compiler failure: %A" path failure)
 
 // The corpus runs as `Corpus.shardCount` classes. xUnit runs the rows of one theory one after another
@@ -797,7 +793,7 @@ type CorpusHeaderTests() =
             let manifest = Corpus.writePackage root casePath case
 
             match Service.build manifest (Path.Combine(root, "out")) with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Contains(
                     diagnostics,
                     fun diagnostic ->
@@ -1293,8 +1289,7 @@ type CorpusDiagnosticTextTests() =
 
             let value =
                 match Service.build manifest (Path.Combine(root, "out")) with
-                | Error(UserDiagnostics diagnostics)
-                | Error(PackageDiagnostics(_, diagnostics)) ->
+                | Error(Helpers.Diagnosed diagnostics) ->
                     diagnostics |> List.filter (fun value -> value.Id = id) |> List.exactlyOne
                 | other -> failwithf "%s: expected %s, got %A" path id other
 

@@ -291,7 +291,7 @@ type SemanticFoundationGenericTests() =
         let root = Helpers.tempSourcePackage source
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun problem -> problem.Id = expected)
+        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains(diagnostics, fun problem -> problem.Id = expected)
         | result -> failwithf "expected %s diagnostic, got %A" expected result
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Inference")>]
@@ -352,7 +352,7 @@ type SemanticFoundationGenericTests() =
         let root = Helpers.tempSourcePackage source
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
         | result -> failwithf "expected %s diagnostic, got %A" expected result
 
     [<Fact; Trait("Category", "SemanticCore")>]
@@ -408,7 +408,7 @@ type SemanticFoundationGenericTests() =
         let root = Helpers.tempSourcePackage source
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.True(
                 diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = expected),
                 $"expected {expected}, got {diagnostics |> List.map _.Id}"

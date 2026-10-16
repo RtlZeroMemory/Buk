@@ -1076,7 +1076,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
 
         if reuseSource then
             match result with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
             | value -> failwithf "expected retired String diagnostic, got %A" value
         else
@@ -1095,7 +1095,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
             )
 
         match Service.build (Path.Combine(implicitRoot, "buk.toml")) (Path.Combine(implicitRoot, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM137")
+        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM137")
         | value -> failwithf "expected ineligible implicit conversion, got %A" value
 
         let explicitRoot =

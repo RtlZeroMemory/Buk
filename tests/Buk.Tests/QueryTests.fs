@@ -1505,11 +1505,10 @@ type QueryTests() =
 
         let built =
             match result with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.DiagnosedIn(sources, diagnostics)) ->
                 Assert.True(rejected)
                 let diagnostic = Assert.Single diagnostics
                 Assert.Equal("SEM150", diagnostic.Id)
-                let sources = Service.rootDiagnosticSource manifest
                 let file = Diagnostics.lookup sources diagnostic.FileId.Value |> Option.get
                 Assert.Equal((5, 117), Text.lineAndColumn diagnostic.Range.Value.Start file.Content)
 

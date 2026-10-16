@@ -296,7 +296,7 @@ type SharedDowngradeTests() =
         let mirAdmitted =
             match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
             | Ok _ -> true
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 if admitted then
                     failwithf "legal downgrade neighbor rejected: %s; %A" source diagnostics
 
@@ -339,7 +339,7 @@ type SharedDowngradeTests() =
         let root = Helpers.tempKernelSourcePackage source
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.True(
                 diagnostics
                 |> List.exists (fun diagnostic -> diagnostic.Id = "SEM125" || diagnostic.Id = "SEM202"),

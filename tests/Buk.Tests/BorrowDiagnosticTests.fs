@@ -38,7 +38,7 @@ type BorrowDiagnosticTests() =
 
     let rejected source =
         match build source with
-        | Error(UserDiagnostics diagnostics) -> diagnostics
+        | Error(Helpers.Diagnosed diagnostics) -> diagnostics
         | Error failure -> failwithf "expected source diagnostics, got %A" failure
         | Ok _ -> failwith "negative built successfully"
 
@@ -230,7 +230,7 @@ type BorrowDiagnosticTests() =
 
         let values =
             match result with
-            | Error(UserDiagnostics diagnostics) -> diagnostics
+            | Error(Helpers.Diagnosed diagnostics) -> diagnostics
             | other -> failwithf "expected %s, got %A" id other
 
         let value =
@@ -290,7 +290,7 @@ type BorrowDiagnosticTests() =
             CapsuleChains.build [] source [ "Std.Kernel" ] [ "Buk.Std.Kernel" ]
 
         match result with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             let value =
                 diagnostics |> List.filter (fun value -> value.Id = "SEM202") |> List.exactlyOne
 
@@ -363,7 +363,7 @@ type BorrowDiagnosticTests() =
             CapsuleChains.build [] source [ "Std.Kernel"; "Std.Memory" ] [ "Buk.Std.Kernel" ]
 
         match result with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal(expected, diagnostics |> List.filter (fun value -> value.Id = "SEM202") |> List.length)
         | other -> failwithf "expected borrow source diagnostics, got %A" other
 

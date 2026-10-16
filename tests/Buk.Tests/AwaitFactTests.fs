@@ -65,8 +65,7 @@ module internal AwaitFacts =
                 MirSourceDiagnostics.failure (PackageSources.text session.Snapshot.Sources) generic rejection
                 |> CompilerFailure.localize session.Snapshot.Sources
             with
-            | UserDiagnostics diagnostics ->
-                let sources = Service.rootDiagnosticSource manifest
+            | Helpers.DiagnosedIn(sources, diagnostics) ->
 
                 diagnostics
                 |> List.map (fun diagnostic -> diagnostic.Id, Corpus.position root sources diagnostic)
@@ -110,8 +109,7 @@ module internal AwaitFacts =
 
             let built =
                 match Service.build manifest (Path.Combine(root, "out")) with
-                | Error(UserDiagnostics diagnostics) ->
-                    let sources = Service.rootDiagnosticSource manifest
+                | Error(Helpers.DiagnosedIn(sources, diagnostics)) ->
 
                     diagnostics
                     |> List.map (fun diagnostic -> diagnostic.Id, Corpus.position root sources diagnostic)
@@ -860,8 +858,7 @@ type AwaitCapsuleTests() =
 
     static let rejectsWithSem349 (result: Result<'T, CompilerFailure>) =
         match result with
-        | Error(UserDiagnostics diagnostics)
-        | Error(PackageDiagnostics(_, diagnostics)) -> Assert.Contains("SEM349", diagnostics |> List.map _.Id)
+        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains("SEM349", diagnostics |> List.map _.Id)
         | Error failure -> failwithf "expected SEM349, got %A" failure
         | Ok _ -> failwith "a Span kept across an imported generic's await was accepted"
 

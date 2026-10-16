@@ -13,8 +13,9 @@ open Buk.Codegen
 open Buk.Mir
 open Buk.Semantics
 
-// UserDiagnostics index the request root package's member files. A dependency package's
-// members use the same file ids, so its diagnostics carry that package's sources.
+// A diagnostic that names a file arrives in PackageDiagnostics with the sources of the package
+// whose member files its file ids index (the request root's, or a dependency's): presentation
+// never re-reads a package. UserDiagnostics are file-less (project and manifest problems).
 type CompilerFailure =
     | UserDiagnostics of Diagnostic list
     | PackageDiagnostics of DiagnosticSource list * Diagnostic list
@@ -46,10 +47,22 @@ module CompilerFailure =
         | CodegenRejected message -> InfrastructureFailure message
         | CodegenInvariant message -> CompilerInvariantFailure message
 
-    /// Localizes a package's diagnostics from its composite source space to member files.
+    /// The failure of a package's localized diagnostics: PackageDiagnostics with the package's
+    /// sources when any names a file, else file-less UserDiagnostics (DIAG-003 item 3, BP-R100).
+    let ofPackageDiagnostics (sources: Buk.SourceSyntax.PackageSources) (diagnostics: Diagnostic list) =
+        if diagnostics |> List.exists _.FileId.IsSome then
+            PackageDiagnostics(Diagnostics.packageSources sources, diagnostics)
+        else
+            UserDiagnostics diagnostics
+
+    /// Localizes a package's diagnostics from its composite source space to member files; the
+    /// one route by which a package's source diagnostics become a failure that carries them.
     let localize (sources: Buk.SourceSyntax.PackageSources) failure =
         match failure with
-        | UserDiagnostics diagnostics -> UserDiagnostics(diagnostics |> List.map (Diagnostics.localize sources))
+        | UserDiagnostics diagnostics ->
+            diagnostics
+            |> List.map (Diagnostics.localize sources)
+            |> ofPackageDiagnostics sources
         | PackageDiagnostics(files, diagnostics) ->
             PackageDiagnostics(files, diagnostics |> List.map (Diagnostics.localize sources))
         | other -> other

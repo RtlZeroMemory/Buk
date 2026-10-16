@@ -61,10 +61,10 @@ module internal ThreadScopeSplitCase =
         // A helper (`WriteHalves`) whose children borrow its Change parameters is SEM351
         // since G1b, fail-closed: no boundary relation yet says the scope retains a helper's
         // parameter (backlog-borrow-fix-g1b). The block rows keep the sibling matrix.
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) when not block ->
+        | Error(Helpers.Diagnosed diagnostics) when not block ->
             RuntimeSupport.expectUserRule "SEM351" "'WriteHalves'" diagnostics
         | Ok artifact when conflict = "none" -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) when conflict <> "none" ->
+        | Error(Helpers.Diagnosed diagnostics) when conflict <> "none" ->
             RuntimeSupport.expectUserRule "SEM202" (if block then "a closure" else "'WriteHalves'") diagnostics
         | result -> failwithf "unexpected split child result: %A" result
 

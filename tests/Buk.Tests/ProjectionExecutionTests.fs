@@ -537,7 +537,7 @@ type ProjectionExecutionTests() =
                 match
                     Service.build (Path.Combine(negativeTool, "buk.toml")) (Path.Combine(root, $"out-rejected-{index}"))
                 with
-                | Error(UserDiagnostics diagnostics) ->
+                | Error(Helpers.Diagnosed diagnostics) ->
                     Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
                 | Ok _ -> failwithf "expected source-present %s at %d, found success" expected index
                 | other -> failwithf "expected source-present %s at %d, found %A" expected index other
@@ -1414,7 +1414,7 @@ type ProjectionExecutionTests() =
                 File.WriteAllText(Path.Combine(tool, "src", "main.buk"), rejected)
 
                 match Service.build (Path.Combine(tool, "buk.toml")) (Path.Combine(root, $"out-rejected-{index}")) with
-                | Error(UserDiagnostics diagnostics) ->
+                | Error(Helpers.Diagnosed diagnostics) ->
                     Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
                 | other -> failwithf "expected source-free %s, found %A" expected other
         finally
@@ -1480,7 +1480,7 @@ type ProjectionExecutionTests() =
 
         let withSource =
             match Service.build manifest (Path.Combine(root, "out-rejects")) with
-            | Error(UserDiagnostics diagnostics) -> witness diagnostics
+            | Error(Helpers.Diagnosed diagnostics) -> witness diagnostics
             | other -> failwithf "expected SEM418 with the producer source, found %A" other
 
         File.Delete librarySource
@@ -2118,8 +2118,7 @@ export func Snapshot[T](ignored: T): i32
                     File.WriteAllText(Path.Combine(packageRoot, "src", "core.buk"), modelSource)
 
                     match Service.build (Path.Combine(packageRoot, "buk.toml")) (Path.Combine(packageRoot, "out")) with
-                    | Error(UserDiagnostics diagnostics)
-                    | Error(PackageDiagnostics(_, diagnostics)) -> diagnostics
+                    | Error(Helpers.Diagnosed diagnostics) -> diagnostics
                     | result -> failwithf "expected with-source user diagnostics, got %A" result
 
                 let shape (diagnostics: Diagnostic list) =

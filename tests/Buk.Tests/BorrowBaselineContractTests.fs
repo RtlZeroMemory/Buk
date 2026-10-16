@@ -168,7 +168,7 @@ type BorrowBaselineContractTests() =
             | Error failure ->
                 File.WriteAllText(
                     Path.Combine(root, "service-failure.json"),
-                    Program.failureDocument (fun () -> Service.rootDiagnosticSource manifest) failure
+                    Program.failureDocument failure
                 )
 
                 failwith "the service route failed; its complete failure is retained privately"

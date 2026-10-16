@@ -55,8 +55,7 @@ type DiagnosticExplanationTests() =
         let slug = code.ToLowerInvariant()
 
         match DiagnosticExplanationTests.Build entry $"explain-{slug}-example" entry.Example with
-        | Error(UserDiagnostics diagnostics)
-        | Error(PackageDiagnostics(_, diagnostics)) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.NotEmpty diagnostics
             Assert.All(diagnostics, fun diagnostic -> Assert.Equal(code, diagnostic.Id))
         | result -> failwithf "the %s example did not report %s: %A" code code result

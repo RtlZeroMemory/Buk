@@ -91,7 +91,8 @@ module internal SemanticOperations =
             Error(InfrastructureFailure "SVC017 semantic explanation currently requires a single-module package")
         else
             match session.Explain subject with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(UserDiagnostics diagnostics)
+            | Error(PackageDiagnostics(_, diagnostics)) ->
                 Ok(
                     SemanticExplanations.rejected
                         subject

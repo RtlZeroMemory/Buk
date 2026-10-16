@@ -137,7 +137,7 @@ export func Sum(p: P): i32 { return i32.From(Read(p.Value.A)) + i32.From(Read(p.
         let root = Helpers.tempKernelSourcePackage source
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             let diagnostic = Assert.Single diagnostics
             Assert.Equal("SEM410", diagnostic.Id)
             Assert.Equal(Unsupported, diagnostic.Category)
@@ -280,7 +280,7 @@ export func Main(in storage: Allocator): i32 {
         let rejectedRoot, rejectedManifest = package false
 
         match Service.build rejectedManifest (Path.Combine(rejectedRoot, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
+        | Error(Helpers.Diagnosed diagnostics) -> Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
         | Error failure -> failwithf "unexpected cross-package loop failure: %A" failure
         | Ok _ -> failwith "a loop-carried view reached v through another package's Pass and was not borrowed"
 
@@ -675,7 +675,7 @@ export func Main(in storage: Allocator): i32 {
                 $"module Main; export func Main(): i32 {{ var a: [i32; 4] = [1; 4]; var b: [i32; 4] = [1; 4]; {statements} }}"
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             let messages =
                 diagnostics
                 |> List.filter (fun diagnostic -> diagnostic.Id = "SEM202")
@@ -710,7 +710,7 @@ export func Main(in storage: Allocator): i32 {
         let rejectedRoot = Helpers.tempSourcePackage rejected
 
         match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             let diagnostic =
                 diagnostics
                 |> List.tryFind (fun diagnostic ->
@@ -781,7 +781,7 @@ export func Main(in storage: Allocator): i32 {
         let rejectedRoot = Helpers.tempSourcePackage rejected
 
         match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
         | Error problem -> failwith $"shared lending conflict was not source-linked: {problem}"
         | Ok _ -> failwith $"{selection} allowed a live item across the next Change"
 
@@ -795,7 +795,7 @@ export func Main(in storage: Allocator): i32 {
         let root = Helpers.tempSourcePackage useBound
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics [ diagnostic ]) ->
+        | Error(Helpers.Diagnosed [ diagnostic ]) ->
             Assert.Equal(
                 "'cell' is reset here while 'borrowed', which borrows from it, is still live",
                 diagnostic.Message
@@ -815,7 +815,7 @@ export func Main(in storage: Allocator): i32 {
         let root = Helpers.tempSourcePackage stored
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM351" "'Store'" diagnostics
+        | Error(Helpers.Diagnosed diagnostics) -> RuntimeSupport.expectUserRule "SEM351" "'Store'" diagnostics
         | result -> failwithf "expected SEM351 for a stored borrowed result, got %A" result
 
     [<Fact; Trait("Category", "BorrowCore")>]
@@ -828,7 +828,7 @@ export func Main(in storage: Allocator): i32 {
             let root = Helpers.tempSourcePackage source
 
             match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-            | Error(UserDiagnostics [ diagnostic ]) ->
+            | Error(Helpers.Diagnosed [ diagnostic ]) ->
                 Assert.Equal("SEM351", diagnostic.Id)
                 Assert.Contains("'local'", diagnostic.Message)
                 Assert.Contains("'local' is declared here", diagnostic.Related |> List.map _.Label)
@@ -883,7 +883,7 @@ export func Main(in storage: Allocator): i32 {
             Assert.Contains(field, human)
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             let diagnostic =
                 diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM202")
 
@@ -3138,7 +3138,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
             File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
 
             match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, $"dying-out-{index}")) with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
             | other -> failwithf "the dying payload kept through %s was accepted from source: %A" name other
 
@@ -3805,7 +3805,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
             let root = Helpers.tempSourcePackage source
 
             match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-            | Error(UserDiagnostics values) -> values
+            | Error(Helpers.Diagnosed values) -> values
             | result -> failwithf "expected user diagnostics, got %A" result
 
         let slot =
@@ -3908,7 +3908,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let root = Helpers.tempSourcePackage source
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             let conflict = diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM202")
             Assert.Contains("'token'", conflict.Message)
 
@@ -3939,7 +3939,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         // so `old` keeps it live. REPLACE-RESULT-BACKING-001 reopens it; PR66 accepted it
         // only because the retained loan sat on a dead carrier.
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             let written = if mutateOld then "first" else "second"
 
             let conflict =

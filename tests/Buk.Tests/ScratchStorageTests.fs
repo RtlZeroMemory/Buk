@@ -196,7 +196,7 @@ type ScratchStorageTests() =
             build ("module Main; " + declaration + " export func Main(): i32 { return 42; }")
 
         match result with
-        | Error(UserDiagnostics diagnostics) -> Assert.Equal<string list>([ expectedId ], diagnostics |> List.map _.Id)
+        | Error(Helpers.Diagnosed diagnostics) -> Assert.Equal<string list>([ expectedId ], diagnostics |> List.map _.Id)
         | Error problem -> failwithf "scratch escape did not produce source diagnostics: %A" problem
         | Ok _ -> failwith "a scratch-backed view or callable escaped its lexical region"
 
@@ -209,7 +209,7 @@ type ScratchStorageTests() =
 
         match result with
         | Ok artifact when accepted -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        | Error(UserDiagnostics diagnostics) when not accepted ->
+        | Error(Helpers.Diagnosed diagnostics) when not accepted ->
             Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id)
         | result -> failwithf "unexpected storage-view authority result: %A" result
 

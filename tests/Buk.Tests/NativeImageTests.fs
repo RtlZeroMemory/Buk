@@ -880,7 +880,7 @@ type NativeImageTests() =
             let render result =
                 match result with
                 | Ok _ -> failwith "broken consumer program built"
-                | Error(UserDiagnostics diagnostics, _)
+                | Error(Helpers.Diagnosed diagnostics, _)
                 | Error(PackageDiagnostics(_, diagnostics), _) ->
                     diagnostics |> List.map Diagnostics.render |> String.concat "\n"
                 | Error(InfrastructureFailure message, _) -> "infrastructure:" + message

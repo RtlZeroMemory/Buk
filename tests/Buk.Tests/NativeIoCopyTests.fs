@@ -546,7 +546,7 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
             File.WriteAllText(sourcePath, invalid)
 
             match Service.build manifest (Path.Combine(root, "rejected")) with
-            | Error(UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule rule name diagnostics
+            | Error(Helpers.Diagnosed diagnostics) -> RuntimeSupport.expectUserRule rule name diagnostics
             | result -> failwithf "expected Writer source retention rejection, got %A" result
 
             match compile invalid with

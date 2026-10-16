@@ -38,7 +38,7 @@ module BorrowMatrixArtifact =
 
     let private consumerFailure =
         function
-        | ConsumerDiagnostics diagnostics -> UserDiagnostics diagnostics
+        | ConsumerDiagnostics diagnostics -> Helpers.Diagnosed diagnostics
         | ConsumerCancelled -> CompilationCancelled
         | ConsumerCapacity capacity -> CompilationCapacity capacity
         | ConsumerInvariant problem -> CompilerInvariantFailure problem
@@ -56,11 +56,6 @@ module BorrowMatrixArtifact =
         let sources =
             Text.admit (SourceFileId.create 1) consumerBytes
             |> Result.map (PackageSources.single consumerPath "main.buk")
-
-        let sourceLookup () =
-            match sources with
-            | Ok sources -> Diagnostics.packageSources sources
-            | Error _ -> []
 
         let mutable nativeInputs: NativeLinkInput list = []
         let mutable nativeOrder: NativeLinkItem list = []
@@ -266,10 +261,12 @@ module BorrowMatrixArtifact =
         match result with
         | Ok executable -> 0, executable + Environment.NewLine, ""
         | Error failure ->
-            let lookup =
-                if producer |> Result.isError then
-                    (fun () -> Service.rootDiagnosticSource manifest)
-                else
-                    sourceLookup
+            // The consumer compile here is the engine's own source-free route: its source
+            // diagnostics carry the consumer's sources as the CLI's root failures do.
+            let failure =
+                match failure, sources with
+                | UserDiagnostics diagnostics, Ok consumer when producer |> Result.isOk ->
+                    CompilerFailure.ofPackageDiagnostics consumer diagnostics
+                | _ -> failure
 
-            Program.exitCode failure, "", Program.failureDocument lookup failure + Environment.NewLine
+            Program.exitCode failure, "", Program.failureDocument failure + Environment.NewLine

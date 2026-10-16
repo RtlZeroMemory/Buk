@@ -1674,7 +1674,7 @@ type BorrowBaselineLedgerTests() =
               [ "BKI201 invalid callable contract: Reject" ] ] do
             match build app with
             | Ok _ -> Assert.Fail($"{name} compiled; re-adjudicate its census row")
-            | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Fail($"{name} now reports user diagnostics: %A{diagnostics}")
             | Error failure ->
                 // %A escapes the quotes inside the failure message; compare the unescaped text.
@@ -1709,28 +1709,28 @@ type BorrowBaselineLedgerTests() =
         // returned out of the region) is the located rejection the language requires since
         // SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness integration; BP-R66): SEM351, never acceptance.
         match build "bp-r22-holder-from-scratch-mir062" with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the BP-R22 MIR062 probe: expected the C33 rejection SEM351, got %A{other}")
 
         // BP-R44: the SplitAtMut cursor probe (MIR061 family, DIAG-003 item 13) keeps its internal failure.
         match build "bp-r44-m1-splitatmut-mir061" with
         | Ok _ -> Assert.Fail "the BP-R44 MIR061 probe compiled; re-adjudicate its census case"
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Fail($"the BP-R44 MIR061 probe now reports user diagnostics: %A{diagnostics}")
         | Error failure -> Assert.Contains("MIR061 forwarded relation cannot weaken its source loan", $"%A{failure}")
 
         // BP-R49: a struct-literal Replace argument through a MutView token fails consumer verification.
         match build "bp-r49-replace-struct-literal-hir004" with
         | Ok _ -> Assert.Fail "the BP-R49 HIR004 probe compiled; re-adjudicate its census row"
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Fail($"the BP-R49 HIR004 probe now reports user diagnostics: %A{diagnostics}")
         | Error failure -> Assert.Contains("HIR004 malformed statement", $"%A{failure}")
 
         // H: the C33 writer's two-token probe (scratch Shared stored through slot.Replace) fails consumer verification.
         match build "h-hir054-two-token-fn" with
         | Ok _ -> Assert.Fail "the HIR054 two-token probe compiled; re-adjudicate its census row"
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Fail($"the HIR054 two-token probe now reports user diagnostics: %A{diagnostics}")
         | Error failure -> Assert.Contains("HIR054 invalid Copy read through View", $"%A{failure}")
 
@@ -1741,7 +1741,7 @@ type BorrowBaselineLedgerTests() =
               "bp-r53-x-field-read-first"
               "bp-r53-x-field" ] do
             match build name with
-            | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
             | other -> Assert.Fail($"{name}: expected today's SEM351 false rejection, got %A{other}")
 
@@ -1786,7 +1786,7 @@ type BorrowBaselineLedgerTests() =
                 (Path.Combine(root, "buk.toml"))
                 (Path.Combine(root, "out"))
         with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"{name}: expected the C33 rejection SEM351, got %A{other}")
 
@@ -1820,7 +1820,7 @@ type BorrowBaselineLedgerTests() =
                 "roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk"
         with
         | Ok _ -> Assert.Fail "the h27 HIR027 probe compiled; re-adjudicate its census row"
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Fail($"the h27 HIR027 probe now reports user diagnostics: %A{diagnostics}")
         | Error failure -> Assert.Contains("HIR027 loop body retires outer local", $"%A{failure}")
 

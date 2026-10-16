@@ -197,16 +197,14 @@ module internal BorrowMatrixEngine =
               Stdout = ""
               Stderr = lines [ $"Unhandled exception. {error}" ] }
 
-    let private rootSource manifest () = Service.rootDiagnosticSource manifest
-
     let private humanFailure directory manifest failure =
-        Program.failureLines directory (rootSource manifest) failure |> lines
+        Program.failureLines directory failure |> lines
 
     /// The stderr of `bukc build --diagnostics json` for a failed build of `manifest`.
     let buildFailure manifest failure =
         { ExitCode = Program.exitCode failure
           Stdout = ""
-          Stderr = lines [ Program.failureDocument (rootSource manifest) failure ] }
+          Stderr = lines [ Program.failureDocument failure ] }
 
     /// The bukc commands of a case run in this process, through the owners Program dispatches
     /// them to and with Program's rendering of their output. The command line's persistent

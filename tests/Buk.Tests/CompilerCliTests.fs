@@ -1432,7 +1432,7 @@ type CompilerCliTests() =
                 "module Main; export trusted func Boundary(value: i32): i32 { return value; } export func Main(): i32 { return Boundary(42); }"
 
         match Service.emitHir (Path.Combine(trusted, "buk.toml")) with
-        | Error(UserDiagnostics [ diagnostic ]) ->
+        | Error(Helpers.Diagnosed [ diagnostic ]) ->
             Assert.Equal("PRJ032", diagnostic.Id)
             Assert.Contains("test needs trusted primitives authority", diagnostic.Notes)
         | result -> failwithf "expected PRJ032 for an ungranted trusted declaration, got %A" result
@@ -1456,7 +1456,7 @@ type CompilerCliTests() =
         let package = Helpers.tempSourcePackage text
 
         match Service.emitHir (Path.Combine(package, "buk.toml")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             // The broken `Main` is dropped and the clean `trusted` declaration still binds
             // (DIAG-003 item 1); its authority cascade is what PRJ032 explains (item 6).
             let syntax, rest =

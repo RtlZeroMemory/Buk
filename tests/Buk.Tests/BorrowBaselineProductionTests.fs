@@ -25,7 +25,7 @@ type BorrowBaselineProductionTests() =
 
     let overlapSessionMatches =
         function
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             diagnostics.Length = 8
             && (diagnostics
                 |> List.forall (fun diagnostic ->
@@ -413,7 +413,7 @@ type BorrowBaselineProductionTests() =
                 )
 
                 match ready with
-                | Error(UserDiagnostics diagnostics) ->
+                | Error(Helpers.Diagnosed diagnostics) ->
                     Assert.All(
                         diagnostics,
                         fun diagnostic -> Assert.True(diagnostic.FileId.IsSome && diagnostic.Range.IsSome)
@@ -561,7 +561,7 @@ type BorrowBaselineProductionTests() =
                 admission,
                 Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Category = Invariant })))
             | "compiler-invariant" -> admission, Error(CompilerInvariantFailure "MIR051 unrelated invariant")
-            | "wrong-count" -> admission, Error(UserDiagnostics(List.tail diagnostics))
+            | "wrong-count" -> admission, Error(Helpers.Diagnosed(List.tail diagnostics))
             | "accepted" -> admission, Ok()
             | "wrong-admission" -> Error "MIR051 unrelated invariant", ready
             | "accepted-admission" -> Ok(), ready
@@ -697,7 +697,7 @@ type BorrowBaselineProductionTests() =
 
         PrimitiveParity.caseSession "borrow-measurement-negative" path (fun session ->
             match session.Mir() with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
             | other -> failwithf "expected the live-loan SEM202 control, got %A" other)
 
