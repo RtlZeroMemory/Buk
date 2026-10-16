@@ -246,7 +246,7 @@ OPTIONAL = {
         'the FN2 lineage proof and the prior_backed_by authority check admit it; Mv is inferred '
         'prior_backed_by(result, a) (was MIR062, the contract not produced). The one-token and bound two-token '
         'exchanges run 42 natively and in oracle builds, source-free agrees, the scratch twins are SEM329. The '
-        'nested form (z8d) is MIR056, TV-16's.',
+        'nested form (z8d) is MIR056, owned by TV-16.',
         [RUN + BP + 'fn2-look-token-allocation-backed-exchange.buk', RUN + BP + 'fn2-look-token-two-token-bound-exchange.buk',
          RUN + BP + 'fn2-change-token-allocation-backed-exchange.buk',
          FAIL + BP + 'fn2-look-token-allocation-backed-scratch.buk',
@@ -254,7 +254,7 @@ OPTIONAL = {
     'internal/look-holder-write-token-forward-MIR027': (
         'REPAIR',
         'BP-R129 (P3-2 sibling): both programs are invalid (a write token in a Look holder is a shared downgrade); '
-        'the inferred reading whose authority its source lacks stays unavailable, so the body's located SEM202 is '
+        'the inferred reading whose authority its source lacks stays unavailable, so the located SEM202 of the body is '
         'reported, never MIR027.',
         [FAIL + RAS + 'look-holder-forward-h2-excl.buk', FAIL + RAS + 'look-holder-forward-h3-visible.buk']),
 }
@@ -268,7 +268,9 @@ for key, (verdict, reason, paths) in ADJUDICATIONS.items():
             row['caseRefs'].append(path)
     row['mechanism'] = {'verdict': verdict, 'reason': reason, 'trigger': 'BORROW-PRECISION-001 RELATIONS',
                         'stdImpact': 'none'}
-    row['openGaps'] = ['current-execution-in-ledger']
+    # A required variant without a case reference keeps its variant gap (the ledger's rule).
+    row['openGaps'] = ['current-execution-in-ledger'] + [
+        'variant:' + variant['id'] for variant in row.get('requiredVariants', []) if not variant['caseRefs']]
     report.append('adjudicated ' + key)
 
 with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
