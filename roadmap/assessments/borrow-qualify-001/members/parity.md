@@ -47,6 +47,11 @@ families; the oracle needs no code change, only a rerun and a recount.
   BorrowMatrixSnapshotEngineTests, BorrowBaselineLedgerTests, BorrowBaselineReplayTests,
   BorrowBaselineReplayConsumerTests, BorrowBaselineReplayPolicyTests and the `Slice=architecture` classes).
 - TRX S (`BUK_VERIFY=shadow-assert`): `.buk/test-results/7d712e52cc8342e49e952ac4451165f5/k3nig_NULLPTRXDE_2026-10-16_22_05_28_net10.0.trx`, 336/336, the same 19 classes.
+- Review r1 fix round (PARITY-W3), the same selection and 19 classes after the fixes:
+  TRX P2 (Production) `.buk/test-results/b1e6b0a41d9945ecb5d672547bcef364/k3nig_NULLPTRXDE_2026-10-17_02_25_54_net10.0.trx`, 336/336;
+  TRX S2 (`BUK_VERIFY=shadow-assert`) `.buk/test-results/986a89a390964f3ca7effd486ad16653/k3nig_NULLPTRXDE_2026-10-17_02_39_27_net10.0.trx`, 336/336.
+  The sample test now asserts agreements + not compared = planned, zero divergences and the
+  published stage of every row; the genuine fixture also runs `parity-rejudge`.
 - Full run directory `.buk/parity-full2` (ignored; hashes in the manifest). Source-side classes:
   stored pairs 32 accepted, 46 rejected, 3 unsupported; library cells 100 accepted, 285 rejected;
   corpus 1,802 accepted, 1,960 rejected (corpus cases carry no matrix verdict header).
