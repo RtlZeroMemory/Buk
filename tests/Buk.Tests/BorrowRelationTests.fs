@@ -4740,7 +4740,15 @@ type BorrowRelationTests() =
 
             { input [ 0; 1; 99 ] [ 0, 1; 1, 99 ] loans [ loan 1, point 99; loan 2, point 99 ] [] [] accesses with
                 Points = [ point 0; point 1; point 99 ] }
-            |> BorrowSolve.solveBoundaryLoans ignore order function' pointIds issues (ResizeArray()) Set.empty
+            |> BorrowSolve.solveBoundaryLoans
+                ignore
+                order
+                function'
+                pointIds
+                issues
+                (ResizeArray())
+                Set.empty
+                (lazy (Dictionary<LoanId * PointId, Place>() :> IReadOnlyDictionary<_, _>))
 
         // Only the absent point conflicts: no structured conflict, one unlocated rule.
         let absentProblem, absent = solve [ issue 1 0 ] [ write 99 ]

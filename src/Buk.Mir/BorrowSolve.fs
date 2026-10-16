@@ -64,8 +64,7 @@ module internal BorrowSolve =
         |> List.choose (fun error ->
             match error with
             | ConflictingLoans(point, _, _)
-            | ConflictingAccess(point, _, _)
-            | InvalidatedLiveBacking(point, _, _) when not (accounted error) -> Some point
+            | ConflictingAccess(point, _, _) when not (accounted error) -> Some point
             | _ -> None)
         |> List.distinct
 
@@ -264,7 +263,7 @@ module internal BorrowSolve =
                   ConflictLocation = conflictAt }
         | _ -> None
 
-    // A conflicting loan, access or invalidated backing and an unproven crossing are the
+    // A conflicting loan or access and an unproven crossing are the
     // program's errors even when the solver pairs no witness with them: every conflict error no
     // witness accounts for is reported at its point (BORROW-WITNESS-001 T3.1), then the rules
     // without a point. Structural relation errors remain invariants.
@@ -357,7 +356,6 @@ module internal BorrowSolve =
                     Map.tryFind loan reservations
                     |> Option.map (fun reservation ->
                         ({ Loan = loan
-                           Origin = OriginId.create (LoanId.value loan)
                            Place = reservation.Place
                            Kind = ExclusiveLoan
                            Point = reservation.ReservedAt }
@@ -385,8 +383,7 @@ module internal BorrowSolve =
                 | ConflictingLoans(point, left, right) ->
                     if (loan = left || loan = right) && reported error then
                         addConflict error point loan lastUse
-                | ConflictingAccess(point, candidate, _)
-                | InvalidatedLiveBacking(point, candidate, _) when candidate = loan && reported error ->
+                | ConflictingAccess(point, candidate, _) when candidate = loan && reported error ->
                     addConflict error point loan lastUse
                 | _ -> ()
 
