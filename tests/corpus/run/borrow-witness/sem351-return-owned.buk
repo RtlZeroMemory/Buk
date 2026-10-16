@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-WITNESS-001 T3.3: the executed repair of the SEM351 snapshot case
+// (fail/memory-safety/take-transfer-local-escape.buk): "return or store an owned value instead
+// of the borrowed one". Make returns the owned array; the caller borrows from its own copy.
+module Main;
+func Make(): [u8; 4] { var local: [u8; 4] = [42; 4]; return local; }
+export func Main(): i32 { let v = Make(); return i32.Truncate(v.AsSpan().Count()) + 38; }

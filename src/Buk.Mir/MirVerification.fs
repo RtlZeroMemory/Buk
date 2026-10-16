@@ -146,6 +146,7 @@ module internal MirVerification =
                           Range = None
                           Message = "dependent extent is not a declared usize constant identity"
                           Related = []
+                          Fixes = []
                           Notes = [] }
 
         let unresolvedSnapshotTypes =
@@ -517,6 +518,7 @@ module internal MirVerification =
                                                   FileId = None
                                                   Range = None
                                                   Related = []
+                                                  Fixes = []
                                                   Notes = [] }
 
                                         owned)
@@ -605,6 +607,7 @@ module internal MirVerification =
                                           FileId = None
                                           Range = None
                                           Related = []
+                                          Fixes = []
                                           Notes = [] }
 
                                 parameters, ((if proven then required else []) @ argumentConstraints)
@@ -732,6 +735,7 @@ module internal MirVerification =
                                   Range = None
                                   Message = "signature scalar recipe lacks its owning constraint evidence"
                                   Related = []
+                                  Fixes = []
                                   Notes = [] }
 
                         let owned =
@@ -790,6 +794,7 @@ module internal MirVerification =
                                           Message =
                                             "scalar recipe lacks its owning parameter or associated constraint evidence"
                                           Related = []
+                                          Fixes = []
                                           Notes = [] }
                             | _ -> ())
                     body

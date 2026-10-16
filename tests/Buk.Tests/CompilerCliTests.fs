@@ -65,6 +65,7 @@ type CompilerCliTests() =
           Range = range
           Message = "unknown value 'missing'"
           Related = related
+          Fixes = []
           Notes = notes }
 
     let kernelApplication (source: string) =

@@ -20,6 +20,7 @@ module EntryPoint =
           Range = Some range
           Message = message
           Related = []
+          Fixes = []
           Notes = [] }
 
     // The entry file's module is the package's primary module; its name is free. In a

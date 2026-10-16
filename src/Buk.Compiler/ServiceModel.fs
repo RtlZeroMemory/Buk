@@ -168,6 +168,12 @@ type MeasureSampleV1 =
 
 type SemanticRangeV1 = { Start: int; Length: int }
 
+/// A related span with the stage's statement of its role, as the CLI JSON carries it (T3.5).
+type SemanticRelatedV1 =
+    { Start: int
+      Length: int
+      Label: string }
+
 // `File` is the member file (relative to the package manifest) a diagnostic or fix addresses,
 // when the report knows its package; ranges are local to that file.
 type SemanticDiagnosticV1 =
@@ -178,7 +184,7 @@ type SemanticDiagnosticV1 =
       Stage: string
       Range: SemanticRangeV1 option
       Message: string
-      Related: SemanticRangeV1 list
+      Related: SemanticRelatedV1 list
       Notes: string list }
 
 type NumericPolicyInputV1 = { Path: string; Sha256: string }

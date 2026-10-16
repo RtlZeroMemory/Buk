@@ -118,6 +118,7 @@ module Program =
                 for diagnostic in Diagnostics.order diagnostics do
                     writer.WriteStartObject()
                     writer.WriteString("id", diagnostic.Id)
+                    writer.WriteString("severity", Diagnostics.severity diagnostic)
                     writer.WriteString("category", $"{diagnostic.Category}")
                     writer.WriteString("stage", diagnostic.Stage)
                     writeLocation writer (Diagnostics.tryLocation sources diagnostic) diagnostic.Range
@@ -136,6 +137,22 @@ module Program =
 
                     for note in diagnostic.Notes do
                         writer.WriteStringValue note
+
+                    writer.WriteEndArray()
+                    // The repairs the stage proved (T3.4), in the diagnostic's own file.
+                    writer.WriteStartArray "fixes"
+
+                    for fix in diagnostic.Fixes do
+                        writer.WriteStartObject()
+                        writer.WriteString("id", fix.Id)
+
+                        writer.WriteString("applicability", FixApplicability.text fix.Applicability)
+
+                        writer.WriteNumber("start", fix.Range.Start)
+                        writer.WriteNumber("length", fix.Range.Length)
+                        writer.WriteString("replacement", fix.Replacement)
+                        writer.WriteString("message", fix.Message)
+                        writer.WriteEndObject()
 
                     writer.WriteEndArray()
                     writer.WriteEndObject()

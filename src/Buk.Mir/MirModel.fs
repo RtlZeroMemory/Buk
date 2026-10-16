@@ -1955,20 +1955,31 @@ type MirLocalOrigin =
       LocalId: LocalId
       Origin: TextRange }
 
+/// One witnessed borrow conflict (BORROW-WITNESS-001 T3.1): the conflicting loan, the place it
+/// borrows with its projections, every carrier that holds it (collection order) and `Item`, the
+/// carrier that holds it at the witness use (the first carrier when no use names one). A
+/// structured child's reservation has no carriers; its source is the reserved place.
 type BorrowConflict =
-    { FunctionId: FunctionId
-      Error: RelationError
-      Source: Place
-      SourceParameterIndex: int option
-      Backings: (Place * int option) list
-      Item: Place
-      LoanKind: LoanKind
-      IssuedAt: PointId
-      IssuedLocation: BlockId * int
-      WitnessUse: PointId option
-      WitnessUseLocation: (BlockId * int) option
-      ConflictAt: PointId
-      ConflictLocation: BlockId * int }
+    {
+        FunctionId: FunctionId
+        Error: RelationError
+        ConflictLoan: LoanId
+        Source: Place
+        SourceParameterIndex: int option
+        Backings: (Place * int option) list
+        Carriers: Place list
+        Item: Place
+        LoanKind: LoanKind
+        IssuedAt: PointId
+        IssuedLocation: BlockId * int
+        /// Where a structured child's Change reservation becomes active (a two-phase borrow);
+        /// None for every other loan.
+        ActivatedLocation: (BlockId * int) option
+        WitnessUse: PointId option
+        WitnessUseLocation: (BlockId * int) option
+        ConflictAt: PointId
+        ConflictLocation: BlockId * int
+    }
 
 type BorrowConflictOrigins =
     {
@@ -1985,6 +1996,18 @@ type BorrowConflictOrigins =
         IssuedOrigin: TextRange option
         WitnessUseOrigin: TextRange option
         ConflictOrigin: TextRange option
+        /// The expression whose value a statement temporary holds (the instruction that stores
+        /// it), when the loan's source is one (BORROW-WITNESS-001 T3.3).
+        TemporaryOrigin: TextRange option
+        /// The temporary's type reaches only builtin storage, views and scalars, so dropping it
+        /// later runs no user cleanup code (a bind-the-temporary repair keeps its meaning).
+        TemporaryCleanupIsStorageOnly: bool
+        /// Where a structured child's Change reservation becomes active (BorrowConflict).
+        ActivatedOrigin: TextRange option
+        /// The field path of the borrowed place and of the holding carrier below their roots
+        /// (`.A.B`, `[0]`), empty when a projection has no single source name (T3.2).
+        SourcePath: string
+        ItemPath: string
     }
 
 type SuspensionConflict =
@@ -2001,10 +2024,15 @@ type SourcedBorrowConflict =
 /// A value that cannot stay live across a suspension, with the source ranges of the value's
 /// declaration, the suspension and the enclosing function.
 type SourcedSuspensionConflict =
-    { Suspension: SuspensionConflict
-      ValueOrigin: TextRange option
-      SuspensionOrigin: TextRange option
-      EnclosingFunctionOrigin: TextRange option }
+    {
+        Suspension: SuspensionConflict
+        ValueOrigin: TextRange option
+        SuspensionOrigin: TextRange option
+        /// The nearest later read of the value after the suspension, the use that keeps it live
+        /// across it and that a repair must move (BORROW-WITNESS-001 T3.2).
+        LaterUseOrigin: TextRange option
+        EnclosingFunctionOrigin: TextRange option
+    }
 
 /// The fact a raw view or span reconstruction neither derives nor asserts, in the order
 /// Provenance checks them (RAW-RECONSTRUCTION-DIAG-001).

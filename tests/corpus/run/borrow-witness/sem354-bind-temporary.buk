@@ -1,0 +1,14 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// BORROW-WITNESS-001 T3.3/T3.4 (C25): the executed repair of the SEM354 snapshot case
+// (fail/box-element-access/temporary-outlives-statement.buk), its CAN023 fix applied verbatim:
+// the temporary `Make(a.AsSpan())` is bound to a local before the statement, as the advice says.
+module Main;
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func Make(s: Span[u8], in storage: Allocator): Box[Span[u8]] { return Box[Span[u8]].Create(s) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32 {
+    let a: [u8; 2] = [42, 7];
+    let temporary = Make(a.AsSpan());
+    let payload: Span[u8] = temporary.Get(); return i32.From(Read(payload));
+}

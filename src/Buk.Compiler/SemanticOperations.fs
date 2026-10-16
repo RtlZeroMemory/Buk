@@ -546,9 +546,10 @@ module internal SemanticOperations =
                               Diagnostics = diagnostics |> List.map (semanticDiagnosticIn sources)
                               Facts = []
                               Fixes =
-                                allocatorMigrationFixes fingerprint tree
-                                @ rejectedSourceFixes fingerprint sources tree diagnostics
-                                |> localized
+                                (allocatorMigrationFixes fingerprint tree
+                                 @ rejectedSourceFixes fingerprint sources tree diagnostics
+                                 |> localized)
+                                @ (diagnostics |> List.collect (diagnosticFixesIn sources))
                               Tests =
                                 if operation = "test" then
                                     [ { Name = "compile"

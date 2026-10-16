@@ -499,6 +499,7 @@ module ImportedTypeCatalog =
                                           Range = None
                                           Message = "imported array extent is not an exact usize constant"
                                           Related = []
+                                          Fixes = []
                                           Notes = [] }
 
                                     array.Length
