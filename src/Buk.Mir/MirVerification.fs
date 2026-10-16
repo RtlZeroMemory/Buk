@@ -186,12 +186,28 @@ module internal MirVerification =
 
         let invalidSnapshots = MirContracts.invalidSnapshots expectedPhase body
 
+        // A builtin type identity is minted only by the builtins, never by a type definition
+        // (the MIR mirror of HIR011; BORROW-QUALIFY-001 BP-R130).
+        let builtinDefinition =
+            body.Types
+            |> List.tryPick (fun definition ->
+                BuiltinTypeIdentity.all
+                |> List.tryFind (fun (identity, _) -> BuiltinTypes.id builtins identity = definition.TypeId)
+                |> Option.map (fun (identity, _) -> definition, identity))
+
         if invalidSnapshots then
             Error(InvariantViolation "MIR015 invalid deferred Copy snapshot")
         elif body.Phase <> expectedPhase then
             Error(InvariantViolation $"MIR007 phase mismatch: expected {expectedPhase}, found {body.Phase}")
         elif body.ModuleName = "" then
             Error(InvariantViolation "MIR008 module has no name")
+        elif builtinDefinition.IsSome then
+            let definition, identity = builtinDefinition.Value
+
+            Error(
+                InvariantViolation
+                    $"MIR019 type definition {definition.Name} (type#{TypeId.value definition.TypeId}) carries the builtin type identity {BuiltinTypeIdentity.name identity}"
+            )
         else
             let materialized =
                 if expectedPhase = SemanticGeneric then

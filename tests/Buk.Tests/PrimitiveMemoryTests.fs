@@ -95,7 +95,7 @@ type PrimitiveMemoryTests() =
                 builtins
                 { unchecked with
                     SourcePoints = { sourcePoint with Index = -1 } :: unchecked.SourcePoints.Tail }
-            |> Result.isError
+            |> Helpers.refusedWith "MIR064 invalid source map metadata: unauthenticated source map"
         )
 
         Assert.True(
@@ -124,7 +124,7 @@ type PrimitiveMemoryTests() =
                         { sourcePoint with
                             Index = System.Int32.MaxValue }
                         :: unchecked.SourcePoints.Tail }
-            |> Result.isError
+            |> Helpers.refusedWith "MIR064 invalid source map metadata: unauthenticated source map"
         )
 
         let localOrigin = unchecked.LocalOrigins.Head
@@ -139,7 +139,7 @@ type PrimitiveMemoryTests() =
                         { localOrigin with
                             LocalId = forgedLocal }
                         :: unchecked.LocalOrigins }
-            |> Result.isError
+            |> Helpers.refusedWith "MIR064 invalid source map metadata: unauthenticated source map"
         )
 
         Assert.True(
@@ -153,7 +153,7 @@ type PrimitiveMemoryTests() =
                                 LocalId = LocalId.create 999999 }
                             :: rest
                         | [] -> failwith "memory MIR has no local origins" }
-            |> Result.isError
+            |> Helpers.refusedWith "MIR064 invalid source map metadata: unauthenticated source map"
         )
 
         Assert.True(
@@ -164,7 +164,7 @@ type PrimitiveMemoryTests() =
                         { sourcePoint with
                             BlockId = BlockId.create 999 }
                         :: unchecked.SourcePoints.Tail }
-            |> Result.isError
+            |> Helpers.refusedWith "MIR064 invalid source map metadata: unauthenticated source map"
         )
 
         Assert.Equal(

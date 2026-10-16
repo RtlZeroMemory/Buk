@@ -3848,25 +3848,6 @@ module internal MirContracts =
                     || typeDefinitions.ContainsKey array.TypeId
                     || not (validTypes.Contains array.ElementTypeId)
                     || valueCycles.Contains array.TypeId))
-            || (effectiveTypes
-                |> List.exists (fun definition ->
-                    definition.TypeId = builtins.I32
-                    || definition.TypeId = builtins.U8
-                    || definition.TypeId = builtins.USize
-                    || definition.TypeId = builtins.Bool
-                    || definition.TypeId = builtins.Unit
-                    || definition.TypeId = builtins.StringView
-                    || definition.TypeId = builtins.Allocator
-                    || definition.TypeId = builtins.Box
-                    || definition.TypeId = builtins.AllocError
-                    || definition.TypeId = builtins.View
-                    || definition.TypeId = builtins.MutView
-                    || definition.TypeId = builtins.Span
-                    || definition.TypeId = builtins.MutableSpan
-                    || definition.TypeId = builtins.List
-                    || definition.TypeId = builtins.SmallList
-                    || definition.TypeId = builtins.SmallListIterator
-                    || definition.TypeId = builtins.OwnedArray))
             || cases.Count
                <> (effectiveTypes |> List.sumBy (fun definition -> definition.Cases.Length))
             || fields.Count
