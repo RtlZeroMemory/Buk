@@ -81,7 +81,8 @@ take the members' cleared heads as the coordinator orders them.
     borrow-program exception (200 of 500, 40 %, BP-R78); no correction needed.
   - L1-L3 coverage rows (`PriorBackedBy`, `Reclaimed of TypeId`, CRS1 Change-source `backed_by`)
     extend the targets with Sprint 4 facts (RELATIONS, OWNERSHIP, RESIDUALS). None of them exists
-    on the Sprint 2 tree; they belong to the integration that merges those Sprint 4 members.
+    on the Sprint 2 tree. **Moved (BP-R136)** to the Sprint 3/4 integration, which merges
+    RELATIONS, OWNERSHIP and RESIDUALS; that integration writer owns them.
 - Focused selection `Category=Fuzz|FullyQualifiedName~DenseParityTests` on the merged tree:
   28/28 Production (`.buk/test-results/e211e9025fa64318984c4ec3eff473a4/k3nig_NULLPTRXDE_2026-10-16_23_19_13_net10.0.trx`)
   and 28/28 under `BUK_VERIFY=shadow-assert`
@@ -94,5 +95,10 @@ take the members' cleared heads as the coordinator orders them.
   directory. The same start (pwsh, `-NoProfile -NonInteractive -EncodedCommand`, no shell
   execute, redirected output) succeeds from an ordinary agent shell, so the denial depends on the
   harness-test process state at that point, not on pwsh or the encoding. `tools/` is unchanged by
-  every member (last edit `767c1c407`). Not investigated further (outside the integration's
-  owners); log in the ignored `.buk/harness-test-int.log`.
+  every member (last edit `767c1c407`). Log in the ignored `.buk/harness-test-int.log`.
+  **Disposition (BP-R136): infrastructure.** The agent-launched process already sits in a job
+  object, so the self-test's child cannot be started into the kill-on-close job. `harness-test`
+  is a maintenance command that `validate` does not run, and `validate` binds kill-on-close with a
+  non-fatal warning (`harness-state.ps1` `Enable-ProcessTreeKillOnExit`). Not a regression; not an
+  integration owner; not fixed here. Reproduction: from an agent-launched shell in this worktree,
+  `pwsh -NoProfile -File F:/Buk/.buk/orchestration/borrow-programme/tools/machine.ps1 -Class light -Command "pwsh ./tools/buk.ps1 harness-test"`.
