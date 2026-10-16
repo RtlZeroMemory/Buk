@@ -97,4 +97,5 @@ module NumericPolicy =
                             Range = Some range
                             Message = "numeric literal requires a meaningful named constant initializer"
                             Related = []
+                            Fixes = []
                             Notes = [] } ]

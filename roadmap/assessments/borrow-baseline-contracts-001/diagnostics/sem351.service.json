@@ -17,11 +17,13 @@
       "related": [
         {
           "start": 335,
-          "length": 29
+          "length": 29,
+          "label": "\u0027local\u0027 is declared here"
         },
         {
           "start": 304,
-          "length": 103
+          "length": 103,
+          "label": "\u0027Make\u0027 is declared here"
         }
       ],
       "notes": [

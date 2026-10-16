@@ -648,6 +648,7 @@ type BorrowBaselineProductionTests() =
               Range = None
               Message = "bounded result neighbor"
               Related = []
+              Fixes = []
               Notes = [] }
 
         let diagnostics = List.replicate 8 diagnostic

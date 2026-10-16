@@ -899,6 +899,7 @@ type CorpusHeaderTests() =
                 |> List.map (fun label ->
                     { Span = TextRange.create 0 1
                       Label = label })
+              Fixes = []
               Notes = notes }
 
         Assert.Empty(Corpus.internalIdentities (diagnostic "call to 'Read' is Direct" [ "see 'value'" ] [ "here" ]))

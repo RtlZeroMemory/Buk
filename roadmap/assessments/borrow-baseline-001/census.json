@@ -48710,13 +48710,13 @@
       "owner": "BORROW-WITNESS-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "A scope-end conflict names the loan's first carrier (BorrowSolve.addConflict, Seq.tryHead), not the holder live at the witness use: u1 names the inner list xs where the outer ys holds the owner; pre-existing.",
+        "reason": "Repaired in BORROW-WITNESS-001 WITNESS (T3.1): BorrowSolve names the carrier access generation records at the witness use (GeneratedAccesses.UseCarriers), so u1 names the outer list 'ys'; pinned by WitnessDiagnosticTests \"a scope-end conflict names the holder live at the witness use\" (SEM329 at 34:5 unchanged).",
         "trigger": "BORROW-WITNESS-001 diagnostics (Sprint 3)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "located-diagnostic"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,

@@ -2827,6 +2827,7 @@ module internal DeclarationCompletion =
                                               state.Tree
                                               name.Range
                                               $"interface method '{name.Text}' {message}" with
+                                            Fixes = []
                                             Notes = notes |> List.map (fun hint -> $"hint: {hint}") }
 
                                 // The receiver is Self: it can always back a result. Parameters are sources

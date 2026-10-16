@@ -1,5 +1,6 @@
 src\main.buk:10:58: SEM349 [borrow] 's' is borrowed across this await without a backing that stays valid while the function is suspended
  10 | func Inner[C, T](runtime: Runtime[C], s: Span[T]): i32 { await runtime.Yield(); return i32.Truncate(s.Count()); }
     |                                                          ^^^^^^^^^^^^^^^^^^^^^^
+  note: src\main.buk:10:81: 's' is used here, after the await, so it is live across it
   note: src\main.buk:10:39: 's' is declared here
-  note: end the borrow before the await, or borrow from a place that outlives the suspension
+  note: help: end the borrow before the await (move its later use before it), or borrow from a place that outlives the suspension

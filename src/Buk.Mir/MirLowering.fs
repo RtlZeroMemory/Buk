@@ -3601,22 +3601,26 @@ module internal MirLowering =
                 { Kind = MirUnary(MirStringByteCount, operand)
                   Type = expression.Type }
             | HirUnary(HirBorrowPlace, operand) ->
+                // The temporary's own expression locates its store (BP-R108).
+                let operandOrigin = operand.Origin
                 let block, operand = lowerExpression block operand
 
                 let operand =
-                    materializeObservedTemporary true expression.Origin block operand
+                    materializeObservedTemporary true operandOrigin block operand
                     |> Option.defaultValue operand
 
                 block,
                 { Kind = MirUnary(MirBorrowPlace, operand)
                   Type = expression.Type }
             | HirUnary((HirBoxGet | HirBoxGetMut as operation), operand) ->
+                // The temporary's own expression locates its store (BP-R108).
+                let operandOrigin = operand.Origin
                 let block, operand = lowerExpression block operand
                 let operation = if operation = HirBoxGet then MirBoxGet else MirBoxGetMut
                 // Observing a fresh owner uses the ordinary statement-local disposition;
                 // a borrowed element/field stays its original place, never a second owner.
                 let operand =
-                    materializeObservedTemporary false expression.Origin block operand
+                    materializeObservedTemporary false operandOrigin block operand
                     |> Option.defaultValue operand
 
                 block,
@@ -3632,6 +3636,8 @@ module internal MirLowering =
                   Type = expression.Type }
             | HirUnary((HirSharedGet | HirSharedRetain | HirSharedDowngrade | HirSharedRelease | HirWeakUpgrade | HirWeakRelease as operation),
                        operand) ->
+                // The temporary's own expression locates its store (BP-R108).
+                let operandOrigin = operand.Origin
                 let block, operand = lowerExpression block operand
 
                 let operation =
@@ -3651,7 +3657,7 @@ module internal MirLowering =
                     | MirWeakRelease -> operand
                     | _ when carriesView expression.Type -> operand
                     | _ ->
-                        materializeOwnedTemporary false expression.Origin block operand
+                        materializeOwnedTemporary false operandOrigin block operand
                         |> Option.defaultValue operand
 
                 if
@@ -3753,6 +3759,8 @@ module internal MirLowering =
                   Type = expression.Type }
             | HirUnary((HirListCount | HirListCapacity | HirListIsEmpty | HirListAsSpan | HirListAsMutableSpan | HirListIntoIter | HirListNext | HirListDischargeRemaining | HirOwnedArrayFromList | HirSmallListCreate | HirSmallListDischargeRemaining | HirSmallListCount | HirSmallListCapacity | HirSmallListClear | HirSmallListIntoIter | HirSmallListAsSpan | HirSmallListAsMutableSpan as operation),
                        operand) ->
+                // The temporary's own expression locates its store (BP-R108).
+                let operandOrigin = operand.Origin
                 let block, operand = lowerExpression block operand
 
                 let operation =
@@ -3787,7 +3795,7 @@ module internal MirLowering =
                     | MirSmallListCount
                     | MirSmallListCapacity
                     | MirSmallListAsSpan ->
-                        materializeOwnedTemporary false expression.Origin block operand
+                        materializeOwnedTemporary false operandOrigin block operand
                         |> Option.defaultValue operand
                     | _ -> operand
 
@@ -4164,12 +4172,14 @@ module internal MirLowering =
                 { Kind = MirFixedArrayRepeat(value, length)
                   Type = expression.Type }
             | HirField(receiver, field) ->
+                // The temporary's own expression locates its store (BP-R108).
+                let receiverOrigin = receiver.Origin
                 let block, receiver = lowerExpression block receiver
                 // Only a Copy read that holds no view may store the temporary for the scope; a
                 // read that can carry a loan of it keeps the statement's temporary (SEM354).
                 let receiver =
                     if isCopy expression.Type && not (carriesView expression.Type) then
-                        materializeOwnedTemporary false expression.Origin block receiver
+                        materializeOwnedTemporary false receiverOrigin block receiver
                         |> Option.defaultValue receiver
                     else
                         receiver

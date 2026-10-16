@@ -333,6 +333,7 @@ module internal CompilationHost =
           Range = None
           Message = problem.Message
           Related = []
+          Fixes = []
           Notes = [] }
 
     let projectFailure (problems: ProjectError list) =

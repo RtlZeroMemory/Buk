@@ -1,12 +1,16 @@
-src\main.buk:10:5: SEM202 [borrow] the borrowed place is moved here while 'payload', which borrows from it, is still live
+src\main.buk:10:5: SEM202 [borrow] the temporary value of `Make(a.AsSpan())` is moved here while 'payload', which borrows from it, is still live
  10 |     let payload: Span[u8] = Make(a.AsSpan()).Get(); return i32.From(Read(payload));
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  note: src\main.buk:10:5: the borrowed place is borrowed here
+  note: src\main.buk:10:5: the temporary value of `Make(a.AsSpan())` is borrowed here
   note: src\main.buk:10:69: 'payload' is used later here
-  note: 'payload' holds a shared borrow of the borrowed place; end that use of 'payload' before the borrowed place is moved
-src\main.buk:10:5: SEM354 [borrow] a borrowed result in 'Main' outlives its computed argument
+  note: src\main.buk:10:29: the temporary value is created here
+  note: 'payload' holds a shared borrow of the temporary value of `Make(a.AsSpan())`
+  note: help: bind `Make(a.AsSpan())` to a local before this statement, then borrow from that local
+src\main.buk:10:5: SEM354 [borrow] a borrowed result in 'Main' outlives the temporary value of `Make(a.AsSpan())`, which is dropped at the end of its statement
  10 |     let payload: Span[u8] = Make(a.AsSpan()).Get(); return i32.From(Read(payload));
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  note: src\main.buk:10:29: the temporary value is created here
   note: src\main.buk:10:69: the borrowed result is used here, after the statement
-  note: src\main.buk:10:5: the computed argument is reclaimed here, at the end of its statement
-  note: bind the argument to a local first, then borrow from that local
+  note: src\main.buk:10:5: the temporary value is dropped here, at the end of its statement
+  note: the result borrows from the temporary value of `Make(a.AsSpan())`
+  note: help: bind `Make(a.AsSpan())` to a local before this statement, then borrow from that local

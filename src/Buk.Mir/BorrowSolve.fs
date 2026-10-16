@@ -20,11 +20,12 @@ module internal BorrowSolve =
     // later conflicting event of the body: it is reported once, at its first witnessed
     // conflict (the least point in the function's point order, decision DS1), as one
     // conflict of the program. Only an error with a
-    // witness that becomes a conflict counts (a reservation has no issue to witness).
-    // Errors without a structured loan are always reported. Returns the report filter.
+    // witness that becomes a conflict counts (`witnessed`: a collected issue or a child's
+    // reservation). Errors without a structured loan are always reported. Returns the report
+    // filter.
     let private structuredReports
         (pointKey: PointId -> MirPointKey)
-        (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
+        (witnessed: LoanId -> bool)
         (structuredLoans: Set<LoanId>)
         (solution: RelationSolution)
         =
@@ -36,7 +37,7 @@ module internal BorrowSolve =
 
         let firstStructuredConflict =
             solution.ConflictWitnesses
-            |> List.filter (fun (_, loan, _) -> issues |> Seq.exists (fun (issue, _) -> issue.Loan = loan))
+            |> List.filter (fun (_, loan, _) -> witnessed loan)
             |> List.map (fun (error, _, _) -> error)
             |> List.distinct
             |> List.choose errorLoans
@@ -53,6 +54,20 @@ module internal BorrowSolve =
             |> Option.forall (fun (point, loans) ->
                 loans
                 |> List.forall (fun loan -> Map.tryFind loan firstStructuredConflict |> Option.forall ((=) point)))
+
+    // The points of the conflict errors no witness accounts for (BORROW-WITNESS-001 T3.1,
+    // DIAG-003 item 8): each such error is the program's own conflict, reported at its point
+    // beside every witnessed one. An error is accounted for when its witness became a conflict
+    // or when the structured-child rule folded it into that child's first conflict.
+    let internal unwitnessedConflictPoints (errors: RelationError list) (accounted: RelationError -> bool) =
+        errors
+        |> List.choose (fun error ->
+            match error with
+            | ConflictingLoans(point, _, _)
+            | ConflictingAccess(point, _, _)
+            | InvalidatedLiveBacking(point, _, _) when not (accounted error) -> Some point
+            | _ -> None)
+        |> List.distinct
 
     // The solver's errors and witnesses in the function's point order (decision DS1), the
     // reverse point map and the point key that orders them. The map is built once, on the
@@ -181,79 +196,91 @@ module internal BorrowSolve =
         else
             "MIR061 conflicting imported boundary relation"
 
-    // The structured conflict of one witnessed loan: None when no issue carries the loan,
-    // Some None when its issue or its conflict point has no location (the caller reports a
-    // rule without a point instead, BP-R17.5).
+    // The structured conflict of one witnessed loan: Some when its issue and its conflict point
+    // have locations, None otherwise (the caller reports a rule without a point instead,
+    // BP-R17.5). The witness is the loan's issue with its carriers and, for a structured
+    // child's reservation, its activation (BP-R98); it names the carrier that holds the loan at
+    // its use, not the first carrier collected (census diagnostic/scope-end-first-carrier-name).
     let private boundaryConflict
         (function': MirFunction)
         (location: PointId -> (BlockId * int) option)
         (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
+        (useCarriers: Lazy<IReadOnlyDictionary<LoanId * PointId, Place>>)
+        ((issue: LoanIssue), (carriers: ResizeArray<Place>), (activatedAt: PointId option))
         error
         point
         loan
         lastUse
         =
-        issues
-        |> Seq.tryFind (fun (issue, _) -> issue.Loan = loan)
-        |> Option.map (fun (issue, carriers) ->
-            let item = carriers |> Seq.tryHead |> Option.defaultValue issue.Place
+        let item =
+            lastUse
+            |> Option.bind (fun used ->
+                match useCarriers.Value.TryGetValue((loan, used)) with
+                | true, carrier -> Some carrier
+                | _ -> None)
+            |> Option.orElseWith (fun () -> Seq.tryHead carriers)
+            |> Option.defaultValue issue.Place
 
-            let backings =
-                issues
-                |> Seq.choose (fun (candidate, candidateCarriers) ->
-                    if
-                        candidate.Kind = BackingLoan
-                        && candidate.Point = issue.Point
-                        && candidateCarriers.Contains item
-                    then
-                        let place = candidate.Place
+        let backings =
+            issues
+            |> Seq.choose (fun (candidate, candidateCarriers) ->
+                if
+                    candidate.Kind = BackingLoan
+                    && candidate.Point = issue.Point
+                    && candidateCarriers.Contains item
+                then
+                    let place = candidate.Place
 
-                        Some(
-                            place,
-                            (function'.Parameters
-                             |> List.tryFindIndex (fun parameter -> parameter.LocalId = place.Root))
-                        )
-                    else
-                        None)
-                |> Seq.distinct
-                |> Seq.toList
+                    Some(
+                        place,
+                        (function'.Parameters
+                         |> List.tryFindIndex (fun parameter -> parameter.LocalId = place.Root))
+                    )
+                else
+                    None)
+            |> Seq.distinct
+            |> Seq.toList
 
-            match location issue.Point, location point with
-            | Some issuedAt, Some conflictAt ->
-                Some
-                    { FunctionId = function'.FunctionId
-                      Error = error
-                      Source = issue.Place
-                      SourceParameterIndex =
-                        function'.Parameters
-                        |> List.tryFindIndex (fun parameter -> parameter.LocalId = issue.Place.Root)
-                      Backings = backings
-                      Item = item
-                      LoanKind = issue.Kind
-                      IssuedAt = issue.Point
-                      IssuedLocation = issuedAt
-                      WitnessUse = lastUse
-                      WitnessUseLocation = lastUse |> Option.bind location
-                      ConflictAt = point
-                      ConflictLocation = conflictAt }
-            | _ -> None)
+        match location issue.Point, location point with
+        | Some issuedAt, Some conflictAt ->
+            Some
+                { FunctionId = function'.FunctionId
+                  Error = error
+                  ConflictLoan = loan
+                  Source = issue.Place
+                  SourceParameterIndex =
+                    function'.Parameters
+                    |> List.tryFindIndex (fun parameter -> parameter.LocalId = issue.Place.Root)
+                  Backings = backings
+                  Carriers = List.ofSeq carriers
+                  Item = item
+                  LoanKind = issue.Kind
+                  IssuedAt = issue.Point
+                  IssuedLocation = issuedAt
+                  ActivatedLocation = activatedAt |> Option.bind location
+                  WitnessUse = lastUse
+                  WitnessUseLocation = lastUse |> Option.bind location
+                  ConflictAt = point
+                  ConflictLocation = conflictAt }
+        | _ -> None
 
-    // A conflicting loan or access and an unproven crossing are the program's errors even when
-    // the solver pairs no witness with them; they are reported at their point, then the rules
+    // A conflicting loan, access or invalidated backing and an unproven crossing are the
+    // program's errors even when the solver pairs no witness with them: every conflict error no
+    // witness accounts for is reported at its point (BORROW-WITNESS-001 T3.1), then the rules
     // without a point. Structural relation errors remain invariants.
     let private boundaryRules
         (function': MirFunction)
         (location: PointId -> (BlockId * int) option)
-        conflictCount
+        (accounted: RelationError -> bool)
         (unlocated: ResizeArray<MirSourceRule>)
         (errors: RelationError list)
         =
-        errors
-        |> List.choose (function
-            | UnsatisfiedCrossingDemand(point, _, _) -> Some(UnprovenCrossingRequirement, point)
-            | ConflictingLoans(point, _, _)
-            | ConflictingAccess(point, _, _) when conflictCount = 0 -> Some(UnwitnessedBorrowConflict, point)
-            | _ -> None)
+        (errors
+         |> List.choose (function
+             | UnsatisfiedCrossingDemand(point, _, _) -> Some(UnprovenCrossingRequirement, point)
+             | _ -> None))
+        @ (unwitnessedConflictPoints errors accounted
+           |> List.map (fun point -> UnwitnessedBorrowConflict, point))
         |> List.map (fun (rule, point) -> rule, location point)
         |> fun located -> located @ (unlocated |> Seq.map (fun rule -> rule, None) |> Seq.toList)
         |> List.distinct
@@ -275,10 +302,12 @@ module internal BorrowSolve =
         (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
         (unprovenIndexSources: ResizeArray<Place>)
         (structuredLoans: Set<LoanId>)
+        (useCarriers: Lazy<IReadOnlyDictionary<LoanId * PointId, Place>>)
         (input: RelationInput)
         =
         let mutable problem = None
         let conflicts = ResizeArray<BorrowConflict>()
+        let accounted = HashSet<RelationError>()
         let suspensionConflicts = ResizeArray<SuspensionConflict>()
 
         let location, pointKey, solution =
@@ -311,27 +340,60 @@ module internal BorrowSolve =
                               Requirement = requirement }
                     | None -> unlocated.Add UnprovenCrossingRequirement)
 
-            let reported = structuredReports pointKey issues structuredLoans solution
+            // A reservation of a structured child (BorrowAccesses.reserveStructuredChild) is no
+            // collected issue: its witness is the reserved place, its reservation and its
+            // activation (BP-R98). Every other loan is its issue with its carriers.
+            let reservations =
+                input.ChangeReservations
+                |> List.map (fun reservation -> reservation.Loan, reservation)
+                |> Map.ofList
+
+            let witnessOf loan =
+                issues
+                |> Seq.tryFind (fun (issue, _) -> issue.Loan = loan)
+                |> Option.map (fun (issue, carriers) ->
+                    issue, carriers, Map.tryFind loan reservations |> Option.bind _.ActivatedAt)
+                |> Option.orElseWith (fun () ->
+                    Map.tryFind loan reservations
+                    |> Option.map (fun reservation ->
+                        ({ Loan = loan
+                           Origin = OriginId.create (LoanId.value loan)
+                           Place = reservation.Place
+                           Kind = ExclusiveLoan
+                           Point = reservation.ReservedAt }
+                        : LoanIssue),
+                        ResizeArray(),
+                        reservation.ActivatedAt))
 
             let addConflict error point loan lastUse =
-                match boundaryConflict function' location issues error point loan lastUse with
-                | Some(Some conflict) -> conflicts.Add conflict
-                | Some None -> unlocated.Add UnwitnessedBorrowConflict
-                | None -> ()
+                witnessOf loan
+                |> Option.iter (fun witness ->
+                    match boundaryConflict function' location issues useCarriers witness error point loan lastUse with
+                    | Some conflict -> conflicts.Add conflict
+                    | None -> unlocated.Add UnwitnessedBorrowConflict
+
+                    accounted.Add error |> ignore)
+
+            let reported =
+                structuredReports pointKey (fun loan -> (witnessOf loan).IsSome) structuredLoans solution
 
             for error, loan, lastUse in solution.ConflictWitnesses do
+                if not (reported error) then
+                    accounted.Add error |> ignore
+
                 match error with
                 | ConflictingLoans(point, left, right) ->
                     if (loan = left || loan = right) && reported error then
                         addConflict error point loan lastUse
-                | ConflictingAccess(point, candidate, _) when candidate = loan && reported error ->
+                | ConflictingAccess(point, candidate, _)
+                | InvalidatedLiveBacking(point, candidate, _) when candidate = loan && reported error ->
                     addConflict error point loan lastUse
                 | _ -> ()
 
         problem,
         { Borrows = conflicts |> Seq.toList
           Suspensions = suspensionConflicts |> Seq.toList
-          Rules = boundaryRules function' location conflicts.Count unlocated solution.Errors }
+          Rules = boundaryRules function' location accounted.Contains unlocated solution.Errors }
 
     let internal collectSharedClaims
         (origins: BorrowOriginFacts)
@@ -525,6 +587,7 @@ module internal BorrowSolve =
                      |> Seq.map _.Loan
                      |> Seq.append state.StructuredSharedLoans
                      |> Set.ofSeq)
+                    generated.UseCarriers
                     input.Value
 
             RecoveryProblem.set recoveryProblem <| solvedProblem

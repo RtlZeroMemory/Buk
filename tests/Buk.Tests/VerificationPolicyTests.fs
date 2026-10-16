@@ -175,6 +175,7 @@ type VerificationPolicyTests() =
               Range = Some { Start = offset; Length = 1 }
               Message = "conflict"
               Related = []
+              Fixes = []
               Notes = [] }
 
         let rejection =

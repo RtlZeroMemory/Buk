@@ -1434,6 +1434,7 @@ name = "{sdkName}"
                     Label = "near" }
                   { Span = at a aText "Local"
                     Label = "the local declaration is here" } ]
+              Fixes = []
               Notes = [] }
 
         let localized = Diagnostics.localize sources diagnostic

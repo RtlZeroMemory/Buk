@@ -769,7 +769,11 @@ module internal SemanticExplanations =
                      |> Option.map (fun range -> { Role = "primary"; Range = range })
                      |> Option.toList)
                     @ (diagnostic.Related
-                       |> List.map (fun range -> { Role = "related"; Range = range }))
+                       |> List.map (fun related ->
+                           { Role = "related"
+                             Range =
+                               { Start = related.Start
+                                 Length = related.Length } }))
                   Consequence = "The source is rejected by the named compiler stage."
                   UnsupportedReason =
                     Some "The diagnostic owner did not supply a verified public contract or an equivalent repair." })
