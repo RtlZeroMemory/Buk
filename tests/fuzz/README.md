@@ -68,11 +68,11 @@ exists in production source.
 | Control | Target | Removes | Detects |
 | --- | --- | --- | --- |
 | `relation-exclusive-write` | relation | the `kind = ExclusiveLoan` disjunct of the WriteAccess arm in `Relations.solve` | reference disagreement |
+| `relation-authority-liveness` | relation | the T2.2 (C05) `authorityHolds` conjunct of `authorizedByCarrier` in the WriteThroughAccess arm of `Relations.solve` (a dead alias or a merely reserved Change reservation then authorizes a carrier write) | reference disagreement |
 | `bki-relation-boundary-admission` | bki-relation | the `RelationDescriptor.create` admission that `decodeRelation` reports as BKI201 | an admitted invalid descriptor |
 | `h08-call-access` | runtime oracle | the callable call's summary/mode application (H-08 control (i)) | the native oracle (`RuntimeOracleTests` H08) |
 
-The relation authority-liveness control is added after SOLVER's T2.2 commit. The
-borrow-program exclusive-write control reuses the relation patch.
+The borrow-program exclusive-write control reuses the relation exclusive-write patch.
 
 BKI117's canonical-bytes check is not a control. A noncanonical spelling of the same facts
 decodes to an identical descriptor, so a fail-closed oracle cannot observe its removal.

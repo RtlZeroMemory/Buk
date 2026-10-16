@@ -42,3 +42,14 @@ command needs a committed candidate: its image is HEAD plus the tracked patch, c
 | bki-relation fuzz | `pwsh ./tools/buk.ps1 fuzz -Target bki-relation -Cases <n> -Seconds <s> -Seed <s>` (also runs the genuine twin with max(12, n/100) damaged copies) | `fuzz -Control bki-relation-boundary-admission -Cases <n>` (removes the `RelationDescriptor.create` admission that `decodeRelation` reports as BKI201; `admitted-invalid`). BKI117 is inapplicable to a fail-closed oracle (F7g) | `decodeRelation` never throws. An admitted descriptor meets the independently stated invariants (no empty source list, no overlapping disjoint places, no exclusive fact beside an overlapping shared fact or a differently sourced exclusive fact, no negative parameter) and round-trips through the canonical encoding. The genuine twin admits and runs 42, and its violation is rejected (SEM202). A damaged `.bki` fails closed or admits an identical CodegenIdentity, and never admits the violation. FN7 producer-trusted conclusions stay outside the guarantee | detected at case 2 of 2000, seed 1 (empty-source shared fact admitted) |
 | runtime-oracle control (i) | none | `fuzz -Control h08-call-access -Cases 1 -Seconds <s>` (removes the callable call's summary/mode application; the image test must pass and the production sibling must reject) | `RuntimeOracleTests` H08: the image exits 42 without the oracle and is caught with it | passes on 528ead240's image |
 
+
+## Coverage the later sprints add (rows for the integration writer)
+
+These come from members running in parallel. FUZZ does not implement them in Sprint 2; the
+integration writer that merges each member extends the named target and its reference.
+
+| ID | Source (member, sprint) | Fact | Target extension | State |
+| --- | --- | --- | --- | --- |
+| L1 | RELATIONS, Sprint 4 | the new `.bki` relation atom `PriorBackedBy` | bki-relation: row, byte and structural mutations of the new atom; the independent admission invariants and the canonical round trip cover it; a genuine twin with a `PriorBackedBy` fact and its violating consumer | open (integration writer) |
+| L2 | OWNERSHIP, Sprint 4 | `Reclaimed of TypeId` (BB1) | bki-relation (if projected) and borrow-program: a family for the explicit statement-end `_ = parameter;` retirement and its unsafe twin (a MustDrop root or a later failure edge) | open (integration writer) |
+| L3 | RESIDUALS, Sprint 4 | CRS1 Change-source `backed_by` | bki-relation: a forged Change-source `backed_by` must be rejected by the importer; borrow-program: Collect over a claim-retaining iterator (accept 42 under the oracle) and the c1/c3/change-shared-helper unsafe twins (SEM351) | open (integration writer) |

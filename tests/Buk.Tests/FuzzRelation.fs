@@ -33,7 +33,6 @@ module internal FuzzRelation =
           LoanKills = []
           ChangeReservations = []
           Accesses = []
-          DisjointPlaces = []
           AffineFacts = []
           DisjointLoans = []
           SameAuthorityLoans = []
@@ -45,19 +44,11 @@ module internal FuzzRelation =
           CrossingDemands = []
           SuspensionResumePolicy = SameExecutionContextSameNativeThread
           SuspensionDemands = []
-          Backings = []
-          PlaceBackings = []
-          Invalidations = []
-          RegionChildren = []
-          Marks = []
-          BackingsAfterMarks = []
-          Rewinds = []
           SyntheticPoints = Set.empty }
 
     /// The one constructor of a loan issue (the record's shape is the solver's to change).
     let issue id place kind at : LoanIssue =
         { Loan = LoanId.create id
-          Origin = OriginId.create id
           Place = place
           Kind = kind
           Point = PointId.create at }
@@ -200,6 +191,46 @@ module internal FuzzRelation =
 
         if not input.SameAuthorityLoans.IsEmpty then
             shapes.Add "sameAuthority"
+
+        // C05 shapes (T2.2): a carrier write whose only authority does not hold at the write,
+        // a merely reserved Change reservation or an established alias that is dead there.
+        // Uniform drawing meets them about once in 5,000 cases.
+        let input =
+            if chance random 8 then
+                match random.Next 2 with
+                | 0 when not reservations.IsEmpty ->
+                    shapes.Add "shape=c05-reserved"
+                    let reservation = pick random (Array.ofList reservations)
+                    let carrier = carrierPlace ()
+
+                    { input with
+                        LoanCarriers = input.LoanCarriers @ [ reservation.Loan, carrier ]
+                        Accesses =
+                            input.Accesses
+                            @ [ { Point = reservation.ReservedAt
+                                  Place = reservation.Place
+                                  Kind = WriteThroughAccess carrier } ] }
+                | _ when ids >= 2 && not loans.IsEmpty ->
+                    shapes.Add "shape=c05-dead-alias"
+                    let loan = pick random (Array.ofList loans)
+
+                    let alias =
+                        LoanId.create ((LoanId.value loan.Loan + 1 + random.Next(ids - 1)) % ids)
+
+                    let carrier = carrierPlace ()
+
+                    { input with
+                        LoanUses = input.LoanUses @ [ loan.Loan, loan.Point ]
+                        SameAuthorityLoans = input.SameAuthorityLoans @ [ loan.Loan, alias ]
+                        LoanCarriers = input.LoanCarriers @ [ alias, carrier ]
+                        Accesses =
+                            input.Accesses
+                            @ [ { Point = loan.Point
+                                  Place = loan.Place
+                                  Kind = WriteThroughAccess carrier } ] }
+                | _ -> input
+            else
+                input
 
         // Hostile identities (C04-class inputs and alien references).
         let input =

@@ -11,6 +11,14 @@
       "detect": ["verdict"]
     },
     {
+      "name": "relation-authority-liveness",
+      "kind": "fuzz",
+      "target": "relation",
+      "patch": "relation-authority-liveness.patch",
+      "removes": "the T2.2 (C05) `authorityHolds` conjunct of `authorizedByCarrier` in the WriteThroughAccess arm of Relations.solve: a carrier write is then authorized by a dead alias or a merely reserved Change reservation",
+      "detect": ["verdict"]
+    },
+    {
       "name": "borrow-program-exclusive-write",
       "kind": "fuzz",
       "target": "borrow-program",

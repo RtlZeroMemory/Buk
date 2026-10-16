@@ -105,6 +105,18 @@ type FuzzTests() =
 
         Assert.Equal("accept", verdict killAtUse)
 
+        // ...but it is live on every point from its issue up to that point: the backward walk
+        // from its use passes through the kill (COINCIDENT-USE-LIVENESS-001; found by the
+        // relation target after SOLVER M1, cases 1104, 1723 and 2393 of the suite budget).
+        let throughKillAtUse =
+            { chain 3 with
+                Loans = [ FuzzRelation.issue 1 (root 1) ExclusiveLoan 0 ]
+                LoanUses = [ loan 1, point 2 ]
+                LoanKills = [ loan 1, point 2 ]
+                Accesses = [ access 1 (root 1) WriteAccess ] }
+
+        Assert.Equal("reject", verdict throughKillAtUse)
+
     [<Fact>]
     member _.``reference keeps loans of exclusive branches apart and rejects ordered ones``() =
         let diamond =

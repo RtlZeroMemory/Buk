@@ -257,7 +257,10 @@ module internal FuzzReference =
                       match loan.Reservation with
                       | None ->
                           // Live: on a kill-free path from the issue through the point to a use.
+                          // A point's uses come before its kill (COINCIDENT-USE-LIVENESS-001), so
+                          // the backward walk from a use passes through a kill that is also a use.
                           let reached = pathEnds successors kills loan.Issue
+                          let killsAfterUses = Set.difference kills uses
 
                           for used in uses do
                               if not (reached.Contains used) then
@@ -268,7 +271,9 @@ module internal FuzzReference =
                               |> Set.filter (fun p ->
                                   not (kills.Contains p)
                                   && reached.Contains p
-                                  && (uses |> Set.exists (fun used -> (pathEnds predecessors kills used).Contains p)))
+                                  && (uses
+                                      |> Set.exists (fun used ->
+                                          (pathEnds predecessors killsAfterUses used).Contains p)))
 
                           yield
                               loan,
