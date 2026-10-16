@@ -1,8 +1,10 @@
 # BORROW-CORE-001 member SOLVER: completion matrix
 
 Member of [BORROW-CORE-001](../../../slices/BORROW-CORE-001.md) (tasks T2.1–T2.7, milestones
-M1 and M2). Branch `slice/borrow-core-solver-001`, base `ef13ad251`; the Sprint 1 integration tip
-(or landed main) is merged at `GO`. Design: [solver-design.md](solver-design.md).
+M1 and M2). Branch `slice/borrow-core-solver-001`. Base: `ef13ad251`, then the soundness bundle tip `ffe430cce`
+(Sprint 1 plus C33, C06, JOIN and LOOP; BP-R94 fast track) merged `--no-ff` at `708069c04` with no
+textual conflict (only this member's own files differed). Writer SOLVER-W2 from that merge on.
+Design: [solver-design.md](solver-design.md).
 Every row is `open` until it has executed evidence (TRX path and counted classes).
 Rulings: BP-R17 (1–5) accepted phase A; metering unit and mirWork value are ruled after measurement.
 
@@ -32,7 +34,7 @@ Rulings: BP-R17 (1–5) accepted phase A; metering unit and mirWork value are ru
 | T2.2a | Reservation authority authorizes write-through only while active | reserved-but-not-active probe rejected | new raw probe (none promoted by Sprint 1) | open |
 | T2.2b | Ordinary-loan authority authorizes only while live, uses before kills at the write point | dead-alias probe rejected; kill-at-write twin and live-self stay accepted | INT C05 theory flipped to the contract, plus controls | open |
 | T2.2c | T1.8 outcome (c) unresolved: conjunct is defence in depth | corpus, matrix sample and dogfood verdict parity with no flip, or each flip adjudicated | corpus + matrix sample + native execution parity | open |
-| T2.3a | Convention: one point = one instruction, uses before kills | stated in `compiler/borrow-solver.md`; use-at-kill pin passes | C06 pin | open |
+| T2.3a | Convention: one point = one instruction, uses before kills | stated in `compiler/borrow-solver.md`; use-at-kill pin passes | C06 pin | delivered by COINCIDENT-USE-LIVENESS-001 in the soundness bundle ([integration record](../../borrow-soundness-integration-001/integration-record.md), merge `19d02df7f`): `compiler/borrow-solver.md` "Coincident points" and the raw pin `C06 raw use at its own kill point ...` |
 | T2.3b | Convention: reservation used at its kill point is rejected (asymmetry) | stated; reservation-use-at-kill pin passes | C07 pin | open |
 | T2.4a | Reverse point map built once; absent point never throws (BP-R17.5) | absent-point test: rejection located at the enclosing function's span, no exception; `None` only on the raw API | raw test through `solveBoundaryLoans` | open |
 | T2.4b | Total tiebreak on equal sort keys | equal-key fixture byte-identical over repeated runs and BUK_JOBS 1/2/8 | fixture + job-count parity | open |
