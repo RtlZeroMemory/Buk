@@ -182,6 +182,7 @@
     <Compile Include="ScalarsGeneratorTests.fs" />
     <Compile Include="BorrowMatrixArtifact.fs" />
     <Compile Include="BorrowMatrixToolTests.fs" />
+    <Compile Include="BorrowParityTests.fs" />
     <Compile Include="BorrowBaselineLedgerTests.fs" />
     <Compile Include="BorrowBaselineReplayTests.fs" />
     <Compile Include="CompilerClientTests.fs" />

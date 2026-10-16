@@ -1,0 +1,3 @@
+module Lib;
+// The source-side library: the result is borrowed from the first input.
+export func Pick(first: Span[u8], second: Span[u8]): Span[u8] { second; return first; }
