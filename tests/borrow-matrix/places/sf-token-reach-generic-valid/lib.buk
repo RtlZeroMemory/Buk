@@ -1,0 +1,5 @@
+module Lib;
+export struct Holder { Span: MutableSpan[u8]; }
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func F[T](take keep: T, h: Holder, change own: [u8; 4]): u8 { var cur = own.AsMutableSpan(); W(cur); cur = h.Span; return ReadS(cur.AsSpan()); }

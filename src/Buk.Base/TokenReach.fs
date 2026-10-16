@@ -330,7 +330,7 @@ module TokenReach =
     // fact. The definitions' own reads use the flow-insensitive facts. A merge of several
     // definitions keeps the strongest shared source, so a path that may hold a downgraded
     // token stays shared.
-    let rec private reachAtUse
+    let rec private reachAtUse<'Local, 'Value when 'Local: comparison and 'Value: equality>
         (body: TokenReachBody<'Local, 'Value>)
         (downgraded: Map<'Local, SharedTokenSource>)
         (definitions: 'Local -> 'Value list option)
@@ -340,7 +340,16 @@ module TokenReach =
         match body.Step value with
         | ReachStep.Local local when body.Holder local = TokenHolder.UniqueHolder ->
             match definitions local with
-            | Some values -> values |> List.map (reachWith body downgraded moves) |> strongest
+            | Some values ->
+                // A definition keeps its own store's retirement evidence (TokenReachStore.Moves).
+                let moved stored =
+                    moves
+                    || body.Stores
+                       |> List.exists (fun store -> store.Local = local && store.Value = stored && store.Moves)
+
+                values
+                |> List.map (fun stored -> reachWith body downgraded (moved stored) stored)
+                |> strongest
             | None -> reachWith body downgraded moves value
         | ReachStep.Through inner -> reachAtUse body downgraded definitions moves inner
         | ReachStep.RetiringTransfer inner -> reachAtUse body downgraded definitions true inner
@@ -352,7 +361,7 @@ module TokenReach =
     /// The reach of a value read in place at a use whose reaching definitions are known
     /// (`definitions`, see reachAtUse): a `var` that held a direct token keeps its write
     /// authority for the uses its direct value reaches, even when a later store downgrades it.
-    let reachAt
+    let reachAt<'Local, 'Value when 'Local: comparison and 'Value: equality>
         (body: TokenReachBody<'Local, 'Value>)
         (facts: TokenReachFacts<'Local>)
         (definitions: 'Local -> 'Value list option)
