@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM202 @ 20:31
+// BORROW-WITNESS-001 twin: only the Capacity arm conflicts; still rejected there. A Work
+// handed back by a Scope without capacity holds its Change capture until the join.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func Set(change value: i32) { value = 41; }
+
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func InvokeAfter(must_drop func take work() fails i32, change value: i32) { value = 1; work() catch { _ => {}, }; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var value = 0;
+    var other = 0;
+    Consume(take try Scope[i32](0, |scope| match scope.Spawn(|| Set(change value)) {
+        .Started => {},
+        .NotStarted(failure) => InvokeAfter(take failure.Work, change other),
+        .Capacity(failure) => InvokeAfter(take failure.Work, change value),
+    }, in: storage));
+    return value + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

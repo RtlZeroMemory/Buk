@@ -164,7 +164,9 @@ type WitnessDiagnosticTests() =
     // T3.2: SEM349 shows the later use that keeps the value live across the await.
     [<Fact>]
     member _.``a suspension conflict shows the later use it must move``() =
-        let relative = "tests/corpus/fail/memory-safety/await-nested-generic-span-parameter.buk"
+        let relative =
+            "tests/corpus/fail/memory-safety/await-nested-generic-span-parameter.buk"
+
         let source = read relative
         let value = rejectedCase relative |> find "SEM349"
 
