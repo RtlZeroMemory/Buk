@@ -1,0 +1,38 @@
+// TV-16 (rev-c33-sound r4 N-1 n1): a nested token in a span referent, `a.Replace(h.T.Replace(take spare))`, was
+// MIR056 in both forms. The scratch form is SEM351 (SCRATCH-CLAIM-CONTAINER-ESCAPE-001). Its valid twin (Box in
+// 'storage') is SEM351 too: a fail-closed C33 precision limit, recorded in the TOTAL-VERIFY matrix.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 11:58
+module Main;
+view struct Hd { T: MutView[Box[i32]]; }
+func Move(a: MutView[Box[i32]], b: MutableSpan[Hd], take spare: Box[i32]): Box[i32]
+{
+    if b.GetMutChecked(0) is .Some(h) { return a.Replace(h.T.Replace(take spare)); }
+    return a.Replace(take spare);
+}
+func Run(in storage: Allocator): List[Box[i32]] fails AllocError
+{
+    var items = try List[Box[i32]].Create(0);
+    try items.Reserve(1);
+    items.AddReserved(try Box[i32].Create(2, in: storage));
+    scratch 256 as temp
+    {
+        var inner = try List[Box[i32]].Create(0, in: storage);
+        try inner.Reserve(1);
+        inner.AddReserved(try Box[i32].Create(40, in: temp));
+        let ispan = inner.AsMutableSpan();
+        match ispan.GetMutChecked(0) { .None => {}, .Some(v) => {
+            var hs: [Hd; 1] = [Hd { T: v }];
+            let span = items.AsMutableSpan();
+            let s1 = try Box[i32].Create(1, in: storage);
+            match span.GetMutChecked(0) { .None => {}, .Some(a) => { let o = Move(a, hs.AsMutableSpan(), take s1); }, };
+        }, };
+    }
+    return items;
+}
+export func Main(in storage: Allocator): i32
+{
+    let items = Run() catch { _ => trap, };
+    return match items.AsSpan().GetChecked(0) { .None => 1, .Some(b) => b.Get() + 2, };
+}

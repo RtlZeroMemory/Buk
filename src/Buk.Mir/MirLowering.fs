@@ -3868,7 +3868,16 @@ module internal MirLowering =
                     { operands.Head with
                         Type = expression.Type }
                 else
-                    let address, stored = operands[0], transferredArgument operands[1]
+                    // A fresh Take operand that lowered to a carrier local (a nested exchange's
+                    // old payload, `a.Replace(b.Replace(take e))`) moves out of its carrier, as a
+                    // returned or stored carrier does; any other operand keeps its passing form (TV-16).
+                    let stored =
+                        match operands[1].Kind with
+                        | MirPass(_, Take, false, None, ({ Kind = MirLoadLocal _ } as carrier)) ->
+                            transferOwnedLocal carrier
+                        | _ -> transferredArgument operands[1]
+
+                    let address = operands[0]
 
                     if operation = HirViewReplace then
                         // The old payload has its own carrier, independent of the descriptor.
