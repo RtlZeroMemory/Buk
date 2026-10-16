@@ -404,7 +404,6 @@ module internal BorrowRecovery =
 
                         { issue with
                             Loan = loan
-                            Origin = OriginId.create (LoanId.value loan)
                             Place = source }
 
                 for guard in guardOf source @ parents do

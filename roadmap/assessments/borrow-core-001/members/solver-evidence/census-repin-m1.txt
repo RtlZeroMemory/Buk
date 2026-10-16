@@ -1,0 +1,25 @@
+source tests/Buk.Tests/BorrowRelationTests.fs
+source tests/Buk.Tests/DenseParityTests.fs
+source tests/Buk.Tests/BorrowBaselineProductionTests.fs
+method solver-evidence/raw/C04-T1a (body changed)
+method solver-evidence/raw/C04-T1b (body changed)
+method solver-evidence/raw/C04-T1c (body changed)
+method solver-evidence/raw/C05-T2 (body changed)
+method solver-evidence/raw/C05-T2b (body changed)
+method solver-evidence/raw/C05-T2c (body changed)
+method solver-evidence/raw/C06-coincident (new method)
+method solver-evidence/raw/C06-after (new method)
+method solver-evidence/raw/C07-reserved (body changed)
+method solver-evidence/raw/C07-killed (body changed)
+method solver-evidence/raw/C09-product (body changed)
+method solver-evidence/raw/C09-ceiling (body changed)
+method solver-evidence/raw/dense-every-live-field (body changed)
+method solver-evidence/production/c05-live-self (body identical)
+method solver-evidence/production/c05-kill-at-write (body identical)
+method solver-evidence/production/c05-divergent-kill (body identical)
+method solver-evidence/production/c05-overlap-control (body identical)
+method solver-evidence/production/c20-static-field (body identical)
+method solver-evidence/production/c20-whole-local (body identical)
+method solver-evidence/production/c20-deferred-thunk (body identical)
+method solver-evidence/production/c20-take-callable-field (body identical)
+source compiler/borrow-solver.md

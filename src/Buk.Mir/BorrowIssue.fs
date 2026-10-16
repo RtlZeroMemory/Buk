@@ -1177,7 +1177,6 @@ module internal BorrowIssue =
 
         let issue =
             { Loan = loan
-              Origin = OriginId.create (LoanId.value loan)
               Place = source
               Kind = kind
               Point = issuePoint }
@@ -1469,7 +1468,6 @@ module internal BorrowIssue =
                             issues.Add(
                                 { child with
                                     Loan = loan
-                                    Origin = OriginId.create (LoanId.value loan)
                                     Point = issuePoint },
                                 ResizeArray
                                     [ { target with
@@ -1519,7 +1517,6 @@ module internal BorrowIssue =
 
         issues.Add(
             { Loan = loan
-              Origin = OriginId.create (LoanId.value loan)
               Place = source
               Kind = kind
               Point = issuePoint },
@@ -1602,7 +1599,6 @@ module internal BorrowIssue =
 
                 issues.Add(
                     { Loan = loan
-                      Origin = OriginId.create (LoanId.value loan)
                       Place = source
                       Kind = ExclusiveLoan
                       Point = issuePoint },
@@ -1932,7 +1928,6 @@ module internal BorrowIssue =
 
                     issues.Add(
                         { Loan = loan
-                          Origin = OriginId.create (LoanId.value loan)
                           Place = source
                           Kind = kind
                           Point = issuePoint },
@@ -2072,7 +2067,6 @@ module internal BorrowIssue =
         state.Issues.Add(
             { guard with
                 Loan = loan
-                Origin = OriginId.create (LoanId.value loan)
                 Point = descriptor.IssuePoint },
             ResizeArray [ descriptor.Carrier ]
         )
@@ -2197,7 +2191,6 @@ module internal BorrowIssue =
 
             state.Issues.Add(
                 { Loan = guard
-                  Origin = OriginId.create (LoanId.value guard)
                   Place = carrier
                   Kind = SharedLoan
                   Point = point },
@@ -2276,7 +2269,6 @@ module internal BorrowIssue =
 
                     issues.Add(
                         { Loan = loan
-                          Origin = OriginId.create (LoanId.value loan)
                           Place = source
                           Kind = kind
                           Point = afterPoint.Value },
@@ -2692,7 +2684,6 @@ module internal BorrowIssue =
 
                 context.State.Issues.Add(
                     { Loan = loan
-                      Origin = OriginId.create (LoanId.value loan)
                       Place = { Root = owner; Projections = [] }
                       Kind = BackingLoan
                       Point = issuePoint },

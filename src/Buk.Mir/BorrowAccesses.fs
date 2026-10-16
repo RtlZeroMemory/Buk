@@ -633,7 +633,6 @@ module internal BorrowAccesses =
 
             issues.Add(
                 { Loan = loan
-                  Origin = OriginId.create (LoanId.value loan)
                   Place = source
                   Kind = SharedLoan
                   Point = pointId },
@@ -2061,7 +2060,6 @@ module internal BorrowAccesses =
 
                           state.Issues.Add(
                               { Loan = loan
-                                Origin = OriginId.create (LoanId.value loan)
                                 Place = held
                                 Kind = SharedLoan
                                 Point = at },
