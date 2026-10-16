@@ -1,0 +1,84 @@
+"""BR46 one real formatter pass, serialized-host custody and canonical current pins."""
+from pathlib import Path
+import copy,hashlib,json,os,subprocess
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+COORD=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution')
+PACKET=ROOT/'.buk/borrow-baseline-integration/l11-prep-004-format'
+OUT=Path(__file__).resolve().parent/'l11-prep-004-format'
+ASSESS=Path('roadmap/assessments/borrow-baseline-integration-001')
+ENV=dict(os.environ,GIT_OPTIONAL_LOCKS='0')
+for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE'):ENV.pop(key,None)
+def git(*args):
+    run=subprocess.run(['git','-C',str(ROOT),*args],capture_output=True,env=ENV)
+    if run.returncode:raise RuntimeError(run.stdout.decode()+run.stderr.decode())
+    return run.stdout
+def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+def save(path,value):path.write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8',newline='\n')
+head=git('rev-parse','HEAD').decode().strip()
+result=json.loads((PACKET/'format-result.json').read_text(encoding='utf-8'))
+slot=json.loads((COORD/'l11-prep-004-host-slot.json').read_text(encoding='utf-8-sig'))
+release=json.loads((Path(__file__).parent/'l11-prep-004-release.json').read_text(encoding='utf-8'))
+if head!='75b2a508e9ae2bd6ff7a6b05e47a12e63d8cbdd8' or result['sourceCommitBefore']!=head or result['exitCode']!=0 or result['formatterRuns']!=1:raise RuntimeError('actual pinned single formatter PASS required')
+if slot['phase']!='FORMATTER_WRAPPER_COMPLETED' or slot['formatterWrapperExitCode']!=0 or slot['foreignActiveHeavy'] or not slot['hostMutexReleasedUtc'] or release['ownedCount'] or release['state']!='RELEASED':raise RuntimeError('actual serialized host/pass/zero-owned release required')
+if sorted(git('diff','--name-only').decode().splitlines())!=sorted(result['changedFiles']):raise RuntimeError('nonformatter source change')
+for path,row in result['after'].items():
+    if sha(ROOT/path)!=row['sha256']:raise RuntimeError('formatter postbyte drift')
+OUT.mkdir(exist_ok=False)
+ledger_path=ROOT/'roadmap/assessments/borrow-baseline-001/census.json'
+old_bytes=ledger_path.read_bytes();ledger=json.loads(old_bytes);old=copy.deepcopy(ledger)
+save(OUT/'census-paths.json',[row['path'] for row in ledger['cases'] if row['kind']!='test-method'])
+command=['pwsh','./tools/borrow-matrix.ps1','census','-Path','tests/borrow-matrix','-CensusPaths',str(OUT/'census-paths.json'),'-Output',str(OUT/'canonical-source-projection.json')]
+projection_run=subprocess.run(command,cwd=ROOT,env=ENV,capture_output=True)
+(OUT/'canonical-projection.stdout.log').write_bytes(projection_run.stdout);(OUT/'canonical-projection.stderr.log').write_bytes(projection_run.stderr)
+save(OUT/'canonical-projection-command.json',dict(arguments=command,exitCode=projection_run.returncode,captureExecutionIdentity=False,compiler=False,harness=False))
+if projection_run.returncode:raise RuntimeError('canonical metadata projection failed')
+projection=json.loads((OUT/'canonical-source-projection.json').read_text(encoding='utf-8-sig'))
+actual={row['id']:row for row in projection['cases']}
+if len(actual)!=len(projection['cases']):raise RuntimeError('canonical duplicate ID')
+changes=[]
+for row in ledger['sourceFiles']:
+    current=sha(ROOT/row['path'])
+    if current!=row['sha256']:changes.append(dict(kind='sourceFile',path=row['path'],old=row['sha256'],current=current));row['sha256']=current
+for row in ledger['cases']:
+    if row['kind']=='test-method':
+        value=sha(ROOT/row['path']);values=dict(inputSha256=value,sourceSha256=value)
+    else:
+        value=actual[row['id']]
+        if value['kind']!=row['kind']:raise RuntimeError('canonical kind drift')
+        values={key:value[key] for key in ('inputSha256','sourceSha256','header')}
+    for key,value in values.items():
+        if row[key]!=value:changes.append(dict(kind='currentCase',id=row['id'],field=key,old=row[key],current=value));row[key]=value
+if ledger['libraryInputSha256']!=projection['libraryInputSha256']:changes.append(dict(kind='libraryInput',old=ledger['libraryInputSha256'],current=projection['libraryInputSha256']));ledger['libraryInputSha256']=projection['libraryInputSha256']
+for key in old:
+    if key not in ('sourceFiles','cases','libraryInputSha256') and old[key]!=ledger[key]:raise RuntimeError('historical census mutation')
+for before,after in zip(old['cases'],ledger['cases'],strict=True):
+    if any(before[key]!=after[key] for key in before if key not in ('inputSha256','sourceSha256','header')):raise RuntimeError('non-pin case mutation')
+if changes:save(ledger_path,ledger)
+evidence=ROOT/ASSESS/'evidence/l11-prep-004-format';evidence.mkdir(exist_ok=False)
+retained=[]
+def retain(source,relative):
+    destination=evidence/relative;destination.parent.mkdir(parents=True,exist_ok=True);destination.write_bytes(source.read_bytes())
+    retained.append(dict(path=destination.relative_to(ROOT).as_posix(),bytes=destination.stat().st_size,sha256=sha(destination),rawGitBlob=git('hash-object','--no-filters',str(destination)).decode().strip()))
+for file in sorted(PACKET.rglob('*')):
+    if file.is_file():retain(file,file.relative_to(PACKET))
+for file in sorted(OUT.iterdir()):
+    if file.is_file():retain(file,file.name)
+for file,name in [(COORD/'l11-prep-004-host-serialized-format.ps1','invoked-host-envelope-original.ps1.snapshot'),(COORD/'l11-prep-004-used-host-serialization.ps1.snapshot','used-host-envelope-original.ps1.snapshot'),(COORD/'l11-prep-004-host-slot.json','actual-host-acquisition-release-original.json'),(Path(__file__).parent/'l11-prep-004-envelope-command.log','actual-envelope-command-original.log'),(Path(__file__).parent/'l11-prep-004-release.json','owned-pid-creation-release-original.json'),(Path(__file__),Path(__file__).name+'.snapshot')]:retain(file,name)
+shared=Path('F:/Buk/.buk/orchestration/2026-10-11/perf-s4/heavy.ps1')
+if sha(shared)!=slot['sharedSlotOwnerSha256']:raise RuntimeError('actual pinned shared helper bytes no longer available')
+retain(shared,'pinned-shared-host-helper-original.ps1.snapshot')
+request=ROOT/ASSESS/'consumer-repairs-001-request.json'
+if sha(request)!='1efb62f0fba08055216cc450404e073f1ada57edf3c95de3262361104bdf369b':raise RuntimeError('original1efrequest drift')
+retain(request,'consumer-repairs-001-request-1ef-original.snapshot')
+for name in ('consumer-repairs-005-source-inventory.json','consumer-repairs-005-input-inventory.json'):retain(ROOT/ASSESS/name,name+'.original.snapshot')
+record=dict(phase='L11-PREP-004 actual single formatter PASS and zero-owned RELEASE; current-only metadata',lease='L11-PREP-004',sourceBefore=head,treeBefore=result['treeBefore'],formatterRuns=1,formatterExit=0,stages='tool restore0; src0(0formatted241unchanged0errors); tests0(2formatted160unchanged0errors)',changedFiles=result['changedFiles'],beforeFiles=len(result['before']),retainedArtifacts=retained,hostAcquiredUtc=slot['acquiredUtc'],hostObservedUtc=slot['hostObservedUtc'],hostMutexReleasedUtc=slot['hostMutexReleasedUtc'],activeForeignHeavyCount=0,queuedParentWrappers=slot['queuedSameSingleSlotWrappers'],sharedHostHelperSha256=slot['sharedSlotOwnerSha256'],foreignWorkTouched=False,actualOwnedRelease=release,currentPinChanges=changes,canonicalMetadataProjectionExit=0,captureExecutionIdentity=False,census=dict(beforeSha256=hashlib.sha256(old_bytes).hexdigest(),currentSha256=sha(ledger_path),rows=549,cases=279,historicalRowsAndObservationsEqual=old['rows']==ledger['rows'],anchorsEqual=old['evidenceAnchors']==ledger['evidenceAnchors']),originalL11Prep003HostAbortUnchanged=True,buildTestCheckNativeExecuted=False,qualifyingReceipt=False)
+save(ROOT/ASSESS/'l11-prep-004-format-and-current-pins.json',record)
+with (ROOT/ASSESS/'journal.md').open('a',encoding='utf-8',newline='\n') as stream:stream.write('\n| INT-E47 | 2026-10-14 local | BR46/L11-PREP-004 realsharedmutexacquisition07:31:33.7622203Z/pinnedacb helper/foreignactive0 with exactqueuedparent separated; oneunmodified72dc formatter on75b2/9332 passed0, restore/src/tests0; src0formatted241unchanged/tests2formatted160unchanged/noerrors. Mutexreleased07:31:57.9472798Z, ownedPID23124/creation check07:32:57.3484167Z=0 RELEASED. Exactsource/raw/GO/envelope/sharedhelper/host/evidence retained; canonicalCURRENT projection0 and pin refresh, noCaptureExecutionIdentity or history/golden repin. Former003HOSTABORT/formatter0 unchanged. No build/test/check/native/bench/S3/remote/foreignwork action. |\n')
+goldens=['tests/fixtures/perf-parity/t3-7.json','tests/fixtures/perf-parity/t4-4.json','tests/fixtures/perf-parity/borrow-baseline-live.json','tests/Buk.Tests/DenseParityTests.fs']
+if git('diff',head,'--',*goldens):raise RuntimeError('golden/encoder drift')
+git('diff','--check');git('add','--',*result['changedFiles'],'roadmap/assessments/borrow-baseline-001/census.json',ASSESS.as_posix());git('diff','--cached','--check')
+git('commit','-m','Retain serialized single formatter pass and current-only source pins')
+new_head=git('rev-parse','HEAD').decode().strip();new_tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if git('status','--porcelain'):raise RuntimeError('formatted source must be clean')
+ready=dict(phase='L11-PREP-004 formatted SOURCE READY; request refresh pending',sourceCommit=new_head,sourceTree=new_tree,parent=head,formatterRuns=1,formatterExit=0,changedFiles=result['changedFiles'],currentPinChanges=len(changes),censusSha256=sha(ledger_path),formatReportSha256=sha(ROOT/ASSESS/'l11-prep-004-format-and-current-pins.json'),ownedCount=0,buildTestCheckNativeExecuted=False)
+save(OUT/'formatted-source-checkpoint.json',ready);print(json.dumps(ready))

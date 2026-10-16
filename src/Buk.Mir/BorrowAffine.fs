@@ -139,6 +139,16 @@ module internal BorrowAffine =
         | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> callableChangedRoots facts callable arguments
         | _ -> []
 
+    // A container mutator terminator (List.AddReserved's checked insert, a small-list add
+    // or set) changes its receiver's root as a call's Change argument does; the retention
+    // it implies is MirFacts.mutatorRetention's. Store recovery counts it as a mutation, so
+    // a closure body's retention into a Change capture is followed (C33 round-1 F1).
+    let internal mutatorChangedRoots terminator =
+        MirFacts.mutatorRetention terminator
+        |> Option.map (fun ((signature: BoundarySignature), _, arguments) ->
+            changedArgumentRoots signature.ParameterModes arguments)
+        |> Option.defaultValue []
+
     // The locals a deferred action captures by `change`: it writes them wherever the
     // cleanup runs.
     let private cleanupChangedRoots (action: MirCleanupAction) =

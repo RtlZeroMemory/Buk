@@ -1,0 +1,1594 @@
+{
+  "phase": "provisional",
+  "status": "failed-focus-retained",
+  "command": "pwsh ./tools/buk.ps1 test -Filter 'Category=RuntimeOracle'",
+  "sourceCommit": "2e4654327295546ace3440da150daae310ae5a6e",
+  "tree": "90bb53f74090a874e1ef92e976ea59cbba85cae5",
+  "identityBefore": {
+    "sourceCommit": "2e4654327295546ace3440da150daae310ae5a6e",
+    "tree": "90bb53f74090a874e1ef92e976ea59cbba85cae5",
+    "worktreeStatus": [],
+    "compilerSha256": "c4fb0117d41f46634789535724aa13c34a4aef06f8312e3df6b5136de61a563c",
+    "assemblySha256": "f73cf3ee57cb02521248014b8bdfb3b7c8f7d35ec9680339f59ff12537c25116",
+    "driverSha256": "9eb702fd9b55aa61f12946554cdb4b66a86fd648078893e3cbec5083f07ff1e2",
+    "verificationPolicy": "Production",
+    "compilerImage": [
+      {
+        "name": "Buk.Base",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "name": "Buk.SourceSyntax",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "name": "Buk.Project",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "name": "Buk.Semantics",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "name": "Buk.Mir",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "name": "Buk.Codegen",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "name": "Buk.Backend.Llvm",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "name": "bukc-host",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "45dda14fdd00e683786b2ceecc89be5dd0c4194ae98859bae95d5a835d38a06d"
+      },
+      {
+        "name": "FSharp.Core",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      }
+    ],
+    "runtimeImages": [
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+        "sha256": "f73cf3ee57cb02521248014b8bdfb3b7c8f7d35ec9680339f59ff12537c25116"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "45dda14fdd00e683786b2ceecc89be5dd0c4194ae98859bae95d5a835d38a06d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+        "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+        "sha256": "1e86ebc340764a284499fd133fd59b43162994e50a1b6d01236d494baa26acaa"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+        "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+        "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+        "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+        "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+        "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+        "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+        "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+        "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+        "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+        "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+        "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+        "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+        "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+        "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+        "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+        "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+        "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+        "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+        "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a"
+      }
+    ],
+    "toolchain": [
+      {
+        "path": "C://Program Files//LLVM//bin/clang.exe",
+        "sha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/lld-link.exe",
+        "sha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/llvm-lib.exe",
+        "sha256": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174"
+      }
+    ],
+    "harness": [
+      {
+        "path": "tools/buk.ps1",
+        "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+      },
+      {
+        "path": "tools/harness-state.ps1",
+        "sha256": "d38f55dbeb14b82d8796ad2fce2c06e43aef7cc6658ce2cd30e963a4c979091a"
+      },
+      {
+        "path": "tests/Buk.Tests/NativeSupport.fs",
+        "sha256": "2e7b02638b4450e3b0b034c076fbbd41b8d97908ae781313865c9736f8a4ae89"
+      }
+    ]
+  },
+  "identityAfter": {
+    "sourceCommit": "2e4654327295546ace3440da150daae310ae5a6e",
+    "tree": "90bb53f74090a874e1ef92e976ea59cbba85cae5",
+    "worktreeStatus": [],
+    "compilerSha256": "c4fb0117d41f46634789535724aa13c34a4aef06f8312e3df6b5136de61a563c",
+    "assemblySha256": "f73cf3ee57cb02521248014b8bdfb3b7c8f7d35ec9680339f59ff12537c25116",
+    "driverSha256": "9eb702fd9b55aa61f12946554cdb4b66a86fd648078893e3cbec5083f07ff1e2",
+    "verificationPolicy": "Production",
+    "compilerImage": [
+      {
+        "name": "Buk.Base",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "name": "Buk.SourceSyntax",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "name": "Buk.Project",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "name": "Buk.Semantics",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "name": "Buk.Mir",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "name": "Buk.Codegen",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "name": "Buk.Backend.Llvm",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "name": "bukc-host",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "45dda14fdd00e683786b2ceecc89be5dd0c4194ae98859bae95d5a835d38a06d"
+      },
+      {
+        "name": "FSharp.Core",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      }
+    ],
+    "runtimeImages": [
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+        "sha256": "f73cf3ee57cb02521248014b8bdfb3b7c8f7d35ec9680339f59ff12537c25116"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "45dda14fdd00e683786b2ceecc89be5dd0c4194ae98859bae95d5a835d38a06d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+        "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+        "sha256": "1e86ebc340764a284499fd133fd59b43162994e50a1b6d01236d494baa26acaa"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+        "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+        "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+        "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+        "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+        "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+        "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+        "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+        "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+        "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+        "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+        "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+        "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+        "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+        "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+        "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+        "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+        "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+        "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+        "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a"
+      }
+    ],
+    "toolchain": [
+      {
+        "path": "C://Program Files//LLVM//bin/clang.exe",
+        "sha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/lld-link.exe",
+        "sha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/llvm-lib.exe",
+        "sha256": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174"
+      }
+    ],
+    "harness": [
+      {
+        "path": "tools/buk.ps1",
+        "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+      },
+      {
+        "path": "tools/harness-state.ps1",
+        "sha256": "d38f55dbeb14b82d8796ad2fce2c06e43aef7cc6658ce2cd30e963a4c979091a"
+      },
+      {
+        "path": "tests/Buk.Tests/NativeSupport.fs",
+        "sha256": "2e7b02638b4450e3b0b034c076fbbd41b8d97908ae781313865c9736f8a4ae89"
+      }
+    ]
+  },
+  "identityStable": true,
+  "resultCounts": {
+    "attempted": 50,
+    "passed": 44,
+    "failed": 6,
+    "skipped": 0
+  },
+  "failedTests": [
+    "Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 1)",
+    "Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 0)",
+    "Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control",
+    "Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 3)",
+    "Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 2)",
+    "Buk.Tests.RuntimeOracleTests.C33 original probes retain contract unsoundness independently of detection(case: \"c3\")"
+  ],
+  "observations": [
+    {
+      "caseId": "O13-alignment",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "source",
+      "inputSha256": "19be7ebafea3e212f0c76d57be3fd99bb13e59212d7406168337c6747e6cae08",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O13-alignment-poison-quarantine-v1-19be7ebafea3.json",
+      "evidenceSha256": "060a68a1b5b7ea72484cb64542c82da5dc7d28cba12d6c4165d1b18add2b69f7"
+    },
+    {
+      "caseId": "O10-O13-scratch-bounds",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "source",
+      "inputSha256": "303c9cd94e4b8586c368a34645926cd19870b4152697ab4e07fcc3da8dba5323",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O13-scratch-bounds-poison-quarantine-v1-303c9cd94e4b.json",
+      "evidenceSha256": "1fa9caada4bc22138d8155debbb3ddcca0f5e3ce44d6e6b7ed05dc4dd8a1dcb3"
+    },
+    {
+      "caseId": "O17-trap",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "source",
+      "inputSha256": "950c41ecde2b933a00937408d1fa6bf382b1ac879e2469722bfabb036c9542f3",
+      "exitCode": 103,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O17-trap-poison-quarantine-v1-950c41ecde2b.json",
+      "evidenceSha256": "469ddcd7fcc69d04167baf6a3917579133836a691a09ba2818cf099f169f0080"
+    },
+    {
+      "caseId": "O24-source-free-consumer",
+      "instrumentation": "none",
+      "route": "source-free",
+      "inputSha256": "a8ef67f62602a53ac2d37103dd86545cc5426a208928eefcd18066a70b934aaf",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O24-source-free-consumer-none-a8ef67f62602.json",
+      "evidenceSha256": "d675e596afa65f5d1d1ee27d8b6815b754bb4710cb305880834309f91809a894"
+    },
+    {
+      "caseId": "O24-prepared-producer",
+      "instrumentation": "none",
+      "route": "source",
+      "inputSha256": "38b0815948541df44ef025b1e5bfcef80f3de445c6e2cf3a86ede00c59e9792f",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O24-prepared-producer-none-38b081594854.json",
+      "evidenceSha256": "9224c9ce9d5398169f5f73fef3f0c1d201dda2a14d15490407540ebaf91fc5ea"
+    },
+    {
+      "caseId": "O13-alignment",
+      "instrumentation": "none",
+      "route": "source",
+      "inputSha256": "9ac067b1971939f88b72b28bbd3c4f8b91528876d40bb6c864d9e7d64e075cdd",
+      "exitCode": 101,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O13-alignment-none-9ac067b19719.json",
+      "evidenceSha256": "b8132396de0e5b14e4934bdc2d695f93cd513429d611c01e3afb7e7951b61f05"
+    },
+    {
+      "caseId": "O20-O21-c1",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "source",
+      "inputSha256": "321080aeed77ce7d0f18932a941e25e9ce06b5ec23cb182856d153509f5966a1",
+      "exitCode": 125,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O20-O21-c1-poison-quarantine-v1-321080aeed77.json",
+      "evidenceSha256": "734e16418f9075ed99c3a57581c294b3e02e43399ed5cc5e1f661052fcbf19ad"
+    },
+    {
+      "caseId": "O20-O21-c1",
+      "instrumentation": "none",
+      "route": "source",
+      "inputSha256": "321080aeed77ce7d0f18932a941e25e9ce06b5ec23cb182856d153509f5966a1",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O20-O21-c1-none-321080aeed77.json",
+      "evidenceSha256": "c2e055e0eb2b2562fad64296329107c407a3c05958d6c8d1aaa3f4e2137dddc6"
+    },
+    {
+      "caseId": "O25-shared-closure",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "source",
+      "inputSha256": "69c8209c7f1f3cd74e5bb3a729e7345c81f7a464476bef8d0cb353de65e4a8df",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O25-shared-closure-poison-quarantine-v1-69c8209c7f1f.json",
+      "evidenceSha256": "fc29dc7115ad583faea71e8bbf255cb20dcd21176066841508c5701a71f0da3a"
+    },
+    {
+      "caseId": "O20-O21-c3",
+      "instrumentation": "none",
+      "route": "source",
+      "inputSha256": "16b228e0ed1f3346a258dfd82888beded7345dd79e1268fc0944ff4fe50cc832",
+      "exitCode": -1073741819,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O20-O21-c3-none-16b228e0ed1f.json",
+      "evidenceSha256": "56d80b474a0653619c0b0a7fbaee2d882f08091e7ffaf0208e22a0658edd8186"
+    },
+    {
+      "caseId": "O13-alignment",
+      "instrumentation": "none",
+      "route": "source",
+      "inputSha256": "19be7ebafea3e212f0c76d57be3fd99bb13e59212d7406168337c6747e6cae08",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O13-alignment-none-19be7ebafea3.json",
+      "evidenceSha256": "c9fb9b8753ecb95de8f50d7f426e4bb633237ece203ab9fbbd32eee0f722f620"
+    },
+    {
+      "caseId": "O17-trap",
+      "instrumentation": "none",
+      "route": "source",
+      "inputSha256": "950c41ecde2b933a00937408d1fa6bf382b1ac879e2469722bfabb036c9542f3",
+      "exitCode": 103,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O17-trap-none-950c41ecde2b.json",
+      "evidenceSha256": "78c5212423ea73ca9b0f964fa708055a630efbd093a729c8ccc39bb25e4c53c5"
+    },
+    {
+      "caseId": "O10-O13-scratch-bounds",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "source",
+      "inputSha256": "e63528c16bc4facf55c6e4de74a17ad37234098a0aeaae74505e350973695418",
+      "exitCode": 101,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O13-scratch-bounds-poison-quarantine-v1-e63528c16bc4.json",
+      "evidenceSha256": "667c737048ae5005018770912099419b6cbd32fe73fc4bc43b0cf7c73ac45225"
+    },
+    {
+      "caseId": "O10-O13-scratch-bounds",
+      "instrumentation": "none",
+      "route": "source",
+      "inputSha256": "e63528c16bc4facf55c6e4de74a17ad37234098a0aeaae74505e350973695418",
+      "exitCode": 101,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O13-scratch-bounds-none-e63528c16bc4.json",
+      "evidenceSha256": "9c980e331513f7a9c516375e7728e400071ee56e1f93f7a0314b89548913124d"
+    },
+    {
+      "caseId": "O13-alignment",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "source",
+      "inputSha256": "9ac067b1971939f88b72b28bbd3c4f8b91528876d40bb6c864d9e7d64e075cdd",
+      "exitCode": 101,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O13-alignment-poison-quarantine-v1-9ac067b19719.json",
+      "evidenceSha256": "4bfcde190e640e48a1e4063d1ad8c4c81c15d22c48d53769298becc3bf7b6a39"
+    },
+    {
+      "caseId": "O10-O13-scratch-bounds",
+      "instrumentation": "none",
+      "route": "source",
+      "inputSha256": "ad7c93e3743407b5745cd607f78b46666e303bd125e589c623e1b3b0f3c8a314",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O13-scratch-bounds-none-ad7c93e37434.json",
+      "evidenceSha256": "48ac95c456892032e2907c2e98a3707e55792f441e21a3b4fafc35b0040274f7"
+    },
+    {
+      "caseId": "O25-shared-closure",
+      "instrumentation": "none",
+      "route": "source",
+      "inputSha256": "69c8209c7f1f3cd74e5bb3a729e7345c81f7a464476bef8d0cb353de65e4a8df",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O25-shared-closure-none-69c8209c7f1f.json",
+      "evidenceSha256": "1519f047ffa3354d90e9b3630338e1251c1f9e39715a727d03f43d294ce85c0f"
+    },
+    {
+      "caseId": "O10-O13-scratch-bounds",
+      "instrumentation": "none",
+      "route": "source",
+      "inputSha256": "303c9cd94e4b8586c368a34645926cd19870b4152697ab4e07fcc3da8dba5323",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O13-scratch-bounds-none-303c9cd94e4b.json",
+      "evidenceSha256": "b2f616b007ea614aaa663061e485a9d35bd5f50d1d361531ce0bd0159be5ac0e"
+    },
+    {
+      "caseId": "O24-source-free-consumer",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "source-free",
+      "inputSha256": "a8ef67f62602a53ac2d37103dd86545cc5426a208928eefcd18066a70b934aaf",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O24-source-free-consumer-poison-quarantine-v1-a8ef67f62602.json",
+      "evidenceSha256": "0f42cef08be040fe33ef857334e45f572ec85495cc8f6f934856e2dab05e52ea"
+    },
+    {
+      "caseId": "O24-prepared-producer",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "source",
+      "inputSha256": "38b0815948541df44ef025b1e5bfcef80f3de445c6e2cf3a86ede00c59e9792f",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O24-prepared-producer-poison-quarantine-v1-38b081594854.json",
+      "evidenceSha256": "5b8dd25f85d8666fd9270212dd8f918eec680830f1df3a4cca0798936b57f324"
+    },
+    {
+      "caseId": "O10-O13-scratch-bounds",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "source",
+      "inputSha256": "ad7c93e3743407b5745cd607f78b46666e303bd125e589c623e1b3b0f3c8a314",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O13-scratch-bounds-poison-quarantine-v1-ad7c93e37434.json",
+      "evidenceSha256": "23770191e96d6f77b21ce893e6d9d9ac8ef560bae04805cddf5e97aae70ea3ae"
+    },
+    {
+      "caseId": "O02-free-read",
+      "instrumentation": "none",
+      "route": "native",
+      "inputSha256": "a007cc3843a2cbf177aa295a9dc4d8ca9b65601b8631b4e8807d4748da1c6bd3",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O02-free-read-none-a007cc3843a2.json",
+      "evidenceSha256": "57ef9e8d4e63c11c721fa75cbd02c9812b3d20ffabe7d80a8023e34883314892"
+    },
+    {
+      "caseId": "O02-free-read",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "2a2f5b6c1895ce07ac4bb90cc0e0a30fc75367f50bb9db3ee09f5dd1d1fa80f5",
+      "exitCode": 221,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O02-free-read-poison-quarantine-v1-2a2f5b6c1895.json",
+      "evidenceSha256": "43f55a9e659b26c1b00c5394c6b8de76436b1cceb45987e38b53a54cae4870db"
+    },
+    {
+      "caseId": "O04-0",
+      "instrumentation": "none",
+      "route": "native",
+      "inputSha256": "5490d7ac89f1e269ea2aa859f6cda32a5bc2c5279cc065618fecd74a4f763436",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O04-0-none-5490d7ac89f1.json",
+      "evidenceSha256": "f24537668a04b2800fc8982145aabc5363266dd9f92d88b0ec86647faebcd2a6"
+    },
+    {
+      "caseId": "O04-0",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "7b67e7ce48720628fb460a9954c2259744f688cc7685bcd636500ed3fbc24bfb",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O04-0-poison-quarantine-v1-7b67e7ce4872.json",
+      "evidenceSha256": "d3f27b4462a012e71bc644f19bf529218cea56cab0d8d52facbd49bfbb65aa2f"
+    },
+    {
+      "caseId": "O04-1",
+      "instrumentation": "none",
+      "route": "native",
+      "inputSha256": "b8f5ee891b0ea6a165e0b580188507ede98b1afa963d2f9200c94a4b2c2dc29a",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O04-1-none-b8f5ee891b0e.json",
+      "evidenceSha256": "7c0f9106eaf8b7339085ee181f3666e5546bd59bddf22821cf0051db9a62adb1"
+    },
+    {
+      "caseId": "O04-1",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "17b49e3d6f253a72dc4668e4823212f37a504331daf9d50a2a782413ff471759",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O04-1-poison-quarantine-v1-17b49e3d6f25.json",
+      "evidenceSha256": "6eec9d9e25fc7032e155983f15b54111bdaa4e380fd252a6d46f521086072825"
+    },
+    {
+      "caseId": "O04-16",
+      "instrumentation": "none",
+      "route": "native",
+      "inputSha256": "910c2fd5b8bf3f06d3cada85d4216714eae30a31d6e4d0244437a0585e626d73",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O04-16-none-910c2fd5b8bf.json",
+      "evidenceSha256": "3d311ccc278762b6f3dc139f8d6cd922bf8e514f4796b75e2e4cddaac8df6324"
+    },
+    {
+      "caseId": "O04-16",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "9dc2421d9e3cc3a90f94e9cd87cada8465a10ea413ddb397f1a4378400226116",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O04-16-poison-quarantine-v1-9dc2421d9e3c.json",
+      "evidenceSha256": "e1e4633ca4791b62d0a92b530228b995f7d48ff221a765b78c0a1d13b265976a"
+    },
+    {
+      "caseId": "O04-255",
+      "instrumentation": "none",
+      "route": "native",
+      "inputSha256": "08ea1c36f26686fc3990fea3a4c25d22c9419f48ce88d2f40471efb30fe4d75e",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O04-255-none-08ea1c36f266.json",
+      "evidenceSha256": "5674d72f9b428be50423f3d4978923b72e5c56f1a9a0b725559317f205086bce"
+    },
+    {
+      "caseId": "O04-255",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "62e64b3c058e30e0ac1c1e042db580e480723f30eac0abe5bdd58cee529c9edd",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O04-255-poison-quarantine-v1-62e64b3c058e.json",
+      "evidenceSha256": "640ed5de500ee7cace9d4279560d6acdd7567213c9610bb308a840707ab68034"
+    },
+    {
+      "caseId": "O05-failed-allocation",
+      "instrumentation": "none",
+      "route": "native",
+      "inputSha256": "9a08ab5e958fde01b10e4806c549970a91b4a5c90cb90b63b109c6a2835a13fc",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O05-failed-allocation-none-9a08ab5e958f.json",
+      "evidenceSha256": "9bc670c8d40608ba366dffa09ca781d54752420ffb118f084ed77fc5c2c6b961"
+    },
+    {
+      "caseId": "O05-failed-allocation",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "0cf4d2e18b524a644303388bb506cac0484bd379132554d027ff0f83e0fd6d61",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O05-failed-allocation-poison-quarantine-v1-0cf4d2e18b52.json",
+      "evidenceSha256": "ddbd1c04aba7a846b3c32eec180067ba20807c7b8312e9a48e70197a4bc34749"
+    },
+    {
+      "caseId": "O05-failed-resize",
+      "instrumentation": "none",
+      "route": "native",
+      "inputSha256": "10574f07e43d5af01377755ffca588249f5b1df3fced3c63d09c0bfbbc81be31",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O05-failed-resize-none-10574f07e43d.json",
+      "evidenceSha256": "a1690322d874ee354960fe58c24e0b9553df1be87584948606fa0fa814d87307"
+    },
+    {
+      "caseId": "O05-failed-resize",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "702ebec10ee5497b60653a13f1542f7dfa7832f81456db29ac2176a758f1047e",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O05-failed-resize-poison-quarantine-v1-702ebec10ee5.json",
+      "evidenceSha256": "cc2fbe97c253a9584ef98652213650754e66aa325f568ab33ba6622fce775c22"
+    },
+    {
+      "caseId": "O06-elided-read",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "c872d3c79d19997581007d1320ef083150866793a2049e780b8a4cf406138fec",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O06-elided-read-poison-quarantine-v1-c872d3c79d19.json",
+      "evidenceSha256": "4b84d388c794368b09a215b31afae480dc5b93b71c13831a764f3cac26b4a9ea"
+    },
+    {
+      "caseId": "O06-read-limit",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "bdfc2067de8b7f3beaf859bc16c6a1dd2b753f4e2f937122ac2cbe1f3aa12ede",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O06-read-limit-poison-quarantine-v1-bdfc2067de8b.json",
+      "evidenceSha256": "61c7140f7a9fb69786faf9d55147c3cd751f6ae076a2ff7e717489ec770af1d4"
+    },
+    {
+      "caseId": "O06-read-limit",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "f4c64fa7e9d79be0ff419d24fda8e1a93d371be7c1413214fc600f94326210ab",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O06-read-limit-poison-quarantine-v1-f4c64fa7e9d7.json",
+      "evidenceSha256": "175eea38db50b06460a48dfaa00782858c800a5e192cdc59ada76805e78a2094"
+    },
+    {
+      "caseId": "O07-exit125-collision",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "b91798009808711d675f37d704e37c33161c58b398612d253a49d371986fe86b",
+      "exitCode": 125,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O07-exit125-collision-poison-quarantine-v1-b91798009808.json",
+      "evidenceSha256": "9f13abba2f69ccca4849f93044ca8022cda99f21e9f740d2a1b9434bcea53cd4"
+    },
+    {
+      "caseId": "O07-stale-write",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "5710e91d4ea15d48c7c11ee75ab9216ee050535ca1cfa9665e641313d457491a",
+      "exitCode": 125,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O07-stale-write-poison-quarantine-v1-5710e91d4ea1.json",
+      "evidenceSha256": "10833769aba61b0d1d36a2ab5a6e1e4435628b47088112ed6885360a18619ebb"
+    },
+    {
+      "caseId": "O07-stale-write",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "3638000e7d59e2c53a007f5bf189096007e8d7fbfb7a2fa119606b61ef8b3883",
+      "exitCode": 125,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O07-stale-write-poison-quarantine-v1-3638000e7d59.json",
+      "evidenceSha256": "6476cf178fc8e881a1ad8204ed85bff322443bb62b5b9ca5f63b6d17db434055"
+    },
+    {
+      "caseId": "O07-stale-write",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "56cc29ba5b57c3e44423c256183436aff0a67fa5211d64a62ff846ac954675a4",
+      "exitCode": 125,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O07-stale-write-poison-quarantine-v1-56cc29ba5b57.json",
+      "evidenceSha256": "02e0869e9be22034f80623e4f5324ae637e6c8dc2961f167466141137ecbe603"
+    },
+    {
+      "caseId": "O08-reuse",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "09a5e7c884fb0b59dfaa0a7cb1bf4046be987f2b8731d2381e8e3ff2d9745713",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O08-reuse-poison-quarantine-v1-09a5e7c884fb.json",
+      "evidenceSha256": "4479d95bb1ca6d079753bf2d440bdcce2afdef5fda3b76e460a295de9702f648"
+    },
+    {
+      "caseId": "O09-hostile-reclaim",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "b4494e610f8b3db46a1bcb255f209460a4cf6698b75904cb9239007e0840f3b5",
+      "exitCode": 125,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O09-hostile-reclaim-poison-quarantine-v1-b4494e610f8b.json",
+      "evidenceSha256": "458ec3b235ecc0832c6ee5cf5ff8066ebe2bd8931dd6d567c162ea3f30db1a3f"
+    },
+    {
+      "caseId": "O09-hostile-reclaim",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "79621f601c7276c7c445dfe28f565e1e3002a2cabbce49bbe03ffc3bdd48e39f",
+      "exitCode": 125,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O09-hostile-reclaim-poison-quarantine-v1-79621f601c72.json",
+      "evidenceSha256": "6896e003a5b4fc7df6554b89b4a6891298ef6ac0491f48c13b64151740cd185f"
+    },
+    {
+      "caseId": "O10-O11-0",
+      "instrumentation": "none",
+      "route": "native",
+      "inputSha256": "ceb18977d83f1deee86ee0554fd34370b2d8a01e907a912865ebb20b965c99b1",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O11-0-none-ceb18977d83f.json",
+      "evidenceSha256": "b1839d4d82f04a9561aed811cd6fbaf8df7af2cb950a5aa105bb1876d89e44a1"
+    },
+    {
+      "caseId": "O10-O11-0",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "1fc4e60d7251c2418a7fe74719212f374cf8993bb61478ffcdfce124d210fe9a",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O11-0-poison-quarantine-v1-1fc4e60d7251.json",
+      "evidenceSha256": "a4f71f264e183248530688ca02990c3c2e49a909f96060ea1a678a3e05382b54"
+    },
+    {
+      "caseId": "O10-O11-128",
+      "instrumentation": "none",
+      "route": "native",
+      "inputSha256": "abb6dd1160913e6dc63bc903a732c1f986864e754a55ae2e50ccef26fbe8e626",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O11-128-none-abb6dd116091.json",
+      "evidenceSha256": "6ae3966183f70d3c0caf1ebe0f172e0528ff84be48ea515d095302527bfef078"
+    },
+    {
+      "caseId": "O10-O11-128",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "00b8b5545dd463bd2bc316985107b27aa7da09f387bfa814f513449c6f12dff8",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O11-128-poison-quarantine-v1-00b8b5545dd4.json",
+      "evidenceSha256": "b77f92a93576253dc32d8da9c2d52c338f50348fac811f5b57c679a9e1480d40"
+    },
+    {
+      "caseId": "O10-O11-256",
+      "instrumentation": "none",
+      "route": "native",
+      "inputSha256": "89e50fc99173107976400f8dd249a6b365cf979c80fe3a16c9683ffadb21a534",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O11-256-none-89e50fc99173.json",
+      "evidenceSha256": "60b885a7783abf51ee96d163ae401f159c91287f8346da1f7262119d9a75438f"
+    },
+    {
+      "caseId": "O10-O11-256",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "2552592498da4376084e5820d6a6faa6a716ab878ec07977650263957ac8ad52",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O11-256-poison-quarantine-v1-2552592498da.json",
+      "evidenceSha256": "215a44908265218e2b511918af07456708285337645dc609d60503727ecbcfc1"
+    },
+    {
+      "caseId": "O10-O11-64",
+      "instrumentation": "none",
+      "route": "native",
+      "inputSha256": "fe97cc9ab056c4570e719b551e86227e95e4439111b13f56ce40577a44a32013",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O11-64-none-fe97cc9ab056.json",
+      "evidenceSha256": "2c22e06461832ebf870d936fabf80d247cdd42da293f75ade10e3029f84d5be5"
+    },
+    {
+      "caseId": "O10-O11-64",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "cbb5606e2b1b01d7f44cea991fe04bb1188327ad5020c88b7396e9716ebf9c77",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O11-64-poison-quarantine-v1-cbb5606e2b1b.json",
+      "evidenceSha256": "e7b01d66d802f14f94d1a18c2da2cf809b34c485ffcd892ef8b31d97e7d67bee"
+    },
+    {
+      "caseId": "O10-resize-write",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "64cb47f0183aa390db733c7ca78f5219dfa9c1c7cc77282f5d37100d2c299274",
+      "exitCode": 125,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-resize-write-poison-quarantine-v1-64cb47f0183a.json",
+      "evidenceSha256": "02f3201c8fc53233000dcb0932731586ad3b7afa8552d1374f25455b776a4f10"
+    },
+    {
+      "caseId": "O18-O19-region",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "c163ec7a866f5c4e11c69561e8274251a28f7d283366f1578b73e9d92969cee0",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O18-O19-region-poison-quarantine-v1-c163ec7a866f.json",
+      "evidenceSha256": "715537ab199df639cb7246547bad1b6e4f6432344df1289927220e2d3d124c36"
+    },
+    {
+      "caseId": "O18-region-write",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "d1b380e51e40b26f3d24abaf046edec486bdb5a6f7d23134a945d97b430f4aee",
+      "exitCode": 125,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O18-region-write-poison-quarantine-v1-d1b380e51e40.json",
+      "evidenceSha256": "a20b3d9223717c35f136163868a09af99f33c340516ae61d61d3e6937b9a5aec"
+    },
+    {
+      "caseId": "O18-returned-creator",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "c6635e572cd7c57f7f4e3b8449ab4f00d7c62029c1839879a90ec1682543eea1",
+      "exitCode": 221,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O18-returned-creator-poison-quarantine-v1-c6635e572cd7.json",
+      "evidenceSha256": "422d58ffe8fdd93427625eb02c3b537cbee60e522dd47bf7067ea7e5d26dc148"
+    },
+    {
+      "caseId": "O25-normal-exit125",
+      "instrumentation": "none",
+      "route": "native",
+      "inputSha256": "8ec76f8b3d7d2572c21c2f0228650d8fdf0af085f44985adf21c67572dd51e30",
+      "exitCode": 125,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O25-normal-exit125-none-8ec76f8b3d7d.json",
+      "evidenceSha256": "0f26b2d149f6f2dec5340e6f4d49bf6316824a79cbe360a09fbff12fed9583ac"
+    },
+    {
+      "caseId": "O25-normal-exit125",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "native",
+      "inputSha256": "5d5c8df49ecbd2b188fd55f718e440c70c4a299f239a8cfcfa177b9552372769",
+      "exitCode": 125,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O25-normal-exit125-poison-quarantine-v1-5d5c8df49ecb.json",
+      "evidenceSha256": "98efe27227882a1cc2d6b2eb7fbfdb3f8d69a45d0633d26f964aea43b28cb9d5"
+    }
+  ],
+  "authenticFiles": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/build-02.log",
+      "sha256": "c7bcb1752f80133c44b4beea13b981958aba037b6232fdf3e53ad2e6d47e3749"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/build-03.log",
+      "sha256": "748512f2ad98b03f7de5128a69a7055e851113a4a11d10694333220813205e98"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/build.log",
+      "sha256": "997b3207e59e74b444b0a5700f66a4424026df9380f4248dd5e4245183c4b927"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/focus.log",
+      "sha256": "f0d7c3b2f81db054c0945a6958ce06d7781dce2ccd2e1f92d08713db868efa2d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/focus.trx",
+      "sha256": "22dec7e45ed6beb0cf25e03f0cfa25f3476ecb92b10f59bf1c3a16483966c67e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/identity-after.json",
+      "sha256": "c05158f5ca88768f30f53d322ec26939ff13d779e01b6f11150bfedcaeb863db"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/identity-before.json",
+      "sha256": "c05158f5ca88768f30f53d322ec26939ff13d779e01b6f11150bfedcaeb863db"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/c1.buk",
+      "sha256": "321080aeed77ce7d0f18932a941e25e9ce06b5ec23cb182856d153509f5966a1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/c3.buk",
+      "sha256": "16b228e0ed1f3346a258dfd82888beded7345dd79e1268fc0944ff4fe50cc832"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O02-free-read-none-a007cc3843a2-native-command.json",
+      "sha256": "082f439b3407448a2a2c5e96a85a3c6c2ee257307bc0055a7aa3e7d044eb3a0b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O02-free-read-none-a007cc3843a2-probe.c",
+      "sha256": "a007cc3843a2cbf177aa295a9dc4d8ca9b65601b8631b4e8807d4748da1c6bd3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O02-free-read-poison-quarantine-v1-2a2f5b6c1895-native-command.json",
+      "sha256": "d823b57aa4bcd1acc1daa4adf660730cb850e656bce4dcd8da873b1d90f69c8b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O02-free-read-poison-quarantine-v1-2a2f5b6c1895-probe.c",
+      "sha256": "2a2f5b6c1895ce07ac4bb90cc0e0a30fc75367f50bb9db3ee09f5dd1d1fa80f5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O04-0-none-5490d7ac89f1-native-command.json",
+      "sha256": "81a30552e1a3a425ca712a6b4ba61c7601d7e7ef767450622b577cb6a2396f1a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O04-0-none-5490d7ac89f1-probe.c",
+      "sha256": "5490d7ac89f1e269ea2aa859f6cda32a5bc2c5279cc065618fecd74a4f763436"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O04-0-poison-quarantine-v1-7b67e7ce4872-native-command.json",
+      "sha256": "eabd2bcd31a27eb2ff69b5b6dd6c08bb3a7a1c785944d47ec0d9cdefca582dd1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O04-0-poison-quarantine-v1-7b67e7ce4872-probe.c",
+      "sha256": "7b67e7ce48720628fb460a9954c2259744f688cc7685bcd636500ed3fbc24bfb"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O04-1-none-b8f5ee891b0e-native-command.json",
+      "sha256": "a12ccb0c8ff34113c8362b71fe9e5e0ef9034f8bb64fd5d6078f854d6f35b90a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O04-1-none-b8f5ee891b0e-probe.c",
+      "sha256": "b8f5ee891b0ea6a165e0b580188507ede98b1afa963d2f9200c94a4b2c2dc29a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O04-1-poison-quarantine-v1-17b49e3d6f25-native-command.json",
+      "sha256": "4eef01f8b70b6abb80ebf494dc13f1c17aa022339ddac3aa9e3cbe58ae5ff903"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O04-1-poison-quarantine-v1-17b49e3d6f25-probe.c",
+      "sha256": "17b49e3d6f253a72dc4668e4823212f37a504331daf9d50a2a782413ff471759"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O04-16-none-910c2fd5b8bf-native-command.json",
+      "sha256": "a71ac11ae3c83e7117928abe5b7b70fa27159d2752c985a90fe752709314fb60"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O04-16-none-910c2fd5b8bf-probe.c",
+      "sha256": "910c2fd5b8bf3f06d3cada85d4216714eae30a31d6e4d0244437a0585e626d73"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O04-16-poison-quarantine-v1-9dc2421d9e3c-native-command.json",
+      "sha256": "3bae7213dd91962afd163b3adfb031fbe6f0b9aae3b1eae49a7f7f651279c38c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O04-16-poison-quarantine-v1-9dc2421d9e3c-probe.c",
+      "sha256": "9dc2421d9e3cc3a90f94e9cd87cada8465a10ea413ddb397f1a4378400226116"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O04-255-none-08ea1c36f266-native-command.json",
+      "sha256": "94163c268778747d44149f9dffa538e682dc6231e56b2bfb9c6006436a27f92f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O04-255-none-08ea1c36f266-probe.c",
+      "sha256": "08ea1c36f26686fc3990fea3a4c25d22c9419f48ce88d2f40471efb30fe4d75e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O04-255-poison-quarantine-v1-62e64b3c058e-native-command.json",
+      "sha256": "6828e3e8b2d8718984e0b3c2a8a2c0e17e35c283c07b3309ac72b6503a2df0b8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O04-255-poison-quarantine-v1-62e64b3c058e-probe.c",
+      "sha256": "62e64b3c058e30e0ac1c1e042db580e480723f30eac0abe5bdd58cee529c9edd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O05-failed-allocation-none-9a08ab5e958f-native-command.json",
+      "sha256": "ec84da2b5b11567d2619a1c921a8d3d5948911dbc371aacdb91d88fe03937de9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O05-failed-allocation-none-9a08ab5e958f-probe.c",
+      "sha256": "9a08ab5e958fde01b10e4806c549970a91b4a5c90cb90b63b109c6a2835a13fc"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O05-failed-allocation-poison-quarantine-v1-0cf4d2e18b52-native-command.json",
+      "sha256": "dac9704cc5d67ffc523bb29f69730cb938c765dd6b017c2b97f8f6365c779792"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O05-failed-allocation-poison-quarantine-v1-0cf4d2e18b52-probe.c",
+      "sha256": "0cf4d2e18b524a644303388bb506cac0484bd379132554d027ff0f83e0fd6d61"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O05-failed-resize-none-10574f07e43d-native-command.json",
+      "sha256": "1d97b6059332d720df6b82dfabcb51eff3bdef21bbe3bec235e896814831805a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O05-failed-resize-none-10574f07e43d-probe.c",
+      "sha256": "10574f07e43d5af01377755ffca588249f5b1df3fced3c63d09c0bfbbc81be31"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O05-failed-resize-poison-quarantine-v1-702ebec10ee5-native-command.json",
+      "sha256": "709b18d21a5b6715438bffd0d92edc955fd0e4ba20a4f513303085176a80e5a6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O05-failed-resize-poison-quarantine-v1-702ebec10ee5-probe.c",
+      "sha256": "702ebec10ee5497b60653a13f1542f7dfa7832f81456db29ac2176a758f1047e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O06-elided-read-poison-quarantine-v1-c872d3c79d19-native-command.json",
+      "sha256": "e1357cced434e00c0625a5bfc64fd7073fee02ec5467bf609b667722ffe5fd51"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O06-elided-read-poison-quarantine-v1-c872d3c79d19-probe.c",
+      "sha256": "c872d3c79d19997581007d1320ef083150866793a2049e780b8a4cf406138fec"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O06-read-limit-poison-quarantine-v1-bdfc2067de8b-native-command.json",
+      "sha256": "4ba8cf6991eccb2c7f28020cd8b10be90025d674319f53e00ec2d10fd605436a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O06-read-limit-poison-quarantine-v1-bdfc2067de8b-probe.c",
+      "sha256": "bdfc2067de8b7f3beaf859bc16c6a1dd2b753f4e2f937122ac2cbe1f3aa12ede"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O06-read-limit-poison-quarantine-v1-f4c64fa7e9d7-native-command.json",
+      "sha256": "d1ea9dcbb333cd56461dada0889b9a75512be2bf1561cf3a9ec7ada69e091f27"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O06-read-limit-poison-quarantine-v1-f4c64fa7e9d7-probe.c",
+      "sha256": "f4c64fa7e9d79be0ff419d24fda8e1a93d371be7c1413214fc600f94326210ab"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O07-exit125-collision-poison-quarantine-v1-b91798009808-native-command.json",
+      "sha256": "cecc6e37d3aff635165699b2f7595702472141147ede68741d13ef868c405f0e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O07-exit125-collision-poison-quarantine-v1-b91798009808-probe.c",
+      "sha256": "b91798009808711d675f37d704e37c33161c58b398612d253a49d371986fe86b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O07-stale-write-poison-quarantine-v1-3638000e7d59-native-command.json",
+      "sha256": "215f83c9e5adabe49615a35eec072b0809d71a1222504366facae0c83384fc74"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O07-stale-write-poison-quarantine-v1-3638000e7d59-probe.c",
+      "sha256": "3638000e7d59e2c53a007f5bf189096007e8d7fbfb7a2fa119606b61ef8b3883"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O07-stale-write-poison-quarantine-v1-56cc29ba5b57-native-command.json",
+      "sha256": "0e8a7b2d90499e528fbf2c4b4ec00f43fb1852d26755becddbe108dcd13f1fcd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O07-stale-write-poison-quarantine-v1-56cc29ba5b57-probe.c",
+      "sha256": "56cc29ba5b57c3e44423c256183436aff0a67fa5211d64a62ff846ac954675a4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O07-stale-write-poison-quarantine-v1-5710e91d4ea1-native-command.json",
+      "sha256": "0bf2ed10a04df63f05f013e4e3ecbe7cbe4acdf406c68ade8105b385f90cfcd3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O07-stale-write-poison-quarantine-v1-5710e91d4ea1-probe.c",
+      "sha256": "5710e91d4ea15d48c7c11ee75ab9216ee050535ca1cfa9665e641313d457491a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O08-reuse-poison-quarantine-v1-09a5e7c884fb-native-command.json",
+      "sha256": "940a6f1007f91743d3d43f41d46b43fbda536a726714d68bb38f605bc20baf2a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O08-reuse-poison-quarantine-v1-09a5e7c884fb-probe.c",
+      "sha256": "09a5e7c884fb0b59dfaa0a7cb1bf4046be987f2b8731d2381e8e3ff2d9745713"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O09-hostile-reclaim-poison-quarantine-v1-79621f601c72-native-command.json",
+      "sha256": "b3b6e8e322132fdeb80de638aa56a0d822c28e5e7d8b7a501a264664ac68d7cb"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O09-hostile-reclaim-poison-quarantine-v1-79621f601c72-probe.c",
+      "sha256": "79621f601c7276c7c445dfe28f565e1e3002a2cabbce49bbe03ffc3bdd48e39f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O09-hostile-reclaim-poison-quarantine-v1-b4494e610f8b-native-command.json",
+      "sha256": "9a32397399ccc8889d34a474e7974285476e002369015f6ad60e64b125a75af5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O09-hostile-reclaim-poison-quarantine-v1-b4494e610f8b-probe.c",
+      "sha256": "b4494e610f8b3db46a1bcb255f209460a4cf6698b75904cb9239007e0840f3b5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-O11-0-none-ceb18977d83f-native-command.json",
+      "sha256": "3a4678afc1fc79d6895363bcfd359364fedceace820c21a8fd86c69629b89d86"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-O11-0-none-ceb18977d83f-probe.c",
+      "sha256": "ceb18977d83f1deee86ee0554fd34370b2d8a01e907a912865ebb20b965c99b1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-O11-0-poison-quarantine-v1-1fc4e60d7251-native-command.json",
+      "sha256": "e704a63b1ba2c1fd1586072346f7549d13e9d73a8c49666436a652232a898390"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-O11-0-poison-quarantine-v1-1fc4e60d7251-probe.c",
+      "sha256": "1fc4e60d7251c2418a7fe74719212f374cf8993bb61478ffcdfce124d210fe9a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-O11-128-none-abb6dd116091-native-command.json",
+      "sha256": "8aa2b60d186ec7932bfba0abafa82cf1b0457f7590b56b25f2b2da0307f56e06"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-O11-128-none-abb6dd116091-probe.c",
+      "sha256": "abb6dd1160913e6dc63bc903a732c1f986864e754a55ae2e50ccef26fbe8e626"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-O11-128-poison-quarantine-v1-00b8b5545dd4-native-command.json",
+      "sha256": "a204a8f1594590e8d263a2e7a60aeb865c86e9b9ee7f5f2ec244a552da37f20e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-O11-128-poison-quarantine-v1-00b8b5545dd4-probe.c",
+      "sha256": "00b8b5545dd463bd2bc316985107b27aa7da09f387bfa814f513449c6f12dff8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-O11-256-none-89e50fc99173-native-command.json",
+      "sha256": "273e82b3f3cea33b3863a9e72e4063aef51654c40dd9b54d5c027d7884b51791"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-O11-256-none-89e50fc99173-probe.c",
+      "sha256": "89e50fc99173107976400f8dd249a6b365cf979c80fe3a16c9683ffadb21a534"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-O11-256-poison-quarantine-v1-2552592498da-native-command.json",
+      "sha256": "a06632ef099c83b88469c26bf458a052112784eb5594aa321e385e8a302b8640"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-O11-256-poison-quarantine-v1-2552592498da-probe.c",
+      "sha256": "2552592498da4376084e5820d6a6faa6a716ab878ec07977650263957ac8ad52"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-O11-64-none-fe97cc9ab056-native-command.json",
+      "sha256": "0a748b736e26f92716f3b5a6877f63b73f58cb217d790320a2c12fbe0d7f9b35"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-O11-64-none-fe97cc9ab056-probe.c",
+      "sha256": "fe97cc9ab056c4570e719b551e86227e95e4439111b13f56ce40577a44a32013"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-O11-64-poison-quarantine-v1-cbb5606e2b1b-native-command.json",
+      "sha256": "653522940e0fbd04b5ab08b928b64f4000763e0e81dfb0d2dc7851fdec6ad082"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-O11-64-poison-quarantine-v1-cbb5606e2b1b-probe.c",
+      "sha256": "cbb5606e2b1b01d7f44cea991fe04bb1188327ad5020c88b7396e9716ebf9c77"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-resize-write-poison-quarantine-v1-64cb47f0183a-native-command.json",
+      "sha256": "dbecca125dee974402a5e9afcc0fb6cf028ed19c1379df5216b2ce407fec8fbf"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O10-resize-write-poison-quarantine-v1-64cb47f0183a-probe.c",
+      "sha256": "64cb47f0183aa390db733c7ca78f5219dfa9c1c7cc77282f5d37100d2c299274"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O18-O19-region-poison-quarantine-v1-c163ec7a866f-native-command.json",
+      "sha256": "e2641d0323c7911dac9faf5177334ab99cd24bb4afd228509c3cc9d7805f75ca"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O18-O19-region-poison-quarantine-v1-c163ec7a866f-probe.c",
+      "sha256": "c163ec7a866f5c4e11c69561e8274251a28f7d283366f1578b73e9d92969cee0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O18-region-write-poison-quarantine-v1-d1b380e51e40-native-command.json",
+      "sha256": "6e89a07792df23f88f568ffa78e1c3a8756c81cb647e73773c60bdcee408d23a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O18-region-write-poison-quarantine-v1-d1b380e51e40-probe.c",
+      "sha256": "d1b380e51e40b26f3d24abaf046edec486bdb5a6f7d23134a945d97b430f4aee"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O18-returned-creator-poison-quarantine-v1-c6635e572cd7-native-command.json",
+      "sha256": "8df6960c162c85152ab5a0665655ab53ef6326b67882d64d3b3f0a924589ab09"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O18-returned-creator-poison-quarantine-v1-c6635e572cd7-probe.c",
+      "sha256": "c6635e572cd7c57f7f4e3b8449ab4f00d7c62029c1839879a90ec1682543eea1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O24-source-free-consumer-none-a8ef67f62602-mixed-mode-refusal.json",
+      "sha256": "8548e0910e2edd55ae1bdfe270f2bc4770b6bb75611ee85b69cb2712c166d0dd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O24-source-free-consumer-poison-quarantine-v1-a8ef67f62602-mixed-mode-refusal.json",
+      "sha256": "bba19092a97bc2c8b0816854dd1b38f7daa948f913a41d99d307de3bcd8c2068"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O25-normal-exit125-none-8ec76f8b3d7d-native-command.json",
+      "sha256": "711f5015c48a905cb4b77be000cf5dbb6a0c835863871e9bab926c236bd7a195"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O25-normal-exit125-none-8ec76f8b3d7d-probe.c",
+      "sha256": "8ec76f8b3d7d2572c21c2f0228650d8fdf0af085f44985adf21c67572dd51e30"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O25-normal-exit125-poison-quarantine-v1-5d5c8df49ecb-native-command.json",
+      "sha256": "646c0e54d85c068d771b057c2ceb5f4169c867e59f77d910969440f106e1aa9e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/O25-normal-exit125-poison-quarantine-v1-5d5c8df49ecb-probe.c",
+      "sha256": "5d5c8df49ecbd2b188fd55f718e440c70c4a299f239a8cfcfa177b9552372769"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/region-owner.emitted.ll",
+      "sha256": "4dac3d24eceae8ae6a6e238e301b82c1308da1d2dc67cc7a08090c86b6f5cff3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/RuntimeOracleTests.executed.fs",
+      "sha256": "9eb702fd9b55aa61f12946554cdb4b66a86fd648078893e3cbec5083f07ff1e2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O02-free-read-none-a007cc3843a2.json",
+      "sha256": "57ef9e8d4e63c11c721fa75cbd02c9812b3d20ffabe7d80a8023e34883314892"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O02-free-read-poison-quarantine-v1-2a2f5b6c1895.json",
+      "sha256": "43f55a9e659b26c1b00c5394c6b8de76436b1cceb45987e38b53a54cae4870db"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O04-0-none-5490d7ac89f1.json",
+      "sha256": "f24537668a04b2800fc8982145aabc5363266dd9f92d88b0ec86647faebcd2a6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O04-0-poison-quarantine-v1-7b67e7ce4872.json",
+      "sha256": "d3f27b4462a012e71bc644f19bf529218cea56cab0d8d52facbd49bfbb65aa2f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O04-1-none-b8f5ee891b0e.json",
+      "sha256": "7c0f9106eaf8b7339085ee181f3666e5546bd59bddf22821cf0051db9a62adb1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O04-1-poison-quarantine-v1-17b49e3d6f25.json",
+      "sha256": "6eec9d9e25fc7032e155983f15b54111bdaa4e380fd252a6d46f521086072825"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O04-16-none-910c2fd5b8bf.json",
+      "sha256": "3d311ccc278762b6f3dc139f8d6cd922bf8e514f4796b75e2e4cddaac8df6324"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O04-16-poison-quarantine-v1-9dc2421d9e3c.json",
+      "sha256": "e1e4633ca4791b62d0a92b530228b995f7d48ff221a765b78c0a1d13b265976a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O04-255-none-08ea1c36f266.json",
+      "sha256": "5674d72f9b428be50423f3d4978923b72e5c56f1a9a0b725559317f205086bce"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O04-255-poison-quarantine-v1-62e64b3c058e.json",
+      "sha256": "640ed5de500ee7cace9d4279560d6acdd7567213c9610bb308a840707ab68034"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O05-failed-allocation-none-9a08ab5e958f.json",
+      "sha256": "9bc670c8d40608ba366dffa09ca781d54752420ffb118f084ed77fc5c2c6b961"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O05-failed-allocation-poison-quarantine-v1-0cf4d2e18b52.json",
+      "sha256": "ddbd1c04aba7a846b3c32eec180067ba20807c7b8312e9a48e70197a4bc34749"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O05-failed-resize-none-10574f07e43d.json",
+      "sha256": "a1690322d874ee354960fe58c24e0b9553df1be87584948606fa0fa814d87307"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O05-failed-resize-poison-quarantine-v1-702ebec10ee5.json",
+      "sha256": "cc2fbe97c253a9584ef98652213650754e66aa325f568ab33ba6622fce775c22"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O06-elided-read-poison-quarantine-v1-c872d3c79d19.json",
+      "sha256": "4b84d388c794368b09a215b31afae480dc5b93b71c13831a764f3cac26b4a9ea"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O06-read-limit-poison-quarantine-v1-bdfc2067de8b.json",
+      "sha256": "61c7140f7a9fb69786faf9d55147c3cd751f6ae076a2ff7e717489ec770af1d4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O06-read-limit-poison-quarantine-v1-f4c64fa7e9d7.json",
+      "sha256": "175eea38db50b06460a48dfaa00782858c800a5e192cdc59ada76805e78a2094"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O07-exit125-collision-poison-quarantine-v1-b91798009808.json",
+      "sha256": "9f13abba2f69ccca4849f93044ca8022cda99f21e9f740d2a1b9434bcea53cd4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O07-stale-write-poison-quarantine-v1-3638000e7d59.json",
+      "sha256": "6476cf178fc8e881a1ad8204ed85bff322443bb62b5b9ca5f63b6d17db434055"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O07-stale-write-poison-quarantine-v1-56cc29ba5b57.json",
+      "sha256": "02e0869e9be22034f80623e4f5324ae637e6c8dc2961f167466141137ecbe603"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O07-stale-write-poison-quarantine-v1-5710e91d4ea1.json",
+      "sha256": "10833769aba61b0d1d36a2ab5a6e1e4435628b47088112ed6885360a18619ebb"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O08-reuse-poison-quarantine-v1-09a5e7c884fb.json",
+      "sha256": "4479d95bb1ca6d079753bf2d440bdcce2afdef5fda3b76e460a295de9702f648"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O09-hostile-reclaim-poison-quarantine-v1-79621f601c72.json",
+      "sha256": "6896e003a5b4fc7df6554b89b4a6891298ef6ac0491f48c13b64151740cd185f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O09-hostile-reclaim-poison-quarantine-v1-b4494e610f8b.json",
+      "sha256": "458ec3b235ecc0832c6ee5cf5ff8066ebe2bd8931dd6d567c162ea3f30db1a3f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O11-0-none-ceb18977d83f.json",
+      "sha256": "b1839d4d82f04a9561aed811cd6fbaf8df7af2cb950a5aa105bb1876d89e44a1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O11-0-poison-quarantine-v1-1fc4e60d7251.json",
+      "sha256": "a4f71f264e183248530688ca02990c3c2e49a909f96060ea1a678a3e05382b54"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O11-128-none-abb6dd116091.json",
+      "sha256": "6ae3966183f70d3c0caf1ebe0f172e0528ff84be48ea515d095302527bfef078"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O11-128-poison-quarantine-v1-00b8b5545dd4.json",
+      "sha256": "b77f92a93576253dc32d8da9c2d52c338f50348fac811f5b57c679a9e1480d40"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O11-256-none-89e50fc99173.json",
+      "sha256": "60b885a7783abf51ee96d163ae401f159c91287f8346da1f7262119d9a75438f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O11-256-poison-quarantine-v1-2552592498da.json",
+      "sha256": "215a44908265218e2b511918af07456708285337645dc609d60503727ecbcfc1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O11-64-none-fe97cc9ab056.json",
+      "sha256": "2c22e06461832ebf870d936fabf80d247cdd42da293f75ade10e3029f84d5be5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O11-64-poison-quarantine-v1-cbb5606e2b1b.json",
+      "sha256": "e7b01d66d802f14f94d1a18c2da2cf809b34c485ffcd892ef8b31d97e7d67bee"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O13-scratch-bounds-none-303c9cd94e4b.json",
+      "sha256": "b2f616b007ea614aaa663061e485a9d35bd5f50d1d361531ce0bd0159be5ac0e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O13-scratch-bounds-none-ad7c93e37434.json",
+      "sha256": "48ac95c456892032e2907c2e98a3707e55792f441e21a3b4fafc35b0040274f7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O13-scratch-bounds-none-e63528c16bc4.json",
+      "sha256": "9c980e331513f7a9c516375e7728e400071ee56e1f93f7a0314b89548913124d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O13-scratch-bounds-poison-quarantine-v1-303c9cd94e4b.json",
+      "sha256": "1fa9caada4bc22138d8155debbb3ddcca0f5e3ce44d6e6b7ed05dc4dd8a1dcb3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O13-scratch-bounds-poison-quarantine-v1-ad7c93e37434.json",
+      "sha256": "23770191e96d6f77b21ce893e6d9d9ac8ef560bae04805cddf5e97aae70ea3ae"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-O13-scratch-bounds-poison-quarantine-v1-e63528c16bc4.json",
+      "sha256": "667c737048ae5005018770912099419b6cbd32fe73fc4bc43b0cf7c73ac45225"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O10-resize-write-poison-quarantine-v1-64cb47f0183a.json",
+      "sha256": "02f3201c8fc53233000dcb0932731586ad3b7afa8552d1374f25455b776a4f10"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O13-alignment-none-19be7ebafea3.json",
+      "sha256": "c9fb9b8753ecb95de8f50d7f426e4bb633237ece203ab9fbbd32eee0f722f620"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O13-alignment-none-9ac067b19719.json",
+      "sha256": "b8132396de0e5b14e4934bdc2d695f93cd513429d611c01e3afb7e7951b61f05"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O13-alignment-poison-quarantine-v1-19be7ebafea3.json",
+      "sha256": "060a68a1b5b7ea72484cb64542c82da5dc7d28cba12d6c4165d1b18add2b69f7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O13-alignment-poison-quarantine-v1-9ac067b19719.json",
+      "sha256": "4bfcde190e640e48a1e4063d1ad8c4c81c15d22c48d53769298becc3bf7b6a39"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O17-trap-none-950c41ecde2b.json",
+      "sha256": "78c5212423ea73ca9b0f964fa708055a630efbd093a729c8ccc39bb25e4c53c5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O17-trap-poison-quarantine-v1-950c41ecde2b.json",
+      "sha256": "469ddcd7fcc69d04167baf6a3917579133836a691a09ba2818cf099f169f0080"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O18-O19-region-poison-quarantine-v1-c163ec7a866f.json",
+      "sha256": "715537ab199df639cb7246547bad1b6e4f6432344df1289927220e2d3d124c36"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O18-region-write-poison-quarantine-v1-d1b380e51e40.json",
+      "sha256": "a20b3d9223717c35f136163868a09af99f33c340516ae61d61d3e6937b9a5aec"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O18-returned-creator-poison-quarantine-v1-c6635e572cd7.json",
+      "sha256": "422d58ffe8fdd93427625eb02c3b537cbee60e522dd47bf7067ea7e5d26dc148"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O20-O21-c1-none-321080aeed77.json",
+      "sha256": "c2e055e0eb2b2562fad64296329107c407a3c05958d6c8d1aaa3f4e2137dddc6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O20-O21-c1-poison-quarantine-v1-321080aeed77.json",
+      "sha256": "734e16418f9075ed99c3a57581c294b3e02e43399ed5cc5e1f661052fcbf19ad"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O20-O21-c3-none-16b228e0ed1f.json",
+      "sha256": "56d80b474a0653619c0b0a7fbaee2d882f08091e7ffaf0208e22a0658edd8186"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O24-prepared-producer-none-38b081594854.json",
+      "sha256": "9224c9ce9d5398169f5f73fef3f0c1d201dda2a14d15490407540ebaf91fc5ea"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O24-prepared-producer-poison-quarantine-v1-38b081594854.json",
+      "sha256": "5b8dd25f85d8666fd9270212dd8f918eec680830f1df3a4cca0798936b57f324"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O24-source-free-consumer-none-a8ef67f62602.json",
+      "sha256": "d675e596afa65f5d1d1ee27d8b6815b754bb4710cb305880834309f91809a894"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O24-source-free-consumer-poison-quarantine-v1-a8ef67f62602.json",
+      "sha256": "0f42cef08be040fe33ef857334e45f572ec85495cc8f6f934856e2dab05e52ea"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O25-normal-exit125-none-8ec76f8b3d7d.json",
+      "sha256": "0f26b2d149f6f2dec5340e6f4d49bf6316824a79cbe360a09fbff12fed9583ac"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O25-normal-exit125-poison-quarantine-v1-5d5c8df49ecb.json",
+      "sha256": "98efe27227882a1cc2d6b2eb7fbfdb3f8d69a45d0633d26f964aea43b28cb9d5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O25-shared-closure-none-69c8209c7f1f.json",
+      "sha256": "1519f047ffa3354d90e9b3630338e1251c1f9e39715a727d03f43d294ce85c0f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/observations/O25-shared-closure-poison-quarantine-v1-69c8209c7f1f.json",
+      "sha256": "fc29dc7115ad583faea71e8bbf255cb20dcd21176066841508c5701a71f0da3a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/repair-format-02.log",
+      "sha256": "26feeb6b4317935781f85a11f72386e31d64506d371dd584c938de5600e4f8cd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/repair-format.log",
+      "sha256": "bb8fd600814dbd5910cb1456ce4ff05b0051470b779dacfdacbb381dd9a1193b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/run-focus.ps1",
+      "sha256": "47c8ac2c5e034360a9aa2be3f1bccf1d7260450d497162446beb46f6736b0cad"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/run.json",
+      "sha256": "cd0992f54656d16fc0dbc0d6ee83e42e19dc3f8424e72487dfb1d313c49552d1"
+    }
+  ],
+  "qualification": "No READY or complete-control claim. Retained successful observations remain on this original executable tuple; later repairs cannot repin them. Five fixture manifests failed PRJ002 before source/native reach. Ordinary c3 compiled but exited C0000005; its oracle sibling was not attempted by that method."
+}

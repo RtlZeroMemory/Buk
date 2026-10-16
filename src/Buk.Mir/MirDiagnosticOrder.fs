@@ -156,15 +156,16 @@ module MirDiagnosticOrder =
         | UnprovenCrossingRequirement -> 5
         | UninferredBoundaryEvent -> 6
         | BorrowedResultEscape -> 7
-        | BorrowedTemporaryResult -> 8
-        | FrameEnvironmentEscape -> 9
-        | ScratchRegionExitHolder -> 10
-        | FallibleTakeOwnerEscape -> 11
-        | ReturnOutsideStatedRelation -> 12
-        | IrreducibleResultRelation _ -> 13
-        | ConformanceRelationNotRefined _ -> 14
-        | CallableRelationNotRefined _ -> 15
-        | RawReconstructionUnproven _ -> 16
+        | AllocationBackingEscape _ -> 8
+        | BorrowedTemporaryResult -> 9
+        | FrameEnvironmentEscape -> 10
+        | ScratchRegionExitHolder -> 11
+        | FallibleTakeOwnerEscape -> 12
+        | ReturnOutsideStatedRelation -> 13
+        | IrreducibleResultRelation _ -> 14
+        | ConformanceRelationNotRefined _ -> 15
+        | CallableRelationNotRefined _ -> 16
+        | RawReconstructionUnproven _ -> 17
 
     /// The key of a rule violation: its point, or after every point when the producer did not
     /// record one.

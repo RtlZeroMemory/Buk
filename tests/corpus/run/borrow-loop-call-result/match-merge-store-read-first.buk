@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 52
+// Valid twin of fail/borrow-loop-call-result/match-merge-store: the result is read before the
+// reallocating `list.Add`, so the loop-carried view it copies is never stale.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Pass(values: Span[i32]): Span[i32] { return values; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var other: [i32; 1] = [5; 1];
+    var n = 0;
+    var total = 0;
+    var s = other.AsSpan();
+    while n < 3 {
+        let v = Pass(s);
+        total = total + Head(v);
+        list.Add(7) catch { _ => trap, };
+        s = match n { 0 => list.AsSpan(), _ => other.AsSpan(), };
+        n = n + 1;
+    }
+    return total;
+}

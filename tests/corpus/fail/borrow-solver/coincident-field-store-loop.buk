@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 20:9
+// COINCIDENT-USE-LIVENESS-001 (review F1): a field store reads the field's old value at the
+// point that ends its loan. The backedge carries the list view in `h.S` to the next trip's
+// reallocating `list.Add`, and `h.S = Either(.., h.S)` uses it there. Accepting it read freed
+// memory under the oracle.
+module Main;
+import Std.Kernel.{Rejected};
+struct Holder { S: Span[i32]; }
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Either(first: bool, a: Span[i32], b: Span[i32]): Span[i32] { if first { return a; } return b; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var other: [i32; 1] = [5; 1];
+    var h = Holder { S: other.AsSpan() };
+    var n = 0;
+    while n < 3 {
+        list.Add(7) catch { _ => trap, };
+        h.S = Either(n == 0, list.AsSpan(), h.S);
+        n = n + 1;
+    }
+    return Head(h.S);
+}

@@ -1,0 +1,75 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C33 BP-R49 valid twin of token-closure: the Shared lives in outer storage.
+module Main;
+import Std.Kernel.{Discharge};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}func Put(slot: MutView[Resource], take r: Resource): bool
+{
+    use old = slot.Replace(take r);
+    return true;
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    use outer = try Shared[State].Create(State { Value: 2 }, in: storage);
+    use items = try List[Resource].Create(0, discharge: policy);
+    try items.Reserve(1);
+    items.AddReserved(Resource { State: outer.Retain() });
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+        let span = items.AsMutableSpan();
+        match span.GetMutChecked(0) { .None => {}, .Some(slot) => { var step: scoped func change() = [slot, state] || { use fresh = Resource { State: state.Retain() }; use old = slot.Replace(take fresh); }; step(); }, };
+    }
+    return take items;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "operation": "check",
+  "sourceFingerprint": "3dff48d1887037bd0e82f5f215255326fc1a62ebc4ca6b52993579ca59c15c84",
+  "diagnostics": [
+    {
+      "id": "SEM202",
+      "file": "src/main.buk",
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "borrow",
+      "range": {
+        "start": 407,
+        "length": 47
+      },
+      "message": "the borrowed place is moved here while \u0027payload\u0027, which borrows from it, is still live",
+      "related": [
+        {
+          "start": 407,
+          "length": 47
+        },
+        {
+          "start": 471,
+          "length": 13
+        }
+      ],
+      "notes": [
+        "\u0027payload\u0027 holds a shared borrow of the borrowed place; end that use of \u0027payload\u0027 before the borrowed place is moved"
+      ]
+    },
+    {
+      "id": "SEM354",
+      "file": "src/main.buk",
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "borrow",
+      "range": {
+        "start": 407,
+        "length": 47
+      },
+      "message": "a borrowed result in \u0027Main\u0027 outlives its computed argument",
+      "related": [
+        {
+          "start": 471,
+          "length": 13
+        },
+        {
+          "start": 407,
+          "length": 47
+        }
+      ],
+      "notes": [
+        "bind the argument to a local first, then borrow from that local"
+      ]
+    }
+  ],
+  "facts": [],
+  "fixes": [],
+  "tests": []
+}

@@ -2,6 +2,8 @@
 // The lowering of MIR control transfers and checked operations.
 // What it does:
 // Prepares invoke result storage and emits returns, invokes, branches and checked allocation/arithmetic outcomes.
+// Under the runtime oracle every return, failure and panic exit first ends the function's live scratch
+// regions through LlvmStorage.endOracleFunctionScratch, the owner of the scratch-context layout.
 // Why and how:
 // Storage preparation precedes block emission. The explicit owning LLVM function supplies return parameters and new blocks, while FunctionState supplies that function's builder and local maps.
 namespace Buk.Backend.Llvm
@@ -221,6 +223,9 @@ module internal LlvmTerminators =
         | Some(MirReturn value) ->
             let returned = emitValue functionState value
 
+            if LlvmStorage.oracleEnabled unit then
+                LlvmStorage.endOracleFunctionScratch context functionState
+
             if suspending then
                 completeAsync asyncCompletion.Success (Some returned)
             else
@@ -260,8 +265,13 @@ module internal LlvmTerminators =
                     |> ignore
         | Some(MirFail value) ->
             let emitFailure () =
+                let failure = emitValue functionState value
+
+                if LlvmStorage.oracleEnabled unit then
+                    LlvmStorage.endOracleFunctionScratch context functionState
+
                 if suspending then
-                    completeAsync asyncCompletion.Failure (Some(emitValue functionState value))
+                    completeAsync asyncCompletion.Failure (Some failure)
                 else
                     let exit = exits[function'.FunctionId]
                     let exitType = exitTypes[function'.FunctionId]
@@ -274,7 +284,7 @@ module internal LlvmTerminators =
                             "failure_tag"
                         )
 
-                    builder.BuildRet(builder.BuildInsertValue(tagged, emitValue functionState value, 2u, "failure"))
+                    builder.BuildRet(builder.BuildInsertValue(tagged, failure, 2u, "failure"))
                     |> ignore
 
             match functionState.ScratchPanicFlag with
@@ -290,6 +300,10 @@ module internal LlvmTerminators =
                 |> ignore
 
                 builder.PositionAtEnd panicBlock
+
+                if LlvmStorage.oracleEnabled unit then
+                    LlvmStorage.endOracleFunctionScratch context functionState
+
                 let exit = exits[function'.FunctionId]
                 let exitType = exitTypes[function'.FunctionId]
 
@@ -306,6 +320,9 @@ module internal LlvmTerminators =
                 emitFailure ()
             | _ -> emitFailure ()
         | Some MirPanic ->
+            if LlvmStorage.oracleEnabled unit then
+                LlvmStorage.endOracleFunctionScratch context functionState
+
             if suspending then
                 completeAsync asyncCompletion.Panic None
             else

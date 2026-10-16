@@ -1,0 +1,236 @@
+{
+  "phase": "provisional",
+  "lease": "I4",
+  "result": "FAILED",
+  "sourceCommit": "eac47946a626829f97e21b3a62d45a51079802ea",
+  "tree": "1128d1591f072779d460be8dccfedf23c6ab2f29",
+  "format": {
+    "command": "pwsh ./tools/buk.ps1 format",
+    "sourceCommit": "ad4a0623b4df6c3f2cd9f921f469bfc805f7ae73",
+    "tree": "1de24a3de33d508da9e717d4b10223d35908b318",
+    "exitCode": 0,
+    "changedFiles": [
+      "tests/Buk.Tests/SummaryProductionTests.fs",
+      "tests/Buk.Tests/MirQueryFamilyTests.fs"
+    ]
+  },
+  "build": {
+    "command": "pwsh ./tools/buk.ps1 build",
+    "exitCode": 1,
+    "diagnostics": [
+      "FS0072 MirQueryFamilyTests.fs379",
+      "FS0072 MirQueryFamilyTests.fs380"
+    ],
+    "cause": "New Map.filter lambda name has unconstrained type before StartsWith; explicit string annotation required."
+  },
+  "focus": {
+    "attempted": false,
+    "expected": 58,
+    "resultCounts": null,
+    "trx": null,
+    "reason": "New test assembly did not compile; no focus/test execution."
+  },
+  "harness": {
+    "command": "pwsh ./tools/buk.ps1 harness-test",
+    "exitCode": 1,
+    "rootIndependentCompilerFreeAuthorizationAfterBuildFailure": true,
+    "diagnostic": "Cannot find an overload for Contains and the argument count1.",
+    "cause": "Actual outer PSBoundParametersDictionary exposes ContainsKey; Invoke-Scale used non-generic IDictionary.Contains through PowerShell runtime resolution.",
+    "completePassingSelftestClaim": false,
+    "fiveWrapperSelectionsQualified": false,
+    "twentyEightCellProjectionsQualified": false
+  },
+  "check": {
+    "attempted": false,
+    "reason": "Guarded check requires stable58/58 and passing harness; neither requirement satisfied."
+  },
+  "sourceAndPhysicalStability": {
+    "sourceStable": true,
+    "inputsStable": true,
+    "testPhysicalInventoryStable": true,
+    "selectedCliStable": true,
+    "powerShellStable": true,
+    "actualInputFiles": 431,
+    "actualPartialTestPhysicalFiles": 4,
+    "actualSelectedCliFiles": 38,
+    "meaning": "Stable same source/PS/input/oldCLI physical boundaries across independent failed compiler-free harness. Partial failed build output is not successful loaded test-image qualification."
+  },
+  "physicalImageQualification": "Failed partial build left4 physical test-output files; required test-directory compiler/assembly unavailable. No successful build or loaded-test/report image tuple inferred. Old selected CLI38 files remain separate physical observations, not new telemetry.",
+  "release": {
+    "lease": "I4",
+    "releasedUtc": "2026-10-13T20:46:49.146555Z",
+    "sourceCommit": "eac47946a626829f97e21b3a62d45a51079802ea",
+    "tree": "1128d1591f072779d460be8dccfedf23c6ab2f29",
+    "formatExit": 0,
+    "buildExit": 1,
+    "harnessExit": 1,
+    "focusAttempted": false,
+    "checkAttempted": false,
+    "ownedProcessCount": 0
+  },
+  "sourceOnlyConsultations": [
+    {
+      "name": "measurements-source-741c7733-consultation-original.md",
+      "scope": "Original source-only independent consultation; not final attestation, execution or qualification",
+      "sha256": "495b6eda9a9548c1129ea36e36274a37fa56a827dd08cb16984de6795b4fe58a",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/measurements-source-741c7733-consultation-original.md",
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk\\.buk\\orchestration\\2026-10-13\\borrow-baseline-001\\execution\\measurements-source-741c7733-consultation-original.md"
+    },
+    {
+      "name": "measurements-counter-provenance-741c7733-supplement-original.md",
+      "scope": "Original source-only independent consultation; not final attestation, execution or qualification",
+      "sha256": "13d75209dc584b07b0b375841f991097f44083563da242e4fb7b59cff6561e9c",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/measurements-counter-provenance-741c7733-supplement-original.md",
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk\\.buk\\orchestration\\2026-10-13\\borrow-baseline-001\\execution\\measurements-counter-provenance-741c7733-supplement-original.md"
+    },
+    {
+      "name": "measurements-source-eac47946-delta-consultation-original.md",
+      "sha256": "1da66cff561220f04109b473fad07eaf7ccd14152192288b5ac89513e3f53fd8",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/measurements-source-eac47946-delta-consultation-original.md",
+      "originalPath": "C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/measurements-source-eac47946-delta-consultation-original.md",
+      "scope": "Original source-only delta consultation on formatted eac47946; reported FS0072/MSR4 and wrapper test surface, not final attestation/execution qualification"
+    }
+  ],
+  "artifacts": [
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4\\build-exit.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/build-exit.json",
+      "sha256": "9465d79db61ab0860c5ae31f5974be28bf5d95599d8e93df66efb4c8eba07ea7",
+      "bytes": 70,
+      "rawBlob": "74509c0581c51cc8b5e218d1f36e347f40fcdbb9"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4\\build-failure.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/build-failure.json",
+      "sha256": "fc5760224f6cbdb07545b1b3d60b36e6c35db5160387483a05e06a912c28344a",
+      "bytes": 980,
+      "rawBlob": "a42830e8c2f38586b055bc6b785dc99f46f4c989"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4\\build-source-before.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/build-source-before.json",
+      "sha256": "6e2ba040351afda8a0493a04495ac121d21c6dac97b119fd7d6e8ad880bb0f6d",
+      "bytes": 437,
+      "rawBlob": "8e1a903a90b3f1fa3f6ead978180a02296fd29ef"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4\\build.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/build.log",
+      "sha256": "0106e382cc46130955c9330addd68b20dc01ae2f690198293b75d9f5a8c5aeb2",
+      "bytes": 3593,
+      "rawBlob": "8c88a31f4b135eb0e95831da0dfa1e003db3af5c"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4\\capture-harness-identity.ps1",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/capture-harness-identity.ps1",
+      "sha256": "c6b70c72153ec513d59ed2012a4e9239af370ea59f192357d1a8bd6f945c4bf4",
+      "bytes": 3780,
+      "rawBlob": "6e4a699880a898eca10c87b3e1c0a4ff6cff85ea"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4\\capture-identity.ps1",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/capture-identity.ps1",
+      "sha256": "9a56d48b5241c74b1fd9efe69bc6f0e9b7944a0b84be74f7a30e0a0e9ba20542",
+      "bytes": 6333,
+      "rawBlob": "8094e3d10e3b9acd9736c7d93c065d36e119a576"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4\\format-exit.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/format-exit.json",
+      "sha256": "eba34a733a397d4f34185a09bc95e13880132a08e0dcffd46680d79504ecb475",
+      "bytes": 70,
+      "rawBlob": "f278fa8f7b6502093da277a817d486709d598190"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4\\format-source-before.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/format-source-before.json",
+      "sha256": "a28af2c6b967dd6ba288ceff5234923cf81c12a5fae636a5c5eda7bddf506e3c",
+      "bytes": 438,
+      "rawBlob": "c7c4a72c80cd8b5601214c248b92230e126307df"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4\\format.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/format.log",
+      "sha256": "6a67aa8c0e0fc08df65ea73efb0b8e831797174ec77922ce3a86fdb463f2f75e",
+      "bytes": 682,
+      "rawBlob": "9faa4e1b70ef3108ec2f1acb20e44e05b4ccace6"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4\\harness-after.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/harness-after.json",
+      "sha256": "f4fdd9bb389226f88b1440493b6e59846cc58c50102d8c194c7c86cf6ec26c4d",
+      "bytes": 91229,
+      "rawBlob": "54cd8f0f08d43d811482744cdc4e49b8db0a2bb3"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4\\harness-before.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/harness-before.json",
+      "sha256": "f4fdd9bb389226f88b1440493b6e59846cc58c50102d8c194c7c86cf6ec26c4d",
+      "bytes": 91229,
+      "rawBlob": "54cd8f0f08d43d811482744cdc4e49b8db0a2bb3"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4\\harness-exit.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/harness-exit.json",
+      "sha256": "ab70a6f25d52d9a6cb439313738f0bee51863ecee9907c40edc734c3339a538c",
+      "bytes": 70,
+      "rawBlob": "961fa30b05d91ce506cbfcb0a44198062d3e6cb6"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4\\harness.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/harness.log",
+      "sha256": "9a42ec7a1b32ff99e3f70372138f7f735f2081b643ba3536f74aba79c1a97d7d",
+      "bytes": 2096,
+      "rawBlob": "5a669c349720bf2667f4957fdf2c25fc3102852a"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4\\release-processes.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/release-processes.json",
+      "sha256": "d6053b0b0495440e46d7c08954593e2c59943256ce42debeab1ca745f1114813",
+      "bytes": 107,
+      "rawBlob": "c6bf699c92d550fe2ed3321b50711fc0e43c5081"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4\\release.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/release.json",
+      "sha256": "274d2c2ed7fce6f08119973675c7dfad1ba7303df14c5086de96dc3335255073",
+      "bytes": 334,
+      "rawBlob": "2c4cdc3010c6d3487885cd3c2dfaf5cf92c9c758"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4\\stability.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/stability.json",
+      "sha256": "46a7cf6d50819e2a01039b1771f4e8996e23a5088ffca101091c961ba90102f4",
+      "bytes": 455,
+      "rawBlob": "4c8107ae4aede6a4330bc24d368a75a6fad9ca9f"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk\\.buk\\orchestration\\2026-10-13\\borrow-baseline-001\\execution\\measurements-source-741c7733-consultation-original.md",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/measurements-source-741c7733-consultation-original.md",
+      "sha256": "495b6eda9a9548c1129ea36e36274a37fa56a827dd08cb16984de6795b4fe58a",
+      "bytes": 22226,
+      "rawBlob": "11e126d522790947dcf9f46dcbf4135a308a3140"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk\\.buk\\orchestration\\2026-10-13\\borrow-baseline-001\\execution\\measurements-counter-provenance-741c7733-supplement-original.md",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/measurements-counter-provenance-741c7733-supplement-original.md",
+      "sha256": "13d75209dc584b07b0b375841f991097f44083563da242e4fb7b59cff6561e9c",
+      "bytes": 11887,
+      "rawBlob": "47c094a1bedbdfcd590167f739d43fb1c9488e96"
+    },
+    {
+      "originalPath": "C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/measurements-source-eac47946-delta-consultation-original.md",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/measurements-source-eac47946-delta-consultation-original.md",
+      "sha256": "1da66cff561220f04109b473fad07eaf7ccd14152192288b5ac89513e3f53fd8",
+      "bytes": 14031,
+      "rawBlob": "d64f1e7a7328f83936d42474396ef89e58879eac"
+    }
+  ],
+  "limitations": [
+    "Both failures retained before source repair; no focus TRX/result fabricated.",
+    "No source edit under I4 qualification. Explicit release before compiler-free repair.",
+    "Same source reviewer MSR4 whole-histogram equality requirement still needs implementation after retention; no changed candidate or final review clearance.",
+    "All original member evidence/source/time/failure tuples, checked before-images and38 historical census observations unchanged.",
+    "No native/benchmark/fullsuite/S3/finalcheck/nextmerge/lane/Sprint2 or numerical freeze claim."
+  ]
+}

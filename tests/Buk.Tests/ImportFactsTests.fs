@@ -194,10 +194,9 @@ module internal ImportFactsFixture =
         use stop = new CancellationTokenSource()
         let mutable misses = 0
         let mutable actions = 0
-        let mutable completed = false
 
         let owner =
-            Task.Run(fun () ->
+            Helpers.dedicated (fun () ->
                 SingleFlightLru.obtain table CancellationToken.None (fun wait -> wait ()) key Ok (fun () ->
                     Interlocked.Increment(&misses) |> ignore
                     ownerEntered.Set()
@@ -214,7 +213,7 @@ module internal ImportFactsFixture =
 
         let waiters =
             Array.init capacity (fun _ ->
-                Task.Run(fun () ->
+                Helpers.dedicated (fun () ->
                     Assert.True(ownerEntered.Wait timeout)
 
                     workers.Run(
@@ -224,22 +223,23 @@ module internal ImportFactsFixture =
                             request workers stop.Token
                     )))
 
-        try
+        let tasks () =
+            Seq.append (waiters |> Seq.map (fun task -> task :> Task)) [ owner :> Task ]
+
+        let cleanup completed =
+            releaseOwner.Set()
+
+            if not completed then
+                stop.Cancel()
+
+        Helpers.runGated timeout tasks cleanup (fun () ->
             Assert.True(callers.Wait timeout)
             Assert.True(SpinWait.SpinUntil((fun () -> workers.Active = 0), timeout))
             releaseOwner.Set()
             Assert.True(Task.WhenAll(waiters).Wait timeout)
             Assert.True(owner.Wait timeout)
             Assert.Equal(Ok value, owner.GetAwaiter().GetResult())
-            completed <- true
-        finally
-            releaseOwner.Set()
-
-            if not completed then
-                stop.Cancel()
-
-            Task.WhenAll(waiters).GetAwaiter().GetResult()
-            owner.GetAwaiter().GetResult() |> ignore
+            Task.WhenAll(waiters).GetAwaiter().GetResult() |> ignore)
 
         Assert.Equal(1, misses)
         Assert.Equal(1, actions)
@@ -633,7 +633,7 @@ type ImportFactsTests() =
 
             let results =
                 Array.init 8 (fun _ ->
-                    Tasks.Task.Run(fun () ->
+                    Helpers.dedicated (fun () ->
                         let dependency = ImportFactsFixture.consumer admitted
                         let queries = ImportFactsFixture.queries ()
 
@@ -975,7 +975,7 @@ type ImportFactsTests() =
             let concurrent =
                 [| for _ in 1..4 do
                        for index, demand in List.indexed demands -> index, demand |]
-                |> Array.map (fun (index, demand) -> Tasks.Task.Run(fun () -> index, prepare reuse demand))
+                |> Array.map (fun (index, demand) -> Helpers.dedicated (fun () -> index, prepare reuse demand))
                 |> Tasks.Task.WhenAll
                 |> fun pending -> pending.GetAwaiter().GetResult()
 
@@ -1229,12 +1229,12 @@ type ImportFactsTests() =
             release.Wait()
             Ok 7
 
-        let first = Tasks.Task.Run(fun () -> obtain "a" slow)
+        let first = Helpers.dedicated (fun () -> obtain "a" slow)
         started.Wait()
 
         let waiters =
             [| for _ in 1..3 ->
-                   Tasks.Task.Run(fun () ->
+                   Helpers.dedicated (fun () ->
                        obtain "a" (fun () ->
                            Interlocked.Increment computed |> ignore
                            Ok 8)) |]

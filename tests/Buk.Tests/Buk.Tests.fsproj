@@ -146,6 +146,7 @@
     <Compile Include="NativePublishedReaderTests.fs" />
     <Compile Include="NativeWriteFailureTests.fs" />
     <Compile Include="ScratchStorageTests.fs" />
+    <Compile Include="RuntimeOracleTests.fs" />
     <Compile Include="ProjectionFormatTests.fs" />
     <Compile Include="ProjectionHostileTests.fs" />
     <Compile Include="ProjectionExecutionTests.fs" />
@@ -154,6 +155,7 @@
     <Compile Include="ModuleNamespaceTests.fs" />
     <Compile Include="MemberResolutionTests.fs" />
     <Compile Include="CorpusTests.fs" />
+    <Compile Include="BorrowBaselineContractTests.fs" />
     <Compile Include="ModeParityTests.fs" />
     <Compile Include="CompileHostTests.fs" />
     <Compile Include="NativeOutputParityTests.fs" />
@@ -165,6 +167,7 @@
     <Compile Include="NativeImageTests.fs" />
     <Compile Include="PrimitiveParityTests.fs" />
     <Compile Include="DenseParityTests.fs" />
+    <Compile Include="BorrowBaselineProductionTests.fs" />
     <Compile Include="ContractScheduleTests.fs" />
     <Compile Include="PathologyParityTests.fs" />
     <Compile Include="FactPlanTests.fs" />
@@ -179,6 +182,8 @@
     <Compile Include="ScalarsGeneratorTests.fs" />
     <Compile Include="BorrowMatrixArtifact.fs" />
     <Compile Include="BorrowMatrixToolTests.fs" />
+    <Compile Include="BorrowBaselineLedgerTests.fs" />
+    <Compile Include="BorrowBaselineReplayTests.fs" />
     <Compile Include="CompilerClientTests.fs" />
     <Compile Include="ClientHostEndToEndTests.fs" />
     <Compile Include="IncrementalParity.fs" />

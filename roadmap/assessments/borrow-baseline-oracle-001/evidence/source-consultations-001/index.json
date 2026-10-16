@@ -1,0 +1,40 @@
+{
+  "phase": "preliminary read-only consultation",
+  "status": "verbatim-original-reports-retained",
+  "reviewer": "/root/oracle_source_review",
+  "reportedSourceTuples": [
+    "34a03402/06aed2ec",
+    "dc67a337/980e19b1",
+    "prepared74c28de1/b8523921;formatted126e894b/8af9efb6",
+    "lexicalbe5a7650/5f46e6de;runtimeRetentionc35ca0eb/60afa573;freshCheckRetentione52da430/912b1ac1"
+  ],
+  "authenticFiles": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/source-consultations-001/oracle-source-34a03402-consultation-original.md",
+      "sha256": "1f421fbadbefc727745f4f691a959796c78367a0f0adcb1663313e736819dbce"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/source-consultations-001/oracle-source-dc67a337-delta-consultation-original.md",
+      "sha256": "8273fa86ef440bc93a8d831ade6e1f204468b0a3139152ed42cea8ef3b4cd02b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/source-consultations-001/oracle-source-126e894b-carrier-delta-consultation-original.md",
+      "sha256": "edf70ea83c0926f9255e81cbd8d1052cda1d33e869a428be01ac678d92bcaeec"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/source-consultations-001/oracle-source-be5a7650-results-consultation-original.md",
+      "sha256": "2530496e07c1970859e9815ab74bca545b745a77d2793d28116896d1a475f6a1"
+    }
+  ],
+  "newExecution": false,
+  "finalTierCReview": false,
+  "s3Clearance": false,
+  "qualification": "All four original reports are copied byte-for-byte from root execution metadata, including historical open findings and the latest actual146-runtime/nine-check reconciliation. OSR1 bounded be5 and OSR2 bounded dc67 dispositions remain separate; no report rewriting, final-review credit, native reanchor, Sprint readiness or publication clearance. Root accepts the local compiler-runtime member as provisionalREADY only. The prior three-report index remains exact in original history; this report collection adds one genuine original at a new metadata revision.",
+  "previousCollectionIndex": {
+    "commit": "1218a18163da45f9f31380ed5c66366adad63386",
+    "tree": "2aa20fd0ae41d22639cb781e45a0650d6511e7e1",
+    "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/source-consultations-001/index.json",
+    "sha256": "3bff17abe8891be0fe5006851309b6511e5d652a3d1c0759f73842483b49598c",
+    "historyPreserved": true
+  }
+}

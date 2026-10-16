@@ -47,12 +47,15 @@ Use(view);
 values.Add(item);
 ```
 
-Branch and loop liveness follows the CFG. Backedges preserve loans needed by a
-later iteration. The finished solver is edge/path-sensitive for conditional
-reborrowing: a loan that exists only on one control-flow edge does not poison a
-mutually exclusive edge where it is absent. This precision includes conditional
-mutable reborrows, get-or-insert patterns, lending filters, and loop-carried
-reborrows without introducing source lifetime predicates.
+Branch and loop liveness is edge-sensitive point may-liveness: loan facts
+propagate over reachable CFG edges until their kills, and backedges preserve
+loans needed by a later iteration. Incoming facts at joins are conservative;
+the solver does not generally correlate branch predicates or loan presence
+across paths. A loan whose last reachable use ends before a later operation
+need not stay live merely until block end. The named conditional-reborrow and
+get-or-insert fixtures establish their own shapes, rather than general path
+correlation. The [executed scope](../roadmap/assessments/borrow-baseline-integration-001/truth-reconciliation.md#point-liveness-and-c28)
+retains their outcomes and the loop-carried probe's earlier SEM123 limitation.
 
 Change arguments reserve before later argument evaluation and activate at
 successful call entry. Compatible shared reads are allowed during reservation;
@@ -149,18 +152,26 @@ The reading:
 Stated facts keep their paths; only undescribed paths are read, and missing
 facts are never read as independence. An interface slot stores its reading in
 its descriptor, so an implied slot and its equivalent annotation are one
-contract. A callable type is read where it is used (RE3); its identity stays
-spelling-based until [CALLABLE-IDENTITY-EL1-001](../roadmap/slices/CALLABLE-IDENTITY-EL1-001.md).
+contract. Callable-type identity carries the completed EL1 reading
+([CALLABLE-IDENTITY-EL1-001](../roadmap/slices/CALLABLE-IDENTITY-EL1-001.md)):
+an implied reading and its equivalent annotation have one type and `.bki` key,
+including invariant positions, declaration-order cycles and generic
+substitution. Narrower stated facts remain distinct. A missing reading under
+rule 3 retains spelling-based identity; identity completion invents no public
+borrow source. The [executed identity evidence](../roadmap/assessments/borrow-baseline-integration-001/truth-reconciliation.md#completed-el1-callable-identity)
+records the completed-reading scope and its limits.
 A slot path without a reading is rejected at the declaration (SEM355), and a
 call through a callable value without one at the call, or at its coercion to a
 callable type with stated facts (SEM357). Both
 diagnostics list the fixing annotations as hints, but the compiler never
-chooses a public borrow source and never inserts one. An immutable callable
-local initialized from a named function or a closure literal is adopted: calling
-it needs no stated facts, and the call loans every exclusive-capable source of
-a path without a reading; a mutable one is not adopted (decision RE6). Foreign declarations keep their
-treaty facts, and associated relation descriptors keep their own rules. A
-conformance member must refine its slot's contract (see below). An exported
+chooses a public borrow source and never inserts one. An immutable or mutable
+callable local initialized from a named function or a closure literal is
+adopted: calling it needs no stated facts, and the call loans every
+exclusive-capable source of a path without a reading. A mutable local carries that adopted contract as its
+type; reassignment with the same contract preserves adoption, while another
+contract is a type mismatch (SEM025, decision RE6 as amended by EL1). Foreign
+declarations keep their treaty facts, and associated relation descriptors keep
+their own rules. A conformance member must refine its slot's contract (see below). An exported
 relationship that cannot reduce must return ownership, redesign the API, or
 use an authenticated unsafe/trusted boundary; private arbitrary provenance
 never enters `.bki`.
@@ -227,7 +238,12 @@ lives, and a conflicting write or move in that time is SEM202.
   that are not write tokens. A Change source, a write-token source, a Look or
   Take target and a path target are rejected at the declaration (SEM201). A
   value moved between two Change inputs is not retention and stays an escape
-  in the callee.
+  in the callee. Allocation backing is such a dependency: a value that carries
+  a Change input's allocation backing (a `Shared` claim retained from it,
+  although it lends nothing of it, or an owner moved out of it) is derived from
+  that input, so storing it into another Change input is that escape (SEM351;
+  C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001; decision CB1 proposes admitting it
+  as retention).
 - **It lends nothing.** Retention does not describe a borrowed result path, so
   it never creates a loan by itself; it moves the retained input's existing
   dependencies onto the container.

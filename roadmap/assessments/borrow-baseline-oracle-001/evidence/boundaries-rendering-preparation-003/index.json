@@ -1,0 +1,20 @@
+{
+  "status": "compiler-free unformatted preparation only; no source admission/native program/check",
+  "oldAttemptSource": "dc67a3374d429ed02a71482d58489ebe4f4d8be8",
+  "oldAttemptTree": "980e19b1402502e8545722a082c471504d0e1b15",
+  "finding": "OSR1/O12 ordinary Capture helper confines derived view/pointer computation; no Scratch/cleanup in helper",
+  "affected": "all3 lexical rows/witness; native ABI/result/body/required outputs unchanged",
+  "carried": "logical3/five native observations/15ordered objects solely on old tuple with current source/normal compiler proof",
+  "authenticFiles": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-rendering-preparation-003/rendering-proof.json",
+      "sha256": "b48c6999851dad8ba660734731b58f8fe1ced3e2998198b59bd8f7517bc7450c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-rendering-preparation-003/RuntimeOracleTests.prepared.fs",
+      "sha256": "36bce2bee1b574dbde964054d38189554ec623fe8f228eb36df570958c61cc70"
+    }
+  ],
+  "executed": false,
+  "qualification": "Source-derived hypothesis; exact rejected MIR carrier local/loan/edge IDs unobserved. Both old failures remain immutable; independent delta recheck and actual focused/check results still required."
+}

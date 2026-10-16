@@ -1,0 +1,194 @@
+BUILD reuse
+R2R reuse (zero crossgen)
+Test run for C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:08.01]     Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: "c20-take-callable-field") [FAIL]
+[xUnit.net 00:00:08.16]     Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: "c05-divergent-kill") [FAIL]
+[xUnit.net 00:00:08.16]     Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: "c05-kill-at-write") [FAIL]
+[xUnit.net 00:00:08.36]     Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: "c05-overlap-control") [FAIL]
+[xUnit.net 00:00:08.37]     Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: "c05-live-self") [FAIL]
+  Failed Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: "c20-take-callable-field") [20 ms]
+  Error Message:
+   System.Exception : expected success, got [{ Id = "SEM105"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 226
+                  Length = 4 }
+   Message = "type has no constrained interface method 'Work'"
+   Related = []
+   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(String name) in /_//tests/Buk.Tests/BorrowRelationTests.fs:line 268
+   at InvokeStub_BorrowRelationTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: "c05-divergent-kill") [11 ms]
+  Error Message:
+   System.Exception : expected success, got [{ Id = "SEM022"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 185
+                  Length = 38 }
+   Message =
+    "binding 'current' initializer has the wrong type: expected 'MutView[Cell]', found 'Cell'"
+   Related = []
+   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(String name) in /_//tests/Buk.Tests/BorrowRelationTests.fs:line 268
+   at InvokeStub_BorrowRelationTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: "c05-kill-at-write") [4 ms]
+  Error Message:
+   System.Exception : expected success, got [{ Id = "SYN019"
+   Category = Syntax
+   Stage = "syntax"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 314
+                  Length = 1 }
+   Message = "expected expression"
+   Related = []
+   Notes = [] }; { Id = "SYN013"
+                   Category = Syntax
+                   Stage = "syntax"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 316
+                                  Length = 0 }
+                   Message = "expected ';' after assignment"
+                   Related = []
+                   Notes = [] }; { Id = "SYN013"
+                                   Category = Syntax
+                                   Stage = "syntax"
+                                   FileId = Some SourceFileId 1
+                                   Range = Some { Start = 345
+                                                  Length = 0 }
+                                   Message = "expected ';' after expression"
+                                   Related = []
+                                   Notes = [] };
+ { Id = "SYN004"
+   Category = Syntax
+   Stage = "syntax"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 346
+                  Length = 1 }
+   Message = "expected declaration"
+   Related = []
+   Notes = [] }; { Id = "SYN004"
+                   Category = Syntax
+                   Stage = "syntax"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 352
+                                  Length = 6 }
+                   Message = "expected declaration"
+                   Related = []
+                   Notes = [] }; { Id = "SYN004"
+                                   Category = Syntax
+                                   Stage = "syntax"
+                                   FileId = Some SourceFileId 1
+                                   Range = Some { Start = 359
+                                                  Length = 7 }
+                                   Message = "expected declaration"
+                                   Related = []
+                                   Notes = [] };
+ { Id = "SYN004"
+   Category = Syntax
+   Stage = "syntax"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 366
+                  Length = 1 }
+   Message = "expected declaration"
+   Related = []
+   Notes = [] }; { Id = "SYN004"
+                   Category = Syntax
+                   Stage = "syntax"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 367
+                                  Length = 5 }
+                   Message = "expected declaration"
+                   Related = []
+                   Notes = [] }; { Id = "SYN004"
+                                   Category = Syntax
+                                   Stage = "syntax"
+                                   FileId = Some SourceFileId 1
+                                   Range = Some { Start = 372
+                                                  Length = 1 }
+                                   Message = "expected declaration"
+                                   Related = []
+                                   Notes = [] };
+ { Id = "SYN004"
+   Category = Syntax
+   Stage = "syntax"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 374
+                  Length = 1 }
+   Message = "expected declaration"
+   Related = []
+   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(String name) in /_//tests/Buk.Tests/BorrowRelationTests.fs:line 268
+   at InvokeStub_BorrowRelationTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: "c05-overlap-control") [3 ms]
+  Error Message:
+   System.Exception : expected success, got [{ Id = "SEM022"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 172
+                  Length = 38 }
+   Message =
+    "binding 'current' initializer has the wrong type: expected 'MutView[Cell]', found 'Cell'"
+   Related = []
+   Notes = [] };
+ { Id = "SEM022"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 215
+                  Length = 36 }
+   Message =
+    "binding 'other' initializer has the wrong type: expected 'MutView[Cell]', found 'Cell'"
+   Related = []
+   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(String name) in /_//tests/Buk.Tests/BorrowRelationTests.fs:line 268
+   at InvokeStub_BorrowRelationTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(name: "c05-live-self") [2 ms]
+  Error Message:
+   System.Exception : expected success, got [{ Id = "SEM022"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 161
+                  Length = 38 }
+   Message =
+    "binding 'current' initializer has the wrong type: expected 'MutView[Cell]', found 'Cell'"
+   Related = []
+   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.BorrowRelationTests.baseline production experiments retain actual phase and solve facts(String name) in /_//tests/Buk.Tests/BorrowRelationTests.fs:line 268
+   at InvokeStub_BorrowRelationTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:14.88]     Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap(killAtWrite: True) [FAIL]
+  Failed Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap(killAtWrite: True) [5 ms]
+  Error Message:
+   Assert.Contains() Failure: Item not found in collection
+Collection: [ConflictingAccess (PointId 1, LoanId 1, WriteThroughAccess { Root = LocalId 9
+                                                             Projections = [] })]
+Not found:  ConflictingLoans (PointId 0, LoanId 1, LoanId 2)
+  Stack Trace:
+     at Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap(Boolean killAtWrite) in /_//tests/Buk.Tests/BorrowRelationTests.fs:line 4665
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\.buk\test-results\9f6da54f4fc647549de66bef8f8cf726\k3nig_NULLPTRXDE_2026-10-13_16_43_54_net10.0.trx
+
+Failed!  - Failed:     6, Passed:   140, Skipped:     0, Total:   146, Duration: 1 m 2 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 69.6s, exit 1
+buk test failed: dotnet test failed

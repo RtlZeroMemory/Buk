@@ -1,0 +1,30 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// expect-stage: producer
+// Soundness integration (BP-R92), source-free z2: the imported Mv replaces a holder out of a.D (its
+// Box in scratch region 'temp') and stores it through a.B into the outer array. origin/main
+// 62e65c837 and the bundle before BP-R92 accept it in both library modes (oracle 0xDDDDDDDE).
+// The producer now fails closed on a store through a token inside a token's referent.
+module Main;
+import Lib.{Holder, VW, Mv};
+func Clob(in storage: Allocator): i32 { var q = List[i32].Create(64) catch { _ => trap, }; var i = 0; while i < 64 { q.AddReserved(7); i = i + 1; } return i32.Truncate(q.Count()); }
+export func Main(in storage: Allocator): i32
+{
+    var arr: [Holder; 1] = [Holder { O: .None }];
+    scratch 512 as temp
+    {
+        let b = Box[i32].Create(41, in: temp) catch { _ => trap, };
+        var ins: [Holder; 1] = [Holder { O: .Some(take b) }];
+        var m = arr.AsMutableSpan();
+        var n = ins.AsMutableSpan();
+        let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let w2 = match n.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        var vws: [VW; 1] = [VW { B: w, D: w2 }];
+        var vs = vws.AsMutableSpan();
+        let mv = match vs.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        Mv(mv);
+    }
+    let c = Clob();
+    let v = match arr[0].O { .None => 9, .Some(x) => x.Get() + 0, };
+    return v + 1 + c - 64;
+}

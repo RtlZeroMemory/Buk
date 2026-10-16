@@ -1,0 +1,94 @@
+"""BR44 one coherent custody/current-request preparation; no heavy command or source edit."""
+from pathlib import Path
+import copy,hashlib,json,os,subprocess,ast
+from datetime import datetime,timezone
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'br44-pre-execution-001'
+ASSESS=Path('roadmap/assessments/borrow-baseline-integration-001')
+ENV=dict(os.environ,GIT_OPTIONAL_LOCKS='0')
+for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE'):ENV.pop(key,None)
+def git(*args):
+    run=subprocess.run(['git','-C',str(ROOT),*args],capture_output=True,env=ENV)
+    if run.returncode:raise RuntimeError(run.stdout.decode()+run.stderr.decode())
+    return run.stdout
+def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+def save(path,value):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8',newline='\n')
+head=git('rev-parse','HEAD').decode().strip();tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if head!='990eba2f7b0c798276ebf75b2b62770314c70a97' or tree!='edbd1b93f91b36d85954ea90ec734018fa4f590c' or git('status','--porcelain'):raise RuntimeError('exact current clean BR44 preparation base required')
+OUT.mkdir(exist_ok=False)
+evidence=ROOT/ASSESS/'evidence/br44-pre-execution-001'
+evidence.mkdir(exist_ok=False)
+original=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/visible-tooling-consumer-d9bff83b-dg-recheck-original.md')
+raw=original.read_bytes()
+if len(raw)!=19729 or hashlib.sha256(raw).hexdigest()!='13bf2aeed75111fb6d042c537a0b6133321e18e94a7192f847f5baebdfdd306d' or not raw.endswith(b'\n') or raw.endswith(b'\n\n'):raise RuntimeError('exact original13bf bytes required')
+public=ROOT/ASSESS/'evidence/source-consultations-001'/original.name
+if public.exists():raise RuntimeError('original public report already exists')
+public.write_bytes(raw)
+raw_blob=git('hash-object','--no-filters',str(public)).decode().strip()
+
+request_path=ROOT/ASSESS/'consumer-repairs-001-request.json'
+if sha(request_path)!='c43b5f4154deb605891753db5b4395c04bff39a244bbcaf1b2d028ffa7dbdc2d':raise RuntimeError('current c43 request drift')
+request=json.loads(request_path.read_text(encoding='utf-8'));original_filter=request['filter']
+(evidence/'consumer-repairs-001-request-c43-original.snapshot').write_bytes(request_path.read_bytes())
+old_source_path=ROOT/ASSESS/'consumer-repairs-004-source-inventory.json'
+old_input_path=ROOT/ASSESS/'consumer-repairs-004-input-inventory.json'
+source=copy.deepcopy(json.loads(old_source_path.read_text(encoding='utf-8')))
+inputs=copy.deepcopy(json.loads(old_input_path.read_text(encoding='utf-8')))
+source.update(phase='BR44 reviewed unchanged DG code at actual current preparation HEAD; UNEXECUTED',sourceCommit=head,sourceTree=tree,reviewedFunctionalSource='d9bff83b699248a0551af70d8b0479856149ed1a',currentFormatterRun=False)
+for row in source['files']:
+    if row['gitBlob']!=git('rev-parse',head+':'+row['path']).decode().strip() or row['sourceSha256']!=sha(ROOT/row['path']):raise RuntimeError('current selected declaration byte/blob drift')
+blobs={}
+for entry in git('ls-tree','-rz','--full-tree',head).split(b'\0'):
+    if not entry:continue
+    meta,path=entry.split(b'\t',1);mode,kind,blob=meta.decode().split()
+    if kind=='blob':blobs[path.decode('utf-8')]=(mode,blob)
+for row in inputs['files']:
+    if blobs[row['path']][1]!=row['gitBlob'] or (ROOT/row['path']).stat().st_size!=row['bytes']:raise RuntimeError('unchanged tracked input blob/size drift: '+row['path'])
+inputs.update(phase='BR44 current unchanged code/fixture catalogue; prior byte pins preserved, current blob/size consistency checked',sourceCommit=head,sourceTree=tree,reviewedFunctionalSource='d9bff83b699248a0551af70d8b0479856149ed1a',currentSourceFormatted=False,currentSourceCompiled=False,physicalCompilerImagesQualified=False,refreshMeaning='No source/fixture change since d9; current selected declaration hashes and all8799 metadata identities match. Unchanged full byte/storage audit was not replayed.')
+source_path=ROOT/ASSESS/'consumer-repairs-005-source-inventory.json'
+input_path=ROOT/ASSESS/'consumer-repairs-005-input-inventory.json'
+save(source_path,source);save(input_path,inputs)
+for group in request['groups']:
+    for item in group.get('selections',[]):
+        item.update(sourceCommit=head,sourceTree=tree)
+        if sha(ROOT/item['sourcePath'])!=item['sourceSha256']:raise RuntimeError('selected request source drift')
+    if group['id']=='corpus-direct-consumer':group.update(sourceCommit=head,sourceTree=tree)
+if sum(group['expectedExistingRows'] for group in request['groups'])!=95:raise RuntimeError('95count drift')
+
+formatter=OUT.parent/'br44-format-once.py'
+ast.parse(formatter.read_text(encoding='utf-8'),filename=str(formatter))
+(evidence/'format-once.py').write_bytes(formatter.read_bytes())
+formatter_sha=sha(evidence/'format-once.py')
+go_template=dict(phase='PENDING_ROOT_FORMATTER_GO; UNEXECUTED; this is not authority',go=False,owner='01a13748-509c-7e13-9a48-06b42bb68019',lease='ROOT_WILL_SELECT_FRESH_FORMATTER_ONLY_LEASE',sourceCommit='ACTUAL_CLEAN_RETENTION_HEAD_ROOT_WILL_PIN',sourceTree='ACTUAL_CLEAN_RETENTION_TREE_ROOT_WILL_PIN',requestSha256='EXACT_CURRENT_REQUEST_SHA256_ROOT_WILL_PIN',formatterWrapperSha256=formatter_sha,command=['pwsh','-NoProfile','-File','./tools/buk.ps1','format'],formatterRuns=1,buildTestCheckNativeAllowed=False,outputDirectory='ROOT_WILL_PIN_FRESH_ABSOLUTE_DIRECTORY_UNDER_ASSIGNED_WT/.buk/borrow-baseline-integration',hostAvailability='ROOT must verify before granting; foreign work is untouched')
+save(evidence/'ROOT-FORMATTER-GO.template.json',go_template)
+plan=dict(phase='UNEXECUTED/PENDING ROOT FORMATTER-ONLY GO',preparedOnHead=head,preparedOnTree=tree,reviewedFunctionalSource='d9bff83b699248a0551af70d8b0479856149ed1a',wrapper=dict(path=(evidence/'format-once.py').relative_to(ROOT).as_posix(),sha256=formatter_sha,pythonStaticParseOnly=True,executed=False),invocationArguments=['python','<absolute retained format-once.py>','--root-go','<actual ROOT-authored formatter-only GO>','--output','<exact fresh absolute granted INT packet>'],runtimeGuard='actual matching ROOT phase/go/owner/active lease/source HEAD and tree/request SHA/used-wrapper SHA/one command/one invocation/no build-test-native/output path; template is rejected',freshPacketFiles=['used-format-wrapper.py.snapshot','root-go-original.json','lease-state-before-original.json','before-format.json','before-format/<all tracked F# paths>','source-delta-before-format.diff.log','format.stdout.log','format.stderr.log','after-format/<changed paths>','formatter-working-delta.diff.log','format-result.json'],failureProtocol='one formatter only; first failure retains raw before/post/exit/logs and stops; no loop or expectation edit; task records actual zero-owned RELEASE',passProtocol='retain true result then canonical CURRENT-only pin reconciliation without CaptureExecutionIdentity; preserve history and commit actual clean formatted source/request before separate execution grant',formatRunsNow=0,buildTestCheckNativeNow=False,foreignProcessesTouched=False)
+save(evidence/'format-plan.json',plan)
+previous=ROOT/ASSESS/'evidence/br42-test-consumers-001'
+for name in ('capture-identity.ps1','execute-l11.ps1','read-run-evidence.ps1'):
+    text=(previous/name).read_text(encoding='utf-8-sig')
+    if name=='capture-identity.ps1':
+        text=text.replace('evidence/br42-test-consumers-001/','evidence/br44-pre-execution-001/')
+        text=text.replace('consumer-repairs-004-input-inventory.json','consumer-repairs-005-input-inventory.json')
+        text=text.replace('consumer-repairs-004-source-inventory.json','consumer-repairs-005-source-inventory.json')
+        text=text.replace("    'roadmap/assessments/borrow-baseline-integration-001/consumer-repairs-004-retention.json',", "    'roadmap/assessments/borrow-baseline-integration-001/consumer-repairs-004-retention.json',\n    'roadmap/assessments/borrow-baseline-integration-001/consumer-repairs-005-preparation.json',")
+    (evidence/name).write_text(text,encoding='utf-8',newline='\n')
+wrappers=[dict(path=(evidence/name).relative_to(ROOT).as_posix(),sha256=sha(evidence/name),executed=False) for name in ('capture-identity.ps1','execute-l11.ps1','read-run-evidence.ps1')]
+request.update(phase='BR44 PRE-EXECUTION PREPARATION READY; reviewed DG source only; next formatter/execution PENDING ROOT GO',sourceCommit=head,sourceTree=tree,reviewedFunctionalSource='d9bff83b699248a0551af70d8b0479856149ed1a',sourceManifest='consumer-repairs-005-source-inventory.json',sourceManifestSha256=sha(source_path),currentInputManifest='consumer-repairs-005-input-inventory.json',currentInputManifestSha256=sha(input_path),preparedWrappers=wrappers,nextFormatterPlan=dict(path=(evidence/'format-plan.json').relative_to(ROOT).as_posix(),sha256=sha(evidence/'format-plan.json'),wrapperPath=(evidence/'format-once.py').relative_to(ROOT).as_posix(),wrapperSha256=formatter_sha,goTemplatePath=(evidence/'ROOT-FORMATTER-GO.template.json').relative_to(ROOT).as_posix(),goTemplateSha256=sha(evidence/'ROOT-FORMATTER-GO.template.json'),granted=False,executed=False),currentDGSourceConsultation=dict(path=public.relative_to(ROOT).as_posix(),sha256=sha(public),bytes=len(raw),rawGitBlob=raw_blob,reviewedSource='d9bff83b699248a0551af70d8b0479856149ed1a',DG1DG4ClosedAtSourceLevel=True,newConfirmedDefects=0,finalReviewOrNativeOrReceiptCredit=False),previousRequest=dict(path=(evidence/'consumer-repairs-001-request-c43-original.snapshot').relative_to(ROOT).as_posix(),sha256='c43b5f4154deb605891753db5b4395c04bff39a244bbcaf1b2d028ffa7dbdc2d',sourceCommit='d9bff83b699248a0551af70d8b0479856149ed1a',sourceTree='c9e03b8acf30f52f53ef0d0d8799730bab08b89e',expectedRows=95,unexecuted=True),currentSourceFullyFormatted=False,sourceCompiled=False,formatExecuted=False,executed=False,qualifyingEvidence=False,heavyGoGranted=False,actualNativeExecutions=0,remaining='Actual matching ROOT formatter-only GO after host safe; preserve result/current pins, then separate build/focus/check GO; post-PERF authoritative measures/final-Affected/fivefaces/stdlib-core/readiness')
+request['DGSourceDisposition'].update(currentSourceReviewed=True,currentDeltaReviewPending=False,reviewMeaning='13bf closes only frozen d9 source findings; no F#/native/cleanup qualification')
+request['prerequisites']=['Actual matching ROOT formatter-only GO for current clean HEAD/tree/request/used script after real host availability; pending template is not authority','One actual formatter then raw retention/canonical current-only pins and true clean source/input/request refresh','Separate matching ROOT build/exact95/check execution grant; no preparation or source consultation substitutes','Actual complete compiler/test/CLI/request/native/TRX/cleanup evidence; final post-PERF gates remain']
+if request['filter']!=original_filter or request['expectedHarnessRows']!=95 or len(request['finalReviewRequiredSurfaces'])!=5:raise RuntimeError('selection/review floor changed')
+save(request_path,request)
+preparation=dict(phase='BR44 coherent custody/pre-execution plan only; UNEXECUTED/PENDING GO',baseHead=head,baseTree=tree,original13bf=dict(path=public.relative_to(ROOT).as_posix(),sha256=sha(public),bytes=len(raw),rawGitBlob=raw_blob),expectedRows=95,filterUnchanged=True,newTests=0,productionSourceOrVerdictOrGoldenOrRuntimePolicyChanged=False,sourceInventory=dict(path=source_path.relative_to(ROOT).as_posix(),sha256=sha(source_path)),inputInventory=dict(path=input_path.relative_to(ROOT).as_posix(),sha256=sha(input_path),files=len(inputs['files']),fullUnchangedByteAuditReplayed=False),nextFormatterWrapperSha256=formatter_sha,nextFormatterPlanSha256=sha(evidence/'format-plan.json'),nextGoGranted=False,nextFormatterExecuted=False,preparedExecutionWrappers=wrappers,foreignPerformanceProcessesTouched=False,oldAuthenticReportsAndPacketsChanged=False)
+save(ROOT/ASSESS/'consumer-repairs-005-preparation.json',preparation)
+(evidence/(Path(__file__).name+'.snapshot')).write_bytes(Path(__file__).read_bytes())
+with (ROOT/ASSESS/'journal.md').open('a',encoding='utf-8',newline='\n') as stream:stream.write('\n| INT-E45 | 2026-10-14 local | BR44 original13bf/19729 frozen d9 source recheck publicly retained verbatim, DG1-DG4source-closed/no newconfirmeddefect only. One concrete next one-format capture wrapper/packet and false/PENDING GO template prepared with dynamic actuallease/source/tree/request/script guards. Current unchanged95/source/fixture/driver/input pins and fresh unexecuted capture/execute/reader plans grouped into one coherent custody boundary. No source/verdict/golden/runtime policy or oldreport/request/script/formatter mutation, no review-only commit loop/fullunchangedaudit/passingselection replay. No formatter/F#/build/test/check/harness/native/bench/grants/S3/remote; foreignperformance work untouched. |\n')
+if git('diff','--name-only','--','src','tests','tools'):raise RuntimeError('no source change authorized or made')
+git('diff','--check');git('add','--',ASSESS.as_posix());git('diff','--cached','--check')
+git('commit','-m','Retain DG source recheck and prepare guarded pending formatter execution packet')
+new_head=git('rev-parse','HEAD').decode().strip();new_tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if git('status','--porcelain'):raise RuntimeError('final preparation checkpoint must be clean')
+record=dict(phase='BR44 PREPARATION READY; UNEXECUTED/PENDING ROOT GO',sourceCommit=head,sourceTree=tree,reviewedFunctionalSource='d9bff83b699248a0551af70d8b0479856149ed1a',retentionHead=new_head,retentionTree=new_tree,requestPath=str(request_path),requestSha256=sha(request_path),expectedRows=95,filterUnchanged=True,finalReviewSurfaces=5,inputFiles=len(inputs['files']),sourceInventorySha256=sha(source_path),inputInventorySha256=sha(input_path),nextFormatterWrapperPath=str(evidence/'format-once.py'),nextFormatterWrapperSha256=formatter_sha,nextFormatterPlanPath=str(evidence/'format-plan.json'),nextFormatterPlanSha256=sha(evidence/'format-plan.json'),rootGoTemplatePath=str(evidence/'ROOT-FORMATTER-GO.template.json'),rootGoTemplateSha256=sha(evidence/'ROOT-FORMATTER-GO.template.json'),goGranted=False,wrappers=wrappers,original13bfSha256=sha(public),original13bfRawGit=raw_blob,formatterOrCompilerOrHarnessOrNativeExecuted=False,foreignProcessesTouched=False,clean=True,observedUtc=datetime.now(timezone.utc).isoformat())
+save(OUT/'PREPARATION-READY.json',record)
+print(json.dumps(record))

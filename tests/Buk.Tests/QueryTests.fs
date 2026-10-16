@@ -2127,7 +2127,7 @@ type QueryTests() =
         use finish = new ManualResetEventSlim(false)
 
         let work =
-            System.Threading.Tasks.Task.Run(fun () ->
+            Helpers.dedicated (fun () ->
                 requests.Run(
                     CancellationToken.None,
                     fun token ->
@@ -2174,7 +2174,7 @@ type QueryTests() =
         let phases = ResizeArray<string * QueryRequestStatistics>()
 
         let first =
-            System.Threading.Tasks.Task.Run(fun () ->
+            Helpers.dedicated (fun () ->
                 requests.Run(
                     CancellationToken.None,
                     fun token ->

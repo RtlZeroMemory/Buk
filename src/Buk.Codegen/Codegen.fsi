@@ -21,9 +21,15 @@ module Abi =
     val loaderProfile: string -> Result<string, string>
 
     val planForLoaderProfile:
-        string -> TargetIdentity -> ToolchainObservation -> VerifiedCodegenReady -> Result<CodegenUnit, CodegenFailure>
+        string ->
+        string ->
+        TargetIdentity ->
+        ToolchainObservation ->
+        VerifiedCodegenReady ->
+            Result<CodegenUnit, CodegenFailure>
 
     val planVerifiedForLoaderProfile:
+        string ->
         string ->
         TargetIdentity ->
         ToolchainObservation ->
@@ -31,6 +37,6 @@ module Abi =
             Result<VerifiedCodegenUnit, CodegenFailure>
 
     val verify: CodegenUnit -> bool
-    val identityForLoaderProfile: string -> TargetIdentity -> ToolchainObservation -> Result<string, string>
+    val identityForLoaderProfile: string -> string -> TargetIdentity -> ToolchainObservation -> Result<string, string>
     val admit: CodegenUnit -> VerifiedCodegenUnit option
     val value: VerifiedCodegenUnit -> CodegenUnit

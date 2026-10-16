@@ -1,0 +1,46 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C33 round 3 valid twin of token-two-token-swap: the inner Shared lives in `storage`. Before round
+// 3: SEM351 in Swap (a precision gain, also q1).
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Swap(a: MutView[Resource], b: MutView[Resource], take spare: Resource): bool
+{
+    use fromA = a.Replace(take spare);
+    use fromB = b.Replace(take fromA);
+    use last = a.Replace(take fromB);
+    return true;
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use s = try Shared[State].Create(State { Value: 40 });
+    use ys = try List[Resource].Create(1, discharge: policy);
+    ys.AddReserved(Resource { State: s.Retain() });
+    scratch 256 as temp
+    {
+        use local = try Shared[State].Create(State { Value: 2 }, in: storage);
+        use xs = try List[Resource].Create(1, discharge: policy);
+        xs.AddReserved(Resource { State: local.Retain() });
+        let xspan = xs.AsMutableSpan();
+        let yspan = ys.AsMutableSpan();
+        match xspan.GetMutChecked(0)
+        {
+            .None => {},
+            .Some(a) => { match yspan.GetMutChecked(0) { .None => {}, .Some(b) => { Swap(a, b, Resource { State: s.Retain() }); }, }; },
+        };
+    }
+    return s.Get().Value + i32.Truncate(ys.Count()) + 1;
+}
+export func Main(in storage: Allocator): i32 { let policy = ResourcePolicy.Active; return Run(policy: policy) catch { _ => 0, }; }

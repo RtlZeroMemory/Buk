@@ -1,0 +1,90 @@
+"""BR46 formatted current95/input/request/wrapper preparation; no further heavy command."""
+from pathlib import Path
+import copy,hashlib,json,os,re,subprocess
+from datetime import datetime,timezone
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'l11-prep-004-format'
+ASSESS=Path('roadmap/assessments/borrow-baseline-integration-001')
+ENV=dict(os.environ,GIT_OPTIONAL_LOCKS='0')
+for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE'):ENV.pop(key,None)
+def git(*args):
+    run=subprocess.run(['git','-C',str(ROOT),*args],capture_output=True,env=ENV)
+    if run.returncode:raise RuntimeError(run.stdout.decode()+run.stderr.decode())
+    return run.stdout
+def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+def save(path,value):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8',newline='\n')
+head=git('rev-parse','HEAD').decode().strip();tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if head!='a783ef9bbe23b7405882f989dc35b0bbbfe227e2' or git('status','--porcelain'):raise RuntimeError('actual clean formatted source required')
+request_path=ROOT/ASSESS/'consumer-repairs-001-request.json'
+if sha(request_path)!='1efb62f0fba08055216cc450404e073f1ada57edf3c95de3262361104bdf369b':raise RuntimeError('original1efrequest drift')
+request=json.loads(request_path.read_text(encoding='utf-8'));old_filter=request['filter']
+attributes=re.compile(r'(?ms)^\s*\[<(.*?)>\]');methods={};declaration_files=[]
+paths=sorted({item['sourcePath'] for group in request['groups'] for item in group.get('selections',[])})
+for path in paths:
+    text=(ROOT/path).read_text(encoding='utf-8-sig');previous=0;declarations=[]
+    for match in re.finditer(r'(?m)^[ \t]*member\s+[^.\n]+\.``([^`]+)``',text):
+        attrs='\n'.join(item[1] for item in attributes.finditer(text,previous,match.start()));previous=match.end()
+        fact=bool(re.search(r'\bFact\b',attrs));theory=bool(re.search(r'\bTheory\b',attrs))
+        if not fact and not theory:continue
+        inline=len(re.findall(r'\bInlineData\s*\(',attrs));dynamic=bool(re.search(r'\bMemberData\b|\bClassData\b',attrs))
+        row=dict(name=match[1],line=text.count('\n',0,match.start())+1,kind='Fact' if fact else 'Theory',inlineRows=inline,staticRowCount=None if dynamic else 1 if fact else inline,attributes=attrs)
+        declarations.append(row);methods[(path,match[1])]=row
+    declaration_files.append(dict(path=path,sourceSha256=sha(ROOT/path),gitBlob=git('rev-parse',head+':'+path).decode().strip(),declarations=declarations))
+for group in request['groups']:
+    for item in group.get('selections',[]):
+        path=item['sourcePath'];item.update(sourceCommit=head,sourceTree=tree,sourceSha256=sha(ROOT/path),executed=False)
+        if 'definitions' in item:
+            item['definitions']=[methods[(path,row['name'])] for row in item['definitions']]
+            if not item.get('filter') and sum(row['staticRowCount'] for row in item['definitions'])!=item['expectedExistingRows']:raise RuntimeError('actual current static count changed')
+    if group['id']=='corpus-direct-consumer':group.update(sourceCommit=head,sourceTree=tree,sourceSha256=sha(ROOT/group['sourcePath']))
+if sum(group['expectedExistingRows'] for group in request['groups'])!=95:raise RuntimeError('95population changed')
+old_inputs=json.loads((ROOT/ASSESS/'consumer-repairs-005-input-inventory.json').read_text(encoding='utf-8'))
+blobs={}
+for entry in git('ls-tree','-rz','--full-tree',head).split(b'\0'):
+    if not entry:continue
+    meta,path=entry.split(b'\t',1);mode,kind,blob=meta.decode().split()
+    if kind=='blob':blobs[path.decode('utf-8')]=(mode,blob)
+updated=[]
+for prior in old_inputs['files']:
+    row=copy.deepcopy(prior);path=row['path'];mode,blob=blobs[path]
+    if row['gitBlob']!=blob or row['bytes']!=(ROOT/path).stat().st_size:
+        row.update(gitMode=mode,gitBlob=blob,bytes=(ROOT/path).stat().st_size,sha256=sha(ROOT/path));updated.append(path)
+    prior.update(row)
+inputs=copy.deepcopy(old_inputs)
+inputs.update(phase='L11-PREP-004 actual formatted current source/helper/fixture inventory; no compiler/test/native',sourceCommit=head,sourceTree=tree,reviewedFunctionalSource='d9bff83b699248a0551af70d8b0479856149ed1a',currentSourceFormatted=True,currentSourceCompiled=False,physicalCompilerImagesQualified=False,refreshMeaning='Current tracked blob/size metadata checked; actual formatter-changed byte pins and current selected declarations refreshed, unchanged full byte/storage audit not replayed',updatedInputPaths=updated)
+by_path={row['path']:row for row in inputs['files']}
+corpus=next(group for group in request['groups'] if group['id']=='corpus-direct-consumer')
+for fixture in corpus['fixtureFiles']:fixture['files']=[by_path[row['path']] for row in fixture['files']]
+inputs['corpusFixtures']=corpus['fixtureFiles']
+for factory in inputs['factoryInputs']:factory['sha256']=sha(ROOT/factory['path'])
+source_path=ROOT/ASSESS/'consumer-repairs-006-source-inventory.json';input_path=ROOT/ASSESS/'consumer-repairs-006-input-inventory.json'
+save(source_path,dict(phase='actual formatted95 static source declarations; UNEXECUTED',sourceCommit=head,sourceTree=tree,files=declaration_files,expectedRows=95,newTests=0,sourceDeclsNotExecution=True,formatterPassed=True,buildPassed=False))
+save(input_path,inputs)
+evidence=ROOT/ASSESS/'evidence/l11-prep-004-current';evidence.mkdir(exist_ok=False)
+previous=ROOT/ASSESS/'evidence/br44-pre-execution-001'
+for name in ('capture-identity.ps1','execute-l11.ps1','read-run-evidence.ps1'):
+    text=(previous/name).read_text(encoding='utf-8-sig')
+    if name=='capture-identity.ps1':
+        text=text.replace('evidence/br44-pre-execution-001/','evidence/l11-prep-004-current/')
+        text=text.replace('consumer-repairs-005-input-inventory.json','consumer-repairs-006-input-inventory.json').replace('consumer-repairs-005-source-inventory.json','consumer-repairs-006-source-inventory.json')
+        text=text.replace("    'roadmap/assessments/borrow-baseline-integration-001/consumer-repairs-005-preparation.json',", "    'roadmap/assessments/borrow-baseline-integration-001/consumer-repairs-005-preparation.json',\n    'roadmap/assessments/borrow-baseline-integration-001/l11-prep-004-format-and-current-pins.json',")
+    (evidence/name).write_text(text,encoding='utf-8',newline='\n')
+wrappers=[dict(path=(evidence/name).relative_to(ROOT).as_posix(),sha256=sha(evidence/name),executed=False) for name in ('capture-identity.ps1','execute-l11.ps1','read-run-evidence.ps1')]
+template=dict(phase='PENDING ROOT L11 EXECUTION GO; UNEXECUTED; NOT AUTHORITY',go=False,sourceCommit='ACTUAL CLEAN RETENTION HEAD ROOT WILL PIN',sourceTree='ACTUAL CLEAN RETENTION TREE ROOT WILL PIN',requestSha256='EXACT CURRENT REQUEST SHA ROOT WILL PIN',owner='01a13748-509c-7e13-9a48-06b42bb68019',expectedRows=95,commands=['pwsh ./tools/buk.ps1 build','pwsh ./tools/buk.ps1 test -Filter <exact current95 filter>','pwsh ./tools/buk.ps1 check'],hostAvailability='ROOT must grant fresh serialized host envelope after actual readiness; formatter grant gives no execution authority')
+save(evidence/'ROOT-EXECUTION-GO.template.json',template)
+release=json.loads((OUT.parent/'l11-prep-004-release.json').read_text(encoding='utf-8'))
+request.update(phase='L11-PREP-004 FORMATTER PASS; actual clean formatted95 SOURCE READY; separate build/focus/check ROOT GO PENDING',sourceCommit=head,sourceTree=tree,sourceManifest='consumer-repairs-006-source-inventory.json',sourceManifestSha256=sha(source_path),currentInputManifest='consumer-repairs-006-input-inventory.json',currentInputManifestSha256=sha(input_path),preparedWrappers=wrappers,currentSourceFullyFormatted=True,formatExecuted=True,sourceCompiled=False,executed=False,qualifyingEvidence=False,heavyGoGranted=False,actualNativeExecutions=0,wrapperExecuted=False,previousRequest=dict(path='evidence/l11-prep-004-format/consumer-repairs-001-request-1ef-original.snapshot',sha256='1efb62f0fba08055216cc450404e073f1ada57edf3c95de3262361104bdf369b',expectedRows=95,unexecuted=True),formatterPreparation=dict(lease='L11-PREP-004',attemptedSource='75b2a508e9ae2bd6ff7a6b05e47a12e63d8cbdd8',attemptedTree='9332ab7b9e8b25e7ca0fc5a7845784181bbe0866',formatterRuns=1,exit=0,formattedSource=head,formattedTree=tree,report='l11-prep-004-format-and-current-pins.json',reportSha256=sha(ROOT/ASSESS/'l11-prep-004-format-and-current-pins.json'),changedSourceFiles=2,canonicalMetadataProjectionExit=0,currentPinChanges=0,ownedRelease=release,oldL11Prep003HostAbortFormatter0Preserved=True,meaning='actual formatter pass/host/owned release only; no compiler/runtime/cleanup qualification'),executionGoTemplate=dict(path=(evidence/'ROOT-EXECUTION-GO.template.json').relative_to(ROOT).as_posix(),sha256=sha(evidence/'ROOT-EXECUTION-GO.template.json'),granted=False,executed=False),remaining='Fresh actual serialized Root build/exact95/check GO; complete current compiler/test/CLI/request/native/TRX evidence; post-PERF authoritative measures/final-Affected/fivefaces/stdlib-core/readiness')
+request.pop('nextFormatterPlan',None)
+request['prerequisites']=['Fresh matching ROOT build/exact95/check execution GO for actual clean source/tree/request and host readiness; formatter/source consultation is not authority','Successful ordinary build before complete current physical tuple/focus; no caps/Full/control or parity flags','Exact95 filter and canonical wholeTRX counts; stop first failure/no widening and preserve all authentic partial/native/cleanup evidence','Post-PERF landing/reconciliation and all final five-surface/S3 requirements stay pending']
+request['requestedCommandsAfterSeparateGo']=['pwsh ./tools/buk.ps1 build','pwsh ./tools/buk.ps1 test -Filter "'+old_filter+'"','pwsh ./tools/buk.ps1 check']
+if request['filter']!=old_filter or request['expectedHarnessRows']!=95 or len(request['finalReviewRequiredSurfaces'])!=5:raise RuntimeError('filter/count/floor changed')
+save(request_path,request)
+(evidence/(Path(__file__).name+'.snapshot')).write_bytes(Path(__file__).read_bytes())
+git('diff','--check');git('add','--',request_path.relative_to(ROOT).as_posix(),source_path.relative_to(ROOT).as_posix(),input_path.relative_to(ROOT).as_posix(),evidence.relative_to(ROOT).as_posix());git('diff','--cached','--check')
+git('commit','-m','Bind actual formatted95-row source and current capture to pending execution request')
+retention=git('rev-parse','HEAD').decode().strip();retention_tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if git('status','--porcelain'):raise RuntimeError('prepared formatted checkpoint must remain clean')
+ready=dict(phase='L11-PREP-004 FORMATTED SOURCE READY; RELEASED; separate execution GO pending',formattedSource=head,formattedTree=tree,retentionHead=retention,retentionTree=retention_tree,formatterRuns=1,formatterExit=0,expectedRows=95,filterUnchanged=True,finalReviewSurfaces=5,inputFiles=len(inputs['files']),updatedInputPaths=updated,sourceInventorySha256=sha(source_path),inputInventorySha256=sha(input_path),requestPath=str(request_path),requestSha256=sha(request_path),wrappers=wrappers,formatReportSha256=request['formatterPreparation']['reportSha256'],ownedCount=0,ownedRelease=release,executionGoGranted=False,buildTestCheckNativeExecuted=False,foreignProcessesTouched=False,clean=True,observedUtc=datetime.now(timezone.utc).isoformat())
+save(OUT/'SOURCE-READY.json',ready);print(json.dumps(ready))

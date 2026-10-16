@@ -1546,6 +1546,46 @@ module internal MirFacts =
             || children |> Seq.exists typeParameters.Contains)
         |> Set.union typeParameters
 
+    /// The types whose values can hold a value of one of `roots` (a type parameter, the
+    /// Allocator) or of an erased interface, whose implementation is not known by type:
+    /// the roots and every aggregate, container or view holding one. A write token's
+    /// referent of such a type can hold whatever its contents may be (BorrowIssue
+    /// writeTokenRetentions reads it as able to hold everything, fail closed).
+    let typesHoldingAny
+        (checkWork: unit -> unit)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (roots: Set<TypeId>)
+        =
+        typesHolding heldPayloads checkWork definitions fixedArrays (fun definition children ->
+            (match definition.Kind with
+             | MirErasedInterface _ -> true
+             | MirBox _
+             | MirList _
+             | MirOwnedArray _
+             | MirShared _
+             | MirWeak _
+             | MirStruct
+             | MirViewStruct
+             | MirEnum
+             | MirFlagsEnum
+             | MirUnion
+             | MirFailureSet _
+             | MirTuple _
+             | MirOpaque _
+             | MirView _
+             | MirMutView _
+             | MirSpan _
+             | MirMutableSpan _
+             | MirSmallList _
+             | MirSmallListIterator _
+             | MirAtomic _
+             | MirRawPointer _
+             | MirCFunctionPointer _
+             | MirCallable _ -> false)
+            || children |> Seq.exists roots.Contains)
+        |> Set.union roots
+
     /// The types whose values can hold a value of one callable type: a call whose
     /// result type is not among them cannot return a closure of that type.
     let typesHoldingCallable

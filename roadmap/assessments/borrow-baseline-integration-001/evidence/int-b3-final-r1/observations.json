@@ -1,0 +1,1405 @@
+{
+  "schemaVersion": "buk.int-b3-observations.v1",
+  "anchorId": "int-b3-final-r1-source",
+  "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+  "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+  "trxPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b3-final-r1/run.trx",
+  "trxSha256": "48f2d095991b7ac41d3acb55a492c70e5d6cab625bd7cce5b53ead93c562022d",
+  "resultCounts": {
+    "attempted": 374,
+    "passed": 374,
+    "failed": 0
+  },
+  "bpR32": [
+    {
+      "anchorId": "int-b3-final-r1",
+      "caseId": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-assign.buk",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+      "failureFacts": [
+        "Save: fallible-take-dispositions = parameter[1]=Committed(Eat)"
+      ],
+      "imagesAfter": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "imagesBefore": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "runs": [
+        {
+          "diagnosticIds": [],
+          "exitCode": 42,
+          "mode": "none",
+          "observation": ".buk/test-artifacts/kernel-pkg-d8722e94679c4e8ba549ba8878689c23/App/out/observation.json",
+          "outcome": "accepted",
+          "stderr": "",
+          "stdout": "",
+          "verificationPolicy": "production",
+          "identityBefore": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          },
+          "identityAfter": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          }
+        },
+        {
+          "diagnosticIds": [],
+          "exitCode": 42,
+          "mode": "poison-quarantine-v1",
+          "observation": ".buk/test-artifacts/kernel-pkg-6f4d7399f44b4000bed89801d80bf157/App/out/observation.json",
+          "outcome": "accepted",
+          "stderr": "",
+          "stdout": "",
+          "verificationPolicy": "production",
+          "identityBefore": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          },
+          "identityAfter": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          }
+        }
+      ],
+      "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+      "sourceSha256": "259a6be26e0606b914b94fdfb839d300d0055f8aa1951c6640f75687dfd33827",
+      "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80"
+    },
+    {
+      "anchorId": "int-b3-final-r1",
+      "caseId": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-let.buk",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+      "failureFacts": [],
+      "imagesAfter": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "imagesBefore": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "runs": [
+        {
+          "diagnosticIds": [
+            "SEM149",
+            "SEM174"
+          ],
+          "exitCode": null,
+          "mode": "none",
+          "observation": "",
+          "outcome": "rejected",
+          "stderr": "",
+          "stdout": ""
+        },
+        {
+          "diagnosticIds": [
+            "SEM149",
+            "SEM174"
+          ],
+          "exitCode": null,
+          "mode": "poison-quarantine-v1",
+          "observation": "",
+          "outcome": "rejected",
+          "stderr": "",
+          "stdout": ""
+        }
+      ],
+      "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+      "sourceSha256": "023e4eefa3b336a13edfc1552269377aae0599bab1783eae4a37205eff7242b3",
+      "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80"
+    },
+    {
+      "anchorId": "int-b3-final-r1",
+      "caseId": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-letty.buk",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+      "failureFacts": [
+        "Save: fallible-take-dispositions = parameter[1]=Committed(Eat)"
+      ],
+      "imagesAfter": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "imagesBefore": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "runs": [
+        {
+          "diagnosticIds": [],
+          "exitCode": 42,
+          "mode": "none",
+          "observation": ".buk/test-artifacts/kernel-pkg-ee499414a23441398b5174d85611cabb/App/out/observation.json",
+          "outcome": "accepted",
+          "stderr": "",
+          "stdout": "",
+          "verificationPolicy": "production",
+          "identityBefore": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          },
+          "identityAfter": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          }
+        },
+        {
+          "diagnosticIds": [],
+          "exitCode": 42,
+          "mode": "poison-quarantine-v1",
+          "observation": ".buk/test-artifacts/kernel-pkg-1c1a1d1931d948f1be6ed3eec66be3e9/App/out/observation.json",
+          "outcome": "accepted",
+          "stderr": "",
+          "stdout": "",
+          "verificationPolicy": "production",
+          "identityBefore": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          },
+          "identityAfter": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          }
+        }
+      ],
+      "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+      "sourceSha256": "647d1f2ea9b6c69ab238e47ffa11fe29c8be1477b6066f3d4c25f5f0839e3fa5",
+      "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80"
+    },
+    {
+      "anchorId": "int-b3-final-r1",
+      "caseId": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-match.buk",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+      "failureFacts": [
+        "Save: fallible-take-dispositions = parameter[1]=Committed(Eat)"
+      ],
+      "imagesAfter": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "imagesBefore": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "runs": [
+        {
+          "diagnosticIds": [],
+          "exitCode": 42,
+          "mode": "none",
+          "observation": ".buk/test-artifacts/kernel-pkg-4283fd7bd03948248666f9cf2dfeebc0/App/out/observation.json",
+          "outcome": "accepted",
+          "stderr": "",
+          "stdout": "",
+          "verificationPolicy": "production",
+          "identityBefore": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          },
+          "identityAfter": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          }
+        },
+        {
+          "diagnosticIds": [],
+          "exitCode": 42,
+          "mode": "poison-quarantine-v1",
+          "observation": ".buk/test-artifacts/kernel-pkg-88523b89675548758bd28e9d4b0925fd/App/out/observation.json",
+          "outcome": "accepted",
+          "stderr": "",
+          "stdout": "",
+          "verificationPolicy": "production",
+          "identityBefore": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          },
+          "identityAfter": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          }
+        }
+      ],
+      "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+      "sourceSha256": "5f298bdfe6ec534efe0d324c0d3b36cf8e08a7b5fd1818d8397a3687a7b77e15",
+      "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80"
+    },
+    {
+      "anchorId": "int-b3-final-r1",
+      "caseId": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-nested.buk",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+      "failureFacts": [
+        "Save: fallible-take-dispositions = parameter[1]=Committed(Eat)"
+      ],
+      "imagesAfter": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "imagesBefore": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "runs": [
+        {
+          "diagnosticIds": [],
+          "exitCode": 42,
+          "mode": "none",
+          "observation": ".buk/test-artifacts/kernel-pkg-6408ac7b149c48698ef900dd451b77b7/App/out/observation.json",
+          "outcome": "accepted",
+          "stderr": "",
+          "stdout": "",
+          "verificationPolicy": "production",
+          "identityBefore": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          },
+          "identityAfter": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          }
+        },
+        {
+          "diagnosticIds": [],
+          "exitCode": 42,
+          "mode": "poison-quarantine-v1",
+          "observation": ".buk/test-artifacts/kernel-pkg-55137f39b7e74fd0abda4032fd7d10e8/App/out/observation.json",
+          "outcome": "accepted",
+          "stderr": "",
+          "stdout": "",
+          "verificationPolicy": "production",
+          "identityBefore": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          },
+          "identityAfter": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          }
+        }
+      ],
+      "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+      "sourceSha256": "54fa8336d215ab21f347211392406aa3ca3fd791d1c9b60df162bbe8f52b2d5a",
+      "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80"
+    },
+    {
+      "anchorId": "int-b3-final-r1",
+      "caseId": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-struct.buk",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+      "failureFacts": [
+        "Save: fallible-take-dispositions = parameter[1]=Committed(Eat)"
+      ],
+      "imagesAfter": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "imagesBefore": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "runs": [
+        {
+          "diagnosticIds": [],
+          "exitCode": 42,
+          "mode": "none",
+          "observation": ".buk/test-artifacts/kernel-pkg-15461dff4b9a4b2093c8972caa044554/App/out/observation.json",
+          "outcome": "accepted",
+          "stderr": "",
+          "stdout": "",
+          "verificationPolicy": "production",
+          "identityBefore": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          },
+          "identityAfter": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          }
+        },
+        {
+          "diagnosticIds": [],
+          "exitCode": 42,
+          "mode": "poison-quarantine-v1",
+          "observation": ".buk/test-artifacts/kernel-pkg-bb06bdd0e0c541b48aa3cdd7afacef10/App/out/observation.json",
+          "outcome": "accepted",
+          "stderr": "",
+          "stdout": "",
+          "verificationPolicy": "production",
+          "identityBefore": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          },
+          "identityAfter": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          }
+        }
+      ],
+      "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+      "sourceSha256": "420a7b56f90e4e11e415be5947734c21debadf5ea05b5150355bae77b9c8a269",
+      "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80"
+    },
+    {
+      "anchorId": "int-b3-final-r1",
+      "caseId": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-tuple.buk",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+      "failureFacts": [
+        "Save: fallible-take-dispositions = parameter[1]=Committed(Eat)"
+      ],
+      "imagesAfter": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "imagesBefore": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "runs": [
+        {
+          "diagnosticIds": [],
+          "exitCode": 42,
+          "mode": "none",
+          "observation": ".buk/test-artifacts/kernel-pkg-f212b091d1c5485aacf23776c6565e69/App/out/observation.json",
+          "outcome": "accepted",
+          "stderr": "",
+          "stdout": "",
+          "verificationPolicy": "production",
+          "identityBefore": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          },
+          "identityAfter": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          }
+        },
+        {
+          "diagnosticIds": [],
+          "exitCode": 42,
+          "mode": "poison-quarantine-v1",
+          "observation": ".buk/test-artifacts/kernel-pkg-35f98513a1b34a3ca2fa265548c5313f/App/out/observation.json",
+          "outcome": "accepted",
+          "stderr": "",
+          "stdout": "",
+          "verificationPolicy": "production",
+          "identityBefore": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          },
+          "identityAfter": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          }
+        }
+      ],
+      "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+      "sourceSha256": "95eefa39c1e5c309f0c56c257c3756d14241335461d9ae81d63b50420f84022b",
+      "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80"
+    },
+    {
+      "anchorId": "int-b3-final-r1",
+      "caseId": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-var.buk",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+      "failureFacts": [
+        "Save: fallible-take-dispositions = parameter[1]=Committed(Eat)"
+      ],
+      "imagesAfter": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "imagesBefore": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "runs": [
+        {
+          "diagnosticIds": [],
+          "exitCode": 42,
+          "mode": "none",
+          "observation": ".buk/test-artifacts/kernel-pkg-9258a9ed115b47d293e2f1f33765b2c8/App/out/observation.json",
+          "outcome": "accepted",
+          "stderr": "",
+          "stdout": "",
+          "verificationPolicy": "production",
+          "identityBefore": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          },
+          "identityAfter": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          }
+        },
+        {
+          "diagnosticIds": [],
+          "exitCode": 42,
+          "mode": "poison-quarantine-v1",
+          "observation": ".buk/test-artifacts/kernel-pkg-c2e0a34ff8ff46d6976ecc1ee5c29854/App/out/observation.json",
+          "outcome": "accepted",
+          "stderr": "",
+          "stdout": "",
+          "verificationPolicy": "production",
+          "identityBefore": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          },
+          "identityAfter": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          }
+        }
+      ],
+      "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+      "sourceSha256": "a617f7491ab8d36b02c7293ea492bc131d2760536db5a35eabfa410d2852ee2c",
+      "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80"
+    },
+    {
+      "anchorId": "int-b3-final-r1",
+      "caseId": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r32-c06-coincident-uaf.buk",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+      "failureFacts": [],
+      "imagesAfter": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "imagesBefore": {
+        "assembly": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+        "compiler": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driver": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "runs": [
+        {
+          "diagnosticIds": [],
+          "exitCode": 42,
+          "mode": "none",
+          "observation": ".buk/test-artifacts/kernel-pkg-02b33345dbc54a2cbb253f5e199a7cd0/App/out/observation.json",
+          "outcome": "accepted",
+          "stderr": "",
+          "stdout": "",
+          "verificationPolicy": "production",
+          "identityBefore": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          },
+          "identityAfter": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          }
+        },
+        {
+          "diagnosticIds": [],
+          "exitCode": -572662307,
+          "mode": "poison-quarantine-v1",
+          "observation": ".buk/test-artifacts/kernel-pkg-b1112b4057934b4aae06fa56ecd49f2e/App/out/observation.json",
+          "outcome": "accepted",
+          "stderr": "",
+          "stdout": "",
+          "verificationPolicy": "production",
+          "identityBefore": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          },
+          "identityAfter": {
+            "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+            "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+            "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+            "route": "source",
+            "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+            "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+            "verificationPolicy": "production"
+          }
+        }
+      ],
+      "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+      "sourceSha256": "d4d6b3be0f08854705187414cf83344286fb3a7503bdb5b2467bd24eb7746edf",
+      "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80"
+    }
+  ],
+  "c33": [
+    {
+      "anchorId": "int-b3-final-r1-source",
+      "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+      "cCompilerSha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+      "caseId": "O03-c1-read",
+      "classificationArgument": null,
+      "codegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+      "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+      "diagnosticIds": [],
+      "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+      "evidencePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\out",
+      "executableSha256": "f792143150c116c486f343c8dcfd50032c2d0237cb826648117eefcc1e59439a",
+      "executableSha256After": "f792143150c116c486f343c8dcfd50032c2d0237cb826648117eefcc1e59439a",
+      "exitCode": 42,
+      "identityAfter": {
+        "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "route": "source",
+        "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+        "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+        "verificationPolicy": "production"
+      },
+      "identityBefore": {
+        "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "route": "source",
+        "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+        "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+        "verificationPolicy": "production"
+      },
+      "identityStable": true,
+      "inputSha256": "11245c39e03ed0a9ce31fef3d433ca406b92df98e1727111d2dbc28f38c2ff96",
+      "instrumentation": "none",
+      "linkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "memoryOutcome": "recorded-output",
+      "objects": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\out\\test.support.obj",
+          "sha256": "6e5b6e33908d570fa294c549c97c0c7d35cb735b5972d7749c6be912d01c131e"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\out\\test.bucket-000.obj",
+          "sha256": "5e37bd36ed51123dd0a8175e6077588d191e3fe95485c955c72aba532b183acf"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\out\\Buk.Std.Kernel.support.obj",
+          "sha256": "298bdcbd4c71ea4856e04f14b131c85f55b9da226e933fa509751fd5135e7071"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\out\\Buk.Std.Kernel.bucket-000.obj",
+          "sha256": "dc5c0e3ed8b9027dd9db3efadea8a2a0d306830ed80af36c966930bd2f517463"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\out\\Buk.Std.Kernel.bucket-001.obj",
+          "sha256": "17f476b2566a64b9da78f71d4dbe47d909456b28eeb98075301edb8d8fa58128"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\out\\Buk.Std.Kernel.bucket-002.obj",
+          "sha256": "cd0129e788ed7448196802f4f7165ae29ed0dbed06d03efa720f70cc1df34847"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\out\\Buk.Std.Kernel.bucket-003.obj",
+          "sha256": "76d74cb2811d4a4a19da61d981fbb303aa96686e7ebb4fe4823b17675954dfd0"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\probe.obj",
+          "sha256": "a0d43037565477ec516d88923597223726e7fb3444f273257d6ebdf5c6a998c3"
+        }
+      ],
+      "objectsAfter": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\out\\test.support.obj",
+          "sha256": "6e5b6e33908d570fa294c549c97c0c7d35cb735b5972d7749c6be912d01c131e"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\out\\test.bucket-000.obj",
+          "sha256": "5e37bd36ed51123dd0a8175e6077588d191e3fe95485c955c72aba532b183acf"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\out\\Buk.Std.Kernel.support.obj",
+          "sha256": "298bdcbd4c71ea4856e04f14b131c85f55b9da226e933fa509751fd5135e7071"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\out\\Buk.Std.Kernel.bucket-000.obj",
+          "sha256": "dc5c0e3ed8b9027dd9db3efadea8a2a0d306830ed80af36c966930bd2f517463"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\out\\Buk.Std.Kernel.bucket-001.obj",
+          "sha256": "17f476b2566a64b9da78f71d4dbe47d909456b28eeb98075301edb8d8fa58128"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\out\\Buk.Std.Kernel.bucket-002.obj",
+          "sha256": "cd0129e788ed7448196802f4f7165ae29ed0dbed06d03efa720f70cc1df34847"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\out\\Buk.Std.Kernel.bucket-003.obj",
+          "sha256": "76d74cb2811d4a4a19da61d981fbb303aa96686e7ebb4fe4823b17675954dfd0"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d\\App\\probe.obj",
+          "sha256": "a0d43037565477ec516d88923597223726e7fb3444f273257d6ebdf5c6a998c3"
+        }
+      ],
+      "outcome": "accepted",
+      "phase": "provisional",
+      "route": "source",
+      "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+      "stage": "native",
+      "stderr": "",
+      "stdout": "00000028\n",
+      "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+      "verificationPolicy": "production",
+      "censusCaseId": "tests/fixtures/runtime-oracle/c1-read.buk",
+      "recordPath": ".buk/test-artifacts/kernel-pkg-c1f416b39b0a44faa53da8421b9e6e0d/App/out/observation.json"
+    },
+    {
+      "anchorId": "int-b3-final-r1-source",
+      "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+      "cCompilerSha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+      "caseId": "O03-c1-read",
+      "classificationArgument": null,
+      "codegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|poison-quarantine-v1|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+      "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+      "diagnosticIds": [],
+      "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+      "evidencePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\out",
+      "executableSha256": "7ac7c4946566ba405f9717dbc56b7416f05f0600b4d57c7c5f11f442a8aa2723",
+      "executableSha256After": "7ac7c4946566ba405f9717dbc56b7416f05f0600b4d57c7c5f11f442a8aa2723",
+      "exitCode": 125,
+      "identityAfter": {
+        "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "route": "source",
+        "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+        "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+        "verificationPolicy": "production"
+      },
+      "identityBefore": {
+        "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "route": "source",
+        "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+        "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+        "verificationPolicy": "production"
+      },
+      "identityStable": true,
+      "inputSha256": "11245c39e03ed0a9ce31fef3d433ca406b92df98e1727111d2dbc28f38c2ff96",
+      "instrumentation": "poison-quarantine-v1",
+      "linkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "memoryOutcome": "canary-detected",
+      "objects": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\out\\test.support.obj",
+          "sha256": "8802d2d307258ab27186c6e64732627ac51d43610590d4f6fc898fbc325bab01"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\out\\test.bucket-000.obj",
+          "sha256": "3ca1e1743121d3d262960e4cb4322b32ee14b61d3353285fe6df2f1b6cbb2dca"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\out\\Buk.Std.Kernel.support.obj",
+          "sha256": "11c3ead7a2dc632cf1e83de7d064aabb49538a7926f35821edfb1cf4c5e67c67"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\out\\Buk.Std.Kernel.bucket-000.obj",
+          "sha256": "6fcd264aadfc54f9b93b2c8f082a2bd4c12e89ee7f884e2f0e1e32e5bfdc1344"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\out\\Buk.Std.Kernel.bucket-001.obj",
+          "sha256": "6c89bfd29ad59073bc10b78b2f37050a2f456b05d0dd84dbe0e29a6b6f266e36"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\out\\Buk.Std.Kernel.bucket-002.obj",
+          "sha256": "7a75bcfc2d54218bf9339eae0f6bda070d38e0373a76d49607947de3ead8a141"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\out\\Buk.Std.Kernel.bucket-003.obj",
+          "sha256": "80e6b9cae0bcd49e30434f42ddad617430430c86486424fae998024df057e495"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\probe.obj",
+          "sha256": "2e7f82635a515f44fb6f3e2a6198570dadcb83e7acd2861ecf3c8fd30296a9bf"
+        }
+      ],
+      "objectsAfter": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\out\\test.support.obj",
+          "sha256": "8802d2d307258ab27186c6e64732627ac51d43610590d4f6fc898fbc325bab01"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\out\\test.bucket-000.obj",
+          "sha256": "3ca1e1743121d3d262960e4cb4322b32ee14b61d3353285fe6df2f1b6cbb2dca"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\out\\Buk.Std.Kernel.support.obj",
+          "sha256": "11c3ead7a2dc632cf1e83de7d064aabb49538a7926f35821edfb1cf4c5e67c67"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\out\\Buk.Std.Kernel.bucket-000.obj",
+          "sha256": "6fcd264aadfc54f9b93b2c8f082a2bd4c12e89ee7f884e2f0e1e32e5bfdc1344"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\out\\Buk.Std.Kernel.bucket-001.obj",
+          "sha256": "6c89bfd29ad59073bc10b78b2f37050a2f456b05d0dd84dbe0e29a6b6f266e36"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\out\\Buk.Std.Kernel.bucket-002.obj",
+          "sha256": "7a75bcfc2d54218bf9339eae0f6bda070d38e0373a76d49607947de3ead8a141"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\out\\Buk.Std.Kernel.bucket-003.obj",
+          "sha256": "80e6b9cae0bcd49e30434f42ddad617430430c86486424fae998024df057e495"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1\\App\\probe.obj",
+          "sha256": "2e7f82635a515f44fb6f3e2a6198570dadcb83e7acd2861ecf3c8fd30296a9bf"
+        }
+      ],
+      "outcome": "accepted",
+      "phase": "provisional",
+      "route": "source",
+      "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+      "stage": "native",
+      "stderr": "BUK_RUNTIME_ORACLE_VIOLATION_V1\n",
+      "stdout": "dddddddd\n",
+      "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+      "verificationPolicy": "production",
+      "censusCaseId": "tests/fixtures/runtime-oracle/c1-read.buk",
+      "recordPath": ".buk/test-artifacts/kernel-pkg-66f4efeaf6c948c3ad19951cbf940dc1/App/out/observation.json"
+    },
+    {
+      "anchorId": "int-b3-final-r1-source",
+      "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+      "cCompilerSha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+      "caseId": "O20-O21-c1",
+      "classificationArgument": null,
+      "codegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+      "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+      "diagnosticIds": [],
+      "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+      "evidencePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-8a8c63c13d5c4065acd2c47dba1a6e6e\\App\\out",
+      "executableSha256": "d4ae46038a12c45c0cd5a3725a81bd94d40483b599ff09a696d619741da21a1b",
+      "executableSha256After": "d4ae46038a12c45c0cd5a3725a81bd94d40483b599ff09a696d619741da21a1b",
+      "exitCode": 42,
+      "identityAfter": {
+        "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "route": "source",
+        "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+        "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+        "verificationPolicy": "production"
+      },
+      "identityBefore": {
+        "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "route": "source",
+        "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+        "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+        "verificationPolicy": "production"
+      },
+      "identityStable": true,
+      "inputSha256": "56f0d61de4b4f2941ffb7988c15b044a17388c084aa2391bf2b82568b33bb8e2",
+      "instrumentation": "none",
+      "linkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "memoryOutcome": "recorded-output",
+      "objects": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-8a8c63c13d5c4065acd2c47dba1a6e6e\\App\\out\\test.support.obj",
+          "sha256": "6e5b6e33908d570fa294c549c97c0c7d35cb735b5972d7749c6be912d01c131e"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-8a8c63c13d5c4065acd2c47dba1a6e6e\\App\\out\\test.bucket-000.obj",
+          "sha256": "33d097572923a953d286251b2de5eb0cc1febbbc667bc8fa58516b3744b7184d"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-8a8c63c13d5c4065acd2c47dba1a6e6e\\App\\out\\Buk.Std.Kernel.support.obj",
+          "sha256": "298bdcbd4c71ea4856e04f14b131c85f55b9da226e933fa509751fd5135e7071"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-8a8c63c13d5c4065acd2c47dba1a6e6e\\App\\out\\Buk.Std.Kernel.bucket-000.obj",
+          "sha256": "dc5c0e3ed8b9027dd9db3efadea8a2a0d306830ed80af36c966930bd2f517463"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-8a8c63c13d5c4065acd2c47dba1a6e6e\\App\\out\\Buk.Std.Kernel.bucket-001.obj",
+          "sha256": "17f476b2566a64b9da78f71d4dbe47d909456b28eeb98075301edb8d8fa58128"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-8a8c63c13d5c4065acd2c47dba1a6e6e\\App\\out\\Buk.Std.Kernel.bucket-002.obj",
+          "sha256": "cd0129e788ed7448196802f4f7165ae29ed0dbed06d03efa720f70cc1df34847"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-8a8c63c13d5c4065acd2c47dba1a6e6e\\App\\out\\Buk.Std.Kernel.bucket-003.obj",
+          "sha256": "76d74cb2811d4a4a19da61d981fbb303aa96686e7ebb4fe4823b17675954dfd0"
+        }
+      ],
+      "objectsAfter": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-8a8c63c13d5c4065acd2c47dba1a6e6e\\App\\out\\test.support.obj",
+          "sha256": "6e5b6e33908d570fa294c549c97c0c7d35cb735b5972d7749c6be912d01c131e"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-8a8c63c13d5c4065acd2c47dba1a6e6e\\App\\out\\test.bucket-000.obj",
+          "sha256": "33d097572923a953d286251b2de5eb0cc1febbbc667bc8fa58516b3744b7184d"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-8a8c63c13d5c4065acd2c47dba1a6e6e\\App\\out\\Buk.Std.Kernel.support.obj",
+          "sha256": "298bdcbd4c71ea4856e04f14b131c85f55b9da226e933fa509751fd5135e7071"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-8a8c63c13d5c4065acd2c47dba1a6e6e\\App\\out\\Buk.Std.Kernel.bucket-000.obj",
+          "sha256": "dc5c0e3ed8b9027dd9db3efadea8a2a0d306830ed80af36c966930bd2f517463"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-8a8c63c13d5c4065acd2c47dba1a6e6e\\App\\out\\Buk.Std.Kernel.bucket-001.obj",
+          "sha256": "17f476b2566a64b9da78f71d4dbe47d909456b28eeb98075301edb8d8fa58128"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-8a8c63c13d5c4065acd2c47dba1a6e6e\\App\\out\\Buk.Std.Kernel.bucket-002.obj",
+          "sha256": "cd0129e788ed7448196802f4f7165ae29ed0dbed06d03efa720f70cc1df34847"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-8a8c63c13d5c4065acd2c47dba1a6e6e\\App\\out\\Buk.Std.Kernel.bucket-003.obj",
+          "sha256": "76d74cb2811d4a4a19da61d981fbb303aa96686e7ebb4fe4823b17675954dfd0"
+        }
+      ],
+      "outcome": "accepted",
+      "phase": "provisional",
+      "route": "source",
+      "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+      "stage": "native",
+      "stderr": "",
+      "stdout": "",
+      "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+      "verificationPolicy": "production",
+      "censusCaseId": "tests/fixtures/runtime-oracle/c1.buk",
+      "recordPath": ".buk/test-artifacts/kernel-pkg-8a8c63c13d5c4065acd2c47dba1a6e6e/App/out/observation.json"
+    },
+    {
+      "anchorId": "int-b3-final-r1-source",
+      "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+      "cCompilerSha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+      "caseId": "O20-O21-c1",
+      "classificationArgument": null,
+      "codegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|poison-quarantine-v1|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+      "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+      "diagnosticIds": [],
+      "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+      "evidencePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-2ba5204364f5442086d626041d9cc6af\\App\\out",
+      "executableSha256": "31f76816eee83dd866fb973b3d7da139e2e350bf7ddf4fec1bce1ca3259e74f5",
+      "executableSha256After": "31f76816eee83dd866fb973b3d7da139e2e350bf7ddf4fec1bce1ca3259e74f5",
+      "exitCode": 125,
+      "identityAfter": {
+        "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "route": "source",
+        "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+        "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+        "verificationPolicy": "production"
+      },
+      "identityBefore": {
+        "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "route": "source",
+        "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+        "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+        "verificationPolicy": "production"
+      },
+      "identityStable": true,
+      "inputSha256": "56f0d61de4b4f2941ffb7988c15b044a17388c084aa2391bf2b82568b33bb8e2",
+      "instrumentation": "poison-quarantine-v1",
+      "linkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "memoryOutcome": "canary-detected",
+      "objects": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-2ba5204364f5442086d626041d9cc6af\\App\\out\\test.support.obj",
+          "sha256": "8802d2d307258ab27186c6e64732627ac51d43610590d4f6fc898fbc325bab01"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-2ba5204364f5442086d626041d9cc6af\\App\\out\\test.bucket-000.obj",
+          "sha256": "0307a60d2b0dce8ccb20544da6106eeb7af188472d584975f2affdff661913e4"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-2ba5204364f5442086d626041d9cc6af\\App\\out\\Buk.Std.Kernel.support.obj",
+          "sha256": "11c3ead7a2dc632cf1e83de7d064aabb49538a7926f35821edfb1cf4c5e67c67"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-2ba5204364f5442086d626041d9cc6af\\App\\out\\Buk.Std.Kernel.bucket-000.obj",
+          "sha256": "6fcd264aadfc54f9b93b2c8f082a2bd4c12e89ee7f884e2f0e1e32e5bfdc1344"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-2ba5204364f5442086d626041d9cc6af\\App\\out\\Buk.Std.Kernel.bucket-001.obj",
+          "sha256": "6c89bfd29ad59073bc10b78b2f37050a2f456b05d0dd84dbe0e29a6b6f266e36"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-2ba5204364f5442086d626041d9cc6af\\App\\out\\Buk.Std.Kernel.bucket-002.obj",
+          "sha256": "7a75bcfc2d54218bf9339eae0f6bda070d38e0373a76d49607947de3ead8a141"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-2ba5204364f5442086d626041d9cc6af\\App\\out\\Buk.Std.Kernel.bucket-003.obj",
+          "sha256": "80e6b9cae0bcd49e30434f42ddad617430430c86486424fae998024df057e495"
+        }
+      ],
+      "objectsAfter": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-2ba5204364f5442086d626041d9cc6af\\App\\out\\test.support.obj",
+          "sha256": "8802d2d307258ab27186c6e64732627ac51d43610590d4f6fc898fbc325bab01"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-2ba5204364f5442086d626041d9cc6af\\App\\out\\test.bucket-000.obj",
+          "sha256": "0307a60d2b0dce8ccb20544da6106eeb7af188472d584975f2affdff661913e4"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-2ba5204364f5442086d626041d9cc6af\\App\\out\\Buk.Std.Kernel.support.obj",
+          "sha256": "11c3ead7a2dc632cf1e83de7d064aabb49538a7926f35821edfb1cf4c5e67c67"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-2ba5204364f5442086d626041d9cc6af\\App\\out\\Buk.Std.Kernel.bucket-000.obj",
+          "sha256": "6fcd264aadfc54f9b93b2c8f082a2bd4c12e89ee7f884e2f0e1e32e5bfdc1344"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-2ba5204364f5442086d626041d9cc6af\\App\\out\\Buk.Std.Kernel.bucket-001.obj",
+          "sha256": "6c89bfd29ad59073bc10b78b2f37050a2f456b05d0dd84dbe0e29a6b6f266e36"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-2ba5204364f5442086d626041d9cc6af\\App\\out\\Buk.Std.Kernel.bucket-002.obj",
+          "sha256": "7a75bcfc2d54218bf9339eae0f6bda070d38e0373a76d49607947de3ead8a141"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-2ba5204364f5442086d626041d9cc6af\\App\\out\\Buk.Std.Kernel.bucket-003.obj",
+          "sha256": "80e6b9cae0bcd49e30434f42ddad617430430c86486424fae998024df057e495"
+        }
+      ],
+      "outcome": "accepted",
+      "phase": "provisional",
+      "route": "source",
+      "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+      "stage": "native",
+      "stderr": "BUK_RUNTIME_ORACLE_VIOLATION_V1\n",
+      "stdout": "",
+      "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+      "verificationPolicy": "production",
+      "censusCaseId": "tests/fixtures/runtime-oracle/c1.buk",
+      "recordPath": ".buk/test-artifacts/kernel-pkg-2ba5204364f5442086d626041d9cc6af/App/out/observation.json"
+    },
+    {
+      "anchorId": "int-b3-final-r1-source",
+      "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+      "cCompilerSha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+      "caseId": "O20-O21-c3",
+      "classificationArgument": null,
+      "codegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+      "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+      "diagnosticIds": [],
+      "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+      "evidencePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-38b072c2ffc54e28883ecf3186595b7a\\App\\out",
+      "executableSha256": "315698a5983f94703d22e5f499061d7d66855a8e14cc94ee699c49bf7697b2da",
+      "executableSha256After": "315698a5983f94703d22e5f499061d7d66855a8e14cc94ee699c49bf7697b2da",
+      "exitCode": -1073741819,
+      "identityAfter": {
+        "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "route": "source",
+        "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+        "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+        "verificationPolicy": "production"
+      },
+      "identityBefore": {
+        "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "route": "source",
+        "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+        "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+        "verificationPolicy": "production"
+      },
+      "identityStable": true,
+      "inputSha256": "60b605caf383a9e58cc59c1155ca5cea8045aa6030024a946b43d411ff3a0c17",
+      "instrumentation": "none",
+      "linkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "memoryOutcome": "recorded-output",
+      "objects": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-38b072c2ffc54e28883ecf3186595b7a\\App\\out\\test.support.obj",
+          "sha256": "6e5b6e33908d570fa294c549c97c0c7d35cb735b5972d7749c6be912d01c131e"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-38b072c2ffc54e28883ecf3186595b7a\\App\\out\\test.bucket-000.obj",
+          "sha256": "478fda844c271c71091b4296c8dbac9a1ca162ca9f18724f5e242eb2a113dba3"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-38b072c2ffc54e28883ecf3186595b7a\\App\\out\\Buk.Std.Kernel.support.obj",
+          "sha256": "298bdcbd4c71ea4856e04f14b131c85f55b9da226e933fa509751fd5135e7071"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-38b072c2ffc54e28883ecf3186595b7a\\App\\out\\Buk.Std.Kernel.bucket-000.obj",
+          "sha256": "dc5c0e3ed8b9027dd9db3efadea8a2a0d306830ed80af36c966930bd2f517463"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-38b072c2ffc54e28883ecf3186595b7a\\App\\out\\Buk.Std.Kernel.bucket-001.obj",
+          "sha256": "17f476b2566a64b9da78f71d4dbe47d909456b28eeb98075301edb8d8fa58128"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-38b072c2ffc54e28883ecf3186595b7a\\App\\out\\Buk.Std.Kernel.bucket-002.obj",
+          "sha256": "cd0129e788ed7448196802f4f7165ae29ed0dbed06d03efa720f70cc1df34847"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-38b072c2ffc54e28883ecf3186595b7a\\App\\out\\Buk.Std.Kernel.bucket-003.obj",
+          "sha256": "76d74cb2811d4a4a19da61d981fbb303aa96686e7ebb4fe4823b17675954dfd0"
+        }
+      ],
+      "objectsAfter": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-38b072c2ffc54e28883ecf3186595b7a\\App\\out\\test.support.obj",
+          "sha256": "6e5b6e33908d570fa294c549c97c0c7d35cb735b5972d7749c6be912d01c131e"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-38b072c2ffc54e28883ecf3186595b7a\\App\\out\\test.bucket-000.obj",
+          "sha256": "478fda844c271c71091b4296c8dbac9a1ca162ca9f18724f5e242eb2a113dba3"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-38b072c2ffc54e28883ecf3186595b7a\\App\\out\\Buk.Std.Kernel.support.obj",
+          "sha256": "298bdcbd4c71ea4856e04f14b131c85f55b9da226e933fa509751fd5135e7071"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-38b072c2ffc54e28883ecf3186595b7a\\App\\out\\Buk.Std.Kernel.bucket-000.obj",
+          "sha256": "dc5c0e3ed8b9027dd9db3efadea8a2a0d306830ed80af36c966930bd2f517463"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-38b072c2ffc54e28883ecf3186595b7a\\App\\out\\Buk.Std.Kernel.bucket-001.obj",
+          "sha256": "17f476b2566a64b9da78f71d4dbe47d909456b28eeb98075301edb8d8fa58128"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-38b072c2ffc54e28883ecf3186595b7a\\App\\out\\Buk.Std.Kernel.bucket-002.obj",
+          "sha256": "cd0129e788ed7448196802f4f7165ae29ed0dbed06d03efa720f70cc1df34847"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-38b072c2ffc54e28883ecf3186595b7a\\App\\out\\Buk.Std.Kernel.bucket-003.obj",
+          "sha256": "76d74cb2811d4a4a19da61d981fbb303aa96686e7ebb4fe4823b17675954dfd0"
+        }
+      ],
+      "outcome": "accepted",
+      "phase": "provisional",
+      "route": "source",
+      "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+      "stage": "native",
+      "stderr": "",
+      "stdout": "",
+      "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+      "verificationPolicy": "production",
+      "censusCaseId": "tests/fixtures/runtime-oracle/c3.buk",
+      "recordPath": ".buk/test-artifacts/kernel-pkg-38b072c2ffc54e28883ecf3186595b7a/App/out/observation.json"
+    },
+    {
+      "anchorId": "int-b3-final-r1-source",
+      "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+      "cCompilerSha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+      "caseId": "O20-O21-c3",
+      "classificationArgument": null,
+      "codegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|poison-quarantine-v1|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+      "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+      "diagnosticIds": [],
+      "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+      "evidencePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-532194c8a8ae4f26805cdc9a18b1a695\\App\\out",
+      "executableSha256": "4011cc28e714a800a2f1f3466497a016c8594a89cb9ec9c7f87eb78122033fa6",
+      "executableSha256After": "4011cc28e714a800a2f1f3466497a016c8594a89cb9ec9c7f87eb78122033fa6",
+      "exitCode": 125,
+      "identityAfter": {
+        "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "route": "source",
+        "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+        "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+        "verificationPolicy": "production"
+      },
+      "identityBefore": {
+        "assemblySha256": "1ee900f6ce386901ca1ba37f866010b549515edc37a627a7a076404956fb4e57",
+        "compilerSha256": "225338ee3bfe8764d4e7a1eb37dfa9987091941e252fef02031f98c78bf360ca",
+        "driverSha256": "c12db5b2c3b0dbfb69c6999557af301a959a5cf90d840e2acf840d393527b758",
+        "route": "source",
+        "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+        "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+        "verificationPolicy": "production"
+      },
+      "identityStable": true,
+      "inputSha256": "60b605caf383a9e58cc59c1155ca5cea8045aa6030024a946b43d411ff3a0c17",
+      "instrumentation": "poison-quarantine-v1",
+      "linkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "memoryOutcome": "canary-detected",
+      "objects": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-532194c8a8ae4f26805cdc9a18b1a695\\App\\out\\test.support.obj",
+          "sha256": "8802d2d307258ab27186c6e64732627ac51d43610590d4f6fc898fbc325bab01"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-532194c8a8ae4f26805cdc9a18b1a695\\App\\out\\test.bucket-000.obj",
+          "sha256": "a042a0282ada41864f547a02dbaed8f980b1aabe9afc3a0c5807ed9c0138a4fb"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-532194c8a8ae4f26805cdc9a18b1a695\\App\\out\\Buk.Std.Kernel.support.obj",
+          "sha256": "11c3ead7a2dc632cf1e83de7d064aabb49538a7926f35821edfb1cf4c5e67c67"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-532194c8a8ae4f26805cdc9a18b1a695\\App\\out\\Buk.Std.Kernel.bucket-000.obj",
+          "sha256": "6fcd264aadfc54f9b93b2c8f082a2bd4c12e89ee7f884e2f0e1e32e5bfdc1344"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-532194c8a8ae4f26805cdc9a18b1a695\\App\\out\\Buk.Std.Kernel.bucket-001.obj",
+          "sha256": "6c89bfd29ad59073bc10b78b2f37050a2f456b05d0dd84dbe0e29a6b6f266e36"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-532194c8a8ae4f26805cdc9a18b1a695\\App\\out\\Buk.Std.Kernel.bucket-002.obj",
+          "sha256": "7a75bcfc2d54218bf9339eae0f6bda070d38e0373a76d49607947de3ead8a141"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-532194c8a8ae4f26805cdc9a18b1a695\\App\\out\\Buk.Std.Kernel.bucket-003.obj",
+          "sha256": "80e6b9cae0bcd49e30434f42ddad617430430c86486424fae998024df057e495"
+        }
+      ],
+      "objectsAfter": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-532194c8a8ae4f26805cdc9a18b1a695\\App\\out\\test.support.obj",
+          "sha256": "8802d2d307258ab27186c6e64732627ac51d43610590d4f6fc898fbc325bab01"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-532194c8a8ae4f26805cdc9a18b1a695\\App\\out\\test.bucket-000.obj",
+          "sha256": "a042a0282ada41864f547a02dbaed8f980b1aabe9afc3a0c5807ed9c0138a4fb"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-532194c8a8ae4f26805cdc9a18b1a695\\App\\out\\Buk.Std.Kernel.support.obj",
+          "sha256": "11c3ead7a2dc632cf1e83de7d064aabb49538a7926f35821edfb1cf4c5e67c67"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-532194c8a8ae4f26805cdc9a18b1a695\\App\\out\\Buk.Std.Kernel.bucket-000.obj",
+          "sha256": "6fcd264aadfc54f9b93b2c8f082a2bd4c12e89ee7f884e2f0e1e32e5bfdc1344"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-532194c8a8ae4f26805cdc9a18b1a695\\App\\out\\Buk.Std.Kernel.bucket-001.obj",
+          "sha256": "6c89bfd29ad59073bc10b78b2f37050a2f456b05d0dd84dbe0e29a6b6f266e36"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-532194c8a8ae4f26805cdc9a18b1a695\\App\\out\\Buk.Std.Kernel.bucket-002.obj",
+          "sha256": "7a75bcfc2d54218bf9339eae0f6bda070d38e0373a76d49607947de3ead8a141"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\kernel-pkg-532194c8a8ae4f26805cdc9a18b1a695\\App\\out\\Buk.Std.Kernel.bucket-003.obj",
+          "sha256": "80e6b9cae0bcd49e30434f42ddad617430430c86486424fae998024df057e495"
+        }
+      ],
+      "outcome": "accepted",
+      "phase": "provisional",
+      "route": "source",
+      "sourceCommit": "aa61d51c41a3ca1d0baeeb8322ac5d69c5f95ab1",
+      "stage": "native",
+      "stderr": "BUK_RUNTIME_ORACLE_VIOLATION_V1\n",
+      "stdout": "",
+      "tree": "78cf4e01a59eea3ae0d144636e2c0bc2ccd24d80",
+      "verificationPolicy": "production",
+      "censusCaseId": "tests/fixtures/runtime-oracle/c3.buk",
+      "recordPath": ".buk/test-artifacts/kernel-pkg-532194c8a8ae4f26805cdc9a18b1a695/App/out/observation.json"
+    }
+  ]
+}

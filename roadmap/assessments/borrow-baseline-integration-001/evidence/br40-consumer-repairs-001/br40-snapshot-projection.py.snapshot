@@ -1,0 +1,14 @@
+from pathlib import Path
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'br40-consumer-repairs-001'
+path=ROOT/'tests/Buk.Tests/NativeSupport.fs'
+raw=path.read_bytes()
+(OUT/'NativeSupport.fs.before-single-projection.snapshot').write_bytes(raw)
+source=raw.decode('utf-8-sig')
+start=source.index('    // Internal F# record getters are invisible')
+end=source.index('\n    let captureLink ',start)
+source=source[:start]+'''    // Every nested DTO has public immutable getters; transport the owning snapshot directly.
+    let portableLink (observation: NativeLinkObservation) = observation
+''' + source[end:]
+path.write_text(source,encoding='utf-8',newline='\n')
+print('Existing portable projection now transports the single public immutable DTO; UNEXECUTED')

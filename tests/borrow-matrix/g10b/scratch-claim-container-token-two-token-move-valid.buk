@@ -1,0 +1,42 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Mirror of the corpus case tests/corpus/run/memory-safety/scratch-claim-container-token-two-token-move-valid.buk.
+// C33 round 3 (BP-R75), q1: a heap owner moved between two token referents that both outlive the
+// call is accepted. Before: SEM351 in the callee (no token-to-token admission).
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Swap(a: MutView[Resource], b: MutView[Resource], take spare: Resource): bool
+{
+    use fromA = a.Replace(take spare);
+    use fromB = b.Replace(take fromA);
+    use last = a.Replace(take fromB);
+    return true;
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use s = try Shared[State].Create(State { Value: 40 });
+    use xs = try List[Resource].Create(1, discharge: policy);
+    use ys = try List[Resource].Create(1, discharge: policy);
+    xs.AddReserved(Resource { State: s.Retain() });
+    ys.AddReserved(Resource { State: s.Retain() });
+    let xspan = xs.AsMutableSpan();
+    let yspan = ys.AsMutableSpan();
+    match xspan.GetMutChecked(0)
+    {
+        .None => {},
+        .Some(a) => { match yspan.GetMutChecked(0) { .None => {}, .Some(b) => { Swap(a, b, Resource { State: s.Retain() }); }, }; },
+    };
+    return s.Get().Value + i32.Truncate(xs.Count() + ys.Count());
+}
+export func Main(in storage: Allocator): i32 { let policy = ResourcePolicy.Active; return Run(policy: policy) catch { _ => 0, }; }

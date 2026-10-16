@@ -1,0 +1,215 @@
+{
+  "phase": "L10 first attempt FAILED/released; no capture/focus/check",
+  "sourceCommit": "f748b8493a3a9fd08c17205bdff9ab2709438dc1",
+  "tree": "fef0a6800951fcee27f0737602070a9129741134",
+  "preparedSourceCommit": "b87a9d70590c57f3e24987467174daf3a3e49596",
+  "preparedSourceTree": "5e9f454f42cf0c592445bf75600e5421d14a855b",
+  "command": "pwsh ./tools/buk.ps1 build",
+  "formatExit": 0,
+  "buildExit": 1,
+  "warnings": 0,
+  "errors": 3,
+  "failure": "DenseParityTests FS0041 Assert.NotEqual overload ambiguity at561,562,609; string versus sequence overload",
+  "capture": "unexecuted",
+  "ordinaryReplay21": "unexecuted",
+  "guardedCheck": "unexecuted",
+  "release": {
+    "phase": "L10 failed build; explicit RELEASE",
+    "utc": "2026-10-13T22:32:47.6544268\u002B00:00",
+    "sourceCommit": "f748b8493a3a9fd08c17205bdff9ab2709438dc1",
+    "tree": "fef0a6800951fcee27f0737602070a9129741134",
+    "formatExit": 0,
+    "buildExit": 1,
+    "warnings": 0,
+    "errors": 3,
+    "failure": "DenseParityTests FS0041 Assert.NotEqual overload ambiguity at561,562,609; string versus sequence overload",
+    "capture": "unexecuted",
+    "ordinary21": "unexecuted",
+    "check": "unexecuted",
+    "sourceAndInputsStable": true,
+    "selectedCliFilesStable": true,
+    "selectedCliManifestStable": true,
+    "partialOutputCount": 4,
+    "missingPriorOutputCount": 127,
+    "completeAfterImageTupleCaptured": false,
+    "partialPhysicalOutputsAreNotLoadedImageQualification": true,
+    "ownedProcesses": 0,
+    "repairsNotApplied": true,
+    "meaning": "Stop on first failing phase. Actual failed source tuple and full logs retained; after-build metadata capture itself failed on a missing output, so only an explicit partial physical inventory is available. Dedicated/historical goldens remain unchanged. Proposed repair is three explicit generic string assertion types; a new heavy GO is required."
+  },
+  "artifacts": [
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/BorrowBaselineLedgerTests.fs.after-format.snapshot",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/BorrowBaselineLedgerTests.fs.after-format.snapshot",
+      "sha256": "3863fd4fed22f2289f5ca8d14e43e0cfc1e5db25df9183a127c6608df5ccf5cf",
+      "rawBlob": "9abe19ef1a6a4930e7f22a831323b6ac7f93b252",
+      "bytes": 94525
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/BorrowBaselineLedgerTests.fs.before-format.snapshot",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/BorrowBaselineLedgerTests.fs.before-format.snapshot",
+      "sha256": "84c6514611a38a6cc81504f0802afe5069f36585ae925846b0193cf1ba1bdf2f",
+      "rawBlob": "40aba140eda90aa16371b02c77a6ab4d46776ea4",
+      "bytes": 93649
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/BorrowBaselineProductionTests.fs.after-format.snapshot",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/BorrowBaselineProductionTests.fs.after-format.snapshot",
+      "sha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
+      "rawBlob": "e5fcbc3df6f10c681ee8a523a3ac22ff6bd39970",
+      "bytes": 28703
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/BorrowBaselineProductionTests.fs.before-format.snapshot",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/BorrowBaselineProductionTests.fs.before-format.snapshot",
+      "sha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
+      "rawBlob": "58873a7b2ae334dd45d182d6c72e1479d63a0004",
+      "bytes": 26864
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/build-after-partial.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/build-after-partial.json",
+      "sha256": "10065b2854d78601b73f88868a7995c089337054e1087e9240a5b55c7bd340f6",
+      "rawBlob": "9070d72e65d71fbc94c3d752bb451fb07cf8c2c2",
+      "bytes": 102556
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/build-before-metadata.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/build-before-metadata.log",
+      "sha256": "b09db9346c857d4f8a156145767b9d24fc98b03288ec15b1b9f89755679fc0e5",
+      "rawBlob": "b7e08e892efb0ed3f1ff49b937ce6b0b987da8bf",
+      "bytes": 496
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/build-before.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/build-before.json",
+      "sha256": "1f18f105ee2a621a76ae8cff0f529317a9986665dbf6f7be23ba13da16852053",
+      "rawBlob": "7c1fb325a75abbc3f743f0ca36c3ec9a1977edec",
+      "bytes": 130035
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/build-exit.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/build-exit.json",
+      "sha256": "04c913c1d07561fcaa6b1e69c7b4c11fdc56bcbb6d10b0009654665fe438da56",
+      "rawBlob": "2fc9b910081727bfb22c3ceba590a9157264865f",
+      "bytes": 186
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/build.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/build.log",
+      "sha256": "b22abb6cdd005737feb845f578dbefb3532c95081679d60fa6c89727a793d1f9",
+      "rawBlob": "4482d63cf1715a514c4c471fe9ecae31e350dc92",
+      "bytes": 3799
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/current-pins-before-format.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/current-pins-before-format.json",
+      "sha256": "dd8f0dba87a08d373d91c602aec828a85c4a5cd9578ef3f24533bce1eb267355",
+      "rawBlob": "2b4fda895d9e135183ad3f4a43c8bf52973e74ad",
+      "bytes": 5229
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/DenseParityTests.fs.after-format.snapshot",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/DenseParityTests.fs.after-format.snapshot",
+      "sha256": "2222bc35d039fc758a77567ccc0bc360b67826b9bc240abb66c0bc5c64d9dc30",
+      "rawBlob": "bda4efad9883894f1922a49509d8a070543da645",
+      "bytes": 34955
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/DenseParityTests.fs.before-format.snapshot",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/DenseParityTests.fs.before-format.snapshot",
+      "sha256": "75f35d0f7d6e5ff24fbb603c7d4a62cd3c547fa6d53d1035b10d424223271031",
+      "rawBlob": "0050549194a336cdf841f5d3a684f98332e98175",
+      "bytes": 33852
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/format-after.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/format-after.json",
+      "sha256": "4f88ca1264b250ec88bcdeb409577b43639935e7ba78c36c7ab3989ca0cde236",
+      "rawBlob": "0cea7c46e296ad1b326793d8f85d2c845154267e",
+      "bytes": 1465
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/format-before.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/format-before.json",
+      "sha256": "a7be64d069602ffdd08aed01a1e7d411debe630929a4a80ab3332cde3bdc6a4d",
+      "rawBlob": "a3a8b0427fc03017ec548a8024ed2e7740007a1c",
+      "bytes": 1194
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/format-exit.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/format-exit.json",
+      "sha256": "f90203362f5aa424daf3eab96f21b199b3834e16b05880db47e79a2a06441294",
+      "rawBlob": "5adf4b4e595a6a748db52bb40d5a2c918ccefdf9",
+      "bytes": 68
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/format.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/format.log",
+      "sha256": "4f6240539070ada25ee4caf3550831843c91859f55749083ce5b1e751965388e",
+      "rawBlob": "b86e35e9398e51110a2253735e1ad0350670e685",
+      "bytes": 682
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/owned-process-inventory.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/owned-process-inventory.json",
+      "sha256": "2f020524e69e7abb48a718ab732f514feddae5130ad69501666a4672b26913d3",
+      "rawBlob": "126288abfc9fd9b9632dfb641efbb06ce8bcb6fb",
+      "bytes": 226
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/release.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/release.json",
+      "sha256": "d265f9bf1d2f0bdf4042e66dc55d92cf6f00815e7945ad70c2f84d6531dc9668",
+      "rawBlob": "5f2f3ddc5822e78b152dea640489e249bd06155d",
+      "bytes": 1196
+    },
+    {
+      "originalPath": "tests/Buk.Tests/bin/Release/net10.0/win-x64/.msCoverageSourceRootsMapping_Buk.Tests",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/partial-physical/.msCoverageSourceRootsMapping_Buk.Tests.snapshot",
+      "sha256": "fbd7fb85c89a573ebe4df2c414274ea87d40dec02d2178ffc24237dc445f74cb",
+      "rawBlob": "64436529f94f7de366b88e8b34fafa7d48a84d90",
+      "bytes": 3316,
+      "meaning": "Incomplete failed-build output, not a current loaded compiler/test image"
+    },
+    {
+      "originalPath": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.deps.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/partial-physical/Buk.Backend.Llvm.deps.json.snapshot",
+      "sha256": "27177135b8c782a57d26860f8e6ee186c44d7abf2a98eea25125bb63531bb8e2",
+      "rawBlob": "d12b67d0eba7d90c81de6445061994b7cd3b4386",
+      "bytes": 5021,
+      "meaning": "Incomplete failed-build output, not a current loaded compiler/test image"
+    },
+    {
+      "originalPath": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.deps.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/partial-physical/Buk.Codegen.deps.json.snapshot",
+      "sha256": "4aac6a9f9491a4445ca0bd04cf253d488a8b5af57ffc12d6cfd35d0c28b64b84",
+      "rawBlob": "f9d0acd9c8028557a2a322c73e5f1676a185d3f2",
+      "bytes": 2396,
+      "meaning": "Incomplete failed-build output, not a current loaded compiler/test image"
+    },
+    {
+      "originalPath": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.deps.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/partial-physical/Buk.Mir.deps.json.snapshot",
+      "sha256": "466e7d5323f635797e138c4075bc799701cdbc2e46ef7c447bebd5c0d62e291c",
+      "rawBlob": "ff92f6efb4e4fb485bc2b5f7f67dbc597d554a91",
+      "bytes": 2017,
+      "meaning": "Incomplete failed-build output, not a current loaded compiler/test image"
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/capture-identity.ps1",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-first/capture-identity-used.ps1",
+      "sha256": "daed8914e1368cd0b924f7ceb9eafa6d135992512f52b544d76ae19628a2ed59",
+      "rawBlob": "c86128c9fb613ba48f5f494b4e636ad734b301b0",
+      "bytes": 7248
+    }
+  ],
+  "artifactCount": 23,
+  "captureWrapperSha256": "daed8914e1368cd0b924f7ceb9eafa6d135992512f52b544d76ae19628a2ed59",
+  "golden": {
+    "path": "tests/fixtures/perf-parity/borrow-baseline-live.json",
+    "sha256": "2cc6aa1e5e29e526e4e59c16cbca9591de6604c916410bc1acb9c2da661f5fd3",
+    "replacement": "uncaptured"
+  },
+  "meaning": "Full actual formatted-source build attempt and failed after-capture retained before any repair. Existing metadata capture failed on missing bukc-host.dll; explicit four-file physical inventory/127 missing old outputs is not loaded-image qualification. No TRX/count/result/old execution tuple is invented or repinned. Existing evidence attributes preserve copied raw bytes."
+}

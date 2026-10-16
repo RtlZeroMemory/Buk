@@ -1,0 +1,11 @@
+{
+  "sourceStable": true,
+  "inputsStable": true,
+  "testPhysicalInventoryStable": true,
+  "selectedCliStable": true,
+  "powerShellStable": true,
+  "actualInputFiles": 431,
+  "actualPartialTestPhysicalFiles": 4,
+  "actualSelectedCliFiles": 38,
+  "meaning": "Stable same source/PS/input/oldCLI physical boundaries across independent failed compiler-free harness. Partial failed build output is not successful loaded test-image qualification."
+}

@@ -1,0 +1,7 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported current library admission failure BKI201 (invalid callable contract: Close), pinned by BP-R28
+// rev-c33-sound F5: the library exports a struct with @cleanup but no @must_drop. Owner: Sprint 2
+// TOTAL-VERIFY; if it is a user error, the fix gives it a located diagnostic.
+module Main;
+import Lib.{State};
+export func Main(): i32 { let s = State { Value: 42 }; return s.Value; }

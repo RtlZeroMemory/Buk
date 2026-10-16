@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// LOOP-CALL-RESULT-ORIGINS-001 precision (review q08): each trip overwrites `s` with a view of
+// `other` before `v = Pass(s)`, so no view of `list` reaches the call's read and `list.Add`
+// is accepted while `v` lives (the base rejected it).
+module Main;
+import Std.Kernel.{Rejected};
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Pass(values: Span[i32]): Span[i32] { return values; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var other: [i32; 1] = [5; 1];
+    var n = 0;
+    var total = 0;
+    var s = list.AsSpan();
+    total = Head(s);
+    while n < 3 {
+        s = other.AsSpan();
+        let v = Pass(s);
+        list.Add(7) catch { _ => trap, };
+        total = total + Head(v);
+        s = list.AsSpan();
+        total = total + Head(s) - 42;
+        n = n + 1;
+    }
+    return total - 15;
+}

@@ -1,0 +1,801 @@
+{
+  "phase": "provisional",
+  "status": "bounded-focus-retained",
+  "command": "pwsh ./tools/buk.ps1 test -Filter 'Category=RuntimeOracle&(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 original probes retain contract unsoundness independently of detection)'",
+  "sourceCommit": "34a0340258aa860b07947c6bf5c9935a1b6e1fdc",
+  "tree": "06aed2ecbf10185bab15ec256209eb98f452f1fa",
+  "identityBefore": {
+    "sourceCommit": "34a0340258aa860b07947c6bf5c9935a1b6e1fdc",
+    "tree": "06aed2ecbf10185bab15ec256209eb98f452f1fa",
+    "worktreeStatus": [],
+    "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+    "assemblySha256": "779a0bcfcc429e533b9f43451c39ab18529da354e5ffb8cfdf05c01e91d2d6bc",
+    "driverSha256": "ef548f07d6fc52dc4267f54c6de7faa67ac990acbeb0e518698dfcdf21d8598c",
+    "verificationPolicy": "Production",
+    "compilerImage": [
+      {
+        "name": "Buk.Base",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "name": "Buk.SourceSyntax",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "name": "Buk.Project",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "name": "Buk.Semantics",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "name": "Buk.Mir",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "name": "Buk.Codegen",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "name": "Buk.Backend.Llvm",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "name": "bukc-host",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+      },
+      {
+        "name": "FSharp.Core",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      }
+    ],
+    "runtimeImages": [
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+        "sha256": "779a0bcfcc429e533b9f43451c39ab18529da354e5ffb8cfdf05c01e91d2d6bc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+        "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+        "sha256": "1e86ebc340764a284499fd133fd59b43162994e50a1b6d01236d494baa26acaa"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+        "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+        "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+        "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+        "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+        "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+        "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+        "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+        "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+        "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+        "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+        "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+        "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+        "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+        "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+        "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+        "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+        "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+        "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+        "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a"
+      }
+    ],
+    "toolchain": [
+      {
+        "path": "C://Program Files//LLVM//bin/clang.exe",
+        "sha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/lld-link.exe",
+        "sha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/llvm-lib.exe",
+        "sha256": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174"
+      }
+    ],
+    "harness": [
+      {
+        "path": "tools/buk.ps1",
+        "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+      },
+      {
+        "path": "tools/harness-state.ps1",
+        "sha256": "d38f55dbeb14b82d8796ad2fce2c06e43aef7cc6658ce2cd30e963a4c979091a"
+      },
+      {
+        "path": "tests/Buk.Tests/NativeSupport.fs",
+        "sha256": "53c1fe0e5ed1105bb043392a5aa1f67c0a1b3820e5d601e0d851a3eb5646d6d5"
+      }
+    ]
+  },
+  "identityAfter": {
+    "sourceCommit": "34a0340258aa860b07947c6bf5c9935a1b6e1fdc",
+    "tree": "06aed2ecbf10185bab15ec256209eb98f452f1fa",
+    "worktreeStatus": [],
+    "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+    "assemblySha256": "779a0bcfcc429e533b9f43451c39ab18529da354e5ffb8cfdf05c01e91d2d6bc",
+    "driverSha256": "ef548f07d6fc52dc4267f54c6de7faa67ac990acbeb0e518698dfcdf21d8598c",
+    "verificationPolicy": "Production",
+    "compilerImage": [
+      {
+        "name": "Buk.Base",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "name": "Buk.SourceSyntax",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "name": "Buk.Project",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "name": "Buk.Semantics",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "name": "Buk.Mir",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "name": "Buk.Codegen",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "name": "Buk.Backend.Llvm",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "name": "bukc-host",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+      },
+      {
+        "name": "FSharp.Core",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      }
+    ],
+    "runtimeImages": [
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+        "sha256": "779a0bcfcc429e533b9f43451c39ab18529da354e5ffb8cfdf05c01e91d2d6bc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+        "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+        "sha256": "1e86ebc340764a284499fd133fd59b43162994e50a1b6d01236d494baa26acaa"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+        "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+        "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+        "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+        "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+        "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+        "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+        "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+        "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+        "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+        "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+        "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+        "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+        "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+        "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+        "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+        "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+        "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+        "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+        "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a"
+      }
+    ],
+    "toolchain": [
+      {
+        "path": "C://Program Files//LLVM//bin/clang.exe",
+        "sha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/lld-link.exe",
+        "sha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/llvm-lib.exe",
+        "sha256": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174"
+      }
+    ],
+    "harness": [
+      {
+        "path": "tools/buk.ps1",
+        "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+      },
+      {
+        "path": "tools/harness-state.ps1",
+        "sha256": "d38f55dbeb14b82d8796ad2fce2c06e43aef7cc6658ce2cd30e963a4c979091a"
+      },
+      {
+        "path": "tests/Buk.Tests/NativeSupport.fs",
+        "sha256": "53c1fe0e5ed1105bb043392a5aa1f67c0a1b3820e5d601e0d851a3eb5646d6d5"
+      }
+    ]
+  },
+  "identityStable": true,
+  "selection": [
+    {
+      "method": "C33 original probes retain contract unsoundness independently of detection",
+      "expected": 2,
+      "actual": 2
+    }
+  ],
+  "selectionExact": true,
+  "resultCounts": {
+    "attempted": 2,
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0
+  },
+  "failedTests": [],
+  "observations": [
+    {
+      "caseId": "O20-O21-c3",
+      "instrumentation": "none",
+      "route": "source",
+      "inputSha256": "16b228e0ed1f3346a258dfd82888beded7345dd79e1268fc0944ff4fe50cc832",
+      "exitCode": -1073741819,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/observations/O20-O21-c3-none-16b228e0ed1f.json",
+      "evidenceSha256": "5ba6028c3a6ba0a8b8710dd43337ba9a79b5cef0b96cfabb24dbcba391bd3d64"
+    },
+    {
+      "caseId": "O20-O21-c1",
+      "instrumentation": "none",
+      "route": "source",
+      "inputSha256": "321080aeed77ce7d0f18932a941e25e9ce06b5ec23cb182856d153509f5966a1",
+      "exitCode": 42,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/observations/O20-O21-c1-none-321080aeed77.json",
+      "evidenceSha256": "c673944f3227520d051cfd6403d85a501c4b38d0172033e0dde18d6ceb965795"
+    },
+    {
+      "caseId": "O20-O21-c1",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "source",
+      "inputSha256": "321080aeed77ce7d0f18932a941e25e9ce06b5ec23cb182856d153509f5966a1",
+      "exitCode": 125,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/observations/O20-O21-c1-poison-quarantine-v1-321080aeed77.json",
+      "evidenceSha256": "f68a3fa0097b675943f1125a5e1cab4fa042efd35d431f09acf4855c7111d4bb"
+    },
+    {
+      "caseId": "O20-O21-c3",
+      "instrumentation": "poison-quarantine-v1",
+      "route": "source",
+      "inputSha256": "16b228e0ed1f3346a258dfd82888beded7345dd79e1268fc0944ff4fe50cc832",
+      "exitCode": 125,
+      "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/observations/O20-O21-c3-poison-quarantine-v1-16b228e0ed1f.json",
+      "evidenceSha256": "2795cd60cba7af906d60b5dcef609caef76823fcc2cde6e0602720d16d153866"
+    }
+  ],
+  "retainedOrderedObjects": [
+    {
+      "observation": "O20-O21-c3-none-16b228e0ed1f",
+      "ordinal": 0,
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-2329e9e8de724f85b6a5cd99f57a8398\\App\\out\\test.obj",
+      "expectedSha256": "55e68ba27834bb52a2e61430abebb56586fc70fbd9b37ab3d9af62f19f8ad253",
+      "currentSha256": "55e68ba27834bb52a2e61430abebb56586fc70fbd9b37ab3d9af62f19f8ad253",
+      "status": "authentic-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\originals-001\\objects\\O20-O21-c3-none-16b228e0ed1f\\00-test.obj"
+    },
+    {
+      "observation": "O20-O21-c3-none-16b228e0ed1f",
+      "ordinal": 1,
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-2329e9e8de724f85b6a5cd99f57a8398\\App\\out\\Buk.Std.Kernel.obj",
+      "expectedSha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+      "currentSha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+      "status": "authentic-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\originals-001\\objects\\O20-O21-c3-none-16b228e0ed1f\\01-Buk.Std.Kernel.obj"
+    },
+    {
+      "observation": "O20-O21-c1-none-321080aeed77",
+      "ordinal": 0,
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-68549710d3444bfa9f62416ad247b07b\\App\\out\\test.obj",
+      "expectedSha256": "974d8ded3dbec709a7a7baaaeb247340a1b56de337c16efd400589b95fc0381a",
+      "currentSha256": "974d8ded3dbec709a7a7baaaeb247340a1b56de337c16efd400589b95fc0381a",
+      "status": "authentic-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\originals-001\\objects\\O20-O21-c1-none-321080aeed77\\00-test.obj"
+    },
+    {
+      "observation": "O20-O21-c1-none-321080aeed77",
+      "ordinal": 1,
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-68549710d3444bfa9f62416ad247b07b\\App\\out\\Buk.Std.Kernel.obj",
+      "expectedSha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+      "currentSha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+      "status": "authentic-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\originals-001\\objects\\O20-O21-c1-none-321080aeed77\\01-Buk.Std.Kernel.obj"
+    },
+    {
+      "observation": "O20-O21-c1-poison-quarantine-v1-321080aeed77",
+      "ordinal": 0,
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-6c7a18a0a70946ba826c456c11560420\\App\\out\\test.obj",
+      "expectedSha256": "d142d4e21bc29f736c21a85728543982b78e620aca310e16bf6a6b3657605837",
+      "currentSha256": "d142d4e21bc29f736c21a85728543982b78e620aca310e16bf6a6b3657605837",
+      "status": "authentic-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\originals-001\\objects\\O20-O21-c1-poison-quarantine-v1-321080aeed77\\00-test.obj"
+    },
+    {
+      "observation": "O20-O21-c1-poison-quarantine-v1-321080aeed77",
+      "ordinal": 1,
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-6c7a18a0a70946ba826c456c11560420\\App\\out\\Buk.Std.Kernel.obj",
+      "expectedSha256": "aeea6e860b08ef21d5a561ba84b3749603a98f17f11f654a9057fa5424d9e505",
+      "currentSha256": "aeea6e860b08ef21d5a561ba84b3749603a98f17f11f654a9057fa5424d9e505",
+      "status": "authentic-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\originals-001\\objects\\O20-O21-c1-poison-quarantine-v1-321080aeed77\\01-Buk.Std.Kernel.obj"
+    },
+    {
+      "observation": "O20-O21-c3-poison-quarantine-v1-16b228e0ed1f",
+      "ordinal": 0,
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-cc446d26ad9740538b1996223638a483\\App\\out\\test.obj",
+      "expectedSha256": "36abe4373d99025d38fafaafcd2d95a3f80a20233399f9f690c7aa97f559606b",
+      "currentSha256": "36abe4373d99025d38fafaafcd2d95a3f80a20233399f9f690c7aa97f559606b",
+      "status": "authentic-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\originals-001\\objects\\O20-O21-c3-poison-quarantine-v1-16b228e0ed1f\\00-test.obj"
+    },
+    {
+      "observation": "O20-O21-c3-poison-quarantine-v1-16b228e0ed1f",
+      "ordinal": 1,
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-cc446d26ad9740538b1996223638a483\\App\\out\\Buk.Std.Kernel.obj",
+      "expectedSha256": "aeea6e860b08ef21d5a561ba84b3749603a98f17f11f654a9057fa5424d9e505",
+      "currentSha256": "aeea6e860b08ef21d5a561ba84b3749603a98f17f11f654a9057fa5424d9e505",
+      "status": "authentic-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\originals-001\\objects\\O20-O21-c3-poison-quarantine-v1-16b228e0ed1f\\01-Buk.Std.Kernel.obj"
+    }
+  ],
+  "observerScopeEvidence": [],
+  "retainedScopeLinkObjects": [],
+  "unobservedSourceInputs": [],
+  "authenticFiles": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/build.log",
+      "sha256": "bab2f8fc0d7f2b1441b14b106b2f17c4619e4aabb348c09d18885d093e9947a1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/check.json",
+      "sha256": "716fc7d786280e0ca32b516ec4fed8c47565df8c2726a5f8df3b6ee199441967"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/check.log",
+      "sha256": "865f9d6c5c675615bd5c0f76db71273743c3fd3f45400a1adac9bf72dac2cf58"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/focus.log",
+      "sha256": "c4c3f3074e6c28be0cea9b1a4533dae0d02216bcab09a7c9cd168b1b9bd33627"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/focus.trx",
+      "sha256": "78a4331f33ebb5a45569e899a4c99f8ea640a88ef2ba35b229527ddb26612ca1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/format.log",
+      "sha256": "a431dff907a65d7120fa25ef209421fac279ed644fb44ffb8f32367337bba0a2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/identity-after.json",
+      "sha256": "db7cbe975913b96724a15f47d514ae49bbe9a3a4b625376a14d43111abd4cbb5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/identity-before.json",
+      "sha256": "db7cbe975913b96724a15f47d514ae49bbe9a3a4b625376a14d43111abd4cbb5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/c1.buk",
+      "sha256": "321080aeed77ce7d0f18932a941e25e9ce06b5ec23cb182856d153509f5966a1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/c3.buk",
+      "sha256": "16b228e0ed1f3346a258dfd82888beded7345dd79e1268fc0944ff4fe50cc832"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c1-none-321080aeed77-buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c1-none-321080aeed77-c33-classification.json",
+      "sha256": "6b79ba21e68824ba9989d54a87a20a857d1f520e62547876759c39a42b0f66b4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c1-none-321080aeed77-emitted.ll",
+      "sha256": "1fc024d7bbc62b70d026173a05e045705545d03e324d68ea397cabcfa06ec17d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c1-none-321080aeed77-main.executed.buk",
+      "sha256": "e51e093e7b4158d9e840bcde835e4d6b0fc0a62042b183eebb154c31e44b84d3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c1-none-321080aeed77-native-link-completed.json",
+      "sha256": "3420ff04786282d2806820921dc707a90bfc4772692f36b14fb05688db7dead5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c1-none-321080aeed77-native-link-launch.json",
+      "sha256": "7f6c500c2aac8ed4e5fca4c0fc52a0f74b70348261925a7cef625b4d88dccb2d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c1-none-321080aeed77-native-link-plan.json",
+      "sha256": "674205ee3609610271de9008adb2316f66f7e13ddda853007614a403132b3a50"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c1-none-321080aeed77-runtime-instrumentation.json",
+      "sha256": "84120c9006bbbce4c31844031cd2aeee4edeb82c6951cf1cb6c65f2d1246ebfd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c1-poison-quarantine-v1-321080aeed77-buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c1-poison-quarantine-v1-321080aeed77-c33-classification.json",
+      "sha256": "5dfb42fd2965f625759bd97e6032eea5e46cda05f9462033330af9027af8df2a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c1-poison-quarantine-v1-321080aeed77-emitted.ll",
+      "sha256": "d71acbe05a7d6fbf9ec36dcb63bc9528a33162b0ce053a8feb23ed1065363ee7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c1-poison-quarantine-v1-321080aeed77-main.executed.buk",
+      "sha256": "e51e093e7b4158d9e840bcde835e4d6b0fc0a62042b183eebb154c31e44b84d3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c1-poison-quarantine-v1-321080aeed77-native-link-completed.json",
+      "sha256": "8dab164f7ed877e7b7a14a8cdee825c4aebc8b8eaf95abc258b0bc082e03c858"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c1-poison-quarantine-v1-321080aeed77-native-link-launch.json",
+      "sha256": "2c70f7cae816f17b28170fe042f05e9b711b2acdce362b90c6bf4a4374d97a77"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c1-poison-quarantine-v1-321080aeed77-native-link-plan.json",
+      "sha256": "5fc0b74ff25615d31b392284dcca11044ae7ecd74c01362fadf4fab85f5194de"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c1-poison-quarantine-v1-321080aeed77-runtime-instrumentation.json",
+      "sha256": "12b6a07b58e20fedb488a4310c5f02f61bb6a9dfacb6973180340a632b96d705"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c3-none-16b228e0ed1f-buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c3-none-16b228e0ed1f-c33-classification.json",
+      "sha256": "3a708c465f8bca54d62466afa4d62665a90a862be5eaf69038bdfdf62daaa636"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c3-none-16b228e0ed1f-emitted.ll",
+      "sha256": "969f0a4a77aebf57fb85449fae981098a90743af7364113500ae2bee5352d2c0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c3-none-16b228e0ed1f-main.executed.buk",
+      "sha256": "ba8cbafe3fd721bd5effb121689394cf3684632eaffb5ffeb5bf2463f1d28d53"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c3-none-16b228e0ed1f-native-link-completed.json",
+      "sha256": "b2245486c34118f175e70d755ee69d72da0f625ff5023fcd097bba5c4b3515c7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c3-none-16b228e0ed1f-native-link-launch.json",
+      "sha256": "659f363fcbaa7016df01237af4f7630918cd0235eefd175bb8c5cbfde72a0199"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c3-none-16b228e0ed1f-native-link-plan.json",
+      "sha256": "6536e81d0e7871d53ea81edf6d9c7c042ae72e6651f8f2bfd6dbef45742eac18"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c3-none-16b228e0ed1f-runtime-instrumentation.json",
+      "sha256": "6a7c0f0e25c51fd9e54ee219249c7b999b31df55e7657c894c0af6ab7f22d99e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c3-poison-quarantine-v1-16b228e0ed1f-buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c3-poison-quarantine-v1-16b228e0ed1f-c33-classification.json",
+      "sha256": "ca9dbc1aa618ea8d1155ff7b84bd8eef3244e4de4fa6c8ae6f8f9966292b756a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c3-poison-quarantine-v1-16b228e0ed1f-emitted.ll",
+      "sha256": "38be7e7e7b74588014c52935e6b0b41cda2d4a4fbcc93bd7400773dca2e6a339"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c3-poison-quarantine-v1-16b228e0ed1f-main.executed.buk",
+      "sha256": "ba8cbafe3fd721bd5effb121689394cf3684632eaffb5ffeb5bf2463f1d28d53"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c3-poison-quarantine-v1-16b228e0ed1f-native-link-completed.json",
+      "sha256": "138b051696c9bbc30b222446e593b0b065c130963698396887439fa9f4facd74"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c3-poison-quarantine-v1-16b228e0ed1f-native-link-launch.json",
+      "sha256": "5af9187f0577ce3a0542a39ef482c953c16f43aff40d1772be2a7ee4a6627dcf"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c3-poison-quarantine-v1-16b228e0ed1f-native-link-plan.json",
+      "sha256": "d71b66e54d79947fb0d52b8aa0c0d418f1d38a05585ef87f1acfb81b159c8980"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/O20-O21-c3-poison-quarantine-v1-16b228e0ed1f-runtime-instrumentation.json",
+      "sha256": "90e6071ec0b30424f1e48987f7dcff0f46fd71f8363cf3003ef3babbf925e814"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/RuntimeOracleTests.executed.fs",
+      "sha256": "ef548f07d6fc52dc4267f54c6de7faa67ac990acbeb0e518698dfcdf21d8598c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/objects/O20-O21-c1-none-321080aeed77/00-test.obj",
+      "sha256": "974d8ded3dbec709a7a7baaaeb247340a1b56de337c16efd400589b95fc0381a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/objects/O20-O21-c1-none-321080aeed77/01-Buk.Std.Kernel.obj",
+      "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/objects/O20-O21-c1-poison-quarantine-v1-321080aeed77/00-test.obj",
+      "sha256": "d142d4e21bc29f736c21a85728543982b78e620aca310e16bf6a6b3657605837"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/objects/O20-O21-c1-poison-quarantine-v1-321080aeed77/01-Buk.Std.Kernel.obj",
+      "sha256": "aeea6e860b08ef21d5a561ba84b3749603a98f17f11f654a9057fa5424d9e505"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/objects/O20-O21-c3-none-16b228e0ed1f/00-test.obj",
+      "sha256": "55e68ba27834bb52a2e61430abebb56586fc70fbd9b37ab3d9af62f19f8ad253"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/objects/O20-O21-c3-none-16b228e0ed1f/01-Buk.Std.Kernel.obj",
+      "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/objects/O20-O21-c3-poison-quarantine-v1-16b228e0ed1f/00-test.obj",
+      "sha256": "36abe4373d99025d38fafaafcd2d95a3f80a20233399f9f690c7aa97f559606b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/objects/O20-O21-c3-poison-quarantine-v1-16b228e0ed1f/01-Buk.Std.Kernel.obj",
+      "sha256": "aeea6e860b08ef21d5a561ba84b3749603a98f17f11f654a9057fa5424d9e505"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/observations/O20-O21-c1-none-321080aeed77.json",
+      "sha256": "c673944f3227520d051cfd6403d85a501c4b38d0172033e0dde18d6ceb965795"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/observations/O20-O21-c1-poison-quarantine-v1-321080aeed77.json",
+      "sha256": "f68a3fa0097b675943f1125a5e1cab4fa042efd35d431f09acf4855c7111d4bb"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/observations/O20-O21-c3-none-16b228e0ed1f.json",
+      "sha256": "5ba6028c3a6ba0a8b8710dd43337ba9a79b5cef0b96cfabb24dbcba391bd3d64"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/observations/O20-O21-c3-poison-quarantine-v1-16b228e0ed1f.json",
+      "sha256": "2795cd60cba7af906d60b5dcef609caef76823fcc2cde6e0602720d16d153866"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/run-check.ps1",
+      "sha256": "be61e6d3fef9af39d46fd82c8afbab20925bd7413dfdf0aa9721d886e3b8c87d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/run-focus.ps1",
+      "sha256": "830a2243ee857c0a53d0ca53defafb5b96c93bcad1023ad0d89c1da46272e8f2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/run.json",
+      "sha256": "9594a755d13a9621b14947716047a83986e17b9249c33e99a31094b95eb00d28"
+    }
+  ],
+  "qualification": "Fresh original c1/c3 record-only metadata route replay, exactly two theory rows. Actual source-generated main/manifest/LLVM, native plan/start/completion, main/dependency object hashes/order and all per-mode outcomes/classifications are retained; no guessed exit golden or C33 safety clearance. Prior evidence stays on original tuples. Original L2/L5/L8-001 artifacts remain on their original tuples and incomplete historical object provenance. Native control/guard reach and complete ordered identity require actual complete observations; incomplete records remain explicit. Plan, actual launch/completion and receipt reuse stay distinct, and scope linker proof never implies native-program execution. H08 distinct image/ordinary restoration and INT/post-performance qualification remain open. No READY or repinning claim."
+}

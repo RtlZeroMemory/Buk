@@ -199,16 +199,35 @@ module internal NativeOutputParity =
 
     /// Both LLVM texts of an inspected build compared, in the decided form, with the parent's
     /// (t4-6.json, captured at 68061041): PERF-IDENTITY-001's native changes are names only.
-    let checkDecided repository case (artifact: BuildArtifact) =
-        if String.IsNullOrEmpty(Environment.GetEnvironmentVariable "BUK_PARITY_CAPTURE") then
+    /// Under BUK_PARITY_CAPTURE it writes both texts and their decided hashes (`<case>.t4-6.json`)
+    /// there instead, so a decided-delta recapture is recomputed from the actual texts.
+    let checkDecided repository (case: string) (artifact: BuildArtifact) =
+        let texts =
+            [ "raw.ll", artifact.RawLlvmText.Value |> Helpers.get
+              "optimized.ll", artifact.LlvmText.Value |> Helpers.get ]
+
+        match Environment.GetEnvironmentVariable "BUK_PARITY_CAPTURE" with
+        | null
+        | "" ->
             let parent = golden repository "t4-6"
 
-            for name, text in
-                [ "raw.ll", artifact.RawLlvmText.Value |> Helpers.get
-                  "optimized.ll", artifact.LlvmText.Value |> Helpers.get ] do
+            for name, text in texts do
                 let key = $"{case}/{name}"
                 Assert.True(parent.ContainsKey key, $"t4-6 pins no {key}")
                 Assert.Equal(parent[key], textHash (decidedLlvm text))
+        | directory ->
+            Directory.CreateDirectory directory |> ignore
+            let stem = Path.Combine(directory, case.Replace('/', '_'))
+            let values = Dictionary<string, string>(StringComparer.Ordinal)
+
+            for name, text in texts do
+                File.WriteAllText($"{stem}.{name}", text)
+                values[$"{case}/{name}"] <- textHash (decidedLlvm text)
+
+            File.WriteAllText(
+                stem + ".t4-6.json",
+                JsonSerializer.Serialize(values, JsonSerializerOptions(WriteIndented = true))
+            )
 
     /// Compares one case's hashes with the task golden, or writes them under BUK_PARITY_CAPTURE.
     let check repository case (actual: (string * string) array) =

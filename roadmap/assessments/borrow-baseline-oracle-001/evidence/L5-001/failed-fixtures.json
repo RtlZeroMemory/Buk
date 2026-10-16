@@ -1,0 +1,182 @@
+[
+  {
+    "caseId": "O09-capability-2",
+    "testName": "Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 2)",
+    "sourceCommit": "0f88818cd7d5028297e80d0e3221d1c42cc20d0f",
+    "tree": "67bf697d88d92dfac908f6854bf096ffb5042f43",
+    "command": "pwsh ./tools/buk.ps1 test -Filter 'Category=RuntimeOracle&(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 original probes retain contract unsoundness independently of detection|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.retired payload and both guards affect the process verdict|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.writes through old resize storage are detected after successful movement|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.duplicate and unknown reclamations fail at the oracle boundary|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.same owner region end retires children preserves siblings and reentry)'",
+    "outcome": "refused",
+    "stage": "project",
+    "diagnosticIds": [
+      "PRJ032"
+    ],
+    "sourceAdmission": false,
+    "nativeGuardReach": false,
+    "files": [
+      {
+        "input": "buk.toml",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-001/inputs/O09-capability-2-failed-buk.toml",
+        "sha256": "70154e979da26c2ce4bc9829469978b615106a3ccf915f28d08588736557b659"
+      },
+      {
+        "input": "src/main.buk",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-001/inputs/O09-capability-2-failed-main.buk",
+        "sha256": "bc961546a3bf4f4e3eb518aab3e4756bfcbcca0ef8f812d658ae698b511392b4"
+      },
+      {
+        "input": "probe.c",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-001/inputs/O09-capability-2-failed-probe.c",
+        "sha256": "d6dd593a9016833ef0ab8fceb2c46bfde6f81622b566d143133edd65722e986f"
+      },
+      {
+        "input": "probe.obj",
+        "sha256": "1a22e206e730925bc421c44a2810ab979e44a5d61e17d2b352720fd6cf4f8f41",
+        "retention": "private actual compiled FFI object; source admission did not occur"
+      }
+    ]
+  },
+  {
+    "caseId": "O09-capability-0",
+    "testName": "Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 0)",
+    "sourceCommit": "0f88818cd7d5028297e80d0e3221d1c42cc20d0f",
+    "tree": "67bf697d88d92dfac908f6854bf096ffb5042f43",
+    "command": "pwsh ./tools/buk.ps1 test -Filter 'Category=RuntimeOracle&(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 original probes retain contract unsoundness independently of detection|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.retired payload and both guards affect the process verdict|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.writes through old resize storage are detected after successful movement|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.duplicate and unknown reclamations fail at the oracle boundary|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.same owner region end retires children preserves siblings and reentry)'",
+    "outcome": "refused",
+    "stage": "project",
+    "diagnosticIds": [
+      "PRJ032"
+    ],
+    "sourceAdmission": false,
+    "nativeGuardReach": false,
+    "files": [
+      {
+        "input": "buk.toml",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-001/inputs/O09-capability-0-failed-buk.toml",
+        "sha256": "70154e979da26c2ce4bc9829469978b615106a3ccf915f28d08588736557b659"
+      },
+      {
+        "input": "src/main.buk",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-001/inputs/O09-capability-0-failed-main.buk",
+        "sha256": "bec701bbcabd1c01cea6dd5ca97b059b93b2828cc6972fbc06f5ec3bf98cd3ce"
+      },
+      {
+        "input": "probe.c",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-001/inputs/O09-capability-0-failed-probe.c",
+        "sha256": "d6dd593a9016833ef0ab8fceb2c46bfde6f81622b566d143133edd65722e986f"
+      },
+      {
+        "input": "probe.obj",
+        "sha256": "1a22e206e730925bc421c44a2810ab979e44a5d61e17d2b352720fd6cf4f8f41",
+        "retention": "private actual compiled FFI object; source admission did not occur"
+      }
+    ]
+  },
+  {
+    "caseId": "O09-capability-1",
+    "testName": "Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 1)",
+    "sourceCommit": "0f88818cd7d5028297e80d0e3221d1c42cc20d0f",
+    "tree": "67bf697d88d92dfac908f6854bf096ffb5042f43",
+    "command": "pwsh ./tools/buk.ps1 test -Filter 'Category=RuntimeOracle&(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 original probes retain contract unsoundness independently of detection|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.retired payload and both guards affect the process verdict|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.writes through old resize storage are detected after successful movement|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.duplicate and unknown reclamations fail at the oracle boundary|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.same owner region end retires children preserves siblings and reentry)'",
+    "outcome": "refused",
+    "stage": "project",
+    "diagnosticIds": [
+      "PRJ032"
+    ],
+    "sourceAdmission": false,
+    "nativeGuardReach": false,
+    "files": [
+      {
+        "input": "buk.toml",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-001/inputs/O09-capability-1-failed-buk.toml",
+        "sha256": "70154e979da26c2ce4bc9829469978b615106a3ccf915f28d08588736557b659"
+      },
+      {
+        "input": "src/main.buk",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-001/inputs/O09-capability-1-failed-main.buk",
+        "sha256": "558ca360df681387a3c86f49543670252bcd4f79a739a75f60ffd7e32b20a748"
+      },
+      {
+        "input": "probe.c",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-001/inputs/O09-capability-1-failed-probe.c",
+        "sha256": "d6dd593a9016833ef0ab8fceb2c46bfde6f81622b566d143133edd65722e986f"
+      },
+      {
+        "input": "probe.obj",
+        "sha256": "1a22e206e730925bc421c44a2810ab979e44a5d61e17d2b352720fd6cf4f8f41",
+        "retention": "private actual compiled FFI object; source admission did not occur"
+      }
+    ]
+  },
+  {
+    "caseId": "O09-capability-3",
+    "testName": "Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 3)",
+    "sourceCommit": "0f88818cd7d5028297e80d0e3221d1c42cc20d0f",
+    "tree": "67bf697d88d92dfac908f6854bf096ffb5042f43",
+    "command": "pwsh ./tools/buk.ps1 test -Filter 'Category=RuntimeOracle&(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 original probes retain contract unsoundness independently of detection|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.retired payload and both guards affect the process verdict|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.writes through old resize storage are detected after successful movement|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.duplicate and unknown reclamations fail at the oracle boundary|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.same owner region end retires children preserves siblings and reentry)'",
+    "outcome": "refused",
+    "stage": "project",
+    "diagnosticIds": [
+      "PRJ032"
+    ],
+    "sourceAdmission": false,
+    "nativeGuardReach": false,
+    "files": [
+      {
+        "input": "buk.toml",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-001/inputs/O09-capability-3-failed-buk.toml",
+        "sha256": "70154e979da26c2ce4bc9829469978b615106a3ccf915f28d08588736557b659"
+      },
+      {
+        "input": "src/main.buk",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-001/inputs/O09-capability-3-failed-main.buk",
+        "sha256": "6d2572515e8ef9b76970a252ea8b0a75ec54ff046f1e505b416210ec4fe3a3ec"
+      },
+      {
+        "input": "probe.c",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-001/inputs/O09-capability-3-failed-probe.c",
+        "sha256": "d6dd593a9016833ef0ab8fceb2c46bfde6f81622b566d143133edd65722e986f"
+      },
+      {
+        "input": "probe.obj",
+        "sha256": "0517a5ffa7c05a5cb160252e8fa981ad692376a3b692b12bb1d451dfece8f104",
+        "retention": "private actual compiled FFI object; source admission did not occur"
+      }
+    ]
+  },
+  {
+    "caseId": "O03-c1-read",
+    "testName": "Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control",
+    "sourceCommit": "0f88818cd7d5028297e80d0e3221d1c42cc20d0f",
+    "tree": "67bf697d88d92dfac908f6854bf096ffb5042f43",
+    "command": "pwsh ./tools/buk.ps1 test -Filter 'Category=RuntimeOracle&(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 original probes retain contract unsoundness independently of detection|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.retired payload and both guards affect the process verdict|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.writes through old resize storage are detected after successful movement|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.duplicate and unknown reclamations fail at the oracle boundary|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.same owner region end retires children preserves siblings and reentry)'",
+    "outcome": "refused",
+    "stage": "project",
+    "diagnosticIds": [
+      "PRJ032"
+    ],
+    "sourceAdmission": false,
+    "nativeGuardReach": false,
+    "files": [
+      {
+        "input": "buk.toml",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-001/inputs/O03-c1-read-failed-buk.toml",
+        "sha256": "568d7df82b89719962d052d1ac23b86ac99d6a2b31c2f585761ed6388bf53f4e"
+      },
+      {
+        "input": "src/main.buk",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-001/inputs/O03-c1-read-failed-main.buk",
+        "sha256": "43524cfd1247d661514f6e5ca583d1c3d990324ededf30e0d11e876d902b2311"
+      },
+      {
+        "input": "probe.c",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-001/inputs/O03-c1-read-failed-probe.c",
+        "sha256": "b53f3f956aa5be97b63c10232a0144f8c841bdc60b26f3d20cf9d2e9a6ca3455"
+      },
+      {
+        "input": "probe.obj",
+        "sha256": "baf06bb18f648170d9f10ed7196b621e3333f012213c92a87c0d25ccae41cd05",
+        "retention": "private actual compiled FFI object; source admission did not occur"
+      }
+    ]
+  }
+]

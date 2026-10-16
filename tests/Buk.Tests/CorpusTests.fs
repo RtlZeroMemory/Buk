@@ -17,6 +17,11 @@
 // the corpus file's own 1-based line and column; a package case is copied whole and its positions
 // name a member file relative to the package root. Dependencies point at lib/ and receive the same
 // resolved authority grant as the native suites; tests/corpus/README.md is the format reference.
+// Every executed corpus case builds under the runtime oracle (NativeSupport.oracleRequest). The
+// separate F# facts below that build their own packages through Service.build (generated
+// producers, repaired copies, exact output bytes and startup reports) keep the ordinary request on
+// purpose: they check ordinary-build bytes, and each corpus file they read also runs as a corpus
+// case under the oracle (BORROW-BASELINE-001 T1.4, REV-BB-GATE final r1 F4).
 namespace Buk.Tests
 
 open System
@@ -513,7 +518,16 @@ module internal CorpusCase =
         Helpers.withArtifactRoot name (fun root ->
             let manifest = Corpus.writePackage root casePath case
             Helpers.labelShadowCase root ("corpus/" + path)
-            let result = Service.build manifest (Path.Combine(root, "out"))
+
+            let result =
+                NativeSupport.captureLink (Path.Combine(root, "out")) (fun () ->
+                    Service.buildWithOptionsFor
+                        (NativeSupport.oracleRequest ())
+                        { Inspect = false }
+                        "baseline"
+                        manifest
+                        (Path.Combine(root, "out")))
+
             let sources () = Service.rootDiagnosticSource manifest
 
             // One resolution route: `facts check` reports exactly what the build reports.
@@ -536,13 +550,27 @@ module internal CorpusCase =
             match case.Mode, result with
             | Corpus.Check, Ok _ -> ()
             | Corpus.Run, Ok artifact ->
+                Assert.Contains("|poison-quarantine-v1|", artifact.CodegenIdentity)
+
+                let stable =
+                    NativeSupport.recordRuntimeInstrumentation
+                        "poison-quarantine-v1"
+                        (Path.Combine(root, "out", "native-link-evidence.json"))
+                        artifact.ExecutablePath
+                        root
+
                 let exitCode, stdout, stderr = Corpus.execute artifact.ExecutablePath root
+                stable ()
 
                 let expectedStdout =
                     case.Stdout
                     |> Option.forall (fun expected -> String.Equals(expected, stdout, StringComparison.Ordinal))
 
-                if exitCode <> case.ExitCode || not expectedStdout then
+                if
+                    exitCode <> case.ExitCode
+                    || not expectedStdout
+                    || NativeSupport.hasRuntimeOracleViolation stderr
+                then
                     let expected =
                         case.Stdout
                         |> Option.map (fun text -> $"\nexpected stdout: %A{text}")

@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// BP-R32 (a) C06 coincident-point liveness, REV-BB-SOLVER final r1 F1 probe l4 verbatim: production
+// accepts it and the oracle run reads freed memory (exit 0xDDDDDDDD). The contract rejects the
+// reallocating Add while the span is live (SEM202, as the `let t = Pass(s)` twin does today).
+module Main;
+import Std.Kernel.{Rejected};
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Pass(values: Span[i32]): Span[i32] { return values; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var s = list.AsSpan();
+    list.Add(7) catch { _ => trap, };
+    list.Add(8) catch { _ => trap, };
+    list.Add(9) catch { _ => trap, };
+    s = Pass(s);
+    return Head(s);
+}

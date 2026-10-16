@@ -5,9 +5,9 @@
   <Target Name="BukReuseReadyToRunImages" BeforeTargets="_CreateR2RImages">
     <Error Condition="'$(PublishReadyToRunComposite)' != 'false' or '$(PublishReadyToRunUseCrossgen2)' != 'true' or '$(Crossgen2TasksOverriden)' != 'false' or '$(PublishReadyToRunCrossgen2ExtraArgs)' != '' or '@(PublishReadyToRunPgoFiles)' != '' or '$(PublishReadyToRunUseRuntimePackOptimizationData)' != 'false'"
            Text="Unsupported R2R policy; reuse requires SDK noncomposite crossgen2 with no extra arguments or PGO files." />
-    <Error Condition="'%(ResolvedCrossgen2Pack.NuGetPackageVersion)' != '$(BukR2RPackVersion)'"
+    <Error Condition="'%(ResolvedCrossgen2Pack.NuGetPackageVersion)' != '$(BukRuntimePackVersion)'"
            Text="The SDK selected an unpinned crossgen pack; update the R2R lock owner before publishing." />
-    <Error Condition="'%(ResolvedRuntimePack.NuGetPackageVersion)' != '$(BukR2RPackVersion)'"
+    <Error Condition="'%(ResolvedRuntimePack.NuGetPackageVersion)' != '$(BukRuntimePackVersion)'"
            Text="The SDK selected an unpinned runtime pack; update the R2R lock owner before publishing." />
     <ReadLinesFromFile File="$(BukR2RReuseList)" Condition="Exists('$(BukR2RReuseList)')">
       <Output TaskParameter="Lines" ItemName="_BukR2RReuse" />

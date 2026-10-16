@@ -1,0 +1,30 @@
+{
+  "phase": "compiler-free fixture metadata delta; UNEXECUTED",
+  "previewSource": "9e01cb8e19a60465f04280afdf1db76c40bed399",
+  "previewTree": "3b98fde650f8f49eeeb02a61b1015052cfc8173d",
+  "changes": [
+    "real command-line chunk0 versus in-process plan metadata owner",
+    "selected user32 SDK path distinct from default kernel32/shell32 system libraries"
+  ],
+  "additionalExistingSelectedSdkFact": "BackendTests.resolved link observations preserve SDK occurrences and reject changed hashes",
+  "plannedHarnessRows": 95,
+  "newWrappers": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-002/capture-identity.ps1",
+      "sha256": "9d686441b1fefe1e676d0cd85cf74ce08c84d05a270b164f14d17e52056bee6c",
+      "executed": false
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-002/execute-l11.ps1",
+      "sha256": "317b19f5e92b391aacde45fe02e6ed439ef54b773e4f8f8293ce8b60bf3fd6ee",
+      "executed": false
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-002/read-run-evidence.ps1",
+      "sha256": "a6668e4b55471960ed68e3934a576d6d6c13df29fcbea2e92b8632d19a29d954",
+      "executed": false
+    }
+  ],
+  "prior94WrappersPreserved": true,
+  "noCompilerOrHarnessOrNative": true
+}

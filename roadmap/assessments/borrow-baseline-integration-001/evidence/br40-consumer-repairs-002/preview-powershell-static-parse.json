@@ -1,0 +1,30 @@
+[
+  {
+    "path": "tools/borrow-matrix.ps1",
+    "sha256": "c636cfdc5de34f81b0ad51d19d78a4a1896eb83e63e0d5639f6233547e54d18d",
+    "staticErrors": [],
+    "errorCount": 0,
+    "executed": false
+  },
+  {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/capture-identity.ps1",
+    "sha256": "85ad0e0103b0ff5eccc06d9dc4acfbf119cf5678fa91fada7191c3d11e3e96bf",
+    "staticErrors": [],
+    "errorCount": 0,
+    "executed": false
+  },
+  {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/execute-l11.ps1",
+    "sha256": "446d6f8eaeb67b9005f63367d640d6dcfb9a2ebdd8cc83fcf6522b4c2bf80074",
+    "staticErrors": [],
+    "errorCount": 0,
+    "executed": false
+  },
+  {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/read-run-evidence.ps1",
+    "sha256": "a6668e4b55471960ed68e3934a576d6d6c13df29fcbea2e92b8632d19a29d954",
+    "staticErrors": [],
+    "errorCount": 0,
+    "executed": false
+  }
+]

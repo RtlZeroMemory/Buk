@@ -1,0 +1,10 @@
+r-p04c-nested-inner-call\src\main.buk:17:13: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+ 17 |             list.Add(7) catch { _ => trap, };
+    |             ^^^^^^^^^^^
+  note: r-p04c-nested-inner-call\src\main.buk:16:13: 'list' is borrowed here
+  note: r-p04c-nested-inner-call\src\main.buk:18:21: 'v' is used later here
+  note: r-p04c-nested-inner-call\src\main.buk:6:5: 'list' is declared here
+  note: r-p04c-nested-inner-call\src\main.buk:8:5: 'other' holds the storage 'v' borrows
+  note: r-p04c-nested-inner-call\src\main.buk:5:18: 'storage' holds the storage 'v' borrows
+  note: 'v' holds a shared borrow of 'list'; end that use of 'v' before 'list' is changed
+rc=1

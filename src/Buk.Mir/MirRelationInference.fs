@@ -971,8 +971,40 @@ module internal MirRelationInference =
         // Initialized storage owners have two independent contracts at one MIR
         // result: the initializer's callable contract and the constructor's
         // StorageDestination backing. Keep both in their own parameter spaces.
+        // C33 (round-1 F3): a contract states no fact of a call's failure payload, so an
+        // allocation-backed payload reads as backed by every argument of its call that can
+        // carry a relation or allocation backing, as the borrow recovery's caller reading
+        // does (BorrowRecovery.failureBacking).
+        let failurePayloadCall (value: MirValue) =
+            match BorrowForms.invokeFailure value with
+            | Some predecessor when catalog.AllocationBackedTypes.Contains value.Type ->
+                resolveCall
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = builtins.Unit }
+                |> Option.bind (fun ((signature: BoundarySignature), _, _, (arguments: MirValue list), isForeign) ->
+                    let sources =
+                        arguments
+                        |> List.indexed
+                        |> List.filter (fun (_, argument) ->
+                            mayCarryRelation Set.empty argument.Type
+                            || catalog.AllocationBackedTypes.Contains argument.Type)
+                        |> List.map (fun (index, _) ->
+                            { Root = BoundarySignature.indexRoot signature.HasReceiver index
+                              Path = [] })
+
+                    if sources.IsEmpty then
+                        None
+                    else
+                        RelationDescriptor.create [ BackedBy({ Root = ResultRoot; Path = [] }, sources) ]
+                        |> Result.toOption
+                        |> Option.map (fun relations -> signature, value.Type, relations, arguments, isForeign))
+            | Some _
+            | None -> None
+
         let relationCall value =
-            let calls = [ resolveCall value; resolveOwnerBacking value ] |> List.choose id
+            let calls =
+                [ resolveCall value; resolveOwnerBacking value; failurePayloadCall value ]
+                |> List.choose id
 
             match calls with
             | [] -> None

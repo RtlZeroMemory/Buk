@@ -1,0 +1,926 @@
+diff --git a/src/Buk.Compiler/NativeBuild.fs b/src/Buk.Compiler/NativeBuild.fs
+index 0d8a9c89a..c8ad3b90a 100644
+--- a/src/Buk.Compiler/NativeBuild.fs
++++ b/src/Buk.Compiler/NativeBuild.fs
+@@ -240,23 +240,34 @@ module internal NativeBuild =
+     /// Explicit evidence transport for the same scoped observer; ordinary callers do no extra IO.
+     let withLinkEvidence (outputRoot: string) (evidencePath: string) (action: unit -> Result<'T, CompilerFailure>) =
+         let normalized =
+-            if not (Path.IsPathFullyQualified outputRoot) || not (Path.IsPathFullyQualified evidencePath) then
++            if
++                not (Path.IsPathFullyQualified outputRoot)
++                || not (Path.IsPathFullyQualified evidencePath)
++            then
+                 Error(InfrastructureFailure "native evidence requires absolute output and evidence paths")
+             else
+-                try Ok(AbsolutePath.normalize outputRoot, AbsolutePath.normalize evidencePath)
++                try
++                    Ok(AbsolutePath.normalize outputRoot, AbsolutePath.normalize evidencePath)
+                 with
+-                | :? ArgumentException as error -> Error(InfrastructureFailure $"native link evidence path: {error.Message}")
+-                | :? PathTooLongException as error -> Error(InfrastructureFailure $"native link evidence path: {error.Message}")
++                | :? ArgumentException as error ->
++                    Error(InfrastructureFailure $"native link evidence path: {error.Message}")
++                | :? PathTooLongException as error ->
++                    Error(InfrastructureFailure $"native link evidence path: {error.Message}")
+ 
+         normalized
+         |> Result.bind (fun (outputRoot, evidencePath) ->
+             let observations = ResizeArray<NativeLinkObservation>()
+             let result, failures = withLinkObserver outputRoot observations.Add action
++
+             match result with
+             | Error failure when observations.Count = 0 || not failures.IsEmpty -> Error failure
+             | Ok _ when not failures.IsEmpty ->
+-                Error(InfrastructureFailure(
+-                    "native link observer failed: " + String.concat "; " (failures |> List.map _.Message)))
++                Error(
++                    InfrastructureFailure(
++                        "native link observer failed: "
++                        + String.concat "; " (failures |> List.map _.Message)
++                    )
++                )
+             | _ ->
+                 let written =
+                     try
+@@ -265,35 +276,55 @@ module internal NativeBuild =
+                                   yield row.OutputPath
+                                   yield row.LinkedOutputPath
+                                   yield row.LinkerPath
++
+                                   for item in row.Objects do
+                                       yield item.PublishedPath
+                                       yield item.LinkedPath
++
+                                   for input in row.NativeInputs do
+                                       yield! input.Path |> Option.toList
++
+                                   for library in row.SystemLibraries do
+                                       yield library.Path
++
+                                   for library in row.SdkLibraries do
+                                       yield! library.Path |> Option.toList
++
+                                   for payload in row.RuntimePayloads do
+                                       yield payload.SourcePath
+                                       yield payload.DeployedPath ]
+ 
+-                        if protectedPaths |> List.exists (fun path ->
+-                            BuildRequest.environmentComparer.Equals(
+-                                AbsolutePath.normalize path, AbsolutePath.normalize evidencePath)) then
++                        if
++                            protectedPaths
++                            |> List.exists (fun path ->
++                                BuildRequest.environmentComparer.Equals(
++                                    AbsolutePath.normalize path,
++                                    AbsolutePath.normalize evidencePath
++                                ))
++                        then
+                             Error(InfrastructureFailure "native evidence cannot overwrite a linked input or output")
+                         else
+                             let directory = Path.GetDirectoryName evidencePath
++
+                             if not (String.IsNullOrEmpty directory) then
+                                 Directory.CreateDirectory directory |> ignore
++
+                             File.WriteAllText(
+                                 evidencePath,
+-                                JsonSerializer.Serialize(observations.ToArray(), JsonSerializerOptions(WriteIndented = true)))
++                                JsonSerializer.Serialize(
++                                    observations.ToArray(),
++                                    JsonSerializerOptions(WriteIndented = true)
++                                )
++                            )
++
+                             Ok()
+                     with
+-                    | :? IOException as error -> Error(InfrastructureFailure $"native link evidence IO: {error.Message}")
+-                    | :? UnauthorizedAccessException as error -> Error(InfrastructureFailure $"native link evidence access: {error.Message}")
+-                    | :? ArgumentException as error -> Error(InfrastructureFailure $"native link evidence path: {error.Message}")
++                    | :? IOException as error ->
++                        Error(InfrastructureFailure $"native link evidence IO: {error.Message}")
++                    | :? UnauthorizedAccessException as error ->
++                        Error(InfrastructureFailure $"native link evidence access: {error.Message}")
++                    | :? ArgumentException as error ->
++                        Error(InfrastructureFailure $"native link evidence path: {error.Message}")
+ 
+                 match result with
+                 | Error failure -> Error failure
+@@ -484,7 +515,9 @@ module internal NativeBuild =
+           RuntimePayloads =
+             published.Runtime.Payloads
+             |> List.map (fun payload ->
+-                let destination = Path.GetFullPath(payload.Destination, Path.GetDirectoryName published.OutputPath)
++                let destination =
++                    Path.GetFullPath(payload.Destination, Path.GetDirectoryName published.OutputPath)
++
+                 { Id = payload.Id
+                   SourcePath = payload.SourcePath
+                   Destination = payload.Destination
+@@ -493,7 +526,11 @@ module internal NativeBuild =
+                   RecordedSha256 = ContentHash.value payload.Identity
+                   SourceSha256 = hash payload.SourcePath
+                   // Ordinary completion precedes deployment; reuse observes existing deployed bytes.
+-                  DeployedSha256 = if File.Exists destination then Some(hash destination) else None })
++                  DeployedSha256 =
++                    if File.Exists destination then
++                        Some(hash destination)
++                    else
++                        None })
+           Arguments = arguments
+           LinkerPath = linker
+           LinkerSha256 = hash linker
+diff --git a/tests/Buk.Tests/BorrowMatrixArtifact.fs b/tests/Buk.Tests/BorrowMatrixArtifact.fs
+index a1976dc47..dfa23438c 100644
+--- a/tests/Buk.Tests/BorrowMatrixArtifact.fs
++++ b/tests/Buk.Tests/BorrowMatrixArtifact.fs
+@@ -80,9 +80,16 @@ module BorrowMatrixArtifact =
+             File.WriteAllText(Path.Combine(directory, "execution.json"), evidence.ToJsonString())
+ 
+         save ()
+-        let request = BuildRequest.ofProcess () |> BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1"
++
++        let request =
++            BuildRequest.ofProcess ()
++            |> BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1"
++
+         let producerLink = Path.Combine(directory, "producer-native-link.json")
+-        let producer = Service.withNativeLinkEvidence out producerLink (fun () -> Service.buildWithOptionsFor request { Inspect = false } "baseline" manifest out)
++
++        let producer =
++            Service.withNativeLinkEvidence out producerLink (fun () ->
++                Service.buildWithOptionsFor request { Inspect = false } "baseline" manifest out)
+ 
+         let result =
+             producer
+@@ -104,21 +111,52 @@ module BorrowMatrixArtifact =
+                     |> Result.mapError (fun problems -> InfrastructureFailure $"{problems}"))
+                 |> Result.bind (fun graph ->
+                     let direct = graph.Dependencies |> List.map (snd >> _.Manifest.Name) |> Set.ofList
+-                    let capturedInputs, capturedOrder, capturedRuntime = Service.resolvedNativePlan graph |> Result.defaultWith invalidOp
++
++                    let capturedInputs, capturedOrder, capturedRuntime =
++                        Service.resolvedNativePlan graph |> Result.defaultWith invalidOp
++
+                     let published = Path.Combine(directory, "consumer", "published")
+                     Directory.CreateDirectory published |> ignore
+                     // Native inputs are already authenticated by the producer's canonical owner.
+                     // Copy only producer-private bytes before removing the source graph.
+                     let retain (path: string) =
+-                        if Path.GetFullPath(path).StartsWith(Path.GetFullPath(directory) + string Path.DirectorySeparatorChar, StringComparison.Ordinal) then
+-                            let destination = Path.Combine(published, hash (File.ReadAllBytes path) + "-" + Path.GetFileName path)
++                        if
++                            Path
++                                .GetFullPath(path)
++                                .StartsWith(
++                                    Path.GetFullPath(directory) + string Path.DirectorySeparatorChar,
++                                    StringComparison.Ordinal
++                                )
++                        then
++                            let destination =
++                                Path.Combine(published, hash (File.ReadAllBytes path) + "-" + Path.GetFileName path)
++
+                             File.Copy(path, destination, true)
+                             destination
+-                        else path
+-                    nativeInputs <- capturedInputs |> List.map (fun input -> { input with Path = input.Path |> Option.map retain })
++                        else
++                            path
++
++                    nativeInputs <-
++                        capturedInputs
++                        |> List.map (fun input ->
++                            { input with
++                                Path = input.Path |> Option.map retain })
++
+                     nativeOrder <- capturedOrder
+-                    runtime <- { capturedRuntime with Payloads = capturedRuntime.Payloads |> List.map (fun payload -> { payload with SourcePath = retain payload.SourcePath }) }
+-                    let ffiPaths = capturedInputs |> List.choose (fun input -> if input.Kind = ObjectFile then input.Path else None) |> Set.ofList
++
++                    runtime <-
++                        { capturedRuntime with
++                            Payloads =
++                                capturedRuntime.Payloads
++                                |> List.map (fun payload ->
++                                    { payload with
++                                        SourcePath = retain payload.SourcePath }) }
++
++                    let ffiPaths =
++                        capturedInputs
++                        |> List.choose (fun input -> if input.Kind = ObjectFile then input.Path else None)
++                        |> Set.ofList
++
+                     let images = JsonArray()
+ 
+                     let packages =
+@@ -141,16 +179,27 @@ module BorrowMatrixArtifact =
+                     evidence["producerCodegenIdentity"] <- JsonValue.Create artifact.CodegenIdentity
+                     let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+ 
+-                    let linkRows = JsonSerializer.Deserialize<NativeLinkObservation array>(File.ReadAllText producerLink)
+-                    let linked = linkRows |> Array.rev |> Array.find (fun row -> row.State = "completed" || row.State = "receipt-reused")
+-                    if not (linked.CodegenIdentity.Contains("|poison-quarantine-v1|", StringComparison.Ordinal)) then invalidOp "producer has no captured oracle identity"
++                    let linkRows =
++                        JsonSerializer.Deserialize<NativeLinkObservation array>(File.ReadAllText producerLink)
++
++                    let linked =
++                        linkRows
++                        |> Array.rev
++                        |> Array.find (fun row -> row.State = "completed" || row.State = "receipt-reused")
++
++                    if not (linked.CodegenIdentity.Contains("|poison-quarantine-v1|", StringComparison.Ordinal)) then
++                        invalidOp "producer has no captured oracle identity"
++
+                     let objects =
+                         linked.Objects
+-                        |> List.filter (fun row -> row.PublishedPath <> artifact.ObjectPath && not (ffiPaths.Contains row.PublishedPath))
++                        |> List.filter (fun row ->
++                            row.PublishedPath <> artifact.ObjectPath
++                            && not (ffiPaths.Contains row.PublishedPath))
+                         |> List.map (fun row ->
+                             let destination = Path.Combine(published, Path.GetFileName row.PublishedPath)
+                             File.Copy(row.PublishedPath, destination, true)
+                             destination)
++
+                     File.Copy(producerLink, Path.Combine(published, "producer-native-link.json"), true)
+ 
+ 
+@@ -167,7 +216,12 @@ module BorrowMatrixArtifact =
+                             evidence["consumerImportReached"] <- JsonValue.Create true
+                             save ()
+ 
+-                            Service.compilePublishedPackageSourceFreeWithOptimizationFor request "baseline" target sources packages
++                            Service.compilePublishedPackageSourceFreeWithOptimizationFor
++                                request
++                                "baseline"
++                                target
++                                sources
++                                packages
+                             |> Result.mapError consumerFailure)
+                         |> Result.bind (fun compiled ->
+                             Directory.CreateDirectory out |> ignore
+@@ -186,12 +240,22 @@ module BorrowMatrixArtifact =
+                             evidence["consumerObjectSha256"] <- JsonValue.Create(hash compiled.Artifact.ObjectBytes)
+                             save ()
+ 
+-                            Service.createLinkPlanManyWithNative target linkerPath (objectPath :: objects) executable nativeInputs nativeOrder runtime
++                            Service.createLinkPlanManyWithNative
++                                target
++                                linkerPath
++                                (objectPath :: objects)
++                                executable
++                                nativeInputs
++                                nativeOrder
++                                runtime
+                             |> Result.bind Service.verifyLinkPlan
+                             |> Result.mapError InfrastructureFailure
+                             |> Result.bind (fun verified ->
+-                                Service.withNativeLinkEvidence out (Path.Combine(directory, "consumer-native-link.json"))
+-                                    (fun () -> Service.linkVerifiedFor request compiled.Artifact.CodegenIdentity verified))))))
++                                Service.withNativeLinkEvidence
++                                    out
++                                    (Path.Combine(directory, "consumer-native-link.json"))
++                                    (fun () ->
++                                        Service.linkVerifiedFor request compiled.Artifact.CodegenIdentity verified))))))
+ 
+         match result with
+         | Ok executable -> 0, executable + Environment.NewLine, ""
+diff --git a/tests/Buk.Tests/BorrowMatrixToolTests.fs b/tests/Buk.Tests/BorrowMatrixToolTests.fs
+index 1cee4db17..dc8a7b55c 100644
+--- a/tests/Buk.Tests/BorrowMatrixToolTests.fs
++++ b/tests/Buk.Tests/BorrowMatrixToolTests.fs
+@@ -1692,24 +1692,58 @@ type BorrowMatrixArtifactEngineTests() =
+         if OperatingSystem.IsWindows() then
+             let root = LinkReceiptFixture.createPayload ()
+             LinkReceiptFixture.addSdkOccurrences root
+-            LinkReceiptFixture.write root "app/src/main.buk" "// expect-verdict: accept\n// expect-exit: 42\nmodule Main; export func Main(): i32 { return 42; }"
++
++            LinkReceiptFixture.write
++                root
++                "app/src/main.buk"
++                "// expect-verdict: accept\n// expect-exit: 42\nmodule Main; export func Main(): i32 { return 42; }"
++
+             for engine in [ "in-process"; "command-line" ] do
+                 let output = Path.Combine(root, engine)
+-                let code, text = BorrowMatrixTools.pwsh (TimeSpan.FromMinutes 5.0)
+-                                    [ BorrowMatrixTools.script "borrow-matrix.ps1"; "snapshot"; "-Engine"; engine
+-                                      "-Jobs"; "1"; "-Path"; Path.Combine(root, "app"); "-Output"; output ]
++
++                let code, text =
++                    BorrowMatrixTools.pwsh
++                        (TimeSpan.FromMinutes 5.0)
++                        [ BorrowMatrixTools.script "borrow-matrix.ps1"
++                          "snapshot"
++                          "-Engine"
++                          engine
++                          "-Jobs"
++                          "1"
++                          "-Path"
++                          Path.Combine(root, "app")
++                          "-Output"
++                          output ]
++
+                 File.WriteAllText(Path.Combine(root, engine + "-snapshot.log"), text)
+                 Assert.True(code = 0, text)
+-                let planPath = Path.Combine(output, if engine = "command-line" then "chunk-0.json" else "plan.json")
++
++                let planPath =
++                    Path.Combine(
++                        output,
++                        if engine = "command-line" then
++                            "chunk-0.json"
++                        else
++                            "plan.json"
++                    )
++
+                 use plan = JsonDocument.Parse(File.ReadAllText planPath)
+                 let cases = plan.RootElement.GetProperty("cases").EnumerateArray() |> Seq.toList
+                 let case = Assert.Single cases
+                 let directory = case.GetProperty("directory").GetString()
+-                use outcome = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "outcome.json")))
++
++                use outcome =
++                    JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "outcome.json")))
++
+                 Assert.Equal("accepted", outcome.RootElement.GetProperty("kind").GetString())
+                 Assert.Equal(42, outcome.RootElement.GetProperty("runExit").GetInt32())
++
+                 for boundary in [ "before"; "after" ] do
+-                    use witness = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "runtime-instrumentation-" + boundary + ".json")))
++                    use witness =
++                        JsonDocument.Parse(
++                            File.ReadAllText(Path.Combine(directory, "runtime-instrumentation-" + boundary + ".json"))
++                        )
++
+                     let row = witness.RootElement.GetProperty("nativeLink")
+                     Assert.Equal(3, row.GetProperty("SdkLibraries").GetArrayLength())
+                     Assert.Equal(1, row.GetProperty("RuntimePayloads").GetArrayLength())
+@@ -1717,10 +1751,19 @@ type BorrowMatrixArtifactEngineTests() =
+                     let sourcePath = payload.GetProperty("SourcePath").GetString()
+                     let deployedPath = payload.GetProperty("DeployedPath").GetString()
+                     Assert.Equal<string>(File.ReadAllText sourcePath, File.ReadAllText deployedPath)
+-                    let files = witness.RootElement.GetProperty(if engine = "command-line" then "files" else "nativeFiles")
+-                    let paths = files.EnumerateArray() |> Seq.map (fun item -> item.GetProperty(if engine = "command-line" then "path" else "Item1").GetString()) |> Seq.toList
++
++                    let files =
++                        witness.RootElement.GetProperty(if engine = "command-line" then "files" else "nativeFiles")
++
++                    let paths =
++                        files.EnumerateArray()
++                        |> Seq.map (fun item ->
++                            item.GetProperty(if engine = "command-line" then "path" else "Item1").GetString())
++                        |> Seq.toList
++
+                     Assert.Contains(deployedPath, paths)
+                     Assert.Contains(sourcePath, paths)
++
+                     for sdk in row.GetProperty("SdkLibraries").EnumerateArray() do
+                         let selected = sdk.GetProperty("Path").GetString()
+                         Assert.True((paths |> List.filter ((=) selected) |> List.length) >= 3)
+@@ -1730,33 +1773,77 @@ type BorrowMatrixArtifactEngineTests() =
+         if OperatingSystem.IsWindows() then
+             let root = LinkReceiptFixture.createPayload ()
+             LinkReceiptFixture.addSdkOccurrences root
+-            LinkReceiptFixture.write root "lib/buk.toml" "[package]\nname = \"receipt-lib\"\nkind = \"library\"\nroot = \"src\"\n"
++
++            LinkReceiptFixture.write
++                root
++                "lib/buk.toml"
++                "[package]\nname = \"receipt-lib\"\nkind = \"library\"\nroot = \"src\"\n"
++
+             LinkReceiptFixture.write root "lib/src/lib.buk" "module Receipt.Lib; export func Read(): i32 { return 42; }"
+             File.AppendAllText(LinkReceiptFixture.manifest root, "\n[dependencies]\nlib = { path = \"../lib\" }\n")
+-            LinkReceiptFixture.write root "consumer/main.buk" "module Main; import Receipt.Lib.{Read}; export func Main(): i32 { return Read(); }"
++
++            LinkReceiptFixture.write
++                root
++                "consumer/main.buk"
++                "module Main; import Receipt.Lib.{Read}; export func Main(): i32 { return Read(); }"
++
+             let output = Path.Combine(root, "out")
+-            let code, stdout, stderr = BorrowMatrixArtifact.build root (LinkReceiptFixture.manifest root) output
++
++            let code, stdout, stderr =
++                BorrowMatrixArtifact.build root (LinkReceiptFixture.manifest root) output
++
+             File.WriteAllText(Path.Combine(root, "sourcefree-build.stdout.log"), stdout)
+             File.WriteAllText(Path.Combine(root, "sourcefree-build.stderr.log"), stderr)
+             Assert.True(code = 0, stderr)
+-            for name in [ "lib"; "app" ] do Assert.False(Directory.Exists(Path.Combine(root, name)))
++
++            for name in [ "lib"; "app" ] do
++                Assert.False(Directory.Exists(Path.Combine(root, name)))
++
+             let evidence = Path.Combine(root, "consumer-native-link.json")
+             let row = NativeSupport.linkedObservation evidence
+-            let published = Path.Combine(root, "consumer", "published") + string Path.DirectorySeparatorChar
+-            let producer = NativeSupport.linkedObservation (Path.Combine(root, "producer-native-link.json"))
++
++            let published =
++                Path.Combine(root, "consumer", "published") + string Path.DirectorySeparatorChar
++
++            let producer =
++                NativeSupport.linkedObservation (Path.Combine(root, "producer-native-link.json"))
++
+             let payload = row.RuntimePayloads.Head
+             Assert.Equal<string>(producer.RuntimePayloads.Head.RecordedSha256, payload.RecordedSha256)
+-            Assert.Equal<string list>(producer.SdkLibraries |> List.map _.InputId, row.SdkLibraries |> List.map _.InputId)
+-            Assert.Equal<string option list>(producer.SdkLibraries |> List.map _.RecordedSha256, row.SdkLibraries |> List.map _.RecordedSha256)
++
++            Assert.Equal<string list>(
++                producer.SdkLibraries |> List.map _.InputId,
++                row.SdkLibraries |> List.map _.InputId
++            )
++
++            Assert.Equal<string option list>(
++                producer.SdkLibraries |> List.map _.RecordedSha256,
++                row.SdkLibraries |> List.map _.RecordedSha256
++            )
++
+             Assert.StartsWith(published, payload.SourcePath)
++
+             for input in row.NativeInputs do
+                 match input.Path with
+                 | Some path when input.Kind <> "system" -> Assert.StartsWith(published, path)
+                 | _ -> ()
++
+             Assert.Equal(3, row.SdkLibraries.Length)
+-            let finish = NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence row.OutputPath output
+-            let result = ChildProcess.run (NativeSupport.oracleRequest ()) (ProcessStartInfo(row.OutputPath))
+-            File.WriteAllText(Path.Combine(root, "sourcefree-run.json"), JsonSerializer.Serialize {| exitCode = result.ExitCode; stdout = result.StandardOutput; stderr = result.StandardError |})
++
++            let finish =
++                NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence row.OutputPath output
++
++            let result =
++                ChildProcess.run (NativeSupport.oracleRequest ()) (ProcessStartInfo(row.OutputPath))
++
++            File.WriteAllText(
++                Path.Combine(root, "sourcefree-run.json"),
++                JsonSerializer.Serialize
++                    {| exitCode = result.ExitCode
++                       stdout = result.StandardOutput
++                       stderr = result.StandardError |}
++            )
++
+             finish ()
+             Assert.Equal(42, result.ExitCode)
+ 
+diff --git a/tests/Buk.Tests/LinkReceiptTests.fs b/tests/Buk.Tests/LinkReceiptTests.fs
+index 444cad029..18a382e89 100644
+--- a/tests/Buk.Tests/LinkReceiptTests.fs
++++ b/tests/Buk.Tests/LinkReceiptTests.fs
+@@ -85,7 +85,8 @@ module internal LinkReceiptFixture =
+     let addSdkOccurrences root =
+         File.AppendAllText(
+             Path.Combine(root, "app", "buk.toml"),
+-            $"\n[native.system.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"sdk\" }}, {{ group = [\"sdk\"] }}, {{ whole_archive = \"sdk\" }}]\n[native.system.targets.\"{Helpers.target.Triple}\".inputs.sdk]\nkind = \"system-library\"\nname = \"user32.lib\"\n")
++            $"\n[native.system.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"sdk\" }}, {{ group = [\"sdk\"] }}, {{ whole_archive = \"sdk\" }}]\n[native.system.targets.\"{Helpers.target.Triple}\".inputs.sdk]\nkind = \"system-library\"\nname = \"user32.lib\"\n"
++        )
+ 
+     let manifest root = Path.Combine(root, "app", "buk.toml")
+ 
+@@ -453,50 +454,117 @@ type LinkReceiptTests() =
+             let root = createPayload ()
+             addSdkOccurrences root
+             let settings = environment root
+-            let request = storeRequest settings CancellationToken.None |> BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1"
++
++            let request =
++                storeRequest settings CancellationToken.None
++                |> BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1"
++
+             let output = Path.Combine(root, "out")
+             let evidence = Path.Combine(root, "link.json")
+-            let build () = Service.withNativeLinkEvidence output evidence (fun () -> Service.buildWithOptionsFor request { Inspect = false } "baseline" (manifest root) output) |> Helpers.get
+-            let rows () = JsonSerializer.Deserialize<NativeLinkObservation array>(File.ReadAllText evidence)
++
++            let build () =
++                Service.withNativeLinkEvidence output evidence (fun () ->
++                    Service.buildWithOptionsFor request { Inspect = false } "baseline" (manifest root) output)
++                |> Helpers.get
++
++            let rows () =
++                JsonSerializer.Deserialize<NativeLinkObservation array>(File.ReadAllText evidence)
++
+             let cold = build ()
+             let completed = rows () |> Array.find (fun row -> row.State = "completed")
+             Assert.True(completed.RuntimePayloads.Head.DeployedSha256.IsNone)
+             Assert.Equal(3, completed.SdkLibraries.Length)
+             Assert.Equal<int list>([ 0; 1; 2 ], completed.SdkLibraries |> List.map _.Occurrence)
+-            let sdkId = (completed.NativeInputs |> List.find (fun input -> input.Kind = "system" && input.Path.IsNone)).Id
++
++            let sdkId =
++                (completed.NativeInputs
++                 |> List.find (fun input -> input.Kind = "system" && input.Path.IsNone))
++                    .Id
++
+             Assert.Equal<string list>(List.replicate 3 sdkId, completed.SdkLibraries |> List.map _.InputId)
+-            Assert.Equal<string list>([ "input"; "group"; "whole-archive" ], completed.NativeOrder |> List.filter (fun item -> List.contains sdkId item.InputIds) |> List.map _.Kind)
++
++            Assert.Equal<string list>(
++                [ "input"; "group"; "whole-archive" ],
++                completed.NativeOrder
++                |> List.filter (fun item -> List.contains sdkId item.InputIds)
++                |> List.map _.Kind
++            )
++
+             Assert.NotEmpty completed.SystemLibraries
+             let originalJson = JsonSerializer.Serialize(rows ())
+-            let roundtrip = JsonSerializer.Deserialize<NativeLinkObservation array>(originalJson)
++
++            let roundtrip =
++                JsonSerializer.Deserialize<NativeLinkObservation array>(originalJson)
++
+             Assert.Equal<string>(originalJson, JsonSerializer.Serialize roundtrip)
+-            let finish = NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence cold.ExecutablePath output
++
++            let finish =
++                NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence cold.ExecutablePath output
++
+             let outcome = ChildProcess.run request (ProcessStartInfo(cold.ExecutablePath))
+-            File.WriteAllText(Path.Combine(output, "cold-run.json"), JsonSerializer.Serialize {| exitCode = outcome.ExitCode; stdout = outcome.StandardOutput; stderr = outcome.StandardError |})
++
++            File.WriteAllText(
++                Path.Combine(output, "cold-run.json"),
++                JsonSerializer.Serialize
++                    {| exitCode = outcome.ExitCode
++                       stdout = outcome.StandardOutput
++                       stderr = outcome.StandardError |}
++            )
++
+             finish ()
+             Assert.Equal(42, outcome.ExitCode)
+             let warm = build ()
+             Assert.False(rows () |> Array.exists (fun row -> row.State = "launch"))
+             let reused = rows () |> Array.find (fun row -> row.State = "receipt-reused")
+             let reuseJson = JsonSerializer.Serialize(rows ())
+-            Assert.Equal<string>(reuseJson, JsonSerializer.Serialize(JsonSerializer.Deserialize<NativeLinkObservation array>(reuseJson)))
++
++            Assert.Equal<string>(
++                reuseJson,
++                JsonSerializer.Serialize(JsonSerializer.Deserialize<NativeLinkObservation array>(reuseJson))
++            )
++
+             Assert.Equal(Some reused.RuntimePayloads.Head.RecordedSha256, reused.RuntimePayloads.Head.DeployedSha256)
+-            let finish = NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence warm.ExecutablePath output
++
++            let finish =
++                NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence warm.ExecutablePath output
++
+             let outcome = ChildProcess.run request (ProcessStartInfo(warm.ExecutablePath))
+-            File.WriteAllText(Path.Combine(output, "reuse-run.json"), JsonSerializer.Serialize {| exitCode = outcome.ExitCode; stdout = outcome.StandardOutput; stderr = outcome.StandardError |})
++
++            File.WriteAllText(
++                Path.Combine(output, "reuse-run.json"),
++                JsonSerializer.Serialize
++                    {| exitCode = outcome.ExitCode
++                       stdout = outcome.StandardOutput
++                       stderr = outcome.StandardError |}
++            )
++
+             finish ()
+             Assert.Equal(42, outcome.ExitCode)
+             let payload = reused.RuntimePayloads.Head
+-            let finish = NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence warm.ExecutablePath output
++
++            let finish =
++                NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence warm.ExecutablePath output
++
+             File.WriteAllText(payload.DeployedPath, "mutated deployed payload")
+             Assert.ThrowsAny<Exception>(fun () -> finish ()) |> ignore
+             // The same witness refuses a changed destination before execution, too.
+-            Assert.ThrowsAny<Exception>(fun () -> NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence warm.ExecutablePath output |> ignore) |> ignore
++            Assert.ThrowsAny<Exception>(fun () ->
++                NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence warm.ExecutablePath output
++                |> ignore)
++            |> ignore
++
+             File.Copy(payload.SourcePath, payload.DeployedPath, true)
+-            let finish = NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence warm.ExecutablePath output
++
++            let finish =
++                NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence warm.ExecutablePath output
++
+             File.AppendAllText(payload.SourcePath, "changed authenticated payload source")
+             Assert.ThrowsAny<Exception>(fun () -> finish ()) |> ignore
+-            Assert.ThrowsAny<Exception>(fun () -> NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence warm.ExecutablePath output |> ignore) |> ignore
++
++            Assert.ThrowsAny<Exception>(fun () ->
++                NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence warm.ExecutablePath output
++                |> ignore)
++            |> ignore
+ 
+     [<Theory; Trait("Category", "Native")>]
+     [<InlineData("executable")>]
+@@ -513,9 +581,13 @@ type LinkReceiptTests() =
+             let request = storeRequest settings CancellationToken.None
+             let output = Path.Combine(root, "out")
+             let evidence = Path.Combine(root, "link.json")
+-            let action () = Service.buildWithOptionsFor request { Inspect = false } "baseline" (manifest root) output
++
++            let action () =
++                Service.buildWithOptionsFor request { Inspect = false } "baseline" (manifest root) output
++
+             Service.withNativeLinkEvidence output evidence action |> Helpers.get |> ignore
+             let row = NativeSupport.linkedObservation evidence
++
+             let protectedPath =
+                 match domain with
+                 | "executable" -> row.OutputPath
+@@ -525,10 +597,13 @@ type LinkReceiptTests() =
+                 | "system" -> row.SystemLibraries.Head.Path
+                 | "sdk" -> row.SdkLibraries.Head.Path.Value
+                 | _ -> invalidOp domain
++
+             let before = File.ReadAllBytes protectedPath
++
+             match Service.withNativeLinkEvidence output protectedPath action with
+             | Error(InfrastructureFailure message) -> Assert.Contains("cannot overwrite", message)
+             | other -> failwithf "expected typed protected-path failure, got %A" other
++
+             Assert.Equal<byte array>(before, File.ReadAllBytes protectedPath)
+ 
+     [<Fact; Trait("Category", "Native")>]
+@@ -539,48 +614,76 @@ type LinkReceiptTests() =
+             let request = storeRequest settings CancellationToken.None
+             let output = Path.Combine(root, "out")
+             let evidence = Path.Combine(root, "link.json")
+-            let action () = Service.buildWithOptionsFor request { Inspect = false } "baseline" (manifest root) output
++
++            let action () =
++                Service.buildWithOptionsFor request { Inspect = false } "baseline" (manifest root) output
++
+             let artifact = Service.withNativeLinkEvidence output evidence action |> Helpers.get
+             let bytes = File.ReadAllBytes artifact.ExecutablePath
+             let failedEarly () : Result<BuildArtifact, CompilerFailure> = Error CompilationCancelled
++
+             match Service.withNativeLinkEvidence output artifact.ExecutablePath failedEarly with
+             | Error CompilationCancelled -> ()
+             | other -> failwithf "early failed action lost precedence: %A" other
++
+             Assert.Equal<byte array>(bytes, File.ReadAllBytes artifact.ExecutablePath)
+             let blocked = Path.Combine(root, "blocked")
+             Directory.CreateDirectory blocked |> ignore
++
+             for path in [ artifact.ExecutablePath; blocked ] do
+-                let failed () = action () |> Result.bind (fun _ -> Error CompilationCancelled)
++                let failed () =
++                    action () |> Result.bind (fun _ -> Error CompilationCancelled)
++
+                 match Service.withNativeLinkEvidence output path failed with
+                 | Error CompilationCancelled -> ()
+                 | other -> failwithf "evidence replaced the original action error: %A" other
++
+             match Service.withNativeLinkEvidence output blocked action with
+             | Error(InfrastructureFailure _) -> ()
+             | other -> failwithf "unwritable successful-action evidence escaped typed result: %A" other
++
+             let sentinel = InvalidOperationException "action sentinel"
+             let observed = ResizeArray<NativeLinkObservation>()
+-            let result, failures = Service.withNativeLinkObserver output observed.Add (fun () ->
+-                let caught = Assert.Throws<InvalidOperationException>(fun () ->
+-                    Service.withNativeLinkEvidence output artifact.ExecutablePath (fun () -> action () |> ignore; raise sentinel) |> ignore)
+-                Assert.Same(sentinel, caught)
+-                action ())
++
++            let result, failures =
++                Service.withNativeLinkObserver output observed.Add (fun () ->
++                    let caught =
++                        Assert.Throws<InvalidOperationException>(fun () ->
++                            Service.withNativeLinkEvidence output artifact.ExecutablePath (fun () ->
++                                action () |> ignore
++                                raise sentinel)
++                            |> ignore)
++
++                    Assert.Same(sentinel, caught)
++                    action ())
++
+             result |> Helpers.get |> ignore
+             Assert.Empty failures
+             Assert.NotEmpty observed
+             let mutable called = false
+-            match Service.withNativeLinkEvidence output "relative.json" (fun () -> called <- true; Ok()) with
++
++            match
++                Service.withNativeLinkEvidence output "relative.json" (fun () ->
++                    called <- true
++                    Ok())
++            with
+             | Error(InfrastructureFailure _) -> Assert.False called
+             | other -> failwithf "relative Service path escaped validation: %A" other
+             // An admitted opaque object with this real producer's strong Main symbol makes
+             // the canonical linker fail; no fake process or weakened verifier is used.
+             let duplicate = Path.Combine(root, "app", "vendor", "duplicate.obj")
+             File.Copy(artifact.ObjectPath, duplicate)
+-            File.AppendAllText(manifest root,
+-                $"\n[native.duplicate.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"duplicate\" }}]\n[native.duplicate.targets.\"{Helpers.target.Triple}\".inputs.duplicate]\nkind = \"object-file\"\npath = \"vendor/duplicate.obj\"\n")
++
++            File.AppendAllText(
++                manifest root,
++                $"\n[native.duplicate.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"duplicate\" }}]\n[native.duplicate.targets.\"{Helpers.target.Triple}\".inputs.duplicate]\nkind = \"object-file\"\npath = \"vendor/duplicate.obj\"\n"
++            )
++
+             for path in [ artifact.ExecutablePath; blocked ] do
+                 match Service.withNativeLinkEvidence output path action with
+                 | Error(InfrastructureFailure message) -> Assert.Contains("LNK006 linker failed", message)
+                 | other -> failwithf "evidence replaced the actual linker failure: %A" other
++
+             Assert.Equal<byte array>(bytes, File.ReadAllBytes artifact.ExecutablePath)
+ 
+     [<Fact; Trait("Category", "Native")>]
+@@ -589,24 +692,58 @@ type LinkReceiptTests() =
+             let root = createPayload ()
+             addSdkOccurrences root
+             let settings = environment root
+-            let request = storeRequest settings CancellationToken.None |> BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1"
++
++            let request =
++                storeRequest settings CancellationToken.None
++                |> BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1"
++
+             let output = Path.Combine(root, "out")
+             let evidence = Path.Combine(root, "link.json")
+-            let artifact = Service.withNativeLinkEvidence output evidence (fun () -> Service.buildWithOptionsFor request { Inspect = false } "baseline" (manifest root) output) |> Helpers.get
+-            let rows = JsonSerializer.Deserialize<NativeLinkObservation array>(File.ReadAllText evidence)
+-            let selected = (rows |> Array.find (fun row -> row.State = "completed")).SdkLibraries.Head.Path.Value
++
++            let artifact =
++                Service.withNativeLinkEvidence output evidence (fun () ->
++                    Service.buildWithOptionsFor request { Inspect = false } "baseline" (manifest root) output)
++                |> Helpers.get
++
++            let rows =
++                JsonSerializer.Deserialize<NativeLinkObservation array>(File.ReadAllText evidence)
++
++            let selected =
++                (rows |> Array.find (fun row -> row.State = "completed")).SdkLibraries.Head.Path.Value
++
+             let privateCopy = Path.Combine(root, "selected-sdk-copy.lib")
+             let originalSelected = File.ReadAllBytes selected
+             File.Copy(selected, privateCopy)
+             // Structural negative fixture only: retain the actual selected bytes/identity and
+             // occurrences in an isolated copy. It is never a link or native-execution witness.
+-            let isolated = rows |> Array.map (fun row -> { row with SdkLibraries = row.SdkLibraries |> List.map (fun sdk -> { sdk with Path = Some privateCopy }) })
++            let isolated =
++                rows
++                |> Array.map (fun row ->
++                    { row with
++                        SdkLibraries = row.SdkLibraries |> List.map (fun sdk -> { sdk with Path = Some privateCopy }) })
++
+             let negative = Path.Combine(root, "isolated-sdk-negative.json")
+             File.WriteAllText(negative, JsonSerializer.Serialize isolated)
+-            let finish = NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" negative artifact.ExecutablePath output
++
++            let finish =
++                NativeSupport.recordRuntimeInstrumentation
++                    "poison-quarantine-v1"
++                    negative
++                    artifact.ExecutablePath
++                    output
++
+             File.AppendAllText(privateCopy, "changed isolated SDK bytes")
+             Assert.ThrowsAny<Exception>(fun () -> finish ()) |> ignore
+-            Assert.ThrowsAny<Exception>(fun () -> NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" negative artifact.ExecutablePath output |> ignore) |> ignore
++
++            Assert.ThrowsAny<Exception>(fun () ->
++                NativeSupport.recordRuntimeInstrumentation
++                    "poison-quarantine-v1"
++                    negative
++                    artifact.ExecutablePath
++                    output
++                |> ignore)
++            |> ignore
++
+             Assert.Equal<byte array>(originalSelected, File.ReadAllBytes selected)
+ 
+     [<Theory; Trait("Category", "Native")>]
+@@ -617,14 +754,29 @@ type LinkReceiptTests() =
+     member _.``CLI evidence paths render typed JSON failures and resolve request-relative output``(domain: string) =
+         if OperatingSystem.IsWindows() then
+             let root = createPayload ()
+-            let settings = { (environment root) with WorkingDirectory = root }
++
++            let settings =
++                { (environment root) with
++                    WorkingDirectory = root }
++
+             let evidence = Path.Combine(root, "link.json")
+-            let arguments path = [ "build"; "app/buk.toml"; "--out"; "out"; "--diagnostics"; "json"; "--native-link-evidence"; path ]
++
++            let arguments path =
++                [ "build"
++                  "app/buk.toml"
++                  "--out"
++                  "out"
++                  "--diagnostics"
++                  "json"
++                  "--native-link-evidence"
++                  path ]
++
+             let first, stdout, stderr = bukc settings (arguments "link.json")
+             File.WriteAllText(Path.Combine(root, "cli-initial.stdout.log"), stdout)
+             File.WriteAllText(Path.Combine(root, "cli-initial.stderr.log"), stderr)
+             Assert.True(first = 0, stderr)
+             let row = NativeSupport.linkedObservation evidence
++
+             let path =
+                 match domain with
+                 | "executable" -> row.OutputPath
+@@ -635,19 +787,32 @@ type LinkReceiptTests() =
+                     directory
+                 | "relative" -> Path.Combine(root, "relative-evidence.json")
+                 | _ -> invalidOp domain
+-            let before = if File.Exists path then Some(File.ReadAllBytes path) else None
+-            let code, stdout, stderr = bukc settings (arguments (Path.GetRelativePath(root, path)))
++
++            let before =
++                if File.Exists path then
++                    Some(File.ReadAllBytes path)
++                else
++                    None
++
++            let code, stdout, stderr =
++                bukc settings (arguments (Path.GetRelativePath(root, path)))
++
+             File.WriteAllText(Path.Combine(root, "cli-result.stdout.log"), stdout)
+             File.WriteAllText(Path.Combine(root, "cli-result.stderr.log"), stderr)
++
+             if domain = "relative" then
+                 Assert.True(code = 0, stderr)
+-                let rows = JsonSerializer.Deserialize<NativeLinkObservation array>(File.ReadAllText path)
++
++                let rows =
++                    JsonSerializer.Deserialize<NativeLinkObservation array>(File.ReadAllText path)
++
+                 Assert.True(rows |> Array.exists (fun row -> row.State = "receipt-reused"))
+             else
+                 Assert.NotEqual(0, code)
+                 use document = JsonDocument.Parse stderr
+                 Assert.Equal("infrastructure", document.RootElement.GetProperty("failure").GetString())
+                 Assert.Contains("native", document.RootElement.GetProperty("message").GetString())
++
+             match before with
+             | Some bytes -> Assert.Equal<byte array>(bytes, File.ReadAllBytes path)
+             | None -> ()
+diff --git a/tests/Buk.Tests/NativeSupport.fs b/tests/Buk.Tests/NativeSupport.fs
+index 3d4160b57..941d2650e 100644
+--- a/tests/Buk.Tests/NativeSupport.fs
++++ b/tests/Buk.Tests/NativeSupport.fs
+@@ -172,10 +172,13 @@ module internal NativeSupport =
+ 
+         let nativeInputs () =
+             [ for input in observation.NativeInputs do
+-                  for path in input.Path |> Option.toList do yield path, hashFile path
+-              for library in observation.SystemLibraries do yield library.Path, hashFile library.Path
++                  for path in input.Path |> Option.toList do
++                      yield path, hashFile path
++              for library in observation.SystemLibraries do
++                  yield library.Path, hashFile library.Path
+               for library in observation.SdkLibraries do
+-                  for path in library.Path |> Option.toList do yield path, hashFile path
++                  for path in library.Path |> Option.toList do
++                      yield path, hashFile path
+               for payload in observation.RuntimePayloads do
+                   yield payload.SourcePath, hashFile payload.SourcePath
+                   yield payload.DeployedPath, hashFile payload.DeployedPath ]
+@@ -214,17 +217,21 @@ module internal NativeSupport =
+         for library in observation.SystemLibraries do
+             Assert.Equal<string>(library.RecordedSha256, library.CurrentSha256)
+             Assert.Equal<string>(library.CurrentSha256, hashFile library.Path)
++
+         for occurrence, library in observation.SdkLibraries |> List.indexed do
+             Assert.Equal(occurrence, library.Occurrence)
++
+             match library.Path with
+             | Some path ->
+                 Assert.Equal(library.RecordedSha256, library.CurrentSha256)
+                 Assert.Equal(Some(hashFile path), library.CurrentSha256)
+             | None -> ()
++
+         for payload in observation.RuntimePayloads do
+             Assert.Equal<string>(payload.RecordedSha256, payload.SourceSha256)
+             Assert.Equal<string>(payload.RecordedSha256, hashFile payload.SourcePath)
+             Assert.Equal<string>(payload.RecordedSha256, hashFile payload.DeployedPath)
++
+             if observation.State = "receipt-reused" then
+                 Assert.Equal(Some payload.RecordedSha256, payload.DeployedSha256)
+ 
+diff --git a/tests/Buk.Tests/RuntimeOracleTests.fs b/tests/Buk.Tests/RuntimeOracleTests.fs
+index 9be8f8852..153f751b3 100644
+--- a/tests/Buk.Tests/RuntimeOracleTests.fs
++++ b/tests/Buk.Tests/RuntimeOracleTests.fs
+@@ -326,10 +326,13 @@ type RuntimeOracleTests() =
+             Assert.Equal(artifact.CodegenIdentity, root.GetProperty("CodegenIdentity").GetString())
+             Assert.Equal(AbsolutePath.normalize artifact.ExecutablePath, root.GetProperty("OutputPath").GetString())
+             Assert.Equal(17, root.EnumerateObject() |> Seq.length)
++
+             for library in root.GetProperty("SystemLibraries").EnumerateArray() do
+                 Assert.Equal(3, library.EnumerateObject() |> Seq.length)
++
+             for library in root.GetProperty("SdkLibraries").EnumerateArray() do
+                 Assert.Equal(6, library.EnumerateObject() |> Seq.length)
++
+             for payload in root.GetProperty("RuntimePayloads").EnumerateArray() do
+                 Assert.Equal(8, payload.EnumerateObject() |> Seq.length)
+ 

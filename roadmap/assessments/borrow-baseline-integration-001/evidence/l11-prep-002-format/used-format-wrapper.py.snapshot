@@ -1,0 +1,55 @@
+"""BR41 L11-PREP-002: exactly one supported formatter, authentic raw pre/post custody."""
+from pathlib import Path
+import hashlib,json,os,subprocess
+from datetime import datetime,timezone
+
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'l11-prep-002-format'
+COORD=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution')
+ENV=dict(os.environ,GIT_OPTIONAL_LOCKS='0')
+for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE'):ENV.pop(key,None)
+def git(*args):
+    run=subprocess.run(['git','-C',str(ROOT),*args],capture_output=True,env=ENV)
+    if run.returncode:raise RuntimeError(run.stderr.decode())
+    return run.stdout
+def sha(data):return hashlib.sha256(data).hexdigest()
+def save(name,value):(OUT/name).write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8',newline='\n')
+
+head=git('rev-parse','HEAD').decode().strip()
+tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if head!='ee81cb5a1b6fd8400c4337eec2db16871992a432' or tree!='ddf6237ffb8c06d67d68d15af016f37a12a03789' or git('status','--porcelain'):raise RuntimeError('exact clean BR41 checkpoint required')
+lease=json.loads((COORD/'lease-state.json').read_text(encoding='utf-8-sig'))
+if lease['activeLease']!='L11-PREP-002' or not lease['go'] or lease['owner']!='01a13748-509c-7e13-9a48-06b42bb68019':raise RuntimeError('matching actual ROOT formatter-only lease required')
+for key in ('BUK_PERF_PARITY_CAPTURE','BUK_BORROW_BASELINE_PARITY_CAPTURE','BUK_ORACLE_CONTROL_EXPECTED','DOTNET_PROCESSOR_COUNT'):
+    if key in ENV:raise RuntimeError(key+' must be absent')
+if OUT.exists():raise RuntimeError('fresh formatter packet required; no overwrite or retry')
+OUT.mkdir()
+(OUT/'used-format-wrapper.py.snapshot').write_bytes(Path(__file__).read_bytes())
+(OUT/'lease-state-before-original.json').write_bytes((COORD/'lease-state.json').read_bytes())
+files=[path.decode('utf-8') for path in git('ls-files','-z').split(b'\0') if path and path.decode('utf-8').endswith(('.fs','.fsi'))]
+before={}
+for path in files:
+    raw=(ROOT/path).read_bytes()
+    before[path]=dict(bytes=len(raw),sha256=sha(raw),gitBlob=git('rev-parse',head+':'+path).decode().strip())
+    target=OUT/'before-format'/path
+    target.parent.mkdir(parents=True,exist_ok=True)
+    target.write_bytes(raw)
+(OUT/'source-delta-before-format.diff.log').write_bytes(git('diff','--no-ext-diff','--no-textconv','de88c48d180c46d8a771693ed6a2e94e80780a6a',head))
+arguments=['pwsh','-NoProfile','-File','./tools/buk.ps1','format']
+save('before-format.json',dict(lease='L11-PREP-002',sourceCommit=head,tree=tree,statusClean=True,command=arguments,files=before,forbiddenFlagsAbsent=True,buildTestCheckNativeExecuted=False))
+started=datetime.now(timezone.utc).isoformat()
+with (OUT/'format.stdout.log').open('wb') as stdout,(OUT/'format.stderr.log').open('wb') as stderr:
+    result=subprocess.run(arguments,cwd=ROOT,env=ENV,stdout=stdout,stderr=stderr)
+after={}
+for path in files:
+    raw=(ROOT/path).read_bytes()
+    after[path]=dict(bytes=len(raw),sha256=sha(raw))
+changed=[path for path in files if before[path]['sha256']!=after[path]['sha256'] or before[path]['bytes']!=after[path]['bytes']]
+for path in changed:
+    target=OUT/'after-format'/path
+    target.parent.mkdir(parents=True,exist_ok=True)
+    target.write_bytes((ROOT/path).read_bytes())
+(OUT/'formatter-working-delta.diff.log').write_bytes(git('diff','--no-ext-diff','--no-textconv',head))
+save('format-result.json',dict(lease='L11-PREP-002',sourceCommitBefore=head,treeBefore=tree,headAfter=git('rev-parse','HEAD').decode().strip(),exitCode=result.returncode,startedUtc=started,completedUtc=datetime.now(timezone.utc).isoformat(),arguments=arguments,formatterRuns=1,changedFiles=changed,before=before,after=after,stdout=dict(path='format.stdout.log',bytes=(OUT/'format.stdout.log').stat().st_size,sha256=sha((OUT/'format.stdout.log').read_bytes())),stderr=dict(path='format.stderr.log',bytes=(OUT/'format.stderr.log').stat().st_size,sha256=sha((OUT/'format.stderr.log').read_bytes())),buildTestCheckNativeExecuted=False))
+print(json.dumps(dict(phase='FORMAT PASS' if result.returncode==0 else 'FORMAT FAILED STOP',exit=result.returncode,formatterRuns=1,source=head,tree=tree,changedFiles=changed,packet=str(OUT))))
+if result.returncode:raise SystemExit(result.returncode)

@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "operation": "check",
+  "sourceFingerprint": "869fc9a44a0a9dc028d8db7239ee7bebf8cf401858bf96615c85e470524923b4",
+  "diagnostics": [
+    {
+      "id": "SEM351",
+      "file": "src/main.buk",
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "borrow",
+      "range": {
+        "start": 365,
+        "length": 40
+      },
+      "message": "a borrowed value in \u0027Make\u0027 escapes into storage, a result or a failure that outlives \u0027local\u0027",
+      "related": [
+        {
+          "start": 335,
+          "length": 29
+        },
+        {
+          "start": 304,
+          "length": 103
+        }
+      ],
+      "notes": [
+        "return or store an owned value instead of the borrowed one"
+      ]
+    }
+  ],
+  "facts": [],
+  "fixes": [],
+  "tests": []
+}

@@ -1,0 +1,342 @@
+{
+  "schemaVersion": 2,
+  "inputIdentity": "6cc39b0567a5cf00a7bbb92670b67403ded917553a7a6ad30c7932d358df3376",
+  "facts": {
+    "policy": "02403daf04787a6a7e7a24a1ffc572329c0fa1061041403dff5491bb24cb0374",
+    "inputs": [
+      {
+        "name": "Buk.Backend.Llvm.deps.json",
+        "sha256": "27177135b8c782a57d26860f8e6ee186c44d7abf2a98eea25125bb63531bb8e2"
+      },
+      {
+        "name": "Buk.Backend.Llvm.dll",
+        "sha256": "13251446129ec07ac6e8a44048b068e2e87189b8ae6f2273051a2db0f567052a"
+      },
+      {
+        "name": "Buk.Backend.Llvm.pdb",
+        "sha256": "6eee3e74c9b52e4e3aeb4dc91b6447e5e223d7b12c8f7d84bb6f2c08592e1def"
+      },
+      {
+        "name": "Buk.Base.dll",
+        "sha256": "7de8c2a10b9587ba2574e762a2c6b45cba7d3d7135e80965807eea70d83dc1e1"
+      },
+      {
+        "name": "Buk.Base.pdb",
+        "sha256": "6ec9f2edb501ba88da27525d1384b86c79c6c9f4b5d5a1b26a3c45ae4ee82f76"
+      },
+      {
+        "name": "Buk.Codegen.deps.json",
+        "sha256": "4aac6a9f9491a4445ca0bd04cf253d488a8b5af57ffc12d6cfd35d0c28b64b84"
+      },
+      {
+        "name": "Buk.Codegen.dll",
+        "sha256": "d841287bcc2f17fa07968c91c46b41206242013b4075cc8ec8c3201d16de86d7"
+      },
+      {
+        "name": "Buk.Codegen.pdb",
+        "sha256": "aa0ad23c1580e2c5ddeb38531a9b2361ccc537725539e4f50189fd95e70bce55"
+      },
+      {
+        "name": "Buk.Mir.deps.json",
+        "sha256": "466e7d5323f635797e138c4075bc799701cdbc2e46ef7c447bebd5c0d62e291c"
+      },
+      {
+        "name": "Buk.Mir.dll",
+        "sha256": "38eff2d39d075731da0a5b79b8a218b53d078eb97a4b5080d332bb2d94cf7c3e"
+      },
+      {
+        "name": "Buk.Mir.pdb",
+        "sha256": "75679e283b7013a00f4be9be91a7f9fc33532b4aaadd38cedf5f4ac7877f3d6d"
+      },
+      {
+        "name": "Buk.Project.dll",
+        "sha256": "f12aa7dcbad2d110a7fddcf44f3e2db9789150f100c5e13acb3ea596227a0853"
+      },
+      {
+        "name": "Buk.Project.pdb",
+        "sha256": "b34f30689a84cc5e2b1c65e0bd3f4de824707c9d8c300511edda1a2e35de93fb"
+      },
+      {
+        "name": "Buk.Semantics.dll",
+        "sha256": "01de074c5e2e5252fad704cbdd9e384e52d393efe2f11fed04d1b299f2d23a17"
+      },
+      {
+        "name": "Buk.Semantics.pdb",
+        "sha256": "aca4054c25c1583ddc0412e5a1cacb709486eb31d588fbe024cc6eb483943fd9"
+      },
+      {
+        "name": "Buk.SourceSyntax.dll",
+        "sha256": "fedd8c81c278487ac9d7a03eb4eca68c7bd8e92c71239a654bcf0f8d2c9a2a9b"
+      },
+      {
+        "name": "Buk.SourceSyntax.pdb",
+        "sha256": "7d5bc412ccb21809e8db9a378ef880ee97b686afddca0e9f6a4fe8eccab4f3c4"
+      },
+      {
+        "name": "bukc-host.deps.json",
+        "sha256": "b113b3db6bc66d02e4dd3c056dad1a190980fca401f4e330cff939cd24f442f4"
+      },
+      {
+        "name": "bukc-host.dll",
+        "sha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15"
+      },
+      {
+        "name": "bukc-host.exe",
+        "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+      },
+      {
+        "name": "bukc-host.pdb",
+        "sha256": "15ef13545f80f736007226efd5487fb7cd7dc1df51c5372d85235a0178d8b75b"
+      },
+      {
+        "name": "bukc-host.runtimeconfig.json",
+        "sha256": "b6526fe7a00374b8e8003f546c2ce9149dc42d03849f5a7343220317c93f729f"
+      },
+      {
+        "name": "cs/FSharp.Core.resources.dll",
+        "sha256": "d8bed9a1a675aef622f05591fd4fcd746bc893c8f6fc5632018c5eb68e5deffd"
+      },
+      {
+        "name": "de/FSharp.Core.resources.dll",
+        "sha256": "e7c81ac2f2363a32f41006a4d8343e620fb38145e6a38b3764be0b8ab28a4aca"
+      },
+      {
+        "name": "es/FSharp.Core.resources.dll",
+        "sha256": "c909638a3a6f86702d1636268df18d61c0fbc177be73fd8010368f82b6e44e11"
+      },
+      {
+        "name": "fr/FSharp.Core.resources.dll",
+        "sha256": "31290c3202fd14f1a2a35fa699f224766b21044fe317c8e9c000aba555b1d100"
+      },
+      {
+        "name": "FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      },
+      {
+        "name": "it/FSharp.Core.resources.dll",
+        "sha256": "4f74faa2ef6d9a0988e7176cfcf0d3ebf8e180dc465ab436da48065e0d176e12"
+      },
+      {
+        "name": "ja/FSharp.Core.resources.dll",
+        "sha256": "faa56a6b5f142468ee07f50a0e7e5571527d9b8663fc2f3d31c51cd9eeaf9e0d"
+      },
+      {
+        "name": "ko/FSharp.Core.resources.dll",
+        "sha256": "e4c7e85864fbc63fb932c39cba27cdf9f465bb5728120997c52f72fd6e1d33dc"
+      },
+      {
+        "name": "libLLVM.dll",
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+      },
+      {
+        "name": "LLVMSharp.dll",
+        "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+      },
+      {
+        "name": "LLVMSharp.Interop.dll",
+        "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+      },
+      {
+        "name": "pl/FSharp.Core.resources.dll",
+        "sha256": "30d631e5857b9c7f112890dbc19db1640fe00649a67d60a60bbfb46ad059ef87"
+      },
+      {
+        "name": "pt-BR/FSharp.Core.resources.dll",
+        "sha256": "0f229bc4cd7d1dda68159f99cacdcb9a1d365c63fb90aebc6b297bd9e0ebd2cc"
+      },
+      {
+        "name": "ru/FSharp.Core.resources.dll",
+        "sha256": "edcb2e60dca2eb3697e7663229211a94baedb69b0fd92a1b042f9b2aa7719328"
+      },
+      {
+        "name": "tr/FSharp.Core.resources.dll",
+        "sha256": "f2921cb3f61423ec3f5c757fa398c31525c2f0a97052044d566ce0f7eb287f9f"
+      },
+      {
+        "name": "zh-Hans/FSharp.Core.resources.dll",
+        "sha256": "df52190cdaceaddbfa2b2813d4b0e955f1683e97d0431e65030517ad692e3031"
+      },
+      {
+        "name": "zh-Hant/FSharp.Core.resources.dll",
+        "sha256": "5f1f986c4a175e7b67ff7ba4b5c21c121c670375f2e90e0b4551df72d2655e9b"
+      }
+    ],
+    "referenceCatalogs": {
+      "Buk.Base.dll": "2b9dce10b60cde23b12216093cb4a3da7186602c5a3eee2964fb52751fae157f",
+      "bukc.dll": "2b9dce10b60cde23b12216093cb4a3da7186602c5a3eee2964fb52751fae157f",
+      "Buk.SourceSyntax.dll": "67dae1fbb32f4bef6da2654677224ba0c8f0d2a4e17976c09360a7fdd4e84e15",
+      "Buk.Project.dll": "9ecdbc677c3ed10be086259185e438085e4dd06f08816efa06bd532d11d9a00e",
+      "Buk.Semantics.dll": "bd06237883923b1d631be50490a5123734a37cda35c2c847a3d7e2f8e684510b",
+      "Buk.Mir.dll": "0fa45aab575e5bb1fe9d91b970bbd25e5761dbb2e5e738be4b677c1e60876909",
+      "Buk.Codegen.dll": "626e60f6b55acdb59cabd9ac6ba1633f34702c030995f8f8146ce871e7bb546f",
+      "Buk.Backend.Llvm.dll": "a19231f06acf5245f03073da16ee1c8d9b8045e14ad1ee6295569d2bf8034d7a",
+      "bukc-host.dll": "e4156bcceb3784b7c1168223fc66272ed519eae09220fc1921e90d37d8459a79"
+    },
+    "client": "55101ea0247fa7e8080038a34c76054609ec021c86744d8f5204dc6a3d0af00a"
+  },
+  "directory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\compiler\\6cc39b0567a5cf00a7bbb92670b67403ded917553a7a6ad30c7932d358df3376-4eb2bf9a2f7d41538c2fbd679cbb50da",
+  "outputs": [
+    {
+      "name": "Buk.Backend.Llvm.dll",
+      "sha256": "023dfe984d1748c4d436bdad1406eb146cb16ad3ff6257ac879b2831c78da50f"
+    },
+    {
+      "name": "Buk.Backend.Llvm.pdb",
+      "sha256": "6eee3e74c9b52e4e3aeb4dc91b6447e5e223d7b12c8f7d84bb6f2c08592e1def"
+    },
+    {
+      "name": "Buk.Base.dll",
+      "sha256": "004580db592ed3f7496f7da2f382ed62636fe1c90bc4bb35aedede8e7428e041"
+    },
+    {
+      "name": "Buk.Base.pdb",
+      "sha256": "6ec9f2edb501ba88da27525d1384b86c79c6c9f4b5d5a1b26a3c45ae4ee82f76"
+    },
+    {
+      "name": "Buk.Codegen.dll",
+      "sha256": "9da4b81897ae3aee7134f6f732eb9ad23bebefb60462cf7c9b0cfb3bd5d67631"
+    },
+    {
+      "name": "Buk.Codegen.pdb",
+      "sha256": "aa0ad23c1580e2c5ddeb38531a9b2361ccc537725539e4f50189fd95e70bce55"
+    },
+    {
+      "name": "Buk.Mir.dll",
+      "sha256": "6c7185e5849b1aac7b3052f6c0c165e1d06828b2b7881a29af08e7a632002464"
+    },
+    {
+      "name": "Buk.Mir.pdb",
+      "sha256": "75679e283b7013a00f4be9be91a7f9fc33532b4aaadd38cedf5f4ac7877f3d6d"
+    },
+    {
+      "name": "Buk.Project.dll",
+      "sha256": "d5e82885c9b4f938a3b17d38cb0677af157181443fa94a5ba38555b7537bc44c"
+    },
+    {
+      "name": "Buk.Project.pdb",
+      "sha256": "b34f30689a84cc5e2b1c65e0bd3f4de824707c9d8c300511edda1a2e35de93fb"
+    },
+    {
+      "name": "Buk.Semantics.dll",
+      "sha256": "4405c412024324be7edce5fa6d8ba689df651d7ccecc14f7abd8bbdc6f5df43e"
+    },
+    {
+      "name": "Buk.Semantics.pdb",
+      "sha256": "aca4054c25c1583ddc0412e5a1cacb709486eb31d588fbe024cc6eb483943fd9"
+    },
+    {
+      "name": "Buk.SourceSyntax.dll",
+      "sha256": "902c8302ebe0aa620d0794d8c725b72b9df28064650eba364bc6edbfd00c2a4a"
+    },
+    {
+      "name": "Buk.SourceSyntax.pdb",
+      "sha256": "7d5bc412ccb21809e8db9a378ef880ee97b686afddca0e9f6a4fe8eccab4f3c4"
+    },
+    {
+      "name": "bukc-host.deps.json",
+      "sha256": "b113b3db6bc66d02e4dd3c056dad1a190980fca401f4e330cff939cd24f442f4"
+    },
+    {
+      "name": "bukc-host.dll",
+      "sha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba"
+    },
+    {
+      "name": "bukc-host.exe",
+      "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+    },
+    {
+      "name": "bukc-host.pdb",
+      "sha256": "15ef13545f80f736007226efd5487fb7cd7dc1df51c5372d85235a0178d8b75b"
+    },
+    {
+      "name": "bukc-host.runtimeconfig.json",
+      "sha256": "b6526fe7a00374b8e8003f546c2ce9149dc42d03849f5a7343220317c93f729f"
+    },
+    {
+      "name": "bukc.exe",
+      "sha256": "62aa30cf131534f6621b9f946d9d15ad21bbdad8d62f0b6fbe99b5afe8b5556f"
+    },
+    {
+      "name": "cs/FSharp.Core.resources.dll",
+      "sha256": "d8bed9a1a675aef622f05591fd4fcd746bc893c8f6fc5632018c5eb68e5deffd"
+    },
+    {
+      "name": "de/FSharp.Core.resources.dll",
+      "sha256": "e7c81ac2f2363a32f41006a4d8343e620fb38145e6a38b3764be0b8ab28a4aca"
+    },
+    {
+      "name": "es/FSharp.Core.resources.dll",
+      "sha256": "c909638a3a6f86702d1636268df18d61c0fbc177be73fd8010368f82b6e44e11"
+    },
+    {
+      "name": "fr/FSharp.Core.resources.dll",
+      "sha256": "31290c3202fd14f1a2a35fa699f224766b21044fe317c8e9c000aba555b1d100"
+    },
+    {
+      "name": "FSharp.Core.dll",
+      "sha256": "34240473c96a479f077d1776997dde661840de8f0905af78bb6bd58daa990a40"
+    },
+    {
+      "name": "it/FSharp.Core.resources.dll",
+      "sha256": "4f74faa2ef6d9a0988e7176cfcf0d3ebf8e180dc465ab436da48065e0d176e12"
+    },
+    {
+      "name": "ja/FSharp.Core.resources.dll",
+      "sha256": "faa56a6b5f142468ee07f50a0e7e5571527d9b8663fc2f3d31c51cd9eeaf9e0d"
+    },
+    {
+      "name": "ko/FSharp.Core.resources.dll",
+      "sha256": "e4c7e85864fbc63fb932c39cba27cdf9f465bb5728120997c52f72fd6e1d33dc"
+    },
+    {
+      "name": "libLLVM.dll",
+      "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+    },
+    {
+      "name": "LLVMSharp.dll",
+      "sha256": "3f2c2fcd161677a008373fe805d72f4ca5612a529dd925d6cd1929c6d12985c1"
+    },
+    {
+      "name": "LLVMSharp.Interop.dll",
+      "sha256": "f86c4a044f193731047d319646aee7c33e9861078623b1e577b28d4643b11d2e"
+    },
+    {
+      "name": "pl/FSharp.Core.resources.dll",
+      "sha256": "30d631e5857b9c7f112890dbc19db1640fe00649a67d60a60bbfb46ad059ef87"
+    },
+    {
+      "name": "pt-BR/FSharp.Core.resources.dll",
+      "sha256": "0f229bc4cd7d1dda68159f99cacdcb9a1d365c63fb90aebc6b297bd9e0ebd2cc"
+    },
+    {
+      "name": "ru/FSharp.Core.resources.dll",
+      "sha256": "edcb2e60dca2eb3697e7663229211a94baedb69b0fd92a1b042f9b2aa7719328"
+    },
+    {
+      "name": "tr/FSharp.Core.resources.dll",
+      "sha256": "f2921cb3f61423ec3f5c757fa398c31525c2f0a97052044d566ce0f7eb287f9f"
+    },
+    {
+      "name": "zh-Hans/FSharp.Core.resources.dll",
+      "sha256": "df52190cdaceaddbfa2b2813d4b0e955f1683e97d0431e65030517ad692e3031"
+    },
+    {
+      "name": "zh-Hant/FSharp.Core.resources.dll",
+      "sha256": "5f1f986c4a175e7b67ff7ba4b5c21c121c670375f2e90e0b4551df72d2655e9b"
+    }
+  ],
+  "crossgenAssemblies": [
+    "FSharp.Core.dll",
+    "LLVMSharp.dll",
+    "LLVMSharp.Interop.dll",
+    "Buk.Backend.Llvm.dll",
+    "Buk.Base.dll",
+    "Buk.Codegen.dll",
+    "Buk.Mir.dll",
+    "Buk.Project.dll",
+    "Buk.Semantics.dll",
+    "Buk.SourceSyntax.dll",
+    "bukc-host.dll"
+  ],
+  "publishMilliseconds": 6110.4968
+}

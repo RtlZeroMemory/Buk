@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "operation": "check",
+  "sourceFingerprint": "3b66ed7b13554a633a30e9a1169141e5e3964de5c437ae770975abfd7d206e39",
+  "diagnostics": [
+    {
+      "id": "SEM349",
+      "file": "src/main.buk",
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "borrow",
+      "range": {
+        "start": 584,
+        "length": 22
+      },
+      "message": "\u0027s\u0027 is borrowed across this await without a backing that stays valid while the function is suspended",
+      "related": [
+        {
+          "start": 565,
+          "length": 10
+        }
+      ],
+      "notes": [
+        "end the borrow before the await, or borrow from a place that outlives the suspension"
+      ]
+    }
+  ],
+  "facts": [],
+  "fixes": [],
+  "tests": []
+}

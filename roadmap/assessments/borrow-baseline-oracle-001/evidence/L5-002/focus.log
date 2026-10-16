@@ -1,0 +1,185 @@
+BUILD reuse
+R2R reuse (zero crossgen)
+Test run for C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:11.21]     Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 3) [FAIL]
+  Failed Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 3) [7 s]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM207"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 377
+                                  Length = 7 }
+                   Message = "borrowed value ownership cannot be transferred"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 315
+   at Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Int32 fault) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 779
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+[xUnit.net 00:00:11.45]     Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 1) [FAIL]
+[xUnit.net 00:00:11.65]     Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 2) [FAIL]
+[xUnit.net 00:00:11.82]     Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 0) [FAIL]
+[xUnit.net 00:00:12.04]     Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control [FAIL]
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+  Failed Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 1) [234 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM207"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 377
+                                  Length = 7 }
+                   Message = "borrowed value ownership cannot be transferred"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 315
+   at Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Int32 fault) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 779
+   at InvokeStub_RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 2) [199 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM207"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 377
+                                  Length = 7 }
+                   Message = "borrowed value ownership cannot be transferred"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 315
+   at Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Int32 fault) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 779
+   at InvokeStub_RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 0) [177 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM207"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 377
+                                  Length = 7 }
+                   Message = "borrowed value ownership cannot be transferred"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 315
+   at Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Int32 fault) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 779
+   at InvokeStub_RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control [219 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics
+  [{ Id = "SYN004"
+     Category = Syntax
+     Stage = "syntax"
+     FileId = Some SourceFileId 1
+     Range = Some { Start = 276
+                    Length = 6 }
+     Message = "expected declaration"
+     Related = []
+     Notes = [] }; { Id = "SYN004"
+                     Category = Syntax
+                     Stage = "syntax"
+                     FileId = Some SourceFileId 1
+                     Range = Some { Start = 283
+                                    Length = 3 }
+                     Message = "expected declaration"
+                     Related = []
+                     Notes = [] }; { Id = "SYN004"
+                                     Category = Syntax
+                                     Stage = "syntax"
+                                     FileId = Some SourceFileId 1
+                                     Range = Some { Start = 286
+                                                    Length = 1 }
+                                     Message = "expected declaration"
+                                     Related = []
+                                     Notes = [] };
+   { Id = "SYN004"
+     Category = Syntax
+     Stage = "syntax"
+     FileId = Some SourceFileId 1
+     Range = Some { Start = 287
+                    Length = 6 }
+     Message = "expected declaration"
+     Related = []
+     Notes = [] }; { Id = "SYN004"
+                     Category = Syntax
+                     Stage = "syntax"
+                     FileId = Some SourceFileId 1
+                     Range = Some { Start = 293
+                                    Length = 1 }
+                     Message = "expected declaration"
+                     Related = []
+                     Notes = [] }; { Id = "SYN004"
+                                     Category = Syntax
+                                     Stage = "syntax"
+                                     FileId = Some SourceFileId 1
+                                     Range = Some { Start = 294
+                                                    Length = 1 }
+                                     Message = "expected declaration"
+                                     Related = []
+                                     Notes = [] };
+   { Id = "SYN004"
+     Category = Syntax
+     Stage = "syntax"
+     FileId = Some SourceFileId 1
+     Range = Some { Start = 295
+                    Length = 9 }
+     Message = "expected declaration"
+     Related = []
+     Notes = [] }; { Id = "SYN004"
+                     Category = Syntax
+                     Stage = "syntax"
+                     FileId = Some SourceFileId 1
+                     Range = Some { Start = 304
+                                    Length = 1 }
+                     Message = "expected declaration"
+                     Related = []
+                     Notes = [] }; { Id = "SYN004"
+                                     Category = Syntax
+                                     Stage = "syntax"
+                                     FileId = Some SourceFileId 1
+                                     Range = Some { Start = 306
+                                                    Length = 8 }
+                                     Message = "expected declaration"
+                                     Related = []
+                                     Notes = [] };
+   { Id = "SYN004"
+     Category = Syntax
+     Stage = "syntax"
+     FileId = Some SourceFileId 1
+     Range = Some { Start = 314
+                    Length = 1 }
+     Message = "expected declaration"
+     Related = []
+     Notes = [] }; { Id = "SYN004"
+                     Category = Syntax
+                     Stage = "syntax"
+                     FileId = Some SourceFileId 1
+                     Range = Some { Start = 315
+                                    Length = 1 }
+                     Message = "expected declaration"
+                     Related = []
+                     Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 315
+   at Buk.Tests.RuntimeOracleTests.observedScratch(String mode, String source) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 334
+   at Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control() in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 988
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Results File: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\.buk\test-results\5dd04423511440d4bcb4cf9a42423359\k3nig_NULLPTRXDE_2026-10-13_19_10_51_net10.0.trx
+
+Failed!  - Failed:     5, Passed:     0, Skipped:     0, Total:     5, Duration: 8 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 13.9s, exit 1
+buk test failed: dotnet test failed

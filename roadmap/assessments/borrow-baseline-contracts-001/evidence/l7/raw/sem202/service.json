@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "operation": "check",
+  "sourceFingerprint": "e46315ea2eb23294ae8d901997947b9d7d1f2c3545600961fe0a19661d59e608",
+  "diagnostics": [
+    {
+      "id": "SEM202",
+      "file": "src/main.buk",
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "borrow",
+      "range": {
+        "start": 682,
+        "length": 15
+      },
+      "message": "\u0027h\u0027 is changed here while \u0027s\u0027, which borrows from it, is still live",
+      "related": [
+        {
+          "start": 663,
+          "length": 18
+        },
+        {
+          "start": 698,
+          "length": 15
+        },
+        {
+          "start": 640,
+          "length": 22
+        }
+      ],
+      "notes": [
+        "\u0027s\u0027 holds a shared borrow of \u0027h\u0027; end that use of \u0027s\u0027 before \u0027h\u0027 is changed"
+      ]
+    }
+  ],
+  "facts": [],
+  "fixes": [],
+  "tests": []
+}

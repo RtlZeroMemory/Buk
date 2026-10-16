@@ -1,0 +1,28 @@
+BUILD reuse
+R2R reuse (zero crossgen)
+Test run for C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:56.64]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "fail/borrow-baseline/conditional-reborrow-loop-car"···) [FAIL]
+  Failed Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "fail/borrow-baseline/conditional-reborrow-loop-car"···) [67 ms]
+  Error Message:
+   System.Exception : fail/borrow-baseline/conditional-reborrow-loop-carried.buk: diagnostics differ from the header
+  SEM123: expected 0, found 1
+  SEM202: expected 1, found 0
+expected:
+  SEM202
+actual:
+  SEM123 @ src/main.buk:13:5: loop body cannot retire an outer binding
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.CorpusCase.run@513.Invoke(String root) in /_//tests/Buk.Tests/CorpusTests.fs:line 580
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\.buk\test-results\0a977b42cc2143f2a8e7461bae577394\k3nig_NULLPTRXDE_2026-10-13_19_45_40_net10.0.trx
+
+Failed!  - Failed:     1, Passed:    28, Skipped:     0, Total:    29, Duration: 56 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 61.3s, exit 1
+buk test failed: dotnet test failed

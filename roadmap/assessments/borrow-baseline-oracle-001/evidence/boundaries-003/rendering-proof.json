@@ -1,0 +1,37 @@
+{
+  "status": "compiler-free source equivalence only; not execution",
+  "oldSourceCommit": "dc67a3374d429ed02a71482d58489ebe4f4d8be8",
+  "oldActualTree": "980e19b1402502e8545722a082c471504d0e1b15",
+  "oldDriverPath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-001/inputs/RuntimeOracleTests.executed.fs",
+  "oldDriverSha256": "0d85fac86053bddf016c8b05a27f18fe847083c723bd3571d7e6aec02073894a",
+  "preparedDriverSha256": "36bce2bee1b574dbde964054d38189554ec623fe8f228eb36df570958c61cc70",
+  "lexicalMarker": "    [<Theory; InlineData(\"fallthrough\"); InlineData(\"break\"); InlineData(\"continue\")>]",
+  "regions": [
+    {
+      "name": "all preceding unchanged helpers before lexical witness",
+      "startMarker": "",
+      "endMarker": "    let lexicalBoundaryWitness",
+      "afterLexical": false,
+      "identical": true,
+      "utf8Sha256": "e26fd3615b8e66ec6be46f6354a863c807d966676220ac86212853efbad1dd3a"
+    },
+    {
+      "name": "logical native/source/count helpers and preceding tests",
+      "startMarker": "    let logicalNative",
+      "endMarker": "    [<Theory; InlineData(\"fallthrough\"); InlineData(\"break\"); InlineData(\"continue\")>]",
+      "afterLexical": false,
+      "identical": true,
+      "utf8Sha256": "c5bac1a0fcd1bcc5a65ce21bd6bb9ee01a5849994aa7f19c0954d3136942c654"
+    },
+    {
+      "name": "lexical native ABI, outcome assertions and all later source rows",
+      "startMarker": "            let native =",
+      "endMarker": "",
+      "afterLexical": true,
+      "identical": true,
+      "utf8Sha256": "5e6f234180cef1567178dfc7083b51ce396cc63ee7f3b99d370a33af9d4dac33"
+    }
+  ],
+  "changedScope": "all3 lexical source rows and emitted activation witness; native ABI/body and expectations unchanged",
+  "carriedScope": "unchanged3 logical-count theory/fact rows/five native observations/15ordered objects stay on old dc67 tuple; no all6 current-source claim"
+}

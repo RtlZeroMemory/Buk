@@ -1,0 +1,17 @@
+{
+  "lease": "L11-PREP-004",
+  "state": "RELEASED",
+  "ownedEnvelopePid": 23124,
+  "ownedEnvelopeCreationUtc": "2026-10-14T07:29:18.6475621Z",
+  "ownedCount": 0,
+  "owned": [],
+  "formatterRuns": 1,
+  "formatterExit": 0,
+  "hostEnvelopePhase": "FORMATTER_WRAPPER_COMPLETED",
+  "hostMutexAcquiredUtc": "2026-10-14T07:31:33.7622203Z",
+  "hostObservedUtc": "2026-10-14T07:31:34.0988509Z",
+  "hostMutexReleasedUtc": "2026-10-14T07:31:57.9472798Z",
+  "foreignProcessesTouched": false,
+  "buildTestCheckNativeExecuted": false,
+  "observedUtc": "2026-10-14T07:32:57.3484167Z"
+}
