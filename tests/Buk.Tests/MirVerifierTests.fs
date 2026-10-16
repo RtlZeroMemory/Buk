@@ -4757,7 +4757,7 @@ type MirVerifierTests() =
                                                 | MirReturn value -> MirReturn(forgeValue value)
                                                 | terminator -> terminator) }) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Helpers.rejectedBeforeAuthority)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``MIR verifier rejects forged retirement and mutable authority``() =
@@ -4816,7 +4816,7 @@ type MirVerifierTests() =
                                                         { Kind = MirLoadLocal retiredLocal
                                                           Type = builtins.I32 } ] }) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins useAfterTake |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins useAfterTake |> Helpers.rejectedBeforeAuthority)
 
         let changed =
             Helpers.codegenReadySource
@@ -4840,7 +4840,7 @@ type MirVerifierTests() =
                                                     MirDeclareLocal(local, false, type')
                                                 | instruction -> instruction) }) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins immutableChange |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins immutableChange |> Helpers.rejectedBeforeAuthority)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``MIR authenticates complete product retirement until CodegenReady``() =
@@ -5471,7 +5471,7 @@ type MirVerifierTests() =
                                   Instructions = entry.Instructions @ [ MirEvaluate forgedPayload ] }
                               :: function'.Blocks.Tail } ] }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Helpers.rejectedBeforeAuthority)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``MIR verifier authenticates typed failure successors and edge values``() =
@@ -5517,7 +5517,7 @@ type MirVerifierTests() =
                                         else
                                             block) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins missingFailureTarget |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins missingFailureTarget |> Helpers.rejectedBeforeAuthority)
 
         let sharedOutcomeTarget =
             { valid with
@@ -5542,7 +5542,7 @@ type MirVerifierTests() =
                                         else
                                             block) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins sharedOutcomeTarget |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins sharedOutcomeTarget |> Helpers.rejectedBeforeAuthority)
 
         let failureType =
             valid.Functions
@@ -5785,7 +5785,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                 FieldIds = (source, FieldId.create 999) :: rest }
                         | [] -> application) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Helpers.rejectedBeforeAuthority)
 
         let duplicateParameters =
             { valid with
@@ -5801,7 +5801,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                         else
                             template) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins duplicateParameters |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins duplicateParameters |> Helpers.rejectedBeforeAuthority)
 
         let application = valid.TypeApplications |> List.head
 
@@ -5814,7 +5814,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                         Concrete = false }
                     :: valid.TypeApplications }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins builtinApplication |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins builtinApplication |> Helpers.rejectedBeforeAuthority)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``MIR verifier authenticates Panic call continuations``() =
@@ -5856,7 +5856,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                                         Type = main.ResultType }
                                               ) } ] }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins missingEdge |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins missingEdge |> Helpers.rejectedBeforeAuthority)
 
         let swallowed =
             { panicking with
@@ -5888,7 +5888,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                         else
                                             block) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins swallowed |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins swallowed |> Helpers.rejectedBeforeAuthority)
 
         let nestedCall =
             Helpers.codegenReadySource
@@ -5926,7 +5926,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                                     ) }
                                         | _ -> block) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins nestedForgery |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins nestedForgery |> Helpers.rejectedBeforeAuthority)
 
         let nonPanicking =
             Helpers.codegenReadySource
@@ -5965,7 +5965,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                         Instructions = []
                                         Terminator = Some MirPanic } ] }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins forgedEdge |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins forgedEdge |> Helpers.rejectedBeforeAuthority)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``MIR verifier intersects definite assignment at joins``() =
@@ -6011,7 +6011,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                   Instructions = []
                                   Terminator = Some(MirReturn load) } ] } ] }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Helpers.rejectedBeforeAuthority)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``all five MIR states verify into CodegenReady``() =
@@ -6197,7 +6197,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                     else
                                         block) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins phaseEscape |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins phaseEscape |> Helpers.rejectedBeforeAuthority)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``defer runs for Fail and Panic but bypasses Trap``() =
@@ -6267,7 +6267,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                                 | MirStorageReclaim _ -> false
                                                 | _ -> true) }) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Helpers.rejectedBeforeAuthority)
 
         let mutable duplicated = false
 
@@ -6291,7 +6291,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                                 | _ -> [ instruction ]) }) }) }
 
         Assert.True duplicated
-        Assert.True(Pipeline.tryAdmitUnchecked builtins doubleReclaim |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins doubleReclaim |> Helpers.rejectedBeforeAuthority)
 
     // FR2 R2-5: the empty-case update exception is one decision. A union that reaches a Box
     // through a MustDrop payload is eligible on its DECLARED roots; the HIR verifier used to
@@ -6630,7 +6630,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                     builtins
                     { ready with
                         Types = ready.Types @ [ forged ] }
-                |> Result.isError,
+                |> Helpers.rejectedBeforeAuthority,
                 $"forged builtin {identity} reached verified MIR"
             )
 
@@ -6639,7 +6639,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                 builtins
                 { ready with
                     Types = ready.Types @ [ forgedMirScalar ] }
-            |> Result.isError,
+            |> Helpers.rejectedBeforeAuthority,
             "forged scalar identity reached verified MIR"
         )
 
@@ -6648,7 +6648,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                 builtins
                 { ready with
                     Types = ready.Types @ [ holder ] }
-            |> Result.isError,
+            |> Helpers.rejectedBeforeAuthority,
             "forged Box holder reached verified MIR"
         )
 
@@ -6888,7 +6888,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                                     MirInvokeNoPanic(target, arguments |> List.map unretire, success)
                                                 | other -> other) }) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Helpers.rejectedBeforeAuthority)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``Trap never runs StorageReclaim``() =
@@ -6944,8 +6944,8 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                               [ { block with
                                     Terminator = Some(MirGoto(BlockId.create 99)) } ] } ] }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins badTarget |> Result.isError)
-        Assert.True(Pipeline.tryAdmitUnchecked builtins valid |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins badTarget |> Helpers.rejectedBeforeAuthority)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins valid |> Helpers.rejectedBeforeAuthority)
 
         let missingTerminator =
             { valid with
@@ -6953,7 +6953,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                     [ { function' with
                           Blocks = [ { block with Terminator = None } ] } ] }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins missingTerminator |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins missingTerminator |> Helpers.rejectedBeforeAuthority)
 
         let invalidResult =
             { valid with
@@ -6961,7 +6961,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                     [ { function' with
                           ResultType = TypeId.create 0 } ] }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidResult |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidResult |> Helpers.rejectedBeforeAuthority)
 
         let invalidMainParameter =
             { valid with
@@ -6973,7 +6973,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                   Mode = Look
                                   Type = builtins.Allocator } ] } ] }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidMainParameter |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidMainParameter |> Helpers.rejectedBeforeAuthority)
 
         let allocatorReady =
             Helpers.codegenReadySource "module Main; export func Main(in storage: Allocator): i32 { return 42; }"
@@ -6997,7 +6997,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                                 Type = builtins.Allocator }
                                           ) ] } ] } ] }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidAllocatorLocal |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidAllocatorLocal |> Helpers.rejectedBeforeAuthority)
 
         let transportedAllocatorReady =
             Helpers.codegenReadySource
@@ -7025,14 +7025,14 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                         inspectFunction.Parameters
                         |> List.map (fun parameter -> { parameter with Role = Ordinary }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidAllocatorParameter |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidAllocatorParameter |> Helpers.rejectedBeforeAuthority)
 
         let invalidAllocatorFailure =
             replaceInspect
                 { inspectFunction with
                     FailureType = Some builtins.Allocator }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidAllocatorFailure |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidAllocatorFailure |> Helpers.rejectedBeforeAuthority)
 
         let recursiveTypeId = TypeId.create 999
 
@@ -7058,7 +7058,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                         Cases = []
                         FiniteScalar = None } ] }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidRecursive |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidRecursive |> Helpers.rejectedBeforeAuthority)
 
     // A conformance member of a generic interface method is a template whose
     // parameters are the conformance parameters followed by the member's own

@@ -40,3 +40,10 @@ Design note: [forgery-design.md](forgery-design.md). States: `open`, `done` (evi
 | E2 | `Slice=architecture` | open | |
 | E3 | `pwsh ./tools/buk.ps1 check` | open | |
 | E4 | test-affinity rule for the new test file | open | |
+
+## Checkpoint findings (WIP, 2026-10-16)
+
+| Row | Item | State | Evidence |
+| --- | --- | --- | --- |
+| F6a | Vacuous-site conversion (BP-R122): 36 sites moved from `Result.isError` to `Helpers.rejectedBeforeAuthority`: MirVerifierTests 30, PrimitiveMemoryTests 5, MirBorrowTests 1 | in progress | first run (Production, TRX `.buk/test-results/71cd6c01fdc14a379b31db6e50e32b31/`): 270/274 passed, 4 tests failed; the per-site diagnosis was not run |
+| F6b | Failing converted sites (only the first failure in each test is known): PrimitiveMemoryTests `compiler-known view layouts are address-shaped and non-fabricable` line 93 (SourcePoints Index -1 is refused only by MIR064); MirVerifierTests `MIR verifier rejects forged Box aliases and composites` line 6628 (a forged builtin `Shared` TypeId is refused only by MIR064); `MIR verifier authenticates nominal Result try edges` line 5788 (a forged TypeApplication FieldIds is refused only by MIR064); `MIR verifier rejects phase CFG and result errors` line 6948 passes a valid body that is meant to reach MIR064, so its conversion is wrong: assert MIR064 explicitly | open | still to classify each one: reachable in Production, or a verifier gap under unchecked admission only |

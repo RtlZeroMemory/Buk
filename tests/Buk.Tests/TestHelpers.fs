@@ -74,6 +74,14 @@ module internal Helpers =
         | Ok value -> value
         | Error problem -> failwithf "expected success, got %A" problem
 
+    /// `Pipeline.tryAdmitUnchecked` always ends in MIR064, even for a body the unchecked
+    /// verifier accepts, so `Result.isError` on it proves nothing. A forged body is refused
+    /// only when the verifier rejects it before that terminal authority refusal.
+    let rejectedBeforeAuthority (result: Result<unit, string>) =
+        match result with
+        | Error problem -> not (problem.StartsWith "MIR064")
+        | Ok() -> false
+
     /// One request's compilation work (the request's verification policy must be valid).
     let compilationWorkMeasured request limits measure =
         Buk.Compiler.CompilationHost.compilationWorkMeasured request limits measure

@@ -1447,7 +1447,7 @@ type MirBorrowTests() =
                                                 | instruction -> instruction) }) }) }
 
         Assert.True(reordered)
-        Assert.True(Pipeline.tryAdmitUnchecked builtins reorderedBody |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins reorderedBody |> Helpers.rejectedBeforeAuthority)
 
         let originalCleanupTarget, cleanupType =
             valid.Functions
