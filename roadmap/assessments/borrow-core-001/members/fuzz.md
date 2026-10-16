@@ -39,7 +39,7 @@ command needs a committed candidate: its image is HEAD plus the tracked patch, c
 | --- | --- | --- | --- | --- |
 | relation fuzz | `pwsh ./tools/buk.ps1 fuzz -Target relation -Cases <case budget> -Seconds <time budget> -Seed <s>` | `fuzz -Control relation-exclusive-write -Cases <detection budget> -Seconds <s>` (removes the `kind = ExclusiveLoan` disjunct of the WriteAccess arm in `Relations.solve`; `verdict`); after SOLVER T2.2, `relation-authority-liveness` (removes the authority-liveness conjunct; `verdict`) | Verdicts are compared against the independent `FuzzReference` on the **modeled fragment**: Points; Edges; shared and exclusive Loans; ChangeReservations; LoanUses; LoanKills; Accesses Read/Write/WriteThrough/Move/ScopeEnd/Invalidate; LoanCarriers; SameAuthorityLoans; DisjointLoans; field and constant-index projections. **Unmodeled fields** get the weaker oracles only (no exception, located point errors, two identical solves): AffineFacts, SharedStrongClaims, SharedLoanBackings, SharedBackingReleases, CrossingEvidence, CrossingDemands, SuspensionDemands, SyntheticPoints, the passive loan kinds, the Reset/Rewind/Release accesses, and range/affine projections | exclusive-write: case 456 of 10,000, seed 1; authority-liveness: case 744 of 10,000, seed 1 (both `verdict`, under the 10,000-input / 5-min budget; production replays clean, identical coverage; head `5506ef6b4`). Gate-table budgets (borrow-baseline-001): 100,000 unique inputs, 30 min, 100 ms per input |
 | borrow-program fuzz | `pwsh ./tools/buk.ps1 fuzz -Target borrow-program -Cases <n> -Seconds <s> -Seed <s>` (`fuzz:<n>`: half model rows with twins, half notCovered family cases; two runs, with 4 workers and 1, under `BUK_RUNTIME_ORACLE=poison-quarantine-v1`) | `fuzz -Control borrow-program-exclusive-write -Cases <n>` (same patch as relation-exclusive-write; `wrong-code`). C05 mutant: inapplicable pending T1.8's C05 production-reachability verdict (census rows `claim/C05/pipeline-kill-at-write`, `claim/C05/pipeline-divergent-kill`) | Model rows must give the model verdict (`reject`, `accept 42`, `either`). Family cases (`unmodeled accept 42`): no internal or unlocated error, a located diagnostic for every rejection, and an oracle-clean native run exiting 42 for every acceptance. The two runs must agree case by case. Findings are wrong-code, internal-error, tool-error, unlocated-rejection and nondeterministic; model-row precision classes are observations | detected at case 150 of `fuzz:200` (502 cases), seed 1 (m-fnexcl-generic-callable-match-after-library accepted, exit 7), 31.0 min wall with the replay. The production replay of the whole selection was clean |
-| bki-relation fuzz | `pwsh ./tools/buk.ps1 fuzz -Target bki-relation -Cases <n> -Seconds <s> -Seed <s>` (also runs the genuine twin with max(12, n/100) damaged copies) | `fuzz -Control bki-relation-boundary-admission -Cases <n>` (removes the `RelationDescriptor.create` admission that `decodeRelation` reports as BKI201; `admitted-invalid`). BKI117 is inapplicable to a fail-closed oracle (F7g) | `decodeRelation` never throws. An admitted descriptor meets the independently stated invariants (no empty source list, no overlapping disjoint places, no exclusive fact beside an overlapping shared fact or a differently sourced exclusive fact, no negative parameter) and round-trips through the canonical encoding. The genuine twin admits and runs 42, and its violation is rejected (SEM202). A damaged `.bki` fails closed or admits an identical CodegenIdentity, and never admits the violation. FN7 producer-trusted conclusions stay outside the guarantee | detected at case 0 of 2,000, seed 1 (admitted-invalid), head `5506ef6b4` |
+| bki-relation fuzz | `pwsh ./tools/buk.ps1 fuzz -Target bki-relation -Cases <n> -Seconds <s> -Seed <s>` (also runs the genuine twin with max(12, n/100) damaged copies and max(12, n/50) re-sealed descriptor variants; its counts land in the record as `run.genuineTwin`) | `fuzz -Control bki-relation-boundary-admission -Cases <n>` (removes the `RelationDescriptor.create` admission that `decodeRelation` reports as BKI201; `admitted-invalid`). BKI117 is inapplicable to a fail-closed oracle (F7g) | `decodeRelation` never throws. An admitted descriptor meets the independently stated invariants (no empty source list, no overlapping disjoint places, no exclusive fact beside an overlapping shared fact or a differently sourced exclusive fact, no negative parameter) and round-trips through the canonical encoding. The genuine twin admits and runs 42, and its violation is rejected (SEM202). A damaged `.bki` (one bit flipped in the whole archive) is refused by the section seal (BKI301 and kin) or admits an identical CodegenIdentity, and never admits the violation; it proves the seal, not descriptor admission. A re-sealed descriptor variant (one relation section mutated, renamed by its new hash, its references, public contract and manifest re-sealed by the trusted signer) reaches structural admission: an admitted variant is a structurally valid descriptor whose consumer runs 42 natively and in an oracle build without a violation marker, a refusal names its code, and the violation stays refused while Pick keeps its exclusive fact over parameter 1. The gate's source-deleted consumer runs are the admitted re-sealed variants' native runs. FN7 producer-trusted conclusions stay outside the guarantee | detected at case 0 of 2,000, seed 1 (admitted-invalid), head `5506ef6b4` |
 | runtime-oracle control (i) | none | `fuzz -Control h08-call-access -Cases 1 -Seconds <s>` (removes the callable call's summary/mode application; the image test must pass and the production sibling must reject) | `RuntimeOracleTests` H08: the image exits 42 without the oracle and is caught with it | passes on 528ead240's image |
 
 
@@ -76,3 +76,50 @@ against main includes SOLVER M1 and the soundness tip. This member's own diff si
 is `tests/Buk.Tests/Fuzz*.fs`, `tests/fuzz/**` and documents. Its evidence is Category=Fuzz (with
 DenseParity) in Production and under `BUK_VERIFY=shadow-assert`, `Slice=architecture`,
 `borrow-matrix selftest`, `harness-test` and `check`; the integration pre-check covers the rest.
+
+## Member review r1 (REV-FUZZ-2, candidate `fede319f2`): dispositions (FUZZ-W4)
+
+- **P2-1, record (fixed).** Row F9 claimed that the gate's 100 source-deleted consumer runs were
+  met by compiles of damaged `.bki` copies "proven identical by CodegenIdentity". That was false:
+  the reviewer replayed 60 copies of the same damage stream and none was admitted (45 BKI301, 4
+  BKI131, 3 BKI302, 3 BKI104, 2 BKI132, 2 BKI201, 1 BKI130), so the identical-code branch never
+  ran. At the member candidate the row stood at 1 source-free native run of the 100 required.
+  Byte damage to a whole archive tests the section seal, not structural descriptor admission. F9
+  and the bki-relation gate row now say so.
+- **P2-1, mechanism (fixed).** `FuzzTests.GenuineTwin(damaged, variants, seed)` returns outcome
+  counts by name and its problems; the soak writes them to `genuine-twin.json`, and `buk.ps1 fuzz`
+  attaches that file to the run record as `run.genuineTwin`. The new re-sealed route
+  (`FuzzBki.reseal`, `FuzzBki.variant`) replaces one relation section of the genuine library with
+  a mutated descriptor (drop or add a source, swap shared and exclusive, drop or add a row, move a
+  place, a drawn hostile row set, or a flipped bit), renames it by its new content hash, rewrites
+  every reference to the old relation identity, recomputes the public contract and re-signs the
+  manifest with the process's projection signer, which the in-process consumer trusts. The
+  source-free consumer then reaches the production decoder, the relation identity check and
+  declaration admission. Oracles per variant: an admitted descriptor passes the independent
+  structural invariants and round-trips (`FuzzBki.checkBytes`); its consumer runs 42 natively and
+  in an oracle build without a violation marker (the library and the consumer built with the
+  `poison-quarantine-v1` request, BP-R139); a refusal names its code; production and oracle builds
+  agree on the verdict; the violating consumer stays refused while the variant keeps Pick's
+  exclusive result fact over parameter 1. Gate measurement: row F9 (soak-bki-3).
+- **P3-2 (fixed).** `tools/buk.ps1`: `Get-FuzzVerdict` fails a soak that completed fewer cases than
+  its budget (`incomplete`), a control whose production replay has any finding
+  (`production-findings`) or completed fewer cases than replayed (`production-incomplete`);
+  `Get-BorrowProgramFindingKind` makes `twin-mismatch` and `no-verdict` findings, and the run
+  records the exit code of each `borrow-matrix.ps1` run (`matrixExits`). `Test-FuzzCommand` (part
+  of `harness-test`) has one regression per verdict and finding kind. `harness-test` as a whole
+  still stops at the recorded "Access is denied" infrastructure failure (F12), so the new cases
+  were executed by extracting `Get-FuzzVerdict`, `Get-BorrowProgramFindingKind` and the cases
+  block from the script's AST: PASS.
+- **P3-3 (fixed).** The two soak entries moved to `FuzzSoakTests` (Category=FuzzSoak), outside the
+  counted Category=Fuzz selection; `buk.ps1 fuzz` selects `FuzzSoakTests.soak`. xUnit skips were
+  tried first and refused: the harness's TRX evidence check rejects a run whose skipped results
+  vstest leaves out of its `notExecuted` counter (`TRX test results disagree with counters`). In
+  a full-suite run the two entries still execute as no-ops; that residue is recorded here.
+- **P3-1 (follow-up, not fixed now; REPAIR, owner: FUZZ / the Sprint 3 integration writer).**
+  The relation target compares only accept/reject, and about 42% of its budget draws inputs that
+  a well-formedness problem rejects before any conflict rule matters. Repair: compare conflict
+  presence (the reference returns its well-formedness and conflict problem sets, matched against
+  production's `Conflicting*` presence), bias the base draws toward well-formed uses and
+  activations (keeping hostile inputs in the mutation share), and add a coverage cell for verdicts
+  the disjoint-sibling rule decides. The required controls are still detected well inside budget
+  (cases 456 and 744 of 10,000).

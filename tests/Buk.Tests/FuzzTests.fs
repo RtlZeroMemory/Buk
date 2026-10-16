@@ -615,8 +615,11 @@ type FuzzSoakTests() =
         | None -> ()
         | Some options ->
             FuzzBki.run options |> ignore
+            // About a third of the re-sealed variants are admitted (soak-bki-3 at 15e2720e8: 65 of
+            // 200), so n/50 variants give the gate's 100 source-deleted consumer runs at n = 20,000.
             let budget = max 12 (options.Cases / 100)
-            let counts, problems = FuzzTests.GenuineTwin(budget, budget, options.Seed)
+            let variants = max 12 (options.Cases / 50)
+            let counts, problems = FuzzTests.GenuineTwin(budget, variants, options.Seed)
 
             options.Output
             |> Option.iter (fun directory ->
@@ -626,7 +629,7 @@ type FuzzSoakTests() =
                         {| schemaVersion = "buk.fuzz-genuine-twin.v1"
                            seed = options.Seed
                            damagedCopies = budget
-                           resealedVariants = budget
+                           resealedVariants = variants
                            counts = counts
                            problems = problems |},
                         Text.Json.JsonSerializerOptions(WriteIndented = true)
