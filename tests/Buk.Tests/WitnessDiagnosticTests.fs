@@ -52,6 +52,27 @@ type WitnessDiagnosticTests() =
         | Error failure -> failwithf "expected source diagnostics, got %A" failure
         | Ok _ -> failwith "negative built successfully"
 
+    // A corpus case staged as the corpus runner stages it (its dependency graph and grants), for
+    // dependencies the in-process capsule chain does not assemble (Std.Runtime, Std.Thread).
+    let rejectedCase relative =
+        let casePath = Path.Combine(repository, relative)
+        let case = File.ReadAllText casePath |> Corpus.parse |> Helpers.get
+
+        Helpers.withArtifactRoot ("witness-" + Path.GetFileNameWithoutExtension relative) (fun root ->
+            let manifest = Corpus.writePackage root casePath case
+
+            match
+                Service.buildWithOptionsFor
+                    (NativeSupport.oracleRequest ())
+                    { Inspect = false }
+                    "baseline"
+                    manifest
+                    (Path.Combine(root, "out"))
+            with
+            | Error(UserDiagnostics diagnostics) -> diagnostics
+            | Error failure -> failwithf "expected source diagnostics, got %A" failure
+            | Ok _ -> failwith "negative built successfully")
+
     let runs expected source =
         let artifact = build source |> Helpers.get
         Assert.Equal(expected, Helpers.run artifact.ExecutablePath)
@@ -143,10 +164,9 @@ type WitnessDiagnosticTests() =
     // T3.2: SEM349 shows the later use that keeps the value live across the await.
     [<Fact>]
     member _.``a suspension conflict shows the later use it must move``() =
-        let source =
-            read "tests/corpus/fail/memory-safety/await-nested-generic-span-parameter.buk"
-
-        let value = rejected source |> find "SEM349"
+        let relative = "tests/corpus/fail/memory-safety/await-nested-generic-span-parameter.buk"
+        let source = read relative
+        let value = rejectedCase relative |> find "SEM349"
 
         Assert.Contains(
             value.Related,
@@ -160,8 +180,7 @@ type WitnessDiagnosticTests() =
     [<Fact>]
     member _.``a structured child's reservation is a witnessed conflict``() =
         let value =
-            read "tests/corpus/fail/memory-safety/scope-child-change-capture-body-write.buk"
-            |> rejected
+            rejectedCase "tests/corpus/fail/memory-safety/scope-child-change-capture-body-write.buk"
             |> find "SEM202"
 
         Assert.Contains("a structured child's reservation of it is still live", value.Message)

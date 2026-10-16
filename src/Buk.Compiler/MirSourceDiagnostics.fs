@@ -455,6 +455,14 @@ module internal MirSourceDiagnostics =
                 match origins.WitnessUseOrigin, conflict.Error with
                 | _ when reservation ->
                     [ $"help: access {sourceText} after the structured child joins, or give the child a separate place to change" ]
+                // A statement temporary ends inside its statement: no use can move before that,
+                // so the repair is the one SEM354 names, binding it to a local (C25).
+                | Some _, _ when sourceName.IsNone && origins.TemporaryOrigin.IsSome ->
+                    origins.TemporaryOrigin
+                    |> Option.bind (textOf source)
+                    |> Option.map (fun expression ->
+                        $"help: bind `{expression}` to a local before this statement, then borrow from that local")
+                    |> Option.toList
                 | None, _ -> []
                 | Some _, _ when scratchScopeEnd ->
                     [ $"help: end that use of {itemText} inside the scratch block, or allocate what it holds outside the scratch region" ]
