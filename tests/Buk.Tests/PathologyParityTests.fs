@@ -268,16 +268,9 @@ type PathologyParityTests() =
                 @ (PathologyParity.generated |> List.map fst)
                 @ (PathologyParity.forged |> List.map fst)
 
-            let rows =
-                keys
-                |> List.map (fun key -> KeyValuePair(key, PathologyParity.caseHash key))
-                |> Dictionary
-
-            File.WriteAllText(
-                PathologyParity.goldenPath (),
-                JsonSerializer.Serialize(rows, JsonSerializerOptions(WriteIndented = true, NewLine = "\n"))
-                + "\n"
-            )
+            keys
+            |> List.map (fun key -> key, PathologyParity.caseHash key)
+            |> PrimitiveParity.writeGolden "t4-11d" false
 
         // `#` keys are the file's notes (the FP1 #decided-delta, R90).
         let golden =

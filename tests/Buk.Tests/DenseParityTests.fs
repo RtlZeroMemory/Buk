@@ -447,17 +447,9 @@ type DenseParityTests() =
     [<Fact>]
     member _.``pinned borrow cases decide and charge as at the parent commit``() =
         if Environment.GetEnvironmentVariable "BUK_PERF_PARITY_CAPTURE" = "1" then
-            let rows =
-                (DenseParity.cases () |> List.map (fun path -> path, DenseParity.caseHash path))
-                @ [ for seed in 1..100 -> $"{DenseParity.relationPrefix}{seed}", DenseParity.historicalRelationHash seed ]
-                |> List.map (fun (path, hash) -> KeyValuePair(path, hash))
-                |> Dictionary
-
-            File.WriteAllText(
-                DenseParity.goldenPath (),
-                JsonSerializer.Serialize(rows, JsonSerializerOptions(WriteIndented = true, NewLine = "\n"))
-                + "\n"
-            )
+            (DenseParity.cases () |> List.map (fun path -> path, DenseParity.caseHash path))
+            @ [ for seed in 1..100 -> $"{DenseParity.relationPrefix}{seed}", DenseParity.historicalRelationHash seed ]
+            |> PrimitiveParity.writeGolden "t3-7" false
 
         // `#` keys are the file's notes (the FP1 #decided-delta, R90); the file keeps its key order.
         let golden =
