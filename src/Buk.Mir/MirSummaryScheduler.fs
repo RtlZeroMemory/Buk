@@ -193,7 +193,12 @@ module internal MirSummaryScheduler =
                   Imports = imports
                   InterfaceMethods = interfaceMethods
                   Definitions = typeDefinitions
-                  CallableRelations = callableRelations }
+                  CallableRelations = callableRelations
+                  AllocationBacked = catalog.AllocationBackedTypes.Contains
+                  CarriesBacking =
+                    fun typeId ->
+                        catalog.AllocationBackedTypes.Contains typeId
+                        || catalog.CallableTypes.Contains typeId }
               StructureFor = structureFor
               Constructors = constructors
               TypeApplications = typeApplications

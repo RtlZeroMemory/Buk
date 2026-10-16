@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// BORROW-CORE-001 T2.11 field-carrier pin: `old` copies the view the holder's field carried
+// before `h` is reassigned to a view of `b`. Reassignment ends only what `h` carries; the loan
+// of `a` stays live through `old`, so the write to `a` is rejected.
+module Main;
+struct Holder { S: Span[u8]; }
+export func Main(): i32
+{
+    var a: [u8; 2] = [42; 2];
+    let b: [u8; 1] = [7; 1];
+    var h = Holder { S: a.AsSpan() };
+    let old = h.S;
+    h = Holder { S: b.AsSpan() };
+    a[0] = 7;
+    return i32.Truncate(old.Count() + h.S.Count());
+}

@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 13:5
+// BORROW-CORE-001 T2.9 (C19) two-allocation pin over OwnedArray: `s` views the first array and
+// `values` is reassigned to a second one, reclaiming the first; reading `s` afterwards would read
+// freed storage, so the reassignment is rejected while `s` lives.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var values = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, };
+    let s = values.AsSpan();
+    values = OwnedArray[i32].Create(2, |i| 7) catch { _ => trap, };
+    return Head(s) + Head(values.AsSpan()) - 7;
+}
