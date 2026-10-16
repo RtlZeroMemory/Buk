@@ -306,6 +306,49 @@ module internal MirValue =
         | MirInvokeFailure _
         | MirScratchAllocator _ -> []
 
+    /// Whether a value's own literal payload is present: a string constant built without its
+    /// bytes (Unchecked.defaultof, forged MIR) is not, and no producer builds one. Exhaustive
+    /// over MirValueKind (BA3): a new value form with a reference payload must state it.
+    let payloadPresent (value: MirValue) =
+        match value.Kind with
+        | MirStringConstant bytes -> ImmutableBytes.isValid bytes
+        | MirTransfer _
+        | MirPass _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirAwait _
+        | MirCall _
+        | MirInterfaceCall _
+        | MirAtomicOperation _
+        | MirFloatOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirFixedArrayValue _
+        | MirSumCase _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirProduct _
+        | MirBinary _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirFloatConstant _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirScratchAllocator _ -> true
+
     /// The closure a value creates at its root (a closed thunk's target), exhaustive over
     /// MirValueKind (BA3) so a new value form must state whether it creates one.
     let closedThunkTarget (value: MirValue) =
