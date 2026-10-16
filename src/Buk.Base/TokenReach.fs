@@ -323,6 +323,46 @@ module TokenReach =
         else
             carried body facts.Carriers value
 
+    // The reach of a use whose own locals are read through the definitions that reach the
+    // use (BORROW-PRECISION-SURVIVORS-001): `definitions` gives every value stored in a
+    // local on the paths into the use, or None when the paths hold an unknown value (a
+    // mutation, a field store, an entry value), which keeps the local's flow-insensitive
+    // fact. The definitions' own reads use the flow-insensitive facts. A merge of several
+    // definitions keeps the strongest shared source, so a path that may hold a downgraded
+    // token stays shared.
+    let rec private reachAtUse
+        (body: TokenReachBody<'Local, 'Value>)
+        (downgraded: Map<'Local, SharedTokenSource>)
+        (definitions: 'Local -> 'Value list option)
+        moves
+        (value: 'Value)
+        =
+        match body.Step value with
+        | ReachStep.Local local when body.Holder local = TokenHolder.UniqueHolder ->
+            match definitions local with
+            | Some values -> values |> List.map (reachWith body downgraded moves) |> strongest
+            | None -> reachWith body downgraded moves value
+        | ReachStep.Through inner -> reachAtUse body downgraded definitions moves inner
+        | ReachStep.RetiringTransfer inner -> reachAtUse body downgraded definitions true inner
+        | ReachStep.Join values ->
+            values
+            |> List.map (reachAtUse body downgraded definitions moves)
+            |> strongest
+        | ReachStep.Local _
+        | ReachStep.SharedViewRead
+        | ReachStep.Fresh -> reachWith body downgraded moves value
+
+    /// The reach of a value read in place at a use whose reaching definitions are known
+    /// (`definitions`, see reachAtUse): a `var` that held a direct token keeps its write
+    /// authority for the uses its direct value reaches, even when a later store downgrades it.
+    let reachAt
+        (body: TokenReachBody<'Local, 'Value>)
+        (facts: TokenReachFacts<'Local>)
+        (definitions: 'Local -> 'Value list option)
+        (value: 'Value)
+        =
+        reachAtUse body facts.Downgraded definitions false value
+
     /// The reach of a value read in place (a pass, a capture, a split or a store through it).
     let reach (body: TokenReachBody<'Local, 'Value>) (facts: TokenReachFacts<'Local>) (value: 'Value) =
         reachWith body facts.Downgraded false value

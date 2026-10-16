@@ -408,8 +408,23 @@ module HirTokenReach =
         let view = body typeDefinitions isCopy consumesPattern hirBody
         let facts = TokenReach.solve view
 
+        // A local stored whole more than once is read through the definitions that reach
+        // each use, which HIR has no flow facts for: its writes are left to MIR
+        // (BorrowTokenReach, which runs on every checked instance of this body), as MIR's
+        // per-definition reach decides them (BORROW-PRECISION-SURVIVORS-001).
+        let reassigned =
+            view.Stores
+            |> List.filter (fun store -> not store.Place)
+            |> List.countBy _.Local
+            |> List.filter (fun (_, count) -> count > 1)
+            |> List.map fst
+            |> Set.ofList
+
+        let definitions local =
+            if reassigned.Contains local then Some [] else None
+
         let shared (use': HirExpression) (value: HirExpression) =
-            match TokenReach.reach view facts value with
+            match TokenReach.reachAt view facts definitions value with
             | TokenReach.Shared source -> Some(use'.Origin, source)
             | TokenReach.Direct -> None
 
