@@ -67,7 +67,7 @@
     },
     {
       "path": "roadmap/slices/DIAG-003.md",
-      "sha256": "6d5abf0b3a03679152a27fbbc492aad1afdf96e8ebe13655eac8e2bdb8a810f4"
+      "sha256": "0024b81f693e49ae0ed952e9c45e6afc070e1dee8a8945f4a683ab7bfaf90451"
     },
     {
       "path": "roadmap/slices/EMPTY-CASE-EVIDENCE-001.md",
@@ -167,7 +167,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
-      "sha256": "93dcb490f91f71c33fa7cb7418c93ff909eedf23457104d57c48d364eaea1063"
+      "sha256": "b382d304747d80045f6b64b640bbb651127dfd9e5c7526102405cba77e9cf7da"
     },
     {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
@@ -175,7 +175,7 @@
     },
     {
       "path": "tests/Buk.Tests/ModeParityTests.fs",
-      "sha256": "34741948bd51bfea46f0e2013786faf5b9ee6fc44cd1bb4e77d3fd4802cf329c"
+      "sha256": "75f79a17813f4df7e8a229ea8b906da03650057d47f69a3413949c2b91149176"
     },
     {
       "path": "tests/Buk.Tests/ProjectionExecutionTests.fs",
@@ -183,7 +183,7 @@
     },
     {
       "path": "language/borrowing.md",
-      "sha256": "15f655e9709bc6c9d3ec3cb696cd8159639fd6d6a1ce98922d63e7d4d510acb2"
+      "sha256": "9814c43d163ed0b16b5fe652e5284f36d11462f5252a1547d7f7ef9cc21c76ca"
     },
     {
       "path": "language/ownership.md",
@@ -195,7 +195,7 @@
     },
     {
       "path": "compiler/borrow-solver.md",
-      "sha256": "28f2a34448e4d49484b4b43a2ae8ec61dd065a299f795fd8fcbeb8fe9cd2b1e0"
+      "sha256": "c8cd040485c37cfb59a69fd9cf14fcb51e84553118e02fc94bafa635c4a98ab4"
     },
     {
       "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/consumer-records.json",
@@ -211,7 +211,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
-      "sha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8"
+      "sha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c"
     },
     {
       "path": "tests/Buk.Tests/DenseParityTests.fs",
@@ -3182,8 +3182,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
       "variant": "concrete view exchange returns old backing separately from incoming retention (mutateOld=false)",
-      "inputSha256": "93dcb490f91f71c33fa7cb7418c93ff909eedf23457104d57c48d364eaea1063",
-      "sourceSha256": "93dcb490f91f71c33fa7cb7418c93ff909eedf23457104d57c48d364eaea1063",
+      "inputSha256": "b382d304747d80045f6b64b640bbb651127dfd9e5c7526102405cba77e9cf7da",
+      "sourceSha256": "b382d304747d80045f6b64b640bbb651127dfd9e5c7526102405cba77e9cf7da",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowRelationNativeTests.concrete view exchange returns old backing separately from incoming retention\"",
       "route": "native",
@@ -3206,8 +3206,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/ModeParityTests.fs",
       "variant": "a closure in a generic payload across an await is an internal compiler error in both policies",
-      "inputSha256": "34741948bd51bfea46f0e2013786faf5b9ee6fc44cd1bb4e77d3fd4802cf329c",
-      "sourceSha256": "34741948bd51bfea46f0e2013786faf5b9ee6fc44cd1bb4e77d3fd4802cf329c",
+      "inputSha256": "75f79a17813f4df7e8a229ea8b906da03650057d47f69a3413949c2b91149176",
+      "sourceSha256": "75f79a17813f4df7e8a229ea8b906da03650057d47f69a3413949c2b91149176",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ModeParityTests.a closure in a generic payload across an await is an internal compiler error in both policies\"",
       "route": "source",
@@ -6822,8 +6822,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
       "variant": "reservation=False/access=Read",
-      "inputSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
-      "sourceSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
+      "inputSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
+      "sourceSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
         "variant": "reservation=False/access=Read",
@@ -6837,8 +6837,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
       "variant": "reservation=True/access=Read",
-      "inputSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
-      "sourceSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
+      "inputSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
+      "sourceSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
         "variant": "reservation=True/access=Read",
@@ -6852,8 +6852,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
       "variant": "reservation=False/access=empty",
-      "inputSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
-      "sourceSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
+      "inputSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
+      "sourceSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
         "variant": "reservation=False/access=empty",
@@ -6867,8 +6867,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
       "variant": "killAtWrite=False",
-      "inputSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
-      "sourceSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
+      "inputSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
+      "sourceSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
         "variant": "killAtWrite=False",
@@ -6882,8 +6882,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
       "variant": "killAtWrite=True",
-      "inputSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
-      "sourceSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
+      "inputSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
+      "sourceSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
         "variant": "killAtWrite=True",
@@ -6897,8 +6897,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
       "variant": "killAtWrite=False/control=liveSelf",
-      "inputSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
-      "sourceSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
+      "inputSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
+      "sourceSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
         "variant": "killAtWrite=False/control=liveSelf",
@@ -6912,8 +6912,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "use=kill=write=p1",
-      "inputSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
-      "sourceSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
+      "inputSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
+      "sourceSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "use=kill=write=p1",
@@ -6927,8 +6927,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "kill=p1/use=p2",
-      "inputSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
-      "sourceSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
+      "inputSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
+      "sourceSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "kill=p1/use=p2",
@@ -6942,8 +6942,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "reserved/use=p0/activate=p1",
-      "inputSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
-      "sourceSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
+      "inputSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
+      "sourceSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "reserved/use=p0/activate=p1",
@@ -6957,8 +6957,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "activate=kill=use=p1",
-      "inputSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
-      "sourceSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
+      "inputSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
+      "sourceSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "activate=kill=use=p1",
@@ -6972,8 +6972,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=64",
-      "inputSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
-      "sourceSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
+      "inputSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
+      "sourceSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=64",
@@ -6987,8 +6987,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=65",
-      "inputSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
-      "sourceSha256": "3ed9e7669257dd91838ba00f5e6cd36a03937684a6fd9242c439881bdcb038b8",
+      "inputSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
+      "sourceSha256": "067278711801f1e1110466c137602ad69549ffd83d16c4ee141d65628bf4925c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=65",
@@ -8829,12 +8829,12 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R22 census probes\""
     },
     {
-      "id": "tests/corpus/fail/memory-safety/g10b-collect-shared-claim-change-helper.buk",
+      "id": "tests/corpus/run/memory-safety/g10b-collect-shared-claim-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/g10b-collect-shared-claim-change-helper.buk",
+      "path": "tests/corpus/run/memory-safety/g10b-collect-shared-claim-valid.buk",
       "variant": "retained",
-      "inputSha256": "80d0c0ef06ca72b59dff092315aebbbdef2b3cbf19871e9f6dee68fb2892cb5e",
-      "sourceSha256": "3a2144c3139392b96037c6b95374d0b1ee3f287b1e225a933ecdb7028a883d29",
+      "inputSha256": "e0120c630a242d5e23de955afe2060026c5ada74e081d167710fbdc1db7e647d",
+      "sourceSha256": "df9de16d4b395f9c8caab56a3f07f571946d17045436359899551f0ba3f594e7",
       "header": {
         "stage": null,
         "deps": [
@@ -8853,12 +8853,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/g10b-loop-shared-claim-change-helper.buk",
+      "id": "tests/corpus/run/memory-safety/g10b-loop-shared-claim-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/g10b-loop-shared-claim-change-helper.buk",
+      "path": "tests/corpus/run/memory-safety/g10b-loop-shared-claim-valid.buk",
       "variant": "retained",
-      "inputSha256": "a09b6c2e4ba03fa7c4a33121437a3788dee6dc2771910641ba115703d0d69e71",
-      "sourceSha256": "4e004cf6a200bd54dd5ef0d2a074a6ca2ed49bdbf2a2178cc49e1d17c636055e",
+      "inputSha256": "9c6fb2e3a0e37a62120e357371f0fe3b6b2c7dd57d406b5b1299fded56223172",
+      "sourceSha256": "a6dee0e17829c0baec51050da26a885001f1d83e21dd332e483686f8505c8df6",
       "header": {
         "stage": null,
         "deps": [
@@ -8877,12 +8877,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/g3c-default-collect-claim-change-helper.buk",
+      "id": "tests/corpus/run/memory-safety/g3c-default-collect-fail-path-closes.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/g3c-default-collect-claim-change-helper.buk",
+      "path": "tests/corpus/run/memory-safety/g3c-default-collect-fail-path-closes.buk",
       "variant": "retained",
-      "inputSha256": "1fecbe2c2fdf04e75bab69194ea6e95bee5bf5a8690b6cdb7e078bfb4fb7af7e",
-      "sourceSha256": "c1ed2d42b9da48d2e7d3125fe56f7d70011c1360b028ff6adeaecd24a6790b88",
+      "inputSha256": "edc8041b9e177e41f1aac1dab5725fb348c4ffe99bda93e80f9c842ebf43f773",
+      "sourceSha256": "c6d97d7016649a74931b7ec09e7c91c96b6dc240111c4cdf187d1c650e0bf72c",
       "header": {
         "stage": null,
         "deps": [
@@ -8903,12 +8903,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/relations/confref-collect-forwarded-item-field-change-helper.buk",
+      "id": "tests/corpus/run/relations/confref-collect-forwarded-item-field.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/relations/confref-collect-forwarded-item-field-change-helper.buk",
+      "path": "tests/corpus/run/relations/confref-collect-forwarded-item-field.buk",
       "variant": "retained",
-      "inputSha256": "8e2a08f8b8295db7231386895e653e3855ed23f42172d428761f957bd4b1e5f7",
-      "sourceSha256": "cadca03fc1746b7be0a1627e68b8ea8004bf62bd48aeca52fa190d50f1f4072c",
+      "inputSha256": "d3990e2ed228259a2a02c8d60842c5d34d7a4bff684270429f359e1c1e12c332",
+      "sourceSha256": "bcc4454b11db1500ad206bf1dbc786df6b4079c9760c8e77c703767da36abe0e",
       "header": {
         "stage": null,
         "deps": [
@@ -8927,12 +8927,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/claim-change-to-change-store.buk",
+      "id": "tests/corpus/run/memory-safety/claim-change-to-change-store-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/claim-change-to-change-store.buk",
+      "path": "tests/corpus/run/memory-safety/claim-change-to-change-store-valid.buk",
       "variant": "retained",
-      "inputSha256": "a841afc944254124bbc87f864bd384e3a8ca7af2a9635f857d2133c472d2844c",
-      "sourceSha256": "19df0a19a77c6d4426d463bb8cbeed3807f2d9c03b43818de5d9d1770b9a8177",
+      "inputSha256": "feb4b521003ea81c42cfb37ad781367101c125a1222951d18dc2481de68d55b0",
+      "sourceSha256": "51f7a8d5419b03caa4855faad82a8d6c65b37656417e836badf2f4f41744def1",
       "header": {
         "stage": null,
         "deps": [
@@ -8946,7 +8946,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~claim-change-to-change-store\"",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~claim-change-to-change-store-valid\"",
       "route": "source",
       "execution": null
     },
@@ -9364,12 +9364,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/collect-claim-retaining-resources-discharge.buk",
+      "id": "tests/corpus/run/memory-safety/collect-claim-retaining-resources-discharge.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/collect-claim-retaining-resources-discharge.buk",
+      "path": "tests/corpus/run/memory-safety/collect-claim-retaining-resources-discharge.buk",
       "variant": "retained",
-      "inputSha256": "37ebcb200d1121a5731fa0ce97114b5777e0d2c8642ab4c0ebacb2fca0aafe1a",
-      "sourceSha256": "205f9097b090af36f878c5ec9b2c0076a86de1cc31e1c0c611726ec05c4a9d8c",
+      "inputSha256": "85e49542ce50ec0b749beaca498f0669fc8ce7cd18cf38f2965b6e532d2e4e0b",
+      "sourceSha256": "65a47b519de41afc99c9fed3ba1bb197ca3cde5b7d96efd6853f8d16a6015a18",
       "header": {
         "stage": null,
         "deps": [
@@ -9393,8 +9393,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-collect.buk",
       "variant": "retained",
-      "inputSha256": "55944bfbdf090fa22e9dd2bd501bebbfe063509d80888117ef3145516bb47a73",
-      "sourceSha256": "dff988149d2a36fe9154e66315d43107c1de7133c805b787136ee932f92e7bbc",
+      "inputSha256": "4139a9a3cd4c022f5cfe754212810fedeba24bde3a141f86ae5fca742734a120",
+      "sourceSha256": "dc0ca80c369e74812969e7e0e4018000022b2fd3dc763bac74c94055d7f99b9a",
       "header": {
         "stage": null,
         "deps": [
@@ -9417,8 +9417,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-loop.buk",
       "variant": "retained",
-      "inputSha256": "ddbb203883555c7c04185f73c26c2b49d0adf941f6a22701f7e8f3d473255b24",
-      "sourceSha256": "0eae1f5c9244284a8318aea35408220c01121b5780d96ef191c1966d70d9722b",
+      "inputSha256": "6ebd62d59680a59bdab01fba3dfdb0b3de66c9868a33d9920736c49d0befd822",
+      "sourceSha256": "f190af7e1710b5552ea8252cd2a4cb548fa1355ca7c336b52640bf543a552ed4",
       "header": {
         "stage": null,
         "deps": [
@@ -9441,8 +9441,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-change-shared-helper.buk",
       "variant": "retained",
-      "inputSha256": "318e9df6a51c15f5886327009805ea4ebadc754285986f50b8b2c29dac2b0393",
-      "sourceSha256": "f44305dbf6a7c64f9d008c584e03c7df6e96d5c17431e123bf6fa51e172fc8bf",
+      "inputSha256": "f69071f67b214789812e8d7d3d40fb2efc8ae6eeb2a2962c4e5a85799482eb8b",
+      "sourceSha256": "7e4314fc6613d2d8282c5bc7d1668c900d08719fd20736f188bd7012643b6ad9",
       "header": {
         "stage": null,
         "deps": [
@@ -10041,7 +10041,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core-exits/t212b-a13-stated-contract-omits-transfer.buk",
       "variant": "retained",
-      "inputSha256": "2e28192493b9e60bc8e33c7eebe96bf6d684ccccd19bfae3cd04faa73c1a6092",
+      "inputSha256": "7c6a9bbb5c217b4aaed73c32466fff51003b0e011fecdabba6fdd5d621e17815",
       "sourceSha256": "a5e7150e6b48cc4385d59c783fa072acf465d0beab699291e7e4c0d8cac66b5f",
       "header": {
         "stage": null,
@@ -10065,7 +10065,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core-exits/t212b-a13-stated-transfer-scratch-escape.buk",
       "variant": "retained",
-      "inputSha256": "ce0f844b4567e3f62081eadbf6dc5c3f15d650b253e3ce462c5b856e277923f1",
+      "inputSha256": "61a7c2b398f25a5e4ca13e27f98304dfd2fc9ecd5870e2adad1fb055a8cdd802",
       "sourceSha256": "9d0272caa17238a86c47ea2d42174077a7ade04b39cc9b0bffcdd42fde8b5751",
       "header": {
         "stage": null,
@@ -10089,7 +10089,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core-exits/t212b-a14-slot-described-undescribed-take-path.buk",
       "variant": "retained",
-      "inputSha256": "09f1e7fd6edf02625b5e97ec59ed922b9a24e4e2fa2d4c242010ccceb1bc6cb3",
+      "inputSha256": "0d3239d90befae3b56f40d8eb63a2d6a8f444cf1b1f56dcb3b1b487159123d75",
       "sourceSha256": "53b0678c92e7a7e427935665e5127f78af7c0ce01167946b79b9b47723fe2b40",
       "header": {
         "stage": null,
@@ -10114,7 +10114,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core-exits/t212b-callable-described-take-transfer.buk",
       "variant": "retained",
-      "inputSha256": "c0c70a5614a2edfa49223f0818a202c6566dccc1b10ceada2576d65116e26001",
+      "inputSha256": "2ce89d6621dc2159c078e98cff4b162b53cb00f27126a64713e797a4092aa482",
       "sourceSha256": "fca5b4fb0d09863c0076b895578c78863d4161d9c6e2862f79c36fbdc1308c10",
       "header": {
         "stage": null,
@@ -10139,7 +10139,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core-exits/t212b-closure-described-list-only.buk",
       "variant": "retained",
-      "inputSha256": "9d21b27181971b27609fbb63c5e020b342373f919378c9b08b7335f7d338eb95",
+      "inputSha256": "3f585e69b6541207a3fd1b2833cf0003985bb3499f753027404060dcd5a95c0a",
       "sourceSha256": "8d2e7c6c102e93d596ea9bc981c294703fee44c1073f6ffc5a3d8469380919d8",
       "header": {
         "stage": null,
@@ -10164,7 +10164,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core-exits/t212b-closure-described-scratch-backing.buk",
       "variant": "retained",
-      "inputSha256": "ef545a840d0637898063ffd1dea340951717d1aa1db1e37f439127855444fbee",
+      "inputSha256": "34083db11ff8bf19818035b480d1c2bd403ae24d8b28be87556d1223bf5ba96f",
       "sourceSha256": "b0042ee8e4eeee1964958a7794033229e742614072fec0365f3bbd80e87b4f4b",
       "header": {
         "stage": null,
@@ -10189,7 +10189,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core-exits/t212b-g6-slot-generic-forward-undescribed-path.buk",
       "variant": "retained",
-      "inputSha256": "bfcae59ff194f98c0abdad3d34f9f341ffa2f0cb27b2d70cde7f2326021eb1cb",
+      "inputSha256": "cf73fc3e8be995f4a780c1ec69f3b23ffdeee59d79fa7008a2b884377ed929f1",
       "sourceSha256": "fdc8fd518524f1600ca4e00b2af95252bb3966be5afdf29e7d954f3950f724bb",
       "header": {
         "stage": null,
@@ -10214,7 +10214,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core-exits/t212b-g7-slot-generic-direct-undescribed-path.buk",
       "variant": "retained",
-      "inputSha256": "430fe35e9c0ebab500efcdba79d4eaf0c4249b79ebf1bd162f7daac0776d2d96",
+      "inputSha256": "27c5d4bd3617fc766fed4d37c5e885ea7e35c03c164ee54d31d202933b33a0c2",
       "sourceSha256": "582eb93ffd9781d3dd77ab975beaebf27b0f4bc09c05ee1a9727371ace7c986d",
       "header": {
         "stage": null,
@@ -10239,7 +10239,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core-exits/t212b-slot-described-take-transfer.buk",
       "variant": "retained",
-      "inputSha256": "c697b97d27c3c22ef851bd0b11815e4869b802155b4e9fb8d55e2a1138add4d4",
+      "inputSha256": "fae59445bf7a66d475f8ef74872918b6830361a9d909cdc07026c6b1f1a701a8",
       "sourceSha256": "9ff64360cf3e15688bcb3a1e85dee43bd59f6809324b712fcec7efe9215591fa",
       "header": {
         "stage": null,
@@ -10264,7 +10264,7 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-core-exits/t212b-a13-stated-transfer-outer-storage.buk",
       "variant": "retained",
-      "inputSha256": "1ad7cb498e799f9fda51fa73c325fe1976ad83413c1ea9ad6901afd1bef50ed4",
+      "inputSha256": "41531c48563e6e5ae875d31a2523638541a23f328a74833d514c125279393890",
       "sourceSha256": "cf329f20556ffac32b7a5c944cc083abe15ebb998ff9b9fda2c4dcb4d399d6be",
       "header": {
         "stage": null,
@@ -10288,7 +10288,7 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-core-exits/t212b-callable-described-outer-transfer.buk",
       "variant": "retained",
-      "inputSha256": "fab4d2b63672365919b7fff54a092a4b770857385ef874d7fcf7ef9099169e70",
+      "inputSha256": "725ca76ef7ca2a6e2f323f79a90f34cd48e0bc8863c6d84e3e77eba4aaac3784",
       "sourceSha256": "384dc3a175327174b984cde081295c3a6d969b94e70ead83b2bbedbbe36e41dd",
       "header": {
         "stage": null,
@@ -10313,7 +10313,7 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-core-exits/t212b-closure-described-outer-backing.buk",
       "variant": "retained",
-      "inputSha256": "b8b8eaa0331e4eaebdf8080c746b0bd46c45b0ab2f5b76d82d46a9b704fc80f3",
+      "inputSha256": "80371e8683b3683b131b7c08a86de93453617a639b060771783811ba6fde196d",
       "sourceSha256": "7b2fc930c7794dbf42e41ca41c88f84b3c1ac2a161229735e8b564e0181712d8",
       "header": {
         "stage": null,
@@ -10338,7 +10338,7 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-core-exits/t212b-closure-described-scratch-local.buk",
       "variant": "retained",
-      "inputSha256": "2a285e78f915de6cfd5fe5e3da78a639797aa75b914390573f74972dffffca3a",
+      "inputSha256": "329047e60333c6cd180fb40c0f3550520ac0f50c72939d1c62f8921903f852e6",
       "sourceSha256": "729137437eeb0d12595cd0c012bb36a11cd8754cd01f5a4c4db6d65296453b77",
       "header": {
         "stage": null,
@@ -10363,7 +10363,7 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-core-exits/t212b-slot-described-scratch-local.buk",
       "variant": "retained",
-      "inputSha256": "3e51cc3886f14079738cc5ba55687bda111c1f5b6baed1d2dc87f6f0de9b15b3",
+      "inputSha256": "04e79d6c484fc2b11445dd5b7fc267b066f70b424ff92219b30253caa0c31ff8",
       "sourceSha256": "d034b2bc0a9f64e3edeb7e29fb1dd345d84864f382e001490f1d8df11810aef9",
       "header": {
         "stage": null,
@@ -25605,18 +25605,16 @@
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 T4.2 storesLocalAllocation adjudication",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "SEM351 on base and branch: storesLocalAllocation is flow-insensitive; the overwrite inside the scratch block kills the scratch-backed store (body-local, no contract change). Unsafe twin g10b2-overwritten-after-block-escapes. Repair in progress: BORROW-PRECISION-REPAIRS-001 (BP-R133). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "scratch reuse in loops"
       },
       "status": "open",
       "openGaps": [
-        "safety-argument",
-        "unsafe-twin",
-        "current-execution"
+        "repair-in-progress-BORROW-PRECISION-REPAIRS-001"
       ],
       "observations": [],
       "shrinkage": null,
@@ -25720,19 +25718,17 @@
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
-      "partition": "programme-owned",
-      "owner": "FIELD-STORE-LOAN-001",
+      "partition": "residual",
+      "owner": "FN3 stage 2: a caller-side failure relation atom (design-gated decision row)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "NEW",
+        "reason": "SEM351 on base and branch: a failure value carrying a borrow of an argument has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure payload); admitting it needs a new public relation atom in the boundary algebra and the .bki (plan section 5 default NEW; the ie40 escape cell is RESIDUALS' under BP-R115). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "failure payloads that carry a borrow of an argument, for example a parse error holding an input view"
       },
       "status": "open",
       "openGaps": [
-        "safety-argument",
-        "unsafe-twin",
-        "current-execution"
+        "new-mechanism-failure-relation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -25779,18 +25775,16 @@
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 T4.2 associated-item adjudication",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "RR-15b: SEM202 on base and branch. Inside the existing associated-relation contract: the specialization's materialized relation reads the Change iterator's field as an exclusive item source instead of the stated or forwarded ItemRelation. Repair in progress: BORROW-PRECISION-REPAIRS-001 (BP-R133). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "generic iterator adapters over borrowed items; high for the Std rewrite"
       },
       "status": "open",
       "openGaps": [
-        "safety-argument",
-        "unsafe-twin",
-        "current-execution"
+        "repair-in-progress-BORROW-PRECISION-REPAIRS-001"
       ],
       "observations": [],
       "shrinkage": null,
@@ -25837,18 +25831,16 @@
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 T4.2 associated-item adjudication",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "RR-15d: SEM202 on base and branch. Inside the existing associated-relation contract: the specialization's materialized relation reads the Change iterator's field as an exclusive item source instead of the stated or forwarded ItemRelation. Repair in progress: BORROW-PRECISION-REPAIRS-001 (BP-R133). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "generic iterator adapters over borrowed items; high for the Std rewrite"
       },
       "status": "open",
       "openGaps": [
-        "safety-argument",
-        "unsafe-twin",
-        "current-execution"
+        "repair-in-progress-BORROW-PRECISION-REPAIRS-001"
       ],
       "observations": [],
       "shrinkage": null,
@@ -25894,19 +25886,17 @@
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 T4.2 failure-root adjudication",
+      "partition": "residual",
+      "owner": "FN3 stage 2: a caller-side failure relation atom (design-gated decision row)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "NEW",
+        "reason": "SEM351 on base and branch: a failure value carrying a borrow of an argument has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure payload); admitting it needs a new public relation atom in the boundary algebra and the .bki (plan section 5 default NEW; the ie40 escape cell is RESIDUALS' under BP-R115). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "failure payloads that carry a borrow of an argument, for example a parse error holding an input view"
       },
       "status": "open",
       "openGaps": [
-        "safety-argument",
-        "unsafe-twin",
-        "current-execution"
+        "new-mechanism-failure-relation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -25952,19 +25942,17 @@
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 T4.2 failure-root adjudication",
+      "partition": "residual",
+      "owner": "FN3 stage 2: a caller-side failure relation atom (design-gated decision row)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "NEW",
+        "reason": "SEM351 on base and branch: a failure value carrying a borrow of an argument has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure payload); admitting it needs a new public relation atom in the boundary algebra and the .bki (plan section 5 default NEW; the ie40 escape cell is RESIDUALS' under BP-R115). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "failure payloads that carry a borrow of an argument, for example a parse error holding an input view"
       },
       "status": "open",
       "openGaps": [
-        "safety-argument",
-        "unsafe-twin",
-        "current-execution"
+        "new-mechanism-failure-relation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -26891,14 +26879,14 @@
       "partition": "unassigned",
       "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Already repaired (BORROW-PRECISION-CLOSEOUT-001 group 4): run/relations/g2a-bl-i13-field-of-elem-asspan and the reconciled i13 probe run 42 natively and under the oracle. Flipped pins: tests/corpus/run/relations/g2a-bl-i13-field-of-elem-asspan.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability"
+        "closure-at-integration"
       ],
       "observations": [],
       "shrinkage": null,
@@ -26936,17 +26924,17 @@
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "partition": "residual",
+      "owner": "BA16 follow-up decision row (design-gated)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "NEW",
+        "reason": "rr23 (reconciled/rr23-token-var-reassigned-old-reborrow.buk) is SEM202 on base and branch: BA16 keeps the conservative token-move rule; precision needs a ratified change with full dependency transfer. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability"
+        "new-mechanism-BA16-follow-up"
       ],
       "observations": [],
       "shrinkage": null,
@@ -26987,14 +26975,14 @@
       "partition": "unassigned",
       "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Already repaired before this sprint: the f09 probe (roadmap/assessments/borrow-qualification-001/reconciled/f09-carried-loan-consumed-by-nested-call.buk) builds and runs 42 natively and under poison-quarantine-v1 on ffe430cce and on this branch; its reconciled reject header is stale. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability"
+        "closure-at-integration"
       ],
       "observations": [],
       "shrinkage": null,
@@ -39276,21 +39264,17 @@
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "SEM351 on base and branch: storesLocalAllocation is flow-insensitive; the overwrite inside the scratch block kills the scratch-backed store (body-local, no contract change). Unsafe twin g10b2-overwritten-after-block-escapes. Repair in progress: BORROW-PRECISION-REPAIRS-001 (BP-R133). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "scratch reuse in loops"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution",
-        "safety-argument",
-        "unsafe-twin"
+        "repair-in-progress-BORROW-PRECISION-REPAIRS-001"
       ],
       "observations": [],
       "shrinkage": null,
@@ -39495,21 +39479,17 @@
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "partition": "residual",
+      "owner": "FN3 stage 2: a caller-side failure relation atom (design-gated decision row)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "NEW",
+        "reason": "SEM351 on base and branch: a failure value carrying a borrow of an argument has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure payload); admitting it needs a new public relation atom in the boundary algebra and the .bki (plan section 5 default NEW; the ie40 escape cell is RESIDUALS' under BP-R115). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "failure payloads that carry a borrow of an argument, for example a parse error holding an input view"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution",
-        "safety-argument",
-        "unsafe-twin"
+        "new-mechanism-failure-relation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -39789,21 +39769,17 @@
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "RR-15b: SEM202 on base and branch. Inside the existing associated-relation contract: the specialization's materialized relation reads the Change iterator's field as an exclusive item source instead of the stated or forwarded ItemRelation. Repair in progress: BORROW-PRECISION-REPAIRS-001 (BP-R133). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "generic iterator adapters over borrowed items; high for the Std rewrite"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution",
-        "safety-argument",
-        "unsafe-twin"
+        "repair-in-progress-BORROW-PRECISION-REPAIRS-001"
       ],
       "observations": [],
       "shrinkage": null,
@@ -39862,21 +39838,17 @@
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "RR-15d: SEM202 on base and branch. Inside the existing associated-relation contract: the specialization's materialized relation reads the Change iterator's field as an exclusive item source instead of the stated or forwarded ItemRelation. Repair in progress: BORROW-PRECISION-REPAIRS-001 (BP-R133). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "generic iterator adapters over borrowed items; high for the Std rewrite"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution",
-        "safety-argument",
-        "unsafe-twin"
+        "repair-in-progress-BORROW-PRECISION-REPAIRS-001"
       ],
       "observations": [],
       "shrinkage": null,
@@ -39935,21 +39907,17 @@
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "partition": "residual",
+      "owner": "FN3 stage 2: a caller-side failure relation atom (design-gated decision row)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "NEW",
+        "reason": "SEM351 on base and branch: a failure value carrying a borrow of an argument has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure payload); admitting it needs a new public relation atom in the boundary algebra and the .bki (plan section 5 default NEW; the ie40 escape cell is RESIDUALS' under BP-R115). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "failure payloads that carry a borrow of an argument, for example a parse error holding an input view"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution",
-        "safety-argument",
-        "unsafe-twin"
+        "new-mechanism-failure-relation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -40008,21 +39976,17 @@
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "partition": "residual",
+      "owner": "FN3 stage 2: a caller-side failure relation atom (design-gated decision row)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "NEW",
+        "reason": "SEM351 on base and branch: a failure value carrying a borrow of an argument has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure payload); admitting it needs a new public relation atom in the boundary algebra and the .bki (plan section 5 default NEW; the ie40 escape cell is RESIDUALS' under BP-R115). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "failure payloads that carry a borrow of an argument, for example a parse error holding an input view"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution",
-        "safety-argument",
-        "unsafe-twin"
+        "new-mechanism-failure-relation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -45583,24 +45547,37 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-owned-method-result-return.buk"
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-owned-method-result-return.buk",
+        "tests/corpus/run/memory-safety/v11-call-result-backing-local-valid.buk",
+        "tests/borrow-matrix/g10b/sf-v11-call-result-backing-valid"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/memory-safety/v11-call-result-backing-local-scratch.buk",
+          "mechanism": "v11",
+          "distinction": "the local Shared lives in a scratch region; the result leaves it (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g10b/sf-v11-call-result-backing",
+          "mechanism": "v11",
+          "distinction": "source-free: the imported One result leaves the scratch region of its Shared (SEM351, both library modes)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 (Sprint 4)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Resources.One(change self): Resource declares no relation to self and Resource is an owned (non-view) value holding a retained Shared handle, so returning it outlives nothing; SEM351 \"outlives source\" is a false rejection.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "v11 local form: the backing-only result of source.One() keeps the backing the local owners carry (and of a claim retained from one), not a loan of the local place; the probe runs 42 natively and under poison-quarantine-v1; the scratch twin stays SEM351. Flipped pins: tests/corpus/run/memory-safety/v11-call-result-backing-local-valid.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Resources.One(change self): Resource declares no relation to self and Resource is an owned (non-view) value holding a retained Shared handle, so returning it outlives nothing; SEM351 \"outlives source\" is a false rejection.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-and-unsafe-twin",
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication"
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -45643,18 +45620,16 @@
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 (Sprint 4)",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Each view result of the mutually recursive A*M* calls is read (.Value) and dies inside the expression; the same calls in separate lets are accepted (42), so SEM351 on the + chain is a false rejection.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "SEM351 on base and branch while the split form runs 42: temporary liveness inside one expression. Repair in progress: BORROW-PRECISION-REPAIRS-001 (BP-R133). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Each view result of the mutually recursive A*M* calls is read (.Value) and dies inside the expression; the same calls in separate lets are accepted (42), so SEM351 on the + chain is a false rejection.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-and-unsafe-twin",
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication"
+        "repair-in-progress-BORROW-PRECISION-REPAIRS-001"
       ],
       "observations": [],
       "shrinkage": null,
@@ -46738,18 +46713,16 @@
         }
       ],
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 (Sprint 4)",
+      "owner": "BORROW-PRECISION-001 PLACES (FIELD-STORE-LOAN-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "A loop view stored in a local struct field (h.S = list.AsSpan()) and later passed through Pass(h.S) is rejected SEM351 \"escapes into storage\" at the store although the value never leaves Main.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Same class as the BP-R115 x-field cell (rejectEscapingStores before the solve); re-owned to PLACES (FIELD-STORE-LOAN-001) by BP-R133. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: A loop view stored in a local struct field (h.S = list.AsSpan()) and later passed through Pass(h.S) is rejected SEM351 \"escapes into storage\" at the store although the value never leaves Main.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication",
-        "unsafe-twin-review"
+        "owning-repair-PLACES"
       ],
       "observations": [],
       "shrinkage": null,
@@ -46986,8 +46959,8 @@
       "historicalObservations": []
     },
     {
-      "id": "residual/CB1/g10b-collect-shared-claim-change-helper",
-      "sourceKey": "residual/CB1/g10b-collect-shared-claim-change-helper",
+      "id": "residual/CRS1/g10b-collect-shared-claim-change-helper",
+      "sourceKey": "residual/CRS1/g10b-collect-shared-claim-change-helper",
       "sourceRecord": {
         "sourceKey": "residual/CB1/g10b-collect-shared-claim-change-helper",
         "sourcePath": "roadmap/assessments/scratch-claim-container-escape-001/README.md",
@@ -46998,30 +46971,37 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/memory-safety/g10b-collect-shared-claim-change-helper.buk",
-        "tests/corpus/fail/memory-safety/collect-claim-retaining-resources-discharge.buk"
+        "tests/corpus/run/memory-safety/g10b-collect-shared-claim-valid.buk",
+        "tests/corpus/run/memory-safety/collect-claim-retaining-resources-discharge.buk",
+        "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-collect.buk",
-          "mechanism": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+          "mechanism": "owner decision CRS1, then BORROW-PRECISION-001 or the Std rewrite",
           "distinction": "C33 c1: the Collect over a claim-retaining iterator whose Shared lives in a scratch region (oracle 125 on origin/main)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/crs1-collect-async-carrier-scratch.buk",
+          "mechanism": "decision CRS1",
+          "distinction": "async carrier: the iterator held across an await, the Shared in a scratch region, the collected List returned out of it (SEM351 at the region exit)",
           "reviewed": false
         }
       ],
-      "partition": "residual",
-      "owner": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CB1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound. Soundness integration (BP-R88): NativeConcurrencyTests \"Iterator Collect discharges each materialized resource\" (origin/main: accepted, 42) is this class; it now asserts today's SEM351 and is pinned as tests/corpus/fail/memory-safety/collect-claim-retaining-resources-discharge.buk. Restore the native Collect discharge test when CB1 lands.",
-        "trigger": "owner ratification of CB1",
-        "stdImpact": "Collect over claim-retaining iterators is rejected"
+        "reason": "Decision CRS1 (ratified, BP-R101; NEW at the contract level, REPAIR-sized in code): a Change input that is not a write token is a retention source for its allocation backing only (BoundarySignature.isRetentionSource, RetainedDependencies.AllocationBacking at the caller, BorrowForwarding.retainedBacking in the callee, MirRelationInference inferring it), and Std.Kernel Iterator.Collect states [backed_by(result, storage, self)]. The flipped pins run 42 (g3c 41: one item discharged on the failure path) natively and under poison-quarantine-v1, in both verification modes; the unsafe twins (c1, c3, the change-shared, closure, callable, generic, Box, interface and async-carrier variants) stay SEM351 where the scratch-backed value leaves its region in the caller; the importer refuses a Change-source backed_by naming a write token, the target or a path (BKI223, ProjectionHostileTests). Flipped pins: tests/corpus/run/memory-safety/g10b-collect-shared-claim-valid.buk, tests/corpus/run/memory-safety/collect-claim-retaining-resources-discharge.buk, tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CRS1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound. Soundness integration (BP-R88): NativeConcurrencyTests \"Iterator Collect discharges each materialized resource\" (origin/main: accepted, 42) is this class; it now asserts today's SEM351 and is pinned as tests/corpus/fail/memory-safety/collect-claim-retaining-resources-discharge.buk. Restore the native Collect discharge test when CRS1 lands.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "Collect over claim-retaining iterators is accepted again"
       },
       "status": "open",
       "openGaps": [
-        "owner-decision-CB1"
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -47037,7 +47017,7 @@
         "state": "pending",
         "candidateKind": "false-rejection",
         "censusRefs": [
-          "residual/CB1/g10b-collect-shared-claim-change-helper"
+          "residual/CRS1/g10b-collect-shared-claim-change-helper"
         ],
         "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
         "reviewEvidence": null
@@ -47045,8 +47025,8 @@
       "historicalObservations": []
     },
     {
-      "id": "residual/CB1/g10b-loop-shared-claim-change-helper",
-      "sourceKey": "residual/CB1/g10b-loop-shared-claim-change-helper",
+      "id": "residual/CRS1/g10b-loop-shared-claim-change-helper",
+      "sourceKey": "residual/CRS1/g10b-loop-shared-claim-change-helper",
       "sourceRecord": {
         "sourceKey": "residual/CB1/g10b-loop-shared-claim-change-helper",
         "sourcePath": "roadmap/assessments/scratch-claim-container-escape-001/README.md",
@@ -47057,29 +47037,36 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/memory-safety/g10b-loop-shared-claim-change-helper.buk"
+        "tests/corpus/run/memory-safety/g10b-loop-shared-claim-valid.buk",
+        "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-loop.buk",
-          "mechanism": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+          "mechanism": "owner decision CRS1, then BORROW-PRECISION-001 or the Std rewrite",
           "distinction": "C33 c3: the same Step store in a loop, the Shared in a scratch region (native crash on origin/main)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/crs1-collect-async-carrier-scratch.buk",
+          "mechanism": "decision CRS1",
+          "distinction": "async carrier: the iterator held across an await, the Shared in a scratch region, the collected List returned out of it (SEM351 at the region exit)",
           "reviewed": false
         }
       ],
-      "partition": "residual",
-      "owner": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CB1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound.",
-        "trigger": "owner ratification of CB1",
-        "stdImpact": "none (user helper)"
+        "reason": "Decision CRS1 (ratified, BP-R101; NEW at the contract level, REPAIR-sized in code): a Change input that is not a write token is a retention source for its allocation backing only (BoundarySignature.isRetentionSource, RetainedDependencies.AllocationBacking at the caller, BorrowForwarding.retainedBacking in the callee, MirRelationInference inferring it), and Std.Kernel Iterator.Collect states [backed_by(result, storage, self)]. The flipped pins run 42 (g3c 41: one item discharged on the failure path) natively and under poison-quarantine-v1, in both verification modes; the unsafe twins (c1, c3, the change-shared, closure, callable, generic, Box, interface and async-carrier variants) stay SEM351 where the scratch-backed value leaves its region in the caller; the importer refuses a Change-source backed_by naming a write token, the target or a path (BKI223, ProjectionHostileTests). Flipped pins: tests/corpus/run/memory-safety/g10b-loop-shared-claim-valid.buk, tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CRS1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "Collect over claim-retaining iterators is accepted again"
       },
       "status": "open",
       "openGaps": [
-        "owner-decision-CB1"
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -47095,7 +47082,7 @@
         "state": "pending",
         "candidateKind": "false-rejection",
         "censusRefs": [
-          "residual/CB1/g10b-loop-shared-claim-change-helper"
+          "residual/CRS1/g10b-loop-shared-claim-change-helper"
         ],
         "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
         "reviewEvidence": null
@@ -47103,8 +47090,8 @@
       "historicalObservations": []
     },
     {
-      "id": "residual/CB1/g3c-default-collect-claim-change-helper",
-      "sourceKey": "residual/CB1/g3c-default-collect-claim-change-helper",
+      "id": "residual/CRS1/g3c-default-collect-claim-change-helper",
+      "sourceKey": "residual/CRS1/g3c-default-collect-claim-change-helper",
       "sourceRecord": {
         "sourceKey": "residual/CB1/g3c-default-collect-claim-change-helper",
         "sourcePath": "roadmap/assessments/scratch-claim-container-escape-001/README.md",
@@ -47115,29 +47102,36 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/memory-safety/g3c-default-collect-claim-change-helper.buk"
+        "tests/corpus/run/memory-safety/g3c-default-collect-fail-path-closes.buk",
+        "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-collect.buk",
-          "mechanism": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+          "mechanism": "owner decision CRS1, then BORROW-PRECISION-001 or the Std rewrite",
           "distinction": "C33 c1: the Collect over a claim-retaining iterator whose Shared lives in a scratch region (oracle 125 on origin/main)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/crs1-collect-async-carrier-scratch.buk",
+          "mechanism": "decision CRS1",
+          "distinction": "async carrier: the iterator held across an await, the Shared in a scratch region, the collected List returned out of it (SEM351 at the region exit)",
           "reviewed": false
         }
       ],
-      "partition": "residual",
-      "owner": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CB1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound.",
-        "trigger": "owner ratification of CB1",
-        "stdImpact": "Collect over claim-retaining iterators"
+        "reason": "Decision CRS1 (ratified, BP-R101; NEW at the contract level, REPAIR-sized in code): a Change input that is not a write token is a retention source for its allocation backing only (BoundarySignature.isRetentionSource, RetainedDependencies.AllocationBacking at the caller, BorrowForwarding.retainedBacking in the callee, MirRelationInference inferring it), and Std.Kernel Iterator.Collect states [backed_by(result, storage, self)]. The flipped pins run 42 (g3c 41: one item discharged on the failure path) natively and under poison-quarantine-v1, in both verification modes; the unsafe twins (c1, c3, the change-shared, closure, callable, generic, Box, interface and async-carrier variants) stay SEM351 where the scratch-backed value leaves its region in the caller; the importer refuses a Change-source backed_by naming a write token, the target or a path (BKI223, ProjectionHostileTests). Flipped pins: tests/corpus/run/memory-safety/g3c-default-collect-fail-path-closes.buk, tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CRS1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "Collect over claim-retaining iterators is accepted again"
       },
       "status": "open",
       "openGaps": [
-        "owner-decision-CB1"
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -47153,7 +47147,7 @@
         "state": "pending",
         "candidateKind": "false-rejection",
         "censusRefs": [
-          "residual/CB1/g3c-default-collect-claim-change-helper"
+          "residual/CRS1/g3c-default-collect-claim-change-helper"
         ],
         "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
         "reviewEvidence": null
@@ -47161,8 +47155,8 @@
       "historicalObservations": []
     },
     {
-      "id": "residual/CB1/confref-collect-forwarded-item-field-change-helper",
-      "sourceKey": "residual/CB1/confref-collect-forwarded-item-field-change-helper",
+      "id": "residual/CRS1/confref-collect-forwarded-item-field-change-helper",
+      "sourceKey": "residual/CRS1/confref-collect-forwarded-item-field-change-helper",
       "sourceRecord": {
         "sourceKey": "residual/CB1/confref-collect-forwarded-item-field-change-helper",
         "sourcePath": "roadmap/assessments/scratch-claim-container-escape-001/README.md",
@@ -47173,29 +47167,36 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/relations/confref-collect-forwarded-item-field-change-helper.buk"
+        "tests/corpus/run/relations/confref-collect-forwarded-item-field.buk",
+        "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-collect.buk",
-          "mechanism": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+          "mechanism": "owner decision CRS1, then BORROW-PRECISION-001 or the Std rewrite",
           "distinction": "C33 c1: the Collect over a claim-retaining iterator whose Shared lives in a scratch region (oracle 125 on origin/main); the same store through an inferred relation",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/crs1-collect-async-carrier-scratch.buk",
+          "mechanism": "decision CRS1",
+          "distinction": "async carrier: the iterator held across an await, the Shared in a scratch region, the collected List returned out of it (SEM351 at the region exit)",
           "reviewed": false
         }
       ],
-      "partition": "residual",
-      "owner": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CB1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound.",
-        "trigger": "owner ratification of CB1",
-        "stdImpact": "Collect over iterators whose ItemRelation forwards the receiver"
+        "reason": "Decision CRS1 (ratified, BP-R101; NEW at the contract level, REPAIR-sized in code): a Change input that is not a write token is a retention source for its allocation backing only (BoundarySignature.isRetentionSource, RetainedDependencies.AllocationBacking at the caller, BorrowForwarding.retainedBacking in the callee, MirRelationInference inferring it), and Std.Kernel Iterator.Collect states [backed_by(result, storage, self)]. The flipped pins run 42 (g3c 41: one item discharged on the failure path) natively and under poison-quarantine-v1, in both verification modes; the unsafe twins (c1, c3, the change-shared, closure, callable, generic, Box, interface and async-carrier variants) stay SEM351 where the scratch-backed value leaves its region in the caller; the importer refuses a Change-source backed_by naming a write token, the target or a path (BKI223, ProjectionHostileTests). Flipped pins: tests/corpus/run/relations/confref-collect-forwarded-item-field.buk, tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CRS1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "Collect over claim-retaining iterators is accepted again"
       },
       "status": "open",
       "openGaps": [
-        "owner-decision-CB1"
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -47211,7 +47212,7 @@
         "state": "pending",
         "candidateKind": "false-rejection",
         "censusRefs": [
-          "residual/CB1/confref-collect-forwarded-item-field-change-helper"
+          "residual/CRS1/confref-collect-forwarded-item-field-change-helper"
         ],
         "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
         "reviewEvidence": null
@@ -47219,8 +47220,8 @@
       "historicalObservations": []
     },
     {
-      "id": "residual/CB1/claim-change-to-change-store",
-      "sourceKey": "residual/CB1/claim-change-to-change-store",
+      "id": "residual/CRS1/claim-change-to-change-store",
+      "sourceKey": "residual/CRS1/claim-change-to-change-store",
       "sourceRecord": {
         "sourceKey": "residual/CB1/claim-change-to-change-store",
         "sourcePath": "roadmap/assessments/scratch-claim-container-escape-001/README.md",
@@ -47231,29 +47232,36 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/memory-safety/claim-change-to-change-store.buk"
+        "tests/corpus/run/memory-safety/claim-change-to-change-store-valid.buk",
+        "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-change-shared-helper.buk",
-          "mechanism": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+          "mechanism": "owner decision CRS1, then BORROW-PRECISION-001 or the Std rewrite",
           "distinction": "C33 round-1 F4 (d): the Change Shared a helper moves into the Change List lives in a scratch region",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/crs1-collect-async-carrier-scratch.buk",
+          "mechanism": "decision CRS1",
+          "distinction": "async carrier: the iterator held across an await, the Shared in a scratch region, the collected List returned out of it (SEM351 at the region exit)",
           "reviewed": false
         }
       ],
-      "partition": "residual",
-      "owner": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CB1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound.",
-        "trigger": "owner ratification of CB1",
-        "stdImpact": "none (user helper)"
+        "reason": "Decision CRS1 (ratified, BP-R101; NEW at the contract level, REPAIR-sized in code): a Change input that is not a write token is a retention source for its allocation backing only (BoundarySignature.isRetentionSource, RetainedDependencies.AllocationBacking at the caller, BorrowForwarding.retainedBacking in the callee, MirRelationInference inferring it), and Std.Kernel Iterator.Collect states [backed_by(result, storage, self)]. The flipped pins run 42 (g3c 41: one item discharged on the failure path) natively and under poison-quarantine-v1, in both verification modes; the unsafe twins (c1, c3, the change-shared, closure, callable, generic, Box, interface and async-carrier variants) stay SEM351 where the scratch-backed value leaves its region in the caller; the importer refuses a Change-source backed_by naming a write token, the target or a path (BKI223, ProjectionHostileTests). Flipped pins: tests/corpus/run/memory-safety/claim-change-to-change-store-valid.buk, tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CRS1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "Collect over claim-retaining iterators is accepted again"
       },
       "status": "open",
       "openGaps": [
-        "owner-decision-CB1"
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -47269,7 +47277,7 @@
         "state": "pending",
         "candidateKind": "false-rejection",
         "censusRefs": [
-          "residual/CB1/claim-change-to-change-store"
+          "residual/CRS1/claim-change-to-change-store"
         ],
         "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
         "reviewEvidence": null
@@ -47288,21 +47296,31 @@
       },
       "censusKind": "false-rejection",
       "rowKind": "production",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/run/memory-safety/v11-call-result-backing-valid.buk",
+        "tests/corpus/run/memory-safety/v11-call-result-backing-local-valid.buk"
+      ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/memory-safety/v11-call-result-backing-scratch.buk",
+          "mechanism": "v11",
+          "distinction": "the caller's outer List keeps a result backed by a scratch-backed Shared past the region (SEM329)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "The caller-side backing loan of a non-transfer BackedBy source loans the source place, not its allocation backing: `return source.One()` with a local `source` (claim in outer storage) is SEM351 \"outlives 'source'\"; a Change-parameter source is accepted.",
-        "trigger": "BORROW-PRECISION-001 (CB1 narrowing)",
+        "reason": "v11 (CRS1's required narrowing, inside today's contract): the caller-side backing loan of a non-transfer BackedBy result source that holds no view is the backing the source carries (each carrier loan, and a backing loan of each parameter its allocation backing recovers to), not a loan of the source place (BorrowIssue, sourceBacking), including a local allocation-backed owner (and a claim retained from one), whose carried backing the result keeps. Landed after EXITS T2.12b (MERGE-BASE 728524c42; BP-R111 a13 is SEM358). Flipped pins: tests/corpus/run/memory-safety/v11-call-result-backing-valid.buk, tests/corpus/run/memory-safety/v11-call-result-backing-local-valid.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: The caller-side backing loan of a non-transfer BackedBy source loans the source place, not its allocation backing: `return source.One()` with a local `source` (claim in outer storage) is SEM351 \"outlives 'source'\"; a Change-parameter source is accepted.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "executable-pin"
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -47365,7 +47383,7 @@
         }
       ],
       "partition": "residual",
-      "owner": "OD2b follow-up, BORROW-PRECISION-001",
+      "owner": "OD2b follow-up decision row (design-gated NEW mechanism)",
       "mechanism": {
         "verdict": "NEW",
         "reason": "A token referent that can hold allocation backing retains a scratch allocator, a scratch-backed Look argument or another token's referent, read only, that the callee never stores (q4, q5, r4). Needs a callee store fact for token referents, which OD2b leaves unstatable.",
@@ -47423,7 +47441,7 @@
         }
       ],
       "partition": "residual",
-      "owner": "BORROW-PRECISION-001",
+      "owner": "OD2b follow-up decision row (design-gated NEW mechanism)",
       "mechanism": {
         "verdict": "NEW",
         "reason": "Another token's referent place retains its container's own buffer backing with its contents' (r3b): a backing loan names the scratch region, not the allocation, so the split needs a per-allocation \"own buffer only\" backing fact issued from the producer's stated contract (BP-R82; no special case for builtin constructors).",
@@ -47617,10 +47635,10 @@
         }
       ],
       "partition": "residual",
-      "owner": "BORROW-PRECISION-001",
+      "owner": "OD2b follow-up decision row (design-gated NEW mechanism)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "No retention reaches the referent of a write token held inside an aggregate parameter (a Take struct or tuple): the caller's write-token retention sees only top-level tokens. The callee therefore fails closed (BorrowForwarding.incomingDependencies): a store through such a token admits only a value read out of that token's own referent; any other input's value, a sibling field of the same aggregate, another token's referent, or a value read through any input is SEM351 (BP-R85 i1/i3, BP-R89 j1/j2, BP-R90 x11/x8, BP-R91 n1/n3/n4). The source-side variant (BP-R91 n5): a value read through a token held inside an aggregate parameter and stored through a top-level token is SEM351 too, because the caller keeps only a top-level token's referent backing. BP-R92 widens the class to nested tokens (a token whose referent holds write tokens: z1, z2, z4, and the source-free z2 mirror g10b/sf-scratch-claim-nested-token in both library modes) and to a parameter allocator's backing stored through a held token (z6): own referent means the longest token-typed prefix of the written place, through no nested token on either path. Each sound outer-allocated twin is a false rejection (origin/main: native 42, oracle 42); each unsafe twin was accepted on origin/main with a poison read (0xDDDDDDDE) or oracle exit 125. Re-admitting the twins needs caller-side retention through aggregate token fields (a NEW mechanism).",
+        "reason": "No retention reaches the referent of a write token held inside an aggregate parameter (a Take struct or tuple): the caller's write-token retention sees only top-level tokens. The callee therefore fails closed (BorrowForwarding.incomingDependencies): a store through such a token admits only a value read out of that token's own referent; any other input's value, a sibling field of the same aggregate, another token's referent, or a value read through any input is SEM351 (BP-R85 i1/i3, BP-R89 j1/j2, BP-R90 x11/x8, BP-R91 n1/n3/n4). The source-side variant (BP-R91 n5): a value read through a token held inside an aggregate parameter and stored through a top-level token is SEM351 too, because the caller keeps only a top-level token's referent backing. BP-R92 widens the class to nested tokens (a token whose referent holds write tokens: z1, z2, z4, and the source-free z2 mirror g10b/sf-scratch-claim-nested-token in both library modes) and to a parameter allocator's backing stored through a held token (z6): own referent means the longest token-typed prefix of the written place, through no nested token on either path. Each sound outer-allocated twin is a false rejection (origin/main: native 42, oracle 42); each unsafe twin was accepted on origin/main with a poison read (0xDDDDDDDE) or oracle exit 125. Re-admitting the twins needs caller-side retention through aggregate token fields (a NEW mechanism). BP-R117: the n1 valid twin is this HeldToken precision limit.",
         "trigger": "BORROW-PRECISION-001 (Sprint 4)",
         "stdImpact": "none (user helpers)"
       },
@@ -48713,10 +48731,10 @@
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 140,
-      "residual": 8,
+      "programme-owned": 145,
+      "residual": 10,
       "shrinkage": 0,
-      "unassigned": 435
+      "unassigned": 428
     }
   }
 }

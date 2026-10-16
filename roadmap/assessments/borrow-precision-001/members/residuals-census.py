@@ -245,6 +245,7 @@ for tail in ['g2b3/fr03-failure-payload-take.buk', 'g2b3/fr03-c04-p51-stringmap-
                    impact='failure payloads that carry a borrow of an argument, for example a parse error holding an '
                           'input view')
 QUEUE = 'plan-disposition/Precision queue: '
+SF_V11 = 'tests/borrow-matrix/g10b/sf-v11-call-result-backing'
 adjudicate(QUEUE + 'scalar nested-argument over-retention (f09/FR08)', 'REPAIR',
            'Already repaired before this sprint: the f09 probe (roadmap/assessments/borrow-qualification-001/reconciled/'
            'f09-carried-loan-consumed-by-nested-call.buk) builds and runs 42 natively and under poison-quarantine-v1 '
@@ -266,10 +267,13 @@ adjudicate('integration-observation/BP-R22/owned-method-result-return-SEM351', '
            'a claim retained from one), not a loan of the local place; the probe runs 42 natively and under '
            'poison-quarantine-v1; the scratch twin stays SEM351.',
            [RS + 'v11-call-result-backing-local-valid.buk'], ['contract-repair-review-pending'],
-           refs=[RS + 'v11-call-result-backing-local-valid.buk'],
+           refs=[RS + 'v11-call-result-backing-local-valid.buk', SF_V11 + '-valid'],
            twins=[{'caseId': FM + 'v11-call-result-backing-local-scratch.buk', 'mechanism': 'v11',
                    'distinction': 'the local Shared lives in a scratch region; the result leaves it (SEM351)',
-                   'reviewed': False}])
+                   'reviewed': False},
+                  {'caseId': SF_V11, 'mechanism': 'v11',
+                   'distinction': 'source-free: the imported One result leaves the scratch region of its Shared '
+                                  '(SEM351, both library modes)', 'reviewed': False}])
 adjudicate('integration-observation/BP-R53/x-field-loop-view-SEM351', 'REPAIR',
            'Same class as the BP-R115 x-field cell (rejectEscapingStores before the solve); re-owned to PLACES '
            '(FIELD-STORE-LOAN-001) by BP-R133.', [], ['owning-repair-PLACES'],
