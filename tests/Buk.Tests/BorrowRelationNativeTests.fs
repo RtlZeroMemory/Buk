@@ -2312,10 +2312,26 @@ export func Main(in storage: Allocator): i32 {
             |> lower
             |> Pipeline.tryAdmitSemanticGenericUnchecked id
 
+        // DG2 (T4.5): an unstated contract infers the release of the Take parameter it transfers
+        // through a local, so the release reaches callers through the contract.
         match transferredRelease "" with
-        | Error problem when problem.StartsWith("MIR064") -> ()
-        | Error problem -> failwith $"wrong transferred-release firewall: {problem}"
-        | Ok _ -> failwith "unexported transferred release reached callers"
+        | Ok _ ->
+            let inferred =
+                "module Main; @move_only struct Cell { Value: i32; } func Release(take source: Cell) [invalidated_by(source, release(source))] { } func Forward(take source: Cell) { let owned = source; Release(take owned); } export func Main(): i32 { return 42; }"
+                |> Helpers.parse
+                |> Binding.bindModule context
+                |> Result.bind (EntryPoint.validateExecutable builtins)
+                |> Helpers.get
+                |> Hir.lower
+                |> Hir.verify builtins
+                |> Helpers.get
+
+            Assert.Contains(
+                InvalidatedBy(source, Release source),
+                Helpers.admittedRelations builtins inferred "Forward"
+                |> RelationDescriptor.relations
+            )
+        | Error problem -> failwith $"inferred transferred release was rejected: {problem}"
 
         match transferredRelease "[invalidated_by(source, release(source))]" with
         | Ok _ -> ()

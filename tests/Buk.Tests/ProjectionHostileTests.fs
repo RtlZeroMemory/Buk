@@ -562,6 +562,93 @@ type ProjectionHostileTests() =
             if File.Exists path then
                 File.Delete path
 
+    // Decision CRS1 at the importer: a Change input is a retention source for its allocation
+    // backing only, named as a whole input that is not a write token. The importer reads an
+    // imported function's relations through RelationDescriptor.validateSignature (BKI223), so a
+    // forged Change-source `backed_by` naming a Change write token, the target itself or a path
+    // of the source is refused, while the whole Change input the producer could state is admitted.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``an imported Change-source retention names a whole input that is not a write token``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Callable.Model; export struct Cell { Value: i32; } export func Keep(change target: Cell, change source: Cell, change token: MutableSpan[u8]) { }"
+            |> Helpers.parse
+            |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let parameter index path =
+            { Root = ParameterRoot index
+              Path = path }
+
+        let consume relation =
+            let summary =
+                RelationDescriptor.create [ relation ]
+                |> Helpers.get
+                |> Projection.relationSummary
+
+            let forged =
+                { projected with
+                    Relations = summary :: (projected.Relations |> List.filter (_.Hash >> (<>) summary.Hash))
+                    Declarations =
+                        projected.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.Name = "Keep" then
+                                { declaration with
+                                    Relations = [ summary.Hash ] }
+                            else
+                                declaration) }
+
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-crs1-change-source-{Guid.NewGuid():N}.bki")
+
+            try
+                Projection.emit ProjectionFixture.trust path forged
+                |> ProjectionFixture.get
+                |> ignore
+
+                let dependency =
+                    Service.loadSourceFreeDependency
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                        path
+                    |> ProjectionFixture.get
+
+                Service.compileSourceFreeConsumer
+                    (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
+                    (SourceFileId.create 31)
+                    (Encoding.UTF8.GetBytes
+                        "module Main; import Callable.Model.{Cell, Keep}; export func Main(): i32 { return 42; }")
+                    dependency
+                |> Result.map ignore
+            finally
+                if File.Exists path then
+                    File.Delete path
+
+        match consume (BackedBy(parameter 0 [], [ parameter 1 [] ])) with
+        | Ok() -> ()
+        | Error failure -> failwithf "the whole Change source CRS1 admits was refused: %A" failure
+
+        for name, forged in
+            [ "Change write token", BackedBy(parameter 0 [], [ parameter 2 [] ])
+              "the target itself", BackedBy(parameter 0 [], [ parameter 0 [] ])
+              "a path of the source", BackedBy(parameter 0 [], [ parameter 1 [ "Value" ] ]) ] do
+            match consume forged with
+            | Error failure when (sprintf "%A" failure).Contains("BKI223", StringComparison.Ordinal) -> ()
+            | result -> failwithf "forged Change-source retention (%s) reached a consumer: %A" name result
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``borrowed sealed case pattern does not claim payload Take``() =
         let context = SemanticContext.create ()
