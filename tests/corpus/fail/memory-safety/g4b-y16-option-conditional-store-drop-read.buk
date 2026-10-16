@@ -2,7 +2,7 @@
 // deps: Std.Kernel, Std.Memory
 // expect-error: SEM202 @ 25:174
 // expect-error: SEM202 @ 25:209
-// WC-13: the loans of an owned array's backing follow the array into a case payload, an element or a tuple field. The planned end reclaim of the `if` arm without a source point is reported at the `if` (25:174), no longer at the function head 25:1 (PLANNED-SITE-ORIGIN-001).
+// WC-13: the loans of an owned array's backing follow the array into a case payload, an element or a tuple field. The planned end reclaim of the `if` arm without a source point is reported at the `if`, no longer at the function head (PLANNED-SITE-ORIGIN-001).
 module Main;
 import Std.Kernel.{Rejected};
 import Std.Memory.{BoundsError};

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 18:1
+// expect-error: SEM351 @ 20:11
 // Mirror of tests/borrow-matrix/g1b/rr09b-helper-change-param-body-write.buk (G1b).
 // RR-09b (re-review probe rr09b-helper-spawn-race). Rejected in the helper: its child's
 // borrow of the Change parameter cannot reach the caller (BA8), so it escapes.

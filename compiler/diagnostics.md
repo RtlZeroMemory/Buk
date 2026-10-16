@@ -179,6 +179,26 @@ precise spans are not yet reported. An invariant is reported as an internal
 compiler error: the CLI prints the verifier's text and a note that the failure is
 a compiler bug to report, and exits with code 5.
 
+Witness positions and report grouping (BORROW-WITNESS-001 DIAG):
+
+- A witness is located at the nearest source point at or before it in its block.
+  `MirLowering` records, for each block, the statement it was created for; a block's
+  instructions before its first source point (a pattern binding's store, a branch on a
+  condition, an arm's planned cleanup or end reclaim) are located at that statement,
+  so they no longer fall back to the function's head (PLANNED-SITE-ORIGIN-001,
+  DIAG-INLINE-ORIGIN-001 item 4). Only the function's entry block, created before any
+  statement, keeps the head fallback. No MIR local, instruction or terminator is added.
+- One borrow of a named place is one SEM202 (DIAG-003 item 23, audit H-22): the later
+  conflicts with the same live borrow (same source place and issue point) become notes
+  "the same borrow also conflicts here" of the earliest located one. A loan without a
+  named source or issue keeps one report per conflict point and borrowed place.
+- A borrow that carries the place's own name (a closure capture, a structured child's
+  reservation) is named by the call that took it: "'value' is changed here while the
+  borrow taken by the call to 'Spawn' is still live" (DIAG-003 item 16).
+- Constant-substitution problems (SEM322-SEM325, SEM327) raised while a generic
+  application is instantiated are located at the application's use site (DIAG-003
+  item 25).
+
 MIR selection is canonical (decision DS1, `MirDiagnosticOrder`). MIR verification
 rejects a program with one function's violation: of the failing functions (source
 violations before invariants) it reports the first in canonical source order, the

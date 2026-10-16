@@ -1,10 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 22:199
-// expect-error: SEM202 @ 22:217
+// expect-error: SEM202 @ 24:199
+// expect-error: SEM202 @ 24:217
 // WC-13: the loans of an owned array's backing follow the array into a case payload, an element or a tuple field.
-// The planned reclaim at the end of a match arm without a source point is reported at 22:199, the `let k = match` statement,
-// no longer at the function head 22:1 (PLANNED-SITE-ORIGIN-001, a VC1-L location correction).
+// The planned reclaim at the end of a match arm without a source point is reported at the `let k = match` statement,
+// no longer at the function head (PLANNED-SITE-ORIGIN-001, a VC1-L location correction).
 module Main;
 import Std.Kernel.{Rejected};
 import Std.Memory.{BoundsError};

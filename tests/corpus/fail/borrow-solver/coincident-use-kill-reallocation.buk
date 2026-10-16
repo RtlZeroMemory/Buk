@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 15:5
 // COINCIDENT-USE-LIVENESS-001 (REV-BB-SOLVER F1): `s = Pass(s)` uses the view and kills the
 // loan its old value held at one point. Uses precede the kill there, so the view is live
 // across the reallocating `list.Add` calls; accepting it read freed memory under the oracle.

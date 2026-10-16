@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 20:9
+// expect-error: SEM351 @ 21:15
 // Mirror of tests/borrow-matrix/g1b/take-span-of-body-local.buk (G1b).
 // WC-08 respelling through a Take capture: the child takes a span of a body-local array;
 // the span carries the array's loan, and the array dies when the body returns.

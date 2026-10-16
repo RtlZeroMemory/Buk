@@ -1,8 +1,5 @@
 // corpus: fail
 // expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
 // Mirror of tests/borrow-matrix/g4b2b5/ba10-alias-nested-same-holder.buk.
 // G4B2B5 BA10: two exclusive aliases of the same field live at once conflict.
 module Main;

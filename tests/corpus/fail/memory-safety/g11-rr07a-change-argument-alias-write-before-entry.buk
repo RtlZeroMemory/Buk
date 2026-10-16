@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 13:5
-// expect-error: SEM202 @ 14:24
+// expect-error: SEM202 @ 12:5
 // Q2: a Change reservation, then a sequenced later argument writes the reserved place
 // through an alias token that was live when the reservation began.
 module Main;
