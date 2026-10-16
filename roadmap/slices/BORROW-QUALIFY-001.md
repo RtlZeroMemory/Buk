@@ -39,6 +39,53 @@ bounded qualification that replaces BORROW-QUALIFICATION-001's assessment.
   - The full run is recorded as qualification evidence. S3 runs a sampled form,
     and that form and its cost ceiling are fixed in this spec at assignment, not
     chosen at landing.
+- **The named subset (fixed at assignment, 2026-10-16, ruling BP-R119).**
+  `tools/borrow-matrix.ps1` (`Get-ParitySubset`) is its one definition. Each
+  member case is built twice: from source (the normal build) and source-free
+  (the scratch producer is published and deleted, then the consumer is admitted
+  against the published `.bki` only).
+  1. Every stored cross-package matrix pair: a directory under
+     `tests/borrow-matrix` that holds `main.buk` and `lib.buk`. There are 81 at
+     `6383be76b`.
+  2. Every generated library cell, meaning every case with B=library of the
+     `triples` selection with seed 1. There are 385 at `6383be76b`.
+  3. Every library-shaped corpus case: a single-file corpus case with a
+     non-empty `deps`. Its source-free side compiles the consumer against its
+     dependencies' published `.bki`. There are 3,762 at `6383be76b`, as the
+     runner counts them (`families.corpus.subset` of the plan). Multi-module
+     package cases (77) are excluded because they cross no package boundary;
+     the files inside them, entry files included, are never single-file cases.
+     The subset holds 4,228 cases, so a full run plans 8,456 builds.
+
+  Rationale (BP-R119): exit gate 5 is about borrow verdicts agreeing across a
+  package boundary, and Std is the main published dependency. The corpus has no
+  library packages, so its boundary is the one to Std. The count is recounted
+  on the qualifying tree: later sprints add stored pairs and corpus cases, and
+  the subset picks them up by shape.
+- **Agreement.** Both sides must have the same verdict signature (accepted with
+  its run exit, rejected, or internal error) and the same ordered list of
+  diagnostic IDs. The source-free side must record that the producer source was
+  removed before the consumer was admitted. The run fails closed on any of
+  these:
+  - a missing side;
+  - a tool error;
+  - an internal error or a runtime-oracle violation on either side;
+  - a difference in verdict or diagnostic IDs.
+- **S3 sampled form and cost ceiling (fixed at assignment).**
+  `BorrowParitySampleTests` (`Category=BorrowParitySample`) runs in every full
+  suite. It holds:
+  - every stored pair (family 1);
+  - 16 generated library cells and 32 library-shaped corpus cases, drawn from
+    families 2 and 3 with the seed of the base commit (the matrix sample's
+    rotating seed), so successive landings check different programs.
+
+  The ceiling is 160 subset cases (320 builds), and the test asserts it.
+  Rationale: the stored pairs are the hand-written cross-package regressions
+  and are cheap, while the rotating draw spreads coverage of the 4,174
+  generated and corpus cases over landings. The ceiling keeps the sample to a
+  few minutes beside the borrow-matrix sample. The full subset runs on demand
+  (`pwsh ./tools/borrow-matrix.ps1 parity`) and is recorded as qualification
+  evidence.
 - **DONE WHEN.** The oracle is green, and a deliberately introduced source-only
   fact (a test fixture) is caught as a negative control.
 

@@ -25,7 +25,18 @@ module BorrowMatrixArtifact =
     let private hash (bytes: byte array) =
         Convert.ToHexString(SHA256.HashData bytes).ToLowerInvariant()
 
-    // Deletion is limited to these exact scratch children, never a manifest-derived path.
+    // A pair case's producer is its library; a consumer-only case (a library-shaped corpus case,
+    // BP-R119) has none, and its scratch producer is the dependency-only application.
+    let private producerInput directory =
+        let library = Path.Combine(directory, "lib", "src", "lib.buk")
+
+        if File.Exists library then
+            library
+        else
+            Path.Combine(directory, "app", "src", "main.buk")
+
+    // Deletion is limited to these exact scratch children, never a manifest-derived path. The
+    // application and the output always exist here; the library exists exactly for a pair case.
     let private removeProducer directory =
         for name in [ "lib"; "app"; "out" ] do
             let root = Path.GetFullPath directory
@@ -34,7 +45,8 @@ module BorrowMatrixArtifact =
             if Path.GetDirectoryName path <> root then
                 invalidOp "producer removal escaped the case directory"
 
-            Directory.Delete(path, true)
+            if name <> "lib" || Directory.Exists path then
+                Directory.Delete(path, true)
 
     let private consumerFailure =
         function
@@ -69,8 +81,7 @@ module BorrowMatrixArtifact =
         evidence["mode"] <- JsonValue.Create "published-artifact"
         evidence["stage"] <- JsonValue.Create "producer"
 
-        evidence["producerInputSha256"] <-
-            JsonValue.Create(hash (File.ReadAllBytes(Path.Combine(directory, "lib", "src", "lib.buk"))))
+        evidence["producerInputSha256"] <- JsonValue.Create(hash (File.ReadAllBytes(producerInput directory)))
 
         evidence["consumerInputSha256"] <- JsonValue.Create(hash consumerBytes)
         evidence["sourceUnavailable"] <- JsonValue.Create false
