@@ -536,10 +536,21 @@ module internal MirSummaryScheduler =
     // the same copy in the instance body), so it lends a read-only result shared, not
     // exclusively. A result with a writable path keeps the exclusive reading: a bound
     // method on the input may lend that path from the input's own storage.
+    // RR-15, the forwarded dependency of a bound's associated relation: a Change input
+    // whose template type is a bare type parameter, when no other input's template type
+    // names a type parameter, reaches the result only through the operations of the
+    // template's bounds. When every bound selects an exact conformance at the application
+    // whose methods, at its associated relations (`relation ItemRelation = .StableShared`,
+    // or the one a forwarded conformance derived from its members), lend nothing
+    // exclusively (`boundLendsShared`), the input lends a read-only result shared, as the
+    // materialized body's calls read it (generic `Pull`, `FirstItem`). The materialized
+    // body is checked against this reading (BorrowExports), so a body that lends more fails
+    // closed.
     let private copyForwarded
         (classifier: BorrowClassifier)
         typeDefinitions
         (catalog: RelationInferenceCatalog)
+        (boundLendsShared: TypeId -> InterfaceId -> TypeId list -> bool)
         (template: MirFunctionTemplate)
         substituted
         parameterTypes
@@ -557,12 +568,35 @@ module internal MirSummaryScheduler =
                 GenericBounds.provesCopy template.Constraints templateType
                 && MirRelationCatalog.lendsShared typeDefinitions classifier (fun _ -> true) (substituted templateType))
 
+        let boundsLendShared =
+            lazy
+                (not template.Constraints.IsEmpty
+                 && template.Constraints
+                    |> List.forall (fun bound ->
+                        boundLendsShared
+                            (substituted bound.Subject)
+                            bound.InterfaceId
+                            (bound.Arguments |> List.map substituted)))
+
+        let forwardsAssociated (source: BodylessSource) =
+            BoundarySignature.item function'.HasReceiver { source.Place with Path = [] } templateTypes
+            |> Option.exists (fun templateType ->
+                template.Parameters
+                |> List.exists (fun parameter -> parameter.TypeId = templateType)
+                && List.zip templateTypes parameterTypes
+                   |> List.indexed
+                   |> List.forall (fun (index, (templateType, parameterType)) ->
+                       BoundarySignature.indexRoot function'.HasReceiver index = source.Place.Root
+                       || templateType = parameterType)
+                && boundsLendShared.Value)
+
         let canCarry = MirRelationCatalog.carriesRelations catalog
 
         fun (source: BodylessSource) ->
             let source =
                 match source.Authority with
-                | ExclusiveSource when readOnlyResult && forwardsCopy source -> { source with Authority = SharedSource }
+                | ExclusiveSource when readOnlyResult && (forwardsCopy source || forwardsAssociated source) ->
+                    { source with Authority = SharedSource }
                 | SharedSource
                 | ExclusiveSource
                 | WriteTokenSource
@@ -599,6 +633,7 @@ module internal MirSummaryScheduler =
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (catalog: RelationInferenceCatalog)
         (substitute: Map<TypeId, TypeId> -> TypeId -> TypeId)
+        (boundLendsShared: TypeId -> InterfaceId -> TypeId list -> bool)
         (template: MirFunctionTemplate)
         (application: MirFunctionApplication)
         =
@@ -624,7 +659,7 @@ module internal MirSummaryScheduler =
             completedReading
                 classifier
                 function'
-                (copyForwarded classifier typeDefinitions catalog template substituted parameterTypes)
+                (copyForwarded classifier typeDefinitions catalog boundLendsShared template substituted parameterTypes)
                 parameterTypes
                 (substituted function'.ResultType)
                 stated
@@ -1625,9 +1660,16 @@ module internal MirSummaryScheduler =
                     | _ -> true))
 
         // Keep the latest result per application object, not ID: malformed duplicate
-        // IDs must retain functionsNow's existing list overwrite order.
+        // IDs must retain functionsNow's existing list overwrite order. A result holds for
+        // its template's contract and the conformance list it read (RR-15: a bound's
+        // associated relations, which a forwarded derivation replaces).
         let applicationContracts =
-            Dictionary<MirFunctionApplication, RelationDescriptor * RelationDescriptor>(HashIdentity.Reference)
+            Dictionary<MirFunctionApplication, RelationDescriptor * MirConformance list * RelationDescriptor>(
+                HashIdentity.Reference
+            )
+
+        let current' (previous, read, _) relations =
+            previous = relations && obj.ReferenceEquals(read, conformances)
 
         let mutable applicationEvaluations = 0L
         let mutable applicationElisions = 0L
@@ -1637,6 +1679,43 @@ module internal MirSummaryScheduler =
         let componentSizes = Dictionary<int, int64>()
         let recursiveSizes = Dictionary<int, int64>()
 
+        // RR-15: whether a bound of an application's template selects an exact conformance
+        // whose interface methods, at its current associated relations, lend nothing
+        // exclusively (copyForwarded's associated reading).
+        let boundLendsShared () =
+            let boundary = program.Boundary ignoreRead current conformances
+
+            fun subject interfaceId interfaceArguments ->
+                match
+                    Map.tryFind interfaceId interfaces,
+                    MirFacts.selectExactConformance
+                        boundary.Constructors
+                        boundary.TypeApplications
+                        program.TypeDefinitions
+                        program.FixedArrays
+                        boundary.Conformances
+                        subject
+                        interfaceId
+                        interfaceArguments
+                with
+                | Some interface', ExactConformance(conformance, _) ->
+                    if System.Environment.GetEnvironmentVariable "BUK_DBG_R15" = "1" then eprintfn "DBG15 conf %A" conformance.AssociatedRelations
+                    interface'.Methods
+                    |> List.forall (fun method' ->
+                        match
+                            RelationDescriptor.instantiateAssociated
+                                conformance.AssociatedRelations
+                                method'.RelationApplications
+                                method'.Relations
+                        with
+                        | Ok relations ->
+                            RelationDescriptor.relations relations
+                            |> List.forall (function
+                                | ExclusiveBorrow _ -> false
+                                | _ -> true)
+                        | Error _ -> false)
+                | _ -> false
+
         let applicationContract (application: MirFunctionApplication) =
             applicationEvaluations <- applicationEvaluations + 1L
 
@@ -1645,7 +1724,7 @@ module internal MirSummaryScheduler =
                 let function' = Map.find application.TemplateFunctionId current
 
                 match applicationContracts.TryGetValue application with
-                | true, (previous, relations) when previous = function'.Relations -> relations
+                | true, ((_, _, relations) as memo) when current' memo function'.Relations -> relations
                 | _ ->
                     let constantRequests = program.SubstitutionConstantRequests()
 
@@ -1655,12 +1734,13 @@ module internal MirSummaryScheduler =
                             program.TypeDefinitions
                             program.Catalog
                             program.Substitute
+                            (boundLendsShared ())
                             { template with Function = function' }
                             application
                         |> Result.defaultValue application.Relations
 
                     if constantRequests = program.SubstitutionConstantRequests() then
-                        applicationContracts[application] <- function'.Relations, relations
+                        applicationContracts[application] <- function'.Relations, conformances, relations
                     else
                         applicationContracts.Remove application |> ignore
 
@@ -1707,6 +1787,7 @@ module internal MirSummaryScheduler =
 
         let changedFunctions = HashSet<FunctionId>(ownedIds)
         let mutable functionSnapshot = current
+        let mutable flushedConformances = conformances
 
         let setCurrent id function' =
             current <- Map.add id function' current
@@ -1720,8 +1801,14 @@ module internal MirSummaryScheduler =
                     let template = Map.find id current
                     functionSnapshot <- Map.add id template functionSnapshot
 
+                // A derived conformance list invalidates every application's memo (RR-15).
+                let conformancesChanged = not (obj.ReferenceEquals(flushedConformances, conformances))
+                flushedConformances <- conformances
+
                 let visits =
-                    if constantFreeCatalog then
+                    if conformancesChanged then
+                        [| 0 .. applications.Length - 1 |]
+                    elif constantFreeCatalog then
                         changedFunctions
                         |> Seq.collect (fun id -> Map.tryFind id applicationsByTemplate |> Option.defaultValue [])
                         |> Seq.toArray
@@ -1759,7 +1846,7 @@ module internal MirSummaryScheduler =
                         // leave the always-visit set. A later template update puts it
                         // back in the scheduled union, even after bottom or ceiling.
                         match applicationContracts.TryGetValue application with
-                        | true, (previous, _) when previous = template.Relations ->
+                        | true, memo when current' memo template.Relations ->
                             nonReusableApplications.Remove index |> ignore
                         | _ -> nonReusableApplications.Add index |> ignore
                     | None -> ()

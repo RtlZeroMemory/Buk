@@ -1123,6 +1123,7 @@ type SummaryProductionTests() =
                 definitions
                 (MirRelationCatalog.catalogWithWork ignore builtins definitions arrays)
                 substitute
+                (fun _ _ _ -> false)
                 template
                 calibration.FunctionApplications.Head
             |> Helpers.get
