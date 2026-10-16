@@ -134,8 +134,13 @@ type BorrowParitySampleTests(output: ITestOutputHelper) =
         let cases = plan["cases"].AsArray() |> Seq.toList
         Assert.Equal(2 * planned, cases.Length)
 
-        for group in cases |> List.groupBy (fun case -> case["baseId"].GetValue<string>()) |> List.map snd do
-            let sides = group |> List.map (fun case -> case["side"].GetValue<string>()) |> List.sort
+        for group in
+            cases
+            |> List.groupBy (fun case -> case["baseId"].GetValue<string>())
+            |> List.map snd do
+            let sides =
+                group |> List.map (fun case -> case["side"].GetValue<string>()) |> List.sort
+
             Assert.Equal<string list>([ "source"; "source-free" ], sides)
 
             for case in group do
@@ -160,7 +165,10 @@ type BorrowParityControlTests(output: ITestOutputHelper) =
     [<Fact>]
     member _.``a source-only relation fact is caught as a source-free acceptance``() =
         let root = Helpers.testArtifactRoot "borrow-parity-control"
-        let fixture = Path.Combine(BorrowMatrixTools.root, "tests", "fixtures", "borrow-parity", "source-only-fact")
+
+        let fixture =
+            Path.Combine(BorrowMatrixTools.root, "tests", "fixtures", "borrow-parity", "source-only-fact")
+
         let run, planOutput = BorrowParity.plan root [ "-Path"; fixture ]
         output.WriteLine planOutput
         let plan = BorrowParity.readPlan run
@@ -199,7 +207,10 @@ type BorrowParityControlTests(output: ITestOutputHelper) =
     [<Fact>]
     member _.``the genuine fixture agrees from source and source-free``() =
         let root = Helpers.testArtifactRoot "borrow-parity-genuine"
-        let fixture = Path.Combine(BorrowMatrixTools.root, "tests", "fixtures", "borrow-parity", "source-only-fact")
+
+        let fixture =
+            Path.Combine(BorrowMatrixTools.root, "tests", "fixtures", "borrow-parity", "source-only-fact")
+
         let run, _ = BorrowParity.plan root [ "-Path"; fixture ]
         let exitCode, judged, document = BorrowParity.buildAndJudge run
         output.WriteLine judged

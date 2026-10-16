@@ -81,8 +81,7 @@ module BorrowMatrixArtifact =
         evidence["mode"] <- JsonValue.Create "published-artifact"
         evidence["stage"] <- JsonValue.Create "producer"
 
-        evidence["producerInputSha256"] <-
-            JsonValue.Create(hash (File.ReadAllBytes(producerInput directory)))
+        evidence["producerInputSha256"] <- JsonValue.Create(hash (File.ReadAllBytes(producerInput directory)))
 
         evidence["consumerInputSha256"] <- JsonValue.Create(hash consumerBytes)
         evidence["sourceUnavailable"] <- JsonValue.Create false
