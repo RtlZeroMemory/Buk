@@ -88,9 +88,19 @@ module internal FuzzCore =
           Control = None
           StopOn = [] }
 
-    /// The Random of case `index` of a run seeded `seed`.
-    let caseRandom seed index =
-        Random(HashCode.Combine(seed, index, 0x5eed))
+    /// The seed of case `index` of a run seeded `seed`: a SplitMix64 finalizer over both, so a
+    /// case is the same in every process. (`HashCode.Combine` is randomized per process, so a
+    /// production replay or a stored finding would not meet the same case.)
+    let caseSeed (seed: int) (index: int) =
+        let z0 =
+            ((uint64 (uint32 seed) <<< 32) ||| uint64 (uint32 index)) + 0x9E3779B97F4A7C15UL
+
+        let z1 = (z0 ^^^ (z0 >>> 30)) * 0xBF58476D1CE4E5B9UL
+        let z2 = (z1 ^^^ (z1 >>> 27)) * 0x94D049BB133111EBUL
+        int ((z2 ^^^ (z2 >>> 31)) &&& 0x7FFFFFFFUL)
+
+    /// The Random of case `index` of a run seeded `seed` (a seeded Random is deterministic).
+    let caseRandom seed index = Random(caseSeed seed index)
 
     let private writeJson (path: string) value =
         File.WriteAllText(

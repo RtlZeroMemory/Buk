@@ -57,6 +57,14 @@ type FuzzTests() =
             Accesses = [ access 1 writePlace WriteAccess ] }
 
     [<Fact>]
+    member _.``case seeds are the same in every process``() =
+        // Literal values: a per-process hash (HashCode.Combine) would differ from run to run, so
+        // a control's production replay and a stored finding would meet other cases.
+        Assert.Equal(595722552, FuzzCore.caseSeed 1 0)
+        Assert.Equal(2103022959, FuzzCore.caseSeed 1 1)
+        Assert.Equal(1872498290, FuzzCore.caseSeed 7 12345)
+
+    [<Fact>]
     member _.``reference rejects a write under a live exclusive loan and accepts a disjoint field``() =
         Assert.Equal("reject", verdict (exclusiveAcrossWrite (root 1)))
         Assert.Equal("reject", verdict (exclusiveAcrossWrite (field 1 0)))
