@@ -681,7 +681,6 @@ module internal BorrowForwarding =
 
             issues.Add(
                 { Loan = guard
-                  Origin = OriginId.create (LoanId.value guard)
                   Place = carrier
                   Kind = SharedLoan
                   Point = issuePoint },

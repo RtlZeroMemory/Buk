@@ -317,6 +317,7 @@ line:
 // expect-verdict: reject SEM202|SEM125       rejected, and every diagnostic ID is in the set
 // expect-verdict: accept 42                  builds, runs and exits 42
 // expect-verdict: reject SEM202 or accept 42 either (only for a program that is safe either way)
+// expect-verdict: unmodeled accept 42        a generated case outside the model: a located rejection, or an oracle-clean run that exits 42
 // expect-verdict: unsupported <reason>       outside the oracle: only "no internal error" applies
 // hole: H-01, H-04                           the audit holes the case belongs to
 // known-failure: false-rejection SEM202 <reason>  a known false rejection or wrong diagnostic, with its diagnostic ID

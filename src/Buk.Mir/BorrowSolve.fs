@@ -31,8 +31,7 @@ module internal BorrowSolve =
         let errorLoans error =
             match error with
             | ConflictingLoans(point, left, right) -> Some(point, [ left; right ])
-            | ConflictingAccess(point, loan, _)
-            | InvalidatedLiveBacking(point, loan, _) -> Some(point, [ loan ])
+            | ConflictingAccess(point, loan, _) -> Some(point, [ loan ])
             | _ -> None
 
         let firstStructuredConflict =
@@ -55,8 +54,12 @@ module internal BorrowSolve =
                 loans
                 |> List.forall (fun loan -> Map.tryFind loan firstStructuredConflict |> Option.forall ((=) point)))
 
-    // The solver's errors and witnesses in the function's point order (decision DS1; the
-    // solver's own order breaks ties), and the point key that orders them.
+    // The solver's errors and witnesses in the function's point order (decision DS1), the
+    // reverse point map and the point key that orders them. The map is built once, on the
+    // first error, and answers an absent point with None, never an exception (BORROW-CORE-001
+    // T2.4). The order is total: equal point keys fall back to the solver's error order
+    // (RelationError.compare), and a witness then to its loan and its use, so no upstream
+    // order reaches a diagnostic.
     let private inPointOrder
         (order: MirPointOrder)
         (pointIds: IReadOnlyDictionary<BlockId * int, PointId>)
@@ -71,29 +74,43 @@ module internal BorrowSolve =
 
                  locations)
 
-        let pointKey point =
+        let location point =
             match locations.Value.TryGetValue point with
-            | true, location -> MirDiagnosticOrder.pointKey order location
-            | _ -> MirDiagnosticOrder.unlocated
+            | true, location -> Some location
+            | _ -> None
+
+        let pointKey point =
+            match location point with
+            | Some location -> MirDiagnosticOrder.pointKey order location
+            | None -> MirDiagnosticOrder.unlocated
 
         let errorKey error =
             RelationError.point error
             |> Option.map pointKey
             |> Option.defaultWith (fun () -> MirDiagnosticOrder.unlocated)
 
+        let compareErrors left right =
+            match compare (errorKey left) (errorKey right) with
+            | 0 -> RelationError.compare left right
+            | ordered -> ordered
+
+        let witnessKey (loan: LoanId) (witness: PointId option) =
+            LoanId.value loan, witness |> Option.map PointId.value |> Option.defaultValue -1
+
         let solution =
             if solved.Errors.IsEmpty then
                 solved
             else
                 { solved with
-                    Errors =
-                        solved.Errors
-                        |> List.sortWith (fun left right -> compare (errorKey left) (errorKey right))
+                    Errors = solved.Errors |> List.sortWith compareErrors
                     ConflictWitnesses =
                         solved.ConflictWitnesses
-                        |> List.sortWith (fun (left, _, _) (right, _, _) -> compare (errorKey left) (errorKey right)) }
+                        |> List.sortWith (fun (left, leftLoan, leftUse) (right, rightLoan, rightUse) ->
+                            match compareErrors left right with
+                            | 0 -> compare (witnessKey leftLoan leftUse) (witnessKey rightLoan rightUse)
+                            | ordered -> ordered) }
 
-        pointKey, solution
+        location, pointKey, solution
 
     // Run the one relation solver and translate its ordered errors/witnesses into MIR
     // diagnostics. Errors and witnesses are taken in the function's point order (decision
@@ -111,7 +128,13 @@ module internal BorrowSolve =
         let mutable problem = None
         let conflicts = ResizeArray<BorrowConflict>()
         let suspensionConflicts = ResizeArray<SuspensionConflict>()
-        let pointKey, solution = Relations.solve input |> inPointOrder order pointIds
+
+        let location, pointKey, solution =
+            Relations.solve input |> inPointOrder order pointIds
+        // An error at a point outside the function's point map (only a forged raw input has
+        // one) is no structured conflict: it is reported as a rule without a point, located at
+        // the enclosing function (BP-R17.5).
+        let unlocated = ResizeArray<MirSourceRule>()
 
         if not solution.Errors.IsEmpty then
             let missingIndexProof =
@@ -149,9 +172,6 @@ module internal BorrowSolve =
                         "MIR061 conflicting imported boundary relation"
                 )
 
-            let location point =
-                pointIds |> Seq.find (fun pair -> pair.Value = point) |> (fun pair -> pair.Key)
-
             for error in solution.Errors do
                 let conflict =
                     match error with
@@ -163,11 +183,14 @@ module internal BorrowSolve =
 
                 conflict
                 |> Option.iter (fun (point, place, requirement) ->
-                    suspensionConflicts.Add
-                        { FunctionId = function'.FunctionId
-                          Place = place
-                          Location = location point
-                          Requirement = requirement })
+                    match location point with
+                    | Some at ->
+                        suspensionConflicts.Add
+                            { FunctionId = function'.FunctionId
+                              Place = place
+                              Location = at
+                              Requirement = requirement }
+                    | None -> unlocated.Add UnprovenCrossingRequirement)
 
             let addConflict error point loan lastUse =
                 issues
@@ -195,22 +218,25 @@ module internal BorrowSolve =
                         |> Seq.distinct
                         |> Seq.toList
 
-                    conflicts.Add
-                        { FunctionId = function'.FunctionId
-                          Error = error
-                          Source = issue.Place
-                          SourceParameterIndex =
-                            function'.Parameters
-                            |> List.tryFindIndex (fun parameter -> parameter.LocalId = issue.Place.Root)
-                          Backings = backings
-                          Item = item
-                          LoanKind = issue.Kind
-                          IssuedAt = issue.Point
-                          IssuedLocation = location issue.Point
-                          WitnessUse = lastUse
-                          WitnessUseLocation = lastUse |> Option.map location
-                          ConflictAt = point
-                          ConflictLocation = location point })
+                    match location issue.Point, location point with
+                    | Some issuedAt, Some conflictAt ->
+                        conflicts.Add
+                            { FunctionId = function'.FunctionId
+                              Error = error
+                              Source = issue.Place
+                              SourceParameterIndex =
+                                function'.Parameters
+                                |> List.tryFindIndex (fun parameter -> parameter.LocalId = issue.Place.Root)
+                              Backings = backings
+                              Item = item
+                              LoanKind = issue.Kind
+                              IssuedAt = issue.Point
+                              IssuedLocation = issuedAt
+                              WitnessUse = lastUse
+                              WitnessUseLocation = lastUse |> Option.bind location
+                              ConflictAt = point
+                              ConflictLocation = conflictAt }
+                    | _ -> unlocated.Add UnwitnessedBorrowConflict)
 
             let reported = structuredReports pointKey issues structuredLoans solution
 
@@ -219,12 +245,11 @@ module internal BorrowSolve =
                 | ConflictingLoans(point, left, right) ->
                     if (loan = left || loan = right) && reported error then
                         addConflict error point loan lastUse
-                | ConflictingAccess(point, candidate, _)
-                | InvalidatedLiveBacking(point, candidate, _) when candidate = loan && reported error ->
+                | ConflictingAccess(point, candidate, _) when candidate = loan && reported error ->
                     addConflict error point loan lastUse
                 | _ -> ()
 
-        // A conflicting loan, access or invalidated backing and an unproven crossing are
+        // A conflicting loan or access and an unproven crossing are
         // the program's errors even when the solver pairs no witness with them; they are
         // reported at their point. Structural relation errors remain invariants.
         let rules =
@@ -232,14 +257,15 @@ module internal BorrowSolve =
             |> List.choose (function
                 | UnsatisfiedCrossingDemand(point, _, _) -> Some(UnprovenCrossingRequirement, point)
                 | ConflictingLoans(point, _, _)
-                | ConflictingAccess(point, _, _)
-                | InvalidatedLiveBacking(point, _, _) when conflicts.Count = 0 -> Some(UnwitnessedBorrowConflict, point)
+                | ConflictingAccess(point, _, _) when conflicts.Count = 0 -> Some(UnwitnessedBorrowConflict, point)
                 | _ -> None)
+            |> List.map (fun (rule, point) -> rule, location point)
+            |> fun located -> located @ (unlocated |> Seq.map (fun rule -> rule, None) |> Seq.toList)
             |> List.distinct
-            |> List.map (fun (rule, point) ->
+            |> List.map (fun (rule, at) ->
                 { Rule = rule
                   FunctionId = function'.FunctionId
-                  Location = pointIds |> Seq.tryFind (fun pair -> pair.Value = point) |> Option.map _.Key
+                  Location = at
                   SourceLocal = None })
 
         problem,
@@ -357,7 +383,6 @@ module internal BorrowSolve =
           LoanKills = state.LoanKills |> Seq.toList
           ChangeReservations = state.StructuredReservations |> Seq.toList
           Accesses = generated.Pass.Accesses |> Seq.toList
-          DisjointPlaces = []
           AffineFacts = accessFacts.AffineFacts
           DisjointLoans = state.DisjointLoans |> Seq.distinct |> Seq.toList
           SameAuthorityLoans = state.SameAuthorityLoans |> Seq.distinct |> Seq.toList
@@ -373,13 +398,6 @@ module internal BorrowSolve =
           CrossingDemands = generated.Pass.CrossingDemands |> Seq.toList
           SuspensionResumePolicy = SameExecutionContextSameNativeThread
           SuspensionDemands = generated.Pass.SuspensionDemands |> Seq.toList
-          Backings = []
-          PlaceBackings = []
-          Invalidations = []
-          RegionChildren = []
-          Marks = []
-          BackingsAfterMarks = []
-          Rewinds = []
           SyntheticPoints =
             recovery.PointIds
             |> Seq.choose (fun pair ->

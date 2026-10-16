@@ -1,0 +1,209 @@
+{
+  "schemaVersion": "buk.fuzz-record.v1",
+  "command": "pwsh ./tools/buk.ps1 fuzz -Control borrow-program-exclusive-write -Seed 1 -Cases 200 -Seconds 2160",
+  "head": "5506ef6b435fafe2d62b0d38bfadd4471bfd942d",
+  "tree": "c734809807d09b3e0122302f31f29d20b168609d",
+  "trackedContentDigest": "283196cd35a72d011bff7d41894b14924235483889dcae8a65f78f1d2e6b39c9",
+  "startedUtc": "2026-10-16T17:11:15.8623837Z",
+  "budgets": {
+    "seed": 1,
+    "cases": 200,
+    "seconds": 2160
+  },
+  "control": {
+    "name": "borrow-program-exclusive-write",
+    "kind": "fuzz",
+    "removes": "the `kind = ExclusiveLoan` disjunct of the WriteAccess arm in Relations.solve, met through generated programs and their native oracle runs",
+    "image": {
+      "patch": "tests/fuzz/controls/relation-exclusive-write.patch",
+      "patchSha256": "637ac3dbe668dc692a971ebec2245eb1c20cd31ca1347af912633785c2a8b3f5",
+      "sourceTree": "c734809807d09b3e0122302f31f29d20b168609d",
+      "directory": "F:\\Buk-worktrees\\borrow-core-fuzz-001\\.buk\\fuzz\\images\\relation-exclusive-write-fed0697f12d912dc",
+      "compiler": "F:\\Buk-worktrees\\borrow-core-fuzz-001\\.buk\\fuzz\\images\\relation-exclusive-write-fed0697f12d912dc\\src\\Buk.Compiler\\bin\\Release\\net10.0\\win-x64\\bukc-host.exe",
+      "compilerSha256": "f4e92359320c6901c8529bb6a8ab50dc6b7923ab6ce4e54dedfa02b1a10b3f4d",
+      "testAssemblySha256": "f2dd3ebdde215f209837551aed66f8ab89ea3c5a8272771ec1b7023882008906"
+    }
+  },
+  "target": "borrow-program",
+  "run": {
+    "schemaVersion": "buk.fuzz-run.v1",
+    "target": "borrow-program",
+    "seed": 1,
+    "casesBudget": 200,
+    "secondsBudget": 2160,
+    "control": "borrow-program-exclusive-write",
+    "completed": 502,
+    "findings": [
+      {
+        "case": 150,
+        "kind": "wrong-code",
+        "detail": "generated/m-fnexcl-generic-callable-match-after-library: wrong-code|accepted|7| "
+      },
+      {
+        "case": 151,
+        "kind": "wrong-code",
+        "detail": "generated/m-fnexcl-generic-callable-match-after-library~block: wrong-code|accepted|7| "
+      },
+      {
+        "case": 152,
+        "kind": "wrong-code",
+        "detail": "generated/m-fnexcl-generic-callable-match-after-library~parenthesize: wrong-code|accepted|7| "
+      },
+      {
+        "case": 352,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-direct-nested-loop-after-library: wrong-code|accepted|7| "
+      },
+      {
+        "case": 353,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-direct-nested-loop-after-library~block: wrong-code|accepted|7| "
+      },
+      {
+        "case": 354,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-direct-nested-loop-after-library~generic: wrong-code|accepted|7| "
+      },
+      {
+        "case": 355,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-direct-nested-loop-after-library~parenthesize: wrong-code|accepted|7| "
+      },
+      {
+        "case": 360,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-idfn-change-while-after-library: wrong-code|accepted|7| "
+      },
+      {
+        "case": 361,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-idfn-change-while-after-library~block: wrong-code|accepted|7| "
+      },
+      {
+        "case": 362,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-idfn-change-while-after-library~parenthesize: wrong-code|accepted|7| "
+      },
+      {
+        "case": 363,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-option-change-match-after-helper.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 364,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-option-change-match-after-helper~block.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 365,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-option-change-match-after-helper~generic.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 366,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-option-change-match-after-helper~library: wrong-code|accepted|7| "
+      },
+      {
+        "case": 367,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-option-change-match-after-helper~parenthesize.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 447,
+        "kind": "wrong-code",
+        "detail": "generated/m-split-idfn-change-match-after-same.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 448,
+        "kind": "wrong-code",
+        "detail": "generated/m-split-idfn-change-match-after-same~block.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 449,
+        "kind": "wrong-code",
+        "detail": "generated/m-split-idfn-change-match-after-same~helper.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 450,
+        "kind": "wrong-code",
+        "detail": "generated/m-split-idfn-change-match-after-same~parenthesize.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 455,
+        "kind": "wrong-code",
+        "detail": "generated/m-split-varalias-change-match-after-helper.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 456,
+        "kind": "wrong-code",
+        "detail": "generated/m-split-varalias-change-match-after-helper~block.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 457,
+        "kind": "wrong-code",
+        "detail": "generated/m-split-varalias-change-match-after-helper~library: wrong-code|accepted|7| "
+      },
+      {
+        "case": 458,
+        "kind": "wrong-code",
+        "detail": "generated/m-split-varalias-change-match-after-helper~parenthesize.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 477,
+        "kind": "wrong-code",
+        "detail": "generated/m-take-field-callable-match-after-helper.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 478,
+        "kind": "wrong-code",
+        "detail": "generated/m-take-field-callable-match-after-helper~block.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 479,
+        "kind": "wrong-code",
+        "detail": "generated/m-take-field-callable-match-after-helper~generic.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 480,
+        "kind": "wrong-code",
+        "detail": "generated/m-take-field-callable-match-after-helper~library: wrong-code|accepted|7| "
+      },
+      {
+        "case": 481,
+        "kind": "wrong-code",
+        "detail": "generated/m-take-field-callable-match-after-helper~parenthesize.buk: wrong-code|accepted|7| "
+      }
+    ],
+    "firstFinding": 150,
+    "observations": {},
+    "coverage": {
+      "families": 100,
+      "modelRows": 402
+    }
+  },
+  "production": {
+    "schemaVersion": "buk.fuzz-run.v1",
+    "target": "borrow-program",
+    "seed": 1,
+    "casesBudget": 200,
+    "secondsBudget": 2160,
+    "control": "",
+    "completed": 502,
+    "findings": [],
+    "firstFinding": null,
+    "observations": {},
+    "coverage": {
+      "families": 100,
+      "modelRows": 402
+    }
+  },
+  "detection": {
+    "case": 150,
+    "kind": "wrong-code",
+    "detail": "generated/m-fnexcl-generic-callable-match-after-library: wrong-code|accepted|7| ",
+    "casesBudget": 200
+  },
+  "verdict": "detected",
+  "finishedUtc": "2026-10-16T17:42:18.0412371Z"
+}

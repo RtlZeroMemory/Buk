@@ -167,7 +167,6 @@ type BorrowBaselineProductionTests() =
               rows "LoanKills" input.LoanKills
               rows "ChangeReservations" input.ChangeReservations
               rows "Accesses" input.Accesses
-              rows "DisjointPlaces" input.DisjointPlaces
               rows "AffineFacts" input.AffineFacts
               rows "DisjointLoans" input.DisjointLoans
               rows "SameAuthorityLoans" input.SameAuthorityLoans
@@ -180,13 +179,6 @@ type BorrowBaselineProductionTests() =
               "SuspensionResumePolicy\n"
               + printed "SuspensionResumePolicy" input.SuspensionResumePolicy
               rows "SuspensionDemands" input.SuspensionDemands
-              rows "Backings" input.Backings
-              rows "PlaceBackings" input.PlaceBackings
-              rows "Invalidations" input.Invalidations
-              rows "RegionChildren" input.RegionChildren
-              rows "Marks" input.Marks
-              rows "BackingsAfterMarks" input.BackingsAfterMarks
-              rows "Rewinds" input.Rewinds
               rows "SyntheticPoints" input.SyntheticPoints
               rows "LiveLoans" solution.LoanStates.Value.LiveLoans
               rows "ReservedChanges" solution.LoanStates.Value.ReservedChanges
@@ -195,7 +187,7 @@ type BorrowBaselineProductionTests() =
               rows "Errors" solution.Errors
               "Telemetry\n" + printed "Telemetry" solution.Telemetry ]
 
-        Assert.Equal(33, fields.Length)
+        Assert.Equal(25, fields.Length)
         String.concat "\n\n" fields
 
     let functionEvidence (function': MirFunction) =
