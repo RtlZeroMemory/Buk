@@ -67,12 +67,14 @@ for case in census['cases']:
 
 # Probe cases whose headers TOTAL-VERIFY re-adjudicated (review P3-3): their identity and header
 # come from the matrix runner's census projection, never by hand.
-PROBES = 'roadmap/assessments/borrow-baseline-integration-001/probes'
-projection_path = '.buk/tv/probe-census.json'
-subprocess.run(['pwsh', '-NoProfile', '-Command', f'pwsh ./tools/borrow-matrix.ps1 census -Path {PROBES} -Output {projection_path}'],
-               check=True, capture_output=True)
-with open(projection_path, encoding='utf-8-sig') as handle:
-    projected = {case['id']: case for case in json.load(handle)['cases']}
+projected = {}
+for index, PROBES in enumerate(['roadmap/assessments/borrow-baseline-integration-001/probes',
+                                'roadmap/assessments/borrow-soundness-integration-001/probes']):
+    projection_path = f'.buk/tv/probe-census-{index}.json'
+    subprocess.run(['pwsh', '-NoProfile', '-Command', f'pwsh ./tools/borrow-matrix.ps1 census -Path {PROBES} -Output {projection_path}'],
+                   check=True, capture_output=True)
+    with open(projection_path, encoding='utf-8-sig') as handle:
+        projected.update({case['id']: case for case in json.load(handle)['cases']})
 for case in census['cases']:
     if case['id'] in projected and case.get('path', '') in {path.rstrip('/') for path in changed} | {
             path.rsplit('/', 1)[0] for path in changed}:
@@ -199,6 +201,82 @@ if HIR079 not in rows:
     for counter in ['sourceRows', 'applicableOpenSourceRows', 'linkedOpenObligationIds']:
         accounting[counter] += 1
     accounting['partitionCounts']['programme-owned'] += 1
+
+# TOTAL-VERIFY-4 (base ffe430cce, BP-R102/R113/R117/R134): rows closed on the tree that holds C33 and
+# this branch, and the new rows this member found. "Closed" keeps status open with the single gap
+# current-execution-in-ledger, as above.
+def close(key, reason):
+    row = rows[key]
+    row['mechanism'] = {'verdict': 'REPAIR', 'reason': reason, 'trigger': 'BORROW-CORE-001 TOTAL-VERIFY', 'stdImpact': 'none'}
+    row['openGaps'] = ['current-execution-in-ledger']
+
+
+close('integration-observation/BP-R28/consumer-generic-step-ABI002',
+      'TV-11 (9ddc93069) removed the ABI002 that masked a scratch-backed Shared claim stored into a longer-lived owner; on '
+      'this tree, which holds C33 (soundness bundle ffe430cce), the n1 consumer is SEM351 in both verification modes '
+      '(RuntimeOracleTests BP-R32 theory) and n1b is SEM351 (matrix total-verify/tv11-n1b-sf-generic-step-export; BP-R102). '
+      'The valid twins are the RESIDUALS row residual/token-inside-aggregate-callee-store (BP-R117).')
+close('integration-observation/BP-R22/holder-from-scratch-MIR062',
+      'v6 and v6b are SEM351 on the tree holding C33 (corpus fail/memory-safety/tv10-v6b-holder-from-scratch-binding, probe '
+      'header reject SEM351; BP-R66/BP-R102); the run cells v6c and v6b-valid run 42.')
+close('integration-observation/H/two-token-fn-HIR054',
+      'TV-1 (6a2e6038b) removed the HIR054 that masked the escape; on the tree holding C33 the probe is SEM351 (probe header '
+      'and BorrowBaselineLedgerTests pin; BP-R75/BP-R102), never an acceptance.')
+close('integration-observation/BP-R49/replace-struct-literal-HIR004',
+      'TV-13 (9ddc93069): a view exchange is a fresh use initializer (HIR verifier shape rule); corpus '
+      'run/view-replace-use/{literal,bound}-retain-argument 42; the C33 wt-look program is SEM351 (corpus '
+      'fail/memory-safety/c33-wt-look-replace-scratch-claim).')
+close('integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201',
+      'TV-12 (b8110c29d): the index verifier admits a @cleanup owner that is MustDrop by closure (SEM162); matrix '
+      'total-verify/tv12-sf-cleanup-owner-holds-shared accept 42; a forged non-MustDrop owner stays BKI201.')
+close('integration-observation/BP-R37/export-returned-committed-BKI201',
+      'TV-12b (b8110c29d): canonical take-failure order checked by the index and capsule verifiers; matrix '
+      'total-verify/tv12b-sf-returned-committed-take accept 41; reordered or duplicated rows stay refused.')
+close('internal-error/c06-review-h27-loop-pattern-binding-HIR027',
+      'TV-17 (9cbd7f19b): BodyBinding.matchedOwners retires a local subject for any non-Copy binding, so a write-token payload '
+      'moved out of a local by is/match retires it as HIR and MIR already did; the probe is SEM123 (ledger pin); corpus '
+      'fail/memory-safety/tv17-{loop-pattern,pattern,match}-write-token-reuse, run/memory-safety/tv17-pattern-write-token-once 42.')
+if HIR079 in rows:
+    close(HIR079, 'TV-14 (9eb3fc85c): Execution.satisfiesCallable gives SEM229 in both directions; corpus fail/callable-execution/*.')
+    rows[HIR079]['requiredVariants'][0]['status'] = 'covered'
+    rows[HIR079]['requiredVariants'][0]['reason'] = 'TV-14: corpus fail/callable-execution/suspending-closure-direct-slot (SEM229).'
+
+
+def new_row(key, kind, owner, description, reason, status_gaps, source_path):
+    if key in rows:
+        return
+    census['rows'].append({
+        'id': key, 'sourceKey': key,
+        'sourceRecord': {'sourceKey': key, 'sourcePath': source_path, 'historicalDescription': description,
+                         'historicalTree': None, 'historicalDiagnosticIds': []},
+        'censusKind': kind, 'rowKind': 'production', 'caseRefs': [], 'historicalPins': [], 'contractArgument': None,
+        'unsafeTwinRefs': [], 'partition': 'programme-owned', 'owner': owner,
+        'mechanism': {'verdict': 'REPAIR', 'reason': reason, 'trigger': owner, 'stdImpact': 'none'},
+        'status': 'open', 'openGaps': status_gaps, 'observations': [], 'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None, 'baseCommit': 'ffe430cce',
+                             'sourceChanges': True, 'baseTree': 'a320b5da2407798f4da5297887837e041e3af476'},
+        'applicability': {'state': 'pending', 'candidateKind': kind, 'censusRefs': [key],
+                          'reason': 'Member observation (TOTAL-VERIFY).', 'reviewEvidence': None},
+        'historicalObservations': []})
+    accounting = census['provisionalAccounting']
+    for counter in ['sourceRows', 'applicableOpenSourceRows', 'linkedOpenObligationIds']:
+        accounting[counter] += 1
+    accounting['partitionCounts']['programme-owned'] += 1
+
+
+MEMBERS = 'roadmap/assessments/borrow-core-001/members/total-verify.md'
+new_row('internal/opaque-call-result-field-return-MIR056', 'internal-error', 'BORROW-CORE-001 TOTAL-VERIFY',
+        'BP-R113 O8 (joins-w1 bl1): MIR056 in Main hid the producer SEM410 on an opaque call result field return.',
+        'Fixed by b5d8efefe: MirLowering.materializeFreshTokenProjection reads in place a level the pattern owner cannot '
+        'decompose; corpus fail/borrow-core/opaque-call-result-field-return SEM410, run/borrow-core/view-struct-call-result-token-field 42.',
+        ['current-execution-in-ledger'], MEMBERS)
+new_row('internal/view-replace-allocation-backed-holder-MIR062', 'internal-error', 'BORROW-PRECISION-001 RELATIONS (FN2)',
+        'BP-R117 (a), BP-R134: `return a.Replace(take e)` with an allocation-backed payload (MutView[Holder], Holder holds a '
+        'Box), and the two-token nested and bound exchanges, fail MIR062 "relation contract ... was not produced".',
+        'Relation inference cannot state the backing of the referent content moved out of an input token (pointRead '
+        'EntryOrigin through a view); FN2 PriorBackedBy with MirViewReplace entry-lineage inference is the repair. Probes '
+        'roadmap/assessments/borrow-core-001/members/tv20-*-MIR062.buk (valid and scratch twins); fail closed today.',
+        ['owning-repair-RELATIONS'], MEMBERS)
 
 kinds = {}
 for row in census['rows']:
