@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: unsupported confirmed soundness, C33 cohort pending merge: accepted with an oracle violation (exit 125) since TOTAL-VERIFY TV-11; SEM351 with C33 (BP-R73)
+// expect-verdict: reject SEM351
 module Main;
 // rev-c33-sound probe n1 (F5): a consumer instantiates the library generic StepG[I] with its own iterator
 // type; it failed ConsumerVerification ABI002 until TOTAL-VERIFY TV-11 (BP-R73).

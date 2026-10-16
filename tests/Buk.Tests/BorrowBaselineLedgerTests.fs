@@ -1703,18 +1703,18 @@ type BorrowBaselineLedgerTests() =
 
         // BP-R49: the reduced HIR004 probe (a struct-literal Replace argument through a MutView token, in
         // an uncalled helper, no scratch) is sound; TOTAL-VERIFY TV-13 admits it and it runs 42. The C33
-        // wt-look program it was reduced from is a SEM351 cell pending the C33 merge (BP-R73).
+        // wt-look program it was reduced from is SEM351 (corpus fail/memory-safety/c33-wt-look-replace-scratch-claim).
         match build "bp-r49-replace-struct-literal-hir004" with
         | Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         | other ->
             Assert.Fail($"the BP-R49 HIR004 probe: expected the TV-13 admission (accepted, exit 42), got %A{other}")
 
-        // H: the C33 writer's two-token probe (scratch Shared stored through slot.Replace) fails consumer verification.
+        // H: the C33 writer's two-token probe wt9 (scratch Shared stored through slot.Replace). TV-1 removed the
+        // HIR054 that masked it; with C33 it is the located rejection SEM351, never acceptance (BP-R73/BP-R75).
         match build "h-hir054-two-token-fn" with
-        | Ok _ -> Assert.Fail "the HIR054 two-token probe compiled; re-adjudicate its census row"
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            Assert.Fail($"the HIR054 two-token probe now reports user diagnostics: %A{diagnostics}")
-        | Error failure -> Assert.Contains("HIR054 invalid Copy read through View", $"%A{failure}")
+            Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
+        | other -> Assert.Fail($"the HIR054 two-token probe: expected the C33 rejection SEM351, got %A{other}")
 
         // BP-R53: the read-first field-store loop (false rejection) and its unsafe twin are both SEM351 today.
         for name in

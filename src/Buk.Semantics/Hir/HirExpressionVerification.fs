@@ -1241,7 +1241,7 @@ module internal HirExpressionVerification =
         let callableSlotAdmits = facts.CallableSlotAdmits
         let callableTypeSatisfies = facts.CallableTypeSatisfies
         let closedThunkFields = facts.ClosedThunkFields
-        let callableExecutionSatisfies = HirCallContracts.callableExecutionSatisfies
+        let callableExecutionSatisfies = Execution.satisfiesCallable
         let validOrigin = HirCallContracts.validOrigin
 
         let verifyCondition = verifyConditionWithFacts expressionScope
