@@ -350,9 +350,10 @@ module internal FuzzRelation =
 
     // ---- Oracles ----
 
+    // A budget refusal (T2.6: a value, no longer a throw) is a finding like an exception.
     let private solveOnce input =
         try
-            Ok(Relations.solve input)
+            Ok(RelationSolve.admitted input)
         with error ->
             Error error
 

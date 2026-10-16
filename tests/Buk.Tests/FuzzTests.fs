@@ -323,7 +323,7 @@ type FuzzTests() =
             | FuzzReference.Unmodeled _ -> ()
             | expected ->
                 modeled <- modeled + 1
-                let solved = Relations.solve input
+                let solved = RelationSolve.admitted input
 
                 match expected with
                 | FuzzReference.Accept -> Assert.True(solved.Errors.IsEmpty, $"seed {seed}: %A{solved.Errors}")
