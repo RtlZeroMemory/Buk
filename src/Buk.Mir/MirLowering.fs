@@ -1983,7 +1983,9 @@ module internal MirLowering =
                | HirCatch(_, _, _, resultLocal), MirLoadLocal local
                | HirAttempt(_, _, _, resultLocal, _), MirLoadLocal local -> local = resultLocal
                | HirTryResult _, MirLoadLocal _
-               | HirField _, MirLoadLocal _ -> true
+               | HirField _, MirLoadLocal _
+               // MutView.Replace moves the old payload into its own carrier (TM-34).
+               | HirBinary(_, HirViewReplace, _), MirLoadLocal _ -> true
                | _ -> false
 
         let rec lowerExpressions block expressions =

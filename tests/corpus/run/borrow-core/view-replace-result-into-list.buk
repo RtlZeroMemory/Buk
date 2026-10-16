@@ -1,0 +1,82 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// TM-34 (BP-R28, MIR032) scratch-free twin: `into.AddReserved(slot.Replace(take spare))` moves the old
+// element (the Replace result's own carrier) into `into`. MutView.Replace is a fresh result owner, so its
+// Take retires the carrier (was MIR032 implicit Take requires Copy).
+module Main;
+import Std.Kernel.{Discharge};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+func Move(change from: List[Resource], change into: List[Resource], take spare: Resource): bool
+{
+    let span = from.AsMutableSpan();
+    return match span.GetMutChecked(0)
+    {
+        .None => { spare.Close(); false },
+        .Some(slot) => { into.AddReserved(slot.Replace(take spare)); true },
+    };
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    use outer = try Shared[State].Create(State { Value: 2 }, in: storage);
+    use items = try List[Resource].Create(0, discharge: policy);
+    try items.Reserve(1);
+    use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+    use inner = try List[Resource].Create(0, discharge: policy);
+    try inner.Reserve(1);
+    inner.AddReserved(Resource { State: state.Retain() });
+    use spare = Resource { State: outer.Retain() };
+    Move(change inner, change items, take spare);
+    return take items;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}
