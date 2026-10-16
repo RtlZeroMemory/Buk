@@ -1,0 +1,54 @@
+{
+  "phase": "provisional",
+  "command": "pwsh ./tools/buk.ps1 check",
+  "sourceCommit": "057d53d3e201e7b03baa87d4791490c1ddfbc181",
+  "tree": "581fb7130b7d87d15c59c37fe3675c216cf7ab9c",
+  "compilerSha256": "c8e09af20074c48403f8ba3714eae141e3396532f999ccd49772e5ad991a257c",
+  "assemblySha256": "3f8ef58225ec15ad4379efc549da817c594dcb17da1a2f647b8dd0aec7c6e6eb",
+  "driverSha256": "6cf3ecf70dd753f84ee0bc464f204f00b221d2bd70ee8f5f612034f3f81bc7a3",
+  "beforeAfterIdentical": true,
+  "passed": true,
+  "architectureTests": {
+    "total": 33,
+    "passed": 33,
+    "failed": 0,
+    "skipped": 0
+  },
+  "trackedLocks": 10,
+  "gates": [
+    "truth",
+    "format-src",
+    "format-tests",
+    "build-reuse",
+    "architecture",
+    "architecture-tests",
+    "lock-check",
+    "scalars",
+    "diff-check"
+  ],
+  "actualBaselineSourceClassification": false,
+  "firstFailedCheck": "roadmap/assessments/borrow-baseline-001/evidence/history/check-first-results.json",
+  "artifactEncoding": "BR22; evidence only: -text whitespace=cr-at-eol, *.log also -blank-at-eol; reviewable exact raw bytes.",
+  "artifacts": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/check-after.json",
+      "sha256": "d7b231484cb5f1f0a48ac785822e4d955dd4a0a28e1193ec181449472dd19999",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/check-before.json",
+      "sha256": "d7b231484cb5f1f0a48ac785822e4d955dd4a0a28e1193ec181449472dd19999",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/check-l3.log",
+      "sha256": "d5b747af7f663983052d62acc2eddb681e333899f1e8bb8dd5140c6d2500e3b6",
+      "bytes": 2807
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/check.trx",
+      "sha256": "145f0471c81887cf273f4c27b66e7b5344412172d096d3a1a7fbdb1c365406b2",
+      "bytes": 50911
+    }
+  ]
+}

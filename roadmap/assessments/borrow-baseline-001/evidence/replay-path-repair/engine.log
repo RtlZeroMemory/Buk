@@ -1,0 +1,14 @@
+VSTest version 18.6.0 (x64)
+
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.12)
+[xUnit.net 00:00:00.17]   Discovering: Buk.Tests
+[xUnit.net 00:00:02.95]   Discovered:  Buk.Tests
+[xUnit.net 00:00:02.97]   Starting:    Buk.Tests
+[xUnit.net 00:00:16.66]   Finished:    Buk.Tests
+  Passed Buk.Tests.BorrowMatrixEngineRunTests.the planned run named by BUK_BORROW_MATRIX_RUN is built in-process [13 s]
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 17.0663 Seconds

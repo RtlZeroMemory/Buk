@@ -119,6 +119,7 @@ module internal VerificationShadow =
         | UnwitnessedBorrowConflict -> "UnwitnessedBorrowConflict"
         | UnprovenCrossingRequirement -> "UnprovenCrossingRequirement"
         | BorrowedResultEscape -> "BorrowedResultEscape"
+        | AllocationBackingEscape _ -> "AllocationBackingEscape"
         | ScratchRegionExitHolder -> "ScratchRegionExitHolder"
         | FrameEnvironmentEscape -> "FrameEnvironmentEscape"
         | BorrowedTemporaryResult -> "BorrowedTemporaryResult"

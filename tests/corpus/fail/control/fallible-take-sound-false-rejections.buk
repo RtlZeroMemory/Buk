@@ -1,0 +1,65 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174 @ 37:25
+// expect-error: SEM174 @ 38:27
+// expect-error: SEM174 @ 39:46
+// expect-error: SEM174 @ 40:25
+// expect-error: SEM174 @ 41:30
+// expect-error: SEM174 @ 46:28
+// expect-error: SEM174 @ 47:23
+// expect-error: SEM174 @ 48:29
+// expect-error: SEM174 @ 49:33
+// expect-error: SEM174 @ 50:36
+// FALLIBLE-JOIN-DISPOSITION-001 false-rejection pins (BP-R37, BP-R43 J2): each function is sound,
+// yet SEM174 today, because the disposition rule is path-insensitive (the ERA1 FR2 R2-4 precedent)
+// and recognises only `use` of the bare owner. ThenCommit commits the owner through `h` before the
+// failure point; FailViaLocal returns it in the failure payload through `h`; ChangeParam leaves it
+// in the caller's `change` object; UseCleanup registers `h`, whose cleanup commits it on every exit;
+// and StoreThenReturn stores it only after its last failure edge. These are census false-rejection
+// rows owned by FALLIBLE-TAKE-RECLAIM-001 / BB1 (path-sensitive dispositions), not known-failure
+// Round 3 (BP-R57 N3, review join-r2): ClosureInvoke consumes the owner by invoking the local
+// callable before the failure point; FailWrap returns it in the failure payload through Wrap's
+// result; WrapThenCommit commits it through EatH. The BP-R58 call-site retention rule adds
+// ChangeLocalConsume: Count receives a caller-local non-Copy `change` argument (a disposition-Copy
+// one is exempt, BP-R61) but never keeps `l`; and
+// the BP-R57 N1 hands-back gate adds ThunkIntoResultCallee: Run invokes the thunk and returns
+// fresh storage, not the thunk (the same class as BP-R51's handed-back owner).
+// marks. When that owner lands, this case moves to run/ with each function admitted.
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+struct Rejected { H: Holder; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Eat(take l: List[i32]) { return; }
+func EatH(take h: Holder) { return; }
+@must_drop struct CH { L: List[i32]; @cleanup func Close(take self) { return match self { CH { L: l } => Eat(take l), }; } }
+func ThenCommit(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let h = Holder { L: take l }; EatH(take h); return try FA(v); }
+func FailViaLocal(v: i32, take l: List[i32]): i32 fails Rejected { if v == 0 { Eat(take l); return 0; } let h = Holder { L: take l }; fail Rejected { H: take h }; }
+func ChangeParam(v: i32, change out: Holder, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } out.L = take l; return try FA(v); }
+func UseCleanup(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } use h = CH { L: take l }; return try FA(v); }
+func StoreThenReturn(v: i32, take l: List[i32]): Holder fails A { if v == 1 { Eat(take l); fail A.X; } let h = Holder { L: take l }; return h; }
+func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; }
+struct Tally { N: i32; Log: List[i32]; }
+func Count(change tally: Tally, take l: List[i32]) { tally.N = tally.N + 1; Eat(take l); }
+func Run(take f: func take(), in storage: Allocator): List[i32] { f(); return Make(); }
+func ClosureInvoke(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let g: func take() = [take l] || Eat(take l); g(); return try FA(v); }
+func FailWrap(v: i32, take l: List[i32]): i32 fails Rejected { if v == 0 { Eat(take l); return 0; } fail Rejected { H: Wrap(take l) }; }
+func WrapThenCommit(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } EatH(Wrap(take l)); return try FA(v); }
+func ChangeLocalConsume(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var c = Tally { N: 0, Log: Make() }; Count(change c, take l); return try FA(v); }
+func ThunkIntoResultCallee(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let r = Run([take l] || Eat(take l)); return try FA(v); }
+export func Main(in storage: Allocator): i32
+{
+    let a = ThenCommit(1, Make()) catch { _ => 0, };
+    let b = FailViaLocal(1, Make()) catch { _ => 0, };
+    var o = Holder { L: Make() };
+    let c = ChangeParam(1, change o, Make()) catch { _ => 0, };
+    let d = UseCleanup(1, Make()) catch { _ => 0, };
+    let h = StoreThenReturn(2, Make()) catch { _ => Holder { L: Make() }, };
+    let e = ClosureInvoke(1, Make()) catch { _ => 0, };
+    let f = FailWrap(1, Make()) catch { _ => 0, };
+    let g = WrapThenCommit(1, Make()) catch { _ => 0, };
+    let i = ChangeLocalConsume(1, Make()) catch { _ => 0, };
+    let j = ThunkIntoResultCallee(1, Make()) catch { _ => 0, };
+    return a + b + c + d + e + f + g + i + j + 42;
+}

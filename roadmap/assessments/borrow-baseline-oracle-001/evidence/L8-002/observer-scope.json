@@ -1,0 +1,247 @@
+{
+  "anchorId": "oracle-l8-acceptance-002",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \u0027Category=RuntimeOracle\u0026(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.null resize allocates through the captured System provider and balances reclaim|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.request mode is snapshotted closed and keyed through normal oracle normal|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.logical outstanding trap remains before oracle sweep|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.callee using caller scratch preserves the callers active reservation|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 safe stable backing neighbour retains exact cleanup|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.oracle scratch preserves alignment padding and capacity admission|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.Shared Weak and executable closure cleanup retain logical balance|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.abrupt trap preserves fatal exit without promising a canary sweep|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.native link observer restores nested failures and isolates concurrent siblings)\u0027",
+  "instrumentation": "none",
+  "nested": [
+    {
+      "Arguments": [
+        "/nologo",
+        "/Brepro",
+        "/nodefaultlib",
+        "/machine:x64",
+        "/subsystem:console",
+        "/entry:mainCRTStartup",
+        "/out:C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-592c423438474010a2e0c9314d69e097\\out\\test.exe",
+        "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-592c423438474010a2e0c9314d69e097\\out\\test.obj",
+        "C:\\Program Files\\LLVM\\lib\\clang\\21\\lib\\windows\\clang_rt.builtins-x86_64.lib",
+        "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libcmt.lib",
+        "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libvcruntime.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\kernel32.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\shell32.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\ucrt\\x64\\ucrt.lib"
+      ],
+      "CodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "ExecutableSha256": null,
+      "ExitCode": null,
+      "LinkedOutputPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-592c423438474010a2e0c9314d69e097\\out\\test.exe",
+      "LinkerPath": "C:\\Program Files\\LLVM\\bin\\lld-link.exe",
+      "LinkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "NativeInputs": [],
+      "NativeOrder": [],
+      "Objects": [
+        {
+          "LinkedPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-592c423438474010a2e0c9314d69e097\\out\\test.obj",
+          "LinkedSha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672",
+          "PublishedPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-592c423438474010a2e0c9314d69e097\\out\\test.obj",
+          "PublishedSha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672"
+        }
+      ],
+      "OutputPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-592c423438474010a2e0c9314d69e097\\out\\test.exe",
+      "StandardError": null,
+      "StandardOutput": null,
+      "State": "plan"
+    },
+    {
+      "Arguments": [
+        "/nologo",
+        "/Brepro",
+        "/nodefaultlib",
+        "/machine:x64",
+        "/subsystem:console",
+        "/entry:mainCRTStartup",
+        "/out:C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-fc196fcb396148d38979d4228d4f6303\\link\\test.exe",
+        "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-fc196fcb396148d38979d4228d4f6303\\link\\test.obj",
+        "C:\\Program Files\\LLVM\\lib\\clang\\21\\lib\\windows\\clang_rt.builtins-x86_64.lib",
+        "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libcmt.lib",
+        "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libvcruntime.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\kernel32.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\shell32.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\ucrt\\x64\\ucrt.lib"
+      ],
+      "CodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "ExecutableSha256": null,
+      "ExitCode": null,
+      "LinkedOutputPath": "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-fc196fcb396148d38979d4228d4f6303\\link\\test.exe",
+      "LinkerPath": "C:\\Program Files\\LLVM\\bin\\lld-link.exe",
+      "LinkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "NativeInputs": [],
+      "NativeOrder": [],
+      "Objects": [
+        {
+          "LinkedPath": "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-fc196fcb396148d38979d4228d4f6303\\link\\test.obj",
+          "LinkedSha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672",
+          "PublishedPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-592c423438474010a2e0c9314d69e097\\out\\test.obj",
+          "PublishedSha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672"
+        }
+      ],
+      "OutputPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-592c423438474010a2e0c9314d69e097\\out\\test.exe",
+      "StandardError": null,
+      "StandardOutput": null,
+      "State": "launch"
+    },
+    {
+      "Arguments": [
+        "/nologo",
+        "/Brepro",
+        "/nodefaultlib",
+        "/machine:x64",
+        "/subsystem:console",
+        "/entry:mainCRTStartup",
+        "/out:C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-fc196fcb396148d38979d4228d4f6303\\link\\test.exe",
+        "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-fc196fcb396148d38979d4228d4f6303\\link\\test.obj",
+        "C:\\Program Files\\LLVM\\lib\\clang\\21\\lib\\windows\\clang_rt.builtins-x86_64.lib",
+        "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libcmt.lib",
+        "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libvcruntime.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\kernel32.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\shell32.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\ucrt\\x64\\ucrt.lib"
+      ],
+      "CodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "ExecutableSha256": "e336a9fa094903bb332846715896270ef499dde08be367b59edb53fbf83dcf8c",
+      "ExitCode": 0,
+      "LinkedOutputPath": "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-fc196fcb396148d38979d4228d4f6303\\link\\test.exe",
+      "LinkerPath": "C:\\Program Files\\LLVM\\bin\\lld-link.exe",
+      "LinkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "NativeInputs": [],
+      "NativeOrder": [],
+      "Objects": [
+        {
+          "LinkedPath": "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-fc196fcb396148d38979d4228d4f6303\\link\\test.obj",
+          "LinkedSha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672",
+          "PublishedPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-592c423438474010a2e0c9314d69e097\\out\\test.obj",
+          "PublishedSha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672"
+        }
+      ],
+      "OutputPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-592c423438474010a2e0c9314d69e097\\out\\test.exe",
+      "StandardError": "",
+      "StandardOutput": "",
+      "State": "completed"
+    }
+  ],
+  "nestedException": "System.InvalidOperationException: nested scope sentinel\r\n   at \u003CStartupCode$Buk-Tests\u003E.$RuntimeOracleTests.observed@651-3.Invoke(Unit unitVar0) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 653\r\n   at \u003CStartupCode$Buk-Tests\u003E.$RuntimeOracleTests.observed@649-2.Invoke(Unit unitVar0) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 651",
+  "observed": [
+    {
+      "Arguments": [
+        "/nologo",
+        "/Brepro",
+        "/nodefaultlib",
+        "/machine:x64",
+        "/subsystem:console",
+        "/entry:mainCRTStartup",
+        "/out:C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-599c92453ece4837993b16211b65a693\\out\\test.exe",
+        "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-599c92453ece4837993b16211b65a693\\out\\test.obj",
+        "C:\\Program Files\\LLVM\\lib\\clang\\21\\lib\\windows\\clang_rt.builtins-x86_64.lib",
+        "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libcmt.lib",
+        "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libvcruntime.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\kernel32.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\shell32.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\ucrt\\x64\\ucrt.lib"
+      ],
+      "CodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "ExecutableSha256": null,
+      "ExitCode": null,
+      "LinkedOutputPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-599c92453ece4837993b16211b65a693\\out\\test.exe",
+      "LinkerPath": "C:\\Program Files\\LLVM\\bin\\lld-link.exe",
+      "LinkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "NativeInputs": [],
+      "NativeOrder": [],
+      "Objects": [
+        {
+          "LinkedPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-599c92453ece4837993b16211b65a693\\out\\test.obj",
+          "LinkedSha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672",
+          "PublishedPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-599c92453ece4837993b16211b65a693\\out\\test.obj",
+          "PublishedSha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672"
+        }
+      ],
+      "OutputPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-599c92453ece4837993b16211b65a693\\out\\test.exe",
+      "StandardError": null,
+      "StandardOutput": null,
+      "State": "plan"
+    },
+    {
+      "Arguments": [
+        "/nologo",
+        "/Brepro",
+        "/nodefaultlib",
+        "/machine:x64",
+        "/subsystem:console",
+        "/entry:mainCRTStartup",
+        "/out:C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-b791763ce2804761a8b8a249937c89cd\\link\\test.exe",
+        "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-b791763ce2804761a8b8a249937c89cd\\link\\test.obj",
+        "C:\\Program Files\\LLVM\\lib\\clang\\21\\lib\\windows\\clang_rt.builtins-x86_64.lib",
+        "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libcmt.lib",
+        "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libvcruntime.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\kernel32.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\shell32.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\ucrt\\x64\\ucrt.lib"
+      ],
+      "CodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "ExecutableSha256": null,
+      "ExitCode": null,
+      "LinkedOutputPath": "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-b791763ce2804761a8b8a249937c89cd\\link\\test.exe",
+      "LinkerPath": "C:\\Program Files\\LLVM\\bin\\lld-link.exe",
+      "LinkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "NativeInputs": [],
+      "NativeOrder": [],
+      "Objects": [
+        {
+          "LinkedPath": "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-b791763ce2804761a8b8a249937c89cd\\link\\test.obj",
+          "LinkedSha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672",
+          "PublishedPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-599c92453ece4837993b16211b65a693\\out\\test.obj",
+          "PublishedSha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672"
+        }
+      ],
+      "OutputPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-599c92453ece4837993b16211b65a693\\out\\test.exe",
+      "StandardError": null,
+      "StandardOutput": null,
+      "State": "launch"
+    },
+    {
+      "Arguments": [
+        "/nologo",
+        "/Brepro",
+        "/nodefaultlib",
+        "/machine:x64",
+        "/subsystem:console",
+        "/entry:mainCRTStartup",
+        "/out:C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-b791763ce2804761a8b8a249937c89cd\\link\\test.exe",
+        "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-b791763ce2804761a8b8a249937c89cd\\link\\test.obj",
+        "C:\\Program Files\\LLVM\\lib\\clang\\21\\lib\\windows\\clang_rt.builtins-x86_64.lib",
+        "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libcmt.lib",
+        "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libvcruntime.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\kernel32.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\shell32.lib",
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\ucrt\\x64\\ucrt.lib"
+      ],
+      "CodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "ExecutableSha256": "e336a9fa094903bb332846715896270ef499dde08be367b59edb53fbf83dcf8c",
+      "ExitCode": 0,
+      "LinkedOutputPath": "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-b791763ce2804761a8b8a249937c89cd\\link\\test.exe",
+      "LinkerPath": "C:\\Program Files\\LLVM\\bin\\lld-link.exe",
+      "LinkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+      "NativeInputs": [],
+      "NativeOrder": [],
+      "Objects": [
+        {
+          "LinkedPath": "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-b791763ce2804761a8b8a249937c89cd\\link\\test.obj",
+          "LinkedSha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672",
+          "PublishedPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-599c92453ece4837993b16211b65a693\\out\\test.obj",
+          "PublishedSha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672"
+        }
+      ],
+      "OutputPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-599c92453ece4837993b16211b65a693\\out\\test.exe",
+      "StandardError": "",
+      "StandardOutput": "",
+      "State": "completed"
+    }
+  ],
+  "observerFailures": [
+    "System.InvalidOperationException: observer callback sentinel\r\n   at \u003CStartupCode$Buk-Tests\u003E.$RuntimeOracleTests.observed@641-1.Invoke(NativeLinkObservation observation) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 648\r\n   at Buk.Compiler.NativeBuild.withLinkObserver@197.Invoke(FSharpFunc\u00602 snapshot) in /_//src/Buk.Compiler/NativeBuild.fs:line 199"
+  ],
+  "route": "source",
+  "sourceCommit": "9443e26dd1f8bf2e64836ca781a9b2f515d3d87d",
+  "tree": "f7e574044195e16e0ec66d03b2e84808fe395a0d",
+  "unobservedLaterOutput": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-3e2613f0ffb046e69e3c154efebcd86c\\out",
+  "unobservedSiblingOutput": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-1b9e4f64b4d74c99a560e8dc5eca7f8c\\out",
+  "verificationPolicy": "production"
+}

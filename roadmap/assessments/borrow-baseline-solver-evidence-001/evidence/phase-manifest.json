@@ -1,0 +1,82 @@
+[
+  {
+    "case": "c05-divergent-kill",
+    "originalPath": ".buk/borrow-baseline-solver/experiments/c05-divergent-kill.txt",
+    "originalSha256": "3f45274f94d0c4116969a0e61b232c07c164e923bc61d56e8972672496e6fe90",
+    "originalBytes": 659000,
+    "retainedPath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c05-divergent-kill.txt",
+    "retainedSha256": "2b07a113e00007c9bc29af21b7c339d9bd0ab406ca81b276ebdcbaa528b4c1b0",
+    "retainedBytes": 122731,
+    "extraction": "Exact source prefix, admission result, CodegenReady status/error, and verbatim CompleteBoundaryFacts through end; bulky default-truncated HIR/MIR contexts omitted."
+  },
+  {
+    "case": "c05-kill-at-write",
+    "originalPath": ".buk/borrow-baseline-solver/experiments/c05-kill-at-write.txt",
+    "originalSha256": "034b7b90a03b2f59fe9d4150159f88a8a2538fccd6967bdd92d4dcbea3550ae4",
+    "originalBytes": 666889,
+    "retainedPath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c05-kill-at-write.txt",
+    "retainedSha256": "34026489d1428763468a061b612c75c77f99b268e7c7d0bc0e302a937090b0a1",
+    "retainedBytes": 130491,
+    "extraction": "Exact source prefix, admission result, CodegenReady status/error, and verbatim CompleteBoundaryFacts through end; bulky default-truncated HIR/MIR contexts omitted."
+  },
+  {
+    "case": "c05-live-self",
+    "originalPath": ".buk/borrow-baseline-solver/experiments/c05-live-self.txt",
+    "originalSha256": "478156225ce8a43750e77a438789f41e383509e15d25f9cd037930c9f435301b",
+    "originalBytes": 640307,
+    "retainedPath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c05-live-self.txt",
+    "retainedSha256": "d60a2b307852a4252a69b41de34f9e67d4dd890fd5a32c13298379d6018f284c",
+    "retainedBytes": 109480,
+    "extraction": "Exact source prefix, admission result, CodegenReady status/error, and verbatim CompleteBoundaryFacts through end; bulky default-truncated HIR/MIR contexts omitted."
+  },
+  {
+    "case": "c05-overlap-control",
+    "originalPath": ".buk/borrow-baseline-solver/experiments/c05-overlap-control.txt",
+    "originalSha256": "e304da24125af210a6a869299c14605beaa6a18ac5bb9fa7702edc0f521c9b25",
+    "originalBytes": 519936,
+    "retainedPath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c05-overlap-control.txt",
+    "retainedSha256": "27ef55d35403eb376237daae7d21f04a92bf72d4168ce04967d6a8b1fe150e40",
+    "retainedBytes": 130105,
+    "extraction": "Exact source prefix, admission result, CodegenReady status/error, and verbatim CompleteBoundaryFacts through end; bulky default-truncated HIR/MIR contexts omitted."
+  },
+  {
+    "case": "c20-deferred-thunk",
+    "originalPath": ".buk/borrow-baseline-solver/experiments/c20-deferred-thunk.txt",
+    "originalSha256": "3aaff26b4e7b328dabfa71d219eebad1781692cea35067ece1dff73846b2ba62",
+    "originalBytes": 634156,
+    "retainedPath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c20-deferred-thunk.txt",
+    "retainedSha256": "176830aac5c9cf4ce11b91f5000eb42c78f785aaadefd5da1b347891080f9f2c",
+    "retainedBytes": 103184,
+    "extraction": "Exact source prefix, admission result, CodegenReady status/error, and verbatim CompleteBoundaryFacts through end; bulky default-truncated HIR/MIR contexts omitted."
+  },
+  {
+    "case": "c20-static-field",
+    "originalPath": ".buk/borrow-baseline-solver/experiments/c20-static-field.txt",
+    "originalSha256": "8dcfad21fb0aeea98d85049c2dd96fc6b306c100101701644d114bf0377d30a7",
+    "originalBytes": 640041,
+    "retainedPath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c20-static-field.txt",
+    "retainedSha256": "b8b2889b13a284f20e2d3f5aee34ffcafa406fd95c4e0a45fc7471417cf0e47e",
+    "retainedBytes": 105431,
+    "extraction": "Exact source prefix, admission result, CodegenReady status/error, and verbatim CompleteBoundaryFacts through end; bulky default-truncated HIR/MIR contexts omitted."
+  },
+  {
+    "case": "c20-take-callable-field",
+    "originalPath": ".buk/borrow-baseline-solver/experiments/c20-take-callable-field.txt",
+    "originalSha256": "3650003029f75d83acab57de39a066cb1a49f1b1574b1f58fda50d77fb48c8a9",
+    "originalBytes": 486047,
+    "retainedPath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c20-take-callable-field.txt",
+    "retainedSha256": "9ed0cda0ca46e24d3186a12fefeb6f46ca6321c40ca6abcbc8430db215d8994a",
+    "retainedBytes": 96841,
+    "extraction": "Exact source prefix, admission result, CodegenReady status/error, and verbatim CompleteBoundaryFacts through end; bulky default-truncated HIR/MIR contexts omitted."
+  },
+  {
+    "case": "c20-whole-local",
+    "originalPath": ".buk/borrow-baseline-solver/experiments/c20-whole-local.txt",
+    "originalSha256": "488d02e07008597a6fe278b32685f659a91c39e601687966c82865e9508f71b1",
+    "originalBytes": 636820,
+    "retainedPath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c20-whole-local.txt",
+    "retainedSha256": "52cd242e1870a4ed6f59325275b4878bd195efc3357749b68d8c418559d29fec",
+    "retainedBytes": 104245,
+    "extraction": "Exact source prefix, admission result, CodegenReady status/error, and verbatim CompleteBoundaryFacts through end; bulky default-truncated HIR/MIR contexts omitted."
+  }
+]

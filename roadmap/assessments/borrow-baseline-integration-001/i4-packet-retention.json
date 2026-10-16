@@ -1,0 +1,23 @@
+{
+  "phase": "compiler-free I4 generated-packet exact-byte retention",
+  "reason": "Top-level authored JSON was normalized by text=auto on initial commit. All19 copied raw evidence artifacts were already exact; generated packet needs its own scoped exact-byte copy.",
+  "original": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/i4-first-results.json",
+    "sourceCommit": "eac47946a626829f97e21b3a62d45a51079802ea",
+    "tree": "1128d1591f072779d460be8dccfedf23c6ab2f29",
+    "retentionCommit": "09e24e87592903891e0614d112128e1cc68416d8",
+    "workingSha256": "05af9f9ab57f4ca73329c10e2a8e6d27cc486efcc18e0a7bc29212241eb693a0",
+    "workingRawBlob": "d345f30c854b24372f963e7499ea9f135929ca76",
+    "oldCommittedNormalizedBlob": "fc280d581fd9eb8838e529e68ca0a1c2c269801f",
+    "originalPathAndHistoryPreserved": true
+  },
+  "copy": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/i4-first-results-generated-05af9f9a.json",
+    "sha256": "05af9f9ab57f4ca73329c10e2a8e6d27cc486efcc18e0a7bc29212241eb693a0",
+    "rawBlob": "d345f30c854b24372f963e7499ea9f135929ca76",
+    "attributeOwner": "roadmap/assessments/borrow-baseline-integration-001/evidence/.gitattributes",
+    "existingScope": "* -text",
+    "exactByteCopy": true
+  },
+  "meaning": "Historical original generated FAILED I4 packet, same source/time/failure claims and nineteen immutable artifact identities. Copy supplies portable exact bytes, not a new execution, repin, receipt or clearance. No broader attributes/ignore/schema/classifier changes."
+}

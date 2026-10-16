@@ -1,0 +1,14 @@
+{
+  "reachableObjectCount": 42437,
+  "reachableBlobCount": 26806,
+  "largestBlob": [
+    "9f882ef77bba8759aed86d5f1d22b0b29331dbf0",
+    34983189
+  ],
+  "limit": 104857600,
+  "oversize": [],
+  "rawOriginalBlobReachable": false,
+  "lfsPointerReachable": false,
+  "allStandardLfsPointerCandidatesScanned": 9015,
+  "pointerBlobs": []
+}

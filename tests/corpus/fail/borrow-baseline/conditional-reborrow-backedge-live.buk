@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:9
+// C28 unsafe backedge reach without SEM123: a mutable span re-pointed at `a` is carried across
+// the backedge and read in the next round after `a[0] = 7` changed its backing.
+module Main;
+export func Main(): i32
+{
+    var a: [i32; 1] = [1];
+    var b: [i32; 1] = [2];
+    var held = b.AsMutableSpan();
+    var round: i32 = 0;
+    var seen: i32 = 0;
+    while round < 2
+    {
+        seen = seen + held[0];
+        held = a.AsMutableSpan();
+        a[0] = 7;
+        round = round + 1;
+    }
+    return seen;
+}

@@ -1,0 +1,34 @@
+total on-CPU 10660 milliseconds over 20 threads
+inclusive:
+  Relations.solve (borrow relation solver)                      0    0.0%
+  BorrowSolve (relation input / boundary loans)              2873   27.0%
+  MirBorrow / boundary verification                          6998   65.6%
+  MirFlowVerification                                        7195   67.5%
+  MirVerification                                            7493   70.3%
+  MIR (other)                                                8042   75.4%
+  Semantics / binding                                        9182   86.1%
+  Codegen / LLVM                                             1540   14.4%
+  GC                                                         1278   12.0%
+exclusive (leaf-most marker):
+  MIR (other)                                                7643   71.7%
+  GC                                                         1278   12.0%
+  Semantics / binding                                        1146   10.8%
+  MirBorrow / boundary verification                           165    1.5%
+  Codegen / LLVM                                              160    1.5%
+  other                                                       117    1.1%
+  BorrowSolve (relation input / boundary loans)               117    1.1%
+  MirFlowVerification                                          32    0.3%
+  MirVerification                                               1    0.0%
+top self frames:
+          1199   11.2%  System.Private.CoreLib.il!System.Reflection.Emit.DynamicResolver.Finalize()
+           703    6.6%  FSharp.Core!Microsoft.FSharp.Collections.MapTreeModule.mk(class Microsoft.FSharp.Collections.MapTree`2<!!0,!!1
+           476    4.5%  FSharp.Core!Microsoft.FSharp.Collections.FSharpList`1[System.__Canon].Cons(!0,class Microsoft.FSharp.Collectio
+           304    2.9%  FSharp.Core!Microsoft.FSharp.Collections.SetTreeModule.mk(class Microsoft.FSharp.Collections.SetTree`1<!!0>,!!
+           277    2.6%  FSharp.Core!Microsoft.FSharp.Collections.FSharpList`1[System.__Canon].System.Collections.Generic.IEnumerable<'
+           255    2.4%  FSharp.Core!Microsoft.FSharp.Core.FSharpOption`1[System.__Canon].Some(!0)
+           240    2.2%  Buk.Mir!Buk.Mir.BorrowAccesses.addCallAndCaptureAccesses(class CallAccessRules,class Buk.Mir.PointId,class Buk
+           216    2.0%  Buk.Mir!Buk.Mir.BorrowAccesses.readValuePlaces(class AccessPass,class Microsoft.FSharp.Collections.FSharpList`
+           207    1.9%  System.Private.CoreLib.il!System.Runtime.CompilerServices.GenericsHelpers.Method(int,int)
+           152    1.4%  Buk.Mir!Buk.Mir.BorrowAccesses.readValuePlaces@1334(class Microsoft.FSharp.Collections.FSharpList`1<class Syst
+           144    1.3%  Buk.Mir!Buk.Mir.BorrowPlaces.placeWith(class Microsoft.FSharp.Core.FSharpFunc`2<class Microsoft.FSharp.Collect
+           126    1.2%  Buk.Semantics!Buk.Semantics.BodyBinding.bindExpressionCore@4523(class ModuleState,class Microsoft.FSharp.Core.

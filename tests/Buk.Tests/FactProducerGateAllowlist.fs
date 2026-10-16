@@ -153,7 +153,7 @@ module internal FactProducerGateAllowlist =
               "issuePartitionLoans", 3, absent
               "issueCompilerKnownLoans", 1, absent
               "issueCallResultLoans/initialized", 1, absent
-              "issueStoredLoans", 3, all [ byOther; absent ]
+              "issueStoredLoansWith", 3, all [ byOther; absent ]
               "collectLoans", 1, absent
               "carriesImportedLoan/detachedScalar", 1, absent ]
         @ inFile
@@ -375,11 +375,7 @@ module internal FactProducerGateAllowlist =
               "bodyEffectFactsCore/expressionFacts", 1, absent
               "bodyEffectFactsCore/statementFacts", 1, absent
               "effectSafeCore/expressionSafe", 1, accepts
-              "effectSafeCore/statementSafe", 1, accepts
-              "analyzeTake/directTakenLocal", 1, absent
-              "analyzeTake/analyzeParameter/analyzeExpression/call", 1, absent
-              "analyzeTake/analyzeParameter/analyzeExpression", 2, all [ absent; leaves ]
-              "analyzeTake/analyzeParameter/statement", 3, all [ fallsBack; leaves; accepts ] ]
+              "effectSafeCore/statementSafe", 1, accepts ]
         @ inFile
             (binding "BoundFlow")
             [ "changedReceiver", 1, absent
@@ -717,12 +713,7 @@ module internal FactProducerGateAllowlist =
               "verifyFunction/simulate/checkInstruction/aggregateStoreAuthority"
               "verifyFunction/simulate/verifyControlledExit"
               "verifyFunction/simulate/checkTerminator" ]
-        @ oversizedIn
-            (binding "FunctionSummaries")
-            [ "bodyEffectFactsCore/expressionFacts"
-              "analyzeTake"
-              "analyzeTake/analyzeParameter"
-              "analyzeTake/analyzeParameter/analyzeExpression" ]
+        @ oversizedIn (binding "FunctionSummaries") [ "bodyEffectFactsCore/expressionFacts"; "analyzeTake" ]
         @ oversizedIn
             (binding "BodyBinding")
             [ "prepareDefinition"

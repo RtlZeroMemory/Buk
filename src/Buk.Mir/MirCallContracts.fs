@@ -199,12 +199,28 @@ module internal MirCallContracts =
         let dispositionTakenLocal (value: MirValue) =
             match value.Kind with
             | MirPass(index, Take, true, _, { Kind = MirLoadLocal local }) -> Some(index, local)
+            // A retiring `take` of a field of a local moves its single-field owner (SEM124), as
+            // FunctionSummaries.takenStep reads it.
+            | MirPass(index, Take, true, _, ({ Kind = MirField _ } as field)) ->
+                MirValue.argumentWindowRoot field |> Option.map (fun local -> index, local)
             | _ -> None
 
         let dispositionFunction functionId =
             Map.tryFind functionId functionEffectApplicationsById
             |> Option.map _.TemplateFunctionId
             |> Option.defaultValue functionId
+
+        // Whether a callee may hand a Take argument back: its declared result (of the template, for
+        // an application) can hold storage. Such a call is not the owner's disposition (BB1: compiler
+        // reclaim never justifies Committed), read as FunctionSummaries.analyzeTake and
+        // HirCallContracts read it (FALLIBLE-JOIN-DISPOSITION-001).
+        let takeHandsBack target =
+            let semanticTarget = dispositionFunction target
+
+            match Map.tryFind semanticTarget functionsById with
+            | Some function' -> Some function'.ResultType
+            | None -> Map.tryFind semanticTarget importedFunctionsById |> Option.map _.ResultType
+            |> Option.forall (dispositionCopy >> not)
 
         let directTakeDisposition target =
             let semanticTarget = dispositionFunction target
@@ -249,17 +265,49 @@ module internal MirCallContracts =
                 (function'.Parameters
                  |> List.findIndex (fun value -> value.LocalId = parameterLocal))
 
+            let parameterLocals = function'.Parameters |> List.map _.LocalId |> Set.ofList
+
+            // A call passing a Change argument the caller does not reach through a parameter may keep
+            // a taken owner in that local storage (BA8 retention, read from the call site; BP-R58):
+            // the call is not the owner's disposition, as FunctionSummaries.ownerArguments reads it. A
+            // disposition-Copy Change argument cannot hold the owner (BP-R61).
+            let retainedLocally (values: MirValue list) =
+                values
+                |> List.exists (fun value ->
+                    match MirValue.changePassRoot value with
+                    | Some root ->
+                        not (dispositionCopy value.Type)
+                        && not (root |> Option.exists parameterLocals.Contains)
+                    | None -> false)
+
+            // The owner passed as a direct `take` argument at `index`: the callee's disposition, or its
+            // published failure dispositions, unless it may hand the owner back or keep it locally.
+            let takenBy target values (dispositions, dependencies) index =
+                if retainedLocally values then
+                    dispositions, dependencies
+                else
+                    match directTakeDisposition target with
+                    | Some disposition when not (takeHandsBack target) -> Set.add disposition dispositions, dependencies
+                    | Some _ -> dispositions, dependencies
+                    | None -> dispositions, Set.add (target, index) dependencies
+
+            // A taken thunk capturing the owner: the callee's disposition when it invokes the thunk,
+            // under the same hands-back and retention gates as a direct argument (takenBy).
             let captureInvocations target (values: MirValue list) =
                 let mutable dispositions = Set.empty
 
                 for value in values do
                     match value.Kind with
-                    | MirPass(index, Take, _, _, { Kind = MirClosedThunk(thunk, captures, _, _, _) }) ->
+                    | MirPass(index, Take, _, _, { Kind = MirClosedThunk(thunk, captures, _, _, _) }) when
+                        not (retainedLocally values)
+                        ->
                         for _, capture in captures do
                             match dispositionTakenLocal capture with
                             | Some(captureIndex, local) when local = parameterLocal ->
                                 match directTakeDisposition target with
-                                | Some disposition -> dispositions <- Set.add disposition dispositions
+                                | Some disposition when not (takeHandsBack target) ->
+                                    dispositions <- Set.add disposition dispositions
+                                | Some _ -> ()
                                 | None ->
                                     let known =
                                         match invocationDependencies.TryGetValue key with
@@ -441,12 +489,7 @@ module internal MirCallContracts =
                     values
                     |> List.choose dispositionTakenLocal
                     |> List.filter (snd >> (=) parameterLocal)
-                    |> List.fold
-                        (fun (dispositions, dependencies) (index, _) ->
-                            match directTakeDisposition target with
-                            | Some disposition -> Set.add disposition dispositions, dependencies
-                            | None -> dispositions, Set.add (target, index) dependencies)
-                        nested
+                    |> List.fold (fun state (index, _) -> takenBy target values state index) nested
 
                 match value.Kind with
                 | MirTransfer(true, _, { Kind = MirLoadLocal local }) when local = parameterLocal ->
@@ -546,10 +589,7 @@ module internal MirCallContracts =
                     |> List.choose dispositionTakenLocal
                     |> List.filter (snd >> (=) parameterLocal)
                     |> List.fold
-                        (fun (dispositions, dependencies) (index, _) ->
-                            match directTakeDisposition target with
-                            | Some disposition -> Set.add disposition dispositions, dependencies
-                            | None -> dispositions, Set.add (target, index) dependencies)
+                        (fun state (index, _) -> takenBy target values state index)
                         (nested
                          |> List.fold
                              (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
@@ -572,12 +612,7 @@ module internal MirCallContracts =
                         values
                         |> List.choose dispositionTakenLocal
                         |> List.filter (snd >> (=) parameterLocal)
-                        |> List.fold
-                            (fun (dispositions, dependencies) (index, _) ->
-                                match directTakeDisposition target with
-                                | Some disposition -> Set.add disposition dispositions, dependencies
-                                | None -> dispositions, Set.add (target, index) dependencies)
-                            nested)
+                        |> List.fold (fun state (index, _) -> takenBy target values state index) nested)
                     |> Option.toList
                     |> List.fold
                         (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
@@ -725,7 +760,9 @@ module internal MirCallContracts =
                                             | Some { Kind = MirCallable contract } ->
                                                 typeId <> import.ParameterTypes[index] || contract.Invocation <> Take
                                             | _ -> true
-                                        | Committed target -> directTakeDisposition target <> Some(Committed target)
+                                        | Committed target ->
+                                            directTakeDisposition target <> Some(Committed target)
+                                            || takeHandsBack target
                                         | Invoked typeId ->
                                             match Map.tryFind typeId typeDefinitions with
                                             | Some { Kind = MirCallable contract } ->
@@ -783,6 +820,7 @@ module internal MirCallContracts =
                                                 | _ -> true
                                             | Committed target ->
                                                 directTakeDisposition target <> Some(Committed target)
+                                                || takeHandsBack target
                                             | Invoked typeId ->
                                                 match Map.tryFind typeId typeDefinitions with
                                                 | Some { Kind = MirCallable contract } ->

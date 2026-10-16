@@ -1,0 +1,27 @@
+// corpus: check
+module Main;
+view struct BorrowScaleView { Value: i32; }
+struct Cell { Value: i32; }
+func Borrow(source: Cell): BorrowScaleView [borrows(result, source)] { return BorrowScaleView { Value: source.Value }; }
+export func Main(): i32
+{
+    var total: i32 = 0;
+    let cell = Cell { Value: 42 };
+    let view0 = Borrow(cell);
+    let view1 = Borrow(cell);
+    let view2 = Borrow(cell);
+    let view3 = Borrow(cell);
+    let view4 = Borrow(cell);
+    let view5 = Borrow(cell);
+    let view6 = Borrow(cell);
+    let view7 = Borrow(cell);
+    total = total + view0.Value;
+    total = total + view1.Value;
+    total = total + view2.Value;
+    total = total + view3.Value;
+    total = total + view4.Value;
+    total = total + view5.Value;
+    total = total + view6.Value;
+    total = total + view7.Value;
+    return total - 336 + 42;
+}

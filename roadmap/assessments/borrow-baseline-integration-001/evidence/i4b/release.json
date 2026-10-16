@@ -1,0 +1,32 @@
+{
+  "lease": "I4b",
+  "releasedUtc": "2026-10-13T21:16:42.1541530Z",
+  "sourceCommit": "04a69c42989b53fb5f4c82f5e723fa85f53bba7f",
+  "tree": "0bf75f6a7eb55440f4032a3e2e75614d356cf6cf",
+  "formatExit": 0,
+  "buildExit": 0,
+  "focus": {
+    "executed": 58,
+    "passed": 58,
+    "failed": 0,
+    "skipped": 0,
+    "trxSha256": "3dfacde2360a60a436ee926f228b1a7e71c0390dcc0c42577b5889de483d9a03"
+  },
+  "harnessExit": 0,
+  "harnessArchitectureRejectionCases": 71,
+  "newWrapperSelections": 5,
+  "newN5TelemetryProjections": 28,
+  "harnessAdministratorSymlinkFixtureSkip": 1,
+  "checkExit": 0,
+  "check": {
+    "executed": 33,
+    "passed": 33,
+    "failed": 0,
+    "skipped": 0,
+    "trxSha256": "95ea1b84e7126927571b14ee0cf2e8cafc8576f68f9001c1dd53cde84ab7eee5",
+    "trackedLocksCurrent": 10
+  },
+  "finalBoundaries": "Actual source/131 output images/431 input hashes/PowerShell+parser/canonical3249 cases and post-preparation selectedCLI38 files stable. Initial CLI preparation transition separately retained, not global-oldCLI stability.",
+  "ownedProcessCount": 0,
+  "notFinalClearance": true
+}

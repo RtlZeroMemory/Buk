@@ -1,0 +1,4 @@
+module Lib;
+export struct Holder { O: Option[Box[i32]]; }
+export view struct VW { B: MutView[Holder]; D: MutView[Holder]; }
+export func Mv(a: MutView[VW]) { let e = Holder { O: .None }; let hd = a.D.Replace(take e); a.B.Set(take hd); return; }

@@ -162,7 +162,7 @@ module internal HostClient =
     let sendFrameWithin (limit: TimeSpan) pipe (payload: byte array) =
         use client = connect pipe
         CompileHostProtocol.writeFrame client payload
-        let answer = Task.Run(fun () -> receive client)
+        let answer = Helpers.dedicated (fun () -> receive client)
 
         if not (answer.Wait limit) then
             failwith "the host never answered the request"
@@ -504,7 +504,7 @@ type CompileHostTests() =
 
         // A request that disconnects while an earlier one (a cold bsum build) runs never runs.
         let first =
-            Task.Run(fun () -> HostClient.hosted host (build "first") bsum variables)
+            Helpers.dedicated (fun () -> HostClient.hosted host (build "first") bsum variables)
 
         Threading.Thread.Sleep 500
         abandon (build "out") queued
@@ -791,7 +791,7 @@ type CompileHostTests() =
 
             Ok 0
 
-        let served = Task.Run(fun () -> CompileHost.serve host options execute)
+        let served = Helpers.dedicated (fun () -> CompileHost.serve host options execute)
 
         let client =
             HostClient.sendFrame
@@ -832,7 +832,7 @@ type CompileHostTests() =
               HeapCeilingBytes = Int64.MaxValue }
 
         let served =
-            Task.Run(fun () ->
+            Helpers.dedicated (fun () ->
                 try
                     Ok(
                         CompileHost.serve

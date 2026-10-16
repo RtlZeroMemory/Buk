@@ -480,9 +480,13 @@ type MirVerifierTests() =
     member _.``field storage verifies owner transfer independently of availability``
         (mutation: string, diagnostic: string)
         =
+        // The field belongs to a local holder, not a Change input: a Look OwnedArray stored
+        // into a Change input is also a BA8 callee escape (MIR061, a source violation, which
+        // the verifier reports before an invariant), so a local target leaves availability
+        // alone to answer the borrowed form (ruling BP-R81).
         let bound =
             Helpers.bind
-                "module Main; struct Holder { V: OwnedArray[i32]; } func Set(change h: Holder, take incoming: OwnedArray[i32], borrowed: OwnedArray[i32]) { h.V = take incoming; } export func Main(): i32 { return 42; }"
+                "module Main; struct Holder { V: OwnedArray[i32]; } func Set(take first: OwnedArray[i32], take incoming: OwnedArray[i32], borrowed: OwnedArray[i32]): usize { var h = Holder { V: take first }; h.V = take incoming; return h.V.Count(); } export func Main(): i32 { return 42; }"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context
@@ -490,7 +494,16 @@ type MirVerifierTests() =
         let generic =
             Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
 
-        Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
+        // The admitted SemanticGeneric body, which the forgery below rewrites.
+        let mutable admitted = None
+
+        Pipeline.tryAdmitSemanticGenericUnchecked
+            (fun body ->
+                admitted <- Some body
+                body)
+            generic
+        |> Helpers.get
+
         let mutable changed = 0
 
         let forge (body: UncheckedMir) =
@@ -546,12 +559,18 @@ type MirVerifierTests() =
                                                     | _ -> failwith "unknown transfer mutation"
                                                 | _ -> [ instruction ]) }) }) }
 
-        let actual = Pipeline.tryAdmitSemanticGenericUnchecked forge generic
+        // The structural verifier alone owns these diagnostics (MIR056 transfer, MIR032
+        // availability), whatever BUK_VERIFY selects: in the full admission a stricter stage
+        // may reject first (the BA8 callee rule rejects the borrowed store with MIR061; ruling
+        // BP-R81).
+        match MirVerification.verifyUnchecked SemanticGeneric builtins Map.empty Map.empty (forge admitted.Value) with
+        | Error problem -> Assert.StartsWith(diagnostic, MirRejection.message problem)
+        | Ok _ -> failwith "field storage admitted incomplete ownership"
+
         Assert.Equal(1, changed)
 
-        match actual with
-        | Error message -> Assert.StartsWith(diagnostic, message)
-        | Ok _ -> failwith "field storage admitted incomplete ownership"
+        // The full admission rejects the forgery too.
+        Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forge generic |> Result.isError)
 
     [<Theory;
       InlineData("struct Holder { V: OwnedArray[i32]; } func Set(change h: Holder, take incoming: OwnedArray[i32], take other: OwnedArray[i32]) { h.V = take incoming; h.V = take other; }");

@@ -1,0 +1,41 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM329
+// Mirror of the corpus case tests/corpus/fail/memory-safety/scratch-claim-container-token-allocator-unstored.buk.
+// C33 round 3, q4: census row residual/token-allocator-or-look-claim-retained. Sound (exit 42 on
+// 6d694f7a4): Count(slot, in: temp) never stores what it allocates. Rejected fail-closed: the
+// token referent can hold allocation backing, and no contract can state that the callee stores
+// nothing there (OD2b); the unsafe twin is fail/memory-safety/scratch-claim-container-token-scratch-allocator.
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Count(slot: MutView[Resource], in storage: Allocator): i32 fails AllocError
+{
+    var tmp = try List[i32].Create(2);
+    tmp.AddReserved(1);
+    tmp.AddReserved(1);
+    return i32.Truncate(tmp.Count());
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use s = try Shared[State].Create(State { Value: 40 });
+    use xs = try List[Resource].Create(1, discharge: policy);
+    xs.AddReserved(Resource { State: s.Retain() });
+    var n = 0;
+    scratch 256 as temp
+    {
+        let span = xs.AsMutableSpan();
+        match span.GetMutChecked(0) { .None => {}, .Some(slot) => { n = try Count(slot, in: temp); }, };
+    }
+    return s.Get().Value + n;
+}
+export func Main(in storage: Allocator): i32 { let policy = ResourcePolicy.Active; return Run(policy: policy) catch { _ => 0, }; }

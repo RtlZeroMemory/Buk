@@ -1,0 +1,2936 @@
+// What this file is:
+// BorrowIssue owns loan issue: which loans each stored or retained value creates.
+// What it does:
+// Issues loans for compiler-known views, partitions, borrowing-call results, closure captures and carrier guards, write-token reborrows and call retentions; derives closure capture dependencies and whether a value carries an issued loan.
+// Why and how:
+// Each loan source form is issued once here (D3 module 6) and later stages read the collected loans. collectLoans reads one LoanIssueContext and dispatches each stored or retained value to one function per source form: held write-token reborrows, partitions, compiler-known views and borrowing call results (BORROW-SPLIT-002).
+namespace Buk.Mir
+
+open System.Collections.Generic
+open Buk.Base
+open Buk.Semantics
+
+module internal BorrowIssue =
+    open MirFacts
+    open BorrowModel
+    open BorrowPlaces
+    open BorrowCalls
+    open BorrowAffine
+    open BorrowRecovery
+
+    // BA2: the capture dependencies a value carries. Every closure its evaluation
+    // builds contributes each capture, the captured place with its mode; every place
+    // it copies that can hold a callable contributes that place, whose closures' loans
+    // the value carries again. Dependencies follow a closure through wrappers,
+    // aggregates, sequencing temporaries, joins and calls whose result can hold a
+    // callable. A value whose type cannot hold a callable ended every closure its
+    // evaluation built, as a call consuming a closure and returning a scalar does.
+    // A structured child start of a closure is not followed: its captures have one
+    // owner, the structured reservation collectLoans issues at the start, which lasts
+    // until the scope joins; the Work a NotStarted/Capacity result returns is a scoped
+    // value of the scope body, so it cannot outlive that reservation. A `[copy x]`
+    // capture (a non-retiring Take of a Copy value; any other Take capture stays a
+    // move, fail-closed) is a snapshot: the closure holds a copy read when it is built, so it
+    // borrows nothing of the place, but the copy carries the loans the value held.
+    // A capturing closure literal of callable type holds its environment in the frame
+    // that evaluates it (G12: native lowering allocates it there, and callables.md
+    // admits no hidden allocation), so it also depends on that frame environment.
+    type internal CaptureDependency =
+        | CapturedPlace of Place * PassingMode
+        | SnapshotPlace of Place
+        | CopiedCallablePlace of Place
+        | FrameEnvironment
+
+    // The place a frame environment loan names (G12). No instruction accesses it and
+    // no parameter is rooted there, so its loan conflicts with nothing and no result
+    // relation authenticates it: a carrier that outlives the frame escapes.
+    let internal frameEnvironmentPlace: Place =
+        { Root = LocalId.create -2
+          Projections = [] }
+
+    // The authority a closure holds over one captured place. A directly held write token
+    // captured by Look lends exclusive authority over its referent (OD2b, callables.md):
+    // the closure may write through it whenever it is called, so the capture is
+    // exclusive, as a Look pass of a token to a callee is a write of it (BR-80).
+    let internal captureAuthority typeDefinitions mode (passed: MirValue) =
+        match mode with
+        | Look when MirParameterPassing.writeToken typeDefinitions passed.Type -> Change
+        | _ -> mode
+
+    // A capturing closure literal of callable type depends on its frame environment (G12).
+    // Capture-free literals and the structured-child and spawn work thunks (not of callable
+    // type) have none.
+    let private frameEnvironment (origins: BorrowOriginFacts) (closure: MirValue) (captures: _ list) =
+        match Map.tryFind closure.Type origins.Boundary.Calls.Definitions with
+        | Some { Kind = MirCallable _ } when not captures.IsEmpty -> [ Some closure, FrameEnvironment ]
+        | _ -> []
+
+    // The capture walk: each dependency with the closure literal that captures it.
+    let private closureCaptureDependencies
+        (context: BorrowRecoveryFacts)
+        (origins: BorrowOriginFacts)
+        at
+        (root: MirValue)
+        =
+        let place = place origins.Boundary.Calls.Definitions
+        let graph = graphFor context.Boundary context.Graphs context.Function
+        // Sequencing temporaries are followed once each. A temporary reached again while
+        // its own source is being walked is a cycle: malformed MIR, which fails closed.
+        let followed = HashSet<LocalId>()
+        let active = HashSet<LocalId>()
+
+        // A closure-holding value reaches the root through the enclosing calls (their
+        // result types in `results`) only when each result type can hold its callable
+        // type; otherwise a call consumed it.
+        let returnedThrough results held =
+            results
+            |> List.forall (fun result ->
+                match Map.tryFind held origins.Boundary.Calls.Definitions with
+                | Some { Kind = MirCallable _ } -> context.CanHoldCallable result held
+                | _ -> true)
+
+        let rec walk results at (value: MirValue) =
+            let at = valueProducerPoint graph at value
+
+            match value.Kind with
+            | MirClosedThunk(_, captures, _, _, _) when returnedThrough results value.Type ->
+                (frameEnvironment origins value captures
+                 |> List.map (fun (closure, dependency) -> closure, at, dependency))
+                @ (captures
+                   |> List.collect (fun (_, capture) ->
+                       match capture.Kind with
+                       | MirPass(_, Take, false, _, passed) when context.Copy.Bound passed.Type ->
+                           match place [] passed with
+                           | Some source -> [ Some value, at, SnapshotPlace source ]
+                           | None -> walk results at passed
+                       | MirPass(_, mode, _, _, passed) ->
+                           match place [] passed with
+                           | Some source ->
+                               [ Some value,
+                                 at,
+                                 CapturedPlace(source, captureAuthority origins.Boundary.Calls.Definitions mode passed) ]
+                           | None -> walk results at passed
+                       | _ -> walk results at capture))
+            | MirClosedThunk _ -> []
+            | MirBinary(_, MirStructuredChildStart _, { Kind = MirClosedThunk _ }) -> []
+            | MirLoadLocal local when Map.containsKey local origins.Snapshots ->
+                if active.Contains local then
+                    RecoveryProblem.set context.Problem
+                    <| Some "MIR061 cyclic argument sequencing temporary"
+
+                    []
+                elif followed.Add local then
+                    active.Add local |> ignore
+
+                    let dependencies =
+                        walk results (Map.tryFind local origins.SnapshotPoints) origins.Snapshots[local]
+
+                    active.Remove local |> ignore
+                    dependencies
+                else
+                    []
+            | _ when not (context.CallableTypes.Contains value.Type) -> []
+            | MirPass(_, _, _, _, nested)
+            | MirTransfer(_, _, nested)
+            | MirOpaquePack(_, nested)
+            | MirErasedPack(_, _, nested) -> walk results at nested
+            | MirInvokeSuccess predecessor ->
+                // The call's operands, whatever its terminator form.
+                Map.tryFind predecessor origins.Blocks
+                |> Option.toList
+                |> List.collect (fun block -> MirTerminator.blockValues block.Terminator)
+                |> List.collect (walk (value.Type :: results) at)
+            | MirCall _
+            | MirCallableCall _
+            | MirInterfaceCall _ -> MirValue.children value |> List.collect (walk (value.Type :: results) at)
+            | _ ->
+                match place [] value with
+                | Some source when returnedThrough results value.Type -> [ None, at, CopiedCallablePlace source ]
+                | Some _ -> []
+                | None -> MirValue.children value |> List.collect (walk results at)
+
+        walk [] at root
+
+    // Copy and Take dependencies preserve the value at construction, even when a
+    // later argument changes its source before the destination receives it.
+    let internal captureDependenciesAt context origins at root =
+        closureCaptureDependencies context origins at root
+        |> List.map (fun (_, at, dependency) -> at, dependency)
+
+    let internal captureDependencies context origins root =
+        captureDependenciesAt context origins None root |> List.map snd
+
+    // Whether values of a type hold a write token: the type is one, or a field, case
+    // payload or element of it holds one.
+    let internal holdsWriteToken (origins: BorrowOriginFacts) typeId =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        let rec holds visited typeId =
+            MirParameterPassing.writeToken typeDefinitions typeId
+            || (not (Set.contains typeId visited)
+                && (Map.tryFind typeId typeDefinitions
+                    |> Option.map (fun definition ->
+                        (definition.Fields |> List.map _.Type)
+                        @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type)))
+                    |> Option.orElse (
+                        Map.tryFind typeId origins.Boundary.FixedArrays
+                        |> Option.map (fun array -> [ array.ElementTypeId ])
+                    )
+                    |> Option.defaultValue []
+                    |> List.exists (holds (Set.add typeId visited))))
+
+        holds Set.empty typeId
+
+    // The view walks' results for one body: its token retentions, and the viewed steps
+    // and aliases of each place, by whether the place's repoints are followed. Each walk
+    // is a pure function of the body's origin facts (it reads their Boundary, Blocks,
+    // Affine, Snapshots and Views), so the memo is attached to the origin facts value
+    // itself: a copy with any field changed gets its own memo.
+    type private ViewMemo =
+        { mutable Retentions: (Place * MirValue) list option
+          Steps: Dictionary<bool * Place, Place list>
+          Aliases: Dictionary<bool * Place, Place list> }
+
+    let private viewMemos =
+        System.Runtime.CompilerServices.ConditionalWeakTable<BorrowOriginFacts, ViewMemo>()
+
+    let private viewMemo (origins: BorrowOriginFacts) =
+        viewMemos.GetValue(
+            origins,
+            fun _ ->
+                { Retentions = None
+                  Steps = Dictionary()
+                  Aliases = Dictionary() }
+        )
+
+    // Every retention into a place whose stored value holds a write token: the target
+    // argument's place and the stored token value (a Change pass that may replace the
+    // token the place holds, BorrowCalls.retainingCalls' contract pairs).
+    let private tokenRetentionsOf (origins: BorrowOriginFacts) =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        let argumentPlace =
+            retentionTargetPlace
+                origins.Blocks
+                (BorrowPlaces.argumentPlace
+                    typeDefinitions
+                    origins.Blocks
+                    (affineValueFor origins.Blocks origins.Affine)
+                    [])
+
+        let retained (signature: BoundarySignature, pairs, arguments: MirValue list) =
+            pairs
+            |> List.choose (fun (target, source) ->
+                match
+                    BoundarySignature.item signature.HasReceiver target arguments
+                    |> Option.bind argumentPlace,
+                    BoundarySignature.item signature.HasReceiver source arguments
+                with
+                | Some place, Some value when holdsWriteToken origins value.Type -> Some(place, value)
+                | _ -> None)
+
+        [ for block in origins.Blocks.Values do
+              for instruction in block.Instructions do
+                  for call in
+                      retainingCalls origins.Boundary (Some instruction) (MirInstruction.values instruction) None do
+                      yield! retained call
+
+              for call in
+                  retainingCalls origins.Boundary None (MirTerminator.blockValues block.Terminator) block.Terminator do
+                  yield! retained call
+
+          yield!
+              origins.Views.ClosureStores.Value
+              |> List.filter (fun (_, value) -> holdsWriteToken origins value.Type) ]
+
+    // Walked once per body's origin facts.
+    let private tokenRetentions (origins: BorrowOriginFacts) =
+        let memo = viewMemo origins
+
+        match memo.Retentions with
+        | Some retentions -> retentions
+        | None ->
+            let retentions = tokenRetentionsOf origins
+            memo.Retentions <- Some retentions
+            retentions
+
+    // The captured values each closure invoked in a body stores into one of its Change
+    // captures, with the invoking body's destination place (`[change v, take w] || { v
+    // = w; }` rebinds v): BorrowRecovery.callbackStoredCaptures at every completion. An
+    // origin the body cannot name is rejected where the destination is read.
+    let internal closureTokenStores (recovery: BorrowRecoveryFacts) =
+        let graph = graphFor recovery.Boundary recovery.Graphs recovery.Function
+
+        [ for point, after, _, _ in graph.FlowEntries do
+              for completed in valueCompletions graph point after do
+                  for destination, stored in
+                      callbackStoredCaptures recovery graph (fun _ -> true) point (Some completed) do
+                      match stored with
+                      | Some(capture, _, _) -> yield destination, capture
+                      | None -> () ]
+
+    // Every path below a type that reaches a write token: a struct or tuple field, a case
+    // payload, every element of a fixed array; a Box payload adds no projection (the view
+    // walk's places keep Box payloads transparent). A type the path already passed ends
+    // it: a recursive type's deeper tokens collapse onto the shallower place
+    // (collapsedPlace).
+    let private writeTokenPaths (origins: BorrowOriginFacts) typeId =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        let rec paths visited typeId =
+            if MirParameterPassing.writeToken typeDefinitions typeId then
+                [ [] ]
+            elif Set.contains typeId visited then
+                []
+            else
+                let visited = Set.add typeId visited
+
+                let below projection memberType =
+                    paths visited memberType |> List.map (fun path -> projection :: path)
+
+                match Map.tryFind typeId typeDefinitions, Map.tryFind typeId origins.Boundary.FixedArrays with
+                | Some { Kind = MirBox payload }, _ -> paths visited payload
+                | Some definition, _ ->
+                    (definition.Fields
+                     |> List.collect (fun field -> below (FieldProjection field.FieldId) field.Type))
+                    @ (definition.Cases
+                       |> List.collect (fun case ->
+                           case.Fields
+                           |> List.collect (fun field ->
+                               below (CaseFieldProjection(case.CaseId, field.FieldId)) field.Type)))
+                | None, Some array -> below (RangeProjection(0UL, System.UInt64.MaxValue)) array.ElementTypeId
+                | None, None -> []
+
+        paths Set.empty typeId
+
+    // The argument a call's transfer contract backs a result path of `value` with, and the
+    // path inside it that matches `projections` (the view walk's transfer step). A transfer
+    // whose source is coarser than its result (a generic `take self` result backed by the
+    // whole receiver, B1-R4) names no path inside the source: a token at `projections` of
+    // the result may be any token the source part holds, so the walk continues into each.
+    let private transferredViews (origins: BorrowOriginFacts) (value: MirValue) projections =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        let payloadType typeId projections =
+            payloadTypeAt typeDefinitions origins.Boundary.FixedArrays typeId projections
+            |> Option.map (unboxedType typeDefinitions)
+
+        resolvedCall origins value
+        |> Option.map resultTransfers
+        |> Option.defaultValue []
+        |> List.collect (fun (target, source, argument) ->
+            match
+                appendProjections typeDefinitions value.Type target.Path [],
+                appendProjections typeDefinitions argument.Type source.Path []
+            with
+            | Some resultPath, Some argumentPath when startsWith resultPath projections ->
+                let sourceType = payloadType argument.Type argumentPath
+
+                if payloadType value.Type resultPath = sourceType then
+                    [ argumentPath @ List.skip resultPath.Length projections, argument ]
+                elif
+                    payloadType value.Type projections
+                    |> Option.forall (writeTokenPaths origins >> List.isEmpty >> not)
+                then
+                    sourceType
+                    |> Option.map (writeTokenPaths origins)
+                    |> Option.defaultValue []
+                    |> List.map (fun path -> argumentPath @ path, argument)
+                else
+                    []
+            | _ -> [])
+
+    // The place a value of `viewed` stands for: a local, field, case payload or view read
+    // that `place` resolves. A total match outside `viewed`, not a guarded or-pattern arm in it:
+    // that arm compiled to a match-failure node embedding the checkout path (decision HS6).
+    let private standingPlace typeDefinitions projections (value: MirValue) =
+        match value.Kind with
+        | MirLoadLocal _
+        | MirField _
+        | MirCasePayload _
+        | MirUnary(MirViewRead, _) -> place typeDefinitions projections value
+        | (MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirTransfer _ | MirPass _ | MirCall _ | MirCallableCall _ | MirClosedThunk _ | MirInterfaceCall _ | MirOpaquePack _ | MirErasedPack _ | MirUnary _ | MirBinary _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirProduct _ | MirFixedArrayValue _ | MirFixedArrayRepeat _ | MirSumCase _ | MirCaseTest _ | MirInvokeSuccess _ | MirInvokeFailure _ | MirScratchAllocator _) ->
+            None
+        | MirAwait _ -> MirAsync.unstrippedAwait value
+
+    // What a write token at a path of a value views: the one place walk of FR1 B1 (and
+    // its rechecks B1-R1, B1-R2). A value that names a place (a local; a field, element
+    // or tuple projection; a case payload over any place) stands for that place below the
+    // path, which viewedSteps resolves through the place's own definitions; a projection
+    // of a value that names no place narrows that value's views. A constructed struct,
+    // tuple, array or case value selects its field, element or payload. A Box's moved-out
+    // payload (IntoInner, an operation that preserves its operand's payload dependencies,
+    // BOX-TAKE-PAYLOAD-001) and a result its call's transfer contract backs (Box.Create's
+    // payload) continue in the operand or argument at the matching path. A checked element
+    // index or another exclusive compiler-known view of a place stands for that place (the
+    // whole array, for an element), and a borrowing call's result for each argument place
+    // its exclusive result relation names.
+    let private valueViews (origins: BorrowOriginFacts) =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        let placeOf value =
+            place typeDefinitions [] value |> Option.toList
+
+        // Whether a result path of `value` holds a write token (the result itself, or an
+        // Option payload a pattern binds).
+        let tokenAt (value: MirValue) path =
+            appendProjections typeDefinitions value.Type path []
+            |> Option.bind (typeAtPlace typeDefinitions origins.Boundary.FixedArrays value.Type)
+            |> Option.exists (MirParameterPassing.writeToken typeDefinitions)
+
+        // Every argument place a call's exclusive result relation names for a write
+        // token of its result.
+        let callSteps (value: MirValue) =
+            match resolvedCall origins value with
+            | Some(signature, _, relations, _, arguments) ->
+                RelationDescriptor.lending signature relations
+                |> RelationDescriptor.relations
+                |> List.collect (function
+                    | ExclusiveBorrow({ Root = ResultRoot; Path = path }, sources) when tokenAt value path ->
+                        sources
+                        |> List.collect (fun source ->
+                            boundaryPlaces origins signature arguments source |> Option.defaultValue [])
+                    | _ -> [])
+            | None -> []
+
+        let transferred = transferredViews origins
+
+        // The operand an operation keeps the payload dependencies of (a Box's IntoInner).
+        let payloadOperand (value: MirValue) =
+            MirOperation.valueClassification typeDefinitions value
+            |> Option.filter (fun usage ->
+                usage.Classification.Backing
+                |> Option.exists (fun backing ->
+                    backing.PreservePayloadDependencies
+                    && backing.ResultPath = DirectOperationResult))
+            |> Option.map _.Operand
+
+        // The parts of a constructed value a path selects, each with the rest of the path:
+        // a struct or tuple field, an array element (every element for an index it cannot
+        // name), a case payload. A whole constructed value is its own storage.
+        let fieldParts projections (fields: (FieldId * MirValue) list) =
+            match projections with
+            | FieldProjection field :: rest ->
+                fields
+                |> List.filter (fst >> (=) field)
+                |> List.map (fun (_, part) -> rest, part)
+            | _ -> []
+
+        let elementParts projections (elements: MirValue list) =
+            match projections with
+            | [] -> []
+            | IndexProjection index :: rest ->
+                List.tryItem index elements
+                |> Option.toList
+                |> List.map (fun part -> rest, part)
+            | _ :: rest -> elements |> List.map (fun part -> rest, part)
+
+        let payloadParts projections typeId caseId (values: MirValue list) =
+            match projections with
+            | CaseFieldProjection(case, field) :: rest when case = caseId ->
+                Map.tryFind typeId typeDefinitions
+                |> Option.bind (fun definition -> definition.Cases |> List.tryFind (_.CaseId >> (=) caseId))
+                |> Option.bind (fun case -> case.Fields |> List.tryFindIndex (_.FieldId >> (=) field))
+                |> Option.bind (fun index -> List.tryItem index values)
+                |> Option.toList
+                |> List.map (fun part -> rest, part)
+            | _ -> []
+
+        let rec viewed projections (value: MirValue) =
+            let value =
+                checkedPredecessorValue origins.Blocks value |> Option.defaultValue value
+
+            let token = MirParameterPassing.writeToken typeDefinitions value.Type
+            let parts = List.collect (fun (rest, part) -> viewed rest part)
+
+            // A place stands for itself below the path; a whole place that is no write
+            // token forms no view (a struct or tuple is its own storage).
+            let placed = standingPlace typeDefinitions projections value
+
+            match placed with
+            | Some _ ->
+                if projections.IsEmpty && not token then
+                    []
+                else
+                    Option.toList placed
+            | None ->
+                match value.Kind with
+                | MirProduct(_, fields) -> fieldParts projections fields |> parts
+                | MirFixedArrayValue elements -> elementParts projections elements |> parts
+                // Every element of a repeat literal is its one element.
+                | MirFixedArrayRepeat(element, _) ->
+                    match projections with
+                    | [] -> []
+                    | _ :: rest -> viewed rest element
+                | MirSumCase(typeId, caseId, values) -> payloadParts projections typeId caseId values |> parts
+                | MirPass(_, _, _, _, nested)
+                | MirTransfer(_, _, nested) -> viewed projections nested
+                | MirField(receiver, field) -> viewed (FieldProjection field :: projections) receiver
+                | MirCasePayload(receiver, caseId, field, _) ->
+                    viewed (CaseFieldProjection(caseId, field) :: projections) receiver
+                | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), _) ->
+                    placeOf operand
+                | MirInvokeSuccess predecessor ->
+                    match Map.tryFind predecessor origins.Blocks |> Option.bind _.Terminator with
+                    | Some(MirCheckedBinary(operand, MirFixedArrayIndex, _, _, _, _)) -> placeOf operand
+                    | _ -> results projections value
+                | MirCall _
+                | MirInterfaceCall _
+                | MirCallableCall _ -> results projections value
+                | MirBinary(operand, MirFixedArrayIntoIter, _) -> viewed projections operand
+                | MirBinary(receiver, MirSmallListRemove, _)
+                | MirUnary(MirListNext, receiver) -> consumed projections receiver
+                | MirUnary _
+                | MirBinary _ ->
+                    match payloadOperand value, compilerKnownLoan typeDefinitions value with
+                    | Some operand, _ -> viewed projections operand
+                    | None, Some(operand, kinds, _) when List.contains ExclusiveLoan kinds -> placeOf operand
+                    | None, Some _
+                    | None, None -> []
+                // Every other form forms no exclusive view of a place: the view local itself
+                // is what a store into it writes.
+                | (MirLoadLocal _ | MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirClosedThunk _ | MirOpaquePack _ | MirErasedPack _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirCaseTest _ | MirInvokeFailure _ | MirScratchAllocator _) ->
+                    []
+                | MirAwait _ -> MirAsync.unstrippedAwait value
+
+        // An element a consuming iteration moves out of `receiver` (`for x in take` over a
+        // fixed array removes the front element of its iterator, which holds that array's
+        // elements; a SmallList's Remove, a List's Next) is an element of its source: its
+        // Some payload stands for every element place, which carries what was stored there
+        // (B1-R4).
+        and consumed projections receiver =
+            match projections with
+            | CaseFieldProjection _ :: rest -> viewed (RangeProjection(0UL, System.UInt64.MaxValue) :: rest) receiver
+            | _ -> []
+
+        // A call result: its exclusive relation's argument places, and what the argument a
+        // transfer backs the selected path with views.
+        and results projections value =
+            callSteps value
+            @ (transferred value projections
+               |> List.collect (fun (path, argument) -> viewed path argument))
+
+        viewed
+
+    // A place walk along a recursive storage type comes back to a type it already passed
+    // (`cursor = node.Next` in a loop names one node deeper on every turn, B1-R2). The
+    // cycle is collapsed (the walker rule of RS1 Step 5): the place one cycle shallower is
+    // reached through the same definitions, so the walk ends and keeps what every deeper
+    // node views.
+    let private collapsedPlace (origins: BorrowOriginFacts) (target: Place) =
+        let payloadType rootType projections =
+            payloadTypeAt origins.Boundary.Calls.Definitions origins.Boundary.FixedArrays rootType projections
+
+        let rec collapse rootType (projections: PlaceProjection list) =
+            let types =
+                [ 0 .. projections.Length ]
+                |> List.map (fun length -> payloadType rootType (List.take length projections))
+
+            let cycle =
+                types
+                |> List.indexed
+                |> List.tryPick (fun (index, typeId) ->
+                    typeId
+                    |> Option.bind (fun typeId -> List.take index types |> List.tryFindIndex ((=) (Some typeId)))
+                    |> Option.map (fun earlier -> earlier, index))
+
+            match cycle with
+            | Some(earlier, later) -> collapse rootType (List.take earlier projections @ List.skip later projections)
+            | None -> projections
+
+        match Map.tryFind target.Root origins.Views.LocalTypes with
+        | Some rootType ->
+            { target with
+                Projections = collapse rootType target.Projections }
+        | None -> target
+
+    // The places an exclusive view place writes through: one defined by a checked
+    // element index or another exclusive compiler-known view of a place stands for that
+    // place (the whole array, for an element), and one defined by a borrowing call's
+    // result stands for each argument place the callee's exclusive result relation names
+    // (the boundary facts its call-result loans use), so a retention or store into the
+    // view lands on what it views. Every definition counts (FR1 B1): each whole
+    // definition of the place's local and each field store of a prefix of its path,
+    // followed through the projections below it (a token in a struct, tuple, array or
+    // Option field stands for what that token views). A token place a Change pass,
+    // capture or suspension may replace (AffineScope.Ineligible) may view anything a
+    // write token of this body views.
+    let private viewedStepsOf repoints (origins: BorrowOriginFacts) (target: Place) =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+        let viewed = valueViews origins
+
+        let views = origins.Views
+
+        let defined =
+            Map.tryFind target.Root views.Definitions
+            |> Option.defaultValue []
+            |> List.collect (fun (path, value) ->
+                if startsWith path target.Projections then
+                    viewed (List.skip path.Length target.Projections) value
+                else
+                    [])
+
+        // A token place a Change pass may replace views what each token value a call's
+        // retention contract stores into it views (`Repoint(change v, take w)`).
+        let repointed =
+            if
+                repoints
+                && origins.Affine.Ineligible.Contains target.Root
+                && Map.tryFind target.Root views.LocalTypes
+                   |> Option.bind (fun typeId ->
+                       typeAtPlace typeDefinitions origins.Boundary.FixedArrays typeId target.Projections)
+                   |> Option.exists (MirParameterPassing.writeToken typeDefinitions)
+            then
+                tokenRetentions origins
+                |> List.filter (fun (retained: Place, _) ->
+                    retained.Root = target.Root
+                    && (startsWith retained.Projections target.Projections
+                        || startsWith target.Projections retained.Projections))
+                |> List.collect (snd >> viewed [])
+            else
+                []
+
+        defined @ repointed
+        |> List.map (collapsedPlace origins)
+        |> List.filter ((<>) target)
+        |> List.distinct
+
+    // Pure in (repoints, place) for one body's origin facts: memoized per origin facts.
+    let private viewedSteps repoints (origins: BorrowOriginFacts) (target: Place) =
+        let steps = (viewMemo origins).Steps
+
+        match steps.TryGetValue((repoints, target)) with
+        | true, found -> found
+        | _ ->
+            let found = viewedStepsOf repoints origins target
+            steps[(repoints, target)] <- found
+            found
+
+    // The place a view local finally views: the chain of single steps from the local
+    // itself. A local that views more than one place (a call whose exclusive result
+    // names several arguments) stops at itself; its aliases (viewedAliases) carry all.
+    let internal viewedPlace (origins: BorrowOriginFacts) (target: Place) =
+        let rec follow visited (target: Place) =
+            if Set.contains target.Root visited then
+                target
+            else
+                match viewedSteps true origins target with
+                | [ source ] -> follow (Set.add target.Root visited) source
+                | _ -> target
+
+        follow Set.empty target
+
+    // Every place a payload write through an exclusive view local lands on: the view
+    // local, each write-token local it was initialized from, and every place they view. The
+    // write changes the referent every alias shares, so each alias carries what was
+    // written (a store reaching one alias does not flow back to an earlier one). A
+    // retention of a token value into a token place rebinds the place itself
+    // (`Repoint(change v, take w)`), so it does not follow the place's own repoints
+    // (`repoints` false): w's referent must not carry w's own loan.
+    let internal viewedAliasesWith repoints (origins: BorrowOriginFacts) (target: Place) =
+        let rec walk visited (pending: Place list) found =
+            match pending with
+            | [] -> List.rev found
+            | target :: rest when Set.contains target visited -> walk visited rest found
+            | target :: rest ->
+                walk (Set.add target visited) (rest @ viewedSteps repoints origins target) (target :: found)
+
+        let aliases = (viewMemo origins).Aliases
+
+        match aliases.TryGetValue((repoints, target)) with
+        | true, found -> found
+        | _ ->
+            let found = walk Set.empty [ target ] []
+            aliases[(repoints, target)] <- found
+            found
+
+    let internal viewedAliases origins target = viewedAliasesWith true origins target
+
+    // Every retention of one body's calls (CARRIED-LOAN-CONTAINERS-001): a target
+    // argument whose type can hold a borrow or a callable keeps each source argument
+    // that can hold one, or an allocator argument, whose scratch block's storage the
+    // target then keeps (G10B2B: issueScratchBackingLoans issues it). A call's retention
+    // pairs are BorrowCalls.retainingCalls'.
+    let internal callRetentions (origins: BorrowOriginFacts) (recovery: BorrowRecoveryFacts) entries =
+        let boundaryPlace = boundaryPlace origins
+
+        let canHold typeId =
+            canCarryLoan recovery Set.empty typeId || recovery.CallableTypes.Contains typeId
+
+        let terminators =
+            origins.Blocks
+            |> Map.values
+            |> Seq.map (fun block -> recovery.PointIds[(block.Id, block.Instructions.Length)], block)
+            |> Map.ofSeq
+
+        let graph = graphShapeFor recovery.Boundary recovery.Graphs recovery.Function
+
+        // The place a Change argument names: its boundary place, or its argument place. A
+        // place through a fixed-array element (`change hs[0].S`) names that element's
+        // place, as an argument's own access does (BorrowPlaces.argumentPlace).
+        let argumentPlace =
+            retentionTargetPlace
+                origins.Blocks
+                (BorrowPlaces.argumentPlace
+                    origins.Boundary.Calls.Definitions
+                    origins.Blocks
+                    (affineValueFor origins.Blocks origins.Affine)
+                    [])
+
+        // A retention through an exclusive view local (`SetU(change slot, b.AsSpan())` with
+        // `slot` a MutView) writes the referent every alias of that view shares, as a
+        // payload write does: each alias carries the retained value.
+        let retained point issuePoint (signature: BoundarySignature, pairs, arguments: MirValue list) =
+            pairs
+            |> List.collect (fun (target, source) ->
+                match
+                    boundaryPlace signature arguments target
+                    |> Option.orElseWith (fun () ->
+                        BoundarySignature.item signature.HasReceiver target arguments
+                        |> Option.bind argumentPlace),
+                    BoundarySignature.item signature.HasReceiver source arguments
+                with
+                | Some targetPlace, Some value when
+                    (canHold value.Type || value.Type = recovery.Builtins.Allocator)
+                    && (BoundarySignature.item signature.HasReceiver target arguments
+                        |> Option.exists (fun argument -> canHold argument.Type))
+                    ->
+                    // A view whose referent can hold no borrow retains only by rebinding
+                    // the view itself (`slot = replacement`): its aliases and the place it
+                    // views keep nothing.
+                    let referentHolds =
+                        BoundarySignature.item signature.HasReceiver target arguments
+                        |> Option.bind (fun argument -> Map.tryFind argument.Type origins.Boundary.Calls.Definitions)
+                        |> Option.forall (fun definition ->
+                            match definition.Kind with
+                            | MirMutView payload
+                            | MirMutableSpan payload -> canHold payload
+                            | _ -> true)
+
+                    (if referentHolds then
+                         viewedAliasesWith (not (holdsWriteToken origins value.Type)) origins targetPlace
+                     else
+                         [ targetPlace ])
+                    |> List.map (fun alias ->
+                        { Point = point
+                          IssuePoint = issuePoint
+                          Target = alias
+                          Value = value })
+                | _ -> [])
+
+        let payloadRetained point issuePoint roots =
+            [ for receiver, incoming in roots |> List.collect MirOperation.payloadWrites do
+                  if canHold incoming.Type then
+                      match place origins.Boundary.Calls.Definitions [] receiver with
+                      | Some target ->
+                          for alias in viewedAliases origins target do
+                              yield
+                                  { Point = point
+                                    IssuePoint = issuePoint
+                                    Target = alias
+                                    Value = incoming }
+                      | None -> () ]
+
+        [ for pointId, afterPoint, instruction, roots in entries do
+              match instruction, afterPoint with
+              | Some instruction, Some issuePoint ->
+                  match instruction with
+                  | MirStoreField(local, [], incoming) when
+                      canHold incoming.Type
+                      && not (MirParameterPassing.writeToken origins.Boundary.Calls.Definitions incoming.Type)
+                      ->
+                      for alias in viewedAliases origins { Root = local; Projections = [] } do
+                          yield
+                              { Point = pointId
+                                IssuePoint = issuePoint
+                                Target = alias
+                                Value = incoming }
+                  | MirDeclareLocal _
+                  | MirInitializeLocal _
+                  | MirStoreLocal _
+                  | MirSnapshotLocal _
+                  | MirStoreField _
+                  | MirEvaluate _
+                  | MirRegisterCleanup _
+                  | MirRunCleanups _
+                  | MirRetireLocal _
+                  | MirStorageDead _
+                  | MirReserveArgument _
+                  | MirReleaseArgument _
+                  | MirCancellationSnapshot _
+                  | MirSuspendPoint _
+                  | MirStorageReclaim _ -> ()
+
+                  yield! payloadRetained pointId issuePoint roots
+
+                  for call in retainingCalls origins.Boundary (Some instruction) roots None do
+                      yield! retained pointId issuePoint call
+              | _ ->
+                  match Map.tryFind pointId terminators with
+                  | Some block ->
+                      for issuePoint in valueCompletions graph pointId None do
+                          yield! payloadRetained pointId issuePoint roots
+
+                          for call in retainingCalls origins.Boundary None roots block.Terminator do
+                              yield! retained pointId issuePoint call
+                  | None -> () ]
+
+    /// One function's loan issue: the facts it reads and the issue-local records its
+    /// source forms share (retained backings, authorities, partition ancestry, children
+    /// and aliases, copied callables).
+    type private LoanIssueContext =
+        { Origins: BorrowOriginFacts
+          Recovery: BorrowRecoveryFacts
+          State: BorrowCollectedLoans
+          RetainedBackingByLocal: Dictionary<LocalId, BackingId>
+          // Loans issued from one evaluated origin (its defining store and value), at
+          // that store and at every store that recovers it through an alias. Each loan
+          // records whether its store reached the origin through a load: structurally
+          // equal origins evaluated in one store's own value are separate evaluations,
+          // while every load of an earlier definition names that single evaluation.
+          Authorities: Dictionary<PointId * MirValue, ResizeArray<LoanId * PointId * bool>>
+          // A partition (SplitAtMut, GetDisjointMut, Next) splits each exclusive or
+          // backing loan of its source into children and keeps that parent: a live
+          // child keeps the source borrowed (BR-13). A child exercises its parent's
+          // authority, so it is one authority with the parent and with the parent's
+          // own partition ancestors, and it is disjoint from whatever the parent is
+          // disjoint from. Each child is recorded with its path in the partition
+          // result; a store that recovers the result through an alias issues it
+          // again for its own carrier (BR-42).
+          PartitionAncestors: Dictionary<LoanId, LoanId list>
+          PartitionChildren: Dictionary<PointId * MirValue, ResizeArray<PlaceProjection list * LoanIssue>>
+          PartitionAliases:
+              ResizeArray<
+                  PointId option * MirValue * PlaceProjection list * PlaceProjection list * Place * PointId * PointId
+               >
+          CopiedCallables: ResizeArray<PointId * PointId option * LoanCarrier * Place>
+          CanonicalDisjointSource: bool
+          CanonicalDisjointRelation: bool }
+
+    let private loanIssueContext
+        (origins: BorrowOriginFacts)
+        (recovery: BorrowRecoveryFacts)
+        (state: BorrowCollectedLoans)
+        (backingClaimByLocal: Dictionary<LocalId, SharedClaimId * BackingId * PointId>)
+        : LoanIssueContext =
+        let retainedBackingByLocal = Dictionary<LocalId, BackingId>()
+
+        for KeyValue(local, (_, backing, _)) in backingClaimByLocal do
+            retainedBackingByLocal[local] <- backing
+
+        let canonicalDisjointSource =
+            (recovery.CanonicalDisjointFunctionId = Some recovery.Function.FunctionId
+             || RelationDescriptor.relations recovery.Function.Relations
+                |> List.exists (function
+                    | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot _; Path = [] } ]) ->
+                        true
+                    | _ -> false))
+            && recovery.Function.Blocks
+               |> List.exists (fun block ->
+                   match block.Terminator with
+                   | Some(MirCheckedBinaryFailure(_, MirMutableSpanGetDisjointMut, _, _, _, _, _, _, _, _, _)) -> true
+                   | _ -> false)
+
+        let canonicalDisjointRelation =
+            RelationDescriptor.relations recovery.Function.Relations
+            |> List.exists (function
+                | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot _; Path = [] } ]) -> true
+                | _ -> false)
+
+        { Origins = origins
+          Recovery = recovery
+          State = state
+          RetainedBackingByLocal = retainedBackingByLocal
+          Authorities = Dictionary<PointId * MirValue, ResizeArray<LoanId * PointId * bool>>()
+          PartitionAncestors = Dictionary<LoanId, LoanId list>()
+          PartitionChildren = Dictionary<PointId * MirValue, ResizeArray<PlaceProjection list * LoanIssue>>()
+          PartitionAliases =
+            ResizeArray<
+                PointId option * MirValue * PlaceProjection list * PlaceProjection list * Place * PointId * PointId
+             >()
+          CopiedCallables = ResizeArray<PointId * PointId option * LoanCarrier * Place>()
+          CanonicalDisjointSource = canonicalDisjointSource
+          CanonicalDisjointRelation = canonicalDisjointRelation }
+
+    // The one reaching-definition recovery for a stored value. Compiler-known
+    // views and borrowing call results are both recovered at this store,
+    // through every borrow-capable local the value loads (aliases, transfers,
+    // span narrowing and aggregate fields), so a loan forwarded into another
+    // carrier is issued here and ends only when this store executes again.
+    let private storedBorrowValues (context: LoanIssueContext) point (root: MirValue) =
+        let recovery = context.Recovery
+        let resolvedCall = resolvedCall context.Origins
+        let graphFor = graphFor recovery.Boundary recovery.Graphs
+
+        let borrowingCall value =
+            resolvedCall value |> Option.exists borrowsResult
+
+        recoverBorrowValues
+            recovery
+            borrowingCall
+            (Set.singleton recovery.Function.FunctionId)
+            (graphFor recovery.Function)
+            (Some point)
+            (Some point)
+            root
+
+    let private needsCarrierGuard (context: LoanIssueContext) local =
+        BorrowPlaces.needsCarrierGuard
+            context.Origins.Boundary.Calls.Definitions
+            context.State.LocalTypes
+            context.Recovery.MutableLocals
+            local
+
+    let private isRawPointerType (context: LoanIssueContext) typeId =
+        match Map.tryFind typeId context.Origins.Boundary.Calls.Definitions with
+        | Some { Kind = MirRawPointer _ } -> true
+        | _ -> false
+
+    let private carriesRawPointer (context: LoanIssueContext) (carrier: Place) =
+        let recovery = context.Recovery
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+        let fixedArrays = context.Origins.Boundary.FixedArrays
+
+        Map.tryFind carrier.Root context.State.LocalTypes
+        |> Option.bind (fun typeId -> typeAtPlace typeDefinitions fixedArrays typeId carrier.Projections)
+        |> Option.exists (fun typeId -> typeId = recovery.Builtins.StringView || recovery.BorrowTypes.Contains typeId)
+
+    let private rejectTemporary (context: LoanIssueContext) pointId =
+        let recovery = context.Recovery
+
+        let location =
+            recovery.PointIds
+            |> Seq.tryPick (fun (KeyValue(location, candidate)) -> if candidate = pointId then Some location else None)
+
+        RecoveryProblem.setRule
+            recovery.Problem
+            { Rule = BorrowedTemporaryResult
+              FunctionId = recovery.Function.FunctionId
+              Location = location
+              SourceLocal = None }
+            "MIR061 borrowed result outlives a computed argument"
+
+    let private addAuthority (context: LoanIssueContext) storePoint recoveredOrigin (origin: MirValue) loan issuePoint =
+        let authorities = context.Authorities
+
+        let evaluatedAt, loaded =
+            match recoveredOrigin with
+            | DefinedAt point -> point, true
+            | EntryOrigin -> storePoint, true
+            | RootOrigin -> storePoint, false
+
+        let key = evaluatedAt, origin
+
+        match authorities.TryGetValue key with
+        | true, loans -> loans.Add(loan, issuePoint, loaded)
+        | _ -> authorities[key] <- ResizeArray [ loan, issuePoint, loaded ]
+
+    // A span partition's children are also reborrows of the partitioned span
+    // itself, like every compiler-known view of a view: while a half lives
+    // the span cannot be read, written or partitioned again. Where the span
+    // holds loans of its own, those children only guard access through the
+    // span's current value (sourceGuards). A cursor's Next keeps its own
+    // iterator as the remaining child instead.
+    let private partitionParents (context: LoanIssueContext) reborrowsSource (source: Place) =
+        let issues = context.State.Issues
+        let partitionAncestors = context.PartitionAncestors
+
+        let sourceParents guards =
+            [ None, ExclusiveLoan, source, guards; None, BackingLoan, source, guards ]
+
+        let upstream =
+            issues
+            |> Seq.choose (fun (issue, carriers) ->
+                if
+                    (issue.Kind = ExclusiveLoan || issue.Kind = BackingLoan)
+                    && (carriers
+                        |> Seq.exists (fun carrier -> carries carrier source || carries source carrier))
+                then
+                    Some(Some issue.Loan, issue.Kind, issue.Place)
+                else
+                    None)
+            |> Seq.toList
+
+        // A cursor's remaining child replaces its parent as the source's current
+        // authority: a later partition splits the most refined loans only.
+        let refined =
+            upstream
+            |> List.filter (fun (parent, _, _) ->
+                upstream
+                |> List.exists (fun (other, _, _) ->
+                    match parent, other with
+                    | Some parent, Some other ->
+                        match partitionAncestors.TryGetValue other with
+                        | true, ancestors -> List.contains parent ancestors
+                        | _ -> false
+                    | _ -> false)
+                |> not)
+
+        let refined =
+            refined |> List.map (fun (parent, kind, place) -> parent, kind, place, false)
+
+        if refined.IsEmpty then sourceParents false
+        elif reborrowsSource then refined @ sourceParents true
+        else refined
+
+    let private inheritAuthority (context: LoanIssueContext) parent child =
+        let state = context.State
+        let disjointLoans = state.DisjointLoans
+        let sharedLoanBackings = state.SharedLoanBackings
+        let partitionAncestors = context.PartitionAncestors
+
+        let ancestors =
+            parent
+            :: (match partitionAncestors.TryGetValue parent with
+                | true, ancestors -> ancestors
+                | _ -> [])
+
+        partitionAncestors[child] <- ancestors
+
+        for ancestor in ancestors do
+            state.SameAuthorityLoans.Add(ancestor, child)
+
+        for left, right in disjointLoans |> Seq.toList do
+            if left = parent then
+                disjointLoans.Add(child, right)
+            elif right = parent then
+                disjointLoans.Add(left, child)
+
+        for loan, backing in sharedLoanBackings |> Seq.toList do
+            if loan = parent then
+                sharedLoanBackings.Add(child, backing)
+
+    let private issuePartitionChild
+        (context: LoanIssueContext)
+        evaluation
+        resultPath
+        (parentLoan, kind, guard)
+        source
+        carrier
+        issuePoint
+        kill
+        =
+        let state = context.State
+        let issues = state.Issues
+        let loanKills = state.LoanKills
+        let sourceGuards = state.SourceGuards
+        let partitionChildren = context.PartitionChildren
+        let inheritAuthority = inheritAuthority context
+        let loan = LoanId.create state.NextLoan
+        state.NextLoan <- state.NextLoan + 1
+
+        if guard then
+            sourceGuards.Add loan |> ignore
+
+        let issue =
+            { Loan = loan
+              Origin = OriginId.create (LoanId.value loan)
+              Place = source
+              Kind = kind
+              Point = issuePoint }
+
+        issues.Add(issue, ResizeArray [ carrier ])
+        kill |> Option.iter (fun point -> loanKills.Add(loan, point))
+        parentLoan |> Option.iter (fun parent -> inheritAuthority parent loan)
+
+        resultPath
+        |> Option.iter (fun path ->
+            match partitionChildren.TryGetValue evaluation with
+            | true, children -> children.Add(path, issue)
+            | _ -> partitionChildren[evaluation] <- ResizeArray [ path, issue ])
+
+        loan
+
+    let private addAffine left right =
+        match left, right with
+        | AffineConstant left, AffineConstant right when left <= System.UInt64.MaxValue - right ->
+            Some(AffineConstant(left + right))
+        | AffineConstant 0UL, value
+        | value, AffineConstant 0UL -> Some value
+        | AffineLocal local, AffineConstant offset
+        | AffineConstant offset, AffineLocal local when offset <= uint64 System.Int64.MaxValue ->
+            Some(AffineLocalPlusConstant(local, int64 offset))
+        | AffineLocalPlusConstant(local, current), AffineConstant offset
+        | AffineConstant offset, AffineLocalPlusConstant(local, current) when
+            offset <= uint64 System.Int64.MaxValue
+            && current <= System.Int64.MaxValue - int64 offset
+            ->
+            Some(AffineLocalPlusConstant(local, current + int64 offset))
+        | _ -> None
+
+    // The halves' places: the ranges an affine split point separates, or, for a
+    // split point with no affine value, an unknown range of the parent each
+    // (the halves stay disjoint through the partition's own pair).
+    let private splitChildPlaces split (parent: Place) =
+        let narrowed projections range =
+            { parent with
+                Projections = projections @ [ AffineRangeProjection range ] }
+
+        match split, List.tryLast parent.Projections with
+        | None, _ ->
+            let unknown =
+                { parent with
+                    Projections = parent.Projections @ [ RangeProjection(0UL, System.UInt64.MaxValue) ] }
+
+            Some(unknown, unknown)
+        | Some split, Some(AffineRangeProjection outer) ->
+            let enclosing = List.take (parent.Projections.Length - 1) parent.Projections
+
+            addAffine outer.Start split
+            |> Option.map (fun middle ->
+                narrowed
+                    enclosing
+                    { Start = outer.Start
+                      EndExclusive = middle },
+                narrowed
+                    enclosing
+                    { Start = middle
+                      EndExclusive = outer.EndExclusive })
+        | Some split, _ ->
+            Some(
+                narrowed
+                    parent.Projections
+                    { Start = AffineConstant 0UL
+                      EndExclusive = split },
+                narrowed
+                    parent.Projections
+                    { Start = split
+                      EndExclusive = AffineConstant System.UInt64.MaxValue }
+            )
+
+    let private partitionSplitAt
+        (context: LoanIssueContext)
+        pointId
+        issuePoint
+        (target: LoanCarrier)
+        prefix
+        selection
+        (loanValue: MirValue)
+        operand
+        split
+        =
+        let origins = context.Origins
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+        let place = place typeDefinitions
+        let affineValue = affineValueFor origins.Blocks origins.Affine
+        let recoveryProblem = context.Recovery.Problem
+        let disjointLoans = context.State.DisjointLoans
+        let partitionParents = partitionParents context
+        let issuePartitionChild = issuePartitionChild context
+
+        match place [] operand, Map.tryFind loanValue.Type typeDefinitions with
+        | Some source,
+          Some { Kind = MirTuple [ _; _ ]
+                 Fields = [ left; right ] } ->
+            for parentLoan, kind, parent, guard in partitionParents true source do
+                match splitChildPlaces (affineValue split) parent with
+                | Some(leftPlace, rightPlace) ->
+                    let children =
+                        [ for field, childPlace in [ left.FieldId, leftPlace; right.FieldId, rightPlace ] do
+                              let path = [ FieldProjection field ]
+
+                              match selectedCarrier prefix selection path with
+                              | Some carrierPath ->
+                                  yield
+                                      issuePartitionChild
+                                          (pointId, loanValue)
+                                          (Some path)
+                                          (parentLoan, kind, guard)
+                                          childPlace
+                                          (LoanCarrier.at target carrierPath)
+                                          issuePoint
+                                          (LoanCarrier.kill target)
+                              | None -> () ]
+
+                    match children with
+                    | [ first; second ] when kind = ExclusiveLoan -> disjointLoans.Add(first, second)
+                    | _ -> ()
+                | None ->
+                    RecoveryProblem.set recoveryProblem
+                    <| Some "MIR061 SplitAtMut affine range exceeds the bounded proof domain"
+        | _ ->
+            RecoveryProblem.set recoveryProblem
+            <| Some "MIR061 invalid MutableSpan.SplitAtMut source"
+
+    let private partitionGetDisjointMut
+        (context: LoanIssueContext)
+        pointId
+        issuePoint
+        (target: LoanCarrier)
+        prefix
+        selection
+        (loanValue: MirValue)
+        operand
+        =
+        let origins = context.Origins
+        let place = place origins.Boundary.Calls.Definitions
+        let fixedArrays = origins.Boundary.FixedArrays
+        let recoveryProblem = context.Recovery.Problem
+        let disjointLoans = context.State.DisjointLoans
+        let canonicalDisjointSource = context.CanonicalDisjointSource
+        let canonicalDisjointRelation = context.CanonicalDisjointRelation
+        let partitionParents = partitionParents context
+        let issuePartitionChild = issuePartitionChild context
+
+        match place [] operand, Map.tryFind loanValue.Type fixedArrays with
+        | Some source, Some { Length = KnownExtent length } when length <= uint64 System.Int32.MaxValue ->
+            if length > 0UL then
+                for parentLoan, kind, parent, guard in partitionParents true source do
+                    let children =
+                        [ for index in 0UL .. length - 1UL do
+                              let path = [ IndexProjection(int index) ]
+
+                              match selectedCarrier prefix selection path with
+                              | Some carrierPath ->
+                                  yield
+                                      issuePartitionChild
+                                          (pointId, loanValue)
+                                          (Some path)
+                                          (parentLoan, kind, guard)
+                                          parent
+                                          (LoanCarrier.at target carrierPath)
+                                          issuePoint
+                                          (LoanCarrier.kill target)
+                              | None ->
+                                  RecoveryProblem.set recoveryProblem
+                                  <| Some "MIR061 GetDisjointMut result carrier is not retained" ]
+
+                    for leftIndex, leftChild in List.indexed children do
+                        for rightChild in List.skip (leftIndex + 1) children do
+                            disjointLoans.Add(leftChild, rightChild)
+        | Some _, Some { Length = DependentExtent _ } when canonicalDisjointSource && canonicalDisjointRelation ->
+            // ponytail: the canonical generic source helper carries the
+            // boundary relation; per-element loans are materialized only
+            // after const-K specialization.
+            ()
+        | Some _, Some _ ->
+            RecoveryProblem.set recoveryProblem
+            <| Some "MIR061 GetDisjointMut result exceeds the bounded proof domain"
+        | _ ->
+            RecoveryProblem.set recoveryProblem
+            <| Some "MIR061 invalid MutableSpan.GetDisjointMut source"
+
+    let private partitionNext
+        (context: LoanIssueContext)
+        pointId
+        issuePoint
+        (target: LoanCarrier)
+        prefix
+        selection
+        (loanValue: MirValue)
+        (operand: MirValue)
+        =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+        let place = place typeDefinitions
+        let appendProjections = appendProjections typeDefinitions
+        let recoveryProblem = context.Recovery.Problem
+        let disjointLoans = context.State.DisjointLoans
+        let partitionParents = partitionParents context
+        let issuePartitionChild = issuePartitionChild context
+
+        match place [] operand with
+        | Some source ->
+            let itemPath = appendProjections loanValue.Type OptionSemanticRoles.payloadPath []
+
+            let itemCarrier =
+                itemPath
+                |> Option.bind (selectedCarrier prefix selection)
+                |> Option.map (LoanCarrier.at target)
+
+            let remainingCarrier =
+                match operand.Kind with
+                | MirLoadLocal remaining -> Some { Root = remaining; Projections = [] }
+                | _ -> None
+
+            match itemPath, itemCarrier, remainingCarrier with
+            | Some itemPath, Some itemCarrier, Some remainingCarrier ->
+                for parentLoan, kind, parent, guard in partitionParents false source do
+                    let itemLoan =
+                        issuePartitionChild
+                            (pointId, loanValue)
+                            (Some itemPath)
+                            (parentLoan, kind, guard)
+                            parent
+                            itemCarrier
+                            issuePoint
+                            (LoanCarrier.kill target)
+
+                    let remainingLoan =
+                        issuePartitionChild
+                            (pointId, loanValue)
+                            None
+                            (parentLoan, kind, guard)
+                            parent
+                            remainingCarrier
+                            issuePoint
+                            (Some pointId)
+
+                    // MutableSpan.Mut is a partition cursor: Next publishes
+                    // one item and retains only the unvisited complement.
+                    // The siblings therefore carry separate exclusive
+                    // authority and later Next calls cannot revisit the
+                    // yielded item.
+                    if kind = ExclusiveLoan then
+                        disjointLoans.Add(itemLoan, remainingLoan)
+            | _ ->
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 partition Next source is not a mutable local"
+        | None ->
+            RecoveryProblem.set recoveryProblem
+            <| Some "MIR061 invalid MutableSpan partition source"
+
+    // A store that recovers a partition result through an alias (a `var` or
+    // destructured local, a field, a payload) carries the partition's children
+    // again: its carrier holds the same exclusive halves (H-01, H-02).
+    let private issuePartitionAliases (context: LoanIssueContext) =
+        let state = context.State
+        let issues = state.Issues
+        let loanKills = state.LoanKills
+        let sourceGuards = state.SourceGuards
+        let recoveryProblem = context.Recovery.Problem
+        let partitionChildren = context.PartitionChildren
+        let inheritAuthority = inheritAuthority context
+        // Every copy of one child holds that child's single authority.
+        let copies = Dictionary<LoanId, ResizeArray<LoanId>>()
+
+        for evaluation, loanValue, prefix, selection, target, issuePoint, pointId in context.PartitionAliases do
+            match
+                evaluation
+                |> Option.bind (fun evaluation ->
+                    match partitionChildren.TryGetValue((evaluation, loanValue)) with
+                    | true, children -> Some(Seq.toList children)
+                    | _ -> None)
+            with
+            | Some children ->
+                for path, child in children do
+                    let guard = sourceGuards.Contains child.Loan
+
+                    // A store of the partitioned span itself replaces the value
+                    // the guard protects; the copy it receives is only a half.
+                    if not (guard && carries child.Place target) then
+                        selectedCarrier prefix selection path
+                        |> Option.iter (fun carrierPath ->
+                            let loan = LoanId.create state.NextLoan
+                            state.NextLoan <- state.NextLoan + 1
+
+                            issues.Add(
+                                { child with
+                                    Loan = loan
+                                    Origin = OriginId.create (LoanId.value loan)
+                                    Point = issuePoint },
+                                ResizeArray
+                                    [ { target with
+                                          Projections = target.Projections @ carrierPath } ]
+                            )
+
+                            loanKills.Add(loan, pointId)
+                            inheritAuthority child.Loan loan
+
+                            if guard then
+                                sourceGuards.Add loan |> ignore
+
+                            match copies.TryGetValue child.Loan with
+                            | true, earlier ->
+                                for copy in earlier do
+                                    state.SameAuthorityLoans.Add(copy, loan)
+
+                                earlier.Add loan
+                            | _ -> copies[child.Loan] <- ResizeArray [ loan ])
+            | None ->
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 partition result alias does not reach its partition"
+
+    // Capture loans (BA2) for one carrier. A stored closure retains borrowed capture
+    // places until its last use, wherever the stored value holds it: directly, in an
+    // aggregate, or in a call result that can hold a callable. Feed those loans
+    // through the same carrier/liveness solver as views; invocation does not grant
+    // the parent a second exclusive authority. Take captures move the captured value
+    // and issue no loan. A copied place that holds closures is a fresh carrier of each
+    // of its capture loans, issued once every store has issued its own (below), so a
+    // copy that precedes the store it copies in block order (a catch join's) still
+    // receives them; the source's next store must not end the copy's loan.
+    let private issueCaptureLoan (context: LoanIssueContext) literal issuePoint (target: LoanCarrier) source kind =
+        let state = context.State
+        let issues = state.Issues
+        let carrierGuardIds = state.CarrierGuardIds
+        let loanKills = state.LoanKills
+        let loan = LoanId.create state.NextLoan
+        state.NextLoan <- state.NextLoan + 1
+        // This guards the captured place itself. Existing backing
+        // relations are forwarded separately (forwardLoans).
+        carrierGuardIds.Add loan |> ignore
+        state.CaptureLoans.Add loan |> ignore
+
+        if literal then
+            state.LiteralCaptureLoans.Add loan |> ignore
+
+        issues.Add(
+            { Loan = loan
+              Origin = OriginId.create (LoanId.value loan)
+              Place = source
+              Kind = kind
+              Point = issuePoint },
+            ResizeArray [ LoanCarrier.at target [] ]
+        )
+
+        LoanCarrier.kill target |> Option.iter (fun point -> loanKills.Add(loan, point))
+
+    let private issueCaptureDependencies (context: LoanIssueContext) readPoint issuePoint target value =
+        let issueCaptureLoan = issueCaptureLoan context true
+        let copiedCallables = context.CopiedCallables
+
+        let loaned closure =
+            closure |> Option.iter (context.State.LoanedClosures.Add >> ignore)
+
+        for closure, at, dependency in
+            closureCaptureDependencies context.Recovery context.Origins (Some readPoint) value do
+            match dependency with
+            | CapturedPlace(source, Look) ->
+                loaned closure
+                issueCaptureLoan issuePoint target source SharedLoan
+            | CapturedPlace(source, Change) ->
+                loaned closure
+                issueCaptureLoan issuePoint target source ExclusiveLoan
+            | FrameEnvironment -> issueCaptureLoan issuePoint target frameEnvironmentPlace SharedLoan
+            | CapturedPlace(_, Take)
+            | SnapshotPlace _ -> ()
+            | CopiedCallablePlace source -> copiedCallables.Add(issuePoint, at, target, source)
+
+    let private issueCopiedCaptureLoans (context: LoanIssueContext) =
+        let issues = context.State.Issues
+        let carrierGuardIds = context.State.CarrierGuardIds
+        let issueCaptureLoan = issueCaptureLoan context false
+        let copied = HashSet<PointId * LoanCarrier * Place * LoanKind>()
+        let mutable changed = true
+
+        while changed do
+            changed <- false
+
+            for issuePoint, readPoint, target, source in context.CopiedCallables do
+                for prior, carriers in issues |> Seq.toList do
+                    if
+                        carrierGuardIds.Contains prior.Loan
+                        && (carriers
+                            |> Seq.exists (fun carrier ->
+                                Relations.placeOverlaps source carrier
+                                && (readPoint
+                                    |> Option.forall (
+                                        carrierReaches context.Recovery context.State.CarrierOrigins prior carrier
+                                    ))))
+                        && copied.Add((issuePoint, target, prior.Place, prior.Kind))
+                    then
+                        issueCaptureLoan issuePoint target prior.Place prior.Kind
+                        changed <- true
+
+    // The exclusive reborrow of the held place a token component is read from, carried by
+    // `storedIn` at `carrierPath`; the caller has established that the place holds tokens.
+    let private issueTokenReborrow
+        (context: LoanIssueContext)
+        afterPoint
+        (storedIn: LoanCarrier)
+        carrierPath
+        (loanValue: MirValue)
+        =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+        let place = place typeDefinitions
+        let state = context.State
+        let issues = state.Issues
+        let carrierGuardIds = state.CarrierGuardIds
+        let loanKills = state.LoanKills
+
+        match afterPoint with
+        | Some issuePoint ->
+            place [] loanValue
+            |> Option.iter (fun source ->
+                let loan = LoanId.create state.NextLoan
+                state.NextLoan <- state.NextLoan + 1
+                carrierGuardIds.Add loan |> ignore
+                state.HeldTokenLoans.Add loan |> ignore
+
+                issues.Add(
+                    { Loan = loan
+                      Origin = OriginId.create (LoanId.value loan)
+                      Place = source
+                      Kind = ExclusiveLoan
+                      Point = issuePoint },
+                    ResizeArray [ LoanCarrier.at storedIn carrierPath ]
+                )
+
+                LoanCarrier.kill storedIn
+                |> Option.iter (fun point -> loanKills.Add(loan, point)))
+        | None -> ()
+
+    // A write token read out of a held field is a reborrow (OD2b): the
+    // local exclusively borrows that field until its last use, so the
+    // holder cannot reach the same token while the reborrow is live.
+    let private issueHeldTokenReborrow (context: LoanIssueContext) afterPoint storedIn carrierPath loanValue =
+        if lendsHeldWriteToken context.Origins.Boundary.Calls.Definitions true loanValue then
+            issueTokenReborrow context afterPoint storedIn carrierPath loanValue
+
+    let private resultRelationSources relation =
+        match relation with
+        | SharedBorrow({ Root = ResultRoot }, sources)
+        | ExclusiveBorrow({ Root = ResultRoot }, sources)
+        | BackedBy({ Root = ResultRoot }, sources) -> sources
+        | SharedBorrow _
+        | ExclusiveBorrow _
+        | BackedBy _
+        | Owned _
+        | InvalidatedBy _
+        | RetainedUntil _
+        | GenerationBound _
+        | Disjoint _
+        | NoSuspendWhileLive _
+        | CrossingRequirement _ -> []
+
+    // The arguments whose value flows into a call's result: the sources of every relation
+    // whose target is the result, a transfer source included (BA1 issues no loan of a
+    // moved argument, so its in-place reads would be lost). An unresolved call has none.
+    let private resultArguments origins (call: MirValue) =
+        match resolvedCall origins call with
+        | Some(signature, _, relations, _, arguments) ->
+            RelationDescriptor.relations relations
+            |> List.collect resultRelationSources
+            // Several result paths may name one evaluated argument. Its held
+            // components are visited once, while distinct input operands and
+            // distinct components within an aggregate keep their own evaluations.
+            |> List.distinctBy _.Root
+            |> List.choose (fun source -> BoundarySignature.item signature.HasReceiver source arguments)
+        | None -> []
+
+    // The held write tokens a value reads in place, at any depth, each with its carrier
+    // path inside the value (G4B2B3): `Holder { Span: h.Span }`, a tuple `(h.Span, k)`, a
+    // case `.Some(h.Span)` or an array literal lends each token as a whole-local store
+    // would, the aggregate's component carrying the reborrow. A call's result carries,
+    // whole, the tokens of the arguments that flow into it (`Keep(Holder { Span: h.Span })`,
+    // nested calls included): the relation names the argument, not where the callee puts
+    // the component, so no component path of the argument applies to the result.
+    let rec private heldTokenComponents origins carrierPath (value: MirValue) =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        let nested projection (child: MirValue) =
+            let path = carrierPath @ [ projection ]
+
+            if lendsHeldWriteToken typeDefinitions true child then
+                [ path, child ]
+            else
+                heldTokenComponents origins path child
+
+        let callResult () =
+            resultArguments origins value
+            |> List.collect (heldTokenComponents origins carrierPath)
+            |> List.map (fun (_, token) -> carrierPath, token)
+
+        match value.Kind with
+        | MirPass(_, _, _, _, passed) -> heldTokenComponents origins carrierPath passed
+        | MirCall _
+        | MirCallableCall _
+        | MirInterfaceCall _
+        | MirStructuredCallbackScope _
+        | MirInvokeSuccess _ -> callResult ()
+        | MirProduct(_, fields) ->
+            fields
+            |> List.collect (fun (field, child) -> nested (FieldProjection field) child)
+        | MirSumCase(typeId, caseId, children) ->
+            Map.tryFind typeId typeDefinitions
+            |> Option.bind (fun definition -> definition.Cases |> List.tryFind (fun case -> case.CaseId = caseId))
+            |> Option.map (fun case ->
+                List.zip case.Fields children
+                |> List.collect (fun (field, child) -> nested (CaseFieldProjection(caseId, field.FieldId)) child))
+            |> Option.defaultValue []
+        | MirFixedArrayValue children ->
+            children
+            |> List.indexed
+            |> List.collect (fun (index, child) -> nested (IndexProjection index) child)
+        // A pack or a transfer has its operand's layout: the operand's tokens are its own.
+        | MirTransfer(_, _, operand)
+        | MirOpaquePack(_, operand)
+        | MirErasedPack(_, _, operand) -> heldTokenComponents origins carrierPath operand
+        // A projection of a value formed here (`Keep(Holder { Span: h.Span }).Span`) carries,
+        // whole, every token of that value: which component holds which is not known after
+        // a call. A projection of a place read reaches no aggregate formed here.
+        | MirField(receiver, _)
+        | MirCasePayload(receiver, _, _, _) ->
+            heldTokenComponents origins carrierPath receiver
+            |> List.map (fun (_, token) -> carrierPath, token)
+        // No aggregate formed here: a place read lends its own token (issueHeldTokenReborrow),
+        // a closure through its capture loans, and a repeated element is Copy (SEM217).
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirFloatConstant _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirClosedThunk _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirFloatOperation _
+        | MirIntegerNamed _
+        | MirFixedArrayRepeat _
+        | MirCaseTest _
+        | MirInvokeFailure _
+        | MirScratchAllocator _ -> []
+        | MirAwait _ -> MirAsync.unstrippedAwait value
+
+    let private issueAggregateHeldTokenReborrows (context: LoanIssueContext) afterPoint storedIn carrierPath value =
+        for path, component' in heldTokenComponents context.Origins carrierPath value do
+            issueHeldTokenReborrow context afterPoint storedIn path component'
+
+    // Whether a type stores a write token by declaration, at any depth: a token itself, a
+    // field of a product or tuple, a case payload field or a fixed-array element.
+    let rec private carriesToken
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        visiting
+        typeId
+        =
+        let carries = carriesToken typeDefinitions fixedArrays (Set.add typeId visiting)
+
+        let anyField (fields: MirFieldDefinition list) =
+            fields |> List.exists (fun field -> carries field.Type)
+
+        if Set.contains typeId visiting then
+            false
+        else
+            match Map.tryFind typeId fixedArrays, Map.tryFind typeId typeDefinitions with
+            | Some array, _ -> carries array.ElementTypeId
+            | None, Some definition when definition.Kind.IsMirMutView || definition.Kind.IsMirMutableSpan -> true
+            | None, Some definition ->
+                anyField definition.Fields
+                || definition.Cases |> List.exists (fun case -> anyField case.Fields)
+            | None, None -> false
+
+    // The write tokens a holder stores by declaration, at any depth, each as the place
+    // read `holder.F...` with its carrier path. Every case's payload fields count: which
+    // case the holder is in is not known here. A fixed array storing tokens is one
+    // component: its whole place is reborrowed (its elements are not enumerated).
+    let rec private declaredHeldTokens
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        fixedArrays
+        carrierPath
+        (holder: MirValue)
+        =
+        let carries = carriesToken typeDefinitions fixedArrays Set.empty
+
+        let token typeId =
+            Map.tryFind typeId typeDefinitions
+            |> Option.exists (fun definition -> definition.Kind.IsMirMutView || definition.Kind.IsMirMutableSpan)
+
+        let component' projection (child: MirValue) =
+            let path = carrierPath @ [ projection ]
+
+            if not (carries child.Type) then
+                []
+            elif token child.Type || Map.containsKey child.Type fixedArrays then
+                [ path, child ]
+            else
+                declaredHeldTokens typeDefinitions fixedArrays path child
+
+        match Map.tryFind holder.Type fixedArrays, Map.tryFind holder.Type typeDefinitions with
+        | Some _, _ -> if carries holder.Type then [ carrierPath, holder ] else []
+        | None, Some definition when
+            definition.Kind.IsMirStruct
+            || definition.Kind.IsMirViewStruct
+            || definition.Kind.IsMirTuple
+            ->
+            definition.Fields
+            |> List.collect (fun field ->
+                component'
+                    (FieldProjection field.FieldId)
+                    { Kind = MirField(holder, field.FieldId)
+                      Type = field.Type })
+        | None, Some definition when definition.Kind.IsMirUnion ->
+            definition.Cases
+            |> List.collect (fun case ->
+                case.Fields
+                |> List.collect (fun field ->
+                    component'
+                        (CaseFieldProjection(case.CaseId, field.FieldId))
+                        { Kind = MirCasePayload(holder, case.CaseId, field.FieldId, false)
+                          Type = field.Type }))
+        // A token holder itself is lent by its own read (issueHeldTokenReborrow); the
+        // remaining kinds declare no field that `carriesToken` finds.
+        | None, Some _
+        | None, None -> []
+
+    // A whole holder local read in place (`var s = h` of a Change-parameter holder: lowering
+    // stores the load without a transfer, D-4) copies every token the holder stores, so each
+    // is a reborrow of its field place exactly as `h.Span` read alone is (OD2b): the alias
+    // carries the loans until its last use, and `W2(s.Span, h.Span)` cannot pass one token
+    // twice. A moved holder is a transfer, not a place read; a token local lends itself
+    // (issueHeldTokenReborrow); a Look parameter's tokens are a shared downgrade TokenReach
+    // rejects, as for a field store.
+    let private issueWholeHolderReborrows (context: LoanIssueContext) afterPoint storedIn (value: MirValue) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        let lookRoot =
+            place typeDefinitions [] value
+            |> Option.exists (fun source ->
+                context.Recovery.Function.Parameters
+                |> List.exists (fun parameter -> parameter.Mode = Look && parameter.LocalId = source.Root))
+
+        // The holder is a named place read in place: a local or a field path of one
+        // (`var s = o.In`), never a transfer or a computed value.
+        if heldPlace value && not lookRoot then
+            for path, token in declaredHeldTokens typeDefinitions context.Origins.Boundary.FixedArrays [] value do
+                issueTokenReborrow context afterPoint storedIn path token
+
+    // A partition recovered through an alias is recorded for its alias issue; a
+    // partition evaluated in this store issues its children. The result is whether
+    // the value was a partition Next, whose item the compiler-known view does not
+    // issue again.
+    let private issuePartitionLoans
+        (context: LoanIssueContext)
+        pointId
+        afterPoint
+        (storedIn: LoanCarrier)
+        (loanValue: MirValue, prefix, selection, origin)
+        =
+        let partitionAliases = context.PartitionAliases
+        let partitionSplitAt = partitionSplitAt context
+        let partitionGetDisjointMut = partitionGetDisjointMut context
+        let partitionNext = partitionNext context
+        let recovered = origin <> RootOrigin
+        let mutable handledPartitionNext = false
+
+        match loanValue.Kind, afterPoint with
+        | (MirUnary(MirMutableSpanNext, _) | MirBinary(_, (MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut), _)),
+          Some issuePoint when recovered ->
+            let evaluation =
+                match origin with
+                | DefinedAt point -> Some point
+                | RootOrigin
+                | EntryOrigin -> None
+
+            match storedIn with
+            | StoredInto(target, _) ->
+                partitionAliases.Add(evaluation, loanValue, prefix, selection, target, issuePoint, pointId)
+            // A retained partition result loaded from a local reaches the
+            // container through that local's carriers (forwardLoans).
+            | RetainedInto _ -> ()
+
+            handledPartitionNext <-
+                match loanValue.Kind with
+                | MirUnary(MirMutableSpanNext, _) -> true
+                | _ -> false
+        | _ when recovered -> ()
+        | MirBinary(operand, MirMutableSpanSplitAt, split), Some issuePoint ->
+            partitionSplitAt pointId issuePoint storedIn prefix selection loanValue operand split
+        | MirBinary(operand, MirMutableSpanGetDisjointMut, _), Some issuePoint ->
+            partitionGetDisjointMut pointId issuePoint storedIn prefix selection loanValue operand
+        | MirUnary(MirMutableSpanNext, operand), Some issuePoint ->
+            partitionNext pointId issuePoint storedIn prefix selection loanValue operand
+            handledPartitionNext <- true
+        | _ -> ()
+
+        handledPartitionNext
+
+    // The loans of one recovered compiler-known view, for its selected carrier.
+    let private issueCompilerKnownLoans
+        (context: LoanIssueContext)
+        pointId
+        afterPoint
+        (storedIn: LoanCarrier)
+        handledPartitionNext
+        (loanValue: MirValue, prefix, selection, origin)
+        =
+        let origins = context.Origins
+        let recovery = context.Recovery
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+        let appendProjections = appendProjections typeDefinitions
+        let compilerKnownLoan = compilerKnownLoan typeDefinitions
+        let affineValue = affineValueFor origins.Blocks origins.Affine
+        // An observed receiver can be a checked element, including through a field.
+        // Resolve that physical place with the same authenticated facts as a call.
+        let place = argumentPlace typeDefinitions origins.Blocks origins.Affine
+        let state = context.State
+        let issues = state.Issues
+        let sharedLoanBackings = state.SharedLoanBackings
+        let loanKills = state.LoanKills
+        let retainedBackingByLocal = context.RetainedBackingByLocal
+        let recoveryProblem = recovery.Problem
+
+        match compilerKnownLoan loanValue, afterPoint with
+        | Some(operand, kinds, targetPath), Some issuePoint when not handledPartitionNext ->
+            let sourcePlace =
+                compilerKnownOperandPlace typeDefinitions place affineValue operand
+                |> Option.map (compilerKnownLoanSource affineValue loanValue)
+
+            let rawPointer = isRawPointerType context loanValue.Type
+
+            match
+                sourcePlace,
+                (appendProjections loanValue.Type targetPath []
+                 |> Option.bind (selectedCarrier prefix selection)
+                 |> Option.map (LoanCarrier.at storedIn))
+            with
+            | Some _, Some carrier when rawPointer && not (carriesRawPointer context carrier) -> ()
+            | Some source, Some carrier ->
+                for kind in kinds do
+                    let loan = LoanId.create state.NextLoan
+                    state.NextLoan <- state.NextLoan + 1
+
+                    issues.Add(
+                        { Loan = loan
+                          Origin = OriginId.create (LoanId.value loan)
+                          Place = source
+                          Kind = kind
+                          Point = issuePoint },
+                        ResizeArray [ carrier ]
+                    )
+
+                    addAuthority context pointId origin loanValue loan issuePoint
+
+                    if rawPointer then
+                        state.RawPointerLoans.Add loan |> ignore
+
+                    if
+                        kind = BackingLoan
+                        || match loanValue.Kind with
+                           | MirUnary(MirSharedGet, _) -> true
+                           | _ -> false
+                    then
+                        match retainedBackingByLocal.TryGetValue source.Root with
+                        | true, backing ->
+                            sharedLoanBackings.Add(loan, backing)
+
+                            if kind = BackingLoan && not (recovery.MutableLocals.Contains carrier.Root) then
+                                retainedBackingByLocal[carrier.Root] <- backing
+                        | _ -> ()
+
+                    LoanCarrier.kill storedIn
+                    |> Option.iter (fun point -> loanKills.Add(loan, point))
+            | _ ->
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 invalid compiler-known view source"
+        | _ -> ()
+
+    // A result that borrows a source keeps the source's carrier guards live with it: a
+    // callable's captured backing, and a held-token reborrow the source carries (OD2b,
+    // G4B2B3: in `var t = Holder { Span: h.Span }; var r = Ret(change t)` the result
+    // reaches the token through the local, so the holder cannot write while it lives).
+    let private retainCarriedLoans (context: LoanIssueContext) (source: Place) (carrier: Place) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+        let issues = context.State.Issues
+        let carrierGuardIds = context.State.CarrierGuardIds
+        let heldTokenLoans = context.State.HeldTokenLoans
+
+        let callableSource =
+            Map.tryFind source.Root context.State.LocalTypes
+            |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
+            |> Option.exists (fun definition ->
+                match definition.Kind with
+                | MirCallable _ -> true
+                | _ -> false)
+
+        for guard, guardCarriers in issues |> Seq.toList do
+            let retained =
+                if heldTokenLoans.Contains guard.Loan then
+                    guardCarriers |> Seq.exists (Relations.placeOverlaps source)
+                else
+                    callableSource
+                    && carrierGuardIds.Contains guard.Loan
+                    && (guardCarriers |> Seq.exists (carries source))
+
+            if retained && not (guardCarriers.Contains carrier) then
+                guardCarriers.Add carrier
+
+    // A returned Disjoint pair names two authenticated exclusive results.
+    let private addReturnedDisjointLoans
+        (context: LoanIssueContext)
+        boundaryRelations
+        (returnedExclusiveLoans: Dictionary<BoundaryPlace, LoanId list>)
+        (unselectedTargets: HashSet<BoundaryPlace>)
+        =
+        let disjointLoans = context.State.DisjointLoans
+        let recoveryProblem = context.Recovery.Problem
+
+        for relation in boundaryRelations do
+            match relation with
+            | Disjoint(({ Root = ResultRoot } as left), ({ Root = ResultRoot } as right)) ->
+                match returnedExclusiveLoans.TryGetValue left, returnedExclusiveLoans.TryGetValue right with
+                | (true, leftLoans), (true, rightLoans) ->
+                    for leftLoan in leftLoans do
+                        for rightLoan in rightLoans do
+                            disjointLoans.Add(leftLoan, rightLoan)
+                | _ when unselectedTargets.Contains left || unselectedTargets.Contains right -> ()
+                | _ ->
+                    RecoveryProblem.set recoveryProblem
+                    <| Some "MIR061 Disjoint targets must name authenticated exclusive results"
+            | _ -> ()
+
+    // A read-only Copy descriptor held by value (a Span, a string view, or a view struct
+    // whose borrowed paths are all its descriptor fields) is copied, not borrowed in
+    // place: copying a descriptor transfers its existing backing and carried loans
+    // (borrowing.md). A call result that names such a source path with the same type
+    // therefore carries the loans the source place carries, as `let w = h.B` does,
+    // instead of a loan of the argument's own storage. A View of a slot, a pointer, and
+    // a view struct that is itself the borrowed leaf keep the storage loan.
+    let private copiedDescriptor (context: LoanIssueContext) kind (source: Place) (carrier: Place) =
+        let recovery = context.Recovery
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+        let fixedArrays = context.Origins.Boundary.FixedArrays
+
+        let placeType (place: Place) =
+            Map.tryFind place.Root context.State.LocalTypes
+            |> Option.bind (fun typeId -> typeAtPlace typeDefinitions fixedArrays typeId place.Projections)
+
+        let classifier =
+            MirParameterPassing.borrowClassifier
+                recovery.Builtins.StringView
+                (fun _ -> false)
+                typeDefinitions
+                fixedArrays
+
+        let descriptor typeId =
+            typeId = recovery.Builtins.StringView
+            || match Map.tryFind typeId typeDefinitions with
+               | Some { Kind = MirSpan _ } -> true
+               | Some { Kind = MirViewStruct } ->
+                   BodylessReading.borrowedPaths classifier.BorrowShape typeId
+                   |> Option.exists (List.forall (fst >> List.isEmpty >> not))
+               | _ -> false
+
+        (kind = SharedLoan || kind = BackingLoan)
+        && match placeType source, placeType carrier with
+           | Some sourceType, Some carrierType when sourceType = carrierType ->
+               descriptor sourceType
+               && MirRelationCatalog.lendsShared
+                   typeDefinitions
+                   classifier
+                   (concreteCopyQuery recovery.Builtins typeDefinitions fixedArrays)
+                   sourceType
+           | _ -> false
+
+    // The carrier of a copied descriptor carries every loan the source place carries:
+    // each is issued again for the new carrier at the call's point, so a later kill of
+    // the source's carrier (`v = Rest(v)`) does not end it.
+    let private forwardCopiedDescriptor
+        (context: LoanIssueContext)
+        (storedIn: LoanCarrier)
+        point
+        (source: Place)
+        carrier
+        =
+        let state = context.State
+
+        for guard, guardCarriers in state.Issues |> Seq.toList do
+            if
+                not (state.CarrierGuardIds.Contains guard.Loan)
+                && guardCarriers |> Seq.exists (Relations.placeOverlaps source)
+            then
+                let loan = LoanId.create state.NextLoan
+                state.NextLoan <- state.NextLoan + 1
+
+                state.Issues.Add(
+                    { guard with
+                        Loan = loan
+                        Origin = OriginId.create (LoanId.value loan)
+                        Point = point },
+                    ResizeArray [ carrier ]
+                )
+
+                if state.AllocationBackingLoans.Contains guard.Loan then
+                    state.AllocationBackingLoans.Add loan |> ignore
+
+                LoanCarrier.kill storedIn
+                |> Option.iter (fun point -> state.LoanKills.Add(loan, point))
+
+    // The loans of one recovered borrowing call result, per result relation, for
+    // the carrier its stored selection retains.
+    // A call result stored into a carrier that needs a guard (needsCarrierGuard) keeps
+    // the carrier itself borrowed while the result's loans live in it.
+    let private issueResultCarrierGuard (context: LoanIssueContext) storedIn carrier point =
+        let state = context.State
+
+        if LoanCarrier.local storedIn |> Option.exists (needsCarrierGuard context) then
+            let guard = LoanId.create state.NextLoan
+            state.NextLoan <- state.NextLoan + 1
+            state.CarrierGuardIds.Add guard |> ignore
+
+            state.Issues.Add(
+                { Loan = guard
+                  Origin = OriginId.create (LoanId.value guard)
+                  Place = carrier
+                  Kind = SharedLoan
+                  Point = point },
+                ResizeArray [ carrier ]
+            )
+
+            LoanCarrier.kill storedIn
+            |> Option.iter (fun kill -> state.LoanKills.Add(guard, kill))
+
+    let private issueCallResultLoans
+        (context: LoanIssueContext)
+        pointId
+        (afterPoint: PointId option)
+        (storedIn: LoanCarrier)
+        (recovered: MirValue, prefix, selection, origin)
+        =
+        let origins = context.Origins
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+        let blocks = origins.Blocks
+        let appendProjections = appendProjections typeDefinitions
+        let boundaryPlaces = boundaryPlaces origins
+        let staticBoundary = staticBoundary origins
+        let resolvedCall = resolvedCall origins
+        let state = context.State
+        let issues = state.Issues
+        let loanKills = state.LoanKills
+        let recoveryProblem = context.Recovery.Problem
+        let parameterRoles = resolvedParameterRoles origins recovered
+
+        match resolvedCall recovered with
+        | Some(signature, resultType, relations, _, arguments) ->
+            let isAllocationBackingSource sourceBoundary =
+                BoundarySignature.argumentIndex signature sourceBoundary
+                |> Option.bind (fun index -> parameterRoles |> Option.bind (List.tryItem index))
+                |> Option.exists ((=) StorageDestination)
+
+            let returnedExclusiveLoans = Dictionary<BoundaryPlace, LoanId list>()
+            let unselectedTargets = HashSet<BoundaryPlace>()
+
+            // An initialized array result carries its loans in every element.
+            let initialized =
+                match recovered.Kind with
+                | MirInvokeSuccess predecessor ->
+                    Map.tryFind predecessor blocks
+                    |> Option.bind (fun block -> initializationDescriptor typeDefinitions block.Terminator)
+                    |> Option.isSome
+                | _ -> false
+
+            // The initializer's contract names paths of one element: they resolve in the
+            // element type and are carried by every element of the array result.
+            let targetType =
+                match initialized, Map.tryFind resultType typeDefinitions with
+                | true, Some { Kind = MirOwnedArray element } -> Some element
+                | true, _ -> None
+                | false, _ -> Some resultType
+
+            // Some(None): the stored selection does not retain this target.
+            let carrierFor (target: BoundaryPlace) =
+                targetType
+                |> Option.bind (fun targetType -> appendProjections targetType target.Path [])
+                |> Option.map (fun path ->
+                    let path =
+                        if initialized then
+                            RangeProjection(0UL, System.UInt64.MaxValue) :: path
+                        else
+                            path
+
+                    selectedCarrier prefix selection path |> Option.map (LoanCarrier.at storedIn))
+
+            let add kind target sourceBoundary =
+                let issue source carrier =
+                    retainCarriedLoans context source carrier
+
+                    let loan = LoanId.create state.NextLoan
+                    state.NextLoan <- state.NextLoan + 1
+
+                    issues.Add(
+                        { Loan = loan
+                          Origin = OriginId.create (LoanId.value loan)
+                          Place = source
+                          Kind = kind
+                          Point = afterPoint.Value },
+                        ResizeArray [ carrier ]
+                    )
+
+                    if kind = BackingLoan && isAllocationBackingSource sourceBoundary then
+                        state.AllocationBackingLoans.Add loan |> ignore
+
+                    addAuthority context pointId origin recovered loan afterPoint.Value
+
+                    if kind = ExclusiveLoan then
+                        returnedExclusiveLoans[target] <-
+                            loan
+                            :: (match returnedExclusiveLoans.TryGetValue target with
+                                | true, loans -> loans
+                                | _ -> [])
+
+                    LoanCarrier.kill storedIn
+                    |> Option.iter (fun point -> loanKills.Add(loan, point))
+
+                    issueResultCarrierGuard context storedIn carrier afterPoint.Value
+
+                match boundaryPlaces signature arguments sourceBoundary, carrierFor target with
+                | _, Some None -> unselectedTargets.Add target |> ignore
+                | Some sources, Some(Some carrier) when afterPoint.IsSome ->
+                    sources
+                    |> List.iter (fun source ->
+                        if copiedDescriptor context kind source carrier then
+                            forwardCopiedDescriptor context storedIn afterPoint.Value source carrier
+                        else
+                            issue source carrier)
+                | None, _ when staticBoundary signature arguments sourceBoundary -> ()
+                | None, Some _ -> rejectTemporary context pointId
+                | _ ->
+                    RecoveryProblem.set recoveryProblem
+                    <| Some "MIR061 invalid imported boundary place"
+
+            // A transfer source issues no loan of its argument (BA1): the
+            // supplied value's own loans reach this store through recovery.
+            let boundaryRelations =
+                RelationDescriptor.lending signature relations |> RelationDescriptor.relations
+
+            for relation in boundaryRelations do
+                match relation with
+                | SharedBorrow(({ Root = ResultRoot } as target), sources) ->
+                    sources |> List.iter (add SharedLoan target)
+                | ExclusiveBorrow(({ Root = ResultRoot } as target), sources) ->
+                    sources |> List.iter (add ExclusiveLoan target)
+                | BackedBy(({ Root = ResultRoot } as target), sources) -> sources |> List.iter (add BackingLoan target)
+                | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) ->
+                    add InvalidationLoan target source
+                | InvalidatedBy(({ Root = ResultRoot } as target), event) ->
+                    add (invalidationLoanKind event) target (eventPlace event)
+                | RetainedUntil(({ Root = ResultRoot } as target), event) ->
+                    add (retentionLoanKind event) target (eventPlace event)
+                | GenerationBound(({ Root = ResultRoot } as target), source) -> add GenerationBoundLoan target source
+                | _ -> ()
+
+            addReturnedDisjointLoans context boundaryRelations returnedExclusiveLoans unselectedTargets
+        | _ -> ()
+
+    // Incoming StorageDestination values have no local Scratch owner. The caller
+    // instantiates the result relation with its concrete allocator value.
+    let private scratchAllocatorOwners (context: LoanIssueContext) (at: PointId) (value: MirValue) =
+        let recovery = context.Recovery
+
+        let graph = graphFor recovery.Boundary recovery.Graphs recovery.Function
+
+        let scratchOwners =
+            recovery.Function.Blocks
+            |> List.collect _.Instructions
+            |> List.choose (function
+                | (MirInitializeLocal(local, { Kind = MirScratchAllocator(owner, _) }) | MirStoreLocal(local,
+                                                                                                       { Kind = MirScratchAllocator(owner,
+                                                                                                                                    _) })) when
+                    local = owner
+                    ->
+                    Some local
+                | (MirInitializeLocal _ | MirStoreLocal _)
+                | MirStoreField _
+                | MirRegisterCleanup _
+                | MirDeclareLocal _
+                | MirSnapshotLocal _
+                | MirEvaluate _
+                | MirRunCleanups _
+                | MirRetireLocal _
+                | MirStorageDead _
+                | MirReserveArgument _
+                | MirReleaseArgument _
+                | MirStorageReclaim _
+                | MirCancellationSnapshot _
+                | MirSuspendPoint _ -> None)
+            |> Set.ofList
+
+        let rec find (seen: Set<LocalId>) (value: MirValue) (at: PointId) =
+            match value.Kind with
+            | MirScratchAllocator(owner, _) -> Some [ owner ]
+            | MirPass(_, _, _, _, nested)
+            | MirTransfer(_, _, nested)
+            | MirOpaquePack(_, nested)
+            | MirErasedPack(_, _, nested) -> find seen nested at
+            | MirLoadLocal local -> findLocal seen local at
+            | MirConstantParameter _
+            | MirScalarConstantRecipe _
+            | MirFloatConstant _
+            | MirInt32Constant _
+            | MirInt64Constant _
+            | MirUnsignedConstant _
+            | MirStringConstant _
+            | MirBooleanConstant _
+            | MirUnitConstant
+            | MirFunctionAddress _
+            | MirInterfaceMethodAddress _
+            | MirCall _
+            | MirCallableCall _
+            | MirClosedThunk _
+            | MirInterfaceCall _
+            | MirUnary _
+            | MirBinary _
+            | MirAtomicOperation _
+            | MirFloatOperation _
+            | MirIntegerNamed _
+            | MirStructuredCallbackScope _
+            | MirProduct _
+            | MirFixedArrayValue _
+            | MirFixedArrayRepeat _
+            | MirField _
+            | MirSumCase _
+            | MirCaseTest _
+            | MirCasePayload _
+            | MirInvokeSuccess _
+            | MirInvokeFailure _ -> Some []
+            | MirAwait _ -> MirAsync.unstrippedAwait value
+
+        and findLocal (seen: Set<LocalId>) local (at: PointId) =
+            if Set.contains local seen then
+                None
+            // A scratch block's own allocator local names its block for the whole block:
+            // no store or callable invocation changes which allocation it is (G10B2).
+            elif scratchOwners.Contains local then
+                Some [ local ]
+            // A Look parameter is never rebound, not even by a callable call whose captures
+            // the reaching-store walk cannot see: it is the caller's allocator, which no
+            // scratch block of this body backs (G5B).
+            elif
+                recovery.Function.Parameters
+                |> List.exists (fun parameter -> parameter.LocalId = local && parameter.Mode = Look)
+            then
+                Some []
+            else
+                let definitions, unknown, incoming, mutations, _ =
+                    storesReaching recovery graph at local []
+
+                if unknown || not mutations.IsEmpty then
+                    None
+                else
+                    let incomingOwners =
+                        if not incoming then
+                            Some []
+                        elif
+                            recovery.Function.Parameters
+                            |> List.exists (fun parameter -> parameter.LocalId = local)
+                        then
+                            Some []
+                        else
+                            None
+
+                    definitions
+                    |> List.fold
+                        (fun owners (definitionPoint, initializer, path) ->
+                            if path.IsEmpty then
+                                Option.map2 (@) owners (find (Set.add local seen) initializer definitionPoint)
+                            else
+                                None)
+                        incomingOwners
+                    |> Option.map List.distinct
+
+        find Set.empty value at
+
+    let private scratchStorageCreationArguments (origins: BorrowOriginFacts) (value: MirValue) =
+        match BorrowForms.call value with
+        | ValueCall.InvokedCall predecessor ->
+            Map.tryFind predecessor origins.Blocks
+            |> Option.bind (fun block ->
+                match block.Terminator with
+                | Some(MirBoxCreate(_, _, arguments, _, _, _))
+                | Some(MirSystemBoxAllocate(_, _, arguments, _, _, _)) -> Some arguments
+                | Some(MirInvoke _)
+                | Some(MirInvokeNoPanic _)
+                | Some(MirInvokePanic _)
+                | Some(MirInvokeFailurePanic _)
+                | Some(MirInterfaceInvoke _)
+                | Some(MirInterfaceInvokeNoPanic _)
+                | Some(MirInterfaceInvokePanic _)
+                | Some(MirInterfaceInvokeFailurePanic _)
+                | Some(MirCallableInvoke _)
+                | Some(MirCheckedBinary _)
+                | Some(MirCheckedBinaryFailure _)
+                | Some(MirCheckedRefCount _)
+                | Some(MirListReserve _)
+                | Some(MirSystemListReserve _)
+                | Some(MirSmallListAdd _)
+                | Some(MirSmallListSet _)
+                | Some(MirTryResult _)
+                | Some(MirReturn _)
+                | Some(MirFail _)
+                | Some MirPanic
+                | Some MirTrap
+                | Some(MirGoto _)
+                | Some(MirBranch _)
+                | Some MirUnreachable
+                | None -> None)
+        | ValueCall.DirectCall _
+        | ValueCall.InterfaceCall _
+        | ValueCall.CallableCall _
+        | ValueCall.ScopeCall _
+        | ValueCall.NotACall -> None
+
+    let private scratchEvaluationPoint (context: LoanIssueContext) fallback (value: MirValue) =
+        match BorrowForms.call value with
+        | ValueCall.InvokedCall predecessor ->
+            Map.tryFind predecessor context.Origins.Blocks
+            |> Option.bind (fun block ->
+                match context.Recovery.PointIds.TryGetValue((predecessor, block.Instructions.Length)) with
+                | true, point -> Some point
+                | _ -> None)
+            |> Option.defaultValue fallback
+        | ValueCall.DirectCall _
+        | ValueCall.InterfaceCall _
+        | ValueCall.CallableCall _
+        | ValueCall.ScopeCall _
+        | ValueCall.NotACall -> fallback
+
+    let private scratchStorageResultPaths (context: LoanIssueContext) value call =
+        let signature, resultType, relations, _, callArguments = call
+        let directArguments = scratchStorageCreationArguments context.Origins value
+        let arguments = directArguments |> Option.defaultValue callArguments
+        let roles = resolvedParameterRoles context.Origins value
+
+        match roles with
+        | Some roles when roles.Length = arguments.Length ->
+            let storageArguments =
+                roles
+                |> List.indexed
+                |> List.choose (fun (index, role) ->
+                    if role = StorageDestination then
+                        List.tryItem index arguments
+                    else
+                        None)
+
+            if storageArguments.IsEmpty then
+                None
+            else
+                let isStorageSource source =
+                    BoundarySignature.argumentIndex signature source
+                    |> Option.bind (fun index -> List.tryItem index roles)
+                    |> Option.exists ((=) StorageDestination)
+
+                let directCreation = directArguments.IsSome
+                let appendProjections = appendProjections context.Origins.Boundary.Calls.Definitions
+
+                let paths =
+                    RelationDescriptor.relations relations
+                    |> List.choose (function
+                        | Owned { Root = ResultRoot; Path = path } -> Some path
+                        | (BackedBy({ Root = ResultRoot; Path = path }, sources) | SharedBorrow({ Root = ResultRoot
+                                                                                                  Path = path },
+                                                                                                sources) | ExclusiveBorrow({ Root = ResultRoot
+                                                                                                                             Path = path },
+                                                                                                                           sources)) when
+                            directCreation || List.exists isStorageSource sources
+                            ->
+                            Some path
+                        | _ -> None)
+                    |> List.distinct
+                    |> List.choose (fun path -> appendProjections resultType path [])
+
+                if paths.IsEmpty && directArguments.IsSome then
+                    // The exact owner-creation terminator initializes this result's
+                    // storage, including OwnedArray's callback initializer. Its result
+                    // path is backed by the destination even though the initializer
+                    // call, which owns element payload loans, has a separate descriptor.
+                    Some([ [] ], storageArguments)
+                elif paths.IsEmpty then
+                    None
+                else
+                    Some(paths, storageArguments)
+        | _ -> None
+
+    // The scratch allocator owners of this body that back a value at the exact
+    // selected result paths of the storage-destination calls it was produced by,
+    // recovered by the shared borrow-value owner: (carrier path, owner) pairs. An
+    // unresolved backing source is a recovery problem (fail closed).
+    let private scratchBackingOwners (context: LoanIssueContext) pointId (root: MirValue) =
+        let recovery = context.Recovery
+        let origins = context.Origins
+
+        let graph = graphFor recovery.Boundary recovery.Graphs recovery.Function
+
+        // An allocator passed to an ordinary parameter has no relation that states
+        // what the result keeps of it (only a StorageDestination's does), so a scratch
+        // allocator there conservatively backs the whole result, when the result can
+        // carry backing at all: a view or what can hold one, an allocation-backed owner
+        // or a callable (canCarryLoan, as callRetentions reads it). A scalar result keeps nothing.
+        let ordinaryAllocatorArguments (value: MirValue) (call: _ * _ * _ * _ * MirValue list) =
+            let _, _, _, _, callArguments = call
+
+            match resolvedParameterRoles origins value with
+            | Some roles when
+                roles.Length = callArguments.Length
+                && (canCarryLoan recovery Set.empty value.Type
+                    || recovery.CallableTypes.Contains value.Type)
+                ->
+                List.zip roles callArguments
+                |> List.filter (fun (role, argument) ->
+                    role <> StorageDestination && argument.Type = recovery.Builtins.Allocator)
+                |> List.map snd
+            | _ -> []
+
+        let scratchCall value =
+            resolvedCall origins value
+            |> Option.exists (fun call ->
+                (scratchStorageResultPaths context value call).IsSome
+                || not (ordinaryAllocatorArguments value call).IsEmpty)
+
+        let recovered =
+            recoverAllocationBacking
+                recovery
+                scratchCall
+                (Set.singleton recovery.Function.FunctionId)
+                graph
+                (Some pointId)
+                (Some pointId)
+                root
+
+        let found = ResizeArray<PlaceProjection list * LocalId>()
+
+        let issueOwners carrierPath at argument =
+            match scratchAllocatorOwners context at argument with
+            | None ->
+                RecoveryProblem.set recovery.Problem
+                <| Some "MIR061 scratch backing source is not resolved at this result"
+            | Some owners ->
+                for owner in owners do
+                    if not (found.Contains(carrierPath, owner)) then
+                        found.Add(carrierPath, owner)
+
+        for value, prefix, selection, _ in recovered do
+            match resolvedCall origins value with
+            | Some call ->
+                match scratchStorageResultPaths context value call with
+                | Some(paths, storageArguments) ->
+                    for path in paths do
+                        match selectedCarrier prefix selection path with
+                        | None -> ()
+                        | Some carrierPath ->
+                            let at = scratchEvaluationPoint context pointId value
+
+                            for argument in storageArguments do
+                                issueOwners carrierPath at argument
+                | None -> ()
+
+                match selectedCarrier prefix selection [] with
+                | Some carrierPath ->
+                    let at = scratchEvaluationPoint context pointId value
+
+                    for argument in ordinaryAllocatorArguments value call do
+                        match scratchAllocatorOwners context at argument with
+                        | Some owners ->
+                            for owner in owners do
+                                if not (found.Contains(carrierPath, owner)) then
+                                    found.Add(carrierPath, owner)
+                        | None -> ()
+                | None -> ()
+            // An allocator the recovery reached (a closure's captured scratch
+            // allocator, which an undescribed callable call may allocate its
+            // result in) backs the carrier it was recovered for (G10B2). A captured
+            // Look parameter is the caller's allocator: no scratch block of this body
+            // backs it.
+            | None when value.Type = recovery.Builtins.Allocator ->
+                let lookParameter (source: Place) =
+                    recovery.Function.Parameters
+                    |> List.exists (fun parameter -> parameter.LocalId = source.Root && parameter.Mode = Look)
+
+                if not (place origins.Boundary.Calls.Definitions [] value |> Option.exists lookParameter) then
+                    issueOwners prefix pointId value
+            | None -> ()
+
+        List.ofSeq found
+
+    // A storage-destination result carries its allocator backing at the exact
+    // selected result paths recovered by the shared borrow-value owner.
+    let private issueScratchBackingLoans
+        (context: LoanIssueContext)
+        pointId
+        (afterPoint: PointId option)
+        (storedIn: LoanCarrier)
+        (root: MirValue)
+        =
+        match afterPoint with
+        | None -> ()
+        | Some issuePoint ->
+            for carrierPath, owner in scratchBackingOwners context pointId root do
+                let loan = LoanId.create context.State.NextLoan
+                context.State.NextLoan <- context.State.NextLoan + 1
+
+                context.State.Issues.Add(
+                    { Loan = loan
+                      Origin = OriginId.create (LoanId.value loan)
+                      Place = { Root = owner; Projections = [] }
+                      Kind = BackingLoan
+                      Point = issuePoint },
+                    ResizeArray [ LoanCarrier.at storedIn carrierPath ]
+                )
+
+                context.State.AllocationBackingLoans.Add loan |> ignore
+
+                LoanCarrier.kill storedIn
+                |> Option.iter (fun point -> context.State.LoanKills.Add(loan, point))
+
+    // A value that leaves the body (a return or a failure) and is backed by a scratch
+    // allocator of this body outlives that scratch region, whose block always ends
+    // before the exit. A stored value carries a backing loan that the exports
+    // authenticate; a call result returned directly has no carrier, so it is checked
+    // here through the same recovery (BorrowedResultEscape, SEM351).
+    let private rejectExitScratchBacking (context: LoanIssueContext) =
+        let recovery = context.Recovery
+
+        for block in recovery.Function.Blocks do
+            match block.Terminator with
+            | Some(MirReturn value)
+            | Some(MirFail value) ->
+                match recovery.PointIds.TryGetValue((block.Id, block.Instructions.Length)) with
+                | true, point ->
+                    match scratchBackingOwners context point value with
+                    | (_, owner) :: _ ->
+                        RecoveryProblem.setRule
+                            recovery.Problem
+                            { BorrowRecoveryFacts.violation
+                                  recovery
+                                  BorrowedResultEscape
+                                  (Some(block.Id, block.Instructions.Length)) with
+                                SourceLocal = Some owner }
+                            "MIR061 a value backed by a scratch region of this body leaves the body"
+                    | [] -> ()
+                | _ -> ()
+            | _ -> ()
+
+    // A return, failure or Panic exit taken inside a scratch block ends that scratch region
+    // before the owners declared outside the block are dropped (after it, by this frame's
+    // cleanups or by a caller). An outer owner (or Change parameter) that still holds
+    // storage allocated in the region would be dropped through the freed scratch allocator
+    // (G10B2's drop-after-region rule, ruling A3), exactly as on the normal path at the
+    // block's end (SEM329). Trap runs no cleanup, so it is no such exit.
+    let private rejectExitScratchHolders (context: LoanIssueContext) =
+        let recovery = context.Recovery
+        let graph = graphFor recovery.Boundary recovery.Graphs recovery.Function
+        let scratchLocals = (MirFacts.functionStructures () recovery.Function).ScratchLocals
+
+        let instructionAt point =
+            match DenseMap.tryFind point graph.Entries with
+            | Some(instruction, _) -> instruction
+            | None -> None
+
+        // Points reachable from the successors of `starts` without entering a point that
+        // `blocks` names: one bounded worklist.
+        let reachableAvoiding (starts: PointId seq) blocks =
+            let seen = HashSet<PointId>()
+            let pending = Queue<PointId>()
+            let mutable work = 0
+
+            for start in starts do
+                for next in DenseMap.tryFind start graph.FlowSuccessors |> Option.defaultValue [] do
+                    pending.Enqueue next
+
+            while pending.Count > 0 do
+                work <- work + 1
+
+                if work > QueryLimits.defaults.MaxMirWork then
+                    RecoveryProblem.set recovery.Problem
+                    <| Some "MIR061 scratch exit recovery exceeds the bounded work limit"
+
+                    pending.Clear()
+                else
+                    let current = pending.Dequeue()
+
+                    if not (blocks current) && seen.Add current then
+                        for next in DenseMap.tryFind current graph.FlowSuccessors |> Option.defaultValue [] do
+                            pending.Enqueue next
+
+            seen
+
+        let declarationPoints local =
+            graph.Entries
+            |> DenseMap.toSeq
+            |> Seq.choose (fun (point, (instruction, _)) ->
+                instruction
+                |> Option.bind MirInstruction.declaration
+                |> Option.filter (fun (declared, _, _) -> declared = local)
+                |> Option.map (fun _ -> point))
+            |> Seq.toList
+
+        let exits =
+            recovery.Function.Blocks
+            |> List.choose (fun block ->
+                match block.Terminator with
+                | Some(MirReturn _)
+                | Some(MirFail _)
+                | Some MirPanic ->
+                    match recovery.PointIds.TryGetValue((block.Id, block.Instructions.Length)) with
+                    | true, point -> Some(block, point)
+                    | _ -> None
+                // A trap ends the process without running drops; every other terminator
+                // continues inside the function.
+                | Some(MirInvoke _ | MirInvokeNoPanic _ | MirInvokePanic _ | MirInvokeFailurePanic _ | MirCallableInvoke _ | MirInterfaceInvokeNoPanic _ | MirInterfaceInvoke _ | MirInterfaceInvokePanic _ | MirInterfaceInvokeFailurePanic _ | MirBoxCreate _ | MirSystemBoxAllocate _ | MirListReserve _ | MirSystemListReserve _ | MirSmallListAdd _ | MirSmallListSet _ | MirCheckedBinary _ | MirCheckedBinaryFailure _ | MirCheckedRefCount _ | MirTryResult _ | MirTrap | MirGoto _ | MirBranch _ | MirUnreachable)
+                | None -> None)
+
+        if not exits.IsEmpty then
+            for scratch in scratchLocals do
+                let ends point =
+                    instructionAt point |> Option.bind MirInstruction.storageEnd = Some scratch
+
+                // The scratch region's extent: every point reachable from its declaration
+                // before its lexical end.
+                let region = reachableAvoiding (declarationPoints scratch) ends
+
+                let insideRegion local =
+                    declarationPoints local |> List.exists region.Contains
+
+                let regionEnds = graph.Entries |> DenseMap.keys |> Seq.filter ends |> Seq.toList
+
+                // Every (holder, held points) pair of the region's backing loans on holders
+                // declared outside it: the holder keeps the stored value until it is wholly
+                // replaced, moved away or its own storage ends.
+                let holdings =
+                    [ for issue, carriers in context.State.Issues do
+                          if issue.Kind = BackingLoan && issue.Place.Root = scratch then
+                              for carrier in carriers do
+                                  let holder = carrier.Root
+
+                                  if holder <> scratch && not (insideRegion holder) then
+                                      let releases point =
+                                          match instructionAt point with
+                                          | Some instruction ->
+                                              MirInstruction.wholeDefinition instruction
+                                              |> Option.exists (fun (local, _) -> local = holder)
+                                              || MirInstruction.retiredLocal instruction = Some holder
+                                              || MirInstruction.storageEnd instruction = Some holder
+                                          | None -> false
+
+                                      yield holder, reachableAvoiding [ issue.Point ] releases ]
+
+                // A holder that still holds the storage at the block's lexical end is the
+                // normal path's scope-end conflict (SEM329 there); the exit rule adds only
+                // the holders that every normal path releases in time.
+                let normalEndHolders =
+                    holdings
+                    |> List.filter (fun (_, held) -> regionEnds |> List.exists held.Contains)
+                    |> List.map fst
+                    |> Set.ofList
+
+                for holder, held in holdings do
+                    if not (normalEndHolders.Contains holder) then
+                        exits
+                        |> List.tryFind (fun (_, point) -> region.Contains point && held.Contains point)
+                        |> Option.iter (fun (block, _) ->
+                            if recovery.Problem.Rule.IsNone then
+                                RecoveryProblem.setRule
+                                    recovery.Problem
+                                    { BorrowRecoveryFacts.violation
+                                          recovery
+                                          ScratchRegionExitHolder
+                                          (Some(block.Id, block.Instructions.Length)) with
+                                        SourceLocal = Some holder }
+                                    "MIR061 an owner holding scratch storage outlives its region on an exit")
+
+    // The loans one value issues for the carrier it is stored into (LoanCarrier):
+    // capture loans, held write-token reborrows, partitions, compiler-known views and
+    // borrowing call results, recovered through every local the value loads.
+    let private issueStoredLoans
+        (context: LoanIssueContext)
+        pointId
+        afterPoint
+        movesDescriptor
+        (storedIn: LoanCarrier)
+        (value: MirValue)
+        =
+        let origins = context.Origins
+        let place = place origins.Boundary.Calls.Definitions
+        let unprovenIndexSources = context.State.UnprovenIndexSources
+
+        let loanValue =
+            checkedPredecessorValue origins.Blocks value |> Option.defaultValue value
+
+        afterPoint
+        |> Option.iter (fun issuePoint -> issueCaptureDependencies context pointId issuePoint storedIn loanValue)
+
+        issueScratchBackingLoans context pointId afterPoint storedIn value
+
+        // The retirement verifier authenticates complete decomposition at this
+        // exact store. Its descriptor moves; only held reads reborrow the shell.
+        // Recovery below still carries the token's real loans and backing.
+        if not movesDescriptor then
+            issueHeldTokenReborrow context afterPoint storedIn [] loanValue
+            issueAggregateHeldTokenReborrows context afterPoint storedIn [] loanValue
+            issueWholeHolderReborrows context afterPoint storedIn loanValue
+
+        match loanValue.Kind with
+        | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) ->
+            match index.Kind, place [] operand with
+            | MirUnsignedConstant _, _
+            | _, None -> ()
+            | _, Some source -> unprovenIndexSources.Add source
+        | _ -> ()
+
+        let recoveredValues = storedBorrowValues context pointId value
+
+        for recoveredValue in recoveredValues do
+            let handledPartitionNext =
+                issuePartitionLoans context pointId afterPoint storedIn recoveredValue
+
+            issueCompilerKnownLoans context pointId afterPoint storedIn handledPartitionNext recoveredValue
+
+        for recoveredValue in recoveredValues do
+            issueCallResultLoans context pointId afterPoint storedIn recoveredValue
+
+    // A closure invoked here that stores a compiler-known view of one capture into a
+    // Change capture (`chosen = (change right)[0..1]`) takes that view for the
+    // destination as if this body had stored it (BorrowRecovery.callbackStoredViews):
+    // the destination carries the view's loans from where the invocation completes on
+    // (G2c). A later invocation need not store again, so the destination is a retained
+    // carrier and no store of the invocation ends them.
+    let private issueCallbackStoredViews (context: LoanIssueContext) pointId afterPoint =
+        let recovery = context.Recovery
+        let resolvedCall = resolvedCall context.Origins
+        let graphFor = graphFor recovery.Boundary recovery.Graphs
+
+        let borrowingCall value =
+            resolvedCall value |> Option.exists borrowsResult
+
+        let graph = graphFor recovery.Function
+
+        for issuePoint in valueCompletions graph pointId afterPoint do
+            let stores =
+                callbackStoredViews recovery borrowingCall graph pointId (Some issuePoint)
+
+            let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+            let destinations =
+                stores
+                |> List.map (fun (destination, _, _, _) -> destination.Root)
+                |> Set.ofList
+
+            let parameter local =
+                recovery.Function.Parameters
+                |> List.exists (fun parameter -> parameter.LocalId = local)
+
+            let viewOfDestination view =
+                compilerKnownLoan typeDefinitions view
+                |> Option.bind (fun (operand, _, _) ->
+                    compilerKnownOperandPlace
+                        typeDefinitions
+                        (argumentPlace typeDefinitions context.Origins.Blocks context.Origins.Affine)
+                        (affineValueFor context.Origins.Blocks context.Origins.Affine)
+                        operand)
+                |> Option.exists (fun source -> destinations.Contains source.Root)
+
+            for destination, view, prefix, selection in stores do
+                // Escaping destinations still require an authentic source. A view of
+                // another destination must first resolve the callback's prior stores.
+                if parameter destination.Root || viewOfDestination view.Provenance then
+                    RecoveryProblem.setRule
+                        recovery.Problem
+                        (BorrowRecoveryFacts.violation
+                            recovery
+                            BorrowedResultEscape
+                            (BorrowRecoveryFacts.locationOf recovery pointId))
+                        "MIR061 callback store of a captured view is not admitted"
+                else
+                    let firstLoan = context.State.Issues.Count
+
+                    issueCompilerKnownLoans
+                        context
+                        pointId
+                        (Some issuePoint)
+                        (StoredInto(destination, None))
+                        false
+                        (view.View, prefix, selection, RootOrigin)
+
+                    for index in firstLoan .. context.State.Issues.Count - 1 do
+                        let issue, carriers = context.State.Issues[index]
+
+                        if carriers |> Seq.exists (fun carrier -> carrier.Root = destination.Root) then
+                            context.State.CarrierOrigins.EnteredEdges[(issue.Loan, destination.Root)] <-
+                                HashSet [ pointId, issuePoint ]
+
+    // A loan re-issued at an alias store and the loan its origin issued at the
+    // defining store are one authority: they may coexist. So are the loans one
+    // store issues for several carriers of one loaded origin (copies of a raw
+    // pointer into two fields); only root evaluations within one store stay
+    // apart.
+    let private addAliasAuthorities (context: LoanIssueContext) =
+        for loans in context.Authorities.Values do
+            for left, leftPoint, leftLoaded in loans do
+                for right, rightPoint, rightLoaded in loans do
+                    if
+                        LoanId.value left < LoanId.value right
+                        && (leftPoint <> rightPoint || leftLoaded && rightLoaded)
+                    then
+                        context.State.SameAuthorityLoans.Add(left, right)
+
+    // The owner behind each element-view temporary (G4B2C): lowering materializes the
+    // target of `arr[i] = t` (or `arr[i].F = t`) as a MutView local defined by an
+    // exclusive element operation, and a store through it lands in the indexed owner.
+    let internal elementStoreOwners (origins: BorrowOriginFacts) entries =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        entries
+        |> Seq.choose (fun (_, _, instruction, _) -> instruction |> Option.bind MirInstruction.wholeDefinition)
+        |> Seq.choose (fun (local, value) ->
+            let loanValue =
+                checkedPredecessorValue origins.Blocks value |> Option.defaultValue value
+
+            MirOperation.valueClassification typeDefinitions loanValue
+            |> Option.filter (fun use' ->
+                match use'.Classification.ExclusiveUse with
+                | ExclusiveLoanUse -> true
+                | ExclusivePartitionUse
+                | ReceiverMutationUse
+                | NoExclusiveUse -> false)
+            |> Option.bind (fun use' ->
+                argumentPlace typeDefinitions origins.Blocks origins.Affine [] loanValue
+                |> Option.orElseWith (fun () ->
+                    argumentPlace typeDefinitions origins.Blocks origins.Affine [] use'.Operand))
+            |> Option.map (fun owner -> local, owner))
+        |> Map.ofSeq
+
+    let internal projectionStorePoints
+        (program: BoundaryLoanProgram)
+        functionId
+        (pointIds: IReadOnlyDictionary<BlockId * int, PointId>)
+        =
+        Map.tryFind functionId program.AggregateProjectionStores
+        |> Option.defaultValue Set.empty
+        |> Seq.map (fun location -> pointIds[location])
+        |> Set.ofSeq
+
+    let internal collectLoans
+        (origins: BorrowOriginFacts)
+        (recovery: BorrowRecoveryFacts)
+        (state: BorrowCollectedLoans)
+        (movingStores: Set<PointId>)
+        entries
+        (retentions: CallRetention list)
+        (backingClaimByLocal: Dictionary<LocalId, SharedClaimId * BackingId * PointId>)
+        =
+        let lookParameters =
+            recovery.Function.Parameters
+            |> List.filter (fun parameter -> parameter.Mode = Look)
+            |> List.map _.LocalId
+            |> Set.ofList
+
+        let storeOwners = elementStoreOwners origins entries
+
+        // The places a field store into `target` lands on: the indexed owner of an
+        // element-view temporary (G4B2C, at element precision), or every alias of what
+        // the local views (viewedAliases: a token bound out of a checked element or a
+        // borrowing call's exclusive result writes the place it views).
+        let fieldStoreOwners target =
+            match Map.tryFind target storeOwners with
+            | Some owner -> [ owner ]
+            | None -> viewedAliases origins { Root = target; Projections = [] }
+
+        // Physical store facts precede copied-capture issuance. Copies read the
+        // actual reaching occurrence; propagation adds its forwarding entries later.
+        let storeAt =
+            entries
+            |> List.collect (fun (point, after, instruction, _) ->
+                match after, instruction with
+                | Some after, Some(MirSnapshotLocal(local, _))
+                | Some after, Some((MirInitializeLocal(local, _) | MirStoreLocal(local, _))) ->
+                    [ after, (point, local) ]
+                | Some after, Some(MirStoreField(local, _, _)) ->
+                    fieldStoreOwners local
+                    |> List.map (fun owner -> after, (point, owner.Root))
+                    |> List.distinct
+                | _ -> [])
+            |> List.append (
+                retentions
+                |> List.map (fun retention -> retention.IssuePoint, (retention.Point, retention.Target.Root))
+            )
+            |> List.groupBy fst
+            |> Map.ofList
+            |> Map.map (fun _ -> List.map snd)
+
+        state.CarrierOrigins <-
+            { state.CarrierOrigins with
+                StoreAt = storeAt }
+
+        let context = loanIssueContext origins recovery state backingClaimByLocal
+
+        for pointId, afterPoint, instruction, _ in entries do
+            issueCallbackStoredViews context pointId afterPoint
+
+            match instruction with
+            | Some(MirSnapshotLocal(local, value))
+            | Some((MirInitializeLocal(local, value) | MirStoreLocal(local, value))) ->
+                issueStoredLoans
+                    context
+                    pointId
+                    afterPoint
+                    (movingStores.Contains pointId)
+                    (StoredInto({ Root = local; Projections = [] }, Some pointId))
+                    value
+            // Field stores use the same source recovery and issue rules as whole
+            // stores. Their carrier retains the destination path; scope and export
+            // checks then authenticate how long it may keep each dependency.
+            | Some(MirStoreField(target, path, value)) ->
+                let loanValue =
+                    checkedPredecessorValue origins.Blocks value |> Option.defaultValue value
+
+                let lookSource =
+                    place origins.Boundary.Calls.Definitions [] loanValue
+                    |> Option.exists (fun source -> lookParameters.Contains source.Root)
+
+                for owner in fieldStoreOwners target do
+                    let carrierPath = owner.Projections @ (path |> List.map (snd >> FieldProjection))
+
+                    issueStoredLoans
+                        context
+                        pointId
+                        afterPoint
+                        (movingStores.Contains pointId || lookSource)
+                        (StoredInto(
+                            { Root = owner.Root
+                              Projections = carrierPath },
+                            Some pointId
+                        ))
+                        value
+            | _ -> ()
+
+        for retention in retentions do
+            issueStoredLoans
+                context
+                retention.Point
+                (Some retention.IssuePoint)
+                false
+                (RetainedInto retention.Target)
+                retention.Value
+
+        issueCopiedCaptureLoans context
+
+        issuePartitionAliases context
+
+        rejectExitScratchBacking context
+
+        rejectExitScratchHolders context
+
+        addAliasAuthorities context
+
+
+    let internal carriesImportedLoan
+        (recovery: BorrowRecoveryFacts)
+        (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
+        value
+        =
+        let typeDefinitions = recovery.Boundary.Calls.Definitions
+
+        let valuePlaces = valuePlaces typeDefinitions
+
+        let rec detachedScalar (value: MirValue) =
+            match value.Kind with
+            | MirPass(_, _, _, _, nested)
+            | MirTransfer(_, _, nested) -> detachedScalar nested
+            // A completed call yielding a proven Copy value without borrowed
+            // components carries no input loan into its consumer. Its input reads
+            // remain transient argument facts, checked in evaluation order.
+            | MirCall _
+            | MirCallableCall _
+            | MirInterfaceCall _
+            | MirInvokeSuccess _
+            | MirInvokeFailure _ when recovery.Copy.Concrete value.Type && not (canCarryView recovery value.Type) ->
+                true
+            | MirUnary(MirViewRead, _) when recovery.Copy.Concrete value.Type && not (canCarryView recovery value.Type) ->
+                true
+            | MirBinary _ when not (canCarryView recovery value.Type) -> true
+            | _ -> false
+
+        if detachedScalar value then
+            false
+        else
+            let stored = valuePlaces value
+
+            issues
+            |> Seq.exists (fun (_, carriers) ->
+                carriers |> Seq.exists (fun carrier -> stored |> List.exists (carries carrier)))

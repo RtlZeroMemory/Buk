@@ -4,8 +4,8 @@
 | --- | --- |
 | Lane | H |
 | Minimum review tier | B |
-| Depends on | none |
-| Unblocks | DOC-LINT-001, uniform first-party style, agent edits without style churn |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; nothing else |
+| Unblocks | DOC-LINT-001; STD-QUALIFY-001 M4 (checked documentation); uniform first-party style, agent edits without style churn |
 | Decisions | D8 |
 | Profile | stdlib-core |
 | Status | queued (existing branch) |

@@ -1,0 +1,625 @@
+// What this file is:
+// MirSourceDiagnostics presents MIR admission rejections as compiler failures.
+// What it does:
+// Locates a source violation's witnesses against the SemanticGeneric source map and renders
+// borrow conflicts (SEM202), suspension crossings (SEM349) and user-caused rules reported
+// without a witness pair (SEM202, SEM350-SEM352, SEM397, and the unsupported SEM353) as user diagnostics with source names and
+// labelled related spans. Every other rejection is a compiler invariant failure.
+// Why and how:
+// The MIR producer classifies each rejection by its rule (the table in
+// compiler/diagnostics.md); this module never reclassifies by message text. A place or
+// function is named by the first identifier token, as the canonical lexer reads it, of its
+// declaration range, so keywords such as `use`, `let` or `take` are never taken for names.
+// An entity without a recorded range is described in words, never by its MIR identity.
+namespace Buk.Compiler
+
+open Buk.Base
+open Buk.Mir
+open Buk.Semantics
+open Buk.SourceSyntax
+
+module internal MirSourceDiagnostics =
+    // The tokens of one source text, lexed once per rendered rejection.
+    let private tokensOf (source: SourceText) =
+        Lexer.lex source
+        |> fst
+        |> Array.choose (function
+            | Token token -> Some token
+            | _ -> None)
+
+    let private tokensIn (tokens: Token array) (range: TextRange) =
+        tokens
+        |> Array.filter (fun token ->
+            token.Range.Start >= range.Start
+            && TextRange.finish token.Range <= TextRange.finish range)
+
+    // A binding's declaration range starts with its keywords (`use`, `let`, `take`, ...)
+    // and then its name, so the name is the range's first identifier token.
+    let private nameIn tokens (origin: TextRange option) =
+        origin
+        |> Option.bind (fun range ->
+            tokensIn tokens range
+            |> Array.tryFind (fun token -> token.Kind = Identifier)
+            |> Option.map _.Text)
+
+    // A declared function's range starts with its attributes and modifiers, then `func` and
+    // its name. A closure's range starts with its capture list or parameters and has no name.
+    let private functionNameIn tokens (origin: TextRange option) =
+        origin
+        |> Option.bind (fun range ->
+            let inRange = tokensIn tokens range
+
+            match Array.tryHead inRange with
+            | Some first when
+                (match first.Kind with
+                 | FuncKeyword
+                 | ExportKeyword
+                 | UnsafeKeyword
+                 | TrustedKeyword
+                 | ExternKeyword
+                 | At -> true
+                 | _ -> false)
+                ->
+                inRange
+                |> Array.tryFindIndex (fun token -> token.Kind = FuncKeyword)
+                |> Option.bind (fun index -> Array.tryItem (index + 1) inRange)
+                |> Option.filter (fun token -> token.Kind = Identifier)
+                |> Option.map _.Text
+            | _ -> None)
+
+    let private quoted fallback =
+        function
+        | Some name -> $"'{name}'"
+        | None -> fallback
+
+    /// The source operation that ends a loan of this kind, as explanations name it.
+    let conflictName =
+        function
+        | ResetInvalidationLoan
+        | ResetRetentionLoan -> "reset"
+        | RewindInvalidationLoan
+        | RewindRetentionLoan -> "rewind"
+        | ReleaseInvalidationLoan
+        | ReleaseRetentionLoan -> "release"
+        | _ -> "Next/Change"
+
+    // What happens to the borrowed place at the conflicting activation.
+    let private conflictVerb =
+        function
+        | ResetInvalidationLoan
+        | ResetRetentionLoan -> "reset"
+        | RewindInvalidationLoan
+        | RewindRetentionLoan -> "rewound"
+        | ReleaseInvalidationLoan
+        | ReleaseRetentionLoan -> "released"
+        | _ -> "changed"
+
+    // How `item` borrows from `source`, as one clause.
+    let private holds loanKind item source =
+        match loanKind with
+        | SharedLoan -> $"{item} holds a shared borrow of {source}"
+        | ExclusiveLoan -> $"{item} holds an exclusive borrow of {source}"
+        | BackingLoan -> $"{item} borrows the storage of {source}"
+        | InvalidationLoan
+        | NextChangeRetentionLoan -> $"{item} borrows from {source} until {source} is changed"
+        | ResetInvalidationLoan
+        | ResetRetentionLoan -> $"{item} borrows from {source} until {source} is reset"
+        | RewindInvalidationLoan
+        | RewindRetentionLoan -> $"{item} borrows from {source} until {source} is rewound"
+        | ReleaseInvalidationLoan
+        | ReleaseRetentionLoan -> $"{item} borrows from {source} until {source} is released"
+        | GenerationBoundLoan -> $"{item} is bound to the current generation of {source}"
+
+    let private rank (conflict: BorrowConflict) =
+        match conflict.LoanKind with
+        | ExclusiveLoan -> 0
+        | InvalidationLoan
+        | ResetInvalidationLoan
+        | RewindInvalidationLoan
+        | ReleaseInvalidationLoan -> 1
+        | SharedLoan -> 2
+        | BackingLoan -> 3
+        | _ -> 4
+
+    let private crossingText =
+        function
+        | NoSendRequired
+        | ThreadLocalRequired -> "must stay on the thread that holds it"
+        | NoSuspendRequired -> "must not be held while the function is suspended"
+        | StableAddressRequired -> "must keep a stable address"
+        | SendRequired -> "must be able to move to another thread"
+        | ShareRequired
+        | SyncRequired -> "must be shareable between threads"
+
+    // One span keeps the first label that claims it, so a declaration that is also the
+    // borrow site is not listed twice.
+    let private related (spans: (TextRange option * string) list) =
+        spans
+        |> List.choose (fun (range, label) -> range |> Option.map (fun span -> { Span = span; Label = label }))
+        |> List.distinctBy _.Span
+
+    // SEM354: a borrowed result outlives a computed argument, whether no place holds the
+    // argument (BorrowedTemporaryResult) or the statement temporary holding it ends.
+    let private temporaryResultMessage functionName =
+        $"a borrowed result in {functionName} outlives its computed argument"
+
+    let private temporaryResultAdvice =
+        "bind the argument to a local first, then borrow from that local"
+
+    // A computed argument lent by a call lives in a hidden local of its statement
+    // (ownership.md: it lends within its call statement); that local has no source
+    // declaration. A loan of it still live where its scope ends is a view kept past the
+    // statement: SEM354, located at the call that lent it.
+    let private temporaryResultDiagnostic tokens (source: SourceText) (sourced: SourcedBorrowConflict) =
+        let origins = sourced.BorrowOrigins
+        let functionName = quoted "a closure" (functionNameIn tokens origins.FunctionOrigin)
+
+        let range =
+            origins.IssuedOrigin
+            |> Option.orElse origins.ConflictOrigin
+            |> Option.orElse origins.FunctionOrigin
+
+        { Id = "SEM354"
+          Category = Semantic
+          Stage = "borrow"
+          // A diagnostic without a source range is package-level (decision MD3).
+          FileId = range |> Option.map (fun _ -> Text.fileId source)
+          Range = range
+          Message = temporaryResultMessage functionName
+          Related =
+            related
+                [ origins.WitnessUseOrigin, "the borrowed result is used here, after the statement"
+                  origins.ConflictOrigin, "the computed argument is reclaimed here, at the end of its statement" ]
+          Notes = [ temporaryResultAdvice ] }
+
+    let private outlivesStatementTemporary (sourced: SourcedBorrowConflict) =
+        match sourced.Borrow.Error with
+        | ConflictingAccess(_, _, ScopeEndAccess) -> sourced.BorrowOrigins.SourceIsStatementTemporary
+        | _ -> false
+
+    // One source conflict is one report: the conflicting source point and the borrowed
+    // place. Several MIR activations of one source operation, several items borrowing the
+    // place (an alias, a carrier, a hidden temporary) and every instance of one generic
+    // template conflict there once. A conflict whose point has no source range keeps its
+    // MIR identity.
+    let private conflictKey (sourced: SourcedBorrowConflict) =
+        let origins = sourced.BorrowOrigins
+
+        match origins.ConflictOrigin with
+        // A write's MIR points span its place read and the whole store; both start where
+        // the source operation starts.
+        | Some point ->
+            Choice1Of2(
+                origins.FunctionOrigin,
+                point.Start,
+                origins.SourceOrigin,
+                (if origins.SourceOrigin.IsNone then
+                     Some(sourced.Borrow.FunctionId, sourced.Borrow.Source)
+                 else
+                     None)
+            )
+        | None -> Choice2Of2(sourced.Borrow.FunctionId, sourced.Borrow.Item, sourced.Borrow.ConflictAt)
+
+    // The witness a report names: an access that changes, moves or ends the place before a
+    // read of it (a write reads its place first), then a loan whose later use the source
+    // names, then one held by a named item other than the place itself (the view the user
+    // must end), and only then the most specific loan. A loan the operation issues on its
+    // own place has no later use and names only the place, so it never hides the live view.
+    let private witnessPreference tokens (sourced: SourcedBorrowConflict) =
+        let origins = sourced.BorrowOrigins
+        let itemName = nameIn tokens origins.ItemOrigin
+
+        (match sourced.Borrow.Error with
+         | ConflictingAccess(_, _, ReadAccess) -> 1
+         | _ -> 0),
+        origins.WitnessUseOrigin.IsNone,
+        (itemName.IsNone || itemName = nameIn tokens origins.SourceOrigin),
+        rank sourced.Borrow
+
+    // What happens to the borrowed place at the conflicting access (DQ-03): a read, a move,
+    // the end of its scope, or the loan's own ending operation or a change.
+    let private happensAt (conflict: BorrowConflict) =
+        match conflict.Error with
+        | ConflictingAccess(_, _, ScopeEndAccess) -> "goes out of scope"
+        | ConflictingAccess(_, _, ReadAccess) -> "is read"
+        | ConflictingAccess(_, _, MoveAccess) -> "is moved"
+        | _ -> $"is {conflictVerb conflict.LoanKind}"
+
+    let private conflictDiagnosticsWith tokens (source: SourceText) (conflicts: SourcedBorrowConflict list) =
+        conflicts
+        |> List.groupBy conflictKey
+        |> List.map (fun (_, grouped) ->
+            let sourced = grouped |> List.minBy (witnessPreference tokens)
+            let conflict = sourced.Borrow
+            let origins = sourced.BorrowOrigins
+            let sourceName = nameIn tokens origins.SourceOrigin
+            let itemName = nameIn tokens origins.ItemOrigin
+            let sourceText = quoted "the borrowed place" sourceName
+            let happens = happensAt conflict
+
+            // A capture that borrows a place carries that place's name; naming both would
+            // say the place borrows from itself.
+            let selfNamed = itemName.IsSome && itemName = sourceName
+
+            let itemText =
+                if selfNamed then
+                    "the borrow"
+                else
+                    quoted "the borrowed value" itemName
+
+            let message =
+                if selfNamed then
+                    $"{sourceText} {happens} here while a borrow of it is still live"
+                else
+                    $"{sourceText} {happens} here while {itemText}, which borrows from it, is still live"
+
+            let backings =
+                origins.BackingOrigins
+                |> List.map (fun origin ->
+                    let backing = quoted "this place" (nameIn tokens origin)
+                    origin, $"{backing} holds the storage {itemText} borrows")
+
+            let otherBorrows =
+                grouped
+                |> List.filter (fun other ->
+                    other <> sourced
+                    && other.BorrowOrigins.WitnessUseOrigin.IsSome
+                    && (other.Borrow.WitnessUse |> Option.exists ((<>) other.Borrow.ConflictAt)))
+                |> List.collect (fun other ->
+                    let otherOrigins = other.BorrowOrigins
+                    let otherName = nameIn tokens otherOrigins.ItemOrigin
+                    let sameName = otherName.IsSome && otherName = sourceName
+
+                    let otherItem =
+                        if sameName then
+                            "another borrow"
+                        else
+                            quoted "another borrowed value" otherName
+
+                    let issued =
+                        if sameName then
+                            $"another borrow of {sourceText} is held here"
+                        else
+                            $"{otherItem} also borrows {sourceText} here"
+
+                    [ otherOrigins.IssuedOrigin, issued
+                      otherOrigins.WitnessUseOrigin, $"{otherItem} is also used later here" ])
+
+            let id =
+                match conflict.Error, conflict.LoanKind with
+                | ConflictingAccess(_, _, ScopeEndAccess), BackingLoan when origins.SourceIsScratchAllocator ->
+                    "SEM329"
+                | _ -> "SEM202"
+
+            sourced,
+            { Id = id
+              Category = Semantic
+              Stage = "borrow"
+              // A diagnostic without a source range is package-level (decision MD3).
+              FileId =
+                (origins.ConflictOrigin |> Option.orElse origins.FunctionOrigin)
+                |> Option.map (fun _ -> Text.fileId source)
+              Range = origins.ConflictOrigin |> Option.orElse origins.FunctionOrigin
+              Message = message
+              Related =
+                related (
+                    [ origins.IssuedOrigin, $"{sourceText} is borrowed here"
+                      origins.WitnessUseOrigin, $"{itemText} is used later here"
+                      origins.SourceOrigin, $"{sourceText} is declared here"
+                      origins.ItemOrigin, $"{itemText} is declared here" ]
+                    @ backings
+                    @ otherBorrows
+                    @ [ origins.InstantiationOrigin, "this call instantiates the generic body" ]
+                )
+              Notes =
+                [ holds conflict.LoanKind itemText sourceText
+                  + (if origins.WitnessUseOrigin.IsSome then
+                         $"; end that use of {itemText} before {sourceText} {happens}"
+                     else
+                         "") ] })
+        |> List.distinctBy (fun (sourced, diagnostic) ->
+            let unnamedSource =
+                if sourced.BorrowOrigins.SourceOrigin.IsNone then
+                    Some(sourced.Borrow.FunctionId, sourced.Borrow.Source)
+                else
+                    None
+
+            unnamedSource, diagnostic)
+        |> List.map snd
+
+    // A scope-end conflict of a statement temporary is SEM354, one per lending call; every
+    // other conflict is SEM202.
+    let private borrowDiagnosticsWith tokens (source: SourceText) (conflicts: SourcedBorrowConflict list) =
+        let temporaries, others = conflicts |> List.partition outlivesStatementTemporary
+
+        (temporaries
+         |> List.distinctBy (fun sourced -> sourced.Borrow.FunctionId, sourced.Borrow.IssuedAt)
+         |> List.map (temporaryResultDiagnostic tokens source))
+        @ conflictDiagnosticsWith tokens source others
+
+    let private suspensionDiagnosticsWith tokens (source: SourceText) (conflicts: SourcedSuspensionConflict list) =
+        conflicts
+        |> List.distinctBy (fun sourced ->
+            sourced.ValueOrigin, sourced.SuspensionOrigin, sourced.Suspension.Requirement)
+        |> List.map (fun sourced ->
+            let name = nameIn tokens sourced.ValueOrigin
+            let value = quoted "a value" name
+            let theValue = quoted "the value" name
+
+            let message, note =
+                match sourced.Suspension.Requirement with
+                | NoSuspendRequirement ->
+                    $"{value} cannot stay live across this await: its type must not be held while the function is suspended",
+                    $"release {theValue} before the await, or acquire it after the await"
+                | RetainedSharedBackingRequirement ->
+                    $"{value} is borrowed across this await without a backing that stays valid while the function is suspended",
+                    "end the borrow before the await, or borrow from a place that outlives the suspension"
+                | ClosureEnvironmentRequirement ->
+                    $"{value} holds a closure across this await whose environment is created again while an earlier one from the same closure expression is still held, so one frame slot cannot keep both",
+                    "finish using the earlier closures before the await, or create the closure once outside the loop"
+                | ContextRequirement fact ->
+                    $"{value} {crossingText fact}, which this await does not guarantee",
+                    "finish using the value before the await"
+
+            { Id = "SEM349"
+              Category = Semantic
+              Stage = "borrow"
+              // A diagnostic without a source range is package-level (decision MD3).
+              FileId =
+                (sourced.SuspensionOrigin |> Option.orElse sourced.EnclosingFunctionOrigin)
+                |> Option.map (fun _ -> Text.fileId source)
+              Range = sourced.SuspensionOrigin |> Option.orElse sourced.EnclosingFunctionOrigin
+              Message = message
+              Related = related [ sourced.ValueOrigin, $"{theValue} is declared here" ]
+              Notes = [ note ] })
+
+    let private contractDiagnostic
+        tokens
+        (sourced: SourcedRuleViolation)
+        functionName
+        (witness: ContractMismatchWitness)
+        =
+        let place (place: BoundaryPlace) =
+            let name =
+                sourced.ContractInputs
+                |> List.filter (fun (root, _) -> root = place.Root)
+                |> List.choose (snd >> nameIn tokens)
+                |> List.distinct
+                |> String.concat ", "
+
+            let root =
+                if place.Root = ReceiverRoot then
+                    "the receiver 'self'"
+                elif name <> "" then
+                    $"'{name}'"
+                else
+                    match place.Root with
+                    | ReceiverRoot -> "the receiver 'self'"
+                    | EnvironmentRoot -> "the captured environment"
+                    | ParameterRoot _ -> "an input"
+                    | ResultRoot -> "the result"
+
+            root + (place.Path |> List.map (fun name -> "." + name) |> String.concat "")
+
+        let names places =
+            places |> List.map place |> List.distinct |> String.concat ", "
+
+        let cause, advice =
+            match witness.Mismatch with
+            | ResultRelationMismatch places ->
+                $"its result relation for {names places} does not match the published result contract",
+                "return from a permitted source with the permitted authority, or state the required result relation on the contract"
+            | BackingMismatch(target, sources) ->
+                $"it backs {place target} by the allocation of {names sources}, which its interface contract does not state",
+                "state that backing on the interface method (`backed_by(...)`) or an associated relation that includes it"
+            | RetentionMismatch places ->
+                $"it retains {names places} beyond the retention permitted by the contract",
+                "stop retaining that input, or state the retention into the receiver or Change input on the contract"
+            | AccessMismatch access ->
+                let operation =
+                    match access.AccessKind with
+                    | AccessLook -> "reads"
+                    | AccessChange -> "changes"
+                    | AccessTake -> "takes"
+                    | AccessInvalidate -> "invalidates"
+                    | AccessRetain -> "retains"
+
+                $"it {operation} {place access.Target} beyond the contract's access ceiling",
+                "remove that access or permit it in the contract's access summary"
+            | UninhabitableCallable places ->
+                $"the callable type is uninhabitable: it requires a shared borrow of writable {names places}",
+                "state exclusive authority for the writable result path, or use a read-only result"
+            | UndeterminedAssociatedRelation ->
+                "its associated relation cannot be derived from the interface members",
+                "state an exact associated relation that all members refine"
+
+        let id, subject =
+            match sourced.Violation.Rule with
+            | ConformanceRelationNotRefined _ -> "SEM356", functionName
+            | _ -> "SEM359", $"the callable coercion in {functionName}"
+
+        id, $"{subject} does not refine its contract: {cause}", advice
+
+    // A source-free implementation may retain only its genuine consumer contract.
+    // Use that origin consistently for the primary location and related-file identity.
+    let private ruleOrigin (sourced: SourcedRuleViolation) =
+        sourced.PointOrigin
+        |> Option.orElse sourced.EnclosingFunctionOrigin
+        |> Option.orElse sourced.SuppliedContractOrigin
+        |> Option.orElse sourced.ContractOrigin
+
+    // Rules keep their source point and any known local backing witness.
+    let private ruleDiagnosticsWith tokens (source: SourceText) (violations: SourcedRuleViolation list) =
+        violations
+        |> List.map (fun sourced ->
+            let functionName =
+                quoted
+                    (if sourced.InstantiationOrigin.IsSome then
+                         "the generic body instantiated by this call"
+                     else
+                         "a closure")
+                    (functionNameIn tokens sourced.EnclosingFunctionOrigin
+                     |> Option.orElse sourced.TemplateName)
+
+            let backing = quoted "what it borrows from" (nameIn tokens sourced.SourceOrigin)
+            let lentArgument = quoted "an argument" (nameIn tokens sourced.SourceOrigin)
+            let holder = quoted "an owner" (nameIn tokens sourced.SourceOrigin)
+
+            let id, message, advice =
+                match sourced.Violation.Rule with
+                | UnwitnessedBorrowConflict ->
+                    "SEM202",
+                    $"a borrowed value in {functionName} is still live when what it borrows from is changed",
+                    "end the borrow before the conflicting change"
+                | UnprovenCrossingRequirement ->
+                    "SEM350",
+                    $"a value in {functionName} crosses a thread or task boundary without proof that it may",
+                    "cross only values whose type allows the crossing, or keep the value on this side"
+                // A view of a statement temporary (a hidden local with no source
+                // declaration) returned or stored past its statement.
+                | BorrowedResultEscape when sourced.SourceIsStatementTemporary ->
+                    "SEM354", temporaryResultMessage functionName, temporaryResultAdvice
+                | BorrowedResultEscape ->
+                    "SEM351",
+                    $"a borrowed value in {functionName} escapes into storage, a result or a failure that outlives {backing}",
+                    "return or store an owned value instead of the borrowed one"
+                | ScratchRegionExitHolder ->
+                    "SEM329",
+                    $"this exit from a scratch block in {functionName} ends its scratch region while {holder} still holds storage allocated in it; dropping that owner later would use the freed scratch allocator",
+                    "replace, move or release the owner before this exit, or allocate it outside the scratch region"
+                | FrameEnvironmentEscape ->
+                    "SEM351",
+                    $"a closure in {functionName} escapes into storage, a result or a failure that outlives the function, but its captured environment lives in the function's frame",
+                    "use the closure within the function, or pass it down to a call; a capturing closure cannot leave the frame that builds it"
+                | BorrowedTemporaryResult -> "SEM354", temporaryResultMessage functionName, temporaryResultAdvice
+                | FallibleTakeOwnerEscape ->
+                    "SEM352",
+                    $"an owner taken by a fallible call in {functionName} is still live when the call fails",
+                    "every failure path must return, transfer, discharge or commit the taken owner"
+                | UninferredBoundaryEvent ->
+                    "SEM353",
+                    $"bukc cannot yet infer that {functionName} invalidates a borrowed parameter through this call",
+                    $"pin the invalidation with `invalidated_by(...)` on {functionName}"
+                | ArgumentBorrowConflict advice ->
+                    "SEM125",
+                    $"conflicting call authority in {functionName}: the arguments of this call use {lentArgument} at the same time, and one of them changes, moves or exclusively borrows it",
+                    "pass disjoint places or end the conflicting borrow before this call"
+                    + (if advice.HoistTransient then
+                           "; compute the transient access in an earlier statement so it ends before this call"
+                       else
+                           "")
+                    + (if advice.CopyLookParameter then
+                           "; a Copy bound on the conflicting Look parameter's type lets that argument be read into a copy"
+                       else
+                           "")
+                    + (if advice.WholeRootCapture then
+                           "; the closure captures the whole root, including the place used by the other argument; capture a separate field value before the call"
+                       else
+                           "")
+                | SharedTokenWrite source ->
+                    let through =
+                        match source with
+                        | SharedTokenSource.LookParameter -> "a Look parameter"
+                        | SharedTokenSource.ImmutableLocal -> "an immutable local"
+                        | SharedTokenSource.SharedView -> "a View or Span"
+                        | SharedTokenSource.ChangeParameter -> "a copy stored out of a Change parameter"
+                        | SharedTokenSource.InPlaceAggregate ->
+                            "a field read in place into an aggregate it hands on, while the holder keeps the token"
+
+                    "SEM202",
+                    $"this use needs write authority, but {functionName} reaches the write token only through shared access: {through}",
+                    "pass the write token itself, or the container by `change`"
+                | ReturnOutsideStatedRelation ->
+                    "SEM358",
+                    $"this return in {functionName} borrows from a source outside the function's stated result relation",
+                    "return from a listed source or list this one"
+                | IrreducibleResultRelation(MixedBorrowAuthorities target) ->
+                    let path =
+                        "result"
+                        + (target.Path |> List.map (fun name -> "." + name) |> String.concat "")
+
+                    "SEM410",
+                    $"{functionName} cannot infer a reducible public relation for {path}: shared and exclusive borrows occupy the same public path",
+                    "return a field-visible result with separate shared and exclusive paths, return ownership, or use an authenticated unsafe/trusted boundary; a relation annotation cannot represent this mix"
+                | ConformanceRelationNotRefined witness
+                | CallableRelationNotRefined witness -> contractDiagnostic tokens sourced functionName witness
+                | AccessOutsideStatedSummary ->
+                    "SEM201",
+                    $"this access in {functionName} is outside the function's stated access summary",
+                    "list the accessed place in the function's `[access ...]` summary, or remove the access"
+                | RawReconstructionUnproven gap ->
+                    let missing, advice =
+                        match gap with
+                        | MissingProvenance ->
+                            "provenance",
+                            "derive the pointer from a live place, or assert its provenance in an `unsafe` function's reason"
+                        | MissingBacking ->
+                            "live backing", "reconstruct only while the place the pointer came from is still live"
+                        | MissingInitialization ->
+                            "initialization",
+                            "point at initialized elements, or assert initialization in an `unsafe` function's reason"
+                        | MissingAlignment ->
+                            "alignment",
+                            "reconstruct the pointer's own element type, or assert alignment in an `unsafe` function's reason"
+                        | MissingChangeAccess ->
+                            "change access", "reconstruct a mutable view or span only from a mutable pointer"
+                        | MissingExtent ->
+                            "extent",
+                            "prove that the pointer covers every reconstructed element (a view needs one), or assert the extent in an `unsafe` function's reason"
+
+                    "SEM397",
+                    $"this raw reconstruction in {functionName} does not prove the pointer's {missing}",
+                    advice
+
+            { Id = id
+              Category =
+                match sourced.Violation.Rule with
+                | UninferredBoundaryEvent
+                | IrreducibleResultRelation _ -> Unsupported
+                | _ -> Semantic
+              Stage = "borrow"
+              // A diagnostic without a source range is package-level (decision MD3).
+              FileId = ruleOrigin sourced |> Option.map (fun _ -> Text.fileId source)
+              Range = ruleOrigin sourced
+              Message = message
+              Related =
+                related
+                    [ sourced.SourceOrigin, $"{backing} is declared here"
+                      sourced.InstantiationOrigin, "this call instantiates the generic body"
+                      sourced.ContractOrigin, "the interface contract is declared here"
+                      sourced.SuppliedContractOrigin, "the supplied implementation's contract is declared here"
+                      sourced.EnclosingFunctionOrigin, $"{functionName} is declared here" ]
+              Notes =
+                if (ruleOrigin sourced).IsSome then
+                    [ advice ]
+                else
+                    [ advice; "bukc does not yet report the exact spans for this rule" ] })
+
+    /// SEM202 per source conflict (conflict point and borrowed place), naming its live view.
+    /// The primary span is the activation; the borrow, the later use and the places are labelled.
+    let borrowDiagnostics (source: SourceText) (conflicts: SourcedBorrowConflict list) =
+        borrowDiagnosticsWith (tokensOf source) source conflicts |> Diagnostics.order
+
+    /// The user diagnostics of a located source violation, ordered for presentation. Witnesses
+    /// that render to the same diagnostic (instances of one generic template, several MIR
+    /// points of one source operation) are reported once.
+    let violationDiagnostics source (violation: LocatedSourceViolation) =
+        let tokens = tokensOf source
+
+        // Borrow grouping keeps semantic places even when two anonymous witnesses
+        // render alike. Only rule/suspension duplicates are presentation duplicates.
+        borrowDiagnosticsWith tokens source violation.LocatedBorrows
+        @ ((suspensionDiagnosticsWith tokens source violation.LocatedSuspensions
+            @ ruleDiagnosticsWith tokens source violation.LocatedRules)
+           |> List.distinct)
+        |> Diagnostics.order
+
+    /// The compiler failure for a MIR rejection of the package whose source is `source` and
+    /// whose SemanticGeneric body is `generic`.
+    let failure source generic =
+        function
+        | SourceViolation violation ->
+            match violationDiagnostics source (Pipeline.locateSourceViolation generic violation) with
+            | [] -> CompilerInvariantFailure violation.VerifierProblem
+            | diagnostics -> UserDiagnostics diagnostics
+        | InvariantViolation problem -> CompilerInvariantFailure problem

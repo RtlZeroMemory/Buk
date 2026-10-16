@@ -1,0 +1,4 @@
+module Lib;
+export struct Rejected { L: List[i32]; }
+func Eat(take l: List[i32]) { return; }
+export func Reject(v: i32, take l: List[i32]): i32 fails Rejected { if v == 0 { Eat(take l); return 0; } fail Rejected { L: take l }; }

@@ -1,0 +1,9 @@
+{
+  "caseId": "c1",
+  "classification": "constant-return-non-detection",
+  "contractStatus": "C33 remains contract-unsound independently of detection",
+  "exitCode": 42,
+  "instrumentation": "none",
+  "stderr": "",
+  "stdout": ""
+}

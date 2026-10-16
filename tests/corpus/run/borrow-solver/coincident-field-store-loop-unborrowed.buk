@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Valid twin of fail/borrow-solver/coincident-field-store-loop: `h.S` only ever views `other`,
+// so the old value `h.S = Either(.., h.S)` reads at the point that ends its loan stays valid
+// across the reallocating `list.Add`.
+module Main;
+import Std.Kernel.{Rejected};
+struct Holder { S: Span[i32]; }
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Either(first: bool, a: Span[i32], b: Span[i32]): Span[i32] { if first { return a; } return b; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var other: [i32; 1] = [42; 1];
+    var h = Holder { S: other.AsSpan() };
+    var n = 0;
+    while n < 3 {
+        list.Add(7) catch { _ => trap, };
+        h.S = Either(n == 0, other.AsSpan(), h.S);
+        n = n + 1;
+    }
+    return Head(h.S);
+}

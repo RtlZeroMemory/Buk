@@ -1,0 +1,19 @@
+param([Parameter(Mandatory)][string]$Output)
+$ErrorActionPreference='Stop'
+$base=(Get-Location).Path
+function Hash([string]$Path){(Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()}
+function Relative([string]$Path){[IO.Path]::GetRelativePath($base,[IO.Path]::GetFullPath($Path)).Replace('\','/')}
+function Files([string]$Directory){if(Test-Path -LiteralPath $Directory){@(Get-ChildItem -LiteralPath $Directory -File -Recurse|Sort-Object FullName|ForEach-Object{[ordered]@{path=Relative $_.FullName;sha256=Hash $_.FullName;bytes=$_.Length}})}else{@()}}
+$previous=Get-Content .buk/borrow-baseline-integration/i3b/before.json -Raw|ConvertFrom-Json
+$ledger=Get-Content roadmap/assessments/borrow-baseline-001/census.json -Raw|ConvertFrom-Json
+$inputs=@($previous.inputs.path)+@($ledger.sourceFiles.path)+@($ledger.cases.path)+@(git ls-files lib tests/fixtures/borrow-baseline-measurements)+@('tools/buk.ps1','tools/compile-scale.ps1','tools/harness-state.ps1','tools/borrow-matrix.ps1','tests/Buk.Tests/SummaryProductionTests.fs','tests/Buk.Tests/MirQueryFamilyTests.fs','tests/Buk.Tests/BorrowBaselineProductionTests.fs','roadmap/assessments/borrow-baseline-001/census.json','.buk/borrow-baseline-integration/i4/capture-identity.ps1','.buk/borrow-baseline-integration/i4/capture-harness-identity.ps1')
+$inputs=@($inputs|Where-Object{$_ -and(Test-Path -LiteralPath $_ -PathType Leaf)}|Sort-Object -Unique)
+$catalog='.buk/compiler/ready-to-run.json'
+$cli=Get-Content $catalog -Raw|ConvertFrom-Json
+$processPath=(Get-Process -Id $PID).Path
+$resolvedPath=(Get-Command pwsh -CommandType Application|Select-Object -First 1).Source
+$parser=[Management.Automation.Language.Parser].Assembly.Location
+$identity=[ordered]@{phase='I4 independent compiler-free harness on failed-build candidate';sourceCommit=(git rev-parse HEAD).Trim();tree=(git rev-parse 'HEAD^{tree}').Trim();sourceChanges=@(git status --porcelain=v1);driverSha256=Hash 'tools/buk.ps1';scaleSha256=Hash 'tools/compile-scale.ps1';harnessStateSha256=Hash 'tools/harness-state.ps1';captureSha256=Hash '.buk/borrow-baseline-integration/i4/capture-harness-identity.ps1';powerShell=[ordered]@{actualProcessPath=$processPath;actualProcessSha256=Hash $processPath;resolvedCommandPath=$resolvedPath;resolvedCommandSha256=Hash $resolvedPath;parserAssemblyPath=$parser;parserAssemblySha256=Hash $parser;version=$PSVersionTable.PSVersion.ToString()};verificationSetting=$env:BUK_VERIFY;captureEnvironment=@(foreach($name in @('BUK_PERF_PARITY_CAPTURE','BUK_BORROW_BASELINE_PARITY_CAPTURE')){[ordered]@{name=$name;isUnset=(-not(Test-Path "Env:$name"))}});inputs=@($inputs|ForEach-Object{[ordered]@{path=$_;sha256=Hash $_}});testOutputFiles=Files 'tests/Buk.Tests/bin/Release/net10.0/win-x64';testImagesMeaning='Only physical inventory; partial build failed, no test assembly/loaded focus identity qualification.';selectedCli=[ordered]@{catalogPath=$catalog;catalogSha256=Hash $catalog;inputIdentity=$cli.inputIdentity;policy=$cli.facts.policy;images=Files $cli.directory;meaning='Separate old selected physical image, not newly built report telemetry'};command='pwsh ./tools/buk.ps1 harness-test';route='Compiler-free actual wrapper and cell consumers with compiler operations stubbed; no-WithCompiler'}
+if($identity.sourceChanges.Count -or @($identity.captureEnvironment|Where-Object{-not $_.isUnset}).Count){throw 'Source/capture drift at harness boundary'}
+[IO.File]::WriteAllText((Join-Path $base $Output),($identity|ConvertTo-Json -Depth 30)+"`n",[Text.UTF8Encoding]::new($false))
+[ordered]@{sourceCommit=$identity.sourceCommit;tree=$identity.tree;inputFiles=$identity.inputs.Count;physicalTestFiles=$identity.testOutputFiles.Count;selectedCliFiles=$identity.selectedCli.images.Count}|ConvertTo-Json -Compress

@@ -1,0 +1,25 @@
+{
+  "phase": "I4 build FAILED before focus",
+  "sourceCommit": "eac47946a626829f97e21b3a62d45a51079802ea",
+  "tree": "1128d1591f072779d460be8dccfedf23c6ab2f29",
+  "buildExitCode": 1,
+  "diagnostics": [
+    "MirQueryFamilyTests.fs379 FS0072 histogram lambda name type before StartsWith",
+    "MirQueryFamilyTests.fs380 FS0072 histogram lambda name type before StartsWith"
+  ],
+  "focusAttempted": false,
+  "checkAttempted": false,
+  "testOutputAvailability": [
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+      "exists": false
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+      "exists": false
+    }
+  ],
+  "captureFailure": "Strict I4 physical-image capture stopped because required test-directory bukc-host.dll is absent after failed partial build; no complete qualifying test-image tuple produced.",
+  "sourceChanges": [],
+  "capturedUtc": "2026-10-13T20:45:54.8622148Z"
+}

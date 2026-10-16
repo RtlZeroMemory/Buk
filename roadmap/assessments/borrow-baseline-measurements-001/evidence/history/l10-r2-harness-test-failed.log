@@ -1,0 +1,26 @@
+CLEAN dry-run (retention 72h; cutoff 2026-10-10T18:19:40.2464036Z)
+  .buk/test-artifacts: 2 directories, 1 older than retention, 0 receipt-protected; 0.0 MiB
+  artifacts/tests: 1 directories, 1 older than retention, 0 receipt-protected; 0.0 MiB
+  .buk/test-results: 3 directories, 2 older than retention, 1 receipt-protected; 0.0 MiB
+  .buk/linux-lane: 1 directories, 1 older than retention, 0 receipt-protected; 0.0 MiB
+  .buk/compiler: 3 directories, 3 older than retention, 2 receipt-protected; 0.0 MiB
+  .buk/verify-shadow: 2 directories, 1 older than retention, 0 receipt-protected; 0.0 MiB
+CLEAN dry run only; re-run with -Apply to delete the eligible directories.
+CLEAN apply (retention 72h; cutoff 2026-10-10T18:19:40.3100322Z)
+  .buk/test-artifacts: 2 directories, 1 older than retention, 0 receipt-protected; size: pass -Measure
+  .buk/test-artifacts: removed 1
+  artifacts/tests: 1 directories, 1 older than retention, 0 receipt-protected; size: pass -Measure
+  artifacts/tests: removed 1
+  .buk/test-results: 3 directories, 2 older than retention, 1 receipt-protected; size: pass -Measure
+  .buk/test-results: removed 1
+  .buk/linux-lane: 1 directories, 1 older than retention, 0 receipt-protected; size: pass -Measure
+  .buk/linux-lane: removed 1
+  .buk/compiler: 3 directories, 3 older than retention, 2 receipt-protected; size: pass -Measure
+  .buk/compiler: removed 1
+  .buk/verify-shadow: 2 directories, 1 older than retention, 0 receipt-protected; size: pass -Measure
+  .buk/verify-shadow: removed 1
+PASS scalars: lib/Std.Kernel/src/scalars.buk is current
+SCALARS regenerated lib/Std.Kernel/src/scalars.buk
+VERIFY-SHADOW 0 program(s), 0 record(s) with a later-only rejection -> C:\Users\k3nig\AppData\Local\Temp\buk-harness-verify-shadow-00620599c28b4809b407df1052ca9295\failed-run.json (raw: C:\Users\k3nig\AppData\Local\Temp\buk-harness-verify-shadow-00620599c28b4809b407df1052ca9295\shadow-runs\b33027353e0845b8bc5e8ff9e3518380)
+PASS shadow-assert routing
+buk harness-test failed: self-test source admission failure

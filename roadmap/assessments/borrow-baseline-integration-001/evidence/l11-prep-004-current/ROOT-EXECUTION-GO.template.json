@@ -1,0 +1,15 @@
+{
+  "phase": "PENDING ROOT L11 EXECUTION GO; UNEXECUTED; NOT AUTHORITY",
+  "go": false,
+  "sourceCommit": "ACTUAL CLEAN RETENTION HEAD ROOT WILL PIN",
+  "sourceTree": "ACTUAL CLEAN RETENTION TREE ROOT WILL PIN",
+  "requestSha256": "EXACT CURRENT REQUEST SHA ROOT WILL PIN",
+  "owner": "01a13748-509c-7e13-9a48-06b42bb68019",
+  "expectedRows": 95,
+  "commands": [
+    "pwsh ./tools/buk.ps1 build",
+    "pwsh ./tools/buk.ps1 test -Filter <exact current95 filter>",
+    "pwsh ./tools/buk.ps1 check"
+  ],
+  "hostAvailability": "ROOT must grant fresh serialized host envelope after actual readiness; formatter grant gives no execution authority"
+}

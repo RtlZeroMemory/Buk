@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM356
+// The rejected member and its stated interface ceiling live in different source files.
+module Main;
+import Cells.{State, StateOps};
+conform State to StateOps
+{
+    func Bump(change state: State) { state.Config.Value = 42; }
+}
+export func Main(): i32 { return 42; }

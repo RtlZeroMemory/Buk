@@ -1,0 +1,5 @@
+Exception: C:\Users\k3nig\.codex\worktrees\ae84\Buk\.buk\orchestration\2026-10-13\borrow-baseline-001\execution\l11-prep-003-host-serialized-format.ps1:36
+Line |
+  36 |  … Save-State; throw 'Host acquired but other active heavy work remains; …
+     |                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Host acquired but other active heavy work remains; formatter did not run

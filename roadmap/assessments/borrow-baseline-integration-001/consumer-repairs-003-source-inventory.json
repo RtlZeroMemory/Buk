@@ -1,0 +1,2398 @@
+{
+  "phase": "current formatted source declarations only; UNEXECUTED",
+  "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+  "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82",
+  "files": [
+    {
+      "path": "tests/Buk.Tests/BackendTests.fs",
+      "sourceSha256": "1c80424fd825878004cfddb203e7e5a03e1da7fddc53ec178b4fd13b540e97cd",
+      "gitBlob": "5a3d0908965177829fe870ccf11a321d0ceca8b6",
+      "declarations": [
+        {
+          "name": "literal views cannot mutate retained semantic and sealed native products",
+          "line": 25,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Trait(\"Slice\", \"backend\")\nFact; Trait(\"Category\", \"LLVM\")"
+        },
+        {
+          "name": "planner sealed units emit the exact raw admitted product",
+          "line": 193,
+          "kind": "Theory",
+          "inlineRows": 3,
+          "staticRowCount": 3,
+          "attributes": "Theory; Trait(\"Category\", \"LLVM\")\nInlineData(\"release\")\nInlineData(\"o2\")\nInlineData(\"size\")"
+        },
+        {
+          "name": "planner sealed async plans preserve anchors and library object bytes",
+          "line": 229,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\"); Trait(\"Category\", \"Async\")"
+        },
+        {
+          "name": "failure ABI keeps success and failure tags stable",
+          "line": 269,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\"); Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "zero sized aggregates emit without unproved pointer attributes",
+          "line": 298,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\"); Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "layout plan owns aggregate offsets consumed by LLVM",
+          "line": 318,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\")"
+        },
+        {
+          "name": "LLVM verifies and emits object from CodegenReady",
+          "line": 353,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\")"
+        },
+        {
+          "name": "constant fixed-array repeats retain exact payloads and empty shape",
+          "line": 369,
+          "kind": "Theory",
+          "inlineRows": 8,
+          "staticRowCount": 8,
+          "attributes": "Theory; Trait(\"Category\", \"LLVM\"); Trait(\"Category\", \"Native\")\nInlineData(0, 0); InlineData(1, 0); InlineData(3, 0); InlineData(4096, 0)\nInlineData(0, 42); InlineData(1, 42); InlineData(3, 42); InlineData(4096, 42)"
+        },
+        {
+          "name": "zero size fixed-array repeats keep their logical extent",
+          "line": 420,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Theory; Trait(\"Category\", \"LLVM\"); Trait(\"Category\", \"Native\")\nInlineData(0); InlineData(3)"
+        },
+        {
+          "name": "captured allocator operations authenticate and dispatch through provider tables",
+          "line": 433,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\"); Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "owning allocation uses the selected target C scalar width",
+          "line": 462,
+          "kind": "Theory",
+          "inlineRows": 3,
+          "staticRowCount": 3,
+          "attributes": "Theory; Trait(\"Category\", \"LLVM\")\nInlineData(\"C.Long\", 4, 8)\nInlineData(\"C.ULong\", 4, 8)\nInlineData(\"C.WChar\", 2, 4)"
+        },
+        {
+          "name": "retained C scalars use target layout in async frames",
+          "line": 493,
+          "kind": "Theory",
+          "inlineRows": 3,
+          "staticRowCount": 3,
+          "attributes": "Theory; Trait(\"Category\", \"LLVM\"); Trait(\"Category\", \"Async\")\nInlineData(\"C.Int\", 4, 4)\nInlineData(\"C.Long\", 4, 8)\nInlineData(\"C.WChar\", 2, 4)"
+        },
+        {
+          "name": "aggregate layouts reject admitted-range overflow",
+          "line": 538,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\")"
+        },
+        {
+          "name": "fixed array byte multiplication rejects before logical admission",
+          "line": 548,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\")"
+        },
+        {
+          "name": "layout request logical budget counts shared inline fields",
+          "line": 560,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Theory; Trait(\"Category\", \"LLVM\")\nInlineData(15, true)\nInlineData(16, false)"
+        },
+        {
+          "name": "storage-owner nesting is iteratively bounded",
+          "line": 575,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\")"
+        },
+        {
+          "name": "diamond cleanup emission is globally bounded",
+          "line": 590,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\"); Trait(\"Category\", \"Architecture\")"
+        },
+        {
+          "name": "ABI target policy fails closed",
+          "line": 619,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\")"
+        },
+        {
+          "name": "a capture-free closure reclaim folds to no cleanup call",
+          "line": 636,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\"); Trait(\"Category\", \"Callable\")"
+        },
+        {
+          "name": "backend rejects forged ABI before LLVM emission",
+          "line": 654,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\")"
+        },
+        {
+          "name": "backend rejects mutated scalar and foreign physical plans",
+          "line": 721,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\")"
+        },
+        {
+          "name": "ABI plan lends relation-named Look parameters by address",
+          "line": 809,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\")"
+        },
+        {
+          "name": "atomic Bool byte representation is authenticated before LLVM",
+          "line": 866,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\")"
+        },
+        {
+          "name": "link plan rejects argument mutation and missing object",
+          "line": 902,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\")"
+        },
+        {
+          "name": "resolved link observations preserve SDK occurrences and reject changed hashes",
+          "line": 937,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\")"
+        },
+        {
+          "name": "resolved Linux link keeps symbolic libraries and group order",
+          "line": 1020,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\")"
+        },
+        {
+          "name": "recursive reclaim routines are one per component with stable names",
+          "line": 1070,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\"); Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "forged recursive cleanup plans fail admission before emission",
+          "line": 1105,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\")"
+        },
+        {
+          "name": "the cleanup plan refuses inline cycles and weighs recursive components by their inline path",
+          "line": 1163,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"LLVM\")"
+        },
+        {
+          "name": "an AST-scale recursive component builds with one routine and bounded MIR work",
+          "line": 1261,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        }
+      ]
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineLedgerTests.fs",
+      "sourceSha256": "716541e2b35017d00c0983977470025a6a2d92f78b45a5a0b61460a0df0d1402",
+      "gitBlob": "140fbfef95866105f6e5ee3ecbc12c285fc8c70b",
+      "declarations": [
+        {
+          "name": "retained sources live marks stubs and pins reconcile",
+          "line": 1477,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Trait(\"Category\", \"BorrowBaselineLedger\")\nFact"
+        },
+        {
+          "name": "overlap projections keep admission and session evidence separate",
+          "line": 1486,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Theory; InlineData(\"member\"); InlineData(\"census\")"
+        },
+        {
+          "name": "injected reconciliation faults are refused",
+          "line": 1604,
+          "kind": "Theory",
+          "inlineRows": 34,
+          "staticRowCount": 34,
+          "attributes": "Theory\nInlineData(\"row-loss\")\nInlineData(\"stub-loss\")\nInlineData(\"pin-loss\")\nInlineData(\"duplicate-row\")\nInlineData(\"duplicate-source\")\nInlineData(\"duplicate-case\")\nInlineData(\"input-drift\")\nInlineData(\"source-input-drift\")\nInlineData(\"header-drift\")\nInlineData(\"source-drift\")\nInlineData(\"closed-open-row\")\nInlineData(\"self-twin\")\nInlineData(\"missing-twin\")\nInlineData(\"wrong-mechanism-twin\")\nInlineData(\"residual-owner\")\nInlineData(\"residual-trigger\")\nInlineData(\"residual-repair\")\nInlineData(\"ejected-residual\")\nInlineData(\"unreviewed-shrinkage\")\nInlineData(\"missing-ICE-id\")\nInlineData(\"stale-observation\")\nInlineData(\"unproducible-without-evidence\")\nInlineData(\"case-spelling\")\nInlineData(\"FR-exclusion\")\nInlineData(\"historical-row-drift\")\nInlineData(\"stub-variant-loss\")\nInlineData(\"historical-source-marker-loss\")\nInlineData(\"retained-count-drift\")\nInlineData(\"member-source-loss\")\nInlineData(\"member-stage-drift\")\nInlineData(\"member-pin-drift\")\nInlineData(\"open-count-drift\")\nInlineData(\"stub-pin-drift\")\nInlineData(\"closed-without-execution\")"
+        },
+        {
+          "name": "portable observation anchors independently reject identity drift",
+          "line": 1728,
+          "kind": "Theory",
+          "inlineRows": 16,
+          "staticRowCount": 16,
+          "attributes": "Theory\nInlineData(\"sourceCommit\")\nInlineData(\"tree\")\nInlineData(\"compilerSha256\")\nInlineData(\"assemblySha256\")\nInlineData(\"driverSha256\")\nInlineData(\"verificationPolicy\")\nInlineData(\"route\")\nInlineData(\"command\")\nInlineData(\"identityAfter\")\nInlineData(\"evidenceSha256\")\nInlineData(\"evidencePath\")\nInlineData(\"resultCounts\")\nInlineData(\"unrelated-case\")\nInlineData(\"evidenceKind-deleted\")\nInlineData(\"evidenceKind-swapped\")\nInlineData(\"evidenceKind-unknown\")"
+        },
+        {
+          "name": "historical member TRX retains independent counts assembly provenance and identity evidence",
+          "line": 1792,
+          "kind": "Theory",
+          "inlineRows": 9,
+          "staticRowCount": 9,
+          "attributes": "Theory;\n      InlineData(\"counts\");\n      InlineData(\"assemblyPath\");\n      InlineData(\"identityEvidence\");\n      InlineData(\"skipped\");\n      InlineData(\"notExecuted\");\n      InlineData(\"compiler-image\");\n      InlineData(\"policy\");\n      InlineData(\"route\");\n      InlineData(\"route-provenance-deleted\")"
+        },
+        {
+          "name": "retained member identity skipped counts agree with the sole harness owner",
+          "line": 1853,
+          "kind": "Theory",
+          "inlineRows": 3,
+          "staticRowCount": 3,
+          "attributes": "Theory; InlineData(\"skipped\"); InlineData(\"skipped-deleted\"); InlineData(\"notExecuted\")"
+        },
+        {
+          "name": "historical route provenance gaps cannot qualify current observations",
+          "line": 1895,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "ordinal permutation preserves counts and empty inventory loses obligations",
+          "line": 1930,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "ledger-only changes select the reconciliation tests",
+          "line": 1948,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "metadata projection refuses malformed path arrays before discovery",
+          "line": 1968,
+          "kind": "Theory",
+          "inlineRows": 4,
+          "staticRowCount": 4,
+          "attributes": "Theory\nInlineData(\"{}\")\nInlineData(\"\\\"bad\\\"\")\nInlineData(\"[1]\")\nInlineData(\"[\\\"\\\"]\")"
+        },
+        {
+          "name": "metadata captures source tree and exact current engine bytes",
+          "line": 1990,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        }
+      ]
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "sourceSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
+      "gitBlob": "e5fcbc3df6f10c681ee8a523a3ac22ff6bd39970",
+      "declarations": [
+        {
+          "name": "baseline production experiments retain actual phase and solve facts",
+          "line": 310,
+          "kind": "Theory",
+          "inlineRows": 8,
+          "staticRowCount": 8,
+          "attributes": "Trait(\"Slice\", \"borrow\")\nTheory;\n      InlineData(\"c05-live-self\");\n      InlineData(\"c05-kill-at-write\");\n      InlineData(\"c05-divergent-kill\");\n      InlineData(\"c05-overlap-control\");\n      InlineData(\"c20-static-field\");\n      InlineData(\"c20-whole-local\");\n      InlineData(\"c20-deferred-thunk\");\n      InlineData(\"c20-take-callable-field\");\n      Trait(\"Category\", \"BorrowCore\");\n      Trait(\"Category\", \"BorrowBaselineExperiment\")"
+        },
+        {
+          "name": "overlap control refuses unrelated phase and diagnostic neighbors",
+          "line": 496,
+          "kind": "Theory",
+          "inlineRows": 8,
+          "staticRowCount": 8,
+          "attributes": "Theory;\n      InlineData(\"wrong-id\");\n      InlineData(\"wrong-stage\");\n      InlineData(\"wrong-category\");\n      InlineData(\"compiler-invariant\");\n      InlineData(\"wrong-count\");\n      InlineData(\"accepted\");\n      InlineData(\"wrong-admission\");\n      InlineData(\"accepted-admission\");\n      Trait(\"Category\", \"BorrowBaselineExperiment\")"
+        },
+        {
+          "name": "measurement fixtures count materialized production loans and live width",
+          "line": 548,
+          "kind": "Theory",
+          "inlineRows": 15,
+          "staticRowCount": 15,
+          "attributes": "Theory;\n      InlineData(\"loans-live\", 0);\n      InlineData(\"loans-live\", 1);\n      InlineData(\"loans-live\", 8);\n      InlineData(\"loans-live\", 32);\n      InlineData(\"loans-live\", 64);\n      InlineData(\"loans-sequential\", 0);\n      InlineData(\"loans-sequential\", 1);\n      InlineData(\"loans-sequential\", 8);\n      InlineData(\"loans-sequential\", 32);\n      InlineData(\"loans-sequential\", 64);\n      InlineData(\"loans-disjoint\", 0);\n      InlineData(\"loans-disjoint\", 1);\n      InlineData(\"loans-disjoint\", 8);\n      InlineData(\"loans-disjoint\", 32);\n      InlineData(\"loans-disjoint\", 64);\n      Trait(\"Category\", \"BorrowBaselineExperiment\");\n      Trait(\"Category\", \"BorrowBaselineMeasurement\")"
+        },
+        {
+          "name": "measurement loan fixture rejects a write while its borrowed result is live",
+          "line": 650,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowBaselineExperiment\"); Trait(\"Category\", \"BorrowBaselineMeasurement\")"
+        }
+      ]
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineReplayTests.fs",
+      "sourceSha256": "8becab4593b0c4d48689cc63bc559dcd11798c412a9b641b2a835ca752f5f716",
+      "gitBlob": "afe3d03bfd0b84f8282caddf96f3bbc76deba0a4",
+      "declarations": [
+        {
+          "name": "genuine native marker125 survives both engines snapshot replay and census projection",
+          "line": 369,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Trait(\"Category\", \"BorrowBaselineReplay\")\nFact"
+        },
+        {
+          "name": "actual complete fault collection enters the ledger with failed replay rows still open",
+          "line": 499,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "raw failed cases stay open with absent optional tags and accept programme ejection",
+          "line": 550,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "consumed raw evidence refuses altered facts counts and failed case closure",
+          "line": 582,
+          "kind": "Theory",
+          "inlineRows": 11,
+          "staticRowCount": 11,
+          "attributes": "Theory\nInlineData(\"replay-passed\", \"observation raw replayResult \")\nInlineData(\"replay-deleted\", \"failed replay closure \")\nInlineData(\"class-swapped\", \"observation raw oracleClass \")\nInlineData(\"counts-substituted\", \"collection harness counts \")\nInlineData(\"outcome-swapped\", \"observation raw outcome \")\nInlineData(\"exit-swapped\", \"observation raw exitCode \")\nInlineData(\"diagnostics-dropped\", \"observation raw diagnosticIds \")\nInlineData(\"run-pin-deleted\", \"collection anchored evidence \")\nInlineData(\"kind-deleted\", \"anchor evidence kind \")\nInlineData(\"kind-swapped\", \"anchor evidence kind \")\nInlineData(\"bindings-deleted\", \"anchor evidence kind \")"
+        },
+        {
+          "name": "original failed harness counts are measured without entering the strict publication gate",
+          "line": 646,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "actual collection refuses loss class drift identity drift and forbidden marks",
+          "line": 678,
+          "kind": "Theory",
+          "inlineRows": 6,
+          "staticRowCount": 6,
+          "attributes": "Theory\nInlineData(\"dropped\", \"collection discovery\")\nInlineData(\"duplicated\", \"collection discovery\")\nInlineData(\"altered-class\", \"collection canonical judge\")\nInlineData(\"identity\", \"collection execution identity drift\")\nInlineData(\"input\", \"collection input drift\")\nInlineData(\"mark\", \"collection forbidden mark\")"
+        },
+        {
+          "name": "captured source faults fail replay even outside a stated verdict",
+          "line": 713,
+          "kind": "Theory",
+          "inlineRows": 3,
+          "staticRowCount": 3,
+          "attributes": "Trait(\"Category\", \"BorrowBaselineReplay\")\nTheory\nInlineData(\"wrong-code\", \"verdict\")\nInlineData(\"internal-error\", \"verdict\")\nInlineData(\"internal-error\", \"unsupported\")"
+        },
+        {
+          "name": "ordinary and pre-stated unsupported rows remain distinct passing replay outcomes",
+          "line": 729,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "all twenty five assessment source outcomes are retained before replay assertions",
+          "line": 744,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Trait(\"Category\", \"BorrowBaselineReplay\")\nFact"
+        }
+      ]
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowMatrixToolTests.fs",
+      "sourceSha256": "0116fe92aeb3b5d25d9705f80c2fc61833e84db154bde719ba039aac74187246",
+      "gitBlob": "dc8a7b55ca4219f4b48c1c3d2b73b886bd021230",
+      "declarations": [
+        {
+          "name": "engine directory names the loaded compiler assemblies",
+          "line": 889,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Literal\nTrait(\"Category\", \"BorrowMatrix\")\nFact"
+        },
+        {
+          "name": "computed callable nesting admits twelve access cells and available twins",
+          "line": 902,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "one seed reproduces the generated files and another seed changes them",
+          "line": 938,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "a fully fixed slice selection writes exactly its one case",
+          "line": 988,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "a sample holds exactly its distinct rows, one seed reproduces it and another changes it",
+          "line": 1001,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "the triples selection places a row for every admissible C x K x W cell",
+          "line": 1013,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "the evidence selection has finite positive negative and last-use neighbors",
+          "line": 1045,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "the in-process engine records each compiler failure as the command line does",
+          "line": 1086,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "the in-process engine grants what a build names and builds again at most twice",
+          "line": 1131,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "distinct native roots with empty declared dependencies never reuse another request grant",
+          "line": 1203,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "resolved authority refuses a package absent from the current request",
+          "line": 1275,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "a sample size outside 1 to 9999 is refused",
+          "line": 1293,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "a compile over the case limit fails that case as timed out and does not hang",
+          "line": 1309,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "outcomes are identical for any worker count and for shards that share their workers",
+          "line": 1389,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "shards that share their workers build at most Jobs cases at once and share the timeout stop",
+          "line": 1473,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "the runner's self-test passes",
+          "line": 1578,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "an in-process snapshot records what a command-line snapshot records",
+          "line": 1592,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Trait(\"Category\", \"BorrowMatrix\")\nFact"
+        },
+        {
+          "name": "both real engines retain payload deployment and selected SDK occurrence witnesses",
+          "line": 1691,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Trait(\"Category\", \"BorrowMatrix\")\nFact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "source-free evidence retains producer-private native and runtime payload bytes",
+          "line": 1772,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "published artifact engines agree after scratch producer removal and preserve stages",
+          "line": 1851,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "both engines record the same outcome of an internal error, a rejection and a timed-out compile",
+          "line": 1926,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "the planned run named by BUK_BORROW_MATRIX_RUN is built in-process",
+          "line": 2030,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Trait(\"Category\", \"BorrowMatrixEngine\")\nFact"
+        },
+        {
+          "name": "the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error",
+          "line": 2187,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "AbstractClass\nFact"
+        }
+      ]
+    },
+    {
+      "path": "tests/Buk.Tests/CompilationDriverTests.fs",
+      "sourceSha256": "2adf18ae36c8d418982c7f6daf0274c48678c48acee02a5fcb8f193ac04deee1",
+      "gitBlob": "70461e7ab2ee6b96f2ffd59269f6d8f224617fab",
+      "declarations": [
+        {
+          "name": "session and build demand the same driver phases",
+          "line": 204,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Trait(\"Slice\", \"driver\")\nTrait(\"Category\", \"Driver\")\nFact"
+        },
+        {
+          "name": "a build parses its root once and selects imports from that tree",
+          "line": 245,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "outer cancellation is never cached and a later request recomputes the phase",
+          "line": 266,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "capacity is never cached and an inner source rejection is",
+          "line": 320,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "a capacity crossing names a driver key without a machine path in libraries and roots",
+          "line": 378,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "packages sharing a member file at different indices build like separate files",
+          "line": 418,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Theory\nInlineData(\"member\")\nInlineData(\"entry\")"
+        },
+        {
+          "name": "driver queries count toward neither retained nor evaluation capacity",
+          "line": 446,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Theory\nInlineData(\"retained\")\nInlineData(\"evaluations\")"
+        },
+        {
+          "name": "each driver input separates the phase keys on one executor",
+          "line": 477,
+          "kind": "Theory",
+          "inlineRows": 8,
+          "staticRowCount": 8,
+          "attributes": "Theory\nInlineData(\"context\")\nInlineData(\"policy\")\nInlineData(\"profile\")\nInlineData(\"target\")\nInlineData(\"toolchain\")\nInlineData(\"aggregate\")\nInlineData(\"inspect\")\nInlineData(\"instrumentation\")"
+        },
+        {
+          "name": "a session executor kept across a revoked grant prepares its imports again",
+          "line": 560,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"FFI\")"
+        },
+        {
+          "name": "one library compiled for two roots with different authority keeps attribution exact",
+          "line": 597,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"FFI\")"
+        },
+        {
+          "name": "a dependency chain at the load depth limit builds at default query limits",
+          "line": 620,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "a two-package build fits retained and evaluation limits the deleted root wrapper exceeded",
+          "line": 666,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Theory\nInlineData(\"retained\")\nInlineData(\"evaluations\")"
+        }
+      ]
+    },
+    {
+      "path": "tests/Buk.Tests/CompilerCliTests.fs",
+      "sourceSha256": "2354ceb287bf66156fe1f827648b33f5867c62c0e6df05c82c06be9905862844",
+      "gitBlob": "0080a3a5c1dc2c4fcf8630b1f6e03008751e107f",
+      "declarations": [
+        {
+          "name": "every accepted command form parses independent of flag order",
+          "line": 159,
+          "kind": "Theory",
+          "inlineRows": 64,
+          "staticRowCount": 64,
+          "attributes": "Trait(\"Slice\", \"cli\")\nTheory; Trait(\"Category\", \"NativeSpine\")\nInlineData(\"numeric-policy|lib|--out|r.json\", \"numeric-policy [lib] --out=r.json\")\nInlineData(\"numeric-policy|lib|--out|r.json|--strict\", \"numeric-policy [lib] --out=r.json --strict\")\nInlineData(\"numeric-policy|--strict|--out|r.json|lib\", \"numeric-policy [lib] --out=r.json --strict\")\nInlineData(\"numeric-policy|verify-inputs|lib|r.json\", \"numeric-policy verify-inputs [lib;r.json]\")\nInlineData(\"cache|clean\", \"cache clean []\")\nInlineData(\"cache|clean|--rotate-key\", \"cache clean [] --rotate-key\")\nInlineData(\"build|m|--out|o\", \"build [m] --out=o\")\nInlineData(\"build|m|--out|o|--profile|o2\", \"build [m] --out=o --profile=o2\")\nInlineData(\"build|m|--profile|o2|--out|o\", \"build [m] --out=o --profile=o2\")\nInlineData(\"build|m|--out|o|--locked\", \"build [m] --out=o --locked\")\nInlineData(\"build|--locked|m|--out|o\", \"build [m] --out=o --locked\")\nInlineData(\"build|m|--out|o|--locked|--profile|o3\", \"build [m] --out=o --profile=o3 --locked\")\nInlineData(\"build|m|--locked|--profile|o3|--out|o\", \"build [m] --out=o --profile=o3 --locked\")\nInlineData(\"build|--locked|m|--out|o|--profile|o3\", \"build [m] --out=o --profile=o3 --locked\")\nInlineData(\"build|--locked|--profile|o3|m|--out|o\", \"build [m] --out=o --profile=o3 --locked\")\nInlineData(\"--out|o|build|m\", \"build [m] --out=o\")\nInlineData(\"measure|native|m|--out|s\", \"measure native [m] --out=s\")\nInlineData(\"build|m|--out|b|--report|s\", \"build [m] --out=b --report=s\")\nInlineData(\"build|m|--out|b|--native-link-evidence|l.json\", \"build [m] --native-link-evidence=l.json --out=b\")\nInlineData(\"measure|native|m|--out|s|--profile|size\", \"measure native [m] --out=s --profile=size\")\nInlineData(\"measure|native|m|--profile|size|--out|s\", \"measure native [m] --out=s --profile=size\")\nInlineData(\"measure|native|m|--out|s|--build-out|b\", \"measure native [m] --build-out=b --out=s\")\nInlineData(\"measure|native|m|--build-out|b|--out|s\", \"measure native [m] --build-out=b --out=s\")\nInlineData(\"measure|native|m|--out|s|--build-out|b|--profile|o2\",\n                 \"measure native [m] --build-out=b --out=s --profile=o2\")\nInlineData(\"measure|native|m|--profile|o2|--out|s|--build-out|b\",\n                 \"measure native [m] --build-out=b --out=s --profile=o2\")\nInlineData(\"measure|native|m|--build-out|b|--out|s|--profile|o2\",\n                 \"measure native [m] --build-out=b --out=s --profile=o2\")\nInlineData(\"measure|native|m|--build-out|b|--profile|o2|--out|s\",\n                 \"measure native [m] --build-out=b --out=s --profile=o2\")\nInlineData(\"measure|session|m|--out|s\", \"measure session [m] --out=s\")\nInlineData(\"measure|session|m|--out|s|--requests\", \"measure session [m] --out=s --requests\")\nInlineData(\"resolve|m\", \"resolve [m]\")\nInlineData(\"resolve|m|--profile|o2\", \"resolve [m] --profile=o2\")\nInlineData(\"resolve|--profile|o2|m\", \"resolve [m] --profile=o2\")\nInlineData(\"resolve|m|--locked\", \"resolve [m] --locked\")\nInlineData(\"resolve|--locked|m|--profile|o2\", \"resolve [m] --profile=o2 --locked\")\nInlineData(\"package|m|--out|a.zip\", \"package [m] --out=a.zip\")\nInlineData(\"package|m|--out|a.zip|--profile|o2\", \"package [m] --out=a.zip --profile=o2\")\nInlineData(\"package|m|--profile|o2|--out|a.zip\", \"package [m] --out=a.zip --profile=o2\")\nInlineData(\"emit|hir|m\", \"emit hir [m]\")\nInlineData(\"emit|mir|m\", \"emit mir [m]\")\nInlineData(\"emit|llvm|m\", \"emit llvm [m]\")\nInlineData(\"emit|c-header|m\", \"emit c-header [m]\")\nInlineData(\"emit|llvm|m|--profile|o2\", \"emit llvm [m] --profile=o2\")\nInlineData(\"emit|llvm|m|--profile|o2|--raw\", \"emit llvm [m] --profile=o2 --raw\")\nInlineData(\"emit|llvm|m|--raw|--profile|o2\", \"emit llvm [m] --profile=o2 --raw\")\nInlineData(\"ffi|bindgen|h.h|--module|M|--link|d|--out|f\", \"ffi bindgen [h.h] --link=d --module=M --out=f\")\nInlineData(\"ffi|bindgen|buk.toml|--link|d|--module|M|--out|f\",\n                 \"ffi bindgen [buk.toml] --link=d --module=M --out=f\")\nInlineData(\"ffi|verify|m\", \"ffi verify [m]\")\nInlineData(\"authority|grant|m|p1\", \"authority grant [m;p1]\")\nInlineData(\"authority|grant|m|p1|p2\", \"authority grant [m;p1;p2]\")\nInlineData(\"authority|grant|--target|t|m|p1\", \"authority grant [m;p1] --target=t\")\nInlineData(\"authority|grant|m|p1|--target|t\", \"authority grant [m;p1] --target=t\")\nInlineData(\"unsafe-map|m\", \"unsafe-map [m]\")\nInlineData(\"unsafe-map|--json|m\", \"unsafe-map [m] --json\")\nInlineData(\"unsafe-map|m|--json\", \"unsafe-map [m] --json\")\nInlineData(\"explain|api|b|a\", \"explain [api;b;a]\")\nInlineData(\"explain|api|b|a|--json\", \"explain [api;b;a] --json\")\nInlineData(\"explain|ownership|--json|m\", \"explain [ownership;m] --json\")\nInlineData(\"explain|ownership|m|--json\", \"explain [ownership;m] --json\")\nInlineData(\"explain|ffi|m\", \"explain [ffi;m]\")\nInlineData(\"explain|concurrency|m\", \"explain [concurrency;m]\")\nInlineData(\"concurrency-map|m\", \"concurrency-map [m]\")\nInlineData(\"facts|check|m\", \"facts [check;m]\")\nInlineData(\"build|m|--out|o|--diagnostics|json\", \"build [m] --diagnostics=json --out=o\")\nInlineData(\"--diagnostics|human|emit|hir|m\", \"emit hir [m] --diagnostics=human\")"
+        },
+        {
+          "name": "edited structural call anchors agree in fresh and retained sessions",
+          "line": 166,
+          "kind": "Theory",
+          "inlineRows": 3,
+          "staticRowCount": 3,
+          "attributes": "Theory; Trait(\"Category\", \"Query\"); Trait(\"Category\", \"Inference\")\nInlineData(\"Span[T]\", \"data.AsSpan()\")\nInlineData(\"[T; 3]\", \"[data[0], 2, 3]\")\nInlineData(\"[T; 3]\", \"[data[0]; 3]\")"
+        },
+        {
+          "name": "edited callable result backing agrees in fresh and retained sessions",
+          "line": 222,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Query\"); Trait(\"Category\", \"MIR\")"
+        },
+        {
+          "name": "a tool run returns its exit code and optional processor time on every host",
+          "line": 271,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "malformed invocations are usage errors",
+          "line": 303,
+          "kind": "Theory",
+          "inlineRows": 18,
+          "staticRowCount": 18,
+          "attributes": "Theory; Trait(\"Category\", \"NativeSpine\")\nInlineData(\"\", \"usage: missing command\")\nInlineData(\"frob|m\", \"usage: unknown command 'frob'\")\nInlineData(\"build|m\", \"usage: 'build' requires '--out'\")\nInlineData(\"build|m|--out\", \"usage: flag '--out' requires a value\")\nInlineData(\"build|m|--out|a|--out|b\", \"usage: duplicate flag '--out'\")\nInlineData(\"build|m|--out|a|--locked|--locked\", \"usage: duplicate flag '--locked'\")\nInlineData(\"build|m|--out|a|--bogus\", \"usage: unknown flag '--bogus'\")\nInlineData(\"build|m|--out|a|--json\", \"usage: 'build' does not accept '--json'\")\nInlineData(\"resolve|m|--out|a\", \"usage: 'resolve' does not accept '--out'\")\nInlineData(\"build|m|n|--out|a\", \"usage: 'build' has too many arguments\")\nInlineData(\"build|--out|a\", \"usage: 'build' is missing an argument\")\nInlineData(\"measure|m|--out|a\", \"usage: unknown command 'measure'\")\nInlineData(\"authority|grant|m\", \"usage: 'authority grant' is missing an argument\")\nInlineData(\"numeric-policy|verify-inputs|lib\", \"usage: 'numeric-policy verify-inputs' is missing an argument\")\nInlineData(\"ffi|bindgen|h.h|--module|M|--out|f\", \"usage: 'ffi bindgen' requires '--link'\")\nInlineData(\"cache|clean|x\", \"usage: 'cache clean' has too many arguments\")\nInlineData(\"build|m|--out|a|--rotate-key\", \"usage: 'build' does not accept '--rotate-key'\")\nInlineData(\"build|m|--out|a|--diagnostics|xml\", \"usage: '--diagnostics' must be 'human' or 'json', not 'xml'\")"
+        },
+        {
+          "name": "usage errors keep the diagnostics format read before them",
+          "line": 317,
+          "kind": "Theory",
+          "inlineRows": 7,
+          "staticRowCount": 7,
+          "attributes": "Theory; Trait(\"Category\", \"NativeSpine\")\nInlineData(\"--diagnostics|json|build|m\", \"'build' requires '--out'\", true)\nInlineData(\"build|m|--diagnostics|json|--out|a|--out|b\", \"duplicate flag '--out'\", true)\nInlineData(\"build|m|--out|a|--out|b|--diagnostics|json\", \"duplicate flag '--out'\", false)\nInlineData(\"--diagnostics|json|frob\", \"unknown command 'frob'\", true)\nInlineData(\"--diagnostics|json\", \"missing command\", true)\nInlineData(\"build|m|--out|a|--diagnostics|xml\", \"'--diagnostics' must be 'human' or 'json', not 'xml'\", false)\nInlineData(\"build|m\", \"'build' requires '--out'\", false)"
+        },
+        {
+          "name": "help is available as a command and a flag",
+          "line": 338,
+          "kind": "Theory",
+          "inlineRows": 4,
+          "staticRowCount": 4,
+          "attributes": "Theory; Trait(\"Category\", \"NativeSpine\")\nInlineData(\"help\")\nInlineData(\"--help\")\nInlineData(\"build|--help\")\nInlineData(\"help|build\")"
+        },
+        {
+          "name": "the entry point maps help usage and command failures to exit codes",
+          "line": 342,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "facts check exits 1 exactly when it reports an error diagnostic",
+          "line": 353,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "source rendering locates the span and underlines it",
+          "line": 379,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "multi line and empty spans underline their first line",
+          "line": 425,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "unknown files and ranges outside the text keep the structural form",
+          "line": 444,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "CLI renders root and dependency diagnostics at their own source paths",
+          "line": 464,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "resolve locked verifies the lock without writing it",
+          "line": 555,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "ordinary report preserves source and profile failures and never launches the product",
+          "line": 642,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "session request measurement retains work and partial outcomes",
+          "line": 700,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Theory; Trait(\"Category\", \"Query\")\nInlineData(true)\nInlineData(false)"
+        },
+        {
+          "name": "session request measurement preserves a workspace load failure",
+          "line": 797,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Query\")"
+        },
+        {
+          "name": "edited session measurement compares fresh binding and retained borrow proofs",
+          "line": 813,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Theory; Trait(\"Category\", \"Query\"); InlineData(true); InlineData(false)"
+        },
+        {
+          "name": "session edit CLI requires both inputs and fresh requests",
+          "line": 869,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Theory; Trait(\"Category\", \"Query\"); InlineData(\"--edit-member\"); InlineData(\"--edit-source\")"
+        },
+        {
+          "name": "compiler assemblies embed no source revision",
+          "line": 899,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "compiler assemblies embed no checkout path",
+          "line": 929,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "measurement reports carry absolute JIT and GC process counters",
+          "line": 994,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "measure native reports each package compile phase once",
+          "line": 1033,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "measure native spans a dependency library compile and its projection",
+          "line": 1144,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "a borrow conflict renders labelled related spans and exits 1",
+          "line": 1216,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\"); Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "a package bound without its requested authority reports the grant command",
+          "line": 1285,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "native builds render HIR and MIR only when requested",
+          "line": 1363,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "an ungranted canonical owner that binds correctly does not fail the build",
+          "line": 1379,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "trusted declarations require authority while builtin protocol spellings do not",
+          "line": 1396,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "an ungranted package keeps its located syntax errors beside the grant command",
+          "line": 1419,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "every Flag spelling is parsed and every command-table flag is a Flag",
+          "line": 1460,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "JSON failures carry their category fields",
+          "line": 1496,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "the CLI writes usage and infrastructure failures as one JSON object",
+          "line": 1568,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"NativeSpine\")"
+        },
+        {
+          "name": "changed Copy descriptor source produces fresh and retained equivalent current relations",
+          "line": 1610,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Query\")"
+        },
+        {
+          "name": "changed Copy descriptor callee invalidates an unchanged caller loan proof",
+          "line": 1658,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Query\"); Trait(\"Category\", \"MIR\")"
+        },
+        {
+          "name": "changed Copy descriptor callee forces a miss of the unchanged caller loan proof it reused",
+          "line": 1704,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Query\"); Trait(\"Category\", \"MIR\")"
+        }
+      ]
+    },
+    {
+      "path": "tests/Buk.Tests/CorpusTests.fs",
+      "sourceSha256": "958e76adccc57ca4678409066f16b62107e93c2945d97d2c96a97bcd99525cda",
+      "gitBlob": "83a84cc681e7167310ebcdd8665d03977d62019d",
+      "declarations": [
+        {
+          "name": "corpus case",
+          "line": 627,
+          "kind": "Theory",
+          "inlineRows": 0,
+          "staticRowCount": null,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory; MemberData(nameof CorpusTests0.Cases)"
+        },
+        {
+          "name": "corpus case",
+          "line": 635,
+          "kind": "Theory",
+          "inlineRows": 0,
+          "staticRowCount": null,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory; MemberData(nameof CorpusTests1.Cases)"
+        },
+        {
+          "name": "corpus case",
+          "line": 643,
+          "kind": "Theory",
+          "inlineRows": 0,
+          "staticRowCount": null,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory; MemberData(nameof CorpusTests2.Cases)"
+        },
+        {
+          "name": "corpus case",
+          "line": 651,
+          "kind": "Theory",
+          "inlineRows": 0,
+          "staticRowCount": null,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory; MemberData(nameof CorpusTests3.Cases)"
+        },
+        {
+          "name": "corpus case",
+          "line": 659,
+          "kind": "Theory",
+          "inlineRows": 0,
+          "staticRowCount": null,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory; MemberData(nameof CorpusTests4.Cases)"
+        },
+        {
+          "name": "corpus case",
+          "line": 667,
+          "kind": "Theory",
+          "inlineRows": 0,
+          "staticRowCount": null,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory; MemberData(nameof CorpusTests5.Cases)"
+        },
+        {
+          "name": "corpus case",
+          "line": 675,
+          "kind": "Theory",
+          "inlineRows": 0,
+          "staticRowCount": null,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory; MemberData(nameof CorpusTests6.Cases)"
+        },
+        {
+          "name": "corpus case",
+          "line": 683,
+          "kind": "Theory",
+          "inlineRows": 0,
+          "staticRowCount": null,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory; MemberData(nameof CorpusTests7.Cases)"
+        },
+        {
+          "name": "corpus case",
+          "line": 691,
+          "kind": "Theory",
+          "inlineRows": 0,
+          "staticRowCount": null,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory; MemberData(nameof CorpusTests8.Cases)"
+        },
+        {
+          "name": "corpus case",
+          "line": 699,
+          "kind": "Theory",
+          "inlineRows": 0,
+          "staticRowCount": null,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory; MemberData(nameof CorpusTests9.Cases)"
+        },
+        {
+          "name": "corpus case",
+          "line": 707,
+          "kind": "Theory",
+          "inlineRows": 0,
+          "staticRowCount": null,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory; MemberData(nameof CorpusTests10.Cases)"
+        },
+        {
+          "name": "corpus case",
+          "line": 715,
+          "kind": "Theory",
+          "inlineRows": 0,
+          "staticRowCount": null,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory; MemberData(nameof CorpusTests11.Cases)"
+        },
+        {
+          "name": "corpus case",
+          "line": 723,
+          "kind": "Theory",
+          "inlineRows": 0,
+          "staticRowCount": null,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory; MemberData(nameof CorpusTests12.Cases)"
+        },
+        {
+          "name": "corpus case",
+          "line": 731,
+          "kind": "Theory",
+          "inlineRows": 0,
+          "staticRowCount": null,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory; MemberData(nameof CorpusTests13.Cases)"
+        },
+        {
+          "name": "corpus case",
+          "line": 739,
+          "kind": "Theory",
+          "inlineRows": 0,
+          "staticRowCount": null,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory; MemberData(nameof CorpusTests14.Cases)"
+        },
+        {
+          "name": "corpus case",
+          "line": 747,
+          "kind": "Theory",
+          "inlineRows": 0,
+          "staticRowCount": null,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory; MemberData(nameof CorpusTests15.Cases)"
+        },
+        {
+          "name": "spec-mandated diagnostics keep their wording",
+          "line": 783,
+          "kind": "Theory",
+          "inlineRows": 9,
+          "staticRowCount": 9,
+          "attributes": "Trait(\"Category\", \"Corpus\")\nTrait(\"Slice\", \"corpus\")\nTheory\nInlineData(\"fail/text/constant-local.buk\",\n                 \"SEM322\",\n                 \"text constants are admitted only at module and inherent scope\")\nInlineData(\"fail/text/constant-associated.buk\", \"SEM322\", \"associated StringView constants are not admitted\")\nInlineData(\"fail/text/constant-call.buk\", \"SEM322\", \"a text constant takes a single string literal\")\nInlineData(\"fail/text/constant-missing-type.buk\", \"SEM322\", \"requires an explicit StringView annotation\")\nInlineData(\"fail/patterns/alternative-binding-names.buk\", \"SEM047\", \"pattern alternatives must both bind 'left'\")\nInlineData(\"fail/patterns/alternative-binding-types.buk\",\n                 \"SEM047\",\n                 \"differ in type or take mode for binding 'value'\")\nInlineData(\"fail/control/discard-mustdrop.buk\", \"SEM167\", \"discard of 'Resource' would drop a MustDrop obligation\")\nInlineData(\"fail/control/fallible-main-mustdrop-no-cleanup.buk\",\n                 \"SEM138\",\n                 \"Main failure type 'Problem' has MustDrop obligations\")\nInlineData(\"fail/control/fallible-main-display-missing-platform.buk\",\n                 \"SEM005\",\n                 \"declare the Std.Platform dependency\")"
+        },
+        {
+          "name": "exact directives and free-text comments parse",
+          "line": 806,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "a near-miss directive in the header fails the case",
+          "line": 826,
+          "kind": "Theory",
+          "inlineRows": 8,
+          "staticRowCount": 8,
+          "attributes": "Theory\nInlineData(\"// expect-exit 3\")\nInlineData(\"// Expect-exit: 3\")\nInlineData(\"// expect_stdout: x\")\nInlineData(\"// expect-stdout : x\")\nInlineData(\"// EXPECT-ERROR: SEM001\")\nInlineData(\"/// expect-exit: 3\")\nInlineData(\"// Corpus: run\")\nInlineData(\"// deps Std.Kernel\")"
+        },
+        {
+          "name": "a directive after the first code line fails the case",
+          "line": 835,
+          "kind": "Theory",
+          "inlineRows": 4,
+          "staticRowCount": 4,
+          "attributes": "Theory\nInlineData(\"// expect-exit: 3\")\nInlineData(\"// Expect_stdout: late\")\nInlineData(\"// corpus: fail\")\nInlineData(\"export func Helper(): i32 { return 1; } // expect-exit: 3\")"
+        },
+        {
+          "name": "diagnostic codes compare as multisets",
+          "line": 840,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "each positioned expectation needs its own diagnostic",
+          "line": 860,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "internal identities in diagnostic text are detected",
+          "line": 884,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "positions name their file and default to the header file",
+          "line": 908,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "the corpus shards run every case exactly once",
+          "line": 936,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "private text edit rebuilds native and source deleted consumers",
+          "line": 958,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Trait(\"Slice\", \"syntax\")\nFact; Trait(\"Category\", \"Native\"); Trait(\"Category\", \"Projection\")"
+        },
+        {
+          "name": "text constants print exact SC3 bytes",
+          "line": 1046,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "canonical prelude repair preserves unrelated imports and rechecks",
+          "line": 1183,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "startup reports the selected error to stderr",
+          "line": 1223,
+          "kind": "Theory",
+          "inlineRows": 5,
+          "staticRowCount": 5,
+          "attributes": "Theory; Trait(\"Category\", \"Native\")\nInlineData(\"fallible-main-type-name\", \"error: Problem\\n\")\nInlineData(\"fallible-main-lookalike-format\", \"error: Problem\\n\")\nInlineData(\"fallible-main-display\", \"error: formatted\\n\")\nInlineData(\"fallible-main-display-owned\", \"error: owned\\n\")\nInlineData(\"fallible-main-display-panic\", \"error: \")"
+        },
+        {
+          "name": "typed stderr failure discharges the original escaped error",
+          "line": 1244,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        }
+      ]
+    },
+    {
+      "path": "tests/Buk.Tests/DenseParityTests.fs",
+      "sourceSha256": "ded9a5010226254fad4a76a3e99787bc91e853582c1fdbee69834a37872e496e",
+      "gitBlob": "d6a1d15e9a9ceb93f8c7c99bd37a5c9ea19715e8",
+      "declarations": [
+        {
+          "name": "pinned borrow cases decide and charge as at the parent commit",
+          "line": 436,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Trait(\"Slice\", \"mir\")\nTrait(\"Category\", \"PerfParity\")\nFact"
+        },
+        {
+          "name": "seeded relation solutions differ from the parent only by the DS1 error order",
+          "line": 478,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "baseline encoding retains collection tails beyond structured format limits",
+          "line": 493,
+          "kind": "Theory",
+          "inlineRows": 4,
+          "staticRowCount": 4,
+          "attributes": "Theory; InlineData(99); InlineData(100); InlineData(101); InlineData(118)"
+        },
+        {
+          "name": "baseline encoding covers every solution field and telemetry scalar",
+          "line": 565,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "baseline encoding refuses truncated nested error values",
+          "line": 615,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "baseline seeded inputs cover every live field with semantic sensitivity",
+          "line": 636,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        }
+      ]
+    },
+    {
+      "path": "tests/Buk.Tests/LibraryCompilationMemoTests.fs",
+      "sourceSha256": "58760921bdfdb140ec15988339a6a191c7d39d63606d614b2c69fe694a47becd",
+      "gitBlob": "646df1a7b2258641e0ce587736d9a2eff27ac1fd",
+      "declarations": [
+        {
+          "name": "warm build reuses both libraries and reproduces the cold and unmemoized artifacts",
+          "line": 164,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Trait(\"Slice\", \"native\")\nFact; Trait(\"Category\", \"Native\"); Trait(\"Category\", \"Query\")"
+        },
+        {
+          "name": "library source edits miss by content while identical copies and restored sources hit",
+          "line": 244,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\"); Trait(\"Category\", \"Query\")"
+        },
+        {
+          "name": "tampered build outputs are rewritten from the memo's private verified copies",
+          "line": 316,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\"); Trait(\"Category\", \"Projection\")"
+        },
+        {
+          "name": "concurrent identical builds compile each library once",
+          "line": 338,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\"); Trait(\"Category\", \"Query\")"
+        },
+        {
+          "name": "retention is bounded by least recent use and configuration fails closed",
+          "line": 370,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\"); Trait(\"Category\", \"Query\")"
+        },
+        {
+          "name": "authority grants key by scope so ungranted roots never reuse a granted library",
+          "line": 399,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\"); Trait(\"Category\", \"FFI\")"
+        },
+        {
+          "name": "a missing grant is explained on every request and a retained granted library never masks it",
+          "line": 438,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\"); Trait(\"Category\", \"FFI\")"
+        },
+        {
+          "name": "every key input beyond the snapshot identity separates compilations",
+          "line": 505,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Query\")"
+        },
+        {
+          "name": "a request cancelled while waiting on a compiling key leaves the entry to its compiler",
+          "line": 634,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Query\")"
+        },
+        {
+          "name": "a replayed hit crosses request capacity exactly where recompiling would",
+          "line": 718,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Query\")"
+        }
+      ]
+    },
+    {
+      "path": "tests/Buk.Tests/LinkReceiptTests.fs",
+      "sourceSha256": "3671ad69d621a57acd30ddcb3cc194fbdb7742561f5db1d67e845ae969a4d6c0",
+      "gitBlob": "18a382e8905bfe19a537b73d48105b7533a088bb",
+      "declarations": [
+        {
+          "name": "an unchanged build reuses its completed link and leaves identical outputs",
+          "line": 306,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Trait(\"Slice\", \"native\"); Trait(\"Category\", \"LinkReceipt\")\nFact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "a deleted or changed executable is relinked and the receipt reused again",
+          "line": 346,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "a corrupted receipt entry is rejected and the link rebuilt and republished",
+          "line": 372,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "a replaced linker misses the receipt and relinks",
+          "line": 391,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "a changed runtime payload source or destination is relinked and recopied",
+          "line": 423,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "native evidence preserves payload and SDK facts on cold link and receipt reuse",
+          "line": 452,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "Service evidence collisions refuse every canonical protected domain",
+          "line": 576,
+          "kind": "Theory",
+          "inlineRows": 6,
+          "staticRowCount": 6,
+          "attributes": "Theory; Trait(\"Category\", \"Native\")\nInlineData(\"executable\")\nInlineData(\"object\")\nInlineData(\"payload-source\")\nInlineData(\"payload-destination\")\nInlineData(\"system\")\nInlineData(\"sdk\")"
+        },
+        {
+          "name": "evidence failures preserve action error exception and restored observer scope",
+          "line": 610,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "SDK witness detects isolated selected-byte mutation without changing installed SDK",
+          "line": 690,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "CLI evidence paths render typed JSON failures and resolve request-relative output",
+          "line": 754,
+          "kind": "Theory",
+          "inlineRows": 4,
+          "staticRowCount": 4,
+          "attributes": "Theory; Trait(\"Category\", \"Native\")\nInlineData(\"executable\")\nInlineData(\"object\")\nInlineData(\"directory\")\nInlineData(\"relative\")"
+        },
+        {
+          "name": "a substituted dependency entry changes the key and the old executable is never served",
+          "line": 821,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "a revoked grant fails the unchanged build before any receipt is read",
+          "line": 859,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "the plan builder records closedness with its canonical head",
+          "line": 907,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "each current identity and the linker environment change the receipt key on their own",
+          "line": 932,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "LINK and _LINK_ never reach the linker, so a changed response file leaves the fresh-link bytes",
+          "line": 968,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "a changed linker environment misses the receipt and relinks (PERF-PRODUCTS-001 R16)",
+          "line": 999,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "a concurrent build of the same output waits for the receipt holder and never records its link",
+          "line": 1021,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "a foreign writer of the output between link and publication never matches the receipt",
+          "line": 1107,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "a held output lock makes the build wait; cancelling it ends cleanly without writing",
+          "line": 1183,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "concurrent bukc processes keep the shared store index exact",
+          "line": 1235,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        }
+      ]
+    },
+    {
+      "path": "tests/Buk.Tests/MirQueryFamilyTests.fs",
+      "sourceSha256": "99f1625bda71ccf87baec1a43585a9ab63469562bfa7043ad706283f1fa69693",
+      "gitBlob": "90b3fdd0523cf9f346704fca9ef6e038e5109f67",
+      "declarations": [
+        {
+          "name": "an edited program reused charges exactly what its clean compile charges",
+          "line": 179,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Trait(\"Slice\", \"mir\")\nTheory; Trait(\"Category\", \"MirFamily\")\nInlineData(\"use-cleanup\")\nInlineData(\"generic-defer\")"
+        },
+        {
+          "name": "a function that touches the shared substitution catalog is transient and charges once",
+          "line": 193,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MirFamily\")"
+        },
+        {
+          "name": "an equal-contract body edit re-verifies one function and a contract edit propagates",
+          "line": 205,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MirFamily\")"
+        },
+        {
+          "name": "Shadow compares every reused product and Paranoid reuses none",
+          "line": 230,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MirFamily\")"
+        },
+        {
+          "name": "a long call chain verifies its functions without nesting family demands",
+          "line": 243,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MirFamily\")"
+        },
+        {
+          "name": "a type or callee header meaning change misses every product that reads it",
+          "line": 267,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MirFamily\")"
+        },
+        {
+          "name": "roots that enter the shared crossing owner are transient",
+          "line": 284,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MirFamily\")"
+        },
+        {
+          "name": "an aggregate-mode edit script charges every step's mir-work exactly as a clean build",
+          "line": 296,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MirFamily\")"
+        },
+        {
+          "name": "an equal-contract body edit infers one component and a contract edit reaches its callers",
+          "line": 347,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MirFamily\")"
+        },
+        {
+          "name": "registered ready-chain passes run in order and each is followed by its Paranoid hook",
+          "line": 405,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MirFamily\")"
+        },
+        {
+          "name": "a cached pass replays its work and a declared callee read invalidates only by its kind",
+          "line": 461,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Theory; Trait(\"Category\", \"MirFamily\")\nInlineData(true)\nInlineData(false)"
+        },
+        {
+          "name": "a recursive component reads pass inputs in either member order and its callers read outputs",
+          "line": 535,
+          "kind": "Theory",
+          "inlineRows": 4,
+          "staticRowCount": 4,
+          "attributes": "Theory; Trait(\"Category\", \"MirFamily\")\nInlineData(false, false)\nInlineData(false, true)\nInlineData(true, false)\nInlineData(true, true)"
+        },
+        {
+          "name": "a request executor keys no family product and matches the retained route",
+          "line": 623,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MirFamily\")"
+        },
+        {
+          "name": "a pass that reads a function outside its completed callees or its own SCC fails closed",
+          "line": 707,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MirFamily\")"
+        },
+        {
+          "name": "a long chain of generic instances instantiates without nesting demands",
+          "line": 735,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MirFamily\")"
+        }
+      ]
+    },
+    {
+      "path": "tests/Buk.Tests/RequestInputTests.fs",
+      "sourceSha256": "e0046d738f2a79b2953ccd565fc5ebbf3779461e179d50e7e6038bb3d2185389",
+      "gitBlob": "56295380c51cf0cbeda73e8b9f5113e244fe70a1",
+      "declarations": [
+        {
+          "name": "only BuildRequest reads the process environment, directory, console or temporary path",
+          "line": 77,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Trait(\"Slice\", \"cli\"); Trait(\"Category\", \"RequestInputs\")\nFact"
+        },
+        {
+          "name": "an in-process build accepts a manifest relative to the process directory",
+          "line": 138,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"Native\")"
+        },
+        {
+          "name": "the MSVC runtime pair is observed per link, never kept for the process",
+          "line": 161,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "the request temporary directory follows the platform rule over the request",
+          "line": 191,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "an environment snapshot rejects a name that repeats under the platform comparer",
+          "line": 214,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "the process snapshot follows the OS lookup whatever the enumeration order",
+          "line": 226,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "path arguments join the request directory without normalization",
+          "line": 254,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "only path-valued arguments are resolved",
+          "line": 277,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "a command runs in the request directory and writes to the request writers",
+          "line": 353,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "a child process receives exactly the request environment and directory",
+          "line": 385,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "a child process reads an empty standard input",
+          "line": 429,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "a bare program name is searched in the request PATH",
+          "line": 445,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "a PATH search reads only the request PATH",
+          "line": 480,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "a child process starts without a console and with redirected streams",
+          "line": 509,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "only a Linux text-file-busy start failure is retried",
+          "line": 533,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "a start retries while the executable is still open for writing",
+          "line": 567,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        }
+      ]
+    },
+    {
+      "path": "tests/Buk.Tests/RuntimeOracleTests.fs",
+      "sourceSha256": "f36e2dc47b6bb2a4c59fa595224cb3f2727fdc97e852afec55738814f42995bf",
+      "gitBlob": "153f751b3195c1122d73bec8b895f5ae6cc7957f",
+      "declarations": [
+        {
+          "name": "native link observer restores nested failures and isolates concurrent siblings",
+          "line": 826,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Trait(\"Slice\", \"native\"); Trait(\"Category\", \"RuntimeOracle\")\nFact"
+        },
+        {
+          "name": "prepared Buk dependency guard refuses missing poison anchor and admits empty objects",
+          "line": 1000,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "request mode is snapshotted closed and keyed through normal oracle normal",
+          "line": 1030,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "source deleted generic consumer and prepared dependencies keep the captured mode",
+          "line": 1076,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "valid raw owner allocations preserve output and balance",
+          "line": 1274,
+          "kind": "Theory",
+          "inlineRows": 4,
+          "staticRowCount": 4,
+          "attributes": "Theory; InlineData(0); InlineData(1); InlineData(16); InlineData(255)"
+        },
+        {
+          "name": "raw free then read authentic paired control",
+          "line": 1283,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "retired payload and both guards affect the process verdict",
+          "line": 1292,
+          "kind": "Theory",
+          "inlineRows": 3,
+          "staticRowCount": 3,
+          "attributes": "Theory; InlineData(\"p[0]=7;\"); InlineData(\"p[-1]=7;\"); InlineData(\"p[8]=7;\")"
+        },
+        {
+          "name": "every successful resize moves preserves the prefix and retires old storage",
+          "line": 1301,
+          "kind": "Theory",
+          "inlineRows": 4,
+          "staticRowCount": 4,
+          "attributes": "Theory; InlineData(256); InlineData(128); InlineData(64); InlineData(0)"
+        },
+        {
+          "name": "failed moving resize leaves the original alive",
+          "line": 1310,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "physical allocation failure returns null without a quarantine record",
+          "line": 1319,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "writes through old resize storage are detected after successful movement",
+          "line": 1328,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "quarantine forbids reuse across intervening allocations",
+          "line": 1337,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "duplicate and unknown reclamations fail at the oracle boundary",
+          "line": 1348,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Theory; InlineData(\"release(p); release(p);\"); InlineData(\"unsigned char other; release(&other);\")"
+        },
+        {
+          "name": "same owner region end retires children preserves siblings and reentry",
+          "line": 1357,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "unobserved and self compared stale reads document non detection",
+          "line": 1382,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "scratch exits preserve return failure continue and controlled panic",
+          "line": 1414,
+          "kind": "Theory",
+          "inlineRows": 9,
+          "staticRowCount": 9,
+          "attributes": "Theory\nInlineData(\"scratch 4 as temp { let v = try Box[i32].Create(42, in: temp); return Consume(take v); }\", 42)\nInlineData(\"var total = 0; scratch 4 as temp { let v = try Box[i32].Create(42, in: temp); total = Consume(take v); } return total;\",\n                 42)\nInlineData(\"var total = 0; while true { scratch 4 as temp { let v = try Box[i32].Create(42, in: temp); total = Consume(take v); break; } } return total;\",\n                 42)\nInlineData(\"scratch 4 as outer { let left = try Box[i32].Create(20, in: outer); scratch 4 as inner { let right = try Box[i32].Create(22, in: inner); let n = Consume(take right); } return Consume(take left) + 22; }\",\n                 42)\nInlineData(\"if false { scratch 4 as temp { let v = try Box[i32].Create(42, in: temp); let n = Consume(take v); } } fail 7;\",\n                 7)\nInlineData(\"var i = 0; while i < 2 { scratch 4 as temp { let v = try Box[i32].Create(21, in: temp); i = i + 1; if i == 1 { continue; } return Consume(take v) + 21; } } return 0;\",\n                 42)\nInlineData(\"scratch 4 as temp { let v = try Box[i32].Create(42, in: temp); let n = Consume(take v); fail 7; }\", 7)\nInlineData(\"scratch 3 as temp { let v = try Box[i32].Create(42, in: temp); return Consume(take v); }\", 101)\nInlineData(\"scratch 4 as temp { let v = try Box[i32].Create(42, in: temp); let n = Consume(take v); panic; }\", 101)"
+        },
+        {
+          "name": "inner scratch lexical retirement precedes the enclosing function exit",
+          "line": 1430,
+          "kind": "Theory",
+          "inlineRows": 3,
+          "staticRowCount": 3,
+          "attributes": "Theory; InlineData(\"fallthrough\"); InlineData(\"break\"); InlineData(\"continue\")"
+        },
+        {
+          "name": "oracle scratch preserves alignment padding and capacity admission",
+          "line": 1479,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Theory; InlineData(16, 42); InlineData(15, 101)"
+        },
+        {
+          "name": "oracle scratch keeps zero monotonic reclaim and multiple growth boundaries",
+          "line": 1498,
+          "kind": "Theory",
+          "inlineRows": 3,
+          "staticRowCount": 3,
+          "attributes": "Theory\nInlineData(\"scratch 0 as temp { return 42; }\", 42)\nInlineData(\"scratch 4 as temp { let first = try Box[i32].Create(20, in: temp); let ignored = Consume(take first); let second = try Box[i32].Create(22, in: temp); return ignored + Consume(take second); }\",\n                 101)\nInlineData(\"scratch 28 as temp { var values = try List[i32].Create(1, in: temp); values.AddReserved(42); try values.Reserve(1); try values.Reserve(2); return 42; }\",\n                 42)"
+        },
+        {
+          "name": "captured allocator hostile native words reach existing authentication guards",
+          "line": 1516,
+          "kind": "Theory",
+          "inlineRows": 4,
+          "staticRowCount": 4,
+          "attributes": "Theory; InlineData(0); InlineData(1); InlineData(2); InlineData(3)"
+        },
+        {
+          "name": "null resize allocates through the captured System provider and balances reclaim",
+          "line": 1556,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "logical outstanding trap remains before oracle sweep",
+          "line": 1590,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "genuine nonzero System count traps in both runtime modes",
+          "line": 1612,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "logical leak wins over a real canary collision with a balanced sibling",
+          "line": 1630,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Theory; InlineData(true); InlineData(false)"
+        },
+        {
+          "name": "Shared Weak and executable closure cleanup retain logical balance",
+          "line": 1669,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "abrupt trap preserves fatal exit without promising a canary sweep",
+          "line": 1683,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "H08 production sibling rejects and isolated control image exposes stale resize",
+          "line": 1697,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "C33 original probes retain contract unsoundness independently of detection",
+          "line": 1779,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Theory; InlineData(\"c1\"); InlineData(\"c3\")"
+        },
+        {
+          "name": "C33 read through escaped scratch claim authentic paired control",
+          "line": 1829,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "callee using caller scratch preserves the callers active reservation",
+          "line": 1881,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "C33 safe stable backing neighbour retains exact cleanup",
+          "line": 1895,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
+          "name": "oracle marker distinguishes ordinary exit125 from a canary collision",
+          "line": 1909,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        }
+      ]
+    },
+    {
+      "path": "tests/Buk.Tests/SummaryProductionTests.fs",
+      "sourceSha256": "dd0372f7da61f1ad6effe1ff762f5e000187cddc9731ee3da7fc582189e427bc",
+      "gitBlob": "c0f93ea563a5476e03b203668fa1fcb6013d4a62",
+      "declarations": [
+        {
+          "name": "panic closure propagates a reverse ten thousand function chain",
+          "line": 137,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Trait(\"Slice\", \"borrow\")\nFact; Trait(\"Category\", \"MIR\")"
+        },
+        {
+          "name": "panic slot applications expand one level until independently activated",
+          "line": 155,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MIR\")"
+        },
+        {
+          "name": "panic application parents activate only after an actual function event",
+          "line": 192,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MIR\")"
+        },
+        {
+          "name": "panic imports and duplicate application rows preserve every raw binding target",
+          "line": 223,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MIR\")"
+        },
+        {
+          "name": "panic analysis keeps raw seeds call variants initializers duplicate rows and unreachable blocks",
+          "line": 297,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MIR\")"
+        },
+        {
+          "name": "interface contract index preserves first rows missing recipes and one step fallback",
+          "line": 422,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"MIR\")"
+        },
+        {
+          "name": "codegen retirement preserves unchanged function facts and exact work",
+          "line": 513,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Theory; InlineData(false); InlineData(true); Trait(\"Category\", \"BorrowCore\"); Trait(\"Category\", \"Query\")"
+        },
+        {
+          "name": "a recursive component converges from the bottom to every terminating path",
+          "line": 574,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "a self-recursive path adds nothing to the least fixed point",
+          "line": 584,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "measurement summary counters distinguish real SCCs from call chains",
+          "line": 604,
+          "kind": "Theory",
+          "inlineRows": 8,
+          "staticRowCount": 8,
+          "attributes": "Theory;\n      InlineData(\"summary-ring\", 1);\n      InlineData(\"summary-ring\", 2);\n      InlineData(\"summary-ring\", 8);\n      InlineData(\"summary-ring\", 32);\n      InlineData(\"summary-chain\", 1);\n      InlineData(\"summary-chain\", 2);\n      InlineData(\"summary-chain\", 8);\n      InlineData(\"summary-chain\", 32);\n      Trait(\"Category\", \"BorrowCore\");\n      Trait(\"Category\", \"BorrowBaselineMeasurement\")"
+        },
+        {
+          "name": "measurement session reports retain actual summary prefixes and repeat deltas",
+          "line": 646,
+          "kind": "Theory",
+          "inlineRows": 2,
+          "staticRowCount": 2,
+          "attributes": "Theory; InlineData(\"summary-ring\"); InlineData(\"summary-chain\"); Trait(\"Category\", \"BorrowBaselineMeasurement\")"
+        },
+        {
+          "name": "measurement summary snapshots survive generic hits without fresh inference",
+          "line": 708,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowBaselineMeasurement\")"
+        },
+        {
+          "name": "recursive contract inference charges the owner budget and fails closed on exhaustion",
+          "line": 776,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "an exhausted pass budget gives the conservative ceiling as an Explicit contract",
+          "line": 815,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "re-verification rejects a Verified contract that differs from its body",
+          "line": 844,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "a stated contract wider than its body stays Explicit and is admitted",
+          "line": 874,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "an application reads its template's contract at its substitution",
+          "line": 888,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "unrelated dependent extents retain exact ordinary application memo scheduling",
+          "line": 925,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "a component classifies an Unavailable member from its final pass",
+          "line": 963,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "constant-sensitive applications retain visits after nonforwarding components",
+          "line": 1007,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "recursive generic applications follow final contracts with tight pass budgets",
+          "line": 1154,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "recursive applications invalidate bottom and ceiling template contracts",
+          "line": 1202,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "a conformance member without stated relations adopts its slot's contract",
+          "line": 1261,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "an element store into a Change array retains the stored input",
+          "line": 1277,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "P5 infers the binder's mode-based access summary on MIR",
+          "line": 1286,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "re-verification rejects a Verified access summary that differs from its body",
+          "line": 1319,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "a stated access ceiling stays Explicit and a body outside it is SEM201 at the access",
+          "line": 1365,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "HIR holds no inferred relation contract",
+          "line": 1399,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "projection accepts only contracts covering exactly the verified bodies",
+          "line": 1412,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\"); Trait(\"Category\", \"Projection\")"
+        },
+        {
+          "name": "components order a deep call chain and a mutual component without recursion",
+          "line": 1483,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\")"
+        },
+        {
+          "name": "an interface-only projection publishes only contracts that pass P6",
+          "line": 1513,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact; Trait(\"Category\", \"BorrowCore\"); Trait(\"Category\", \"Projection\")"
+        }
+      ]
+    }
+  ],
+  "expectedRows": 95,
+  "newRows": 15,
+  "existingSupportingRows": 2,
+  "sourceDeclsNotExecution": true,
+  "formatterPassed": true,
+  "buildPassed": false
+}

@@ -1,0 +1,40 @@
+{
+  "label": "after-borrow",
+  "at": "2026-10-15T10:29:45.4027645+04:00",
+  "machine": "NULLPTRXDE",
+  "os": "Microsoft Windows 11 Pro 10.0.26200",
+  "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor           ",
+  "logicalProcessors": 16,
+  "physicalMiB": 63131.0,
+  "freePhysicalMiB": 38103.0,
+  "freeCommitMiB": 35663.0,
+  "cpuPercentSamples": [
+    18.0,
+    9.8,
+    3.2,
+    5.8,
+    5.2,
+    3.8,
+    5.6,
+    17.9,
+    7.1,
+    5.7
+  ],
+  "cpuPercentMean": 8.2,
+  "processCount": 358,
+  "busyProcesses": [
+    {
+      "name": "Discord",
+      "id": 22064,
+      "cpuMsIn5s": 1922.0
+    },
+    {
+      "name": "pwsh",
+      "id": 27876,
+      "cpuMsIn5s": 312.0
+    }
+  ],
+  "heavyProcesses": [],
+  "dotnetSdk": "10.0.303",
+  "processorCountCap": null
+}

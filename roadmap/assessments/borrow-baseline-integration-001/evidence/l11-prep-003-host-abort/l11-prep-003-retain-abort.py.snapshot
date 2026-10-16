@@ -1,0 +1,46 @@
+"""BR45 host abort custody; zero formatter invocations, no retry or source repair."""
+from pathlib import Path
+import hashlib,json,os,subprocess
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+COORD=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution')
+OUT=Path(__file__).resolve().parent/'l11-prep-003-host-abort'
+ASSESS=Path('roadmap/assessments/borrow-baseline-integration-001')
+ENV=dict(os.environ,GIT_OPTIONAL_LOCKS='0')
+for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE'):ENV.pop(key,None)
+def git(*args):
+    run=subprocess.run(['git','-C',str(ROOT),*args],capture_output=True,env=ENV)
+    if run.returncode:raise RuntimeError(run.stdout.decode()+run.stderr.decode())
+    return run.stdout
+def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+def save(path,value):path.write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8',newline='\n')
+head=git('rev-parse','HEAD').decode().strip();tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if head!='e42ad9c8bbc077240e651011b0f8bd4e9d18b5e0' or tree!='9c9672cfa67f27260cb616c7d69f76adf4135408' or git('status','--porcelain'):raise RuntimeError('host-aborted source must remain exact clean e42')
+slot=json.loads((COORD/'l11-prep-003-host-slot.json').read_text(encoding='utf-8-sig'))
+release=json.loads((OUT.parent/'l11-prep-003-release.json').read_text(encoding='utf-8'))
+if slot['phase']!='ABORTED_FOREIGN_WORK' or slot['formatterInvocations']!=0 or not slot.get('hostMutexReleasedUtc'):raise RuntimeError('actual host abort required')
+if release['ownedCount'] or release['state']!='RELEASED' or release['outputPacketExists']:raise RuntimeError('actual zero-owned/no-formatter-packet RELEASE required')
+envelope=COORD/'l11-prep-003-host-serialized-format.ps1'
+formatter=ROOT/ASSESS/'evidence/br44-pre-execution-001/format-once.py'
+if sha(envelope)!='7b87577c52ed2b57bed7b17bdb66d173cd7df0bedc9079d16fa8925350cbf912' or sha(formatter)!='72dc5f1cd8c7cc46575890a1ec47aec6e29d91d5db2bc04611b2651e94c83b2e':raise RuntimeError('original invoked envelope/planned formatter byte drift')
+OUT.mkdir(exist_ok=False)
+evidence=ROOT/ASSESS/'evidence/l11-prep-003-host-abort'
+evidence.mkdir(exist_ok=False)
+copies=[(envelope,'invoked-host-envelope.ps1.snapshot'),(COORD/'l11-prep-003-ROOT-FORMATTER-GO.json','root-formatter-go-original.json'),(COORD/'l11-prep-003-host-slot.json','host-acquisition-abort-release-original.json'),(OUT.parent/'l11-prep-003-envelope-command.log','actual-envelope-command-original.log'),(OUT.parent/'l11-prep-003-release.json','owned-pid-creation-release-original.json'),(formatter,'planned-formatter-NOT-INVOKED.py.snapshot'),(Path(__file__),Path(__file__).name+'.snapshot')]
+retained=[]
+for source,name in copies:
+    raw=source.read_bytes()
+    (OUT/name).write_bytes(raw);(evidence/name).write_bytes(raw)
+    retained.append(dict(path=(evidence/name).relative_to(ROOT).as_posix(),bytes=len(raw),sha256=sha(evidence/name),rawGitBlob=git('hash-object','--no-filters',str(evidence/name)).decode().strip()))
+request=ROOT/ASSESS/'consumer-repairs-001-request.json'
+if sha(request)!='1efb62f0fba08055216cc450404e073f1ada57edf3c95de3262361104bdf369b':raise RuntimeError('unexecuted request drift')
+record=dict(phase='L11-PREP-003 HOST ABORTED; RELEASED; formatter NOT EXECUTED',lease='L11-PREP-003',sourceBefore=head,treeBefore=tree,conditionalActualGo=True,hostEnvelopeExit=1,hostPhase=slot['phase'],queuedUtc=slot['queuedUtc'],ownedEnvelopePid=slot['pid'],ownedEnvelopeCreationUtc=slot['creationUtc'],acquiredUtc=slot['acquiredUtc'],hostObservedUtc=slot['hostObservedUtc'],hostMutexReleasedUtc=slot['hostMutexReleasedUtc'],formatterWrapperInvocations=0,formatterInvocations=0,formatterPacketExists=False,actualForeignObservation=slot['foreignActiveHeavy'],foreignObservationMeaning='fresh host-envelope gate only; foreign commands/results are not owned, stopped, changed, messaged or counted as programme evidence',foreignProcessesTouched=False,error=slot['error'],ownedRelease=release,retained=retained,currentRequestSha256=sha(request),expectedRows=95,sourceChanged=False,formatterResult=None,retry=False,buildTestCheckNativeExecuted=False,canonicalPinsRefreshed=False,qualifyingReceipt=False)
+save(ROOT/ASSESS/'l11-prep-003-host-abort.json',record)
+with (ROOT/ASSESS/'journal.md').open('a',encoding='utf-8',newline='\n') as stream:stream.write('\n| INT-E46 | 2026-10-14 local | BR45/L11-PREP-003 exacthost envelope7b87577c invoked once, ownedPID34624 creation07:01:04.3453656Z queued. Acquired sharedmutex07:13:24.9025441Z; freshCIM07:13:25.2026496Z foundforeignheavy31980, ABORTED_FOREIGN_WORK/outerexit1 before formatter. Mutexreleased07:13:25.2160185Z; actualownedPID/creation check07:15:01.8121911Z=0, RELEASED. Formatterwrapper/formatter0, noformatterpacket/sourcechange/retry/build/test/check/native. ExactGO/envelope/hostobservation/error/release/plannedNOTINVOKED72dc bytes retained; foreignwork untouched and noattribution. Current95request1ef remains unexecuted. |\n')
+if git('diff','--name-only','--','src','tests','tools'):raise RuntimeError('source changed during aborted envelope')
+git('diff','--check');git('add','--',ASSESS.as_posix());git('diff','--cached','--check')
+git('commit','-m','Retain serialized host abort with zero formatter invocations and released ownership')
+new_head=git('rev-parse','HEAD').decode().strip();new_tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if git('status','--porcelain'):raise RuntimeError('abort retention must be clean')
+ready=dict(phase='L11-PREP-003 HOST ABORTED; RELEASED; fresh ROOT GO required',attemptedSource=head,attemptedTree=tree,retentionHead=new_head,retentionTree=new_tree,hostEnvelopeExit=1,formatterInvocations=0,formatterPacketExists=False,sourceChanged=False,ownedCount=0,ownedEnvelopePid=slot['pid'],ownedEnvelopeCreationUtc=slot['creationUtc'],requestSha256=sha(request),expectedRows=95,reportPath=str(ROOT/ASSESS/'l11-prep-003-host-abort.json'),reportSha256=sha(ROOT/ASSESS/'l11-prep-003-host-abort.json'),foreignProcessesTouched=False,retry=False,buildTestCheckNativeExecuted=False,clean=True)
+save(OUT/'ABORT-RELEASED.json',ready)
+print(json.dumps(ready))

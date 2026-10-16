@@ -1,0 +1,25 @@
+BUILD full
+Tool 'fantomas' (version '7.0.6') was restored. Available commands: fantomas
+
+Restore was successful.
+TIMING dotnet tool (tool restore): 0.6s, exit 0
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+TIMING dotnet restore (package restore): 1.1s, exit 0
+  Buk.Client -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\src\Buk.Client\bin\Release\net10.0\win-x64\bukc.dll
+  Buk.Base -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\src\Buk.Base\bin\Release\net10.0\win-x64\Buk.Base.dll
+  Buk.SourceSyntax -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\src\Buk.SourceSyntax\bin\Release\net10.0\win-x64\Buk.SourceSyntax.dll
+  Buk.Project -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\src\Buk.Project\bin\Release\net10.0\win-x64\Buk.Project.dll
+  Buk.Semantics -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\src\Buk.Semantics\bin\Release\net10.0\win-x64\Buk.Semantics.dll
+  Buk.Mir -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\src\Buk.Mir\bin\Release\net10.0\win-x64\Buk.Mir.dll
+  Buk.Codegen -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\src\Buk.Codegen\bin\Release\net10.0\win-x64\Buk.Codegen.dll
+  Buk.Backend.Llvm -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\src\Buk.Backend.Llvm\bin\Release\net10.0\win-x64\Buk.Backend.Llvm.dll
+  Buk.Compiler -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\src\Buk.Compiler\bin\Release\net10.0\win-x64\bukc-host.dll
+  Buk.Tests -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:01:45.18
+TIMING dotnet build (full Release rebuild): 105.6s, exit 0

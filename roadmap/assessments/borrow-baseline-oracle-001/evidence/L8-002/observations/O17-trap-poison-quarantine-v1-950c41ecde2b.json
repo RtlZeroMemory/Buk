@@ -1,0 +1,68 @@
+{
+  "anchorId": "oracle-l8-acceptance-002-source",
+  "assemblySha256": "6ea3ab92ce8939c2662406cde98afae44d5cd5bfe950414098575d56e21f6670",
+  "cCompilerSha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+  "caseId": "O17-trap",
+  "classificationArgument": null,
+  "codegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|poison-quarantine-v1|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \u0027Category=RuntimeOracle\u0026(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.null resize allocates through the captured System provider and balances reclaim|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.request mode is snapshotted closed and keyed through normal oracle normal|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.logical outstanding trap remains before oracle sweep|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.callee using caller scratch preserves the callers active reservation|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 safe stable backing neighbour retains exact cleanup|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.oracle scratch preserves alignment padding and capacity admission|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.Shared Weak and executable closure cleanup retain logical balance|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.abrupt trap preserves fatal exit without promising a canary sweep|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.native link observer restores nested failures and isolates concurrent siblings)\u0027",
+  "compilerSha256": "8dce4dc625162cf67adf8511221b9db8af24e8a2b3044eaebce0a1471189b902",
+  "diagnosticIds": [],
+  "driverSha256": "8d1625321149a173d5979b7e50dc065000b4cf43292c2b1d6d3b580448ed93b9",
+  "evidencePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-b3d5a8f162ce4189babccc228eec8c6c\\App\\out",
+  "executableSha256": "391169df47be58b8e087c523d081f2c4b23d938e3866784b740dfce673c50a89",
+  "executableSha256After": "391169df47be58b8e087c523d081f2c4b23d938e3866784b740dfce673c50a89",
+  "exitCode": 103,
+  "identityAfter": {
+    "assemblySha256": "6ea3ab92ce8939c2662406cde98afae44d5cd5bfe950414098575d56e21f6670",
+    "compilerSha256": "8dce4dc625162cf67adf8511221b9db8af24e8a2b3044eaebce0a1471189b902",
+    "driverSha256": "8d1625321149a173d5979b7e50dc065000b4cf43292c2b1d6d3b580448ed93b9",
+    "route": "source",
+    "sourceCommit": "9443e26dd1f8bf2e64836ca781a9b2f515d3d87d",
+    "tree": "f7e574044195e16e0ec66d03b2e84808fe395a0d",
+    "verificationPolicy": "production"
+  },
+  "identityBefore": {
+    "assemblySha256": "6ea3ab92ce8939c2662406cde98afae44d5cd5bfe950414098575d56e21f6670",
+    "compilerSha256": "8dce4dc625162cf67adf8511221b9db8af24e8a2b3044eaebce0a1471189b902",
+    "driverSha256": "8d1625321149a173d5979b7e50dc065000b4cf43292c2b1d6d3b580448ed93b9",
+    "route": "source",
+    "sourceCommit": "9443e26dd1f8bf2e64836ca781a9b2f515d3d87d",
+    "tree": "f7e574044195e16e0ec66d03b2e84808fe395a0d",
+    "verificationPolicy": "production"
+  },
+  "identityStable": true,
+  "inputSha256": "950c41ecde2b933a00937408d1fa6bf382b1ac879e2469722bfabb036c9542f3",
+  "instrumentation": "poison-quarantine-v1",
+  "linkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "memoryOutcome": "recorded-output",
+  "objects": [
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-b3d5a8f162ce4189babccc228eec8c6c\\App\\out\\test.obj",
+      "sha256": "51ff276768d5fa3e72fe0757c2c7241937930bfa738de52c49c8f64a569068b4"
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-b3d5a8f162ce4189babccc228eec8c6c\\App\\out\\Buk.Std.Kernel.obj",
+      "sha256": "aeea6e860b08ef21d5a561ba84b3749603a98f17f11f654a9057fa5424d9e505"
+    }
+  ],
+  "objectsAfter": [
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-b3d5a8f162ce4189babccc228eec8c6c\\App\\out\\test.obj",
+      "sha256": "51ff276768d5fa3e72fe0757c2c7241937930bfa738de52c49c8f64a569068b4"
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-b3d5a8f162ce4189babccc228eec8c6c\\App\\out\\Buk.Std.Kernel.obj",
+      "sha256": "aeea6e860b08ef21d5a561ba84b3749603a98f17f11f654a9057fa5424d9e505"
+    }
+  ],
+  "outcome": "accepted",
+  "phase": "provisional",
+  "route": "source",
+  "sourceCommit": "9443e26dd1f8bf2e64836ca781a9b2f515d3d87d",
+  "stage": "native",
+  "stderr": "",
+  "stdout": "",
+  "tree": "f7e574044195e16e0ec66d03b2e84808fe395a0d",
+  "verificationPolicy": "production"
+}

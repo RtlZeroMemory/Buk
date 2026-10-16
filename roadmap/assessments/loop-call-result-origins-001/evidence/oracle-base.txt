@@ -1,0 +1,88 @@
+### fail/borrow-loop-call-result/backedge-call-store.buk
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-1145324609 (0xBBBBBBBF)
+### fail/borrow-loop-call-result/call-chain.buk
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+### fail/borrow-loop-call-result/callable-call.buk
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+### fail/borrow-loop-call-result/for-loop.buk
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+### fail/borrow-loop-call-result/generic-call.buk
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+### fail/borrow-loop-call-result/method-call.buk
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+### fail/borrow-loop-call-result/mutable-result-carrier.buk
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+### fail/borrow-loop-call-result/nested-call.buk
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+### fail/borrow-loop-call-result/straight-call.buk
+native exit=89 (0x00000059)
+oracle build rc=0
+oracle exit=-572662260 (0xDDDDDE0C)
+### run/borrow-loop-call-result/backedge-call-store-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/call-chain-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/callable-call-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/for-loop-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/fresh-view-each-trip.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/generic-call-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/later-store-outside-loop.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/method-call-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/mutable-result-carrier-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/nested-call-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/result-dead-before-change.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/straight-call-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/unrelated-backedge-view.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)

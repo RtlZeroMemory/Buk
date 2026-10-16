@@ -1,0 +1,50 @@
+BUILD incremental
+  Buk.Mir -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\src\Buk.Mir\bin\Release\net10.0\win-x64\Buk.Mir.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:15.57
+TIMING dotnet build (project src/Buk.Mir/Buk.Mir.fsproj): 16s, exit 0
+BUILD project src/Buk.Mir/Buk.Mir.fsproj; reference changed: True
+  Buk.Codegen -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\src\Buk.Codegen\bin\Release\net10.0\win-x64\Buk.Codegen.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:04.51
+TIMING dotnet build (project src/Buk.Codegen/Buk.Codegen.fsproj): 4.9s, exit 0
+BUILD project src/Buk.Codegen/Buk.Codegen.fsproj; reference changed: True
+  Buk.Backend.Llvm -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\src\Buk.Backend.Llvm\bin\Release\net10.0\win-x64\Buk.Backend.Llvm.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:04.99
+TIMING dotnet build (project src/Buk.Backend.Llvm/Buk.Backend.Llvm.fsproj): 5.4s, exit 0
+BUILD project src/Buk.Backend.Llvm/Buk.Backend.Llvm.fsproj; reference changed: True
+  Buk.Compiler -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\src\Buk.Compiler\bin\Release\net10.0\win-x64\bukc-host.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:07.24
+TIMING dotnet build (project src/Buk.Compiler/Buk.Compiler.fsproj): 7.6s, exit 0
+BUILD project src/Buk.Compiler/Buk.Compiler.fsproj; reference changed: True
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\Buk.Tests\MirQueryFamilyTests.fs(379,17): error FS0072: The type of this expression could not be inferred before accessing its members. Add a type annotation, e.g. (expr: SomeType), to constrain the type before this point. [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\Buk.Tests\Buk.Tests.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\Buk.Tests\MirQueryFamilyTests.fs(380,20): error FS0072: The type of this expression could not be inferred before accessing its members. Add a type annotation, e.g. (expr: SomeType), to constrain the type before this point. [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\Buk.Tests\Buk.Tests.fsproj]
+
+Build FAILED.
+
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\Buk.Tests\MirQueryFamilyTests.fs(379,17): error FS0072: The type of this expression could not be inferred before accessing its members. Add a type annotation, e.g. (expr: SomeType), to constrain the type before this point. [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\Buk.Tests\Buk.Tests.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\Buk.Tests\MirQueryFamilyTests.fs(380,20): error FS0072: The type of this expression could not be inferred before accessing its members. Add a type annotation, e.g. (expr: SomeType), to constrain the type before this point. [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\Buk.Tests\Buk.Tests.fsproj]
+    0 Warning(s)
+    2 Error(s)
+
+Time Elapsed 00:00:34.70
+TIMING dotnet build (project tests/Buk.Tests/Buk.Tests.fsproj): 35.1s, exit 1
+buk build failed: incremental Release rebuild failed: tests/Buk.Tests/Buk.Tests.fsproj

@@ -1,0 +1,93 @@
+"""BR41 successful formatter custody, canonical current-only pins, clean source checkpoint."""
+from pathlib import Path
+import copy,hashlib,json,os,subprocess
+from datetime import datetime,timezone
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'l11-prep-002-format'
+ASSESS=Path('roadmap/assessments/borrow-baseline-integration-001')
+ENV=dict(os.environ,GIT_OPTIONAL_LOCKS='0')
+for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE'):ENV.pop(key,None)
+def git(*args):
+    run=subprocess.run(['git','-C',str(ROOT),*args],capture_output=True,env=ENV)
+    if run.returncode:raise RuntimeError(run.stderr.decode())
+    return run.stdout
+def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+def save(path,value):path.write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8',newline='\n')
+
+result=json.loads((OUT/'format-result.json').read_text(encoding='utf-8'))
+if result['exitCode']!=0 or result['formatterRuns']!=1:raise RuntimeError('actual single formatter PASS required')
+head=git('rev-parse','HEAD').decode().strip()
+if head!=result['sourceCommitBefore'] or head!='ee81cb5a1b6fd8400c4337eec2db16871992a432':raise RuntimeError('formatter source drift')
+actual=git('diff','--name-only').decode().splitlines()
+if sorted(actual)!=sorted(result['changedFiles']):raise RuntimeError('nonformatter source change')
+for path,row in result['after'].items():
+    if sha(ROOT/path)!=row['sha256']:raise RuntimeError('formatter postbyte drift: '+path)
+ledger_path=ROOT/'roadmap/assessments/borrow-baseline-001/census.json'
+original_bytes=ledger_path.read_bytes()
+ledger=json.loads(original_bytes);old=copy.deepcopy(ledger)
+save(OUT/'census-paths.json',[row['path'] for row in ledger['cases'] if row['kind']!='test-method'])
+arguments=['pwsh','./tools/borrow-matrix.ps1','census','-Path','tests/borrow-matrix','-CensusPaths',str(OUT/'census-paths.json'),'-Output',str(OUT/'canonical-source-projection.json')]
+projected=subprocess.run(arguments,cwd=ROOT,env=ENV,capture_output=True)
+(OUT/'canonical-projection.stdout.log').write_bytes(projected.stdout)
+(OUT/'canonical-projection.stderr.log').write_bytes(projected.stderr)
+save(OUT/'canonical-projection-command.json',dict(arguments=arguments,exitCode=projected.returncode,captureExecutionIdentity=False,compiler=False,harness=False,observedUtc=datetime.now(timezone.utc).isoformat()))
+if projected.returncode:raise RuntimeError('canonical current-only source projection failed')
+projection=json.loads((OUT/'canonical-source-projection.json').read_text(encoding='utf-8-sig'))
+actual_cases={row['id']:row for row in projection['cases']}
+if len(actual_cases)!=len(projection['cases']):raise RuntimeError('duplicate canonical ID')
+changes=[]
+for row in ledger['sourceFiles']:
+    current=sha(ROOT/row['path'])
+    if current!=row['sha256']:
+        changes.append(dict(kind='sourceFile',path=row['path'],oldSha256=row['sha256'],currentSha256=current));row['sha256']=current
+for row in ledger['cases']:
+    if row['kind']=='test-method':
+        value=sha(ROOT/row['path']);values=dict(inputSha256=value,sourceSha256=value)
+    else:
+        actual_row=actual_cases[row['id']]
+        if actual_row['kind']!=row['kind']:raise RuntimeError('canonical kind drift')
+        values={key:actual_row[key] for key in ('inputSha256','sourceSha256','header')}
+    for key,value in values.items():
+        if row[key]!=value:
+            changes.append(dict(kind='currentCase',id=row['id'],field=key,old=row[key],current=value));row[key]=value
+if ledger['libraryInputSha256']!=projection['libraryInputSha256']:
+    changes.append(dict(kind='libraryInput',old=ledger['libraryInputSha256'],current=projection['libraryInputSha256']));ledger['libraryInputSha256']=projection['libraryInputSha256']
+for key in old:
+    if key not in ('sourceFiles','cases','libraryInputSha256') and old[key]!=ledger[key]:raise RuntimeError('historical census change')
+for prior,current in zip(old['cases'],ledger['cases'],strict=True):
+    for key in prior:
+        if key not in ('inputSha256','sourceSha256','header') and prior[key]!=current[key]:raise RuntimeError('non-pin case change')
+if len(ledger['rows'])!=549 or len(ledger['cases'])!=279:raise RuntimeError('census population drift')
+if changes:save(ledger_path,ledger)
+
+evidence=ROOT/ASSESS/'evidence/l11-prep-002-format'
+evidence.mkdir(exist_ok=False)
+retained=[]
+for file in sorted(OUT.rglob('*')):
+    if not file.is_file():continue
+    relative=file.relative_to(OUT)
+    destination=evidence/relative
+    destination.parent.mkdir(parents=True,exist_ok=True)
+    destination.write_bytes(file.read_bytes())
+    retained.append(dict(path=destination.relative_to(ROOT).as_posix(),bytes=destination.stat().st_size,sha256=sha(destination)))
+used=Path(__file__)
+(evidence/(used.name+'.snapshot')).write_bytes(used.read_bytes())
+request=ROOT/ASSESS/'consumer-repairs-001-request.json'
+if sha(request)!='4aad8a89fd6dc48882a9be1278904a7ca7bf3831b4d398c6be95aced24084bb9':raise RuntimeError('original95request drift')
+(evidence/'consumer-repairs-001-request-4aad-original.snapshot').write_bytes(request.read_bytes())
+for name in ('consumer-repairs-002-source-inventory.json','consumer-repairs-002-input-inventory.json'):
+    (evidence/(name+'.original.snapshot')).write_bytes((ROOT/ASSESS/name).read_bytes())
+report=dict(phase='L11-PREP-002 supported formatter PASS; current-only source metadata, no build/test/native',lease='L11-PREP-002',sourceBefore=head,treeBefore=result['treeBefore'],formatterRuns=1,formatterExit=0,stdoutSha256=sha(OUT/'format.stdout.log'),stderrSha256=sha(OUT/'format.stderr.log'),stageMeaning='tool restore0; Fantomas src0:1 formatted240 unchanged0 errors; Fantomas tests0:5 formatted157 unchanged0 errors',changedSourceFiles=result['changedFiles'],rawTrackedFSharpBeforeFiles=len(result['before']),retainedArtifacts=retained,currentPinChanges=changes,census=dict(beforeSha256=hashlib.sha256(original_bytes).hexdigest(),currentSha256=sha(ledger_path),historicalRows=549,currentCases=279,sourceRecordsEqual=old['rows']==ledger['rows'],evidenceAnchorsEqual=old['evidenceAnchors']==ledger['evidenceAnchors']),canonicalPinOwner='borrow-matrix.ps1 census without CaptureExecutionIdentity; ledger method/source-file hash rules',originalRequest=dict(path=(evidence/'consumer-repairs-001-request-4aad-original.snapshot').relative_to(ROOT).as_posix(),sha256=sha(request),rows=95,source='8fb123b38cd98defbea31c937a36d58f76042247',unexecuted=True),oldFailedPacketSha256=sha(ROOT/ASSESS/'l11-preparation-001-format-failure.json'),buildTestCheckNativeExecuted=False,qualifyingReceipt=False)
+save(ROOT/ASSESS/'l11-prep-002-format-and-current-pins.json',report)
+with (ROOT/ASSESS/'journal.md').open('a',encoding='utf-8',newline='\n') as stream:stream.write('\n| INT-E43 | 2026-10-14 local | BR41/L11-PREP-002 exactly1supported formatter onactualee81/ddf: toolrestore0/src0(1formatted240unchanged0errors)/tests0(5formatted157unchanged0errors), overall0. Six source files changed; all tracked F# before bytes and changed after bytes/raw output/diffs/used script retained in fresh packet. Canonical metadata census projection then current-only pin reconciliation; no old sourceRecords/observations/anchors or golden repin. Original4aad95request/input/declarations preserved before refresh. No build/test/check/harness/native/benchmark/S3/remote under this lease. |\n')
+goldens=['tests/fixtures/perf-parity/t3-7.json','tests/fixtures/perf-parity/t4-4.json','tests/fixtures/perf-parity/borrow-baseline-live.json','tests/Buk.Tests/DenseParityTests.fs']
+if git('diff',head,'--',*goldens):raise RuntimeError('golden/encoder drift')
+git('diff','--check')
+git('add','--',*result['changedFiles'],'roadmap/assessments/borrow-baseline-001/census.json',ASSESS.as_posix())
+git('diff','--cached','--check')
+git('commit','-m','Retain successful single formatter and current-only pin reconciliation')
+new_head=git('rev-parse','HEAD').decode().strip();new_tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if git('status','--porcelain'):raise RuntimeError('formatted checkpoint must be clean')
+record=dict(phase='formatted SOURCE READY; preparation request refresh pending',sourceCommit=new_head,sourceTree=new_tree,parent=head,formatterExit=0,formatterRuns=1,changedSourceFiles=result['changedFiles'],currentPinChanges=len(changes),censusSha256=sha(ledger_path),formatReportSha256=sha(ROOT/ASSESS/'l11-prep-002-format-and-current-pins.json'),compilerOrHarnessOrNative=False)
+save(OUT/'formatted-source-checkpoint.json',record)
+print(json.dumps(record))

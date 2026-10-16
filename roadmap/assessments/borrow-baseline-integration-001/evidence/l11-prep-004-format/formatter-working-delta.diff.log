@@ -1,0 +1,66 @@
+diff --git a/tests/Buk.Tests/BorrowMatrixToolTests.fs b/tests/Buk.Tests/BorrowMatrixToolTests.fs
+index 11855760c..a10520e20 100644
+--- a/tests/Buk.Tests/BorrowMatrixToolTests.fs
++++ b/tests/Buk.Tests/BorrowMatrixToolTests.fs
+@@ -1698,23 +1698,15 @@ type BorrowMatrixArtifactEngineTests() =
+                 "app/src/main.buk"
+                 "// expect-verdict: accept 42\nmodule Main; export func Main(): i32 { return 42; }"
+ 
+-            for engine, selector in
+-                [ "in-process", []
+-                  "command-line", [ "-Bukc"; Helpers.compilerPath () ] ] do
++            for engine, selector in [ "in-process", []; "command-line", [ "-Bukc"; Helpers.compilerPath () ] ] do
+                 let output = Path.Combine(root, engine)
+ 
+                 let code, text =
+                     BorrowMatrixTools.pwsh
+                         (TimeSpan.FromMinutes 5.0)
+-                        ([ BorrowMatrixTools.script "borrow-matrix.ps1"
+-                           "snapshot" ]
++                        ([ BorrowMatrixTools.script "borrow-matrix.ps1"; "snapshot" ]
+                          @ selector
+-                         @ [ "-Jobs"
+-                             "1"
+-                             "-Path"
+-                             Path.Combine(root, "app")
+-                             "-Output"
+-                             output ])
++                         @ [ "-Jobs"; "1"; "-Path"; Path.Combine(root, "app"); "-Output"; output ])
+ 
+                 File.WriteAllText(Path.Combine(root, engine + "-snapshot.log"), text)
+                 Assert.True(code = 0, text)
+@@ -1771,8 +1763,12 @@ type BorrowMatrixArtifactEngineTests() =
+                             Assert.Single<JsonElement>(
+                                 files.EnumerateArray()
+                                 |> Seq.filter (fun item ->
+-                                    item.GetProperty(if engine = "command-line" then "path" else "Item1").GetString() = path))
+-                        let hash = retainedFile.GetProperty(if engine = "command-line" then "sha256" else "Item2").GetString()
++                                    item.GetProperty(if engine = "command-line" then "path" else "Item1").GetString() = path)
++                            )
++
++                        let hash =
++                            retainedFile.GetProperty(if engine = "command-line" then "sha256" else "Item2").GetString()
++
+                         Assert.Equal(recordedHash, hash)
+ 
+                     for sdk in row.GetProperty("SdkLibraries").EnumerateArray() do
+diff --git a/tests/Buk.Tests/RuntimeOracleTests.fs b/tests/Buk.Tests/RuntimeOracleTests.fs
+index 79452e236..e80a1ba15 100644
+--- a/tests/Buk.Tests/RuntimeOracleTests.fs
++++ b/tests/Buk.Tests/RuntimeOracleTests.fs
+@@ -973,11 +973,14 @@ type RuntimeOracleTests() =
+                 Assert.Equal(row.SystemLibraries.Length, saved.GetProperty("SystemLibraries").GetArrayLength())
+                 Assert.Equal(row.SdkLibraries.Length, saved.GetProperty("SdkLibraries").GetArrayLength())
+                 Assert.Equal(row.RuntimePayloads.Length, saved.GetProperty("RuntimePayloads").GetArrayLength())
+-                for library, retainedLibrary in Seq.zip row.SystemLibraries (saved.GetProperty("SystemLibraries").EnumerateArray()) do
++
++                for library, retainedLibrary in
++                    Seq.zip row.SystemLibraries (saved.GetProperty("SystemLibraries").EnumerateArray()) do
+                     Assert.Equal(3, retainedLibrary.EnumerateObject() |> Seq.length)
+                     Assert.Equal(library.Path, retainedLibrary.GetProperty("Path").GetString())
+                     Assert.Equal(library.RecordedSha256, retainedLibrary.GetProperty("RecordedSha256").GetString())
+                     Assert.Equal(library.CurrentSha256, retainedLibrary.GetProperty("CurrentSha256").GetString())
++
+                 Assert.Equal(row.State, saved.GetProperty("State").GetString())
+                 Assert.Equal(row.CodegenIdentity, saved.GetProperty("CodegenIdentity").GetString())
+                 Assert.Equal(row.OutputPath, saved.GetProperty("OutputPath").GetString())

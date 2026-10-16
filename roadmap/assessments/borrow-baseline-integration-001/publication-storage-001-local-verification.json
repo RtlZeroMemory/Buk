@@ -1,0 +1,40 @@
+{
+  "phase": "compiler-free local custody/Git metadata verification, no source execution or delivery",
+  "utc": "2026-10-13T23:31:20.4689976+00:00",
+  "copiedArtifactCount": 8,
+  "originalCopyHashLengthAndRawBlobFailures": 0,
+  "bundleCommand": "git bundle verify roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-001/oracle-original-history-c00aee72.bundle",
+  "bundleVerifyExit": 0,
+  "bundleVerifyOutput": [
+    "The bundle contains this ref:",
+    "c00aee7275ff13c7e6694911c4e8982a4d905496 refs/heads/slice/borrow-baseline-oracle-001",
+    "The bundle requires this ref:",
+    "f542889c50698bcf42873b74bb2dd5ba39918eeb ",
+    "The bundle uses this hash algorithm: sha1",
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-001/oracle-original-history-c00aee72.bundle is okay"
+  ],
+  "bundleHeads": [
+    "c00aee7275ff13c7e6694911c4e8982a4d905496 refs/heads/slice/borrow-baseline-oracle-001"
+  ],
+  "prerequisite": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+  "originalRangeCount": 54,
+  "mappedRangeCount": 54,
+  "bijectiveMapRows": 54,
+  "orderedParentPairsChecked": 54,
+  "rawImageGitBlob": "e128d4d8b627dd2f3f3fff835b41473765183463",
+  "rawImageBytes": 108977152,
+  "pointerGitBlob": "1dd580b28ca3c90f24839d5adc903da8612cf9fd",
+  "pointerBytes": 134,
+  "pointerLines": [
+    "version https://git-lfs.github.com/spec/v1",
+    "oid sha256:1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+    "size 108977152"
+  ],
+  "originalProofAndReportsPreserved": true,
+  "newExecution": false,
+  "newImportOrCheckout": false,
+  "refsChanged": false,
+  "remoteAction": false,
+  "adopted": false,
+  "meaning": "Copied exact approved archive/map/proofs/reports/upload failure verified locally through hashes and standard Git metadata. Full2199 byte/non-target/metadata claims remain the unchanged original authentic proof and independent consultation, not new compiler/test/final-review evidence. Fresh-repository recovery and remote LFS availability are unperformed."
+}

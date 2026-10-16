@@ -1,0 +1,3 @@
+#include <stddef.h>
+typedef unsigned long long U; struct Table { U abi; void* allocate; void* resize; void* reclaim; }; struct Control { U strong; U weak; U provider; U context; unsigned char payload[1]; }; _Static_assert(offsetof(struct Control,payload)==32, "Shared payload ABI"); static struct Control* control(const void* payload) { return (struct Control*)((unsigned char*)payload - offsetof(struct Control,payload)); }
+static struct Table wrong={2,0,0,0}; static struct Table missing={1,0,0,0}; void oracle_corrupt(const void* value,int fault) { struct Control* captured=control(value); if(fault==0) captured->provider=0; else if(fault==1) captured->context=0; else if(fault==2) captured->provider=(U)&wrong; else captured->provider=(U)&missing; }

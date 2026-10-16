@@ -1,0 +1,49 @@
+{
+  "phase": "compiler-free JSON/hash/source inspection only; no execution qualification",
+  "repairBaseCommit": "6a73883570f8940d000dc5e8a94ea34450456c9f",
+  "memberInterpretationsCorrected": 2,
+  "censusHistoricalInterpretationsCorrected": 2,
+  "embeddedSourceRecordsUnchanged": 549,
+  "allOtherMemberAndCensusFieldsUnchangedExceptCurrentPins": true,
+  "currentMethodPinsChanged": 9,
+  "originalRawArtifactsUnchanged": 7,
+  "rows": 549,
+  "cases": 279,
+  "accounting": {
+    "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
+    "sourceRows": 549,
+    "canonicalCases": 279,
+    "applicableOpenSourceRows": 385,
+    "linkedOpenObligationIds": 385,
+    "nonCensusSourceRows": 164,
+    "candidateSourceRowsByKind": {
+      "control": 29,
+      "diagnostic-stage": 40,
+      "experiment": 1,
+      "false-rejection": 112,
+      "historical": 164,
+      "internal-error": 58,
+      "soundness": 35,
+      "unclassified": 110
+    }
+  },
+  "historicalObservations": 38,
+  "currentObservations": 0,
+  "goldens": [
+    {
+      "path": "tests/fixtures/perf-parity/t3-7.json",
+      "sha256": "d3dcb707e0c8de56d1e42a55a24238d0b5377fe46e0962bd4419dadd67386c51"
+    },
+    {
+      "path": "tests/fixtures/perf-parity/t4-4.json",
+      "sha256": "841b5586f1ad8dcfda2ec2be9f3e06710722c1ec93394fc3b04ece1d88bff831"
+    },
+    {
+      "path": "tests/fixtures/perf-parity/borrow-baseline-live.json",
+      "sha256": "2cc6aa1e5e29e526e4e59c16cbca9591de6604c916410bc1acb9c2da661f5fd3"
+    }
+  ],
+  "preparedMetadataCaptureParserErrors": 0,
+  "priorInspectionFailure": "First compiler-free inspection routine enumerated JsonObject from its PowerShell function, so DeepClone failed and no field-comparison conclusion was established. Corrected by returning the JsonNode without enumeration. This was not compiler/test execution.",
+  "meaning": "Four interpretation corrections plus three source-file/nine method pins only. No artifact/result/source-record/open disposition or old tuple is repinned. Dedicated golden remains original/uncaptured. F# source and guards remain uncompiled/unexecuted."
+}
