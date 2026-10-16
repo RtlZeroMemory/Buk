@@ -2,12 +2,14 @@
 
 Run from the worktree root: python roadmap/assessments/borrow-core-001/members/exits-census.py ffe430cce
 1. Re-pins the sha256 of every census sourceFiles entry, and the inputSha256/sourceSha256 of every
-   test-method case, whose file this branch changed since <base>. A test-method file is re-pinned only
-   when its diff is pure insertion, so every existing method body is byte-identical (printed as the
-   method-body identity). No observation and no compiler, assembly or driver identity is written.
+   test-method case, whose file this branch changed since <base>. A test-method case is re-pinned only
+   when its own method body is byte-identical to <base> (printed as the method-body identity).
+   No observation and no compiler, assembly or driver identity is written.
 2. Records the T2.10 cannot-target proof on claim/C20/place-cleanup-summary: the reason, the
    contract argument and the pins; the affirmative-pipeline-facts gap is closed by the executed MIR
    pin. The row stays open for the integration's executed observation (current-execution).
+3. Adds the soundness row soundness/callable-refinement-drops-backing (BP-R105, BP-R111; T2.12b) with its
+   pins and unsafe twins; its contractRepair is added once the member review clears.
 Idempotent: a second run changes nothing.
 """
 import hashlib
@@ -43,16 +45,35 @@ for source in census['sourceFiles']:
         source['sha256'] = sha(source['path'])
         report.append('source ' + source['path'])
 
+def method_body(text, method):
+    # The test member named ``method``, from its attribute block to the next member.
+    name = '``' + method.split('.')[-1] + '``'
+    lines = text.splitlines()
+    start = next(i for i, line in enumerate(lines) if name in line and 'member' in line)
+    while start > 0 and lines[start - 1].lstrip().startswith(('[<', 'InlineData', 'Trait', '//')):
+        start -= 1
+    end = start + 1
+    while end < len(lines) and not (lines[end].startswith('    [<') or lines[end].startswith('    member ')):
+        end += 1
+    return '
+'.join(lines[start:end])
+
+
 for case in census['cases']:
     path = case.get('path')
     if case.get('kind') != 'test-method' or path not in changed:
         continue
-    assert pure_insertion(path), 'not a pure insertion: ' + path
     digest = sha(path)
     if case['inputSha256'] != digest or case['sourceSha256'] != digest:
+        method = case.get('method') or case['id'].split('#', 1)[1]
+        before = method_body(git('show', base + ':' + path), method)
+        with open(path, encoding='utf-8') as handle:
+            after = method_body(handle.read(), method)
+        identity = 'identical' if before == after else 'CHANGED'
+        assert identity == 'identical' or pure_insertion(path), 'method body changed: ' + case['id']
         case['inputSha256'] = digest
         case['sourceSha256'] = digest
-        report.append('case %s (method body identical: pure insertion in %s)' % (case['id'], path))
+        report.append('case %s (method body %s, %s)' % (case['id'], identity, path))
 
 PROOF = (
     'Cannot-target proof (BORROW-CORE-001 T2.10, EXITS). Place cleanups have one producer, the canonical '

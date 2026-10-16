@@ -408,15 +408,17 @@ module internal BorrowExports =
         elif
             (canCarryBorrow Set.empty function'.ResultType
              || recovery.CallableTypes.Contains function'.ResultType
-             || recovery.AllocationBackedTypes.Contains function'.ResultType)
+             || (contractState = Some Explicit
+                 && recovery.AllocationBackedTypes.Contains function'.ResultType))
             && not returned.IsEmpty
         then
             // Retention is checked store by store (rejectUnretainedStore in forwardLoans);
             // the result relations are compared here, never skipped for an empty contract.
-            // A callable result carries its closure's environment (RR-10). An
-            // allocation-backed result that holds no view is compared too (BP-R111): a
-            // direct caller reads a stated contract as exact, so a stated contract that
-            // omits a Take transfer or a backing would hide that backing from it (SEM358).
+            // A callable result carries its closure's environment (RR-10). A stated contract
+            // of an allocation-backed result that holds no view is compared too (BP-R111): a
+            // direct caller reads it as exact, so one that omits a Take transfer or a backing
+            // would hide that backing from it (SEM358). An inferred contract is the inference
+            // this check repeats.
             let declared =
                 RelationDescriptor.relations function'.Relations
                 |> List.filter (RelationDescriptor.isRetention >> not)
