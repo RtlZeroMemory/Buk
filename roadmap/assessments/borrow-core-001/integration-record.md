@@ -161,3 +161,15 @@ IMPLEMENTED heads below, in the int-c1 order; later READY or FIXED heads are re-
 - **BP-R77 re-pin** (`630977f90`): `integration-census-repin.py 6383be76b --apply`; every drift
   explained by a changed path; a second run reports no change. Output in
   `integration-evidence/census-repin.txt`.
+
+### Focused evidence on the integrated tree (`1212b03d8`, code as of `630977f90`)
+
+Full Release build through `machine.ps1` (0 errors), `grants` PASS. One combined selection of every
+member's focus, both modes:
+`FullyQualifiedName~BorrowRelation|Category=PerfParity|Category=BorrowCore|FullyQualifiedName~MirRenumberingDense|FullyQualifiedName~relation budget|Category=Fuzz|FullyQualifiedName~DenseParityTests|Category=BorrowBaselineLedger|DisplayName~borrow-core|DisplayName~view-replace-result|FullyQualifiedName~MirVerifierTests|FullyQualifiedName~MirBorrowTests`.
+- Production 1422/1422 (`.buk/test-results/be617e945b3640ef8633bcaa46188eb9/k3nig_NULLPTRXDE_2026-10-17_00_23_50_net10.0.trx`).
+- `BUK_VERIFY=shadow-assert` 1422/1422 (`.buk/test-results/f4e5f5eb553d43a89fb02d5df63e404b/k3nig_NULLPTRXDE_2026-10-17_00_33_48_net10.0.trx`).
+- Classes include MirVerifierTests 217, BorrowRelationTests 157, BorrowRelationNativeTests 76,
+  BorrowBaselineLedgerTests 93 (with the new affinity guard), FuzzTests 16, DenseParityTests 9,
+  MirBorrowTests 53, the PerfParity families and 82 corpus cases over the 16 shards.
+- `Slice=architecture` 192/192 (`.buk/test-results/d3c1dc7e2d624253856e8a0e8219e5ff/k3nig_NULLPTRXDE_2026-10-17_00_43_55_net10.0.trx`).
