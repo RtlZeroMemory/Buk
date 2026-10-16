@@ -5434,6 +5434,7 @@ module internal BodyBinding =
                                         bodyRecordCanonicalFix
                                             { Id = "CAN004"
                                               Range = range
+                                              Applicability = MachineApplicable
                                               Replacement = ""
                                               Message = "generic arguments are uniquely inferable and may be omitted"
                                               Facts =
@@ -7555,6 +7556,7 @@ module internal BodyBinding =
                                 bodyRecordCanonicalFix
                                     { Id = "CAN020"
                                       Range = TextRange.create range.Start "try".Length
+                                      Applicability = MachineApplicable
                                       Replacement = ""
                                       Message = "try has no native failure edge or Result transition"
                                       Facts = [ "proof", "visible-contract-infallible" ] }
@@ -13141,6 +13143,7 @@ module internal BodyBinding =
                         bodyRecordCanonicalFix
                             { Id = "CAN002"
                               Range = range
+                              Applicability = MachineApplicable
                               Replacement = ""
                               Message = "terminal Unit return is identical to lexical fallthrough"
                               Facts = [ "proof", "unit-fallthrough"; "function", header.Name ] }

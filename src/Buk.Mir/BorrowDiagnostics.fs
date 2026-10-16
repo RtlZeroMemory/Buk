@@ -149,30 +149,152 @@ module internal BorrowDiagnostics =
 
         sourceFunction, localOrigin, sourcePoint, statementTemporary, instantiation
 
+    // A place's projections below its root as the source spells them (`.A.B`, `[0]`), as
+    // contract diagnostics print boundary paths. A field id with no single declared name, or
+    // a dynamic index, ends the printed path: a shorter path is honest, a guessed one is not.
+    let private placePath (body: UncheckedMir) (place: Place) =
+        let names =
+            lazy
+                (body.Types
+                 |> List.collect (fun definition -> definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                 |> List.groupBy _.FieldId
+                 |> List.choose (fun (field, definitions) ->
+                     match definitions |> List.map _.Name |> List.distinct with
+                     | [ name ] -> Some(field, name)
+                     | _ -> None)
+                 |> Map.ofList)
+
+        let rec render projections =
+            match projections with
+            | [] -> []
+            | projection :: rest ->
+                let step =
+                    match projection with
+                    | FieldProjection field
+                    | CaseFieldProjection(_, field) ->
+                        Map.tryFind field names.Value |> Option.map (fun name -> "." + name)
+                    | IndexProjection index -> Some $"[{index}]"
+                    | RangeProjection(start, finish) -> Some $"[{start}..{finish}]"
+                    | AffineIndexProjection _
+                    | AffineRangeProjection _ -> None
+
+                match step with
+                | Some text -> text :: render rest
+                | None -> []
+
+        render place.Projections |> String.concat ""
+
     let borrowConflictOrigins (body: UncheckedMir) (conflict: BorrowConflict) =
         let sourceFunction, localOrigin, sourcePoint, statementTemporary, instantiation =
             sourceOrigins body conflict.FunctionId
 
-        let sourceOrigin =
-            conflict.SourceParameterIndex
-            |> Option.bind (fun index ->
-                body.LocalOrigins
-                |> List.filter (fun entry -> entry.FunctionId = sourceFunction)
-                |> List.tryItem index
-                |> Option.map _.Origin)
-            |> Option.filter (SyntheticOrigin.isSynthetic >> not)
-            |> Option.orElseWith (fun () -> localOrigin conflict.Source.Root)
+        // The source range of the instruction that stores the temporary (its producing
+        // expression, MirLowering.materializeTemporary) and the stored type, read only for a
+        // statement temporary.
+        let temporaryStore local =
+            let source =
+                body.FunctionApplications
+                |> List.tryFind (fun application -> application.FunctionId = conflict.FunctionId)
+                |> Option.map (fun application ->
+                    MirApplicationLocals.templateOf
+                        conflict.FunctionId
+                        (MirApplicationLocals.templates application.LocalIds)
+                        local)
+                |> Option.defaultValue local
 
-        { FunctionOrigin =
+            Seq.append body.Functions (body.FunctionTemplates |> Seq.map _.Function)
+            |> Seq.filter (fun function' -> function'.FunctionId = sourceFunction)
+            |> Seq.collect (fun function' -> function'.Blocks)
+            |> Seq.tryPick (fun block ->
+                block.Instructions
+                |> List.indexed
+                |> List.tryPick (fun (index, instruction) ->
+                    match MirInstruction.wholeDefinition instruction with
+                    | Some(stored, value) when stored = source && MirValue.isProducedInPlace value ->
+                        body.SourcePoints
+                        |> List.tryFind (fun point ->
+                            point.FunctionId = sourceFunction
+                            && point.BlockId = block.Id
+                            && point.Index = index)
+                        |> Option.map _.Origin
+                        |> Option.filter (SyntheticOrigin.isSynthetic >> not)
+                        |> Option.map (fun origin -> origin, value.Type)
+                    | _ -> None))
+
+        // Builtin storage, views and scalars run no user code when dropped; a nominal, opaque,
+        // erased, callable or raw type might (its cleanup or a member's).
+        let storageOnly typeId =
+            let definitions =
+                body.Types
+                |> List.map (fun definition -> definition.TypeId, definition)
+                |> Map.ofList
+
+            let visited = System.Collections.Generic.HashSet<TypeId>()
+
+            let rec check typeId =
+                if not (visited.Add typeId) then
+                    true
+                else
+                    match Map.tryFind typeId definitions with
+                    | None -> true
+                    | Some definition ->
+                        match definition.Kind with
+                        | MirBox element
+                        | MirView element
+                        | MirMutView element
+                        | MirSpan element
+                        | MirMutableSpan element
+                        | MirList element
+                        | MirOwnedArray element
+                        | MirShared element
+                        | MirWeak element -> check element
+                        | MirSmallList(element, _, _) -> check element
+                        | MirTuple elements -> List.forall check elements
+                        | MirStruct
+                        | MirViewStruct
+                        | MirEnum
+                        | MirFlagsEnum
+                        | MirUnion
+                        | MirFailureSet _
+                        | MirOpaque _
+                        | MirErasedInterface _
+                        | MirSmallListIterator _
+                        | MirAtomic _
+                        | MirRawPointer _
+                        | MirCFunctionPointer _
+                        | MirCallable _ -> false
+
+            check typeId
+
+        let sourceIsStatementTemporary =
+            conflict.SourceParameterIndex.IsNone
+            && statementTemporary (Some conflict.IssuedLocation) conflict.Source.Root
+
+        // The borrowed place's own declaration, by its local (a generic instance's through its
+        // template). A parameter's position is not a key: a closure body receives its captures
+        // as leading parameters that have no declaration of their own, so the n-th declared
+        // origin would name another parameter (BP-R98, a reserved capture named 'scope').
+        // A capture parameter is recorded at its closure's own range, which names no place.
+        let functionOrigin =
             body.FunctionOrigins
             |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction)
             |> Option.map _.Origin
             |> Option.filter (SyntheticOrigin.isSynthetic >> not)
+
+        let sourceOrigin =
+            localOrigin conflict.Source.Root
+            |> Option.filter (fun origin -> Some origin <> functionOrigin)
+
+        let temporary =
+            if sourceIsStatementTemporary then
+                temporaryStore conflict.Source.Root
+            else
+                None
+
+        { FunctionOrigin = functionOrigin
           InstantiationOrigin = instantiation
           SourceOrigin = sourceOrigin
-          SourceIsStatementTemporary =
-            conflict.SourceParameterIndex.IsNone
-            && statementTemporary (Some conflict.IssuedLocation) conflict.Source.Root
+          SourceIsStatementTemporary = sourceIsStatementTemporary
           SourceIsScratchAllocator =
             Seq.append body.Functions (body.FunctionTemplates |> Seq.map _.Function)
             |> Seq.tryFind (fun function' -> function'.FunctionId = conflict.FunctionId)
@@ -181,14 +303,69 @@ module internal BorrowDiagnostics =
           BackingOrigins = conflict.Backings |> List.map (fun (backing, _) -> localOrigin backing.Root)
           ItemOrigin =
             localOrigin conflict.Item.Root
+            |> Option.filter (fun origin -> Some origin <> functionOrigin)
             |> Option.orElseWith (fun () -> sourcePoint false conflict.IssuedLocation)
           IssuedOrigin = sourcePoint false conflict.IssuedLocation
           WitnessUseOrigin = conflict.WitnessUseLocation |> Option.bind (sourcePoint true)
-          ConflictOrigin = sourcePoint true conflict.ConflictLocation |> Option.orElse instantiation }
+          ConflictOrigin = sourcePoint true conflict.ConflictLocation |> Option.orElse instantiation
+          TemporaryOrigin = temporary |> Option.map fst
+          TemporaryCleanupIsStorageOnly = temporary |> Option.exists (snd >> storageOnly)
+          ActivatedOrigin = conflict.ActivatedLocation |> Option.bind (sourcePoint true)
+          SourcePath = placePath body conflict.Source
+          ItemPath = placePath body conflict.Item }
 
     let sourcedBorrowConflict (body: UncheckedMir) (conflict: BorrowConflict) : SourcedBorrowConflict =
         { Borrow = conflict
           BorrowOrigins = borrowConflictOrigins body conflict }
+
+    // The nearest position after `location` (breadth first over the function's control flow,
+    // successors in block order) whose instruction or terminator reads `local`, the use that
+    // keeps a value live across a suspension. Diagnostics only: no verdict reads it.
+    let private nearestLaterRead (body: UncheckedMir) functionId (location: BlockId * int) local =
+        Seq.append body.Functions (body.FunctionTemplates |> Seq.map _.Function)
+        |> Seq.tryFind (fun function' -> function'.FunctionId = functionId)
+        |> Option.bind (fun function' ->
+            let blocks =
+                function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+            let rec reads (value: MirValue) =
+                (match value.Kind with
+                 | MirLoadLocal loaded -> loaded = local
+                 | _ -> false)
+                || MirValue.children value |> List.exists reads
+
+            let readsAt (blockId, index) =
+                Map.tryFind blockId blocks
+                |> Option.exists (fun block ->
+                    match List.tryItem index block.Instructions with
+                    | Some instruction -> MirInstruction.values instruction |> List.exists reads
+                    | None -> MirTerminator.blockValues block.Terminator |> List.exists reads)
+
+            let next (blockId, index) =
+                Map.tryFind blockId blocks
+                |> Option.map (fun block ->
+                    if index < block.Instructions.Length then
+                        [ blockId, index + 1 ]
+                    else
+                        MirTerminator.blockSuccessors block.Terminator
+                        |> List.sortBy BlockId.value
+                        |> List.map (fun successor -> successor, 0))
+                |> Option.defaultValue []
+
+            let visited = System.Collections.Generic.HashSet<BlockId * int>()
+            let pending = System.Collections.Generic.Queue<BlockId * int>(next location)
+            let mutable found = None
+
+            while found.IsNone && pending.Count > 0 do
+                let position = pending.Dequeue()
+
+                if visited.Add position then
+                    if readsAt position then
+                        found <- Some position
+                    else
+                        next position |> List.iter pending.Enqueue
+
+            found)
 
     let sourcedSuspensionConflict (body: UncheckedMir) (conflict: SuspensionConflict) : SourcedSuspensionConflict =
         let sourceFunction, localOrigin, sourcePoint, _, instantiation =
@@ -197,6 +374,21 @@ module internal BorrowDiagnostics =
         { Suspension = conflict
           ValueOrigin = localOrigin conflict.Place.Root
           SuspensionOrigin = sourcePoint true conflict.Location |> Option.orElse instantiation
+          LaterUseOrigin =
+            // A generic instance is read through its template (the SemanticGeneric body holds
+            // the template's blocks, which the instance's locations index).
+            let local =
+                body.FunctionApplications
+                |> List.tryFind (fun application -> application.FunctionId = conflict.FunctionId)
+                |> Option.map (fun application ->
+                    MirApplicationLocals.templateOf
+                        conflict.FunctionId
+                        (MirApplicationLocals.templates application.LocalIds)
+                        conflict.Place.Root)
+                |> Option.defaultValue conflict.Place.Root
+
+            nearestLaterRead body sourceFunction conflict.Location local
+            |> Option.bind (sourcePoint true)
           EnclosingFunctionOrigin =
             body.FunctionOrigins
             |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction)

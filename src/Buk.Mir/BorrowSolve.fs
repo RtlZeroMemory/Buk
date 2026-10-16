@@ -56,6 +56,20 @@ module internal BorrowSolve =
                 loans
                 |> List.forall (fun loan -> Map.tryFind loan firstStructuredConflict |> Option.forall ((=) point)))
 
+    // The points of the conflict errors no witness accounts for (BORROW-WITNESS-001 T3.1,
+    // DIAG-003 item 8): each such error is the program's own conflict, reported at its point
+    // beside every witnessed one. An error is accounted for when its witness became a conflict
+    // or when the structured-child rule folded it into that child's first conflict.
+    let internal unwitnessedConflictPoints (errors: RelationError list) (accounted: RelationError -> bool) =
+        errors
+        |> List.choose (fun error ->
+            match error with
+            | ConflictingLoans(point, _, _)
+            | ConflictingAccess(point, _, _)
+            | InvalidatedLiveBacking(point, _, _) when not (accounted error) -> Some point
+            | _ -> None)
+        |> List.distinct
+
     // The solver's errors and witnesses in the function's point order (decision DS1; the
     // solver's own order breaks ties), and the point key that orders them.
     let private inPointOrder
@@ -112,6 +126,7 @@ module internal BorrowSolve =
         =
         let mutable problem = None
         let conflicts = ResizeArray<BorrowConflict>()
+        let accounted = HashSet<RelationError>()
         let suspensionConflicts = ResizeArray<SuspensionConflict>()
         let pointKey, solution = Relations.solve input |> inPointOrder order pointIds
 
@@ -248,12 +263,17 @@ module internal BorrowSolve =
                           WitnessUse = lastUse
                           WitnessUseLocation = lastUse |> Option.map location
                           ConflictAt = point
-                          ConflictLocation = location point })
+                          ConflictLocation = location point }
+
+                    accounted.Add error |> ignore)
 
             let reported =
                 structuredReports pointKey (fun loan -> (witnessOf loan).IsSome) structuredLoans solution
 
             for error, loan, lastUse in solution.ConflictWitnesses do
+                if not (reported error) then
+                    accounted.Add error |> ignore
+
                 match error with
                 | ConflictingLoans(point, left, right) ->
                     if (loan = left || loan = right) && reported error then
@@ -267,13 +287,12 @@ module internal BorrowSolve =
         // the program's errors even when the solver pairs no witness with them; they are
         // reported at their point. Structural relation errors remain invariants.
         let rules =
-            solution.Errors
-            |> List.choose (function
-                | UnsatisfiedCrossingDemand(point, _, _) -> Some(UnprovenCrossingRequirement, point)
-                | ConflictingLoans(point, _, _)
-                | ConflictingAccess(point, _, _)
-                | InvalidatedLiveBacking(point, _, _) when conflicts.Count = 0 -> Some(UnwitnessedBorrowConflict, point)
-                | _ -> None)
+            (solution.Errors
+             |> List.choose (function
+                 | UnsatisfiedCrossingDemand(point, _, _) -> Some(UnprovenCrossingRequirement, point)
+                 | _ -> None))
+            @ (unwitnessedConflictPoints solution.Errors accounted.Contains
+               |> List.map (fun point -> UnwitnessedBorrowConflict, point))
             |> List.distinct
             |> List.map (fun (rule, point) ->
                 { Rule = rule

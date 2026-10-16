@@ -67,6 +67,19 @@ module internal MirSourceDiagnostics =
                 |> Option.map _.Text
             | _ -> None)
 
+    // An allocator destination parameter is declared `in storage: Allocator`: the `in` keyword
+    // starts its declaration or stands right before its range (source ergonomics, D-alloc).
+    let private allocatorDeclaration (tokens: Token array) (origin: TextRange option) =
+        origin
+        |> Option.exists (fun range ->
+            match tokensIn tokens range |> Array.tryHead with
+            | Some first when first.Kind = InKeyword -> true
+            | _ ->
+                tokens
+                |> Array.filter (fun token -> TextRange.finish token.Range <= range.Start)
+                |> Array.tryLast
+                |> Option.exists (fun token -> token.Kind = InKeyword))
+
     let private quoted fallback =
         function
         | Some name -> $"'{name}'"
@@ -146,10 +159,114 @@ module internal MirSourceDiagnostics =
     let private temporaryResultAdvice =
         "bind the argument to a local first, then borrow from that local"
 
-    // A computed argument lent by a call lives in a hidden local of its statement
+    // The source text of a range, on one line (a multi-line expression is joined by spaces).
+    let private textOf (source: SourceText) (range: TextRange) =
+        let content = Text.content source
+
+        if range.Start >= 0 && range.Start + range.Length <= content.Length then
+            Some(
+                content.Substring(range.Start, range.Length).Split([| '\r'; '\n' |])
+                |> Array.map _.Trim()
+                |> Array.filter ((<>) "")
+                |> String.concat " "
+            )
+        else
+            None
+
+    // CAN023, bind the temporary (BORROW-WITNESS-001 T3.4, FN5): the one repair of a statement
+    // temporary whose borrowed result outlives the statement is to bind it to a local first. The
+    // edit is proved from the witness and the statement's tokens alone, never from rendered text:
+    // the loan is issued in a `let`/`var` statement whose initializer starts with the temporary,
+    // and the temporary is the receiver of a member access (`Make(...).Get()`). Then nothing in
+    // the statement is evaluated before the temporary, so hoisting it into `let temporary = ...;`
+    // keeps the evaluation order, and the only change is that the temporary lives to the end of
+    // the enclosing block instead of its statement. That is semantics-preserving when nothing in
+    // its type runs user cleanup code (machine-applicable); otherwise the later cleanup is an
+    // observable change (maybe-incorrect). Any other shape gets no candidate.
+    let private bindTemporaryFix tokens (source: SourceText) (origins: BorrowConflictOrigins) =
+        match origins.IssuedOrigin, origins.TemporaryOrigin with
+        | Some statement, Some temporary when
+            temporary.Start > statement.Start
+            && TextRange.finish temporary < TextRange.finish statement
+            ->
+            let inStatement = tokensIn tokens statement
+            let content = Text.content source
+
+            let binding =
+                match Array.toList inStatement with
+                | keyword :: name :: _ when
+                    (keyword.Kind = LetKeyword || keyword.Kind = VarKeyword)
+                    && name.Kind = Identifier
+                    ->
+                    inStatement |> Array.tryFindIndex (fun token -> token.Kind = Equal)
+                | _ -> None
+
+            let startsInitializer =
+                binding
+                |> Option.bind (fun equal -> Array.tryItem (equal + 1) inStatement)
+                |> Option.exists (fun first -> first.Range.Start = temporary.Start)
+
+            let receiver =
+                inStatement
+                |> Array.tryFind (fun token -> token.Range.Start >= TextRange.finish temporary)
+                |> Option.exists (fun next -> next.Kind = Dot)
+
+            let terminated =
+                inStatement
+                |> Array.tryLast
+                |> Option.exists (fun last -> last.Kind = Semicolon)
+
+            if startsInitializer && receiver && terminated then
+                let taken =
+                    tokens
+                    |> Array.choose (fun token -> if token.Kind = Identifier then Some token.Text else None)
+                    |> Set.ofArray
+
+                let name =
+                    Seq.initInfinite (fun index -> if index = 0 then "temporary" else $"temporary{index}")
+                    |> Seq.find (taken.Contains >> not)
+
+                let lineStart =
+                    if statement.Start = 0 then
+                        0
+                    else
+                        content.LastIndexOf('\n', statement.Start - 1) + 1
+
+                let indent = content.Substring(lineStart, statement.Start - lineStart)
+
+                let separator =
+                    if String.forall System.Char.IsWhiteSpace indent then
+                        "\n" + indent
+                    else
+                        " "
+
+                let expression = content.Substring(temporary.Start, temporary.Length)
+                let prefix = content.Substring(statement.Start, temporary.Start - statement.Start)
+
+                Some
+                    { Id = "CAN023"
+                      Applicability =
+                        if origins.TemporaryCleanupIsStorageOnly then
+                            MachineApplicable
+                        else
+                            MaybeIncorrect
+                      Range = TextRange.create statement.Start (TextRange.finish temporary - statement.Start)
+                      Replacement = $"let {name} = {expression};{separator}{prefix}{name}"
+                      Message = $"bind the temporary `{expression}` to the local '{name}' before this statement"
+                      Facts =
+                        [ "proof", "statement-temporary-receiver"
+                          "temporary", expression
+                          "local", name ] }
+            else
+                None
+        | _ -> None
+
+    // A computed value lent by a call lives in a hidden local of its statement
     // (ownership.md: it lends within its call statement); that local has no source
     // declaration. A loan of it still live where its scope ends is a view kept past the
-    // statement: SEM354, located at the call that lent it.
+    // statement: SEM354, located at the call that lent it. The message names the temporary's
+    // own expression when lowering recorded it (C25: the receiver whose result dies, not an
+    // argument), and the advice is the repair for that expression.
     let private temporaryResultDiagnostic tokens (source: SourceText) (sourced: SourcedBorrowConflict) =
         let origins = sourced.BorrowOrigins
         let functionName = quoted "a closure" (functionNameIn tokens origins.FunctionOrigin)
@@ -159,19 +276,34 @@ module internal MirSourceDiagnostics =
             |> Option.orElse origins.ConflictOrigin
             |> Option.orElse origins.FunctionOrigin
 
+        let expression = origins.TemporaryOrigin |> Option.bind (textOf source)
+        let fix = bindTemporaryFix tokens source origins
+
+        let message, fact, advice =
+            match expression with
+            | Some expression ->
+                $"a borrowed result in {functionName} outlives the temporary value of `{expression}`, which is dropped at the end of its statement",
+                $"the result borrows from the temporary value of `{expression}`",
+                $"help: bind `{expression}` to a local before this statement, then borrow from that local"
+            | None ->
+                temporaryResultMessage functionName,
+                "the result borrows from a computed value that its statement drops",
+                "help: " + temporaryResultAdvice
+
         { Id = "SEM354"
           Category = Semantic
           Stage = "borrow"
           // A diagnostic without a source range is package-level (decision MD3).
           FileId = range |> Option.map (fun _ -> Text.fileId source)
           Range = range
-          Message = temporaryResultMessage functionName
+          Message = message
           Related =
             related
-                [ origins.WitnessUseOrigin, "the borrowed result is used here, after the statement"
-                  origins.ConflictOrigin, "the computed argument is reclaimed here, at the end of its statement" ]
-          Fixes = []
-          Notes = [ temporaryResultAdvice ] }
+                [ origins.TemporaryOrigin, "the temporary value is created here"
+                  origins.WitnessUseOrigin, "the borrowed result is used here, after the statement"
+                  origins.ConflictOrigin, "the temporary value is dropped here, at the end of its statement" ]
+          Fixes = Option.toList fix
+          Notes = [ fact; advice ] }
 
     let private outlivesStatementTemporary (sourced: SourcedBorrowConflict) =
         match sourced.Borrow.Error with
@@ -235,21 +367,37 @@ module internal MirSourceDiagnostics =
             let origins = sourced.BorrowOrigins
             let sourceName = nameIn tokens origins.SourceOrigin
             let itemName = nameIn tokens origins.ItemOrigin
-            let sourceText = quoted "the borrowed place" sourceName
+
+            // A place is named by its root and the field path below it (T3.2); a statement
+            // temporary by the expression that produced it.
+            let sourceText =
+                match sourceName, origins.TemporaryOrigin |> Option.bind (textOf source) with
+                | Some name, _ -> $"'{name}{origins.SourcePath}'"
+                | None, Some expression -> $"the temporary value of `{expression}`"
+                | None, None -> "the borrowed place"
+
             let happens = happensAt conflict
 
             // A capture that borrows a place carries that place's name; naming both would
             // say the place borrows from itself.
-            let selfNamed = itemName.IsSome && itemName = sourceName
+            let selfNamed =
+                conflict.Item = conflict.Source || (itemName.IsSome && itemName = sourceName)
+
+            // A structured child's Change reservation (BP-R98) has no carrier: the child holds it.
+            let reservation = conflict.ActivatedLocation.IsSome && conflict.Carriers.IsEmpty
 
             let itemText =
                 if selfNamed then
                     "the borrow"
                 else
-                    quoted "the borrowed value" itemName
+                    itemName
+                    |> Option.map (fun name -> $"'{name}{origins.ItemPath}'")
+                    |> Option.defaultValue "the borrowed value"
 
             let message =
-                if selfNamed then
+                if reservation then
+                    $"{sourceText} {happens} here while a structured child's reservation of it is still live"
+                elif selfNamed then
                     $"{sourceText} {happens} here while a borrow of it is still live"
                 else
                     $"{sourceText} {happens} here while {itemText}, which borrows from it, is still live"
@@ -286,11 +434,37 @@ module internal MirSourceDiagnostics =
                     [ otherOrigins.IssuedOrigin, issued
                       otherOrigins.WitnessUseOrigin, $"{otherItem} is also used later here" ])
 
-            let id =
+            let scratchScopeEnd =
                 match conflict.Error, conflict.LoanKind with
-                | ConflictingAccess(_, _, ScopeEndAccess), BackingLoan when origins.SourceIsScratchAllocator ->
-                    "SEM329"
-                | _ -> "SEM202"
+                | ConflictingAccess(_, _, ScopeEndAccess), BackingLoan -> origins.SourceIsScratchAllocator
+                | _ -> false
+
+            let id = if scratchScopeEnd then "SEM329" else "SEM202"
+
+            // The facts (what holds what) are kept apart from the advice (`help:`), which is
+            // derived from what happens at the conflict (T3.3). A change has two repairs that
+            // both compile and observe different values (C26): using the borrow before the
+            // change, or borrowing again after it; the advice names both, and no fix is offered.
+            let fact =
+                if reservation then
+                    $"a structured child reserves {sourceText} for its change until the child joins"
+                else
+                    holds conflict.LoanKind itemText sourceText
+
+            let advice =
+                match origins.WitnessUseOrigin, conflict.Error with
+                | _ when reservation ->
+                    [ $"help: access {sourceText} after the structured child joins, or give the child a separate place to change" ]
+                | None, _ -> []
+                | Some _, _ when scratchScopeEnd ->
+                    [ $"help: end that use of {itemText} inside the scratch block, or allocate what it holds outside the scratch region" ]
+                | Some _, ConflictingAccess(_, _, ScopeEndAccess) ->
+                    [ $"help: end that use of {itemText} before {sourceText} goes out of scope, or declare {sourceText} in a scope that outlives that use" ]
+                | Some _, ConflictingAccess(_, _, (ReadAccess | MoveAccess)) ->
+                    [ $"help: end that use of {itemText} before {sourceText} {happens}" ]
+                | Some _, _ ->
+                    [ $"help: end that use of {itemText} before {sourceText} {happens}, or borrow from {sourceText} again after it"
+                      "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)" ]
 
             sourced,
             { Id = id
@@ -305,20 +479,17 @@ module internal MirSourceDiagnostics =
               Related =
                 related (
                     [ origins.IssuedOrigin, $"{sourceText} is borrowed here"
+                      origins.ActivatedOrigin, $"the structured child's change of {sourceText} becomes active here"
                       origins.WitnessUseOrigin, $"{itemText} is used later here"
                       origins.SourceOrigin, $"{sourceText} is declared here"
+                      origins.TemporaryOrigin, "the temporary value is created here"
                       origins.ItemOrigin, $"{itemText} is declared here" ]
                     @ backings
                     @ otherBorrows
                     @ [ origins.InstantiationOrigin, "this call instantiates the generic body" ]
                 )
               Fixes = []
-              Notes =
-                [ holds conflict.LoanKind itemText sourceText
-                  + (if origins.WitnessUseOrigin.IsSome then
-                         $"; end that use of {itemText} before {sourceText} {happens}"
-                     else
-                         "") ] })
+              Notes = fact :: advice })
         |> List.distinctBy (fun (sourced, diagnostic) ->
             let unnamedSource =
                 if sourced.BorrowOrigins.SourceOrigin.IsNone then
@@ -352,16 +523,16 @@ module internal MirSourceDiagnostics =
                 match sourced.Suspension.Requirement with
                 | NoSuspendRequirement ->
                     $"{value} cannot stay live across this await: its type must not be held while the function is suspended",
-                    $"release {theValue} before the await, or acquire it after the await"
+                    $"help: release {theValue} before the await, or acquire it after the await"
                 | RetainedSharedBackingRequirement ->
                     $"{value} is borrowed across this await without a backing that stays valid while the function is suspended",
-                    "end the borrow before the await, or borrow from a place that outlives the suspension"
+                    "help: end the borrow before the await (move its later use before it), or borrow from a place that outlives the suspension"
                 | ClosureEnvironmentRequirement ->
                     $"{value} holds a closure across this await whose environment is created again while an earlier one from the same closure expression is still held, so one frame slot cannot keep both",
-                    "finish using the earlier closures before the await, or create the closure once outside the loop"
+                    "help: finish using the earlier closures before the await, or create the closure once outside the loop"
                 | ContextRequirement fact ->
                     $"{value} {crossingText fact}, which this await does not guarantee",
-                    "finish using the value before the await"
+                    "help: finish using the value before the await"
 
             { Id = "SEM349"
               Category = Semantic
@@ -372,7 +543,10 @@ module internal MirSourceDiagnostics =
                 |> Option.map (fun _ -> Text.fileId source)
               Range = sourced.SuspensionOrigin |> Option.orElse sourced.EnclosingFunctionOrigin
               Message = message
-              Related = related [ sourced.ValueOrigin, $"{theValue} is declared here" ]
+              Related =
+                related
+                    [ sourced.LaterUseOrigin, $"{theValue} is used here, after the await, so it is live across it"
+                      sourced.ValueOrigin, $"{theValue} is declared here" ]
               Fixes = []
               Notes = [ note ] })
 
@@ -534,6 +708,7 @@ module internal MirSourceDiagnostics =
 
                     let input =
                         match nameIn tokens sourced.SourceOrigin with
+                        | Some name when allocatorDeclaration tokens sourced.SourceOrigin -> $"allocator '{name}'"
                         | Some name -> $"{modeName sourceMode} input '{name}'"
                         | None -> $"one {modeName sourceMode} input"
 
@@ -559,8 +734,17 @@ module internal MirSourceDiagnostics =
                         | false, "" -> $"through write token {token}, {owner}"
                         | false, _ -> $"through write token {token}, which {owner} holds"
 
+                    // A top-level token's referent is one the caller retains into (BP-R75); the
+                    // escape is the source's: its value was read through a write token held inside
+                    // that input, whose referent the caller keeps no backing of (BP-R91, R3-1).
+                    let cause =
+                        match nested, tokenPath with
+                        | false, "" ->
+                            "; that backing comes through a write token held inside the input, whose referent the caller keeps no backing of"
+                        | _ -> "; the caller cannot retain into that token's referent"
+
                     "SEM351",
-                    $"{functionName} stores a value that keeps the allocation backing of {input} {through}; the caller cannot retain into that token's referent",
+                    $"{functionName} stores a value that keeps the allocation backing of {input} {through}{cause}",
                     "pass each write token as its own parameter, or store the value in the caller"
                 | AllocationBackingEscape PastScratchRegion
                 | AllocationBackingEscape(RetainedPastScratchRegion _) ->

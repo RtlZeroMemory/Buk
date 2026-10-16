@@ -1996,6 +1996,18 @@ type BorrowConflictOrigins =
         IssuedOrigin: TextRange option
         WitnessUseOrigin: TextRange option
         ConflictOrigin: TextRange option
+        /// The expression whose value a statement temporary holds (the instruction that stores
+        /// it), when the loan's source is one (BORROW-WITNESS-001 T3.3).
+        TemporaryOrigin: TextRange option
+        /// The temporary's type reaches only builtin storage, views and scalars, so dropping it
+        /// later runs no user cleanup code (a bind-the-temporary repair keeps its meaning).
+        TemporaryCleanupIsStorageOnly: bool
+        /// Where a structured child's Change reservation becomes active (BorrowConflict).
+        ActivatedOrigin: TextRange option
+        /// The field path of the borrowed place and of the holding carrier below their roots
+        /// (`.A.B`, `[0]`), empty when a projection has no single source name (T3.2).
+        SourcePath: string
+        ItemPath: string
     }
 
 type SuspensionConflict =
@@ -2012,10 +2024,15 @@ type SourcedBorrowConflict =
 /// A value that cannot stay live across a suspension, with the source ranges of the value's
 /// declaration, the suspension and the enclosing function.
 type SourcedSuspensionConflict =
-    { Suspension: SuspensionConflict
-      ValueOrigin: TextRange option
-      SuspensionOrigin: TextRange option
-      EnclosingFunctionOrigin: TextRange option }
+    {
+        Suspension: SuspensionConflict
+        ValueOrigin: TextRange option
+        SuspensionOrigin: TextRange option
+        /// The nearest later read of the value after the suspension, the use that keeps it live
+        /// across it and that a repair must move (BORROW-WITNESS-001 T3.2).
+        LaterUseOrigin: TextRange option
+        EnclosingFunctionOrigin: TextRange option
+    }
 
 /// The fact a raw view or span reconstruction neither derives nor asserts, in the order
 /// Provenance checks them (RAW-RECONSTRUCTION-DIAG-001).

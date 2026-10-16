@@ -29,17 +29,33 @@ type DiagnosticCategory =
 /// (for example "'items' is borrowed here").
 type RelatedSpan = { Span: TextRange; Label: string }
 
+/// How safely a proven repair may be applied without review: machine-applicable keeps the
+/// program's meaning; maybe-incorrect compiles but may change an observable effect (for example
+/// when a cleanup with user code runs later). Each producer computes it for its candidate.
+type FixApplicability =
+    | MachineApplicable
+    | MaybeIncorrect
+
+[<RequireQualifiedAccess>]
+module FixApplicability =
+    /// The service and CLI spelling of an applicability.
+    let text =
+        function
+        | MachineApplicable -> "machine-applicable"
+        | MaybeIncorrect -> "maybe-incorrect"
+
 type CanonicalFixCandidate =
     { Id: string
+      Applicability: FixApplicability
       Range: TextRange
       Replacement: string
       Message: string
       Facts: (string * string) list }
 
 /// A stage's problem. `Fixes` are the repairs the stage itself proved from its own facts
-/// (BORROW-WITNESS-001 T3.4, decision BP-R99), in the package source space like every
-/// canonical fix candidate: never derived from the rendered text, empty for
-/// a stage that proves none.
+/// (BORROW-WITNESS-001 T3.4, decision BP-R99): never derived from the rendered text, empty for
+/// a stage that proves none. Their ranges share the diagnostic's coordinate space: the package
+/// source space as produced, the member file's after `Diagnostics.localize`.
 type Diagnostic =
     { Id: string
       Category: DiagnosticCategory
@@ -210,6 +226,14 @@ module Diagnostics =
                 { diagnostic with
                     FileId = Some(Text.fileId member'.Source)
                     Range = Some local
+                    // A fix moves with its diagnostic; one that leaves its member file is dropped.
+                    Fixes =
+                        diagnostic.Fixes
+                        |> List.choose (fun fix ->
+                            match PackageSources.localize fix.Range sources with
+                            | Some(owner, local) when owner.RelativePath = member'.RelativePath ->
+                                Some { fix with Range = local }
+                            | _ -> None)
                     Related =
                         related
                         |> List.choose (function
@@ -223,6 +247,12 @@ module Diagnostics =
                                | Choice1Of2 _ -> None)) }
         | _ -> diagnostic
 
+    /// Every compiler diagnostic reports a problem that stops the request: its severity is
+    /// "error" on every route (CLI JSON and the service DTO read this one owner, T3.5).
+    let severity (_: Diagnostic) = "error"
+
+    // The order is total (BORROW-WITNESS-001 T3.2): equal positions, stages and ids are ordered
+    // by their message, so the order never depends on the producers' schedule.
     let order diagnostics =
         diagnostics
         |> List.sortBy (fun value ->
@@ -231,4 +261,5 @@ module Diagnostics =
             |> Option.defaultValue Int32.MaxValue,
             value.Range |> Option.map _.Start |> Option.defaultValue Int32.MaxValue,
             value.Stage,
-            value.Id)
+            value.Id,
+            value.Message)

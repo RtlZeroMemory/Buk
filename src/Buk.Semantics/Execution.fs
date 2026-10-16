@@ -52,6 +52,7 @@ module Execution =
             Some
                 { Id = "CAN021"
                   Range = TextRange.create range.Start "await".Length
+                  Applicability = MachineApplicable
                   Replacement = ""
                   Message = "await selects a Direct operation that cannot suspend"
                   Facts = [ "proof", "selected-execution-direct" ] }

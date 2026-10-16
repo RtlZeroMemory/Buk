@@ -207,6 +207,7 @@ module internal ConformanceBinding =
                         canonicalFixCandidates.Add(
                             { Id = "CAN008"
                               Range = item.Range
+                              Applicability = MachineApplicable
                               Replacement = ""
                               Message = "Iterator ItemRelation is uniquely inferred from Next"
                               Facts = [ "proof", "sealed-iterator-inference"; "associated-item", name ] }
@@ -304,6 +305,7 @@ module internal ConformanceBinding =
             Some
                 { Id = "CAN008"
                   Range = range
+                  Applicability = MachineApplicable
                   Replacement = ""
                   Message = $"Iterator {name} is uniquely inferred from Next"
                   Facts = [ "proof", "sealed-iterator-inference"; "associated-item", name ] }
