@@ -366,6 +366,18 @@ reservation only while active, never while merely reserved or at its own kill
 (C07); an ordinary loan while live there, or when it is used at the write's own
 point, whose uses precede its kill (C06). A dead alias authorizes nothing.
 
+**Budgets and metering (T2.6, T2.7; C08 to C11).** `Relations.solve` admits at
+most 32,768 points, 131,072 edges, 2,097,152 input facts and 2,097,152 retained
+facts (points times loans, reservations and shared claims), and 8,388,608 units
+of worklist work; a value equal to its limit is admitted. A crossing is a typed
+refusal, `RelationCapacity` (limit, maximum, observed), never an exception.
+`BorrowSolve` raises it once as the request's capacity outcome
+(`QueryCapacity` with key `borrow-relations` and a `CapacityLocation`: the
+function's stable key and its source offset), which every route reports as
+exit 4 (`CompilationCapacity`). The solve's `Work`, its worklist operations plus
+the 64-bit words of its dense point-set operations, is charged to the function's
+mir-work through the verifier's work check, one unit per `RelationWorkUnit`.
+
 **Identities (T2.1, C04).** A loan id that occurs twice, in `Loans`,
 `ChangeReservations` or across both, is a `DuplicateLoan`; such an id has no
 kind or live set and takes part in no conflict. No input identity makes the

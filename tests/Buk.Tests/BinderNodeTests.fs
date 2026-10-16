@@ -805,7 +805,8 @@ type BinderNodeTests() =
                         { Key = "BinderNodeTests"
                           Limit = "inference-work"
                           Maximum = int maximum
-                          Observed = count }
+                          Observed = count
+                          Location = None }
 
             let execution: BodyExecutionInputs =
                 { Workers = WorkerBudget.shared

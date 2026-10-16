@@ -355,7 +355,8 @@ module internal NumericPolicyService =
                                     { Key = path
                                       Limit = "syntax-characters"
                                       Maximum = limits.MaxSyntaxCharacters
-                                      Observed = int64 characters }
+                                      Observed = int64 characters
+                                      Location = None }
                             )
                         else
                             let tree = Parser.parseWithCancellation cancellation source
@@ -693,7 +694,8 @@ module internal NumericPolicyService =
                                 { Key = path
                                   Limit = "numeric-report-bytes"
                                   Maximum = maximum
-                                  Observed = int64 bytes.Length }
+                                  Observed = int64 bytes.Length
+                                  Location = None }
                         )
                     else
                         Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
@@ -724,7 +726,8 @@ module internal NumericPolicyService =
                         { Key = path
                           Limit = "numeric-report-bytes"
                           Maximum = maximum
-                          Observed = stream.Length }
+                          Observed = stream.Length
+                          Location = None }
                 )
             else
                 let bytes = Array.zeroCreate<byte> (int stream.Length)

@@ -114,6 +114,7 @@ type BorrowBaselineProductionTests() =
                 let observed = ResizeArray()
 
                 MirBorrow.verifyBoundaryLoansSolveObserved
+                    ignore
                     (fun recovery scheduled (input: Lazy<RelationInput>) ->
                         let problem = recovery.Problem
 
@@ -123,7 +124,7 @@ type BorrowBaselineProductionTests() =
                             if problem.IsSome then
                                 None
                             else
-                                Some(input.Value, scheduled, Relations.solve input.Value)
+                                Some(input.Value, scheduled, RelationSolve.admitted input.Value)
                         ))
                     program
                     canonical

@@ -112,11 +112,21 @@ module internal BorrowSolve =
 
         location, pointKey, solution
 
+    /// Relation-solve work (RelationSolution.Work: worklist operations plus dense point-set
+    /// words) per unit of mir-work (T2.7, ruling BP-R109). Sixteen words, two cache lines, are
+    /// about the cost of one ordinary MIR work check, so the solve's charge stays proportional to
+    /// its pair-loop traffic (C09) while the solver stays a small share of a request's mir-work
+    /// (numeric policy: +1,964,082 at one unit per word, about a sixteenth of that at 16) and
+    /// leaves MaxMirWork headroom; no budget is raised.
+    [<Literal>]
+    let private RelationWorkUnit = 16L
+
     // Run the one relation solver and translate its ordered errors/witnesses into MIR
     // diagnostics. Errors and witnesses are taken in the function's point order (decision
     // DS1; the solver's own order breaks ties); loan/carrier order remains the collection
     // order; no second solve or witness search is introduced by this boundary.
     let internal solveBoundaryLoans
+        (checkWork: unit -> unit)
         (order: MirPointOrder)
         (function': MirFunction)
         (pointIds: IReadOnlyDictionary<BlockId * int, PointId>)
@@ -129,8 +139,29 @@ module internal BorrowSolve =
         let conflicts = ResizeArray<BorrowConflict>()
         let suspensionConflicts = ResizeArray<SuspensionConflict>()
 
-        let location, pointKey, solution =
-            Relations.solve input |> inPointOrder order pointIds
+        let solved =
+            match Relations.solve input with
+            | Ok solved -> solved
+            | Error refusal ->
+                // The one capacity failure of the relation budget (T2.6): the request's capacity
+                // outcome, located at this function, on every route that runs the solve.
+                QueryWork.raiseCapacity
+                    { Key = "borrow-relations"
+                      Limit = refusal.Limit
+                      Maximum = int (min refusal.Maximum (int64 System.Int32.MaxValue))
+                      Observed = refusal.Observed
+                      Location =
+                        Some
+                            { Function = FunctionKeys.text function'.StableKey
+                              SourceOffset = MirDiagnosticOrder.functionStart order } }
+
+        // The solve's work enters the function's mir-work (T2.7): one unit per
+        // RelationWorkUnit of its worklist and dense-set traffic, charged on the caller's
+        // check, so a worker records it in canonical order (MirWork.mapCanonical).
+        for _ in 1L .. solved.Work / RelationWorkUnit do
+            checkWork ()
+
+        let location, pointKey, solution = inPointOrder order pointIds solved
         // An error at a point outside the function's point map (only a forged raw input has
         // one) is no structured conflict: it is reported as a rule without a point, located at
         // the enclosing function (BP-R17.5).
@@ -413,6 +444,7 @@ module internal BorrowSolve =
     // one input it would solve (lazy: production passes an observer that never forces it), so
     // evidence reads this owner instead of re-deriving its prefix.
     let internal solveAccesses
+        (checkWork: unit -> unit)
         (observeSolve: BorrowRecoveryProblem -> bool -> Lazy<RelationInput> -> unit)
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
@@ -447,6 +479,7 @@ module internal BorrowSolve =
         if scheduled then
             let solvedProblem, solved =
                 solveBoundaryLoans
+                    checkWork
                     recoveryProblem.Order
                     function'
                     pointIds
