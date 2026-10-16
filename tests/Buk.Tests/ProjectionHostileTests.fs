@@ -572,21 +572,42 @@ type ProjectionHostileTests() =
         let context = SemanticContext.create ()
 
         let bound =
-            "module Callable.Model; export struct Cell { Value: i32; } export func Keep(change target: Cell, change source: Cell, change token: MutableSpan[u8]) { }"
+            "module Model.Core; export struct Cell { Value: i32; } export func Keep(change target: Cell, change source: Cell, change token: MutableSpan[u8]) { }"
             |> Helpers.parse
             |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
             |> ProjectionFixture.get
 
-        let projected =
+        let project targets tooling =
             Service.projectPackageInterface
                 ProjectionFixture.package
                 ProjectionFixture.cohort
                 (SemanticContext.builtins context)
                 bound
-                []
-                None
+                targets
+                tooling
                 None
             |> ProjectionFixture.get
+
+        // Cell is four bytes; the MutableSpan[u8] application is a pointer and a length.
+        let preliminary = project [] None
+
+        let layouts =
+            Projection.publicAbiTypeKeys preliminary.Declarations preliminary.TypeApplications preliminary.FixedArrays
+            |> Seq.map (fun key ->
+                key,
+                (if key = ProjectionFixture.key "model/Model.Core/type/Cell" then
+                     { Size = 4; Alignment = 4 }
+                 else
+                     { Size = 16; Alignment = 8 }))
+            |> Seq.toList
+
+        let projected =
+            project
+                [ Projection.targetOverlay
+                      (Buk.Project.Target.admittedHost () |> ProjectionFixture.get).Triple
+                      64
+                      layouts ]
+                (Some ProjectionFixture.tooling)
 
         let parameter index path =
             { Root = ParameterRoot index
@@ -630,7 +651,7 @@ type ProjectionHostileTests() =
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 31)
                     (Encoding.UTF8.GetBytes
-                        "module Main; import Callable.Model.{Cell, Keep}; export func Main(): i32 { return 42; }")
+                        "module Main; import Model.Core.{Cell, Keep}; export func Main(): i32 { return 42; }")
                     dependency
                 |> Result.map ignore
             finally

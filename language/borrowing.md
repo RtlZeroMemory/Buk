@@ -235,15 +235,20 @@ lives, and a conflicting write or move in that time is SEM202.
 
 - **Form.** A retention names whole inputs. Its target is a Change input
   (the receiver or a parameter); its sources are Take inputs and Look inputs
-  that are not write tokens. A Change source, a write-token source, a Look or
-  Take target and a path target are rejected at the declaration (SEM201). A
-  value moved between two Change inputs is not retention and stays an escape
-  in the callee. Allocation backing is such a dependency: a value that carries
-  a Change input's allocation backing (a `Shared` claim retained from it,
-  although it lends nothing of it, or an owner moved out of it) is derived from
-  that input, so storing it into another Change input is that escape (SEM351;
-  C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001; decision CB1 proposes admitting it
-  as retention).
+  that are not write tokens, and other Change inputs that are not write tokens
+  for their allocation backing only (decision CRS1). A write-token source, the
+  target itself as its source, a Look or Take target and a path target are
+  rejected at the declaration (SEM201) and at import (BKI223). Allocation
+  backing is a dependency: a value that carries a Change input's allocation
+  backing (a `Shared` claim retained from it, although it lends nothing of it,
+  or an owner moved out of it) is derived from that input, so storing it into
+  another Change input is a retention of that input, inferred for a
+  body-bearing contract and stated as `backed_by(target, source)`; the caller's
+  container then carries the backing loans the source argument carries (a
+  scratch region's included, so a container that leaves the region is SEM351
+  there). A Change input's storage, views and captures are never retained: a
+  loan of them moved into another Change input stays an escape in the callee
+  (SEM351; C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001).
 - **It lends nothing.** Retention does not describe a borrowed result path, so
   it never creates a loan by itself; it moves the retained input's existing
   dependencies onto the container.
