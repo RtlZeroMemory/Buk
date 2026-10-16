@@ -175,7 +175,7 @@
     },
     {
       "path": "tests/Buk.Tests/ModeParityTests.fs",
-      "sha256": "34741948bd51bfea46f0e2013786faf5b9ee6fc44cd1bb4e77d3fd4802cf329c"
+      "sha256": "7e5477b508a4909f4254268b12353fbc3e847383c53df6cfc5448da27b76e891"
     },
     {
       "path": "tests/Buk.Tests/ProjectionExecutionTests.fs",
@@ -3198,18 +3198,6 @@
       "sourceSha256": "534c0706d08bc0ff98e0c627bbc83cb01c5ff3c210b7d3cb1aca9da3a20bd67f",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~GeneratedNameTests.known defect: a raw view reconstructed inside a closure fails verification\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "test/tests/Buk.Tests/ModeParityTests.fs#a closure in a generic payload across an await is an internal compiler error in both policies",
-      "kind": "test-method",
-      "path": "tests/Buk.Tests/ModeParityTests.fs",
-      "variant": "a closure in a generic payload across an await is an internal compiler error in both policies",
-      "inputSha256": "34741948bd51bfea46f0e2013786faf5b9ee6fc44cd1bb4e77d3fd4802cf329c",
-      "sourceSha256": "34741948bd51bfea46f0e2013786faf5b9ee6fc44cd1bb4e77d3fd4802cf329c",
-      "header": null,
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ModeParityTests.a closure in a generic payload across an await is an internal compiler error in both policies\"",
       "route": "source",
       "execution": null
     },
@@ -10033,6 +10021,1197 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/cleanup-join-take-one-branch.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/cleanup-join-take-one-branch.buk",
+      "variant": "retained",
+      "inputSha256": "133886306e9459c51b5810c9ad237b5d7e793d5b0ca64999069abfffbc87d0db",
+      "sourceSha256": "8b8cc0e0c944c032d80c025eb3ad0c5d99cd064d90dfb9ad9c2c1a505194dee3",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/cleanup-join-take-one-branch\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/list-span-split-cursor-loop-add.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/list-span-split-cursor-loop-add.buk",
+      "variant": "retained",
+      "inputSha256": "340ad9c1186b25c5e77d5cca2bc78e7bd82468f3ae45f0e38b805dccd1c65c64",
+      "sourceSha256": "eb517197cd5b62e8ec7988566d5b8259752020e3b61fb15abbdfbfa4b967b2d8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/list-span-split-cursor-loop-add\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/list-span-split-half-alias-read.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/list-span-split-half-alias-read.buk",
+      "variant": "retained",
+      "inputSha256": "987b824f6560bd721fb329ab8ce28df05857230aa60b15d51b33ee6ae2eee3ef",
+      "sourceSha256": "ed4698a7557b7a5066fd4115ed8231c8a7dce5bf0aa19fea0ffb491b80c8e64e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/list-span-split-half-alias-read\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/list-span-token-call-result-reserve.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/list-span-token-call-result-reserve.buk",
+      "variant": "retained",
+      "inputSha256": "7bf8c6520c9daff1aa09a7a7386bf4ff00d5a08e3bb88f5be633fa1b10935361",
+      "sourceSha256": "01b7d5b7ad0fac6986bdbc268f4ef6fe99a9f0b8910665ac59e5131e9a39e4b8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/list-span-token-call-result-reserve\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/list-span-token-call-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/list-span-token-call-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "5cb48610a7e0664226e936aaa77fa6f3995255d8cdf509b28ff97ac36ab2e6bf",
+      "sourceSha256": "e4a57a732504445b39251ee5c9e371445ce8738fe037873bbfba203b54d720d9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/list-span-token-call-scratch-escape\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/match-arm-move-or-close-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/match-arm-move-or-close-escape.buk",
+      "variant": "retained",
+      "inputSha256": "8f2985a9d25f884b67fc9a08e7c246939a6852b8819c7cf1659ba19b8a7fdbed",
+      "sourceSha256": "9b2ecffcc50744520a1483a95640ba9e98ce1e679fcb5427a0ae93ad654afe64",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/match-arm-move-or-close-escape\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/match-take-returned-reuse.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/match-take-returned-reuse.buk",
+      "variant": "retained",
+      "inputSha256": "34483369550e54849d6d2e70ae80346562e2352f20806ca635c32154605a3ef4",
+      "sourceSha256": "3eb9f2055f8a58ac6d5525cb0c5a472fcc962b635779b253aebfba5dd89e5a0c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/match-take-returned-reuse\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/sequence-end-outer-take-break.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/sequence-end-outer-take-break.buk",
+      "variant": "retained",
+      "inputSha256": "477b0c30090c3c106b95d3998ae814dbc95747a811657aef4c86e702ea696f93",
+      "sourceSha256": "fdafec9efcb2e5244cddea0a1b7f1258db1c7aace9b16658608def242a9facff",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/sequence-end-outer-take-break\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/sequence-end-outer-take-continue.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/sequence-end-outer-take-continue.buk",
+      "variant": "retained",
+      "inputSha256": "188c23324df5e68bb7b1df1bccf2d898be49ec3300b1518d0455c233ecd6951c",
+      "sourceSha256": "87246a85b76cb28444590d45f36be2afda994ac01ca615df1e7c93385133ee19",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/sequence-end-outer-take-continue\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/view-struct-call-result-field-alias.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/view-struct-call-result-field-alias.buk",
+      "variant": "retained",
+      "inputSha256": "1a5cea9a89e372a5fae09c38aa39e83b49a24ec810d688b43868842c9938818b",
+      "sourceSha256": "9155e15d58847392b7604988f3028c67cac1a0f925eb5248c2ad69078c32e0ef",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/view-struct-call-result-field-alias\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/g3b1-md02-mustdrop-temp-field.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/g3b1-md02-mustdrop-temp-field.buk",
+      "variant": "retained",
+      "inputSha256": "0bb3192bfc3e7392b224d41bb73a366a36c538b124672e36b450d66d4251ff45",
+      "sourceSha256": "bb236d118efda48b68550e82b3d5f6d997cc741f90a626fee4afb72dbdda7648",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/memory-safety/g3b1-md02-mustdrop-temp-field\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/g3b1-md03-mustdrop-catch-temp-field.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/g3b1-md03-mustdrop-catch-temp-field.buk",
+      "variant": "retained",
+      "inputSha256": "cff2e055b0e9254bb480c6cc19a7c7cf60824438b8bd566cd122e4b2625bd122",
+      "sourceSha256": "8ff349ae3d0cb12bbef6d661e5e52189c5115c2a3a5daa203acf8b6eb4cb99aa",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/memory-safety/g3b1-md03-mustdrop-catch-temp-field\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/g3b1-md04-mustdrop-match-temp-field.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/g3b1-md04-mustdrop-match-temp-field.buk",
+      "variant": "retained",
+      "inputSha256": "e0d7e5dc0aa2a285bcd4da380743e71bf46ae022e376e8f85ff3f8d9c07e0bd1",
+      "sourceSha256": "a92de587f5c13965cdb5dbbe09fc07c264e2089a913aedf7a3f1e5b2479f993d",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/memory-safety/g3b1-md04-mustdrop-match-temp-field\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/async-closure-created-between-awaits.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/async-closure-created-between-awaits.buk",
+      "variant": "retained",
+      "inputSha256": "9a8a962fea5be1822c97af976dd5e6dc784ced69b45f9bb4c756d94ccbeab1be",
+      "sourceSha256": "e31c3cb9630424e973252d5732849813634c91e29745cd6bec2de9f50c83babe",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/async-closure-created-between-awaits\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/async-closure-in-generic-box-across-await.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/async-closure-in-generic-box-across-await.buk",
+      "variant": "retained",
+      "inputSha256": "ce7416a7eef84d48c243dc47a9cf04048ab4b5cb63c69ede3c93ec66fca617ab",
+      "sourceSha256": "59c8759a94335df5b566dbbc45951dd5d54d196a10c65786521ee559a597b622",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/async-closure-in-generic-box-across-await\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/cleanup-join-take-branch-owner-false.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/cleanup-join-take-branch-owner-false.buk",
+      "variant": "retained",
+      "inputSha256": "05763b30ade7bc0379da834506987d3a2dd8c92301ec558b352e092ddf23e21c",
+      "sourceSha256": "5becac45ae9ab1516da6ec1d91b57ef957931cca3c4ae38fb610afa2def0d210",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/cleanup-join-take-branch-owner-false\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/cleanup-join-take-branch-owner-true.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/cleanup-join-take-branch-owner-true.buk",
+      "variant": "retained",
+      "inputSha256": "6b37a665fd285db2eacbdc529a75ed8a8f5ff49dcd6b29f5f62918b5a100403b",
+      "sourceSha256": "7ceb97a9c30909d6c20d61c2cb55cb21cbb3832bea2c05fda702149e8b98be55",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/cleanup-join-take-branch-owner-true\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/cleanup-join-take-fails-false.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/cleanup-join-take-fails-false.buk",
+      "variant": "retained",
+      "inputSha256": "ab6fed6a6d3a9ce04133f6d8696323ec9fa20edcfe6e2adeb43e6162422e3036",
+      "sourceSha256": "e525c6ef2efb3d94db1634203cc642aedf27995828922aa05999c9a1b5b14ce3",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/cleanup-join-take-fails-false\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/cleanup-join-take-fails-true.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/cleanup-join-take-fails-true.buk",
+      "variant": "retained",
+      "inputSha256": "dfc3bdbc282b4eacb9ed169e15504143914c364c89daa60dc4e065250b3d5c55",
+      "sourceSha256": "4512c57843aba04e9d591e47b0e477b9bd9d7003118c65d9edb37fe80118c80d",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/cleanup-join-take-fails-true\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/cleanup-join-take-opposite-order-false.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/cleanup-join-take-opposite-order-false.buk",
+      "variant": "retained",
+      "inputSha256": "b33bb023936a29b0aac9352022419477573c8d8c86e0cba376d5ad4675a9c241",
+      "sourceSha256": "e1835809cd36e3bfca07a34f0d19d0a7e09b3533ea1d9a839b91cb8e714f76ae",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/cleanup-join-take-opposite-order-false\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/cleanup-join-take-opposite-order-true.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/cleanup-join-take-opposite-order-true.buk",
+      "variant": "retained",
+      "inputSha256": "4034e01a59310144472ac42dcc6762bc0cceba60cfb0997a3bdda1d6630f7b8c",
+      "sourceSha256": "5668237ac99276833cabc3f3826920f7c6979238d3728be67718db0cc799fb7d",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/cleanup-join-take-opposite-order-true\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/cleanup-join-take-same-order-false.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/cleanup-join-take-same-order-false.buk",
+      "variant": "retained",
+      "inputSha256": "1be00b4ab8b2c7eaad7953fdeeaa118d4a4b6ef42f5a760574edc84ea0d3e54d",
+      "sourceSha256": "388492ebb7e25886f477571fbc81b4436c355c654538f47386327b4cd94c2ba0",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/cleanup-join-take-same-order-false\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/cleanup-join-take-same-order-true.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/cleanup-join-take-same-order-true.buk",
+      "variant": "retained",
+      "inputSha256": "15d917f05ab8486ea7e578765ae453996d15d7700ccbe40d2a8793f1fadcb43f",
+      "sourceSha256": "98e6c0cb59d34153ebec702a20c8203749cce70a79dbfee17b8fc95ed1db2a74",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/cleanup-join-take-same-order-true\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/cleanup-join-take-three-owners-false.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/cleanup-join-take-three-owners-false.buk",
+      "variant": "retained",
+      "inputSha256": "56f2b3bea9e6d934100980b0d4fbbfb6e1063703664d3f3f5d038fbbaeb6d171",
+      "sourceSha256": "86ac0decf553f90a22477d5a98ca884e32d36b538768e3af0951f23b55e3465b",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/cleanup-join-take-three-owners-false\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/cleanup-join-take-three-owners-true.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/cleanup-join-take-three-owners-true.buk",
+      "variant": "retained",
+      "inputSha256": "01213ac28b2212f83d2999c59e77283083aebbb24d6f6501722bf22fb0c1e0fc",
+      "sourceSha256": "fc74b8ef2e7a838ca02074ca6689a818cdc93a59d9ff2ba6d9672a53ea7a808a",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/cleanup-join-take-three-owners-true\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/list-span-split-cursor-loop-panics.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/list-span-split-cursor-loop-panics.buk",
+      "variant": "retained",
+      "inputSha256": "c7dcb84976667b83e92400a4ef24d8e738234f0ba125b6c5c4afcb92ef4268ed",
+      "sourceSha256": "bc47049558e40ad9a0e5923cb80351c5ab7944a513415abbf031444d377c5a88",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/list-span-split-cursor-loop-panics\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/list-span-split-cursor-loop.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/list-span-split-cursor-loop.buk",
+      "variant": "retained",
+      "inputSha256": "a1634dbbcf0b4c54a94aa87d5f890dd901bf4707e6cbb03505847769f9ec8c0f",
+      "sourceSha256": "07fb512c34d943c248a9c1059da5a772fe1c99fbbb3bb228986308948c3c3ee0",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/list-span-split-cursor-loop\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/list-span-split-write-then-read.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/list-span-split-write-then-read.buk",
+      "variant": "retained",
+      "inputSha256": "be1ff47cbd2b4e93c647a4b310214c96719b1ae10ae0114dc2c5359f7c135484",
+      "sourceSha256": "5198cb5df81e96d32b5cc25362e6e2bb492404721527d1d87730a8424d926146",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/list-span-split-write-then-read\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/list-span-token-call-result-reborrow.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/list-span-token-call-result-reborrow.buk",
+      "variant": "retained",
+      "inputSha256": "9e1280a207ca0eb41c0a176f342905a507a4e42f2e66fc966d9658e377e10a81",
+      "sourceSha256": "51bfef5b4019b2e0c6aa05df89ef32c9c8ebceae3e4769c648d09fac4488d599",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/list-span-token-call-result-reborrow\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/list-span-token-exchange-bound.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/list-span-token-exchange-bound.buk",
+      "variant": "retained",
+      "inputSha256": "6a5a00cd63ab202a75c3ca55238e1fae9b35673d405e89438532576ee85a3d9d",
+      "sourceSha256": "b1a5b50ae279cdec773fa96e3c50fda8d2f34da94678d0b0bfb2a18de1a4027e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/list-span-token-exchange-bound\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/match-arm-move-or-close-in-scratch.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/match-arm-move-or-close-in-scratch.buk",
+      "variant": "retained",
+      "inputSha256": "b68d96f4de42ff03d1dded7e91da80ad6cc359de8f072c43b9eecbad51ce8f5d",
+      "sourceSha256": "aadf9fc9034ff421295eb23e542624aa475b37dfcc8148a2e96b947f8b1916fc",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/match-arm-move-or-close-in-scratch\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/match-take-returned-list.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/match-take-returned-list.buk",
+      "variant": "retained",
+      "inputSha256": "e20ef451e42dcbb1028d11237971eed2eaff5098fa243e2b5db6e50b450bef39",
+      "sourceSha256": "a5c03ed8ec7580345f0d5ff4710cf4399a1a3c35d423a2f5c5c53a97a8dce680",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/match-take-returned-list\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/match-take-returned-mustdrop.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/match-take-returned-mustdrop.buk",
+      "variant": "retained",
+      "inputSha256": "cd88259fe3c551f1ff1ddea636001e275153da6288877d30bd4beafdfe328597",
+      "sourceSha256": "d91d08a79c15c95aa2c8177ea75e30ce35d198274d633154b83e837257b02f03",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/match-take-returned-mustdrop\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/mustdrop-generic-take-discard.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/mustdrop-generic-take-discard.buk",
+      "variant": "retained",
+      "inputSha256": "42c2822d1d30e27e858c3cc90e4cb5eaae212c70cbf49bd0d5b3064a21771136",
+      "sourceSha256": "b20aa7d6e42727a92a29760a48bbd160e0fcc2810b1a8e98d7a86155cce31470",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/mustdrop-generic-take-discard\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/sequence-end-block-owner-after-outer-take.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/sequence-end-block-owner-after-outer-take.buk",
+      "variant": "retained",
+      "inputSha256": "3f8c0697414be80c24e1bc7454850ca839a72b3f0af079b90665e0f6cdb2c940",
+      "sourceSha256": "355e0cece77e73080ea453f2edb5deeec6f76db34be27793b8c35b6ba58d4ebf",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/sequence-end-block-owner-after-outer-take\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/sequence-end-cleanup-reads-block-storage.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/sequence-end-cleanup-reads-block-storage.buk",
+      "variant": "retained",
+      "inputSha256": "23e3a188fe034faa4368df3ff320cf720eac2080676255f1e67cc5446ec7c5b3",
+      "sourceSha256": "fd049f561b6776553e0d7f0c4f2673c47579616fc7e5d8a30604651aa82f0972",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/sequence-end-cleanup-reads-block-storage\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/sequence-end-else-if-after-outer-take.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/sequence-end-else-if-after-outer-take.buk",
+      "variant": "retained",
+      "inputSha256": "bc115ecf48c853bc0956424721ecfdfaf12fb4ac48ceaa23120bfcccebc25be8",
+      "sourceSha256": "4105e54f290c91d4410ca7e9f865b782af6efb5e406de2783d8b8691332ec35b",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/sequence-end-else-if-after-outer-take\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/sequence-end-match-arm-after-outer-take.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/sequence-end-match-arm-after-outer-take.buk",
+      "variant": "retained",
+      "inputSha256": "c4bfa35eac49c2a046d8414366c76e638d9e360474361f439c7072d1070ca908",
+      "sourceSha256": "8fd7a84a69202b6a604c5f0dbdeab3c0fd3f4262b0b7c5f2fae18893a3d77257",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/sequence-end-match-arm-after-outer-take\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/sequence-end-match-other-arm-after-outer-take.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/sequence-end-match-other-arm-after-outer-take.buk",
+      "variant": "retained",
+      "inputSha256": "f6c7f23adb0a87d85835b9002d3b5a46c244c57874bf74154cb2611835afa0e5",
+      "sourceSha256": "df2815d96f56b5298fb76d3174bde803c13491d18f43408453b0952e053c516f",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/sequence-end-match-other-arm-after-outer-take\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/sequence-end-nested-blocks-after-outer-take.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/sequence-end-nested-blocks-after-outer-take.buk",
+      "variant": "retained",
+      "inputSha256": "11f04313d304f9c8f618ea657ea31f91d47c3b7a1db767fd03b0619a42a14c1c",
+      "sourceSha256": "7a4fab1b2275b4509659ffa12e8df1a7b278888fc9d40e5c629b0a38056169dc",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/sequence-end-nested-blocks-after-outer-take\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/sequence-end-return-after-outer-take.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/sequence-end-return-after-outer-take.buk",
+      "variant": "retained",
+      "inputSha256": "9a4d88e0641c686cccbb1c38fe2646cbdf53ed76c6e8e48962bfbe02118f5a02",
+      "sourceSha256": "2123796891fff6fa0bda84a419b06f5241345c5fb1d427d676fa3f920d645f62",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/sequence-end-return-after-outer-take\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/sequence-end-try-failure-after-outer-take.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/sequence-end-try-failure-after-outer-take.buk",
+      "variant": "retained",
+      "inputSha256": "b0abd81ec14da5f3a7319450f36beb714b7394b27de0412399c7027959201ada",
+      "sourceSha256": "6749b72076be18d28661a38b4f4ece5f540dbeafa558b10412419dc8bb0cd102",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/sequence-end-try-failure-after-outer-take\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/sequence-end-try-success-after-outer-take.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/sequence-end-try-success-after-outer-take.buk",
+      "variant": "retained",
+      "inputSha256": "f55babba1ce313d98b87daf97dc5a72e0218a5fd8412503b30d9a6c87d20c066",
+      "sourceSha256": "82ba1243ed4f66bda9b630198842ae386a0c5817dc4adefaacb2b851cd431603",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/sequence-end-try-success-after-outer-take\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/view-struct-call-result-field-return.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/view-struct-call-result-field-return.buk",
+      "variant": "retained",
+      "inputSha256": "4c4ea993c7432cbd59ee0fd9714c9361ea850af2f959c17a65b8fbff23dd27ea",
+      "sourceSha256": "15ba38d3c49857109dffa64331e199c4a903ada5458e56375fc6e065cd3aa12a",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/view-struct-call-result-field-return\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/view-struct-static-bytes-field.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/view-struct-static-bytes-field.buk",
+      "variant": "retained",
+      "inputSha256": "eded1afc1725735309573773b4f053b8a3c4d673a10ebd5309f0ece0eb6501ac",
+      "sourceSha256": "e55ba4ddaf6f9a00bd5dc5f27ac618d15511510b0a9c1bc50364fbd1b79e7db8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/view-struct-static-bytes-field\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/g3b1-a02-async-aggregate-arg.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/g3b1-a02-async-aggregate-arg.buk",
+      "variant": "retained",
+      "inputSha256": "f45e396924b42d853ed4149fc9f7c6e372120fe7c680de7bda859a3b5eae6d43",
+      "sourceSha256": "521cbd52793848a66bd4cd6f21bd8b9db3418efc0cb7611b784c6f9d0b3d6bb7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/memory-safety/g3b1-a02-async-aggregate-arg\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/g3b1-ie37-keep-makel-binary.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/g3b1-ie37-keep-makel-binary.buk",
+      "variant": "retained",
+      "inputSha256": "f67e9f7dd72d2573f344b1221dafb6875e0cba36f249e65a67acac04b69c0a1f",
+      "sourceSha256": "f256a949d57852071eadeaafbbff2be482b6973106289de3058a75dc8c2f2c83",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/memory-safety/g3b1-ie37-keep-makel-binary\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/g3b1-md01-mustdrop-inline-take.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/g3b1-md01-mustdrop-inline-take.buk",
+      "variant": "retained",
+      "inputSha256": "b36f83fd3933df56496072220a08d0f7274cf5c513c453622d5b63e2bd9946f8",
+      "sourceSha256": "a68b5de7415e9477327ad1f6e62b9b43a1aa7d3196728174f1942118d63881f0",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/memory-safety/g3b1-md01-mustdrop-inline-take\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/g3b1-md01p-mustdrop-inline-take-panics.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/g3b1-md01p-mustdrop-inline-take-panics.buk",
+      "variant": "retained",
+      "inputSha256": "688460f9d5dafef558fcc8b658a38da9d6af8f5c29b76b48e8dd78386a035d08",
+      "sourceSha256": "60196b0116ea611add5b50eba4794e954a118b90a941e75113403b40faebd0e3",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/memory-safety/g3b1-md01p-mustdrop-inline-take-panics\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/g3b1-p01-look-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/g3b1-p01-look-temp.buk",
+      "variant": "retained",
+      "inputSha256": "0dcc749ea3cdb60926c6861ef277759097539c0b8b1635a314c9a19c27feec33",
+      "sourceSha256": "f8135cc11e3988f2e61ffcaa1af65f8951239193905cf72abb763602a3f3c4ee",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/memory-safety/g3b1-p01-look-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/g3b1-p02-look-tuple.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/g3b1-p02-look-tuple.buk",
+      "variant": "retained",
+      "inputSha256": "a048e47c504251fd26c837dbd586c745cf85820ace5547138147d91dc73ab79c",
+      "sourceSha256": "7d9bc0022bce555dd4c10c8d08f6bba4d8719bb79a93b561c661dd62abf24d27",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/memory-safety/g3b1-p02-look-tuple\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/g3b1-s03-temp-field-read.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/g3b1-s03-temp-field-read.buk",
+      "variant": "retained",
+      "inputSha256": "04e5ed8befbaab11a754bb25121d723b4ae19dc427e682e6f240134751d5b779",
+      "sourceSha256": "7321b264c5b018bf5241b12047108fcd434d6dbd016c52011db7b69930575419",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/memory-safety/g3b1-s03-temp-field-read\"",
       "route": "source",
       "execution": null
     },
@@ -24278,8 +25457,9 @@
       "censusKind": "internal-error",
       "rowKind": "internal-error",
       "caseRefs": [
-        "test/tests/Buk.Tests/ModeParityTests.fs#a closure in a generic payload across an await is an internal compiler error in both policies",
-        "roadmap/assessments/borrow-baseline-001/internal-probes/async-two-closures.buk"
+        "roadmap/assessments/borrow-baseline-001/internal-probes/async-two-closures.buk",
+        "tests/corpus/run/borrow-core/async-closure-in-generic-box-across-await.buk",
+        "tests/corpus/run/borrow-core/async-closure-created-between-awaits.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -24287,19 +25467,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Fixed by BORROW-CORE-001 TOTAL-MIR AGC (6fb26b46b): MirAsync.primitive relocates FrameClosureSites to the laid-out positions (an unplaced site is the located invariant MIR051 before codegen, never CGN004). Both shapes run natively, under poison-quarantine-v1 and in Paranoid; the ModeParity internal-error pin is deleted and the corpus cases run under ModeParityTests.Cases.",
+        "trigger": "BORROW-CORE-001 TOTAL-MIR",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "complete-reproduction-route-and-current-stage",
-        "sibling-and-source-free-boundaries",
-        "missing-executable-pin",
-        "variant:s16-generic-payload",
-        "variant:second-two-await-two-closure"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -24323,15 +25498,19 @@
       "requiredVariants": [
         {
           "id": "s16-generic-payload",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/borrow-core/async-closure-in-generic-box-across-await.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         },
         {
           "id": "second-two-await-two-closure",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/borrow-core/async-closure-created-between-awaits.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         }
       ],
       "presentSourceAssertions": [
@@ -24361,7 +25540,18 @@
       "caseRefs": [
         "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-opposite-order.buk",
         "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-same-order.buk",
-        "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-single-branch.buk"
+        "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-single-branch.buk",
+        "tests/corpus/run/borrow-core/cleanup-join-take-opposite-order-true.buk",
+        "tests/corpus/run/borrow-core/cleanup-join-take-opposite-order-false.buk",
+        "tests/corpus/run/borrow-core/cleanup-join-take-same-order-true.buk",
+        "tests/corpus/run/borrow-core/cleanup-join-take-same-order-false.buk",
+        "tests/corpus/run/borrow-core/cleanup-join-take-branch-owner-true.buk",
+        "tests/corpus/run/borrow-core/cleanup-join-take-branch-owner-false.buk",
+        "tests/corpus/fail/borrow-core/cleanup-join-take-one-branch.buk",
+        "tests/corpus/run/borrow-core/cleanup-join-take-fails-true.buk",
+        "tests/corpus/run/borrow-core/cleanup-join-take-fails-false.buk",
+        "tests/corpus/run/borrow-core/cleanup-join-take-three-owners-true.buk",
+        "tests/corpus/run/borrow-core/cleanup-join-take-three-owners-false.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -24369,23 +25559,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Fixed by BORROW-CORE-001 TOTAL-MIR CJT (63a1d7467): MirLowering lowers an HirIf join with the falling branches' end defer stacks (equal by construction, else an invariant failure), so a take of use owners in different orders per branch no longer reaches MIR049; each Close runs once, in Consume, in reverse order (expect-stdout). A take on one branch only is SEM169 (language/ownership.md), as at ffe430cce.",
+        "trigger": "BORROW-CORE-001 TOTAL-MIR",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "complete-reproduction-route-and-current-stage",
-        "sibling-and-source-free-boundaries",
-        "missing-executable-pin",
-        "variant:opposite-order-both-flags",
-        "variant:same-order",
-        "variant:single-branch",
-        "variant:fails-E",
-        "variant:three-owners",
-        "variant:once-only-reverse-cleanup"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -24409,39 +25590,59 @@
       "requiredVariants": [
         {
           "id": "opposite-order-both-flags",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/borrow-core/cleanup-join-take-opposite-order-true.buk",
+            "tests/corpus/run/borrow-core/cleanup-join-take-opposite-order-false.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         },
         {
           "id": "same-order",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/borrow-core/cleanup-join-take-same-order-true.buk",
+            "tests/corpus/run/borrow-core/cleanup-join-take-same-order-false.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         },
         {
           "id": "single-branch",
-          "caseRefs": [],
+          "caseRefs": [
+            "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-single-branch.buk",
+            "tests/corpus/run/borrow-core/cleanup-join-take-branch-owner-true.buk",
+            "tests/corpus/run/borrow-core/cleanup-join-take-branch-owner-false.buk",
+            "tests/corpus/fail/borrow-core/cleanup-join-take-one-branch.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         },
         {
           "id": "fails-E",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/borrow-core/cleanup-join-take-fails-true.buk",
+            "tests/corpus/run/borrow-core/cleanup-join-take-fails-false.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         },
         {
           "id": "three-owners",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/borrow-core/cleanup-join-take-three-owners-true.buk",
+            "tests/corpus/run/borrow-core/cleanup-join-take-three-owners-false.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         },
         {
           "id": "once-only-reverse-cleanup",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/borrow-core/cleanup-join-take-opposite-order-true.buk",
+            "tests/corpus/run/borrow-core/cleanup-join-take-three-owners-true.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         }
       ],
       "historicalObservations": []
@@ -24913,7 +26114,10 @@
       "censusKind": "internal-error",
       "rowKind": "internal-error",
       "caseRefs": [
-        "roadmap/assessments/borrow-baseline-001/internal-probes/returned-match-take.buk"
+        "roadmap/assessments/borrow-baseline-001/internal-probes/returned-match-take.buk",
+        "tests/corpus/run/borrow-core/match-take-returned-list.buk",
+        "tests/corpus/run/borrow-core/match-take-returned-mustdrop.buk",
+        "tests/corpus/fail/borrow-core/match-take-returned-reuse.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -24921,19 +26125,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Not reproducible at ffe430cce (BP-R15(3)): the spec's exact returned match (List payload), the MustDrop payload, a non-Main function and a value if are accepted and run 42 on ffe430cce and on this branch, natively and under poison-quarantine-v1; the reuse after take is a located user diagnostic. The cases pin the outcome.",
+        "trigger": "BORROW-CORE-001 TOTAL-MIR",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "complete-reproduction-route-and-current-stage",
-        "sibling-and-source-free-boundaries",
-        "missing-executable-pin",
-        "variant:returned-match-take-binding",
-        "variant:negative-neighbor"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -24957,15 +26156,21 @@
       "requiredVariants": [
         {
           "id": "returned-match-take-binding",
-          "caseRefs": [],
+          "caseRefs": [
+            "roadmap/assessments/borrow-baseline-001/internal-probes/returned-match-take.buk",
+            "tests/corpus/run/borrow-core/match-take-returned-list.buk",
+            "tests/corpus/run/borrow-core/match-take-returned-mustdrop.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         },
         {
           "id": "negative-neighbor",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/fail/borrow-core/match-take-returned-reuse.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         }
       ],
       "historicalObservations": []
@@ -24985,7 +26190,18 @@
       "censusKind": "internal-error",
       "rowKind": "internal-error",
       "caseRefs": [
-        "roadmap/assessments/borrow-backlog-2026-09-probes/md01-mustdrop-inline-take.buk"
+        "roadmap/assessments/borrow-backlog-2026-09-probes/md01-mustdrop-inline-take.buk",
+        "tests/corpus/run/memory-safety/g3b1-md01-mustdrop-inline-take.buk",
+        "tests/corpus/run/memory-safety/g3b1-md01p-mustdrop-inline-take-panics.buk",
+        "tests/corpus/fail/memory-safety/g3b1-md02-mustdrop-temp-field.buk",
+        "tests/corpus/fail/memory-safety/g3b1-md03-mustdrop-catch-temp-field.buk",
+        "tests/corpus/fail/memory-safety/g3b1-md04-mustdrop-match-temp-field.buk",
+        "tests/corpus/run/memory-safety/g3b1-ie37-keep-makel-binary.buk",
+        "tests/corpus/run/memory-safety/g3b1-p01-look-temp.buk",
+        "tests/corpus/run/memory-safety/g3b1-p02-look-tuple.buk",
+        "tests/corpus/run/memory-safety/g3b1-s03-temp-field-read.buk",
+        "tests/corpus/run/memory-safety/g3b1-a02-async-aggregate-arg.buk",
+        "tests/corpus/run/borrow-core/mustdrop-generic-take-discard.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -24993,22 +26209,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Not reproducible at ffe430cce (BP-R15(3)): MEMORY-SAFETY-001 (g3b1) already disposes the inline MustDrop temporary; md01 runs 42, its panicking variant 101, the field reads of MustDrop temporaries are the located SEM166, Keep(MakeL()) runs, the IE-37 aggregate temporaries run, and the generic discard Pass(take v) runs 42 (TOTAL-MIR probes md1-md7f on ffe430cce and on this branch).",
+        "trigger": "BORROW-CORE-001 TOTAL-MIR",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "complete-reproduction-route-and-current-stage",
-        "sibling-and-source-free-boundaries",
-        "variant:inline-Make-Eat",
-        "variant:Plain-field",
-        "variant:fallible-diverging-catch-field",
-        "variant:match-temporary-field",
-        "variant:storage-Keep-MakeL",
-        "variant:IE37-aggregate-temporaries"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -25032,39 +26240,56 @@
       "requiredVariants": [
         {
           "id": "inline-Make-Eat",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/memory-safety/g3b1-md01-mustdrop-inline-take.buk",
+            "tests/corpus/run/memory-safety/g3b1-md01p-mustdrop-inline-take-panics.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         },
         {
           "id": "Plain-field",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/fail/memory-safety/g3b1-md02-mustdrop-temp-field.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         },
         {
           "id": "fallible-diverging-catch-field",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/fail/memory-safety/g3b1-md03-mustdrop-catch-temp-field.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         },
         {
           "id": "match-temporary-field",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/fail/memory-safety/g3b1-md04-mustdrop-match-temp-field.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         },
         {
           "id": "storage-Keep-MakeL",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/memory-safety/g3b1-ie37-keep-makel-binary.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         },
         {
           "id": "IE37-aggregate-temporaries",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/memory-safety/g3b1-p01-look-temp.buk",
+            "tests/corpus/run/memory-safety/g3b1-p02-look-tuple.buk",
+            "tests/corpus/run/memory-safety/g3b1-s03-temp-field-read.buk",
+            "tests/corpus/run/memory-safety/g3b1-a02-async-aggregate-arg.buk",
+            "tests/corpus/run/borrow-core/mustdrop-generic-take-discard.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         }
       ],
       "historicalObservations": []
@@ -45700,10 +46925,10 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL-MIR",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "internal: MIR032 implicit Take requires Copy (bukc exit 5) for a Move helper that replaces a List slot reached through GetMutChecked(0) with a taken spare.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "TM-34 (BP-R123): the MutView.Replace arm in MirLowering.freshResultOwner removes MIR032 but unmasks the BP-R28 probes c2-replace-move-out-outer-spare and q1 (oracle 125: the scratch-backed Shared escapes through slot.Replace). The fix is parked on slice/borrow-core-tm34-001 (ddfaf4acd); it masks c2/q1 (BP-R73) and lands with the C33 Replace-result retention fix (EXITS T2.12c).",
+        "trigger": "BORROW-CORE-001 integration, after EXITS T2.12c",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
@@ -47793,13 +49018,13 @@
       "owner": "BORROW-CORE-001 TOTAL-MIR",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "era1 n9 (BP-R67): a MutView token stored with List.AddReserved and consumed by `for x in take xs` writes a span of `a`, which dies first; accepted on origin/main and on the soundness-integrated tree, native exit 1 instead of 42, poison-quarantine oracle exit 1 (a dangling read of a dead stack array; the heap oracle does not track stack storage). Expected: SEM202. Repair: AddReserved as a definition of element places, plus the for-take yield. Pinned at today's outcome by tests/Buk.Tests/BorrowBaselineLedgerTests.fs#soundness integration census probes retain today's outcome.",
-        "trigger": "BORROW-CORE-001 TOTAL-MIR (Sprint 2)",
+        "reason": "Fixed by BORROW-CORE-001 TOTAL-MIR (N9-1): BorrowViewDefinitions.ofBody records each container element store (List.AddReserved, SmallList Add and Set) as a definition of the receiver place's element places, and the view walk (BorrowIssue.valueViews) continues from a List or SmallList IntoIter into its source, so the token moved out by `for x in take xs` views what the stored token views. n9 is SEM202 at the inner block (12:5) and never builds; the valid twin runs 42 natively and under poison-quarantine-v1. Corpus: fail/view-write-landing/{list-token-for-take,list-token-iterator-next,smalllist-token-add-for-take,smalllist-token-set-for-take}-set-outlived (each accepted with native exit 1 on ffe430cce) and the run valid twins. Pinned by tests/Buk.Tests/BorrowBaselineLedgerTests.fs#soundness integration census probes retain today's outcome (SEM202).",
+        "trigger": "BORROW-CORE-001 TOTAL-MIR",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-repair-BORROW-CORE-001-TOTAL-MIR"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -47869,6 +49094,405 @@
           "internal-error/c06-review-h27-loop-pattern-binding-HIR027"
         ],
         "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "internal/splitatmut-list-cursor-forwarded-weaken",
+      "sourceKey": "internal/splitatmut-list-cursor-forwarded-weaken",
+      "sourceRecord": {
+        "sourceKey": "internal/splitatmut-list-cursor-forwarded-weaken",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/total-mir.md",
+        "historicalDescription": "BP-R104 (DIAG) observation routed to BORROW-CORE-001 TOTAL-MIR.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR061"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "tests/corpus/run/borrow-core/list-span-split-cursor-loop.buk",
+        "tests/corpus/run/borrow-core/list-span-split-cursor-loop-panics.buk",
+        "tests/corpus/run/borrow-core/list-span-split-write-then-read.buk",
+        "tests/corpus/fail/borrow-core/list-span-split-cursor-loop-add.buk",
+        "tests/corpus/fail/borrow-core/list-span-split-half-alias-read.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-MIR",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "TM-35 (6cd5e72ea): BorrowRecovery.forwardedSources grants no authority to a backing-only upstream, so the exclusive half of a List span weakens nothing. The cursor loop is accepted (3-element variant 42; the reported one-element program panics on the empty tail, 101); aliasing twins stay SEM202.",
+        "trigger": "BORROW-CORE-001 TOTAL-MIR",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/splitatmut-list-cursor-forwarded-weaken"
+        ],
+        "reason": "Member observation (BP-R104 (DIAG)); fixed on the TOTAL-MIR branch, execution recorded in the ledger by the Sprint 2 integration.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": [],
+      "requiredVariants": [
+        {
+          "id": "executed-regression",
+          "caseRefs": [
+            "tests/corpus/run/borrow-core/list-span-split-cursor-loop.buk",
+            "tests/corpus/run/borrow-core/list-span-split-cursor-loop-panics.buk",
+            "tests/corpus/run/borrow-core/list-span-split-write-then-read.buk",
+            "tests/corpus/fail/borrow-core/list-span-split-cursor-loop-add.buk",
+            "tests/corpus/fail/borrow-core/list-span-split-half-alias-read.buk"
+          ],
+          "status": "open",
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR)."
+        }
+      ],
+      "presentSourceAssertions": []
+    },
+    {
+      "id": "internal/list-span-box-token-call-MIR061",
+      "sourceKey": "internal/list-span-box-token-call-MIR061",
+      "sourceRecord": {
+        "sourceKey": "internal/list-span-box-token-call-MIR061",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/total-mir.md",
+        "historicalDescription": "BP-R117 (b) (TOTAL-VERIFY probes) observation routed to BORROW-CORE-001 TOTAL-MIR.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR061"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "tests/corpus/run/borrow-core/list-span-token-call-result-reborrow.buk",
+        "tests/corpus/run/borrow-core/list-span-token-exchange-bound.buk",
+        "tests/corpus/fail/borrow-core/list-span-token-call-scratch-escape.buk",
+        "tests/corpus/fail/borrow-core/list-span-token-call-result-reserve.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-MIR",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "BorrowRecovery.forwardedSources: an upstream backing loan is covered by an inherited lending loan of an overlapping place, so a List span token passed to a call whose result reborrows it weakens nothing (the TOTAL-VERIFY bound probe and the single-call form are accepted and run 42). BP-R73: the scratch Box stored through the helper is SEM329 like the direct Replace, and reserving the List while the result lives is SEM202; both were masked by MIR061 on ffe430cce. A backing loan of another place still fails closed.",
+        "trigger": "BORROW-CORE-001 TOTAL-MIR",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/list-span-box-token-call-MIR061"
+        ],
+        "reason": "Member observation (BP-R117 (b) (TOTAL-VERIFY probes)); fixed on the TOTAL-MIR branch, execution recorded in the ledger by the Sprint 2 integration.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": [],
+      "requiredVariants": [
+        {
+          "id": "executed-regression",
+          "caseRefs": [
+            "tests/corpus/run/borrow-core/list-span-token-call-result-reborrow.buk",
+            "tests/corpus/run/borrow-core/list-span-token-exchange-bound.buk",
+            "tests/corpus/fail/borrow-core/list-span-token-call-scratch-escape.buk",
+            "tests/corpus/fail/borrow-core/list-span-token-call-result-reserve.buk"
+          ],
+          "status": "open",
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR)."
+        }
+      ],
+      "presentSourceAssertions": []
+    },
+    {
+      "id": "internal/static-bytes-view-struct-MIR061",
+      "sourceKey": "internal/static-bytes-view-struct-MIR061",
+      "sourceRecord": {
+        "sourceKey": "internal/static-bytes-view-struct-MIR061",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/total-mir.md",
+        "historicalDescription": "BP-R106 observation routed to BORROW-CORE-001 TOTAL-MIR.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR061"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "tests/corpus/run/borrow-core/view-struct-static-bytes-field.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-MIR",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "TM-36 (6cd5e72ea): BorrowIssue.issueCompilerKnownLoans issues no loan for a compiler-known static view operand (static data outlives every local).",
+        "trigger": "BORROW-CORE-001 TOTAL-MIR",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/static-bytes-view-struct-MIR061"
+        ],
+        "reason": "Member observation (BP-R106); fixed on the TOTAL-MIR branch, execution recorded in the ledger by the Sprint 2 integration.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": [],
+      "requiredVariants": [
+        {
+          "id": "executed-regression",
+          "caseRefs": [
+            "tests/corpus/run/borrow-core/view-struct-static-bytes-field.buk"
+          ],
+          "status": "open",
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR)."
+        }
+      ],
+      "presentSourceAssertions": []
+    },
+    {
+      "id": "internal/field-visible-call-result-return-MIR032",
+      "sourceKey": "internal/field-visible-call-result-return-MIR032",
+      "sourceRecord": {
+        "sourceKey": "internal/field-visible-call-result-return-MIR032",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/total-mir.md",
+        "historicalDescription": "BP-R113 (JOINS bl0) observation routed to BORROW-CORE-001 TOTAL-MIR.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR032"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "tests/corpus/run/borrow-core/view-struct-call-result-field-return.buk",
+        "tests/corpus/fail/borrow-core/view-struct-call-result-field-alias.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-MIR",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "MirLowering.consumesWholeOwner and MirCleanupVerification.exactRetirementCover retire a view struct by exact cover like a struct, so `return Make(change s, a).B` moves one descriptor out (42); the aliasing twin stays SEM202 and escapes stay SEM351 as on ffe430cce.",
+        "trigger": "BORROW-CORE-001 TOTAL-MIR",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/field-visible-call-result-return-MIR032"
+        ],
+        "reason": "Member observation (BP-R113 (JOINS bl0)); fixed on the TOTAL-MIR branch, execution recorded in the ledger by the Sprint 2 integration.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": [],
+      "requiredVariants": [
+        {
+          "id": "executed-regression",
+          "caseRefs": [
+            "tests/corpus/run/borrow-core/view-struct-call-result-field-return.buk",
+            "tests/corpus/fail/borrow-core/view-struct-call-result-field-alias.buk"
+          ],
+          "status": "open",
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR)."
+        }
+      ],
+      "presentSourceAssertions": []
+    },
+    {
+      "id": "internal/match-arm-move-or-close-MIR049",
+      "sourceKey": "internal/match-arm-move-or-close-MIR049",
+      "sourceRecord": {
+        "sourceKey": "internal/match-arm-move-or-close-MIR049",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/total-mir.md",
+        "historicalDescription": "BP-R115 (WITNESS x1) observation routed to BORROW-CORE-001 TOTAL-MIR.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR049"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "tests/corpus/run/borrow-core/match-arm-move-or-close-in-scratch.buk",
+        "tests/corpus/fail/borrow-core/match-arm-move-or-close-escape.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-MIR",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "The BP-R107 sequence-end cleanup (63a1d7467) removed the defer stack mismatch: the scratch form runs 42 and the escaping form is SEM351 in Hand.",
+        "trigger": "BORROW-CORE-001 TOTAL-MIR",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/match-arm-move-or-close-MIR049"
+        ],
+        "reason": "Member observation (BP-R115 (WITNESS x1)); fixed on the TOTAL-MIR branch, execution recorded in the ledger by the Sprint 2 integration.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": [],
+      "requiredVariants": [
+        {
+          "id": "executed-regression",
+          "caseRefs": [
+            "tests/corpus/run/borrow-core/match-arm-move-or-close-in-scratch.buk",
+            "tests/corpus/fail/borrow-core/match-arm-move-or-close-escape.buk"
+          ],
+          "status": "open",
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR)."
+        }
+      ],
+      "presentSourceAssertions": []
+    },
+    {
+      "id": "soundness/sequence-end-cleanup-after-outer-take",
+      "sourceKey": "soundness/sequence-end-cleanup-after-outer-take",
+      "sourceRecord": {
+        "sourceKey": "soundness/sequence-end-cleanup-after-outer-take",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/total-mir.md",
+        "historicalDescription": "BP-R107 (accepted wrong code on ffe430cce) observation routed to BORROW-CORE-001 TOTAL-MIR.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/run/borrow-core/sequence-end-block-owner-after-outer-take.buk",
+        "tests/corpus/run/borrow-core/sequence-end-cleanup-reads-block-storage.buk",
+        "tests/corpus/run/borrow-core/sequence-end-else-if-after-outer-take.buk",
+        "tests/corpus/run/borrow-core/sequence-end-match-arm-after-outer-take.buk",
+        "tests/corpus/run/borrow-core/sequence-end-match-other-arm-after-outer-take.buk",
+        "tests/corpus/run/borrow-core/sequence-end-nested-blocks-after-outer-take.buk",
+        "tests/corpus/run/borrow-core/sequence-end-return-after-outer-take.buk",
+        "tests/corpus/run/borrow-core/sequence-end-try-failure-after-outer-take.buk",
+        "tests/corpus/run/borrow-core/sequence-end-try-success-after-outer-take.buk",
+        "tests/corpus/fail/borrow-core/sequence-end-outer-take-break.buk",
+        "tests/corpus/fail/borrow-core/sequence-end-outer-take-continue.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-MIR",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "CLEANUP-JOIN-TAKE-001 owner (63a1d7467): MirLowering.lowerStatements ends a sequence running exactly the registrations not armed at its entry (membership), so a block-registered use owner closes at the block end even when outer owners were taken. The block-storage reader went from native 95 / oracle 127 to 42/42; break and continue out of the block are SEM123+SEM169.",
+        "trigger": "BORROW-CORE-001 TOTAL-MIR",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/sequence-end-cleanup-after-outer-take"
+        ],
+        "reason": "Member observation (BP-R107 (accepted wrong code on ffe430cce)); fixed on the TOTAL-MIR branch, execution recorded in the ledger by the Sprint 2 integration.",
         "reviewEvidence": null
       },
       "historicalObservations": []
@@ -48697,10 +50321,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 583,
-    "canonicalCases": 377,
-    "applicableOpenSourceRows": 419,
-    "linkedOpenObligationIds": 419,
+    "sourceRows": 589,
+    "canonicalCases": 428,
+    "applicableOpenSourceRows": 425,
+    "linkedOpenObligationIds": 425,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -48708,12 +50332,12 @@
       "experiment": 1,
       "false-rejection": 126,
       "historical": 164,
-      "internal-error": 66,
-      "soundness": 47,
+      "internal-error": 71,
+      "soundness": 48,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 140,
+      "programme-owned": 146,
       "residual": 8,
       "shrinkage": 0,
       "unassigned": 435

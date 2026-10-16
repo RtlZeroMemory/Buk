@@ -1,0 +1,52 @@
+// corpus: fail
+// expect-error: SEM169 @ 36:5
+// expect-error: SEM169 @ 36:5
+// expect-error: SEM169 @ 36:5
+// CLEANUP-JOIN-TAKE-001 CJT-6 (BP-R15 amendment): a take of both use owners on one branch only leaves the
+// branches disagreeing on MustDrop ownership at the join, which language/ownership.md rejects (SEM169),
+// never an internal error.
+module Main;
+
+@must_drop struct Token
+{
+    Value: i32;
+    Log: MutPtr[i32];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        unsafe "Log points at Main's log, which outlives every Token"
+        {
+            self.Log.Write(self.Log.Read().WrappingMul(10).WrappingAdd(self.Value));
+        }
+        return;
+    }
+}
+
+func Consume(take first: Token, take second: Token)
+{
+    use x = take first;
+    use y = take second;
+}
+
+func Flag(): bool { return true; }
+
+func Run(log: MutPtr[i32])
+{
+    use a = Token { Value: 1, Log: log };
+    use b = Token { Value: 2, Log: log };
+    if Flag() { Consume(take a, take b); }
+}
+
+func Logged(log: MutableSpan[i32])
+{
+    unsafe "the log outlives every Token Run creates; Run returns before Logged does"
+    {
+        Run(log.AsPointer());
+    }
+}
+
+export func Main(): i32
+{
+    var log: [i32; 1] = [0];
+    Logged((change log)[..]);
+    return if log[0] == 21 { 42 } else { log[0] };
+}

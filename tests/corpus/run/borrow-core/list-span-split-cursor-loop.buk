@@ -1,0 +1,16 @@
+// corpus: run
+// expect-exit: 42
+// TM-35 (BP-R104): the List span cursor loop over three elements: two splits, the tail stored back
+// each turn (was MIR061).
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var list = List[i32].Create(3) catch { _ => trap, };
+    list.AddReserved(42);
+    list.AddReserved(1);
+    list.AddReserved(2);
+    var n = 0;
+    var cur = list.AsMutableSpan();
+    while n < 2 { let (h, t) = cur.SplitAtMut(1); cur = t; n = n + 1; }
+    return 42;
+}

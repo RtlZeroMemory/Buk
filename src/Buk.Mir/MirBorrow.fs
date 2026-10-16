@@ -302,7 +302,11 @@ module internal MirBorrow =
                 |> Map.ofList
               ArgumentTemporaries = argumentTemporaries program mutableLocals function'
               Views =
-                BorrowViewDefinitions.ofBody graph.LocalTypes (lazy (closureTokenStores recoveryFacts)) function'.Blocks }
+                BorrowViewDefinitions.ofBody
+                    boundaryFacts.Calls.Definitions
+                    graph.LocalTypes
+                    (lazy (closureTokenStores recoveryFacts))
+                    function'.Blocks }
 
         let collectedLoans = emptyCollectedLoans graph.LocalTypes
         rejectUnmaterializedInitializers originFacts mutableLocals pointIds function' entries recoveryProblem

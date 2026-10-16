@@ -535,6 +535,11 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
             "initialization"
             "alignment"
             "change-authority" ]
+          "splitatmut-list-cursor-forwarded-weaken", [ "executed-regression" ]
+          "list-span-box-token-call-MIR061", [ "executed-regression" ]
+          "static-bytes-view-struct-MIR061", [ "executed-regression" ]
+          "field-visible-call-result-return-MIR032", [ "executed-regression" ]
+          "match-arm-move-or-close-MIR049", [ "executed-regression" ]
           "DIAG-003/item13",
           [ "historical-MIR061-imported-place"
             "present-source-SEM354"
@@ -1713,12 +1718,13 @@ type BorrowBaselineLedgerTests() =
             Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the BP-R22 MIR062 probe: expected the C33 rejection SEM351, got %A{other}")
 
-        // BP-R44: the SplitAtMut cursor probe (MIR061 family, DIAG-003 item 13) keeps its internal failure.
+        // BP-R44: the SplitAtMut cursor probe (MIR061 family, DIAG-003 item 13) grows the List while the
+        // cursor views it. Since TOTAL-MIR TM-35 and BP-R117 (b) (BorrowRecovery.forwardedSources) the
+        // forwarding no longer fails closed, and the reallocation is the located SEM202, never acceptance.
         match build "bp-r44-m1-splitatmut-mir061" with
-        | Ok _ -> Assert.Fail "the BP-R44 MIR061 probe compiled; re-adjudicate its census case"
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            Assert.Fail($"the BP-R44 MIR061 probe now reports user diagnostics: %A{diagnostics}")
-        | Error failure -> Assert.Contains("MIR061 forwarded relation cannot weaken its source loan", $"%A{failure}")
+            Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
+        | other -> Assert.Fail($"the BP-R44 SplitAtMut probe: expected the reallocation conflict SEM202, got %A{other}")
 
         // BP-R49: a struct-literal Replace argument through a MutView token fails consumer verification.
         match build "bp-r49-replace-struct-literal-hir004" with
@@ -1793,9 +1799,11 @@ type BorrowBaselineLedgerTests() =
     // Soundness integration census probes (BORROW-SOUNDNESS-INTEGRATION-001), asserted at today's outcome,
     // never as known-failure marks:
     // - era1 n9 (BP-R67): a MutView token stored with List.AddReserved and consumed by `for x in take`
-    //   writes a span of `a`, which dies first. Accepted, exit 1 instead of 42 (a dangling read of a
-    //   dead stack array, which the heap oracle does not track). Census row
-    //   soundness/era1-n9-list-token-for-take, owner BORROW-CORE-001 TOTAL-MIR, which must flip this to SEM202.
+    //   writes a span of `a`, which dies first. Accepted on the soundness bundle, exit 1 instead of 42 (a
+    //   dangling read of a dead stack array, which the heap oracle does not track). BORROW-CORE-001
+    //   TOTAL-MIR closed census row soundness/era1-n9-list-token-for-take: container element stores
+    //   define element places and a List or SmallList IntoIter holds its source's elements, so it is
+    //   SEM202 and never builds.
     // - C06 review probe h27: ConsumerVerification HIR027 on `var kk = k` of a loop pattern binding
     //   (fail-closed internal error, census row internal-error/c06-review-h27-loop-pattern-binding-HIR027).
     [<Fact>]
@@ -1812,8 +1820,9 @@ type BorrowBaselineLedgerTests() =
                 (Path.Combine(root, "out"))
 
         match build "roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk" with
-        | Ok artifact -> Assert.Equal(1, Helpers.run artifact.ExecutablePath)
-        | other -> Assert.Fail($"n9 changed outcome; re-adjudicate its census row: %A{other}")
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
+        | other -> Assert.Fail($"n9 must be rejected with SEM202: %A{other}")
 
         match
             build

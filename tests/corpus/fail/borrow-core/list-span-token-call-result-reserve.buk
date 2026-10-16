@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// BP-R117 (b) twin: the List is reserved (it may move) while the call result reborrowing its token
+// lives; on ffe430cce the internal error MIR061 masked it.
+module Main;
+func M1(a: MutView[Box[i32]], take e: Box[i32]): Box[i32] { return a.Replace(take e); }
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+    let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+    var h = xs.AsMutableSpan();
+    let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    let o = M1(a, take e);
+    xs.Reserve(8) catch { _ => trap, };
+    return o.Get() + 41;
+}

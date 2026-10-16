@@ -245,20 +245,47 @@ module internal BorrowRecovery =
                 else
                     None)
 
+        // An upstream backing loan is kept without a backing sibling when the reborrow
+        // inherits a lending loan (shared or exclusive) of an overlapping place: that loan
+        // conflicts with every invalidation of the place the backing loan guards (a List
+        // span's token passed to a call whose result reborrows it, BP-R117). A backing loan
+        // of another place (an allocator's region) is not covered and still fails closed.
+        let coveredBacking (issue: LoanIssue) =
+            issue.Kind = BackingLoan
+            && current.Kind <> BackingLoan
+            && upstream
+               |> List.exists (fun (other: LoanIssue, _) ->
+                   other.Kind <> BackingLoan
+                   && preserves other.Kind current.Kind
+                   && (carries other.Place issue.Place || carries issue.Place other.Place))
+
         // A capture loan inherited by a shared read (BP-CAPTURE-INHERIT) has no sibling
         // kinds: the backing of what it captured stays with the closure, whose carrier
         // liveness keeps it, so only the upstream loans it preserves are forwarded.
         if
             not (isCaptureGuard expansion current)
             && upstream
-               |> List.exists (fun (issue: LoanIssue, _) -> siblingKinds |> List.exists (preserves issue.Kind) |> not)
+               |> List.exists (fun (issue: LoanIssue, _) ->
+                   not (siblingKinds |> List.exists (preserves issue.Kind))
+                   && not (coveredBacking issue))
         then
             state.Problem <- Some "MIR061 forwarded relation cannot weaken its source loan"
 
         let matching =
             upstream |> List.filter (fun (issue, _) -> preserves issue.Kind current.Kind)
 
-        if matching.IsEmpty then
+        // An upstream backing loan grants no access authority: it records the allocation
+        // the carrier's referent lives in, which the borrow's own backing sibling keeps
+        // (the check above). A shared or exclusive reborrow of a carrier whose upstream is
+        // backing only (a List's MutableSpan, split by SplitAtMut) weakens nothing: like a
+        // carrier with no upstream, it borrows its own place (TM-35).
+        if
+            matching.IsEmpty
+            && current.Kind <> BackingLoan
+            && upstream |> List.forall (fun (issue, _) -> issue.Kind = BackingLoan)
+        then
+            [ source ], Set.singleton current.Loan, complete
+        elif matching.IsEmpty then
             state.Problem <- Some "MIR061 forwarded relation cannot weaken its source loan"
             [ source ], Set.singleton current.Loan, complete
         else

@@ -477,7 +477,10 @@ module internal BorrowIssue =
                 | MirCall _
                 | MirInterfaceCall _
                 | MirCallableCall _ -> results projections value
-                | MirBinary(operand, MirFixedArrayIntoIter, _) -> viewed projections operand
+                // A consuming iterator holds its source's elements (a List's or SmallList's
+                // IntoIter takes over the container), so its element places are the source's.
+                | MirBinary(operand, MirFixedArrayIntoIter, _)
+                | MirUnary((MirListIntoIter | MirSmallListIntoIter), operand) -> viewed projections operand
                 | MirBinary(receiver, MirSmallListRemove, _)
                 | MirUnary(MirListNext, receiver) -> consumed projections receiver
                 | MirUnary _
@@ -1881,6 +1884,17 @@ module internal BorrowIssue =
 
         handledPartitionNext
 
+    // Whether a compiler-known view's operand is static data, through nested views and
+    // passes: a string literal or a code address, which needs no caller-owned place.
+    let rec private staticViewOperand typeDefinitions (operand: MirValue) =
+        MirValue.isStaticConstant operand
+        || match operand.Kind with
+           | MirPass(_, _, _, _, nested)
+           | MirTransfer(_, _, nested) -> staticViewOperand typeDefinitions nested
+           | _ ->
+               compilerKnownLoan typeDefinitions operand
+               |> Option.exists (fun (nested, _, _) -> staticViewOperand typeDefinitions nested)
+
     // The loans of one recovered compiler-known view, for its selected carrier.
     let private issueCompilerKnownLoans
         (context: LoanIssueContext)
@@ -1921,6 +1935,9 @@ module internal BorrowIssue =
                  |> Option.map (LoanCarrier.at storedIn))
             with
             | Some _, Some carrier when rawPointer && not (carriesRawPointer context carrier) -> ()
+            // A view of static data (a string literal's bytes, BorrowCalls.staticBoundary's
+            // rule) is backed by storage that outlives every local: it borrows no place.
+            | None, _ when staticViewOperand typeDefinitions operand -> ()
             | Some source, Some carrier ->
                 for kind in kinds do
                     let loan = LoanId.create state.NextLoan
