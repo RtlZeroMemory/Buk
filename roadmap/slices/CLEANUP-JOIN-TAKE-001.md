@@ -8,7 +8,7 @@
 | Unblocks | nothing; internal compiler error on a valid program |
 | Decisions | none new; the language owner below decides validity |
 | Profile | stdlib-core |
-| Status | queued (bug found by PERF-REDUNDANT-001 member MIRA, ruling R33; starts after PERF-REDUNDANT-001 lands) |
+| Status | implemented (fixed in MirLowering) on the TOTAL-MIR member branch of [BORROW-CORE-001](BORROW-CORE-001.md); lands with that sprint ([member matrix](../assessments/borrow-core-001/members/total-mir.md)) |
 
 > **Final Borrow Checker plan (accepted 13 October 2026):** member TOTAL of [BORROW-CORE-001](BORROW-CORE-001.md) (Sprint 2, task T2.13). Its internal-error census row (claim C34) closes with an executed regression; the acceptance below is unchanged.
 
