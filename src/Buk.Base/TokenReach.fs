@@ -344,10 +344,7 @@ module TokenReach =
             | None -> reachWith body downgraded moves value
         | ReachStep.Through inner -> reachAtUse body downgraded definitions moves inner
         | ReachStep.RetiringTransfer inner -> reachAtUse body downgraded definitions true inner
-        | ReachStep.Join values ->
-            values
-            |> List.map (reachAtUse body downgraded definitions moves)
-            |> strongest
+        | ReachStep.Join values -> values |> List.map (reachAtUse body downgraded definitions moves) |> strongest
         | ReachStep.Local _
         | ReachStep.SharedViewRead
         | ReachStep.Fresh -> reachWith body downgraded moves value
