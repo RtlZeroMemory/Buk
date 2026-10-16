@@ -26,12 +26,64 @@ Design note: [ownership-design.md](ownership-design.md). Verdict moves are repor
 | G2 | GENERIC-PANIC: `requires T: MustDrop` panic-free transfer runs 42; root across a Panic edge SEM170 at the definition | `run/generics/generic-panic-edge-permitted-transfer`, `fail/generics/generic-panic-edge-permitted-panic` | done |
 | G3 | GENERIC-PANIC: generic Set/span/place overwrite keeps the located diagnostic | existing SEM203/SEM149 cells | done |
 | G4 | GENERIC-PANIC census rows adjudicated | `internal/GENERIC-PANIC-EDGE-001` REPAIR | done |
-| P1–P4 | PARTIAL-MOVE (BB2) | not started on this branch; ejected under BP-R103: its rows stay programme-owned and open | open (ejected) |
-| X1 | Every flip: unsafe twin rejected, native 42 and under `poison-quarantine-v1`, same verdict source-free | see Evidence | see Evidence |
-| X2 | Focused selections in both modes; corpus slices; borrow-matrix sample; `Slice=architecture`; `check` | see Evidence | see Evidence |
+| P1–P4 | PARTIAL-MOVE (BB2) | carried under BP-R103/BP-R141, not started on this branch (no unfinished code on it). Verdict **NEW**: it needs a path-sensitive partially-moved state in the binder and HIR, the per-field hidden-local split in lowering (BP-R103 design, accepted with conditions) and exact field-wise reclaim in MIR; no existing mechanism repairs it. Not wrong code: today a move of one storage field out of an owner whose other fields own storage is rejected (the FR1 S3 limitation); the spec `PARTIAL-MOVE-RECLAIM-001` already records the NEW deferral verdict. The census row `plan-disposition/EMPTY-CASE-EVIDENCE-001, PARTIAL-MOVE-RECLAIM-001, ...` stays open, programme-owned (BORROW-PRECISION-001) | open (carried, NEW) |
+| X1 | Every flip: unsafe twin rejected, native 42 and under `poison-quarantine-v1`, same verdict source-free | Evidence: 17 flipped/new run cells 42 natively (heavy) and in oracle builds; twins rejected; source-free in `MustDropUseTests` | done |
+| X2 | Focused selections in both modes; corpus slices; borrow-matrix sample; `Slice=architecture`; `check` | Evidence: heavy shadow-assert 5630/5630, focused Production 585/585, architecture 192/192, `check` PASS, bundle probes 276 | done |
 | X3 | Census re-pin (BP-R77) by recorded script; `BorrowBaselineLedgerTests` | `ownership-census.py ffe430cce` (idempotent); ledger 92/92 `.buk/test-results/49cdc51072c04327b32b8c8daa6db8cd/*.trx` | done |
 | X4 | Docs: ownership rows, member specs, decision rows | `language/ownership.md`, `constitution.md`, `compiler/diagnostics.md`, `compiler/hir.md`, three member specs, roadmap rows | done |
 
 ## Evidence
 
-EVIDENCE-PLACEHOLDER
+All runs on this branch's build (head `17a63312c` code; the evidence commit changes only this
+record), through `tools/machine.ps1`. Counts are from the TRX files (`trx-summary`).
+
+| Run | Mode | TRX | Result |
+| --- | --- | --- | --- |
+| Heavy (BP-R142): `Category=Corpus` (whole corpus, 16 classes), `BorrowMatrixSampleShard0..3`, and the focused classes `FactProducerGate`, `MustDropUse`, `ClosureContext`, `BorrowBaselineLedger`, `ProjectionConcurrency`, `MirVerifier` | `BUK_VERIFY=shadow-assert` | `.buk/test-results/5eb12cef999c4e7e8affab99a354c3fb/k3nig_NULLPTRXDE_2026-10-17_00_47_40_net10.0.trx` | 5630/5630 (CorpusTests* 5013, CorpusHeaderTests 27, BorrowMatrixSampleShard* 4, MirVerifierTests 214, MustDropUseTests 188, BorrowBaselineLedgerTests 92, ClosureContextTests 56, FactProducerGateTests 28, ProjectionConcurrencyTests 7, CompileHostTests 1) |
+| Focused classes (same six) | Production (`BUK_VERIFY` unset) | `.buk/test-results/004528b9663e40a8a227945de989d5b9/k3nig_NULLPTRXDE_2026-10-17_00_03_33_net10.0.trx` | 585/585 |
+| Oracle build (BP-R139): every run cell this branch adds or moves (17), in-process with `BUK_RUNTIME_ORACLE=poison-quarantine-v1` in the test process | Production | `.buk/test-results/df271ce7efe541dca641e55a0ba37e08/k3nig_NULLPTRXDE_2026-10-17_00_16_33_net10.0.trx` (11) and `.buk/test-results/256e5087da60418b86710fd7eae7e313/k3nig_NULLPTRXDE_2026-10-17_00_33_05_net10.0.trx` (6) | 17/17 (each exits 42, no violation marker) |
+| `test -Slice architecture` | Production | `.buk/test-results/1894990240be4140bbec8ddcb1db58e3/k3nig_NULLPTRXDE_2026-10-17_00_45_37_net10.0.trx` | 192/192 |
+| Census ledger after the re-pin | Production | `.buk/test-results/49cdc51072c04327b32b8c8daa6db8cd/*.trx` | 92/92 |
+| `pwsh ./tools/buk.ps1 check` | | `.buk/w3-check.log` | PASS |
+
+Native 42 is the corpus `run` expectation of each cell (exit code checked by the corpus runner in
+both the heavy shadow-assert run and the oracle runs). Source-free verdicts: the `MustDropUseTests`
+source-free test (Reclaimed and the GENERIC-PANIC SEM095 at the call through `.bki`) ran in both
+modes above.
+
+### Verdict moves against `ffe430cce` (BP-R38)
+
+Reject to accept (each runs 42 natively and in an oracle build; each keeps an unsafe twin rejected):
+
+| Cell (`tests/corpus/run/...`) | Base verdict | Soundness argument | Unsafe twins (still rejected) |
+| --- | --- | --- | --- |
+| `memory-safety/c10-evidence-limit-match-guard` | SEM203 | the guard's true edge proves the arm's case for the same unchanged place | `c10-empty-case-guard-other-place`, `-guard-change` SEM203 |
+| `memory-safety/c10-evidence-limit-intervening-loop`, `-intervening-block` | SEM203 | the loop/block stores, moves and changes nothing reachable from the root; the facts are a fixpoint over break/continue frames | `c10-empty-case-loop-store-{end,break,continue}`, `-loop-change`, `-block-store` SEM203 |
+| `memory-safety/c10-evidence-limit-complement` | SEM203 | the false edge of an irrefutable `is` on a two-case union proves the other case (binder, HIR, MIR case-test edge) | `c10-empty-case-complement-{three-case,refutable,no-divergence}` SEM203 |
+| `control/discard-take-parameter-before-failure`, `-mixed-paths` | SEM174 | `_ = p;` at statement end retires a storage owner with no MustDrop root before every later failure edge (`Reclaimed`, BB1); HIR and MIR re-derive it | `fallible-take-discard-{after-failure,field,mustdrop}` SEM174 |
+| `control/fallible-take-use-handed-back-owner`, `-mutex`, `-use-constructor-result-owner` | SEM174 | `use x = Callee(take owner)` with an infallible callee that hands the owner back and no caller-local change argument discharges by the `use` cleanup | `fallible-take-use-hand-back-{fallible-callee,local-change,let,late}` SEM174 |
+
+New run cells with no base file (`c10-empty-case-loop-break-keeps`, `-loop-look-callable`,
+`fallible-take-join-c-...`, `-join-d-...` (base: MIR057 internal error on the same program),
+`-reclaimed-forwarded`, `-use-hand-back-forwarded`, `-discard-storage-struct`,
+`generics/generic-panic-edge-permitted-transfer`) are covered by the same runs. No accept-to-reject
+move: every other existing corpus cell keeps its verdict (whole corpus 5013/5013 under shadow-assert).
+
+### Soundness bundle unsafe sets (fast-track member rule)
+
+The bundle's reviewer probe store (`int-s1/rprobes`, 234 cases: C33 sound, precision and
+source-free; C06; JOIN; LOOP) and the int-s2 sets (`probes` j1-j6, `probes-n` n1-n6, `probes-x` x1-x11
+and the fallible-take/join/scratch probes; a `// deps: Std.Kernel, Std.Memory` header added to the
+copies), 276 cases, copied to the ignored `.buk/w3-probes`, snapshotted under
+`BUK_VERIFY=shadow-assert` on both compilers (`tools/borrow-matrix.ps1 snapshot`: this branch in
+process, `ffe430cce` through its `bukc-host`) and compared (`.buk/w3-psnap-cand/comparison.json`,
+log `.buk/w3-psnap.log`). The z1-z10 twins and the bundle's corpus fail pins are corpus cells and
+pass in the heavy run above.
+- One verdict move: `probes-x/fallible-take-use-constructor-result-owner` SEM174 -> accepted, exit 42
+  (the BB1 constructor-result gain, the same program as the corpus cell above).
+- 47 rejected probes change only the SEM174 message text, which now lists `Reclaimed`; same
+  outcome, codes and locations.
+- 3 internal errors are identical on both compilers (pre-existing under shadow-assert, not this
+  member's owners): `c33-precision/p17-map-collect-captured-claim` (shadow-assert disagreement on
+  SEM351) and `c33-sound-sf/n1`, `n1b` (MIR019; the census BP-R28/TV-11 rows).
+- No probe accepted on base is rejected here; no unsafe probe moves to accepted; no wrong-code class.
