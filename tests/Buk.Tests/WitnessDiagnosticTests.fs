@@ -187,6 +187,17 @@ type WitnessDiagnosticTests() =
         Assert.DoesNotContain("'scope'", value.Message)
         Assert.Contains(value.Notes, fun note -> note.StartsWith("help: access", StringComparison.Ordinal))
 
+    // Census diagnostic/scope-end-first-carrier-name (C33 u1): the scope-end conflict names the
+    // holder live at the witness use (the outer list 'ys'), not the loan's first carrier ('xs').
+    [<Fact>]
+    member _.``a scope-end conflict names the holder live at the witness use``() =
+        let value =
+            read "tests/corpus/fail/memory-safety/scratch-claim-container-token-two-token-swap.buk"
+            |> rejected
+            |> find "SEM329"
+
+        Assert.Equal("'temp' goes out of scope here while 'ys', which borrows from it, is still live", value.Message)
+
     // T3.2: equal positions, stages and ids are ordered by message, in either input order.
     [<Fact>]
     member _.``diagnostic order is total``() =
