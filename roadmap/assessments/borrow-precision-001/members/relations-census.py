@@ -273,6 +273,10 @@ for key, (verdict, reason, paths) in ADJUDICATIONS.items():
         'variant:' + variant['id'] for variant in row.get('requiredVariants', []) if not variant['caseRefs']]
     report.append('adjudicated ' + key)
 
+# The counters the ledger recomputes from the case and row lists (the MERGE-BASE merge kept the other side's).
+census['provisionalAccounting']['canonicalCases'] = len(census['cases'])
+census['provisionalAccounting']['sourceRows'] = len(census['rows'])
+
 with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
     json.dump(census, handle, indent=2, ensure_ascii=False)
     handle.write('\n')

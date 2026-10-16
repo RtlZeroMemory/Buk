@@ -50256,7 +50256,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 583,
-    "canonicalCases": 377,
+    "canonicalCases": 441,
     "applicableOpenSourceRows": 419,
     "linkedOpenObligationIds": 419,
     "nonCensusSourceRows": 164,
