@@ -59,8 +59,25 @@ for case_id in [NAME_CASE, METHOD_CASE, FORGED_CASE, LIBRARY_CASE]:
                   'route': 'source', 'execution': None})
 census['cases'] = cases
 
+# Test files another member changed and this branch only merged (TOTAL-MIR AGC 6fb26b46b, BP-R102): their
+# cases belong to that member's census update and the integrated re-pin (BP-R77), never to this script.
+FOREIGN = {'tests/Buk.Tests/ModeParityTests.fs'}
+# That merged AGC commit deleted the ModeParity internal-error pin; TOTAL-MIR adjudicated its row in ddea82ea2. This
+# branch takes TOTAL-MIR's row and corpus cases verbatim from that commit (identical bytes at integration), never its own.
+AGC_ROW = 'internal/ASYNC-GENERIC-CLOSURE-FRAME-001'
+AGC_PIN = 'test/tests/Buk.Tests/ModeParityTests.fs#a closure in a generic payload across an await is an internal compiler error in both policies'
+total_mir = json.loads(subprocess.run(['git', 'show', 'ddea82ea2:' + CENSUS], capture_output=True, text=True, check=True,
+                                      encoding='utf-8').stdout)
+agc_row = next(row for row in total_mir['rows'] if row['id'] == AGC_ROW)
+agc_cases = [case for case in total_mir['cases'] if case['id'] in agc_row['caseRefs']]
+for case in agc_cases:
+    assert case['sourceSha256'] == sha(case['path']), case['id']
+census['rows'] = [agc_row if row['id'] == AGC_ROW else row for row in census['rows']]
+known = {case['id'] for case in census['cases']}
+census['cases'] = [case for case in census['cases'] if case['id'] != AGC_PIN] + [
+    case for case in agc_cases if case['id'] not in known]
 for case in census['cases']:
-    if case['kind'] == 'test-method' and case['path'] in changed and case['sourceSha256'] != sha(case['path']):
+    if case['kind'] == 'test-method' and case['path'] in changed and case['path'] not in FOREIGN             and case['sourceSha256'] != sha(case['path']):
         assert case['path'] == generated or pure_insertion(case['path']), case['id']
         case['sourceSha256'] = case['inputSha256'] = sha(case['path'])
         report.append('method ' + case['id'])
@@ -240,16 +257,18 @@ if HIR079 in rows:
     close(HIR079, 'TV-14 (9eb3fc85c): Execution.satisfiesCallable gives SEM229 in both directions; corpus fail/callable-execution/*.')
     rows[HIR079]['requiredVariants'][0]['status'] = 'covered'
     rows[HIR079]['requiredVariants'][0]['reason'] = 'TV-14: corpus fail/callable-execution/suspending-closure-direct-slot (SEM229).'
+    # The corpus case is not yet a census case, so the variant gap stays (registered by the integrated re-pin, BP-R77).
+    rows[HIR079]['openGaps'] = ['current-execution-in-ledger', 'variant:located-diagnostic']
 
 
-def new_row(key, kind, owner, description, reason, status_gaps, source_path):
+def new_row(key, kind, owner, description, reason, status_gaps, source_path, diagnostic, variant):
     if key in rows:
         return
     census['rows'].append({
         'id': key, 'sourceKey': key,
         'sourceRecord': {'sourceKey': key, 'sourcePath': source_path, 'historicalDescription': description,
-                         'historicalTree': None, 'historicalDiagnosticIds': []},
-        'censusKind': kind, 'rowKind': 'production', 'caseRefs': [], 'historicalPins': [], 'contractArgument': None,
+                         'historicalTree': None, 'historicalDiagnosticIds': [diagnostic]},
+        'censusKind': kind, 'rowKind': 'internal-error', 'caseRefs': [], 'historicalPins': [], 'contractArgument': None,
         'unsafeTwinRefs': [], 'partition': 'programme-owned', 'owner': owner,
         'mechanism': {'verdict': 'REPAIR', 'reason': reason, 'trigger': owner, 'stdImpact': 'none'},
         'status': 'open', 'openGaps': status_gaps, 'observations': [], 'shrinkage': None,
@@ -257,6 +276,9 @@ def new_row(key, kind, owner, description, reason, status_gaps, source_path):
                              'sourceChanges': True, 'baseTree': 'a320b5da2407798f4da5297887837e041e3af476'},
         'applicability': {'state': 'pending', 'candidateKind': kind, 'censusRefs': [key],
                           'reason': 'Member observation (TOTAL-VERIFY).', 'reviewEvidence': None},
+        # An internal/ row keeps its required variants (BorrowBaselineLedgerTests requiredVariants);
+        # a variant without a census case keeps its variant gap open.
+        'requiredVariants': [variant], 'presentSourceAssertions': [],
         'historicalObservations': []})
     accounting = census['provisionalAccounting']
     for counter in ['sourceRows', 'applicableOpenSourceRows', 'linkedOpenObligationIds']:
@@ -269,14 +291,19 @@ new_row('internal/opaque-call-result-field-return-MIR056', 'internal-error', 'BO
         'BP-R113 O8 (joins-w1 bl1): MIR056 in Main hid the producer SEM410 on an opaque call result field return.',
         'Fixed by b5d8efefe: MirLowering.materializeFreshTokenProjection reads in place a level the pattern owner cannot '
         'decompose; corpus fail/borrow-core/opaque-call-result-field-return SEM410, run/borrow-core/view-struct-call-result-token-field 42.',
-        ['current-execution-in-ledger'], MEMBERS)
+        ['current-execution-in-ledger', 'variant:located-diagnostic'], MEMBERS, 'MIR056',
+        {'id': 'located-diagnostic', 'caseRefs': [], 'status': 'covered',
+         'reason': 'corpus fail/borrow-core/opaque-call-result-field-return (SEM410 12:45); a census case for it is registered '
+                   'by the integrated re-pin (BP-R77).'})
 new_row('internal/view-replace-allocation-backed-holder-MIR062', 'internal-error', 'BORROW-PRECISION-001 RELATIONS (FN2)',
         'BP-R117 (a), BP-R134: `return a.Replace(take e)` with an allocation-backed payload (MutView[Holder], Holder holds a '
         'Box), and the two-token nested and bound exchanges, fail MIR062 "relation contract ... was not produced".',
         'Relation inference cannot state the backing of the referent content moved out of an input token (pointRead '
         'EntryOrigin through a view); FN2 PriorBackedBy with MirViewReplace entry-lineage inference is the repair. Probes '
         'roadmap/assessments/borrow-core-001/members/tv20-*-MIR062.buk (valid and scratch twins); fail closed today.',
-        ['owning-repair-RELATIONS'], MEMBERS)
+        ['owning-repair-RELATIONS', 'variant:acceptance-runs'], MEMBERS, 'MIR062',
+        {'id': 'acceptance-runs', 'caseRefs': [], 'status': 'open',
+         'reason': 'The valid probes (members/tv20-*-MIR062.buk without -scratch) are accepted and run; the scratch twins stay rejected (BP-R134).'})
 
 kinds = {}
 for row in census['rows']:

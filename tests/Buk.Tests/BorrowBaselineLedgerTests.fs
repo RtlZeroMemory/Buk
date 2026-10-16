@@ -521,6 +521,9 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "CLOSURE-RAW-VIEW-EVIDENCE-001", [ "existing-GeneratedName-method"; "forged-owner-sibling" ]
           // BP-R83: TOTAL-VERIFY TV-14's member-observed internal error.
           "closure-await-nonsuspends-HIR079", [ "located-diagnostic" ]
+          // BP-R113 and BP-R134: TOTAL-VERIFY's member-observed internal errors.
+          "opaque-call-result-field-return-MIR056", [ "located-diagnostic" ]
+          "view-replace-allocation-backed-holder-MIR062", [ "acceptance-runs" ]
           "VERIFIER-CONFORMANCE-EMPTY-SLOT-001",
           [ "empty-slot-forgery"
             "g10b-generic-wrapper"

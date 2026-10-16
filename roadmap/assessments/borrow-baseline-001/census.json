@@ -63,7 +63,7 @@
     },
     {
       "path": "roadmap/slices/CLOSURE-RAW-VIEW-EVIDENCE-001.md",
-      "sha256": "9f6334c83388d7c89e44ac729a02d44fcacc7325d1794cd12d812853a439b212"
+      "sha256": "e7cf9dd986023ea19cd3a2e0280096452ca4abcfd92073f7a978caccbee6355e"
     },
     {
       "path": "roadmap/slices/DIAG-003.md",
@@ -171,11 +171,11 @@
     },
     {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
-      "sha256": "534c0706d08bc0ff98e0c627bbc83cb01c5ff3c210b7d3cb1aca9da3a20bd67f"
+      "sha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc"
     },
     {
       "path": "tests/Buk.Tests/ModeParityTests.fs",
-      "sha256": "34741948bd51bfea46f0e2013786faf5b9ee6fc44cd1bb4e77d3fd4802cf329c"
+      "sha256": "7e5477b508a4909f4254268b12353fbc3e847383c53df6cfc5448da27b76e891"
     },
     {
       "path": "tests/Buk.Tests/ProjectionExecutionTests.fs",
@@ -211,7 +211,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
-      "sha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc"
+      "sha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e"
     },
     {
       "path": "tests/Buk.Tests/DenseParityTests.fs",
@@ -3187,30 +3187,6 @@
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowRelationNativeTests.concrete view exchange returns old backing separately from incoming retention\"",
       "route": "native",
-      "execution": null
-    },
-    {
-      "id": "test/tests/Buk.Tests/GeneratedNameTests.fs#known defect: a raw view reconstructed inside a closure fails verification",
-      "kind": "test-method",
-      "path": "tests/Buk.Tests/GeneratedNameTests.fs",
-      "variant": "known defect: a raw view reconstructed inside a closure fails verification",
-      "inputSha256": "534c0706d08bc0ff98e0c627bbc83cb01c5ff3c210b7d3cb1aca9da3a20bd67f",
-      "sourceSha256": "534c0706d08bc0ff98e0c627bbc83cb01c5ff3c210b7d3cb1aca9da3a20bd67f",
-      "header": null,
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~GeneratedNameTests.known defect: a raw view reconstructed inside a closure fails verification\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "test/tests/Buk.Tests/ModeParityTests.fs#a closure in a generic payload across an await is an internal compiler error in both policies",
-      "kind": "test-method",
-      "path": "tests/Buk.Tests/ModeParityTests.fs",
-      "variant": "a closure in a generic payload across an await is an internal compiler error in both policies",
-      "inputSha256": "34741948bd51bfea46f0e2013786faf5b9ee6fc44cd1bb4e77d3fd4802cf329c",
-      "sourceSha256": "34741948bd51bfea46f0e2013786faf5b9ee6fc44cd1bb4e77d3fd4802cf329c",
-      "header": null,
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ModeParityTests.a closure in a generic payload across an await is an internal compiler error in both policies\"",
-      "route": "source",
       "execution": null
     },
     {
@@ -6822,8 +6798,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
       "variant": "reservation=False/access=Read",
-      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
-      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "inputSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
+      "sourceSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
         "variant": "reservation=False/access=Read",
@@ -6837,8 +6813,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
       "variant": "reservation=True/access=Read",
-      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
-      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "inputSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
+      "sourceSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
         "variant": "reservation=True/access=Read",
@@ -6852,8 +6828,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
       "variant": "reservation=False/access=empty",
-      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
-      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "inputSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
+      "sourceSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
         "variant": "reservation=False/access=empty",
@@ -6867,8 +6843,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
       "variant": "killAtWrite=False",
-      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
-      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "inputSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
+      "sourceSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
         "variant": "killAtWrite=False",
@@ -6882,8 +6858,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
       "variant": "killAtWrite=True",
-      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
-      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "inputSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
+      "sourceSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
         "variant": "killAtWrite=True",
@@ -6897,8 +6873,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
       "variant": "killAtWrite=False/control=liveSelf",
-      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
-      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "inputSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
+      "sourceSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
         "variant": "killAtWrite=False/control=liveSelf",
@@ -6912,8 +6888,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "use=kill=write=p1",
-      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
-      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "inputSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
+      "sourceSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "use=kill=write=p1",
@@ -6927,8 +6903,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "kill=p1/use=p2",
-      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
-      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "inputSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
+      "sourceSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "kill=p1/use=p2",
@@ -6942,8 +6918,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "reserved/use=p0/activate=p1",
-      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
-      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "inputSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
+      "sourceSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "reserved/use=p0/activate=p1",
@@ -6957,8 +6933,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "activate=kill=use=p1",
-      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
-      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "inputSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
+      "sourceSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "activate=kill=use=p1",
@@ -6972,8 +6948,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=64",
-      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
-      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "inputSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
+      "sourceSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=64",
@@ -6987,8 +6963,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=65",
-      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
-      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "inputSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
+      "sourceSha256": "7a7dd94f989c24bd99bfcb7c0dc0b89a4d8d4210eed6b751418e39f192fe172e",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=65",
@@ -7848,18 +7824,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-holder-from-scratch-mir062.buk",
       "variant": "reconstructed",
-      "inputSha256": "fa24edcce042630e3f401c06a7c8c3f37a59791459bd2ae170bc849e7d051518",
-      "sourceSha256": "6127cfe41207015793718a24a3b7ed61a7f836c289de0355f89f411729d6fc7d",
+      "inputSha256": "a796fd61d98aad27606a6f3b94dcfd38c5ff24e38607c3845caa046a32765ccd",
+      "sourceSha256": "a17a3008e384662fc1e468e20d6cfb1798e8d4bc689e01e1a3c57c32c73785e6",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
           "accept": null,
-          "reason": "current internal error MIR062 (relation contract not produced), pinned by BP-R22"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -8084,18 +8062,20 @@
       "kind": "source-path",
       "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-consumer-generic-step-abi002",
       "variant": "reconstructed",
-      "inputSha256": "cd7b7eaafdc944b83c52bdc107d9f24892acbf308b475d02cf03568e4973c56e",
-      "sourceSha256": "3f97682308bc4763edb120d98308ef8f3a9fc1b4aca3458c7f75e8bdf0d15767",
+      "inputSha256": "60e1345b7f3f7979b2e5e0d4d75649411575ac107f8694a624972488f79c5934",
+      "sourceSha256": "d942a037b3793a26a1011abb7a571ab11d7bc59e04b5057612f0fc727a658dc0",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
           "accept": null,
-          "reason": "current consumer verification failure ABI002 (layout references an unknown type), pinned by BP-R28"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -8113,18 +8093,18 @@
       "kind": "source-path",
       "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-export-cleanup-without-mustdrop-bki201",
       "variant": "reconstructed",
-      "inputSha256": "e72003db52c5a59b2ee6750a0ed920eac1fd6c00d9b791f28c306574575a2add",
-      "sourceSha256": "061b390266690f55addfec56f24f3800a31fd84ed73a0bcdb40b69bfe23de701",
+      "inputSha256": "85a4e1371144fd81693ec925de4998733aa92d3082e9955b3d3db7f512b90262",
+      "sourceSha256": "ec93a5dcb28ac905adf28695728279b5acc1250eab24ee8008fbd103cd0cdbb6",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
+          "kind": "verdict",
           "reject": null,
-          "accept": null,
-          "reason": "current library admission failure BKI201 (invalid callable contract: Close), pinned by BP-R28"
+          "accept": 42,
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -8409,18 +8389,18 @@
       "kind": "source-path",
       "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r37-export-returned-committed-bki201",
       "variant": "reconstructed",
-      "inputSha256": "ec2fd5156d3a49bb9d6a836612f3f049ca69bc03602c88c9eb07dbd7bbad5853",
-      "sourceSha256": "ab4b7844d7fbc5107269e06a64a2bb4331858ce480e966f4981c87c63bcdaf1c",
+      "inputSha256": "e393667ceb050fcdce2936a24e388c72963379df0f4465534e8f1bae9e4a79c1",
+      "sourceSha256": "6df2391a98f41374a72b179f1a6b0ba6ce6309be30c5d3225b010932261ef385",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
+          "kind": "verdict",
           "reject": null,
-          "accept": null,
-          "reason": "current library admission failure BKI201 (invalid callable contract: Reject), pinned by BP-R37"
+          "accept": 42,
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -8655,18 +8635,18 @@
       "variant": "reconstructed",
       "route": "source",
       "execution": null,
-      "inputSha256": "b99b2720ab6778e5b6f82a3dbce2ce792494aa410bc5e51b4748feda19ebb81a",
-      "sourceSha256": "84a45fad3ae38e8f5441d8e56a3c8f8bfcdd9f3d3aa8c70252bfc4fdcbca15f3",
+      "inputSha256": "2b62acae70c657ad6ce1eb57961b9a4e02e2262a304c0f123c6841dfa143bf2d",
+      "sourceSha256": "7c2ef31aeb0701a803cd0edd23f3a3bf86e79b0651128dc2bd8247609352e344",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
+          "kind": "verdict",
           "reject": null,
-          "accept": null,
-          "reason": "current internal error HIR004 (malformed statement), pinned by BP-R49"
+          "accept": 42,
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -8806,18 +8786,20 @@
       "variant": "reconstructed",
       "route": "source",
       "execution": null,
-      "inputSha256": "b105d5b323dcf77f0f66971e4a45517feedb1c6568ebf2ae1fefd9c6795abb05",
-      "sourceSha256": "343dbfba16cd96a100cbec45615eddcb65a751b66380f85fc4703b8029e73f9f",
+      "inputSha256": "9d01b1a510df007604bff3e6a6808c578838e9e4be8fea7cf52fc44630b5e3ee",
+      "sourceSha256": "55ccfec7630885f69f946e577f6c8db9cf9b676006599cfb02483ea46ff9ba16",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
           "accept": null,
-          "reason": "current internal error HIR054 (invalid Copy read through View), pinned by H"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -9290,18 +9272,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk",
       "variant": "retained",
-      "inputSha256": "7e6800eced42e2877f866890679f89bb294522489921ec7861482e3b2d90a19f",
-      "sourceSha256": "900a4be0175576f8c67392fa91f682ce4ef92cc099258f896b9ca7014bcc3c12",
+      "inputSha256": "8290e3633557dff5beb1b3eb809da1938e38e123f013a4b7d5d7ddc4d3aded48",
+      "sourceSha256": "6337b8c7e952ee376e1e853a0038f8927e1e8dabf79c5309d172f928d03160be",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM123"
+          ],
           "accept": null,
-          "reason": "current internal error HIR027 (loop body retires outer local), census row internal-error/c06-review-h27-loop-pattern-binding-HIR027"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -10033,6 +10017,104 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/GeneratedNameTests.fs#a raw view reconstructed inside a nested closure of an unsafe function is SEM397, not HIR083",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/GeneratedNameTests.fs",
+      "variant": "a raw view reconstructed inside a nested closure of an unsafe function is SEM397, not HIR083",
+      "inputSha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc",
+      "sourceSha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~GeneratedNameTests\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/GeneratedNameTests.fs#a raw view reconstructed inside a closure of an unsafe method is SEM397, not HIR083",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/GeneratedNameTests.fs",
+      "variant": "a raw view reconstructed inside a closure of an unsafe method is SEM397, not HIR083",
+      "inputSha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc",
+      "sourceSha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~GeneratedNameTests\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/GeneratedNameTests.fs#closure and defer reconstruction evidence names its thunk and forged owners stay HIR083",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/GeneratedNameTests.fs",
+      "variant": "closure and defer reconstruction evidence names its thunk and forged owners stay HIR083",
+      "inputSha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc",
+      "sourceSha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~GeneratedNameTests\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/GeneratedNameTests.fs#a raw view reconstructed inside a closure of a library generic is SEM397 in the library",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/GeneratedNameTests.fs",
+      "variant": "a raw view reconstructed inside a closure of a library generic is SEM397 in the library",
+      "inputSha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc",
+      "sourceSha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~GeneratedNameTests\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/async-closure-created-between-awaits.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/async-closure-created-between-awaits.buk",
+      "variant": "retained",
+      "inputSha256": "9a8a962fea5be1822c97af976dd5e6dc784ced69b45f9bb4c756d94ccbeab1be",
+      "sourceSha256": "e31c3cb9630424e973252d5732849813634c91e29745cd6bec2de9f50c83babe",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/async-closure-created-between-awaits\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/async-closure-in-generic-box-across-await.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/async-closure-in-generic-box-across-await.buk",
+      "variant": "retained",
+      "inputSha256": "ce7416a7eef84d48c243dc47a9cf04048ab4b5cb63c69ede3c93ec66fca617ab",
+      "sourceSha256": "59c8759a94335df5b566dbbc45951dd5d54d196a10c65786521ee559a597b622",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/async-closure-in-generic-box-across-await\"",
       "route": "source",
       "execution": null
     }
@@ -23928,8 +24010,9 @@
       "censusKind": "internal-error",
       "rowKind": "internal-error",
       "caseRefs": [
-        "test/tests/Buk.Tests/ModeParityTests.fs#a closure in a generic payload across an await is an internal compiler error in both policies",
-        "roadmap/assessments/borrow-baseline-001/internal-probes/async-two-closures.buk"
+        "roadmap/assessments/borrow-baseline-001/internal-probes/async-two-closures.buk",
+        "tests/corpus/run/borrow-core/async-closure-in-generic-box-across-await.buk",
+        "tests/corpus/run/borrow-core/async-closure-created-between-awaits.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -23937,19 +24020,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Fixed by BORROW-CORE-001 TOTAL-MIR AGC (6fb26b46b): MirAsync.primitive relocates FrameClosureSites to the laid-out positions (an unplaced site is the located invariant MIR051 before codegen, never CGN004). Both shapes run natively, under poison-quarantine-v1 and in Paranoid; the ModeParity internal-error pin is deleted and the corpus cases run under ModeParityTests.Cases.",
+        "trigger": "BORROW-CORE-001 TOTAL-MIR",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "complete-reproduction-route-and-current-stage",
-        "sibling-and-source-free-boundaries",
-        "missing-executable-pin",
-        "variant:s16-generic-payload",
-        "variant:second-two-await-two-closure"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -23973,15 +24051,19 @@
       "requiredVariants": [
         {
           "id": "s16-generic-payload",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/borrow-core/async-closure-in-generic-box-across-await.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         },
         {
           "id": "second-two-await-two-closure",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/borrow-core/async-closure-created-between-awaits.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executed by the cited corpus cases (TOTAL-MIR); ledger execution pending integration."
         }
       ],
       "presentSourceAssertions": [
@@ -24111,7 +24193,7 @@
       "censusKind": "internal-error",
       "rowKind": "internal-error",
       "caseRefs": [
-        "test/tests/Buk.Tests/GeneratedNameTests.fs#known defect: a raw view reconstructed inside a closure fails verification"
+        "test/tests/Buk.Tests/GeneratedNameTests.fs#a raw view reconstructed inside a nested closure of an unsafe function is SEM397, not HIR083"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -24119,19 +24201,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Closed by TV-2 (6115e26a8, BP-R62): the reconstruction site names the closure or defer thunk with its (empty) caller obligation, so the missing proof is the user SEM397, not HIR083; forged owners stay HIR083.",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "complete-reproduction-route-and-current-stage",
-        "sibling-and-source-free-boundaries",
-        "missing-executable-pin",
-        "variant:existing-GeneratedName-method",
-        "variant:forged-owner-sibling"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -24155,20 +24232,25 @@
       "requiredVariants": [
         {
           "id": "existing-GeneratedName-method",
-          "caseRefs": [],
+          "caseRefs": [
+            "test/tests/Buk.Tests/GeneratedNameTests.fs#a raw view reconstructed inside a closure of an unsafe method is SEM397, not HIR083",
+            "test/tests/Buk.Tests/GeneratedNameTests.fs#a raw view reconstructed inside a closure of a library generic is SEM397 in the library"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "TV-2c: method-owned closure and library-generic closure are SEM397, not HIR083."
         },
         {
           "id": "forged-owner-sibling",
-          "caseRefs": [],
+          "caseRefs": [
+            "test/tests/Buk.Tests/GeneratedNameTests.fs#closure and defer reconstruction evidence names its thunk and forged owners stay HIR083"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "TV-2b: forged declaration or sibling-thunk names and proof classes stay HIR083."
         }
       ],
       "presentSourceAssertions": [
         {
-          "caseId": "test/tests/Buk.Tests/GeneratedNameTests.fs#known defect: a raw view reconstructed inside a closure fails verification",
+          "caseId": "test/tests/Buk.Tests/GeneratedNameTests.fs#closure and defer reconstruction evidence names its thunk and forged owners stay HIR083",
           "expectedText": "HIR083",
           "observationKind": "source-inspection",
           "executed": false
@@ -45191,8 +45273,8 @@
       "owner": "BORROW-CORE-001 TOTAL-VERIFY (relation inference)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "The language-correct located rejection: SCRATCH-CLAIM-CONTAINER-ESCAPE-001 reports SEM351 (\"a value in 'Run' keeps the allocation backing of scratch region 'temp' and leaves the region\") before relation inference, so the MIR062 internal error is no longer reached and the program is never accepted (BP-R66, BP-R73). Pinned by BorrowBaselineLedgerTests \"BP-R22 census probes\". C33 record row internal-error/v6-holder-mir062 is this row.",
-        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "reason": "v6 and v6b are SEM351 on the tree holding C33 (corpus fail/memory-safety/tv10-v6b-holder-from-scratch-binding, probe header reject SEM351; BP-R66/BP-R102); the run cells v6c and v6b-valid run 42.",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY",
         "stdImpact": "none"
       },
       "status": "open",
@@ -45394,27 +45476,29 @@
           "ABI002"
         ]
       },
-      "censusKind": "internal-error",
-      "rowKind": "internal-error",
+      "censusKind": "soundness",
+      "rowKind": "production",
       "caseRefs": [
         "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-consumer-generic-step-abi002"
       ],
       "historicalPins": [],
-      "contractArgument": null,
+      "contractArgument": {
+        "path": "language/memory-allocation.md",
+        "section": "Buk Memory, Allocation, and Storage (scratch retention)",
+        "text": "Retention of arena/scratch-backed pointers participates in normal backing rules; scratch cannot escape and arena invalidation is blocked while retained."
+      },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-CORE-001 TOTAL-VERIFY",
+      "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "ConsumerVerification \"ABI002 layout references an unknown type\" when a consumer instantiates the library generic StepG[I] (List[I.Item]) with its own iterator type; both library modes. Verification-mode dependence (BP-R80): Production reports the consumer's ABI002; under BUK_VERIFY=shadow-assert (the S3 suite mode) the library build fails first as a later-only MIR rejection, the shadow record {\"phase\":\"Instantiated\",\"rule\":\"invariant\",\"id\":\"MIR019\"}; Paranoid reports \"MIR019 invalid type definitions\". Same internal-error class in every mode, owned by BORROW-CORE-001 TOTAL-VERIFY TV-11; the outcome is unchanged.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "TV-11 (9ddc93069) removed the ABI002 that masked a scratch-backed Shared claim stored into a longer-lived owner; on this tree, which holds C33 (soundness bundle ffe430cce), the n1 consumer is SEM351 in both verification modes (RuntimeOracleTests BP-R32 theory) and n1b is SEM351 (matrix total-verify/tv11-n1b-sf-generic-step-export; BP-R102). The valid twins are the RESIDUALS row residual/token-inside-aggregate-callee-store (BP-R117).",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication",
-        "sibling-and-source-free-boundaries"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -45428,11 +45512,11 @@
       },
       "applicability": {
         "state": "pending",
-        "candidateKind": "internal-error",
+        "candidateKind": "soundness",
         "censusRefs": [
           "integration-observation/BP-R28/consumer-generic-step-ABI002"
         ],
-        "reason": "Integration observation (BP-R28, rev-c33-sound F1-F5); retained open until its owning member adjudicates it.",
+        "reason": "Integration observation; confirmed soundness, C33 cohort, pending merge (BP-R73).",
         "reviewEvidence": null
       },
       "historicalObservations": []
@@ -45460,16 +45544,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL-VERIFY",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Library build fails \"BKI201 invalid callable contract: Close\" for an exported struct with @cleanup but no @must_drop; if it is a user error the fix gives a located diagnostic.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "TV-12 (b8110c29d): the index verifier admits a @cleanup owner that is MustDrop by closure (SEM162); matrix total-verify/tv12-sf-cleanup-owner-holds-shared accept 42; a forged non-MustDrop owner stays BKI201.",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication",
-        "sibling-and-source-free-boundaries"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -45975,16 +46057,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL-VERIFY (TV-12b)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "A consumer importing a library export whose failure disposition is Returned|Committed(Eat) is refused with infrastructure VerificationFailed \"BKI201 invalid callable contract: Reject\" (exit 2); owned with the BP-R28 BKI201 row.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "TV-12b (b8110c29d): canonical take-failure order checked by the index and capsule verifiers; matrix total-verify/tv12b-sf-returned-committed-take accept 41; reordered or duplicated rows stay refused.",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication",
-        "sibling-and-source-free-boundaries"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -46219,16 +46299,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL-VERIFY",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "`slot.Replace(Resource { State: s.Retain() })`, a struct-literal argument to Replace through a MutView token, fails with infrastructure ConsumerVerification \"HIR004 malformed statement\".",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "TV-13 (9ddc93069): a view exchange is a fresh use initializer (HIR verifier shape rule); corpus run/view-replace-use/{literal,bound}-retain-argument 42; the C33 wt-look program is SEM351 (corpus fail/memory-safety/c33-wt-look-replace-scratch-claim).",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication",
-        "sibling-and-source-free-boundaries"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -46601,18 +46679,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL-VERIFY",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Two MutView/MutableSpan tokens: a helper takes a MutView[Resource] slot and a MutableSpan[Resource] source and stores, through slot.Replace, a fresh Resource retaining a Shared created in a scratch block; the build fails with infrastructure ConsumerVerification \"HIR054 invalid Copy read through View\" (fail closed, nothing emitted). Language-correct outcome: a located rejection (the probe author expects SEM351), because scratch storage cannot escape its block (language/memory-allocation.md, \"scratch cannot escape\"). Removing the internal error must never turn it into acceptance. TOTAL-VERIFY re-adjudicated this shape as covered by its TV-1.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "TV-1 (6a2e6038b) removed the HIR054 that masked the escape; on the tree holding C33 the probe is SEM351 (probe header and BorrowBaselineLedgerTests pin; BP-R75/BP-R102), never an acceptance.",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication",
-        "sibling-and-source-free-boundaries",
-        "expected-located-rejection-not-acceptance",
-        "interaction-SCRATCH-CLAIM-CONTAINER-ESCAPE-001"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -47494,13 +47568,13 @@
       "owner": "BORROW-CORE-001 TOTAL-VERIFY",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "ConsumerVerification \"HIR027 loop body retires outer local\" for `var kk = k` on a pattern binding inside a loop (C06 review r2 probe h27); the same on origin/main. Fail-closed. Expected: a located user outcome. Pinned by tests/Buk.Tests/BorrowBaselineLedgerTests.fs#soundness integration census probes retain today's outcome.",
-        "trigger": "BORROW-CORE-001 TOTAL-VERIFY (Sprint 2)",
+        "reason": "TV-17 (9cbd7f19b): BodyBinding.matchedOwners retires a local subject for any non-Copy binding, so a write-token payload moved out of a local by is/match retires it as HIR and MIR already did; the probe is SEM123 (ledger pin); corpus fail/memory-safety/tv17-{loop-pattern,pattern,match}-write-token-reuse, run/memory-safety/tv17-pattern-write-token-once 42.",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-mechanism-adjudication"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -47521,6 +47595,241 @@
         "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
         "reviewEvidence": null
       },
+      "historicalObservations": []
+    },
+    {
+      "id": "diagnostic/sf-default-body-application-unlocated",
+      "sourceKey": "diagnostic/sf-default-body-application-unlocated",
+      "sourceRecord": {
+        "sourceKey": "diagnostic/sf-default-body-application-unlocated",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/total-verify.md",
+        "historicalDescription": "TOTAL-VERIFY member review r1 P3-1: a source-free application of an imported default body reports SEM358 without a location and names \"a closure\".",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM358"
+        ]
+      },
+      "censusKind": "diagnostic-stage",
+      "rowKind": "production",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-WITNESS-001",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "The consumer application of an imported default body needs the generic-function anchor (\"this call or conformance instantiates the generic body\") and the default body name; the verdict (SEM358) is right in both library modes (matrix total-verify/tv4-sf-default-stated-violated).",
+        "trigger": "BORROW-WITNESS-001 diagnostics (Sprint 3)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "located-diagnostic"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "diagnostic-stage",
+        "censusRefs": [
+          "diagnostic/sf-default-body-application-unlocated"
+        ],
+        "reason": "Member review observation (TOTAL-VERIFY r1 P3-1); open until Sprint 3 locates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "internal/closure-await-nonsuspends-HIR079",
+      "sourceKey": "internal/closure-await-nonsuspends-HIR079",
+      "sourceRecord": {
+        "sourceKey": "internal/closure-await-nonsuspends-HIR079",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/tv14-closure-await-nonsuspends.buk",
+        "historicalDescription": "BP-R83: a closure containing await passed as a non-suspends func fails ConsumerVerification \"HIR079 invalid callable closure\" (pre-existing, also on main).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "HIR079"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-VERIFY (TV-14)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Expected outcome: a located user diagnostic (callable contract mismatch: the closure suspends, the parameter type does not), never acceptance. Repro: roadmap/assessments/borrow-core-001/members/tv14-closure-await-nonsuspends.buk.",
+        "trigger": "TOTAL-VERIFY successor, before the Sprint 2 integration (BP-R83)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-mechanism-adjudication",
+        "executable-pin",
+        "variant:located-diagnostic"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/closure-await-nonsuspends-HIR079"
+        ],
+        "reason": "Member observation (TOTAL-VERIFY, BP-R83); open until TV-14 lands.",
+        "reviewEvidence": null
+      },
+      "requiredVariants": [
+        {
+          "id": "located-diagnostic",
+          "caseRefs": [],
+          "status": "open",
+          "reason": "TV-14 adds the located diagnostic and its regression."
+        }
+      ],
+      "presentSourceAssertions": [],
+      "historicalObservations": []
+    },
+    {
+      "id": "internal/opaque-call-result-field-return-MIR056",
+      "sourceKey": "internal/opaque-call-result-field-return-MIR056",
+      "sourceRecord": {
+        "sourceKey": "internal/opaque-call-result-field-return-MIR056",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/total-verify.md",
+        "historicalDescription": "BP-R113 O8 (joins-w1 bl1): MIR056 in Main hid the producer SEM410 on an opaque call result field return.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR056"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-VERIFY",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Fixed by b5d8efefe: MirLowering.materializeFreshTokenProjection reads in place a level the pattern owner cannot decompose; corpus fail/borrow-core/opaque-call-result-field-return SEM410, run/borrow-core/view-struct-call-result-token-field 42.",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger",
+        "variant:located-diagnostic"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/opaque-call-result-field-return-MIR056"
+        ],
+        "reason": "Member observation (TOTAL-VERIFY).",
+        "reviewEvidence": null
+      },
+      "requiredVariants": [
+        {
+          "id": "located-diagnostic",
+          "caseRefs": [],
+          "status": "covered",
+          "reason": "corpus fail/borrow-core/opaque-call-result-field-return (SEM410 12:45); a census case for it is registered by the integrated re-pin (BP-R77)."
+        }
+      ],
+      "presentSourceAssertions": [],
+      "historicalObservations": []
+    },
+    {
+      "id": "internal/view-replace-allocation-backed-holder-MIR062",
+      "sourceKey": "internal/view-replace-allocation-backed-holder-MIR062",
+      "sourceRecord": {
+        "sourceKey": "internal/view-replace-allocation-backed-holder-MIR062",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/total-verify.md",
+        "historicalDescription": "BP-R117 (a), BP-R134: `return a.Replace(take e)` with an allocation-backed payload (MutView[Holder], Holder holds a Box), and the two-token nested and bound exchanges, fail MIR062 \"relation contract ... was not produced\".",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR062"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RELATIONS (FN2)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Relation inference cannot state the backing of the referent content moved out of an input token (pointRead EntryOrigin through a view); FN2 PriorBackedBy with MirViewReplace entry-lineage inference is the repair. Probes roadmap/assessments/borrow-core-001/members/tv20-*-MIR062.buk (valid and scratch twins); fail closed today.",
+        "trigger": "BORROW-PRECISION-001 RELATIONS (FN2)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-repair-RELATIONS",
+        "variant:acceptance-runs"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/view-replace-allocation-backed-holder-MIR062"
+        ],
+        "reason": "Member observation (TOTAL-VERIFY).",
+        "reviewEvidence": null
+      },
+      "requiredVariants": [
+        {
+          "id": "acceptance-runs",
+          "caseRefs": [],
+          "status": "open",
+          "reason": "The valid probes (members/tv20-*-MIR062.buk without -scratch) are accepted and run; the scratch twins stay rejected (BP-R134)."
+        }
+      ],
+      "presentSourceAssertions": [],
       "historicalObservations": []
     }
   ],
@@ -48224,23 +48533,23 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 581,
-    "canonicalCases": 363,
-    "applicableOpenSourceRows": 417,
-    "linkedOpenObligationIds": 417,
+    "sourceRows": 585,
+    "canonicalCases": 367,
+    "applicableOpenSourceRows": 421,
+    "linkedOpenObligationIds": 421,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
-      "diagnostic-stage": 42,
+      "diagnostic-stage": 43,
       "experiment": 1,
       "false-rejection": 126,
       "historical": 164,
-      "internal-error": 66,
-      "soundness": 45,
+      "internal-error": 68,
+      "soundness": 46,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 138,
+      "programme-owned": 142,
       "residual": 8,
       "shrinkage": 0,
       "unassigned": 435
