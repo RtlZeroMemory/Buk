@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM015 @ 12:45
+// RELATION-ANY-SOURCE-002 (DQ-11, ra04): a closure that captures a write token by Look
+// and returns a SplitAtMut half of it would alias two live MutableSpans. It is rejected,
+// located at the closure (a Look-captured token is a shared downgrade: the closure cannot
+// change its environment), never HIR079.
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4]; let m = a.AsMutableSpan();
+    let f: scoped func(): MutableSpan[u8] = || { let (l, r) = m.SplitAtMut(2); return l; };
+    let x = f();
+    let y = f();
+    return 42;
+}

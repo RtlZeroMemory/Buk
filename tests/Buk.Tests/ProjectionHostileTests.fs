@@ -3734,23 +3734,38 @@ type ProjectionHostileTests() =
             |> ProjectionFixture.get
             |> ignore
 
-            for name, forged in
-                [ "narrowed-same-identity", sameIdentity narrowed
-                  "widened-same-identity", sameIdentity widened
-                  "narrowed-outside-body", rehashed ] do
-                let path = Path.Combine(root, name + ".bki")
+            // Each forgery is refused by its own check (RELATION-ANY-SOURCE-002): a row whose
+            // descriptor no longer matches its identity at emission, and a rehashed narrowing
+            // by the shipped body's verification when the capsule is loaded.
+            let refusals =
+                [ "narrowed-same-identity", sameIdentity narrowed, "FORGED_EXPECT_1"
+                  "widened-same-identity", sameIdentity widened, "FORGED_EXPECT_2"
+                  "narrowed-outside-body", rehashed, "FORGED_EXPECT_3" ]
+                |> List.map (fun (name, forged, expected) ->
+                    let path = Path.Combine(root, name + ".bki")
 
-                match Projection.emit ProjectionFixture.trust path forged with
-                | Error _ -> ()
-                | Ok _ ->
-                    // Bundle verification admits declarations lazily; the shipped generic
-                    // body is checked against its declaration when it is loaded.
-                    match
-                        verifyBundle path
-                        |> Result.bind (Projection.loadGeneric pick.GenericCapsule.Value ProjectionFixture.cohort)
-                    with
-                    | Error _ -> ()
-                    | Ok _ -> failwithf "forged any-source relation set %s was admitted" name
+                    let refusal =
+                        match Projection.emit ProjectionFixture.trust path forged with
+                        | Error error -> sprintf "emit: %A" error
+                        | Ok _ ->
+                            // Bundle verification admits declarations lazily; the shipped generic
+                            // body is checked against its declaration when it is loaded.
+                            match
+                                verifyBundle path
+                                |> Result.bind (
+                                    Projection.loadGeneric pick.GenericCapsule.Value ProjectionFixture.cohort
+                                )
+                            with
+                            | Error error -> sprintf "load: %A" error
+                            | Ok _ -> failwithf "forged any-source relation set %s was admitted" name
+
+                    name, expected, refusal)
+
+            for name, expected, refusal in refusals do
+                Assert.True(
+                    refusal.Contains(expected: string),
+                    sprintf "%s was refused by an unexpected check: %s" name refusal
+                )
         finally
             Directory.Delete(root, true)
 

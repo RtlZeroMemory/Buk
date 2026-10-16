@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RELATION-ANY-SOURCE-002 (review O2): with `backed_by` beside `borrows` the stated
+// relation covers the return. Twin: fail/relations/ras2-borrows-without-backing.
+module Main;
+struct O { Bytes: [u8; 4]; }
+func Get(other: O): Span[u8] [borrows(result, other), backed_by(result, other)] { return other.Bytes.AsSpan(); }
+export func Main(): i32 { let o = O { Bytes: [42; 4] }; return match Get(o).GetChecked(0) { .None => 0, .Some(_) => 42, }; }

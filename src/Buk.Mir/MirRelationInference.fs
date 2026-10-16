@@ -2814,10 +2814,30 @@ module internal MirRelationInference =
                         result
                         inferredFacts
 
+                // A path read as a borrow with authority its source does not hold (a write
+                // token reached through a Look holder's field, composed through a call that
+                // lends exclusive authority) describes a body that needs a write it cannot
+                // have, which its own source rule rejects (SEM202). Such a reading is no
+                // contract: it stays unavailable, which the export check rejects after the
+                // body's own rules, never a signature-invalid fact for the verifier
+                // (MIR027, review P3-2).
+                let authorized relations =
+                    match RelationDescriptor.create relations with
+                    | Ok descriptor ->
+                        RelationDescriptor.validateSignature
+                            function'.HasReceiver
+                            (function'.Parameters |> List.map _.Mode)
+                            writeTokens
+                            descriptor
+                        |> List.forall (function
+                            | BoundaryAuthorityMismatch _ -> false
+                            | _ -> true)
+                    | Error _ -> true
+
                 if inferredFacts.IsEmpty && callableOnly function'.ResultType then
                     Ok(Some [])
                 else
-                    inferred
+                    inferred |> Result.map (Option.filter authorized)
 
     let inferWithWork
         (checkWork: unit -> unit)

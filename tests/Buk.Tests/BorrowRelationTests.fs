@@ -6820,6 +6820,39 @@ export func Main(): i32 {{
         Assert.False(RelationDescriptor.refinesConformance signature noView borrowOnly lent)
 
     [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``a source covered by another source of the same atom folds into one identity``() =
+        // RELATION-ANY-SOURCE-002 (ra06): `.SharedFrom(other, other.Bytes)` is `.SharedFrom(other)`;
+        // a loan or backing of `other` covers `other.Bytes`. Siblings and other roots stay.
+        let result = { Root = ResultRoot; Path = [] }
+        let other = { Root = ParameterRoot 0; Path = [] }
+        let bytes = { other with Path = [ "Bytes" ] }
+        let count = { other with Path = [ "Count" ] }
+        let second = { Root = ParameterRoot 1; Path = [] }
+
+        let descriptor relations =
+            RelationDescriptor.create relations |> Helpers.get
+
+        let folded =
+            descriptor [ SharedBorrow(result, [ other; bytes ]); BackedBy(result, [ bytes; other ]) ]
+
+        let whole =
+            descriptor [ SharedBorrow(result, [ other ]); BackedBy(result, [ other ]) ]
+
+        Assert.Equal(whole, folded)
+
+        Assert.Equal(
+            descriptor [ ExclusiveBorrow(result, [ other ]) ],
+            descriptor [ ExclusiveBorrow(result, [ bytes ]); ExclusiveBorrow(result, [ other ]) ]
+        )
+
+        let siblings = descriptor [ SharedBorrow(result, [ bytes; count; second ]) ]
+
+        Assert.Equal<BoundaryRelation list>(
+            [ SharedBorrow(result, [ bytes; count; second ] |> List.sort) ],
+            RelationDescriptor.relations siblings
+        )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
     member _.``prior payload atoms name one Change write token and refine only themselves``() =
         // FN2 (REPLACE-RESULT-BACKING-001): `prior_backed_by(result, slot)` names one whole Change
         // input that is a directly held write token. It refines only an identical atom, is

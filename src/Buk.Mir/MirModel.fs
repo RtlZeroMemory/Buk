@@ -2104,8 +2104,10 @@ type MirSourceRule =
     /// regain write authority (OD2b, BorrowTokenReach).
     | SharedTokenWrite of SharedTokenSource
     /// A return of a body whose stated result relation does not cover what it returns
-    /// (P6 of decision BA6, formerly HIR's pinned-relation check).
-    | ReturnOutsideStatedRelation
+    /// (P6 of decision BA6, formerly HIR's pinned-relation check). `missingBacking`: every
+    /// source the return reaches is listed, but it also depends on the allocation backing of
+    /// a listed borrow source that no stated `backed_by` names (review O2).
+    | ReturnOutsideStatedRelation of missingBacking: bool
     /// Fully resolved shared/exclusive origins cannot reduce on one public result
     /// path. This is unsupported source provenance, not an unavailable summary.
     | IrreducibleResultRelation of InferredRelationFailure
