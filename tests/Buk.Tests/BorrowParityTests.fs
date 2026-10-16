@@ -10,7 +10,8 @@
 // `BorrowMatrixArtifact`), and fails when `parity-classify` reports a divergence.
 // `BorrowParityControlTests` plans the fixture tests/fixtures/borrow-parity/source-only-fact, swaps
 // the library its source-free side publishes for a variant without the source's relation fact, and
-// requires the oracle to name that case as a source-free acceptance of a source rejection.
+// requires the oracle to name that case as a source-free acceptance of a source rejection. The
+// genuine fixture also judges its stored outcomes again through `parity-rejudge`.
 // Why and how:
 // borrow-matrix.ps1 stays the one owner of the subset, the plan and the judgement; this file only
 // drives it, as BorrowMatrixSample does for the matrix sample. The full subset runs on demand
@@ -97,6 +98,21 @@ module internal BorrowParity =
          else
              null)
 
+    /// Judges the stored outcomes of `run` again with the current judge (`parity-rejudge`), without
+    /// building, into the new directory `report`; returns the exit code, output and parity.json.
+    let rejudge (run: string) (report: string) =
+        let exitCode, output =
+            BorrowMatrixTools.pwsh limit [ runner; "parity-rejudge"; "-Baseline"; run; "-Output"; report ]
+
+        let path = Path.Combine(report, "parity.json")
+
+        exitCode,
+        output,
+        (if File.Exists path then
+             JsonNode.Parse(File.ReadAllText path)
+         else
+             null)
+
     let readPlan (run: string) =
         JsonNode.Parse(File.ReadAllText(Path.Combine(run, "plan.json")))
 
@@ -154,7 +170,23 @@ type BorrowParitySampleTests(output: ITestOutputHelper) =
         output.WriteLine $"built {cases.Length} side(s) in {timer.Elapsed.TotalSeconds:F0} s"
         output.WriteLine judged
         Assert.True((exitCode = 0), $"borrow-matrix.ps1 parity-classify exited {exitCode}: {judged}")
-        Assert.Equal(planned, document["agreements"].GetValue<int>())
+        Assert.Equal(0, document["divergences"].GetValue<int>())
+
+        // A pair whose library is rejected alike stops at its producer stage: it is counted as
+        // not compared, never as an agreement (review F2).
+        let notCompared = document["notCompared"].GetValue<int>()
+        Assert.Equal(planned, document["agreements"].GetValue<int>() + notCompared)
+
+        for row in document["rows"].AsArray() do
+            let sourceFree = row["sourceFree"]
+
+            if row["notCompared"].GetValue<bool>() then
+                Assert.Equal("producer", sourceFree["stage"].GetValue<string>())
+                Assert.Equal("rejected", sourceFree["signature"].GetValue<string>())
+            else
+                Assert.True(row["agree"].GetValue<bool>(), row.ToJsonString())
+                Assert.Equal("consumer", sourceFree["stage"].GetValue<string>())
+                Assert.True(sourceFree["sourceUnavailable"].GetValue<bool>(), row.ToJsonString())
 
         if Environment.GetEnvironmentVariable "BUK_KEEP_TEST_ARTIFACTS" <> "1" then
             Helpers.tryDeleteTree (DirectoryInfo root)
@@ -216,9 +248,22 @@ type BorrowParityControlTests(output: ITestOutputHelper) =
         output.WriteLine judged
         Assert.True((exitCode = 0), judged)
         Assert.Equal(1, document["agreements"].GetValue<int>())
+        Assert.Equal(0, document["notCompared"].GetValue<int>())
         let row = document["rows"].AsArray() |> Seq.exactlyOne
         let sourceFree = row["sourceFree"]
         Assert.Equal("rejected", sourceFree["signature"].GetValue<string>())
+        Assert.Equal("consumer", sourceFree["stage"].GetValue<string>())
+        Assert.True(sourceFree["sourceUnavailable"].GetValue<bool>())
+
+        // The judge-only route reads the same stored outcomes through the same judge.
+        let rejudgedExit, rejudged, again =
+            BorrowParity.rejudge run (Path.Combine(root, "rejudged"))
+
+        output.WriteLine rejudged
+        Assert.True((rejudgedExit = 0), rejudged)
+        Assert.Equal(1, again["agreements"].GetValue<int>())
+        Assert.Equal(0, again["divergences"].GetValue<int>())
+        Assert.False(isNull again["rejudgedFrom"])
 
         if Environment.GetEnvironmentVariable "BUK_KEEP_TEST_ARTIFACTS" <> "1" then
             Helpers.tryDeleteTree (DirectoryInfo root)

@@ -72,7 +72,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('run', 'snapshot', 'compare', 'plan', 'classify', 'selftest', 'worker', 'census', 'parity', 'parity-plan', 'parity-classify')]
+    [ValidateSet('run', 'snapshot', 'compare', 'plan', 'classify', 'selftest', 'worker', 'census', 'parity', 'parity-plan', 'parity-classify', 'parity-rejudge')]
     [string] $Action = 'run',
     # plan: the base commit whose seed rotates the sample (default $env:BUK_BORROW_MATRIX_BASE, else the
     # merge base of HEAD and origin/main, else HEAD).
@@ -90,7 +90,7 @@ param(
     [string] $Filter,
     # run/snapshot/plan/classify: the run directory; compare: the candidate snapshot.
     [string] $Output,
-    # compare: the baseline snapshot.
+    # compare: the baseline snapshot; parity-rejudge: the stored parity run whose outcomes are judged.
     [string] $Baseline,
     # run/snapshot/plan: the parallel workers (default half the logical CPUs, at most 8; see Get-DefaultJobs).
     [ValidateRange(1, 64)] [int] $Jobs,
@@ -1433,10 +1433,37 @@ function Write-ParityPlan([string] $RunDirectory, [bool] $Sampled, [string[]] $P
 # The ordered diagnostic IDs of an outcome.
 function Get-ParityIds($Outcome) { return @(@($Outcome.diagnostics) | Where-Object { $_ } | ForEach-Object { "$($_.id)" }) }
 
-# Pairs the two sides of every subset case. A pair agrees when both sides have the same
-# verdict signature and the same ordered diagnostic IDs and neither side is a fault; a
-# missing side, a fault or a difference is a divergence. `direction` names an acceptance on
-# one side only (source-free-accepts is an accepted-unsound candidate).
+# The ordered diagnostic positions and messages of an outcome, paths stripped: the two sides
+# lay one program out under different package directories (pkg/src/main.buk against
+# consumer/main.buk), so a path names the layout, not the verdict.
+function Get-ParityPositions($Outcome) {
+    return @(@($Outcome.diagnostics) | Where-Object { $_ } | ForEach-Object {
+            $names = $_.PSObject.Properties.Name
+            $position = if ($names -ccontains 'position' -and $_.position) { "$($_.position.line):$($_.position.column)" } else { '-' }
+            $message = if ($names -ccontains 'message') { "$($_.message)" -replace '[A-Za-z0-9_.\\/:-]*\.buk\b', '<path>' } else { '' }
+            "$($_.id)@$position $message"
+        })
+}
+
+# The stage the source-free route reached, and whether the producer source was removed first.
+function Get-ParityStage($Outcome) {
+    if ($Outcome.PSObject.Properties.Name -cnotcontains 'execution' -or -not $Outcome.execution) { return [pscustomobject]@{ stage = $null; sourceUnavailable = $false } }
+    $unavailable = $Outcome.execution.PSObject.Properties.Name -ccontains 'sourceUnavailable' -and $Outcome.execution.sourceUnavailable -eq $true
+    return [pscustomobject]@{ stage = $Outcome.execution.stage; sourceUnavailable = $unavailable }
+}
+
+# Pairs the two sides of every subset case into one of three categories (spec T5.1 Agreement):
+# - agree: neither side is a fault or a run timeout, the source-free side reached its consumer
+#   with the producer source removed, and both sides have the same verdict signature, the same
+#   ordered diagnostic IDs, the same stdout (accepted) and the same positions and path-stripped
+#   messages;
+# - notCompared (library rejected): both sides rejected the library alike, so the source-free
+#   side stopped at its producer stage and admitted no consumer from a `.bki`; counted, never
+#   an agreement;
+# - a divergence: anything else, including a missing side, a fault, a run timeout and a
+#   source-free side that stopped before its consumer for any other reason.
+# `direction` names an acceptance on one side only (source-free-accepts is an
+# accepted-unsound candidate).
 function Compare-ParitySides($Records) {
     $groups = [ordered]@{}
     foreach ($record in $Records) {
@@ -1447,14 +1474,22 @@ function Compare-ParitySides($Records) {
     return @(foreach ($base in $groups.Keys) {
             $source = $groups[$base]['source']
             $free = $groups[$base]['source-free']
-            $row = [ordered]@{ id = $base; family = $null; agree = $false; reason = $null; direction = $null; source = $null; sourceFree = $null }
+            $row = [ordered]@{ id = $base; family = $null; agree = $false; notCompared = $false; reason = $null; direction = $null; source = $null; sourceFree = $null }
             foreach ($pair in @(@('source', $source), @('sourceFree', $free))) {
-                if ($pair[1]) { $row[$pair[0]] = [ordered]@{ signature = (Get-VerdictSignature $pair[1].outcome); ids = @(Get-ParityIds $pair[1].outcome); class = $pair[1].class; failure = $pair[1].outcome.failure } }
+                if ($pair[1]) {
+                    $stage = Get-ParityStage $pair[1].outcome
+                    $row[$pair[0]] = [ordered]@{ signature = (Get-VerdictSignature $pair[1].outcome); ids = @(Get-ParityIds $pair[1].outcome); class = $pair[1].class; failure = $pair[1].outcome.failure; stage = $stage.stage; sourceUnavailable = $stage.sourceUnavailable }
+                }
             }
             if (-not $source -or -not $free) { $row.reason = "missing the $(if (-not $source) { 'source' } else { 'source-free' }) side" }
             elseif ($ParityFaultClasses -ccontains $source.class -or $ParityFaultClasses -ccontains $free.class) { $row.reason = "fault: source $($source.class), source-free $($free.class)" }
+            elseif ("$($source.outcome.runExit)" -ceq 'timeout' -or "$($free.outcome.runExit)" -ceq 'timeout') { $row.reason = "timeout: source run $($source.outcome.runExit), source-free run $($free.outcome.runExit)" }
             elseif ($row.source.signature -cne $row.sourceFree.signature) { $row.reason = "verdict: source $($row.source.signature), source-free $($row.sourceFree.signature)" }
             elseif (($row.source.ids -join ',') -cne ($row.sourceFree.ids -join ',')) { $row.reason = "diagnostic IDs: source [$($row.source.ids -join ', ')], source-free [$($row.sourceFree.ids -join ', ')]" }
+            elseif ($source.outcome.kind -ceq 'accepted' -and "$($source.outcome.stdout)" -cne "$($free.outcome.stdout)") { $row.reason = 'stdout differs' }
+            elseif ((@(Get-ParityPositions $source.outcome) -join "`n") -cne (@(Get-ParityPositions $free.outcome) -join "`n")) { $row.reason = "diagnostic positions or messages: source [$(@(Get-ParityPositions $source.outcome) -join '; ')], source-free [$(@(Get-ParityPositions $free.outcome) -join '; ')]" }
+            elseif ($row.sourceFree.stage -ceq 'producer' -and $free.outcome.kind -ceq 'rejected') { $row.notCompared = $true; $row.reason = 'not compared (library rejected): the source-free side stopped at its producer stage' }
+            elseif ($row.sourceFree.stage -cne 'consumer' -or -not $row.sourceFree.sourceUnavailable) { $row.reason = "the source-free side never reached its consumer with the producer source removed (stage $($row.sourceFree.stage))" }
             else { $row.agree = $true }
             if ($source -and $free) {
                 if ($free.outcome.kind -ceq 'accepted' -and $source.outcome.kind -cne 'accepted') { $row.direction = 'source-free-accepts' }
@@ -1465,8 +1500,11 @@ function Compare-ParitySides($Records) {
 }
 
 # Judges a planned parity run: rebuilds each entry's case from its file (refusing changed input),
-# reads the engine's outcomes, pairs the sides and writes parity.json and parity.md.
-function Invoke-ParityJudge([string] $RunDirectory) {
+# reads the engine's outcomes, pairs the sides and writes parity.json and parity.md. With
+# $Stored (parity-rejudge) the outcomes are a preserved run's: their captured execution identity
+# is kept as their provenance instead of being matched against the current binaries, the report
+# goes to $ReportDirectory beside the run, and judgeRevision names the runner that judged them.
+function Invoke-ParityJudge([string] $RunDirectory, [string] $ReportDirectory = $RunDirectory, [bool] $Stored = $false) {
     $planPath = Join-Path $RunDirectory 'plan.json'
     if (-not (Test-Path -LiteralPath $planPath -PathType Leaf)) { throw "$RunDirectory holds no plan.json" }
     $plan = Get-Content -LiteralPath $planPath -Raw | ConvertFrom-Json -Depth 10
@@ -1474,7 +1512,12 @@ function Invoke-ParityJudge([string] $RunDirectory) {
     $enginePath = Join-Path $RunDirectory 'engine.json'
     if (-not (Test-Path -LiteralPath $enginePath -PathType Leaf)) { throw "$RunDirectory holds no engine.json: no engine built this plan" }
     $engine = Get-Content -LiteralPath $enginePath -Raw | ConvertFrom-Json -Depth 4
-    $script:ExecutionIdentity = Read-ExecutionIdentity $RunDirectory
+    $script:ExecutionIdentity = if ($Stored) {
+        $identityPath = Join-Path $RunDirectory 'execution-identity.json'
+        if (-not (Test-Path -LiteralPath $identityPath -PathType Leaf)) { throw "$RunDirectory has no captured execution identity" }
+        Get-Content -LiteralPath $identityPath -Raw | ConvertFrom-Json -Depth 12
+    }
+    else { Read-ExecutionIdentity $RunDirectory }
     if ($engine.engine -cne $script:ExecutionIdentity.compiler.engine -or [IO.Path]::GetFullPath($engine.compiler) -cne [IO.Path]::GetFullPath($script:ExecutionIdentity.compiler.compiler)) { throw 'engine differs from captured execution identity' }
     if ($plan.runnerRevision -cne $script:ExecutionIdentity.runnerRevision) { throw 'plan differs from captured tool identity' }
     $script:GeneratedRoot = $plan.generatedRoot
@@ -1492,33 +1535,43 @@ function Invoke-ParityJudge([string] $RunDirectory) {
     foreach ($case in $cases) { $families[$case.baseId] = $case.family }
     $rows = @(Compare-ParitySides $records)
     foreach ($row in $rows) { $row.family = $families[$row.id] }
-    $divergent = @($rows | Where-Object { -not $_.agree })
+    $divergent = @($rows | Where-Object { -not $_.agree -and -not $_.notCompared })
+    $notCompared = @($rows | Where-Object { $_.notCompared })
     $document = [ordered]@{
         schemaVersion = 'buk.borrow-parity-run.v1'; plan = $plan.plan; base = $plan.base; seed = $plan.seed; compiler = $script:ExecutionIdentity.compiler
-        runnerRevision = $plan.runnerRevision; subsetCases = $plan.subsetCases; plannedCases = $plan.plannedCases; families = $plan.families
-        agreements = @($rows | Where-Object { $_.agree }).Count; divergences = $divergent.Count
+        runnerRevision = $plan.runnerRevision; judgeRevision = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        rejudgedFrom = $(if ($Stored) { [IO.Path]::GetRelativePath($RepositoryRoot, $RunDirectory).Replace([char]92, [char]47) } else { $null }); subsetCases = $plan.subsetCases; plannedCases = $plan.plannedCases; families = $plan.families
+        agreements = @($rows | Where-Object { $_.agree }).Count; notCompared = $notCompared.Count; divergences = $divergent.Count
         sourceFreeAccepts = @($rows | Where-Object { $_.direction -ceq 'source-free-accepts' }).Count
         rows = $rows
     }
-    [IO.File]::WriteAllText((Join-Path $RunDirectory 'parity.json'), ($document | ConvertTo-Json -Depth 12), $utf8)
+    New-Item -ItemType Directory -Force -Path $ReportDirectory | Out-Null
+    [IO.File]::WriteAllText((Join-Path $ReportDirectory 'parity.json'), ($document | ConvertTo-Json -Depth 12), $utf8)
     $lines = [Collections.Generic.List[string]]::new()
     $lines.Add('# Source-free parity run')
     $lines.Add('')
+    if ($Stored) { $lines.Add("Re-judged from the stored run ``$($document.rejudgedFrom)`` (runner ``$("$($plan.runnerRevision)".Substring(0, 16))``) by runner ``$($document.judgeRevision.Substring(0, 16))``.") }
     $lines.Add("Plan $($plan.plan), base ``$($plan.base)``, seed $($plan.seed); compiler ($($document.compiler.engine)) ``$("$($document.compiler.compilerSha256)".Substring(0, 16))``.")
     $lines.Add("Subset $($plan.subsetCases) case(s), planned $($plan.plannedCases); $(($plan.families.PSObject.Properties | ForEach-Object { "$($_.Name) $($_.Value.planned)/$($_.Value.subset)" }) -join ', ').")
-    $lines.Add("Agreements $($document.agreements), divergences $($divergent.Count) (source-free accepts what source does not: $($document.sourceFreeAccepts)).")
+    $lines.Add("Agreements $($document.agreements), not compared (library rejected) $($notCompared.Count), divergences $($divergent.Count) (source-free accepts what source does not: $($document.sourceFreeAccepts)).")
     if ($divergent.Count) {
         $lines.Add('')
         $lines.Add('## Divergences')
         $lines.Add('')
         foreach ($row in $divergent) { $lines.Add("- ``$($row.id)`` ($($row.family))$(if ($row.direction) { " **$($row.direction)**" }): $($row.reason)") }
     }
-    [IO.File]::WriteAllText((Join-Path $RunDirectory 'parity.md'), ($lines -join "`n") + "`n", $utf8)
-    return [pscustomobject]@{ rows = $rows; divergences = $divergent.Count; sourceFreeAccepts = $document.sourceFreeAccepts; report = (Join-Path $RunDirectory 'parity.md') }
+    if ($notCompared.Count) {
+        $lines.Add('')
+        $lines.Add('## Not compared (library rejected)')
+        $lines.Add('')
+        foreach ($row in $notCompared) { $lines.Add("- ``$($row.id)`` ($($row.family)): [$($row.source.ids -join ', ')]") }
+    }
+    [IO.File]::WriteAllText((Join-Path $ReportDirectory 'parity.md'), ($lines -join "`n") + "`n", $utf8)
+    return [pscustomobject]@{ rows = $rows; notCompared = $notCompared.Count; divergences = $divergent.Count; sourceFreeAccepts = $document.sourceFreeAccepts; report = (Join-Path $ReportDirectory 'parity.md') }
 }
 
 function Write-ParityVerdict($Judged) {
-    Write-Host "borrow-matrix parity: $(@($Judged.rows).Count) case(s), $($Judged.divergences) divergence(s), $($Judged.sourceFreeAccepts) source-free acceptance(s) of a source rejection"
+    Write-Host "borrow-matrix parity: $(@($Judged.rows).Count) case(s), $($Judged.notCompared) not compared (library rejected), $($Judged.divergences) divergence(s), $($Judged.sourceFreeAccepts) source-free acceptance(s) of a source rejection"
     Write-Host "report: $($Judged.report)"
     if ($Judged.divergences) { Write-Host "FAIL borrow-matrix parity: divergence $($Judged.divergences)"; exit 1 }
     Write-Host 'PASS borrow-matrix parity'
@@ -1544,6 +1597,15 @@ function Invoke-ParityPlanAction {
 function Invoke-ParityClassifyAction {
     if (-not $Output) { throw 'parity-classify needs -Output <run directory>' }
     Write-ParityVerdict (Invoke-ParityJudge (Get-RunDirectory))
+}
+
+# parity-rejudge: judges a preserved run's stored outcomes with this runner's judge, without
+# rebuilding (the full run takes over an hour); the report goes to a new -Output directory.
+function Invoke-ParityRejudgeAction {
+    if (-not $Baseline -or -not $Output) { throw 'parity-rejudge needs -Baseline <stored parity run> and -Output <new report directory>' }
+    $report = Get-RunDirectory
+    if (Test-Path -LiteralPath $report) { throw "parity-rejudge writes a new report directory, and $report exists" }
+    Write-ParityVerdict (Invoke-ParityJudge ([IO.Path]::GetFullPath($Baseline, $RepositoryRoot)) $report $true)
 }
 
 # ---- Snapshots ----
@@ -2094,11 +2156,16 @@ function Test-EngineGuardSelf([scriptblock] $Check) {
 # directory <case>/pkg) stay under MAX_PATH for a 120-character checkout root under the longest
 # known artifact run directories (the sample shard runs and the engine tests' in-process cases).
 # The parity judge on synthetic records (BORROW-QUALIFY-001 T5.1): agreement needs both sides,
-# no fault, an equal verdict signature and equal ordered diagnostic IDs; the sampled form keeps
-# every stored pair, draws deterministically and refuses a sample above its ceiling.
+# no fault, no run timeout, a source-free side that reached its consumer with the source
+# removed, an equal verdict signature, equal ordered diagnostic IDs, equal stdout and equal
+# positions and path-stripped messages; a library rejected alike is counted as not compared.
+# The sampled form keeps every stored pair, draws deterministically and refuses a sample above
+# its ceiling.
 function Test-ParitySelf([scriptblock] $Check) {
-    $diagnostic = { param([string] $Id) [pscustomobject]@{ id = $Id } }
-    $side = { param([string] $Id, [string] $Kind, $Exit, [string[]] $Ids, [string] $Class = 'ok') [pscustomobject]@{ id = $Id; class = $Class; outcome = [pscustomobject]@{ kind = $Kind; runExit = $Exit; failure = $null; diagnostics = @($Ids | ForEach-Object { & $diagnostic $_ }) } } }
+    $side = { param([string] $Id, [string] $Kind, $Exit, [string[]] $Ids, [string] $Class = 'ok', [string] $Stage = 'consumer', [string] $Stdout = '42', [int] $Line = 3)
+        $execution = if ($Id -cmatch '@source-free\z') { [pscustomobject]@{ mode = 'published-artifact'; stage = $Stage; sourceUnavailable = ($Stage -ceq 'consumer') } } else { $null }
+        $diagnostics = @($Ids | ForEach-Object { [pscustomobject]@{ id = $_; position = [pscustomobject]@{ path = $(if ($execution) { 'consumer/main.buk' } else { 'pkg/src/main.buk' }); line = $Line; column = 5 }; message = "'b' is changed here (module Main, $(if ($execution) { 'main.buk' } else { 'src/main.buk' }))" } })
+        [pscustomobject]@{ id = $Id; class = $Class; outcome = [pscustomobject]@{ kind = $Kind; runExit = $Exit; failure = $null; stdout = $(if ($Kind -ceq 'accepted') { $Stdout } else { $null }); diagnostics = $diagnostics; execution = $execution } } }
     $judge = { param($Records) @(Compare-ParitySides @($Records)) }
     $rows = & $judge @((& $side 'a@source' 'rejected' $null @('SEM202')), (& $side 'a@source-free' 'rejected' $null @('SEM202')))
     & $Check 'parity: equal rejections with equal IDs agree' ($rows.Count -eq 1 -and $rows[0].agree -and $null -eq $rows[0].direction)
@@ -2118,6 +2185,18 @@ function Test-ParitySelf([scriptblock] $Check) {
     & $Check 'parity: an internal error on both sides is a fault, not an agreement' (-not $rows[0].agree -and $rows[0].reason -cmatch '\Afault')
     $rows = & $judge @((& $side 'a@source' 'accepted' 42 @() 'wrong-code'), (& $side 'a@source-free' 'accepted' 42 @()))
     & $Check 'parity: a runtime-oracle violation on one side is a fault' (-not $rows[0].agree)
+    $rows = & $judge @((& $side 'a@source' 'accepted' 'timeout' @()), (& $side 'a@source-free' 'accepted' 'timeout' @()))
+    & $Check 'parity: a run timeout on both sides is a fault, not an agreement' (-not $rows[0].agree -and -not $rows[0].notCompared -and $rows[0].reason -cmatch '\Atimeout')
+    $rows = & $judge @((& $side 'a@source' 'accepted' 42 @()), (& $side 'a@source-free' 'accepted' 'timeout' @()))
+    & $Check 'parity: a run timeout on one side is a fault' (-not $rows[0].agree -and -not $rows[0].notCompared -and $rows[0].reason -cmatch '\Atimeout')
+    $rows = & $judge @((& $side 'a@source' 'rejected' $null @('SEM202')), (& $side 'a@source-free' 'rejected' $null @('SEM202') 'ok' 'producer'))
+    & $Check 'parity: a library rejected alike is not compared, never an agreement' (-not $rows[0].agree -and $rows[0].notCompared -and $rows[0].reason -cmatch 'library rejected')
+    $rows = & $judge @((& $side 'a@source' 'accepted' 42 @()), (& $side 'a@source-free' 'accepted' 42 @() 'ok' 'producer'))
+    & $Check 'parity: a source-free side that never reached its consumer diverges' (-not $rows[0].agree -and -not $rows[0].notCompared -and $rows[0].reason -cmatch 'never reached its consumer')
+    $rows = & $judge @((& $side 'a@source' 'accepted' 42 @()), (& $side 'a@source-free' 'accepted' 42 @() 'ok' 'consumer' '41'))
+    & $Check 'parity: a different stdout diverges' (-not $rows[0].agree -and $rows[0].reason -cmatch '\Astdout')
+    $rows = & $judge @((& $side 'a@source' 'rejected' $null @('SEM202')), (& $side 'a@source-free' 'rejected' $null @('SEM202') 'ok' 'consumer' '' 4))
+    & $Check 'parity: a different diagnostic position diverges' (-not $rows[0].agree -and $rows[0].reason -cmatch '\Adiagnostic positions')
     $rows = & $judge @((& $side 'a@source' 'rejected' $null @('SEM202')))
     & $Check 'parity: a missing source-free side diverges' (-not $rows[0].agree -and $rows[0].reason -cmatch 'missing the source-free side')
     $threw = $false
@@ -2285,4 +2364,5 @@ switch ($Action) {
     'parity' { Invoke-ParityAction }
     'parity-plan' { Invoke-ParityPlanAction }
     'parity-classify' { Invoke-ParityClassifyAction }
+    'parity-rejudge' { Invoke-ParityRejudgeAction }
 }

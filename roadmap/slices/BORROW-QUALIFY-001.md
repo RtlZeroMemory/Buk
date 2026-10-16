@@ -64,13 +64,33 @@ bounded qualification that replaces BORROW-QUALIFICATION-001's assessment.
   the subset picks them up by shape.
 - **Agreement.** Both sides must have the same verdict signature (accepted with
   its run exit, rejected, or internal error) and the same ordered list of
-  diagnostic IDs. The source-free side must record that the producer source was
-  removed before the consumer was admitted. The run fails closed on any of
-  these:
+  diagnostic IDs. Pairs accepted on both sides must also print the same stdout.
+  Pairs rejected on both sides must also report the same diagnostic lines,
+  columns and messages, compared with file paths stripped (the two sides lay
+  the program out under different package directories). The source-free side
+  must reach its consumer stage (`execution.stage = consumer`) and record that
+  the producer source was removed before the consumer was admitted
+  (`sourceUnavailable`).
+- **Not compared (library rejected).** A pair whose library both sides reject
+  alike (same verdict, IDs, positions and messages) stops at the source-free
+  producer stage, so no consumer is admitted from a `.bki`. It is reported and
+  counted as its own category, never as an agreement. If the source side does
+  not reject the same way, the pair is a divergence.
+- **Fail closed.** The run fails on any of these:
   - a missing side;
   - a tool error;
   - an internal error or a runtime-oracle violation on either side;
-  - a difference in verdict or diagnostic IDs.
+  - a run timeout on either side (the exit is unknown, so nothing was
+    compared);
+  - a source-free side that stopped before its consumer, other than a library
+    rejected alike;
+  - a difference in verdict, diagnostic IDs, stdout, or diagnostic positions
+    and path-stripped messages.
+- **Judge-only route.** `borrow-matrix.ps1 parity-rejudge -Baseline <stored run>
+  -Output <new directory>` judges a preserved run's stored outcomes again with
+  the same judge (`Compare-ParitySides`), without rebuilding. It keeps the
+  run's captured execution identity as the outcomes' provenance and names the
+  judging runner separately (`judgeRevision`).
 - **S3 sampled form and cost ceiling (fixed at assignment).**
   `BorrowParitySampleTests` (`Category=BorrowParitySample`) runs in every full
   suite. It holds:
