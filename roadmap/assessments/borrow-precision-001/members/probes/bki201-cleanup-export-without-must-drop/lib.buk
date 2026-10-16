@@ -12,8 +12,7 @@ export struct State { Value: i32; }
     }
 }
 
-// v11: One's result holds no view; its inferred contract keeps only the allocation backing of
-// `self` (a claim of the Shared that `self` owns), projected into the interface.
+// BKI201 trigger: Resources has no @must_drop, yet its @cleanup method Finish is exported.
 export struct Resources
 {
     State: Shared[State];
