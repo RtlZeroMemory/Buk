@@ -165,6 +165,7 @@ module Meta =
                   Range = fileId |> Option.map (fun _ -> range)
                   Message = message
                   Related = []
+                  Fixes = []
                   Notes = [] }
 
         let unsupported range =
@@ -580,6 +581,7 @@ module Meta =
                   Range = fileId |> Option.map (fun _ -> range)
                   Message = message
                   Related = []
+                  Fixes = []
                   Notes = [] }
 
         let charge depth =
@@ -835,6 +837,7 @@ module Meta =
                   Range = Some range
                   Message = message
                   Related = []
+                  Fixes = []
                   Notes = [] }
 
         let rec convert depth executes (value: BoundExpression) =
@@ -899,6 +902,7 @@ module Meta =
                       Range = None
                       Message = "constant selection substitution exceeds its finite work limit"
                       Related = []
+                      Fixes = []
                       Notes = [] }
             else
                 let replace id =
@@ -954,6 +958,7 @@ module Meta =
               Range = None
               Message = message
               Related = []
+              Fixes = []
               Notes = [] }
 
         let rec replacement active valueType parameter =
@@ -1031,6 +1036,7 @@ module Meta =
               Range = None
               Message = message
               Related = []
+              Fixes = []
               Notes = [] }
 
         let identities = System.Collections.Generic.HashSet<TypeId>()

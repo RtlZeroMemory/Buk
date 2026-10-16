@@ -170,6 +170,7 @@ module internal HirTypes =
                   Range = None
                   Message = "associated constant metadata contains an invalid scalar recipe"
                   Related = []
+                  Fixes = []
                   Notes = [] }
 
         let catalog = SemanticTypeCatalog.create [] [] program.TypeConstructors
@@ -361,6 +362,7 @@ module internal HirTypes =
                   Range = None
                   Message = "associated constant requires missing semantic reconstruction facts"
                   Related = []
+                  Fixes = []
                   Notes = [] }
 
             None
@@ -782,6 +784,7 @@ module internal HirTypes =
                   Range = None
                   Message = message
                   Related = []
+                  Fixes = []
                   Notes = [] }
 
         let constantIdentity typeId term =
@@ -2646,6 +2649,7 @@ module internal HirTypes =
                           Range = None
                           Message = "dependent extent is not a declared usize constant identity"
                           Related = []
+                          Fixes = []
                           Notes = [] }
 
         let declaredTypeDefinitions =

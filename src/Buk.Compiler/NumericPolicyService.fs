@@ -370,6 +370,7 @@ module internal NumericPolicyService =
                                       Range = Some problem.Range
                                       Message = problem.Message
                                       Related = []
+                                      Fixes = []
                                       Notes = [] })
 
                             Ok

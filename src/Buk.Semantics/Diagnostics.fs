@@ -29,6 +29,17 @@ type DiagnosticCategory =
 /// (for example "'items' is borrowed here").
 type RelatedSpan = { Span: TextRange; Label: string }
 
+type CanonicalFixCandidate =
+    { Id: string
+      Range: TextRange
+      Replacement: string
+      Message: string
+      Facts: (string * string) list }
+
+/// A stage's problem. `Fixes` are the repairs the stage itself proved from its own facts
+/// (BORROW-WITNESS-001 T3.4, decision BP-R99), in the package source space like every
+/// canonical fix candidate: never derived from the rendered text, empty for
+/// a stage that proves none.
 type Diagnostic =
     { Id: string
       Category: DiagnosticCategory
@@ -37,14 +48,8 @@ type Diagnostic =
       Range: TextRange option
       Message: string
       Related: RelatedSpan list
-      Notes: string list }
-
-type CanonicalFixCandidate =
-    { Id: string
-      Range: TextRange
-      Replacement: string
-      Message: string
-      Facts: (string * string) list }
+      Notes: string list
+      Fixes: CanonicalFixCandidate list }
 
 /// The admitted source text that a diagnostic's FileId and ranges index, with its display path.
 type DiagnosticSource =

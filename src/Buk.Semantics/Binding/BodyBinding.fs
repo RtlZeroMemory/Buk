@@ -3217,6 +3217,7 @@ module internal BodyBinding =
                                     { Span = origin
                                       Label = "the expected type is declared here" })
                                 |> Option.toList
+                            Fixes = []
                             Notes = [ help ] })
 
             // The environment check where a trusted concurrency surface retypes the closed work of
@@ -4781,6 +4782,7 @@ module internal BodyBinding =
                                                       bodyTree
                                                       range
                                                       $"argument {index + 1} to '{name.Text}' has the wrong type: {typeMismatch expectedArgumentType value.Type}" with
+                                                    Fixes = []
                                                     Notes = callablePermissionNotes expectedArgumentType value.Type }
                                         elif
                                             mode = Take && not (isCopy expectedArgumentType) && borrowedJoinValue value
@@ -11338,6 +11340,7 @@ module internal BodyBinding =
 
                             Error
                                 { diagnostic diagnosticId bodyTree range message with
+                                    Fixes = []
                                     Notes = callablePermissionNotes expectedTransferType value.Type }
                         elif
                             not (isCopy expectedTransferType)
@@ -12072,6 +12075,7 @@ module internal BodyBinding =
                                   bodyTree
                                   range
                                   $"assignment to '{name.Text}' has the wrong type: {typeMismatch local.Type value.Type}" with
+                                Fixes = []
                                 Notes = callablePermissionNotes local.Type value.Type }
 
                         None

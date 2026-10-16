@@ -170,6 +170,7 @@ module internal MirSourceDiagnostics =
             related
                 [ origins.WitnessUseOrigin, "the borrowed result is used here, after the statement"
                   origins.ConflictOrigin, "the computed argument is reclaimed here, at the end of its statement" ]
+          Fixes = []
           Notes = [ temporaryResultAdvice ] }
 
     let private outlivesStatementTemporary (sourced: SourcedBorrowConflict) =
@@ -311,6 +312,7 @@ module internal MirSourceDiagnostics =
                     @ otherBorrows
                     @ [ origins.InstantiationOrigin, "this call instantiates the generic body" ]
                 )
+              Fixes = []
               Notes =
                 [ holds conflict.LoanKind itemText sourceText
                   + (if origins.WitnessUseOrigin.IsSome then
@@ -371,6 +373,7 @@ module internal MirSourceDiagnostics =
               Range = sourced.SuspensionOrigin |> Option.orElse sourced.EnclosingFunctionOrigin
               Message = message
               Related = related [ sourced.ValueOrigin, $"{theValue} is declared here" ]
+              Fixes = []
               Notes = [ note ] })
 
     let private contractDiagnostic
@@ -675,6 +678,7 @@ module internal MirSourceDiagnostics =
                       sourced.ContractOrigin, "the interface contract is declared here"
                       sourced.SuppliedContractOrigin, "the supplied implementation's contract is declared here"
                       sourced.EnclosingFunctionOrigin, $"{functionName} is declared here" ]
+              Fixes = []
               Notes =
                 // A rule broken inside a dependency's generic body is located at the
                 // consumer call that instantiates it; the note names that body.
