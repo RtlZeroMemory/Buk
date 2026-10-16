@@ -8,8 +8,10 @@ Run from the worktree root: python roadmap/assessments/borrow-core-001/members/e
 2. Records the T2.10 cannot-target proof on claim/C20/place-cleanup-summary: the reason, the
    contract argument and the pins; the affirmative-pipeline-facts gap is closed by the executed MIR
    pin. The row stays open for the integration's executed observation (current-execution).
-3. Adds the soundness row soundness/callable-refinement-drops-backing (BP-R105, BP-R111; T2.12b) with its
-   pins and unsafe twins; its contractRepair is added once the member review clears.
+3. Adds the soundness rows soundness/callable-refinement-drops-backing (BP-R105, BP-R111) and
+   soundness/slot-described-result-undescribed-take-path (BP-R132), both T2.12b, with their pins, and keeps
+   the provisional accounting counters in step. They stay open for the integration's executed observation
+   (the ledger admits `adjudicated` only with one); their contractRepair is added once the review clears.
 Idempotent: a second run changes nothing.
 """
 import hashlib
@@ -49,14 +51,16 @@ def method_body(text, method):
     # The test member named ``method``, from its attribute block to the next member.
     name = '``' + method.split('.')[-1] + '``'
     lines = text.splitlines()
-    start = next(i for i, line in enumerate(lines) if name in line and 'member' in line)
+    start = next((i for i, line in enumerate(lines) if name in line and 'member' in line), None)
+    if start is None:
+        # A census method name that no longer exists in the file (renamed before the base): no body.
+        return None
     while start > 0 and lines[start - 1].lstrip().startswith(('[<', 'InlineData', 'Trait', '//')):
         start -= 1
     end = start + 1
     while end < len(lines) and not (lines[end].startswith('    [<') or lines[end].startswith('    member ')):
         end += 1
-    return '
-'.join(lines[start:end])
+    return '\n'.join(lines[start:end])
 
 
 for case in census['cases']:
@@ -103,6 +107,137 @@ for row in census['rows']:
         row['openGaps'] = [gap for gap in row['openGaps']
                            if gap != 'solver-promoted-pin-and-affirmative-pipeline-facts']
         report.append('adjudicated reason ' + row['id'])
+
+T212B_CONTRACT = {
+    'path': 'language/borrowing.md',
+    'section': 'Boundary relations',
+    'text': 'Every caller of a callable type or an interface slot assumes allocation backing: an allocation-backed '
+            'result of a call through such a contract is backed by every argument that can hold allocation '
+            'backing, whether the contract describes the result or not. A stated declaration contract is read '
+            'as exact, so it must state every Take transfer and backing of an allocation-backed result (SEM358).'}
+
+T212B_ROWS = [
+    ('soundness/callable-refinement-drops-backing',
+     'JOINS gate F1 (BP-R105) and RESIDUALS forged-transfer-stated-backing (BP-R111): when the required contract '
+     'describes the result, callable or slot refinement drops allocation backing and view-free Take transfers, '
+     'and a stated declaration contract omitting a Take transfer hid it from direct callers; a04, a10, a12 and '
+     'a13 built and ran corrupted on ffe430cce (native 7 / oracle DDDDDDDD; a13 native 0, oracle 0x7D). Repair '
+     '(T2.12b): the caller default (BorrowRecovery.undescribedBacking, BorrowCalls.contractBacking) applies to '
+     'every call through a callable type or slot, described result or not; BorrowExports compares a stated '
+     'contract of an allocation-backed result (SEM358). Pinned SEM351/SEM358 in Production and shadow-assert '
+     'and source-free (NativeCallableTests "source-free callable and slot contracts keep the allocation backing '
+     'their implementations drop"); valid twins run 42 natively and under the oracle.',
+     ['tests/corpus/fail/borrow-core-exits/t212b-closure-described-scratch-backing.buk',
+      'tests/corpus/fail/borrow-core-exits/t212b-callable-described-take-transfer.buk',
+      'tests/corpus/fail/borrow-core-exits/t212b-slot-described-take-transfer.buk',
+      'tests/corpus/fail/borrow-core-exits/t212b-a13-stated-contract-omits-transfer.buk',
+      'tests/corpus/fail/borrow-core-exits/t212b-a13-stated-transfer-scratch-escape.buk',
+      'tests/corpus/fail/borrow-core-exits/t212b-closure-described-list-only.buk',
+      'tests/corpus/run/borrow-core-exits/t212b-closure-described-outer-backing.buk',
+      'tests/corpus/run/borrow-core-exits/t212b-closure-described-scratch-local.buk',
+      'tests/corpus/run/borrow-core-exits/t212b-callable-described-outer-transfer.buk',
+      'tests/corpus/run/borrow-core-exits/t212b-slot-described-scratch-local.buk',
+      'tests/corpus/run/borrow-core-exits/t212b-a13-stated-transfer-outer-storage.buk']),
+    ('soundness/slot-described-result-undescribed-take-path',
+     'RELATIONS g6/g7/g8 (BP-R131, BP-R132): a slot stating `.SharedFrom(a)` describes the result, so at '
+     'SemanticGeneric its Pair.L path holding the moved `take l` read without BackedBy and a scratch List '
+     'escaped through the slot in a generic (g8 native 8 / oracle 8 instead of 42 on 6383be76b; g6, g7 accepted '
+     'in Production, caught only by the Instantiated shadow). The same T2.12b rule covers it: the caller '
+     'default applies to every result path, described or not. Pinned SEM351 at SemanticGeneric in Production '
+     'and shadow-assert and source-free (a14, g6).',
+     ['tests/corpus/fail/borrow-core-exits/t212b-a14-slot-described-undescribed-take-path.buk',
+      'tests/corpus/fail/borrow-core-exits/t212b-g6-slot-generic-forward-undescribed-path.buk',
+      'tests/corpus/fail/borrow-core-exits/t212b-g7-slot-generic-direct-undescribed-path.buk',
+      'tests/corpus/run/borrow-core-exits/t212b-slot-described-scratch-local.buk']),
+]
+
+existing = {row['id'] for row in census['rows']}
+for row_id, reason, refs in T212B_ROWS:
+    if row_id in existing:
+        continue
+    census['rows'].append({
+        'id': row_id,
+        'sourceKey': row_id,
+        'sourceRecord': {
+            'sourceKey': row_id,
+            'sourcePath': 'roadmap/assessments/borrow-core-001/members/exits.md',
+            'historicalDescription': 'BORROW-CORE-001 EXITS T2.12b accepted wrong code (BP-R105, BP-R111, BP-R132).',
+            'historicalTree': None,
+            'historicalDiagnosticIds': []},
+        'censusKind': 'soundness',
+        'rowKind': 'production',
+        'caseRefs': refs,
+        'historicalPins': [],
+        'contractArgument': T212B_CONTRACT,
+        'unsafeTwinRefs': [],
+        'partition': 'programme-owned',
+        'owner': 'BORROW-CORE-001 EXITS',
+        'mechanism': {
+            'verdict': 'REPAIR',
+            'reason': reason,
+            'trigger': 'BORROW-CORE-001 EXITS T2.12b (Sprint 2)',
+            'stdImpact': 'none'},
+        'status': 'open',
+        'openGaps': ['integration-executed-observation'],
+        'observations': [],
+        'shrinkage': None,
+        'sourceInspection': {
+            'tree': None,
+            'kind': 'source-inspection',
+            'actualExecution': None,
+            'baseCommit': base,
+            'sourceChanges': True,
+            'baseTree': git('rev-parse', base + '^{tree}').strip()},
+        'applicability': {
+            'state': 'pending',
+            'candidateKind': 'soundness',
+            'censusRefs': [row_id],
+            'reason': 'Member record row for the census join, added by EXITS T2.12b.',
+            'reviewEvidence': None},
+        'historicalObservations': []})
+    report.append('added row ' + row_id)
+
+# The rows' corpus cases, through the borrow-matrix census projection (never by hand), as the
+# soundness integration's census script does.
+known_cases = {case['id'] for case in census['cases']}
+new_case_paths = sorted({ref for _, _, refs in T212B_ROWS for ref in refs} - known_cases)
+if new_case_paths:
+    import os
+    os.makedirs('.buk/exits-census', exist_ok=True)
+    with open('.buk/exits-census/census-paths.json', 'w', encoding='utf-8') as handle:
+        json.dump(new_case_paths, handle)
+    subprocess.run(['pwsh', '-NoProfile', '-Command',
+                    'pwsh ./tools/borrow-matrix.ps1 census -Path ' + new_case_paths[0]
+                    + ' -CensusPaths .buk/exits-census/census-paths.json'
+                    + ' -Output .buk/exits-census/census-projection.json'],
+                   check=True, capture_output=True)
+    with open('.buk/exits-census/census-projection.json', encoding='utf-8-sig') as handle:
+        projected = {case['id']: case for case in json.load(handle)['cases']}
+    for path in new_case_paths:
+        fresh = projected[path]
+        census['cases'].append({
+            'id': path, 'kind': 'file', 'path': path, 'variant': 'retained',
+            'inputSha256': fresh['inputSha256'], 'sourceSha256': fresh['sourceSha256'], 'header': fresh['header'],
+            'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~'
+                                   + os.path.basename(path)[:-4][:30] + '"',
+            'route': 'source', 'execution': None})
+        report.append('new case ' + path)
+
+# Accounting, recomputed as the soundness integration's census script does.
+accounting = census['provisionalAccounting']
+accounting['sourceRows'] = len(census['rows'])
+accounting['canonicalCases'] = len(census['cases'])
+open_rows = [row for row in census['rows'] if row['applicability']['state'] != 'non-census' and row['status'] == 'open']
+accounting['applicableOpenSourceRows'] = len(open_rows)
+accounting['linkedOpenObligationIds'] = len({link for row in open_rows for link in row['applicability']['censusRefs']})
+accounting['nonCensusSourceRows'] = sum(1 for row in census['rows'] if row['applicability']['state'] == 'non-census')
+kinds = {}
+for row in census['rows']:
+    kinds[row['censusKind']] = kinds.get(row['censusKind'], 0) + 1
+accounting['candidateSourceRowsByKind'] = {kind: kinds.get(kind, 0) for kind in accounting['candidateSourceRowsByKind']}
+for partition in accounting['partitionCounts']:
+    accounting['partitionCounts'][partition] = sum(1 for row in census['rows'] if row['partition'] == partition)
+
 
 with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
     json.dump(census, handle, indent=2, ensure_ascii=False)

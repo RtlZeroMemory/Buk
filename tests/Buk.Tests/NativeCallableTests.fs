@@ -1591,9 +1591,10 @@ export func Main(in storage: Allocator): i32 {{ return RuntimeHost.Run(Config(),
     // describes its result, a function to coerce to it, a slot that describes its result with a member that
     // transfers its Take input and a generic that forwards the slot, and a declaration that states its Take
     // transfer. Read from the published bki alone, a consumer that keeps a scratch-backed result past its
-    // region is rejected (a04, a10, a12 SEM351; a13 with the honest contract SEM329), its twins with outer
-    // storage or a region-local use build and run 42, and a library whose stated contract omits the Take
-    // transfer is not published (SEM358).
+    // region is rejected (a04, a10, a12, a14, g6 and a13 with the honest contract, its List leaving the region:
+    // SEM351),
+    // its twins with outer storage or a region-local use build and run 42, and a library whose stated contract
+    // omits the Take transfer is not published (SEM358).
     [<Fact;
       Trait("Category", "Callable");
       Trait("Category", "Native");
@@ -1615,6 +1616,7 @@ export func Main(in storage: Allocator): i32 {{ return RuntimeHost.Run(Config(),
             + "export struct Plain { Value: i32; }\n"
             + "conform Plain to Passer { func Pass(self, take l: List[u32], a: Span[u32]): Pair[u32] { return Pair[u32] { A: a, L: take l }; } }\n"
             + "export func PassThrough[S](source: S, take l: List[u32], a: Span[u32]): Pair[u32] requires S: Passer { return source.Pass(take l, a); }\n"
+            + "export func UseThrough[S](source: S, take l: List[u32], a: Span[u32]): u32 requires S: Passer { var p = source.Pass(take l, a); p.L.AddReserved(41); return Head(p.L.AsSpan()) + Head(p.A); }\n"
             + "export func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }\n"
             + "export struct Holder { L: List[u32]; }\n"
             + "export func Keep(take h: Holder, in storage: Allocator): Holder [backed_by(result, h)] { return take h; }\n"
@@ -1650,7 +1652,7 @@ export func Main(in storage: Allocator): i32 {{ return RuntimeHost.Run(Config(),
             appSource, manifest
 
         let imports =
-            "module Main; import Contracts.{Pair, Mk, MkTake, Build, Passer, Plain, PassThrough, Head, Holder, Keep};\n"
+            "module Main; import Contracts.{Pair, Mk, MkTake, Build, Passer, Plain, PassThrough, UseThrough, Head, Holder, Keep};\n"
 
         let scratchReturn body =
             imports
@@ -1675,12 +1677,22 @@ export func Main(in storage: Allocator): i32 {{ return RuntimeHost.Run(Config(),
 
         let slotLocal =
             imports
-            + "func Make(x: Span[u32]): u32 { scratch 128 as temp { var l = List[u32].Create(4, in: temp) catch { _ => panic, }; let plain = Plain { Value: 1 }; var p = PassThrough(plain, take l, x); p.L.AddReserved(41); return Head(p.L.AsSpan()) + Head(p.A); } }\n"
+            + "func Make(x: Span[u32]): u32 { scratch 128 as temp { var l = List[u32].Create(4, in: temp) catch { _ => panic, }; let plain = Plain { Value: 1 }; return UseThrough(plain, take l, x); } }\n"
             + "export func Main(): i32 { let x: [u32; 1] = [1]; return i32.Truncate(Make(x.AsSpan())); }"
 
         let slotEscape =
             scratchReturn
                 "var l = List[u32].Create(4, in: temp) catch { _ => panic, }; let plain = Plain { Value: 1 }; var p = PassThrough(plain, take l, x);"
+
+        // a14, g6, g7 (BP-R132): a slot that describes the result leaves its List path without BackedBy, so
+        // the scratch List returned from the region escapes through a generic (direct slot call or forwarded).
+        let undescribedPath call =
+            imports
+            + "func Escape[S](source: S, x: Span[u32]): List[u32] requires S: Passer { scratch 128 as temp { var l = List[u32].Create(4, in: temp) catch { _ => panic, }; l.AddReserved(41); let p = "
+            + call
+            + "; return p.L; } }
+"
+            + "export func Main(): i32 { let x: [u32; 1] = [1]; let l = Escape(Plain { Value: 1 }, x.AsSpan()); return i32.Truncate(Head(l.AsSpan()) + 1); }"
 
         let keep allocator =
             imports
@@ -1709,7 +1721,8 @@ export func Main(in storage: Allocator): i32 {{ return RuntimeHost.Run(Config(),
                 "module Main; import Omitted.{Head}; export func Main(): i32 { let x: [u32; 1] = [42]; return i32.Truncate(Head(x.AsSpan())); }"
 
         match Service.build omittedManifest (Path.Combine(root, "omitted-out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM358")
+        | Error(PackageDiagnostics(_, diagnostics)) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM358")
         | other -> failwithf "expected the omitted Take transfer to be rejected with SEM358, got %A" other
 
         for path in
@@ -1753,7 +1766,9 @@ export func Main(in storage: Allocator): i32 {{ return RuntimeHost.Run(Config(),
             [ "a04", closure "temp", "SEM351"
               "a10", coerced "temp", "SEM351"
               "a12", slotEscape, "SEM351"
-              "a13", keep "temp", "SEM329" ] do
+              "a13", keep "temp", "SEM351"
+              "a14", undescribedPath "source.Pass(take l, x)", "SEM351"
+              "g6", undescribedPath "PassThrough(source, take l, x)", "SEM351" ] do
             match compile source with
             | Error(ConsumerDiagnostics diagnostics) ->
                 Assert.True(

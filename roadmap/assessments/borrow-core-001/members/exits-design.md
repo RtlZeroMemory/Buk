@@ -1,4 +1,4 @@
-# EXITS design note (T2.8–T2.11)
+# EXITS design note (T2.8–T2.12c)
 
 Base: `ef13ad251` merged with the soundness bundle tip `ffe430cce` (BP-R94). Re-anchoring in [exits.md](exits.md).
 T2.12 (C33) is delivered by the soundness bundle and not redone.
@@ -26,6 +26,16 @@ T2.12 (C33) is delivered by the soundness bundle and not redone.
   whole local carried; `loanUses`/`carrierReaches` keep a loan live only through carriers that reach the use).
   Pins: reassigned while a copied old view lives, branch-only, loop read-before-reassign, through a MutView field,
   each with a valid twin. Path-keyed kills only if a pin fails.
+- **T2.12b (BP-R105, BP-R111, BP-R132).** One rule: every call through a callable type or an interface slot
+  (`BorrowCalls.readsContract`) reads the caller backing default on every result path, described or not:
+  `BorrowRecovery.undescribedBacking` (the recovery) and `BorrowCalls.contractBacking` (the inference reading
+  stated in the inferring body's summary). A declaration's stated contract of an allocation-backed result is
+  compared at export (`BorrowExports`, SEM358). Source-free MIR027 (pre-existing): `MirContracts.invalidConformanceTarget`
+  classified an imported conformance member as an unknown target; `targetShape` now reads `facts.Types.Imports`,
+  the same lookup as TOTAL-VERIFY TV-3's `targetShape`, which replaces it at integration.
+- **T2.12c (BP-R123).** A `MutView.Replace` result is the owner moved out of the token's referent: the allocation
+  backing recovery follows it into that referent (`BorrowRecovery` Replace arm) also when it holds no view, so the
+  C33 store check sees it. Verified in a temporary tree with TOTAL-MIR's TM-34 side branch `ddfaf4acd`.
 - **Needs from others.** SOLVER: the `relationInput` region stays mergeable. TOTAL-MIR: `c20-take-callable-field`
   (MIR051) is theirs. No mirWork change expected; any delta reported with attribution.
 - **Risks / KILL.** A C20 witness would need the repair in shared owners (QUESTION first). Any verdict flip outside
