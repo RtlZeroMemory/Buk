@@ -203,7 +203,8 @@ module internal BorrowCalls =
                 | BackedBy({ Root = ResultRoot }, _)
                 | InvalidatedBy({ Root = ResultRoot }, _)
                 | RetainedUntil({ Root = ResultRoot }, _)
-                | GenerationBound({ Root = ResultRoot }, _) -> true
+                | GenerationBound({ Root = ResultRoot }, _)
+                | PriorBackedBy({ Root = ResultRoot }, _) -> true
                 | _ -> false)
 
         let sources =
