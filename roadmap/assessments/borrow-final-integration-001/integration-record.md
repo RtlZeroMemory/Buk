@@ -206,6 +206,7 @@ the ledger tests rerun.
 | MERGE 5 | PARITY `9495732be` | `9af56cd81` | none | |
 | MERGE 6 | FORGERY `5387175c0` | `2ed1108ed` | none (CORE-INT's MirVerification no longer conflicts) | |
 | MERGE 7 | TRUST `70e4d2612` | `6f6be6696` | none | grants PASS |
+| MERGE 8 | OWNERSHIP `5d1b987a9` (READY; records only since `17a63312c`) | see the commit after `b624c606b` | none | no rebuild needed (ownership.md only) |
 | intake | census re-pin | `ac06a883b` | BP-R77 script after merges 2-7 | |
 | intake | TRUST: VC1 line, T5.4-8 row; BKI-CLEANUP-CONTRACT-001 stub and named limit (BP-R147) | `24fa628c7` | | |
 | intake | TV-19 flips (`tv19-flip.py`), ledger pin, re-pin | `daf7d60c3` | the first focused run failed only on `soundness integration census probes retain today's outcome`: it pinned the MIR022 internal error, which TV-19 fixes on this tree | probes: see below |
