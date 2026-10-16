@@ -659,3 +659,31 @@ record changed (docs), then `check`.
   (SHA-256 `99880cc7632caf00…`). The machine was loaded, so the run took 58 minutes.
 - Grants on `eb25a9552`: Std `grants` passes, and `grants -Manifest` builds bsum, Rift and Weave.
 - After pre-check 6, only this record changed (docs), then `check`.
+
+## S3 failure on `e910cea91` and the full suite (BP-R93)
+
+S3 failed with 12,049 of 12,050 passed. The failing test was BackendTests "literal views cannot
+mutate retained semantic and sealed native products", with a NullReferenceException in
+`MirValueKind.GetHashCode`.
+- **What the test does.** It forges `MirStringConstant(Unchecked.defaultof<ImmutableBytes>)`, a
+  null payload that no producer builds. The value verifier rejects that payload with MIR006
+  (MirValueVerification requires `ImmutableBytes.isValid`), and origin/main reported MIR006.
+- **Why it crashed.** `MirFlowVerification.verifyFunction` derives the boundary loans before it
+  verifies the function's values. C33's `flowAcyclic` walk memo (`BorrowRecovery.recoverValuesWith`)
+  hashes `MirValue` structurally, and that threw on the null payload.
+- **Which case of the ruling.** Case (a): the forged MIR is legitimately malformed, and admission
+  must reject it, not crash.
+- **The fix.** It is in the verifier: `verifyFunction` now first rejects a function that contains a
+  missing value, or a string constant without its payload, with MIR006. The check walks the
+  canonical traversals before any pass hashes values. The new `MirValue.payloadPresent` is
+  exhaustive over MirValueKind (BA3). No exception is caught, and the test is unchanged.
+- **Focused runs** (BackendTests, FactProducerGate, MirVerifierTests and the checkout-path test):
+  288 of 288 in both modes.
+- **Why the pre-checks missed it.** `test -Affected` narrowed to about 11,637 tests and never
+  selected BackendTests.
+- **The full suite.** `test -FullSuite` on `ffe430cce`, under `BUK_VERIFY=shadow-assert` through
+  heavy.ps1, passed: 12,050 executed, 12,050 passed, 0 skipped, 265 classes (BackendTests 45),
+  counted from the TRX. TRX
+  `.buk/test-results/98d2a71513e64f59bbd1c12bb3738037/k3nig_NULLPTRXDE_2026-10-16_14_44_49_net10.0.trx`
+  (SHA-256 `ea18ace6fdd7b989…`).
+- After the full suite, only this record changed (docs), then `check`.
