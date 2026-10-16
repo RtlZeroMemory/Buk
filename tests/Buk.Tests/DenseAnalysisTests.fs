@@ -260,7 +260,9 @@ type DenseAnalysisTests() =
               Imports = Map.empty
               InterfaceMethods = Map.empty
               Definitions = Map.empty
-              CallableRelations = fun _ -> Unchecked.defaultof<_> }
+              CallableRelations = fun _ -> Unchecked.defaultof<_>
+              AllocationBacked = (fun _ -> false)
+              CarriesBacking = (fun _ -> false) }
 
         let survivors blocks =
             let function' = { template with Blocks = blocks }

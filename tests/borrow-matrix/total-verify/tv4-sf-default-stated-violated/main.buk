@@ -1,0 +1,23 @@
+// expect-verdict: reject SEM358
+// TV-4 source-free cell (review P3-1): the consumer's conformance forwards the relation that the
+// imported default body states as SharedFrom(other), so the application violates the stated
+// contract (SEM358), never MIR062. Its unlocated rendering is census row
+// diagnostic/sf-default-body-application-unlocated (Sprint 3 BORROW-WITNESS-001).
+module Main;
+import Lib.{Src};
+
+struct H { A: [i32; 3]; }
+conform H to Src
+{
+    relation R = .Forwarded;
+    func Get(change self): Span[i32] { return self.A.AsSpan(); }
+}
+
+export func Main(): i32
+{
+    var h = H { A: [1, 2, 3] };
+    let b = [7, 8];
+    let s = h.Again(b.AsSpan());
+    h.A[0] = 40;
+    return s[0];
+}

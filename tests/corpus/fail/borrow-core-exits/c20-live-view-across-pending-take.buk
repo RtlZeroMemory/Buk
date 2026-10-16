@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM349 @ 24:5
+// expect-error: SEM202 @ 24:18
+// BORROW-CORE-001 T2.10 (C20) witness attempt: a view of `holder.Value` stays live across the
+// pending call that takes `holder.Value`, whose cancellation would run the place cleanup on that
+// place. The loan is rejected at the move into the call (SEM202), the same point the cleanup's
+// place is moved, so no live loan reaches the cancel edge; the view also cannot cross the await
+// (SEM349).
+module Main;
+struct Cell { Value: i32; }
+@must_drop struct Resource
+{
+    Target: MutView[Cell];
+    Bytes: [u8; 2];
+    @cleanup func Close(take self) { self.Target.Value = 7; }
+}
+struct Holder { Value: Resource; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+interface Waiter { func Wait(self, take value: Resource): i32 suspends always [pure, noalloc, no_panic, no_trap]; }
+func Run(waiter: erased Waiter, take holder: Holder): i32
+{
+    let s = holder.Value.Bytes.AsSpan();
+    let waited = await waiter.Wait(take holder.Value);
+    return waited + i32.From(Head(s));
+}
+export func Main(): i32 { return 42; }

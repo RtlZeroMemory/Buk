@@ -705,7 +705,8 @@ module ImportedGenericHir =
                         |> List.map (function
                             | Discharged target -> Discharged(canonicalFunction target)
                             | Committed target -> Committed(canonicalFunction target)
-                            | disposition -> disposition)) }
+                            | disposition -> disposition))
+                    |> OwnershipObligations.canonicalTakeFailureDispositions }
 
         let importedHirTemplates =
             importedHirTemplates

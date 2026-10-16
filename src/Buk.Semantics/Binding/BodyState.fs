@@ -76,6 +76,10 @@ type internal BodyBindingState =
       mutable CapturedStates: ResizeArray<Map<string, bool> * Map<LocalId, CleanupId>> option
       mutable OwnerScopeDepth: int
       mutable ActiveUnsafeReason: string option
+      // The generated body (closure or defer thunk) being bound, by its steps; None while
+      // the declaration's own body binds. Unsafe evidence names the function whose body
+      // HIR verification checks (CLOSURE-RAW-VIEW-EVIDENCE-001).
+      mutable GeneratedBody: GeneratedStep list option
       mutable ActiveScratch: Set<LocalId>
       ScratchBackings: Dictionary<LocalId, LocalId>
       ScratchRegions: Dictionary<LocalId, Set<LocalId>>
@@ -146,6 +150,7 @@ module internal BodyState =
           CapturedStates = None
           OwnerScopeDepth = 0
           ActiveUnsafeReason = None
+          GeneratedBody = None
           ActiveScratch = Set.empty
           ScratchBackings = Dictionary<LocalId, LocalId>()
           ScratchRegions = Dictionary<LocalId, Set<LocalId>>()
@@ -504,7 +509,8 @@ module internal BodyState =
           LoopOuterLocals: Set<LocalId> list
           LoopContinueRetired: System.Collections.Generic.HashSet<string> list
           OwnerScopeDepth: int
-          ArmedUses: Map<LocalId, CleanupId> }
+          ArmedUses: Map<LocalId, CleanupId>
+          GeneratedBody: GeneratedStep list option }
 
     let closureContext (state: BodyBindingState) : ClosureContext =
         { AmbientFailureType = state.AmbientFailureType
@@ -530,12 +536,14 @@ module internal BodyState =
           LoopOuterLocals = state.LoopOuterLocals
           LoopContinueRetired = state.LoopContinueRetired
           OwnerScopeDepth = state.OwnerScopeDepth
-          ArmedUses = state.ArmedUses }
+          ArmedUses = state.ArmedUses
+          GeneratedBody = state.GeneratedBody }
 
     // Enter the nested body's failure/result frame before the driver asks which
     // parameters borrow. Those queries may complete declarations and advance IDs;
     // retain caller cleanup facts until they finish, then reset ownership below.
-    let enterClosureBody (state: BodyBindingState) failureType inferFailure resultType parameters =
+    let enterClosureBody (state: BodyBindingState) steps failureType inferFailure resultType parameters =
+        state.GeneratedBody <- Some steps
         state.CapturedStates <- None
         state.AmbientFailureType <- failureType
         state.CaptureFailure <- inferFailure
@@ -588,6 +596,7 @@ module internal BodyState =
         state.LoopContinueRetired <- saved.LoopContinueRetired
         state.OwnerScopeDepth <- saved.OwnerScopeDepth
         state.ArmedUses <- saved.ArmedUses
+        state.GeneratedBody <- saved.GeneratedBody
 
     let closureLocals (state: BodyBindingState) =
         let outer = state.Locals |> Seq.map (fun pair -> pair.Key, pair.Value) |> Seq.toList

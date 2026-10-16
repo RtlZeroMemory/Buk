@@ -433,6 +433,18 @@ module internal ProjectionCodec =
             |> List.sortWith (fun left right ->
                 String.CompareOrdinal(encodeTakeFailureDisposition left, encodeTakeFailureDisposition right)))
 
+    /// Whether take-failure rows are in their one canonical form (canonicalTakeFailures): each
+    /// parameter once, each parameter's dispositions distinct and in canonical order. The index
+    /// and capsule verifiers check this form, never a structural sort of the contract cases,
+    /// which orders a Returned before a Committed disposition the other way (TV-12b).
+    let isCanonicalTakeFailures (rows: (int * TakeFailureDispositionContract list) list) =
+        let indexes = rows |> List.map fst
+
+        indexes = List.distinct indexes
+        && (rows
+            |> List.forall (fun (_, dispositions) -> dispositions = List.distinct dispositions))
+        && rows = canonicalTakeFailures rows
+
     /// Decoded take-failure rows in canonical parameter order: indexes increasing, each at most
     /// once (canonicalTakeFailures, decision ID1b); any other order is refused (BKI154).
     let canonicalTakeFailureRows (rows: (int * TakeFailureDispositionContract list) list) =

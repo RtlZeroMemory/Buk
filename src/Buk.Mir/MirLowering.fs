@@ -726,7 +726,9 @@ module internal MirLowering =
                       Type = builtins.Bool })
                 |> negate
 
-        let projectedType subjectType fieldType =
+        // A field below a View or MutView subject is lent: its projection has the view of the
+        // field type, or None when that application is missing.
+        let tryProjectedType subjectType fieldType =
             let template =
                 match Map.tryFind subjectType typeDefinitions |> Option.map _.Kind with
                 | Some(HirView _) -> Some builtins.View
@@ -737,8 +739,23 @@ module internal MirLowering =
             | Some template when template = builtins.View || template = builtins.MutView ->
                 Map.tryFind (template, [ fieldType ]) typeApplicationsByKey
                 |> Option.map _.TypeId
-                |> Option.defaultValue fieldType
-            | _ -> fieldType
+            | _ -> Some fieldType
+
+        // Shape queries (pattern space, Copy and cleanup questions) also ask about fields no
+        // pattern names; those keep the field type when no lent view was requested.
+        let projectedType subjectType fieldType =
+            tryProjectedType subjectType fieldType |> Option.defaultValue fieldType
+
+        // The type of a projection a pattern reads (a binding, a nested test). The
+        // binder lends it and declaration completion demands it for every instantiation
+        // (ExecutionBodyDependencies.PatternProjections), so a miss is a lowering invariant
+        // failure, never a fallback to the unlent field type (MIR022, TV-18).
+        // A wildcard reads nothing, so its (unused) projection keeps the shape-query type.
+        let patternProjectionType pattern subjectType fieldType =
+            match pattern, tryProjectedType subjectType fieldType with
+            | _, Some typeId -> typeId
+            | HirWildcard, None -> fieldType
+            | _, None -> invalidOp "pattern projection below a view has no lent view application"
 
         let isBorrowingView typeId =
             match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
@@ -772,14 +789,14 @@ module internal MirLowering =
                 |> List.collect (fun (field, pattern) ->
                     patternBindings
                         { Kind = MirCasePayload(subject, caseId, field.FieldId, false)
-                          Type = projectedType subject.Type field.Type }
+                          Type = patternProjectionType pattern subject.Type field.Type }
                         pattern)
             | HirProductPattern(_, patternFields) ->
                 patternFields
                 |> List.collect (fun (fieldId, pattern) ->
                     patternBindings
                         { Kind = MirField(subject, fieldId)
-                          Type = projectedType subject.Type fieldDefinitions[fieldId].Type }
+                          Type = patternProjectionType pattern subject.Type fieldDefinitions[fieldId].Type }
                         pattern)
 
         // The locals each enclosing scope declares: a nested statement list, a
@@ -960,6 +977,9 @@ module internal MirLowering =
                 match Map.tryFind subjectType typeDefinitions with
                 | Some definition when
                     (definition.Kind = HirStruct
+                     // A view struct owns its descriptors like a struct: a field binding of a
+                     // fresh one moves that descriptor out (BP-R113, `Make(change s, a).B`).
+                     || definition.Kind = HirViewStruct
                      || (match definition.Kind with
                          | HirTuple _ -> true
                          | HirOpaque _ -> definition.InlineOpaque
@@ -1209,6 +1229,35 @@ module internal MirLowering =
             // yields, a view returned by a call) is a held descriptor: the projection
             // reborrows through it like the unchecked constant index, never decomposes it
             // (ERA1 FR2 R2-1: `change arr[j].Box` was CMP001 here).
+            // Every level of the path is an exact-cover product the pattern owner decomposes
+            // (consumesWholeOwner's product kinds). A level it cannot decompose (an opaque
+            // that is not inline) is read in place from the stored temporary instead, as a
+            // bound local's path is (`let p = Make(); p.Value.B`): no level is read out of
+            // an owner without its retirement (MIR056, BP-R113).
+            let rec decomposable (subjectType: TypeId) fields =
+                match fields with
+                | [] -> true
+                | selected :: rest ->
+                    match Map.tryFind subjectType typeDefinitions with
+                    | Some definition when
+                        definition.Kind = HirStruct
+                        || (match definition.Kind with
+                            | HirTuple _ -> true
+                            | HirOpaque _ -> definition.InlineOpaque
+                            | _ -> false)
+                        ->
+                        decomposable fieldDefinitions[selected].Type rest
+                    | _ -> false
+
+            let rec readInPlace (subject: MirValue) fields =
+                match fields with
+                | [] -> subject
+                | selected :: rest ->
+                    readInPlace
+                        { Kind = MirField(subject, selected)
+                          Type = fieldDefinitions[selected].Type }
+                        rest
+
             match builtinApplication value.Type with
             | Some(BuiltinRepresentation(identity, _)) when
                 OwnershipObligations.builtinOwnership identity = BuiltinOwnership.WriteToken
@@ -1217,7 +1266,11 @@ module internal MirLowering =
                 && not (semanticObligation root.Type)
                 ->
                 materializeTemporary true false origin block root
-                |> Option.map (fun stored -> project stored fields)
+                |> Option.map (fun stored ->
+                    if decomposable root.Type fields then
+                        project stored fields
+                    else
+                        readInPlace stored fields)
             | _ -> None
 
         // A subject that is not a stable place is stored once. The store is a source
@@ -1284,14 +1337,14 @@ module internal MirLowering =
                 List.zip definition.Fields payload
                 |> List.map (fun (field, pattern) ->
                     { Kind = MirCasePayload(subject, caseId, field.FieldId, false)
-                      Type = projectedType subject.Type field.Type },
+                      Type = patternProjectionType pattern subject.Type field.Type },
                     pattern)
                 |> branchPatterns payloadBlock success failure
             | HirProductPattern(_, patternFields) ->
                 patternFields
                 |> List.map (fun (fieldId, pattern) ->
                     { Kind = MirField(subject, fieldId)
-                      Type = projectedType subject.Type fieldDefinitions[fieldId].Type },
+                      Type = patternProjectionType pattern subject.Type fieldDefinitions[fieldId].Type },
                     pattern)
                 |> branchPatterns block success failure
 
@@ -3868,7 +3921,16 @@ module internal MirLowering =
                     { operands.Head with
                         Type = expression.Type }
                 else
-                    let address, stored = operands[0], transferredArgument operands[1]
+                    // A fresh Take operand that lowered to a carrier local (a nested exchange's
+                    // old payload, `a.Replace(b.Replace(take e))`) moves out of its carrier, as a
+                    // returned or stored carrier does; any other operand keeps its passing form (TV-16).
+                    let stored =
+                        match operands[1].Kind with
+                        | MirPass(_, Take, false, None, ({ Kind = MirLoadLocal _ } as carrier)) ->
+                            transferOwnedLocal carrier
+                        | _ -> transferredArgument operands[1]
+
+                    let address = operands[0]
 
                     if operation = HirViewReplace then
                         // The old payload has its own carrier, independent of the descriptor.
@@ -4658,6 +4720,11 @@ module internal MirLowering =
         // restored when the sequence ends, normally or by an exception.
         and lowerStatements (current: BlockDraft option) breakTarget continueTarget scopeDepth active statements =
             let previous = expressionControl
+            // The registrations the sequence finds armed: its own registrations sit above
+            // them, and a `take` in the sequence may disarm any of them, so the sequence
+            // end runs exactly the registrations not among them (an outer owner taken here
+            // leaves the stack shorter than `scopeDepth`, CLEANUP-JOIN-TAKE-001).
+            let entered = Set.ofList active
             let mutable current = current
             let mutable active = active
             let mutable remaining = statements
@@ -4668,7 +4735,9 @@ module internal MirLowering =
                     expressionControl <- breakTarget, continueTarget, scopeDepth, active
 
                     match current, remaining with
-                    | Some block, [] -> ending <- Some(Some block, runDefers block scopeDepth active)
+                    | Some block, [] ->
+                        let outer = active |> List.filter entered.Contains |> List.length
+                        ending <- Some(Some block, runDefers block outer active)
                     | None, _ -> ending <- Some(None, active)
                     | Some block, statement :: rest ->
                         let next, nextActive =
@@ -4906,7 +4975,7 @@ module internal MirLowering =
                     joinBlock.Terminator <- Some MirUnreachable
                     None, active
                 else
-                    let trueEnd, _ =
+                    let trueEnd, trueActive =
                         lowerScopeWith
                             guardBound
                             ifOrigin
@@ -4917,7 +4986,7 @@ module internal MirLowering =
                             conditionActive
                             whenTrue
 
-                    let falseEnd, _ =
+                    let falseEnd, falseActive =
                         lowerScope
                             ifOrigin
                             (if mayFalse then Some falseBlock else None)
@@ -4932,11 +5001,21 @@ module internal MirLowering =
                         | Some value -> value.Terminator <- Some(MirGoto joinBlock.Id)
                         | None -> ()
 
-                    if trueEnd.IsNone && falseEnd.IsNone then
+                    // The join continues with the registrations every falling-through
+                    // branch left armed: a `take` in a branch disarms its owner on that path
+                    // (CLEANUP-JOIN-TAKE-001), and the binder makes the branches agree on
+                    // MustDrop and resource ownership at the join (SEM169), so both end stacks
+                    // are the same.
+                    match trueEnd, falseEnd with
+                    | None, None ->
                         joinBlock.Terminator <- Some MirUnreachable
                         None, conditionActive
-                    else
-                        Some joinBlock, conditionActive
+                    | Some _, None -> Some joinBlock, trueActive
+                    | None, Some _ -> Some joinBlock, falseActive
+                    | Some _, Some _ when trueActive = falseActive -> Some joinBlock, trueActive
+                    | Some _, Some _ ->
+                        invalidOp
+                            $"if branches leave different cleanups armed at the join: {trueActive.Length} and {falseActive.Length} registrations"
             | HirWhile(condition, body, whileOrigin) ->
                 let conditionExpression = condition
 

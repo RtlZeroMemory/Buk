@@ -1,0 +1,40 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 25:9
+// BORROW-CORE-001 T2.12b a14 (BP-R132, RELATIONS g8): a slot stating `.SharedFrom(a)` describes the result,
+// but its Pair.L path, which holds the moved `take l`, is left without BackedBy. The caller default applies
+// to that path on every call through the slot, so the scratch List returned from the region is rejected.
+// Before the fix: accepted in Production, native 8 and oracle 8 instead of 42.
+module Main;
+struct Pair[T] { A: Span[T]; L: List[T]; }
+interface Passer { func Pass(self, take l: List[u32], a: Span[u32]): Pair[u32] [relation result = .SharedFrom(a)]; }
+struct Plain { Value: i32; }
+conform Plain to Passer
+{
+    func Pass(self, take l: List[u32], a: Span[u32]): Pair[u32] { return Pair[u32] { A: a, L: take l }; }
+}
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func PassThrough[S](source: S, take l: List[u32], a: Span[u32]): Pair[u32] requires S: Passer { return source.Pass(take l, a); }
+func Escape[S](source: S, x: Span[u32]): List[u32] requires S: Passer
+{
+    scratch 128 as temp
+    {
+        var l = List[u32].Create(4, in: temp) catch { _ => panic, };
+        l.AddReserved(41);
+        let p = source.Pass(take l, x);
+        return p.L;
+    }
+}
+func Clobber(seed: u32): u32
+{
+    var junk: [u32; 64] = [seed; 64];
+    junk[3] = seed + 1;
+    return junk[3] + junk[60];
+}
+export func Main(): i32
+{
+    let x: [u32; 1] = [1];
+    let l = Escape(Plain { Value: 1 }, x.AsSpan());
+    let c = Clobber(7);
+    return i32.Truncate(Head(l.AsSpan()) + 1 + c - c);
+}

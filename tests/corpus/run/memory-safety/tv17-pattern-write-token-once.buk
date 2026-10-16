@@ -1,0 +1,18 @@
+// TV-17 valid twin: the write token moved out of `keep` by one `is` pattern is rebound and written through once.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+struct P { X: u8; }
+export func Main(): i32 {
+    var a: [P; 4] = [P { X: 1 }; 4];
+    var w = a.AsMutableSpan();
+    var keep: Option[MutableSpan[P]] = .Some(w);
+    var seen: u8 = 0;
+    if keep is .Some(k) {
+        var kk = k;
+        var ki = kk.Mut();
+        if ki.Next() is .Some(e) { e.X = 42; seen = e.X; }
+    }
+    return i32.From(seen);
+}

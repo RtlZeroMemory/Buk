@@ -1212,7 +1212,8 @@ module internal SemanticOperations =
                                                 { Key = "Document.Edit"
                                                   Limit = "source-bytes"
                                                   Maximum = session.Queries.Limits.MaxSourceBytes
-                                                  Observed = length }
+                                                  Observed = length
+                                                  Location = None }
                                         )
                                     else
                                         Text.admit (Text.fileId member'.Source) (File.ReadAllBytes replacementPath)
@@ -1235,7 +1236,8 @@ module internal SemanticOperations =
                                                         { Key = "Document.Edit"
                                                           Limit = limit
                                                           Maximum = maximum
-                                                          Observed = observed }
+                                                          Observed = observed
+                                                          Location = None }
                                                 )
 
                                             if bytes > int64 session.Queries.Limits.MaxSourceBytes then

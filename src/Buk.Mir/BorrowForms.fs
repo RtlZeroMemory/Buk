@@ -2,7 +2,8 @@
 // BorrowForms owns the total classifiers of MIR value forms that the borrow fact producers share.
 // What it does:
 // Classifies a value as a call (direct, interface, callable, structured callback scope, or the
-// success result of an invoke terminator) or no call, and as an argument with its passing form or a value without one.
+// success result of an invoke terminator) or no call, a terminator as the call it makes, and an
+// argument with its passing form or a value without one.
 // Why and how:
 // BA3: every IR form has an explicit treatment at the classifier that owns its fact, and producers
 // reuse the classification instead of repeating a match with a catch-all. Each classifier names
@@ -126,6 +127,39 @@ module internal BorrowForms =
         | MirInvokeFailure _
         | MirAwait _
         | MirScratchAllocator _ -> ValuePassing.NoPassingForm
+
+    /// The call a terminator makes: an invoke of a function, an interface method or a
+    /// callable value. Owner creation, reservation and checked operations have compiler-owned
+    /// contracts, and control transfers call nothing.
+    let terminatorCall (terminator: MirTerminator) =
+        match terminator with
+        | MirInvoke(target, arguments, _, _)
+        | MirInvokeNoPanic(target, arguments, _)
+        | MirInvokePanic(target, arguments, _, _)
+        | MirInvokeFailurePanic(target, arguments, _, _, _) -> ValueCall.DirectCall(target, arguments)
+        | MirInterfaceInvokeNoPanic(subject, interfaceId, target, arguments, _, interfaceArguments)
+        | MirInterfaceInvoke(subject, interfaceId, target, arguments, _, _, interfaceArguments)
+        | MirInterfaceInvokePanic(subject, interfaceId, target, arguments, _, _, interfaceArguments)
+        | MirInterfaceInvokeFailurePanic(subject, interfaceId, target, arguments, _, _, _, interfaceArguments) ->
+            ValueCall.InterfaceCall(subject, interfaceId, target, arguments, interfaceArguments)
+        | MirCallableInvoke(callable, arguments, _, _, _) -> ValueCall.CallableCall(callable, arguments)
+        | MirReturn _
+        | MirFail _
+        | MirBoxCreate _
+        | MirSystemBoxAllocate _
+        | MirListReserve _
+        | MirSystemListReserve _
+        | MirSmallListAdd _
+        | MirSmallListSet _
+        | MirCheckedBinary _
+        | MirCheckedBinaryFailure _
+        | MirCheckedRefCount _
+        | MirTryResult _
+        | MirPanic
+        | MirTrap
+        | MirGoto _
+        | MirBranch _
+        | MirUnreachable -> ValueCall.NotACall
 
     /// The block whose invoke terminator's typed-failure payload a value is (`MirInvokeFailure`),
     /// or None for every other form.

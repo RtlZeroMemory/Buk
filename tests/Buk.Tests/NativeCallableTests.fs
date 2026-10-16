@@ -1585,3 +1585,194 @@ export func Main(in storage: Allocator): i32 {{ return RuntimeHost.Run(Config(),
             $"typed-scope-{fallible}"
             "import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy};"
             source
+
+    // BORROW-CORE-001 T2.12b (BP-R105, BP-R111): the source-free consumer forms of the contract-backing
+    // shapes (corpus tests/corpus/*/borrow-core-exits/t212b-*). The library publishes a callable type that
+    // describes its result, a function to coerce to it, a slot that describes its result with a member that
+    // transfers its Take input and a generic that forwards the slot, and a declaration that states its Take
+    // transfer. Read from the published bki alone, a consumer that keeps a scratch-backed result past its
+    // region is rejected (a04, a10, a12, a14, g6 and a13 with the honest contract, its List leaving the region:
+    // SEM351),
+    // its twins with outer storage or a region-local use build and run 42, and a library whose stated contract
+    // omits the Take transfer is not published (SEM358).
+    [<Fact;
+      Trait("Category", "Callable");
+      Trait("Category", "Native");
+      Trait("Category", "Projection");
+      Trait("Category", "BorrowCore")>]
+    member _.``source-free callable and slot contracts keep the allocation backing their implementations drop``() =
+        let root = Helpers.testArtifactRoot "t212b-source-free"
+
+        for package in [ "Std.Kernel"; "Std.Memory" ] do
+            Helpers.copyStdPackage package (Path.Combine(root, package))
+
+        let libraryText =
+            "module Contracts;\n"
+            + "export struct Pair[T] { A: Span[T]; L: List[T]; }\n"
+            + "export type Mk = func(a: Span[u32]): Pair[u32] [relation result = .SharedFrom(a)];\n"
+            + "export type MkTake = func(take l: List[u32], a: Span[u32]): Pair[u32] [relation result = .SharedFrom(a)];\n"
+            + "export func Build(take l: List[u32], a: Span[u32]): Pair[u32] { return Pair[u32] { A: a, L: take l }; }\n"
+            + "export interface Passer { func Pass(self, take l: List[u32], a: Span[u32]): Pair[u32] [relation result = .SharedFrom(a)]; }\n"
+            + "export struct Plain { Value: i32; }\n"
+            + "conform Plain to Passer { func Pass(self, take l: List[u32], a: Span[u32]): Pair[u32] { return Pair[u32] { A: a, L: take l }; } }\n"
+            + "export func PassThrough[S](source: S, take l: List[u32], a: Span[u32]): Pair[u32] requires S: Passer { return source.Pass(take l, a); }\n"
+            + "export func UseThrough[S](source: S, take l: List[u32], a: Span[u32]): u32 requires S: Passer { var p = source.Pass(take l, a); p.L.AddReserved(41); return Head(p.L.AsSpan()) + Head(p.A); }\n"
+            + "export func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }\n"
+            + "export struct Holder { L: List[u32]; }\n"
+            + "export func Keep(take h: Holder, in storage: Allocator): Holder [backed_by(result, h)] { return take h; }\n"
+
+        let writeLibrary (name: string) (text: string) =
+            let library = Path.Combine(root, name)
+            Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+            File.WriteAllText(Path.Combine(library, "src", "contracts.buk"), text)
+
+            File.WriteAllText(
+                Path.Combine(library, "buk.toml"),
+                $"[package]\nname = \"{name.ToLowerInvariant()}\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = {{ path = \"../Std.Kernel\" }}\nmemory = {{ path = \"../Std.Memory\" }}\n"
+            )
+
+        let writeConsumer (name: string) (library: string) (source: string) =
+            let app = Path.Combine(root, name)
+            Directory.CreateDirectory(Path.Combine(app, "src")) |> ignore
+            let appSource = Path.Combine(app, "src", "main.buk")
+            File.WriteAllText(appSource, source)
+            let manifest = Path.Combine(app, "buk.toml")
+            let packageName = name.Replace("-", "")
+            let alias = library.ToLowerInvariant()
+
+            File.WriteAllText(
+                manifest,
+                $"[package]\nname = \"{packageName}\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nkernel = {{ path = \"../Std.Kernel\" }}\nmemory = {{ path = \"../Std.Memory\" }}\n{alias} = {{ path = \"../{library}\" }}\n"
+            )
+
+            Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel"; "Buk.Std.Memory" ]
+            |> Helpers.get
+            |> ignore
+
+            appSource, manifest
+
+        let imports =
+            "module Main; import Contracts.{Pair, Mk, MkTake, Build, Passer, Plain, PassThrough, UseThrough, Head, Holder, Keep};\n"
+
+        let scratchReturn body =
+            imports
+            + "func Make(x: Span[u32], in storage: Allocator): Pair[u32] { scratch 128 as temp { "
+            + body
+            + " p.L.AddReserved(42); return take p; } }\n"
+            + "export func Main(in storage: Allocator): i32 { let x: [u32; 1] = [1]; let p = Make(x.AsSpan()); return i32.Truncate(Head(p.L.AsSpan())); }"
+
+        let closure allocator =
+            scratchReturn (
+                "let mk: Mk = |a| Pair[u32] { A: a, L: List[u32].Create(4, in: "
+                + allocator
+                + ") catch { _ => panic, } }; var p = mk(x);"
+            )
+
+        let coerced allocator =
+            scratchReturn (
+                "let mk: MkTake = Build; var l = List[u32].Create(4, in: "
+                + allocator
+                + ") catch { _ => panic, }; var p = mk(take l, x);"
+            )
+
+        let slotLocal =
+            imports
+            + "func Make(x: Span[u32]): u32 { scratch 128 as temp { var l = List[u32].Create(4, in: temp) catch { _ => panic, }; let plain = Plain { Value: 1 }; return UseThrough(plain, take l, x); } }\n"
+            + "export func Main(): i32 { let x: [u32; 1] = [1]; return i32.Truncate(Make(x.AsSpan())); }"
+
+        let slotEscape =
+            scratchReturn
+                "var l = List[u32].Create(4, in: temp) catch { _ => panic, }; let plain = Plain { Value: 1 }; var p = PassThrough(plain, take l, x);"
+
+        // a14, g6, g7 (BP-R132): a slot that describes the result leaves its List path without BackedBy, so
+        // the scratch List returned from the region escapes through a generic (direct slot call or forwarded).
+        let undescribedPath call =
+            imports
+            + "func Escape[S](source: S, x: Span[u32]): List[u32] requires S: Passer { scratch 128 as temp { var l = List[u32].Create(4, in: temp) catch { _ => panic, }; l.AddReserved(41); let p = "
+            + call
+            + "; return p.L; } }
+"
+            + "export func Main(): i32 { let x: [u32; 1] = [1]; let l = Escape(Plain { Value: 1 }, x.AsSpan()); return i32.Truncate(Head(l.AsSpan()) + 1); }"
+
+        let keep allocator =
+            imports
+            + "func Make(in storage: Allocator): Holder { scratch 128 as temp { var l = List[u32].Create(4, in: "
+            + allocator
+            + ") catch { _ => panic, }; var h = Keep(take Holder { L: take l }); h.L.AddReserved(42); return take h; } }\n"
+            + "export func Main(in storage: Allocator): i32 { let h = Make(); return i32.Truncate(Head(h.L.AsSpan())); }"
+
+        writeLibrary "Contracts" libraryText
+        let appSource, manifest = writeConsumer "app" "Contracts" (closure "storage")
+        let output = Path.Combine(root, "out")
+        let published = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run published.ExecutablePath)
+
+        // A stated contract that omits the Take transfer is not published.
+        writeLibrary
+            "Omitted"
+            (libraryText
+                .Replace("[backed_by(result, h)]", "[backed_by(result, storage)]")
+                .Replace("module Contracts;", "module Omitted;"))
+
+        let _, omittedManifest =
+            writeConsumer
+                "omitted-app"
+                "Omitted"
+                "module Main; import Omitted.{Head}; export func Main(): i32 { let x: [u32; 1] = [42]; return i32.Truncate(Head(x.AsSpan())); }"
+
+        match Service.build omittedManifest (Path.Combine(root, "omitted-out")) with
+        | Error(PackageDiagnostics(_, diagnostics)) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM358")
+        | other -> failwithf "expected the omitted Take transfer to be rejected with SEM358, got %A" other
+
+        for path in
+            [ appSource ]
+            @ Helpers.packageSourceFiles (Path.Combine(root, "Contracts"))
+            @ Helpers.packageSourceFiles (Path.Combine(root, "Std.Kernel"))
+            @ Helpers.packageSourceFiles (Path.Combine(root, "Std.Memory")) do
+            File.Delete path
+            Assert.False(File.Exists path)
+
+        let bundles =
+            [ "Buk.Std.Kernel"; "Buk.Std.Memory"; "contracts" ]
+            |> List.map (fun package ->
+                StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), true)
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let compile (source: string) =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes source) bundles
+
+        for name, source in
+            [ "a04-outer", closure "storage"
+              "a10-outer", coerced "storage"
+              "a12-local", slotLocal
+              "a13-outer", keep "storage" ] do
+            let compiled =
+                match compile source with
+                | Ok compiled -> compiled
+                | Error failure -> failwithf "%s: expected the sound twin to be accepted, got %A" name failure
+
+            let executable =
+                NativeSupport.linkPublishedConsumer
+                    published
+                    compiled.Artifact.Objects
+                    []
+                    (Path.Combine(root, "source-free-" + name))
+
+            Assert.Equal(42, Helpers.run executable)
+
+        for name, source, code in
+            [ "a04", closure "temp", "SEM351"
+              "a10", coerced "temp", "SEM351"
+              "a12", slotEscape, "SEM351"
+              "a13", keep "temp", "SEM351"
+              "a14", undescribedPath "source.Pass(take l, x)", "SEM351"
+              "g6", undescribedPath "PassThrough(source, take l, x)", "SEM351" ] do
+            match compile source with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.True(
+                    diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = code),
+                    sprintf "%s: expected %s, got %A" name code diagnostics
+                )
+            | other -> failwithf "%s: expected the scratch-backed escape to be rejected, got %A" name other

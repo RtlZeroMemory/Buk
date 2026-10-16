@@ -1,0 +1,16 @@
+// expect-verdict: accept 41
+// TV-12b (BP-R37): a library function whose Take parameter is Returned on failure and Committed
+// to Eat on success publishes Returned|Committed(Eat) in the stable-key order (Committed before Returned);
+// the index verifier and the importer read that canonical form (was BKI201 for Reject,
+// then HIR052).
+module Main;
+import Lib.{Reject, Rejected};
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var a = try List[i32].Create(1);
+    var b = try List[i32].Create(1);
+    let first = Reject(0, take a) catch { _ => 1, };
+    let second = Reject(1, take b) catch { _ => 41, };
+    return first + second;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }

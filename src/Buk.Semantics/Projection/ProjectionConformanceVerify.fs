@@ -1217,24 +1217,20 @@ module internal ProjectionConformanceVerify =
                                 |> Result.bind (fun expected ->
                                     descriptor boundRelations
                                     |> Result.bind (fun actual ->
-                                        // A Take input whose projected type holds no view carries
+                                        // CONFREF1's one member rule, as P6 and the MIR verifier
+                                        // apply it (RelationDescriptor.refinesConformanceMember):
+                                        // a Take input whose projected type holds no view carries
                                         // only allocation backing, so its transfer is not compared
-                                        // (ruling B4, as on the source side); every other backing
-                                        // is compared (decision CONFREF1).
-                                        let holdsNoView place =
-                                            BoundarySignature.item
-                                                bound.HasReceiver
-                                                place
-                                                (actualParameters |> List.map _.TypeKey)
-                                            |> Option.exists (projectedHoldsNoView byKey applications fixedArrays)
-
+                                        // (ruling B4); every other backing is compared.
                                         let relationsMatch =
-                                            RelationDescriptor.refinesConformance
+                                            RelationDescriptor.refinesConformanceMember
                                                 (BoundarySignature.create
                                                     bound.HasReceiver
                                                     None
                                                     (bound.Parameters |> List.map _.Mode))
-                                                holdsNoView
+                                                bound.HasReceiver
+                                                (actualParameters |> List.map _.TypeKey)
+                                                (projectedHoldsNoView byKey applications fixedArrays)
                                                 expected
                                                 actual
                                         // An omitted slot ceiling remains unconstrained; once a

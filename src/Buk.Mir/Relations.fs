@@ -194,10 +194,16 @@ type RelationLoanStates =
       ActiveChanges: (LoanId * PointId) list }
 
 type RelationSolution =
-    { LoanStates: Lazy<RelationLoanStates>
-      ConflictWitnesses: (RelationError * LoanId * PointId option) list
-      Errors: RelationError list
-      Telemetry: RelationTelemetry }
+    {
+        LoanStates: Lazy<RelationLoanStates>
+        ConflictWitnesses: (RelationError * LoanId * PointId option) list
+        Errors: RelationError list
+        Telemetry: RelationTelemetry
+        /// The solve's metered work (BORROW-CORE-001 T2.7, C09/C10): its charged worklist
+        /// operations plus the 64-bit words its dense point sets read and write, so the charge
+        /// tracks the pair loop's traffic. The admission budget stays the worklist count alone.
+        Work: int64
+    }
 
 and RelationTelemetry =
     { RelationCount: int
@@ -207,6 +213,25 @@ and RelationTelemetry =
       ProofDepth: int
       WorklistOperations: int
       CutoffCount: int }
+
+/// A relation solve refused at one of its admission limits (BORROW-CORE-001 T2.6, C08): the
+/// limit's name, its maximum and the observed value. A value, never an exception: the caller
+/// that knows the function maps it to the request's capacity outcome.
+type RelationCapacity =
+    { Limit: string
+      Maximum: int64
+      Observed: int64 }
+
+[<RequireQualifiedAccess>]
+module RelationCapacity =
+    /// The refusal's BND001 text: the work limit, or the input/fact admission limits.
+    let message (capacity: RelationCapacity) =
+        if capacity.Limit = "relation-work" then
+            "BND001 relation solving exceeds the admitted work budget"
+        else
+            "BND001 relation solving exceeds the admitted input/fact budget"
+
+exception private RelationWorkExceeded of RelationCapacity
 
 // Relations interprets the input graph and loan facts into conflicts and witnesses.
 // Its per-call indexes share one budget; no state is retained between analyses.
@@ -342,53 +367,12 @@ module Relations =
 
     let placeOverlaps left right = placeOverlapsWith [] left right |> fst
 
-    // Reject oversized input/fact products before retaining per-point loan state.
-    // Later traversal, pair and affine-proof work shares charge; the ceilings are
-    // admission limits, not a claim that solving is linear in the input facts.
-    let solve (input: RelationInput) =
-        let maxPoints = 32768
-        let maxEdges = 131072
-        let maxFacts = 2097152L
-        let maxWork = 8388608
+    let private maxPoints = 32768
+    let private maxEdges = 131072
+    let private maxFacts = 2097152L
+    let private maxWork = 8388608
 
-        let relationCount =
-            input.Loans.Length
-            + input.ChangeReservations.Length
-            + input.Accesses.Length
-            + input.DisjointLoans.Length
-            + input.SameAuthorityLoans.Length
-
-        let inputFactCount =
-            [ relationCount
-              input.Edges.Length
-              input.LoanUses.Length
-              input.LoanKills.Length
-              input.AffineFacts.Length
-              input.SharedStrongClaims.Length
-              input.SharedLoanBackings.Length
-              input.SharedBackingReleases.Length
-              input.LoanCarriers.Length
-              input.CrossingEvidence.Length
-              input.CrossingDemands.Length
-              input.SuspensionDemands.Length ]
-            |> List.sumBy int64
-
-        let retainedFactCeiling =
-            int64 input.Points.Length
-            * int64 (
-                input.Loans.Length
-                + input.ChangeReservations.Length
-                + input.SharedStrongClaims.Length
-            )
-
-        if
-            input.Points.Length > maxPoints
-            || input.Edges.Length > maxEdges
-            || inputFactCount > maxFacts
-            || retainedFactCeiling > maxFacts
-        then
-            invalidOp "BND001 relation solving exceeds the admitted input/fact budget"
-
+    let private solveAdmitted (input: RelationInput) relationCount =
         let mutable worklistOperations = 0
         let mutable disjointnessQueries = 0
         let mutable affineProofQueries = 0
@@ -396,11 +380,19 @@ module Relations =
         let mutable cutoffCount = 0
         let mutable edgeSensitiveFallbackCount = 0
 
+        // Words of the dense point sets read or written (T2.7); metered, never budgeted.
+        let mutable wordOperations = 0L
+
         let charge amount =
             worklistOperations <- worklistOperations + amount
 
             if worklistOperations > maxWork then
-                invalidOp "BND001 relation solving exceeds the admitted work budget"
+                raise (
+                    RelationWorkExceeded
+                        { Limit = "relation-work"
+                          Maximum = int64 maxWork
+                          Observed = int64 worklistOperations }
+                )
 
         let factsByPoint =
             input.AffineFacts
@@ -443,9 +435,15 @@ module Relations =
         // Point sets are bitsets over the points in ascending order (DenseAnalysis), so
         // their iteration is the ascending order the F# sets they replace had.
         let pointIndex = DenseIndex(Set.toArray points)
+        let setWords = int64 ((pointIndex.Count + 63) / 64)
+
+        // One unit per word of each of `sets` dense point-set operations.
+        let chargeWords sets =
+            wordOperations <- wordOperations + int64 sets * setWords
 
         let reachable (table: Dictionary<PointId, ResizeArray<PointId>>) starts blocked =
             let reached = DenseSet pointIndex
+            chargeWords 1
             let pending = Queue<PointId>()
             starts |> Seq.iter pending.Enqueue
 
@@ -572,6 +570,7 @@ module Relations =
             let backward = reachable predecessors uses killsAfterUses.Contains
             let livePoints = (forward.Intersect backward).ExceptKeys kills
             charge livePoints.Count
+            chargeWords 4
             live[issue.Loan] <- livePoints
             kinds[issue.Loan] <- issue.Kind, issue.Place
 
@@ -638,6 +637,7 @@ module Relations =
             |> Set.iter (fun point -> errors.Add(DeadLoanUse(reservation.Loan, point)))
 
             charge (reservedPoints.Count + activePoints.Count + livePoints.Count)
+            chargeWords 10
             reserved[reservation.Loan] <- reservedPoints
             active[reservation.Loan] <- activePoints
             live[reservation.Loan] <- livePoints
@@ -677,6 +677,7 @@ module Relations =
                 | _ ->
                     let reached = reachable successors [ source ] (fun _ -> false)
                     charge reached.Count
+                    chargeWords 1
                     reachableFrom[source] <- reached
                     reached
 
@@ -991,6 +992,7 @@ module Relations =
                     then
                         let coexistence = live[left].Intersect live[right]
                         charge coexistence.Count
+                        chargeWords 3
 
                         coexistence.Keys
                         |> Seq.iter (fun point ->
@@ -1209,4 +1211,61 @@ module Relations =
               AffineProofQueries = affineProofQueries
               ProofDepth = proofDepth
               WorklistOperations = worklistOperations
-              CutoffCount = cutoffCount } }
+              CutoffCount = cutoffCount }
+          Work = int64 worklistOperations + wordOperations }
+
+    // Reject oversized input/fact products before retaining per-point loan state.
+    // Later traversal, pair and affine-proof work shares charge; the ceilings are
+    // admission limits, not a claim that solving is linear in the input facts. A crossing
+    // is a typed refusal (the first limit crossed, in the order points, edges, facts,
+    // retained facts, then work during the solve); the at-cap comparisons are unchanged.
+    let solve (input: RelationInput) : Result<RelationSolution, RelationCapacity> =
+
+        let relationCount =
+            input.Loans.Length
+            + input.ChangeReservations.Length
+            + input.Accesses.Length
+            + input.DisjointLoans.Length
+            + input.SameAuthorityLoans.Length
+
+        let inputFactCount =
+            [ relationCount
+              input.Edges.Length
+              input.LoanUses.Length
+              input.LoanKills.Length
+              input.AffineFacts.Length
+              input.SharedStrongClaims.Length
+              input.SharedLoanBackings.Length
+              input.SharedBackingReleases.Length
+              input.LoanCarriers.Length
+              input.CrossingEvidence.Length
+              input.CrossingDemands.Length
+              input.SuspensionDemands.Length ]
+            |> List.sumBy int64
+
+        let retainedFactCeiling =
+            int64 input.Points.Length
+            * int64 (
+                input.Loans.Length
+                + input.ChangeReservations.Length
+                + input.SharedStrongClaims.Length
+            )
+
+        let refusal =
+            [ "relation-points", int64 maxPoints, int64 input.Points.Length
+              "relation-edges", int64 maxEdges, int64 input.Edges.Length
+              "relation-facts", maxFacts, inputFactCount
+              "relation-retained-facts", maxFacts, retainedFactCeiling ]
+            |> List.tryFind (fun (_, maximum, observed) -> observed > maximum)
+
+        match refusal with
+        | Some(limit, maximum, observed) ->
+            Error
+                { Limit = limit
+                  Maximum = maximum
+                  Observed = observed }
+        | None ->
+            try
+                Ok(solveAdmitted input relationCount)
+            with RelationWorkExceeded capacity ->
+                Error capacity

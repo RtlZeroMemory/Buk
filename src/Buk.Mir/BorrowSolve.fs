@@ -112,11 +112,163 @@ module internal BorrowSolve =
 
         location, pointKey, solution
 
+    /// Relation-solve work (RelationSolution.Work: worklist operations plus dense point-set
+    /// words) per unit of mir-work (T2.7, ruling BP-R109). Sixteen words, two cache lines, are
+    /// about the cost of one ordinary MIR work check, so the solve's charge stays proportional to
+    /// its pair-loop traffic (C09) while the solver stays a small share of a request's mir-work
+    /// (numeric policy: +1,964,082 at one unit per word, about a sixteenth of that at 16) and
+    /// leaves MaxMirWork headroom; no budget is raised.
+    [<Literal>]
+    let private RelationWorkUnit = 16L
+
+    // The one relation solve of a function, metered and bounded: a budget refusal is the
+    // request's capacity outcome located at this function, on every route that runs the solve
+    // (T2.6), and the solve's work enters the function's mir-work (T2.7), one unit per
+    // RelationWorkUnit of its worklist and dense-set traffic, charged on the caller's check, so
+    // a worker records it in canonical order (MirWork.mapCanonical).
+    let private solveMetered (checkWork: unit -> unit) (order: MirPointOrder) (function': MirFunction) input =
+        let solved =
+            match Relations.solve input with
+            | Ok solved -> solved
+            | Error refusal ->
+                QueryWork.raiseCapacity
+                    { Key = "borrow-relations"
+                      Limit = refusal.Limit
+                      Maximum = int (min refusal.Maximum (int64 System.Int32.MaxValue))
+                      Observed = refusal.Observed
+                      Location =
+                        Some
+                            { Function = FunctionKeys.text function'.StableKey
+                              SourceOffset = MirDiagnosticOrder.functionStart order } }
+
+        for _ in 1L .. solved.Work / RelationWorkUnit do
+            checkWork ()
+
+        solved
+
+    // The function's boundary problem text for a solve with errors: a suspension crossing
+    // first, then an unproven crossing, then a missing index proof, else a conflict.
+    let private boundaryProblem (unprovenIndexSources: ResizeArray<Place>) (errors: RelationError list) =
+        let missingIndexProof =
+            unprovenIndexSources |> Seq.countBy id |> Seq.exists (snd >> (<) 1)
+
+        if
+            errors
+            |> List.exists (function
+                | NoSuspendAcrossSuspension _
+                | MissingRetainedSuspensionBacking _ -> true
+                | _ -> false)
+        then
+            let demand =
+                errors
+                |> List.pick (function
+                    | NoSuspendAcrossSuspension(_, place)
+                    | MissingRetainedSuspensionBacking(_, place) -> Some place
+                    | _ -> None)
+
+            $"MIR052 local #{LocalId.value demand.Root} cannot cross suspension without an await-valid backing"
+        elif
+            errors
+            |> List.exists (function
+                | UnsatisfiedCrossingDemand _
+                | ContradictoryCrossingEvidence _
+                | InvalidCrossingPoint _ -> true
+                | _ -> false)
+        then
+            "MIR080 crossing requirement is not proven"
+        elif missingIndexProof then
+            "MIR061 cannot prove dynamic fixed-array indices are disjoint; missing: distinct bounded indices"
+        else
+            "MIR061 conflicting imported boundary relation"
+
+    // The structured conflict of one witnessed loan: None when no issue carries the loan,
+    // Some None when its issue or its conflict point has no location (the caller reports a
+    // rule without a point instead, BP-R17.5).
+    let private boundaryConflict
+        (function': MirFunction)
+        (location: PointId -> (BlockId * int) option)
+        (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
+        error
+        point
+        loan
+        lastUse
+        =
+        issues
+        |> Seq.tryFind (fun (issue, _) -> issue.Loan = loan)
+        |> Option.map (fun (issue, carriers) ->
+            let item = carriers |> Seq.tryHead |> Option.defaultValue issue.Place
+
+            let backings =
+                issues
+                |> Seq.choose (fun (candidate, candidateCarriers) ->
+                    if
+                        candidate.Kind = BackingLoan
+                        && candidate.Point = issue.Point
+                        && candidateCarriers.Contains item
+                    then
+                        let place = candidate.Place
+
+                        Some(
+                            place,
+                            (function'.Parameters
+                             |> List.tryFindIndex (fun parameter -> parameter.LocalId = place.Root))
+                        )
+                    else
+                        None)
+                |> Seq.distinct
+                |> Seq.toList
+
+            match location issue.Point, location point with
+            | Some issuedAt, Some conflictAt ->
+                Some
+                    { FunctionId = function'.FunctionId
+                      Error = error
+                      Source = issue.Place
+                      SourceParameterIndex =
+                        function'.Parameters
+                        |> List.tryFindIndex (fun parameter -> parameter.LocalId = issue.Place.Root)
+                      Backings = backings
+                      Item = item
+                      LoanKind = issue.Kind
+                      IssuedAt = issue.Point
+                      IssuedLocation = issuedAt
+                      WitnessUse = lastUse
+                      WitnessUseLocation = lastUse |> Option.bind location
+                      ConflictAt = point
+                      ConflictLocation = conflictAt }
+            | _ -> None)
+
+    // A conflicting loan or access and an unproven crossing are the program's errors even when
+    // the solver pairs no witness with them; they are reported at their point, then the rules
+    // without a point. Structural relation errors remain invariants.
+    let private boundaryRules
+        (function': MirFunction)
+        (location: PointId -> (BlockId * int) option)
+        conflictCount
+        (unlocated: ResizeArray<MirSourceRule>)
+        (errors: RelationError list)
+        =
+        errors
+        |> List.choose (function
+            | UnsatisfiedCrossingDemand(point, _, _) -> Some(UnprovenCrossingRequirement, point)
+            | ConflictingLoans(point, _, _)
+            | ConflictingAccess(point, _, _) when conflictCount = 0 -> Some(UnwitnessedBorrowConflict, point)
+            | _ -> None)
+        |> List.map (fun (rule, point) -> rule, location point)
+        |> fun located -> located @ (unlocated |> Seq.map (fun rule -> rule, None) |> Seq.toList)
+        |> List.distinct
+        |> List.map (fun (rule, at) ->
+            { Rule = rule
+              FunctionId = function'.FunctionId
+              Location = at
+              SourceLocal = None })
+
     // Run the one relation solver and translate its ordered errors/witnesses into MIR
     // diagnostics. Errors and witnesses are taken in the function's point order (decision
     // DS1; the solver's own order breaks ties); loan/carrier order remains the collection
     // order; no second solve or witness search is introduced by this boundary.
     let internal solveBoundaryLoans
+        (checkWork: unit -> unit)
         (order: MirPointOrder)
         (function': MirFunction)
         (pointIds: IReadOnlyDictionary<BlockId * int, PointId>)
@@ -130,47 +282,14 @@ module internal BorrowSolve =
         let suspensionConflicts = ResizeArray<SuspensionConflict>()
 
         let location, pointKey, solution =
-            Relations.solve input |> inPointOrder order pointIds
+            solveMetered checkWork order function' input |> inPointOrder order pointIds
         // An error at a point outside the function's point map (only a forged raw input has
         // one) is no structured conflict: it is reported as a rule without a point, located at
         // the enclosing function (BP-R17.5).
         let unlocated = ResizeArray<MirSourceRule>()
 
         if not solution.Errors.IsEmpty then
-            let missingIndexProof =
-                unprovenIndexSources |> Seq.countBy id |> Seq.exists (snd >> (<) 1)
-
-            problem <-
-                Some(
-                    if
-                        solution.Errors
-                        |> List.exists (function
-                            | NoSuspendAcrossSuspension _
-                            | MissingRetainedSuspensionBacking _ -> true
-                            | _ -> false)
-                    then
-                        let demand =
-                            solution.Errors
-                            |> List.pick (function
-                                | NoSuspendAcrossSuspension(_, place)
-                                | MissingRetainedSuspensionBacking(_, place) -> Some place
-                                | _ -> None)
-
-                        $"MIR052 local #{LocalId.value demand.Root} cannot cross suspension without an await-valid backing"
-                    elif
-                        solution.Errors
-                        |> List.exists (function
-                            | UnsatisfiedCrossingDemand _
-                            | ContradictoryCrossingEvidence _
-                            | InvalidCrossingPoint _ -> true
-                            | _ -> false)
-                    then
-                        "MIR080 crossing requirement is not proven"
-                    elif missingIndexProof then
-                        "MIR061 cannot prove dynamic fixed-array indices are disjoint; missing: distinct bounded indices"
-                    else
-                        "MIR061 conflicting imported boundary relation"
-                )
+            problem <- Some(boundaryProblem unprovenIndexSources solution.Errors)
 
             for error in solution.Errors do
                 let conflict =
@@ -192,53 +311,13 @@ module internal BorrowSolve =
                               Requirement = requirement }
                     | None -> unlocated.Add UnprovenCrossingRequirement)
 
-            let addConflict error point loan lastUse =
-                issues
-                |> Seq.tryFind (fun (issue, _) -> issue.Loan = loan)
-                |> Option.iter (fun (issue, carriers) ->
-                    let item = carriers |> Seq.tryHead |> Option.defaultValue issue.Place
-
-                    let backings =
-                        issues
-                        |> Seq.choose (fun (candidate, candidateCarriers) ->
-                            if
-                                candidate.Kind = BackingLoan
-                                && candidate.Point = issue.Point
-                                && candidateCarriers.Contains item
-                            then
-                                let place = candidate.Place
-
-                                Some(
-                                    place,
-                                    (function'.Parameters
-                                     |> List.tryFindIndex (fun parameter -> parameter.LocalId = place.Root))
-                                )
-                            else
-                                None)
-                        |> Seq.distinct
-                        |> Seq.toList
-
-                    match location issue.Point, location point with
-                    | Some issuedAt, Some conflictAt ->
-                        conflicts.Add
-                            { FunctionId = function'.FunctionId
-                              Error = error
-                              Source = issue.Place
-                              SourceParameterIndex =
-                                function'.Parameters
-                                |> List.tryFindIndex (fun parameter -> parameter.LocalId = issue.Place.Root)
-                              Backings = backings
-                              Item = item
-                              LoanKind = issue.Kind
-                              IssuedAt = issue.Point
-                              IssuedLocation = issuedAt
-                              WitnessUse = lastUse
-                              WitnessUseLocation = lastUse |> Option.bind location
-                              ConflictAt = point
-                              ConflictLocation = conflictAt }
-                    | _ -> unlocated.Add UnwitnessedBorrowConflict)
-
             let reported = structuredReports pointKey issues structuredLoans solution
+
+            let addConflict error point loan lastUse =
+                match boundaryConflict function' location issues error point loan lastUse with
+                | Some(Some conflict) -> conflicts.Add conflict
+                | Some None -> unlocated.Add UnwitnessedBorrowConflict
+                | None -> ()
 
             for error, loan, lastUse in solution.ConflictWitnesses do
                 match error with
@@ -249,29 +328,10 @@ module internal BorrowSolve =
                     addConflict error point loan lastUse
                 | _ -> ()
 
-        // A conflicting loan or access and an unproven crossing are
-        // the program's errors even when the solver pairs no witness with them; they are
-        // reported at their point. Structural relation errors remain invariants.
-        let rules =
-            solution.Errors
-            |> List.choose (function
-                | UnsatisfiedCrossingDemand(point, _, _) -> Some(UnprovenCrossingRequirement, point)
-                | ConflictingLoans(point, _, _)
-                | ConflictingAccess(point, _, _) when conflicts.Count = 0 -> Some(UnwitnessedBorrowConflict, point)
-                | _ -> None)
-            |> List.map (fun (rule, point) -> rule, location point)
-            |> fun located -> located @ (unlocated |> Seq.map (fun rule -> rule, None) |> Seq.toList)
-            |> List.distinct
-            |> List.map (fun (rule, at) ->
-                { Rule = rule
-                  FunctionId = function'.FunctionId
-                  Location = at
-                  SourceLocal = None })
-
         problem,
         { Borrows = conflicts |> Seq.toList
           Suspensions = suspensionConflicts |> Seq.toList
-          Rules = rules }
+          Rules = boundaryRules function' location conflicts.Count unlocated solution.Errors }
 
     let internal collectSharedClaims
         (origins: BorrowOriginFacts)
@@ -362,6 +422,13 @@ module internal BorrowSolve =
 
         backingClaimByLocal
 
+    /// The one production suspension-resume policy (C21). It is sound only while the runtime
+    /// runs one worker (`Std.Runtime` `MaximumSupportedWorkers` is 1): every resume then stays on
+    /// the suspending native thread, so NoSend and ThreadLocal demands hold. A tripwire test reads
+    /// this binding and the runtime bound together; deriving it from runtime facts belongs to the
+    /// sprint that introduces multi-worker execution.
+    let internal productionResumePolicy = SameExecutionContextSameNativeThread
+
     /// The sole production RelationInput construction, after forwarding, export checks
     /// and access generation. Raw evidence reads this owner without recreating its facts.
     let internal relationInput
@@ -396,7 +463,7 @@ module internal BorrowSolve =
             |> Seq.toList
           CrossingEvidence = generated.CrossingEvidence
           CrossingDemands = generated.Pass.CrossingDemands |> Seq.toList
-          SuspensionResumePolicy = SameExecutionContextSameNativeThread
+          SuspensionResumePolicy = productionResumePolicy
           SuspensionDemands = generated.Pass.SuspensionDemands |> Seq.toList
           SyntheticPoints =
             recovery.PointIds
@@ -413,6 +480,7 @@ module internal BorrowSolve =
     // one input it would solve (lazy: production passes an observer that never forces it), so
     // evidence reads this owner instead of re-deriving its prefix.
     let internal solveAccesses
+        (checkWork: unit -> unit)
         (observeSolve: BorrowRecoveryProblem -> bool -> Lazy<RelationInput> -> unit)
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
@@ -447,6 +515,7 @@ module internal BorrowSolve =
         if scheduled then
             let solvedProblem, solved =
                 solveBoundaryLoans
+                    checkWork
                     recoveryProblem.Order
                     function'
                     pointIds

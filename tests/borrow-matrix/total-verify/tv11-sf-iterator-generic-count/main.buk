@@ -1,0 +1,26 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// TV-11 (BP-R28): a library whose only code is a generic over an imported Iterator kept the
+// imported Collect signature's failure set `Self.Error | AllocError` as a concrete type while
+// dropping the interface and the Self.Error application (ABI002 layout references an unknown type).
+module Main;
+import Lib.{Count};
+import Std.Kernel.{Iterator};
+
+struct Nums
+{
+    Remaining: i32;
+    func Next(change self): Option[i32]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(self.Remaining);
+    }
+}
+conform Nums to Iterator;
+
+export func Main(in storage: Allocator): i32
+{
+    var n = Nums { Remaining: 42 };
+    return Count[Nums](change n);
+}

@@ -193,7 +193,12 @@ module internal MirSummaryScheduler =
                   Imports = imports
                   InterfaceMethods = interfaceMethods
                   Definitions = typeDefinitions
-                  CallableRelations = callableRelations }
+                  CallableRelations = callableRelations
+                  AllocationBacked = catalog.AllocationBackedTypes.Contains
+                  CarriesBacking =
+                    fun typeId ->
+                        catalog.AllocationBackedTypes.Contains typeId
+                        || catalog.CallableTypes.Contains typeId }
               StructureFor = structureFor
               Constructors = constructors
               TypeApplications = typeApplications
@@ -750,36 +755,18 @@ module internal MirSummaryScheduler =
                 |> Option.bind (RelationDescriptor.create >> Result.toOption)
 
     /// Whether a conformance member's relations refine its slot's `expected` contract in
-    /// the member's coordinates (RelationDescriptor.refinesConformance, decision CONFREF1):
-    /// allocation backing is compared, and only a transfer from an input that holds no view
-    /// is not. A generic parameter's type is not known to `classifier`, so its transfer is
-    /// compared.
-    /// An empty slot reading (a generic Self result) cannot name the Owned fact a
-    /// specialized body infers for a result that can carry a borrow (`bottom`): that fact
-    /// only adds the guarantee that the result holds none, so it refines the empty reading,
-    /// as the verifier's slot check admits it (MirContracts.invalidConformanceTarget).
-    /// A stated slot reading stays exact.
+    /// the member's coordinates: CONFREF1's one member rule
+    /// (RelationDescriptor.refinesConformanceMember), with the MIR verifier's classification
+    /// (MirParameterPassing.holdsNoViewType). A generic parameter's type is not known to
+    /// `classifier`, so its transfer is compared.
     let private refinesContract (classifier: BorrowClassifier) (function': MirFunction) expected =
-        let actual =
-            if
-                not (RelationDescriptor.isUnspecified expected)
-                && (RelationDescriptor.relations expected).IsEmpty
-                && not (RelationDescriptor.isUnspecified function'.Relations)
-            then
-                RelationDescriptor.relations function'.Relations
-                |> List.filter (function
-                    | Owned _ -> false
-                    | _ -> true)
-                |> RelationDescriptor.create
-                |> Result.defaultValue function'.Relations
-            else
-                function'.Relations
-
-        RelationDescriptor.refinesConformance
+        RelationDescriptor.refinesConformanceMember
             (MirFacts.functionSignature function')
-            (BorrowClassifier.holdsNoView classifier function'.HasReceiver (function'.Parameters |> List.map _.Type))
+            function'.HasReceiver
+            (function'.Parameters |> List.map _.Type)
+            classifier.HoldsNoView
             expected
-            actual
+            function'.Relations
 
     // An application's function: its template's body under the application's identity and
     // relation contract (P3b's members, the verifier's and P6's binding targets read it).

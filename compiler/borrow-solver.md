@@ -366,6 +366,18 @@ reservation only while active, never while merely reserved or at its own kill
 (C07); an ordinary loan while live there, or when it is used at the write's own
 point, whose uses precede its kill (C06). A dead alias authorizes nothing.
 
+**Budgets and metering (T2.6, T2.7; C08 to C11).** `Relations.solve` admits at
+most 32,768 points, 131,072 edges, 2,097,152 input facts and 2,097,152 retained
+facts (points times loans, reservations and shared claims), and 8,388,608 units
+of worklist work; a value equal to its limit is admitted. A crossing is a typed
+refusal, `RelationCapacity` (limit, maximum, observed), never an exception.
+`BorrowSolve` raises it once as the request's capacity outcome
+(`QueryCapacity` with key `borrow-relations` and a `CapacityLocation`: the
+function's stable key and its source offset), which every route reports as
+exit 4 (`CompilationCapacity`). The solve's `Work`, its worklist operations plus
+the 64-bit words of its dense point-set operations, is charged to the function's
+mir-work through the verifier's work check, one unit per `RelationWorkUnit`.
+
 **Identities (T2.1, C04).** A loan id that occurs twice, in `Loans`,
 `ChangeReservations` or across both, is a `DuplicateLoan`; such an id has no
 kind or live set and takes part in no conflict. No input identity makes the
@@ -1573,6 +1585,94 @@ value_carries_domain(Resource, GenerativeDomain)
 The disjointness/partition layer is intentionally implemented before advanced
 concurrency/parallelism so scoped children and later ParallelExecutor can reuse
 one proof model instead of inventing a race-specific alias analysis.
+
+## Pinned assumptions of the exits (BORROW-CORE-001 T2.8–T2.11)
+
+These are sound today by an argument, not by a derived fact. Each is pinned by an
+executed test, so the assumption cannot change silently.
+
+### Resume policy (C21)
+
+`BorrowSolve.productionResumePolicy` is the one production suspension-resume
+policy, `SameExecutionContextSameNativeThread`: every resume stays on the
+suspending native thread, so `NoSendRequired` and `ThreadLocalRequired` demands
+hold without further proof. This is a dormant assumption about the runtime, not a
+fact the compiler reads: it is valid only while `Std.Runtime` admits one worker
+(`MaximumSupportedWorkers = 1`, enforced by `RuntimeConfig.Create`). The tripwire
+test in `BorrowRelationTests` parses `lib/Std.Runtime/src/runtime.buk` with the
+compiler's parser and fails when the bound changes or the guard disappears.
+Deriving the policy from runtime facts belongs to the async sprint that
+introduces multi-worker execution; a compiler↔Std.Runtime fact contract ahead of
+it and of the Std rewrite is rejected.
+
+### Shared claims per local (C19)
+
+`BorrowSolve.collectSharedClaims` keys claim identity by local: a later
+`Shared`/`Box`/`List`/`OwnedArray` store into the same local replaces the
+local's claim (`addSharedClaim`, last store wins), so the claim is not per
+reaching definition, and a view could name the backing of a later definition.
+That is sound today because no backing-only view exists: a view of a stable
+backing (`Get`, `AsSpan`, `MirSharedGet`) issues a loan of the owning local
+together with the backing loan, and that loan conflicts with the store,
+release or move of the local that a wrong-allocation reading needs. The
+two-allocation pins hold this: `tests/corpus/fail/borrow-core-exits/c19-reassigned-box-old-view.buk`
+and its OwnedArray twin are SEM202 at the reassignment, and their valid
+neighbours (`run/borrow-core-exits/c19-reassigned-*-fresh-*.buk`, a view taken
+from the reaching definition) run. The Sprint 1 census has no claim-loss false
+rejection, so the identity is not repaired; a backing-only view form, or such a
+census row, needs claims per reaching definition first.
+
+### Cancellation place cleanups (C20)
+
+Cancellation adds no borrow points: the place cleanups a suspending invoke's
+cancellation runs (`MirStaticPlaceCleanup`, `MirIntrinsicPlaceCleanup`,
+`MirCallablePlaceCleanup`) are not planned points, and their registrations add
+no access summary (`MirSummaryScheduler.witnessedAccesses`). They need none,
+because they cannot target a place another loan or a caller can observe:
+
+- They have one producer, the canonical rollback origins of the invoke
+  (`MirTransforms`): the place a retiring Take pass of that same invoke moves (a
+  `take` argument or a taken callable). That move is a `MoveAccess` in the body
+  and an `AccessTake` in the summary, so every loan of the place, a live
+  structured child's reservation included, already conflicts at the invoke.
+- What the cleanup does through views the moved value carries is authorized by
+  the loans that value carries, which conflict with any other loan of the
+  referent while the value is live, exactly as when the callee consumes it.
+- A Look parameter place cannot be moved, and a Change parameter moved out at a
+  suspension is rejected (GC4, SEM207), so no place cleanup is rooted in a Look
+  or Change parameter.
+- No structured child is live at a cancel edge. Cancel edges exist only at
+  suspensions, and a structured child lives only inside a `Std.Thread` Scope
+  body, which is a non-suspending callable (the `Scope` signature), joined
+  before Scope returns.
+
+`BorrowBaselineProductionTests` pins this over every await plan of the accepted
+cases (each place cleanup is rooted in a local or a Take parameter, equals a place
+its invoke moves, and the summary takes that root), with corpus negatives under
+`tests/corpus/fail/borrow-core-exits/c20-*` (a live view across the pending take is
+SEM202 at the move) and the positive
+`check/borrow-core-exits/c20-take-field-pending-take.buk`. A new producer of place
+cleanups must keep this, or grafting cancellation executions as planned points
+(`BorrowAccesses.withPlannedPoints`) becomes necessary.
+
+### Field-carrier reassignment
+
+A local that carries views in its fields (a `Holder { S: Span[u8] }`, a view
+struct over a `MutView`) gets no path-keyed carrier kill. The reaching-definition
+argument holds without one: a loan's carriers are the places it was stored into
+(`LoanCarriers`), and `BorrowAccesses.loanUses` counts a use only at points the
+issue reaches through a carrier whose stored value still reaches the use
+(`carrierReaches`). A whole-local store (`MirStoreLocal`) of the carrier kills
+a loan all of whose carriers are rooted in that local (`storeKills`), so after
+`h = Holder { S: b }` the loan of `a` ends; a loan that another carrier also holds,
+such as a copied `old = h.S`, gets no kill and stays live wherever that carrier
+reaches a use.
+A reassignment on one branch, or later in a loop than a read, leaves the old
+definition reaching the read on some path, so the old loan stays live there. A
+local field store (`h.S = ...`) of a view is rejected (SEM351, FIELD-STORE-LOAN-001)
+and so needs no kill either. The pins under `tests/corpus/*/borrow-core-exits/field-carrier-*`
+cover a copied old view, branch-only and loop reassignment and a `MutView` field,
+each with a valid twin.
 
 ## Verification firewall
 

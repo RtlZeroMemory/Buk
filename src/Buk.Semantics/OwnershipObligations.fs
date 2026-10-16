@@ -758,6 +758,16 @@ module OwnershipObligations =
 
         found
 
+    /// The semantic canonical form of Take-failure rows, the one the binder publishes and the
+    /// HIR, MIR and projection verifiers check: rows by parameter index, each parameter's
+    /// dispositions distinct and in structural order. Rehydration restores it from a `.bki`
+    /// row, whose canonical order is the stable-key spelling's (ProjectionCodec,
+    /// decision ID1b), and after a dense identity remap (TV-12b).
+    let canonicalTakeFailureDispositions (rows: (int * 'disposition list) list) =
+        rows
+        |> List.sortBy fst
+        |> List.map (fun (index, dispositions) -> index, dispositions |> List.distinct |> List.sort)
+
     // The one rule for which parameters of a fallible signature carry a Take-failure
     // disposition row (IE-04, decision GC4): a Take whose type is not Copy under the
     // declaration's proven Copy bound. `isDispositionCopy` closes over that bound, so a

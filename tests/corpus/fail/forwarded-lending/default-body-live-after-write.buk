@@ -1,0 +1,24 @@
+// FORWARDED-LENDING-DEFAULT-ICE-001 unsafe twin: the default body's result borrows h, so writing h
+// while it is live is a borrow conflict.
+// corpus: fail
+// expect-error: SEM202 @ 22:5
+module Main;
+interface Src
+{
+    relation R = .Independent;
+    func Get(change self): Span[i32] [applies(Self.R, result, self)];
+    func Again(change self): Span[i32] { return self.Get(); }
+}
+struct H { A: [i32; 3]; }
+conform H to Src
+{
+    relation R = .Forwarded;
+    func Get(change self): Span[i32] { return self.A.AsSpan(); }
+}
+export func Main(): i32
+{
+    var h = H { A: [1, 2, 3] };
+    let s = h.Again();
+    h.A[0] = 40;
+    return s[0];
+}

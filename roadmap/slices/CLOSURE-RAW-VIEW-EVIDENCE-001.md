@@ -14,8 +14,14 @@
 
 ## Goal
 
-A valid program that reconstructs a raw view (`View.FromRaw`) inside a closure builds and runs:
-the unsafe-evidence site names the function whose body HIR verification checks.
+A program that reconstructs a raw view (`View.FromRaw`) inside a closure or defer gets an ordinary
+outcome, never the infrastructure HIR083: the unsafe-evidence site names the generated thunk
+whose body HIR verification checks, with that thunk's caller obligation. A closure body is not
+implicitly unsafe ([unsafe and FFI](../../language/unsafe-ffi.md): an `unsafe func`'s "body is not
+implicitly unsafe"), and an escaping closure can run after its enclosing call's precondition
+window has closed, so it never inherits the enclosing `unsafe func`'s assertions (ruling BP-R62,
+amending this goal's earlier "builds and runs"). The pinned program is therefore a located
+SEM397 at the closure.
 
 ## Problem
 
@@ -29,6 +35,9 @@ closure fails verification" (its program is the repro).
 ## Scope
 
 - Record the site under the thunk that owns the body (one owner of site naming; no special case
-  in the verifier); keep the authentication strict.
-- Regression: the pinned test becomes a build-and-run case (exit 42); a hostile case where the
-  evidence names another function stays refused.
+  in the verifier); keep the authentication strict. The asserted proof classes follow the same
+  owner (a thunk asserts none).
+- Regressions (BP-R62): the pinned test becomes compile-fail SEM397 for a nested closure and for a
+  defer; a HIR test pins that each site names its thunk; forged evidence naming the enclosing
+  declaration or a sibling thunk, or asserting the declaration's proof classes, stays HIR083;
+  corpus `tests/corpus/fail/closure-raw-view-sem397.buk`.

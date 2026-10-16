@@ -1,0 +1,11 @@
+// BP-R113 sibling: `return Make(change s, a).B;` of a view struct call result (distinct Span and MutableSpan fields)
+// was MIR032; the view struct level is read in place from the statement temporary and the token is returned.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }
+struct Impl { Arr: [u8; 2]; }
+func Make(change s: Impl, a: Span[u8]): Pair { return Pair { A: a, B: s.Arr.AsMutableSpan() }; }
+func Leaf(change s: Impl, a: Span[u8]): MutableSpan[u8] { return Make(change s, a).B; }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; var i = Impl { Arr: [1; 2] }; var r = Leaf(change i, x.AsSpan()); r[0] = 2; return i32.From(x[0]) + i32.From(i.Arr[0]) - 2; }

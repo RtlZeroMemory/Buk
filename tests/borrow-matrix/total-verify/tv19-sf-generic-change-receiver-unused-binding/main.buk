@@ -1,0 +1,7 @@
+// expect-verdict: accept 42
+// TV-19 (MIR022): a consumer instantiates a library generic method whose unused `is` binding through `change self`
+// binds a MutView of the payload; the imported template's dependencies (HirFacts) demand the lent view as the
+// source binder's do (ExecutionBodyDependencies.PatternProjections).
+module Main;
+import Lib.{Bag};
+export func Main(): i32 { var b = Bag[i32] { Item: .None }; return b.F(1) + 41; }

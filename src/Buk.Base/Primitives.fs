@@ -12,11 +12,41 @@
 
 namespace Buk.Base
 
+/// Where in the program a capacity limit was crossed, when a single function owns the crossing
+/// (the relation solve of one function, BORROW-CORE-001 T2.6): the function's stable key text
+/// and the start offset of its source in the package text, when it has one.
+type CapacityLocation =
+    { Function: string
+      SourceOffset: int option }
+
 type QueryCapacity =
-    { Key: string
-      Limit: string
-      Maximum: int
-      Observed: int64 }
+    {
+        Key: string
+        Limit: string
+        Maximum: int
+        Observed: int64
+        /// The function that crossed the limit; None for request-wide limits.
+        Location: CapacityLocation option
+    }
+
+// QueryCapacity renders a capacity outcome for every route (CLI, session, explain, host) with
+// one text: the limit, its maximum, the key that crossed it and, when one function owns the
+// crossing, that function and its source offset.
+[<RequireQualifiedAccess>]
+module QueryCapacity =
+    let describe (capacity: QueryCapacity) =
+        let located =
+            match capacity.Location with
+            | Some location ->
+                let offset =
+                    location.SourceOffset
+                    |> Option.map (fun offset -> $" (source offset {offset})")
+                    |> Option.defaultValue ""
+
+                $" in function {location.Function}{offset}"
+            | None -> ""
+
+        $"{capacity.Limit} limit {capacity.Maximum} exceeded at {capacity.Key}{located}"
 
 type QueryLimits =
     { MaxEvaluations: int
