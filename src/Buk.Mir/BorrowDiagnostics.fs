@@ -252,7 +252,7 @@ module internal BorrowDiagnostics =
           TargetOrigin =
             match violation.Rule with
             | AllocationBackingEscape(IntoChangeInput(target, _))
-            | AllocationBackingEscape(ThroughWriteToken(target, _, _, _))
+            | AllocationBackingEscape(ThroughWriteToken(target, _, _, _, _))
             | AllocationBackingEscape(RetainedPastScratchRegion(target, _)) -> localOrigin target
             | _ -> None
           RetentionOrigin =

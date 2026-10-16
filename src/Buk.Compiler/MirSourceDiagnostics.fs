@@ -522,7 +522,7 @@ module internal MirSourceDiagnostics =
                      | Take -> $"state the retention in the contract ({stated}), or store the value in the caller")
                 // Through a write token whose referent no retention reaches (BP-R89 to BP-R92):
                 // no contract can name that referent, so the advice names no `backed_by`.
-                | AllocationBackingEscape(ThroughWriteToken(_, tokenPath, sourceMode, holderMode)) ->
+                | AllocationBackingEscape(ThroughWriteToken(_, tokenPath, nested, sourceMode, holderMode)) ->
                     let modeName mode =
                         match mode with
                         | Look -> "Look"
@@ -534,13 +534,27 @@ module internal MirSourceDiagnostics =
                         | Some name -> $"{modeName sourceMode} input '{name}'"
                         | None -> $"one {modeName sourceMode} input"
 
+                    let holder = nameIn tokens sourced.TargetOrigin
+
+                    let token =
+                        match holder, tokenPath with
+                        | Some holder, "" -> $"'{holder}'"
+                        | Some holder, path -> $"'{holder}.{path}'"
+                        | None, "" -> "a write token"
+                        | None, path -> $"'{path}'"
+
+                    let owner =
+                        match holder with
+                        | Some holder -> $"{modeName holderMode} input '{holder}'"
+                        | None -> $"one {modeName holderMode} input"
+
                     let through =
-                        match nameIn tokens sourced.TargetOrigin, tokenPath with
-                        | Some holder, "" -> $"through write token '{holder}', a {modeName holderMode} input"
-                        | Some holder, path ->
-                            $"through write token '{holder}.{path}', which {modeName holderMode} input '{holder}' holds"
-                        | None, "" -> $"through a write token that one {modeName holderMode} input is"
-                        | None, path -> $"through write token '{path}', which one {modeName holderMode} input holds"
+                        match nested, tokenPath with
+                        | true, "" -> $"through a write token inside the referent of write token {token}, {owner}"
+                        | true, _ ->
+                            $"through a write token inside the referent of write token {token}, which {owner} holds"
+                        | false, "" -> $"through write token {token}, {owner}"
+                        | false, _ -> $"through write token {token}, which {owner} holds"
 
                     "SEM351",
                     $"{functionName} stores a value that keeps the allocation backing of {input} {through}; the caller cannot retain into that token's referent",

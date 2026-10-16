@@ -2007,10 +2007,16 @@ type AllocationBackingEscapeKind =
     /// A body stores, through a write token, a value that keeps one input's allocation backing
     /// where no retention reaches (rulings BP-R89 to BP-R92): through a token held inside an
     /// aggregate parameter or reached through another token's referent (`tokenPath`, the
-    /// token's path below `holder`, such as `V` or `A.B`), or, for a top-level token (empty
-    /// `tokenPath`), a value read through a token held inside another parameter. No contract
-    /// can name a token's referent (OD2b). SourceLocal is the input whose backing the value keeps.
-    | ThroughWriteToken of holder: LocalId * tokenPath: string * sourceMode: PassingMode * holderMode: PassingMode
+    /// token's path below `holder`, such as `V` or `A.B`; `nested` when the store goes through
+    /// a token inside that token's referent), or, for a top-level token (empty `tokenPath`), a
+    /// value read through a token held inside another parameter. No contract can name a
+    /// token's referent (OD2b). SourceLocal is the input whose backing the value keeps.
+    | ThroughWriteToken of
+        holder: LocalId *
+        tokenPath: string *
+        nested: bool *
+        sourceMode: PassingMode *
+        holderMode: PassingMode
     /// A value that keeps a scratch region's allocation backing leaves the body past the
     /// region's end. The violation's SourceLocal is the region's allocator.
     | PastScratchRegion

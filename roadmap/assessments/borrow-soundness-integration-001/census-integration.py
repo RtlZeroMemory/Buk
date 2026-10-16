@@ -94,6 +94,10 @@ AGGREGATE_PINS = {
     'aggregate-claim-span-input': 'n4 (BP-R91): a claim read through a Span input',
     'held-token-claim-source': ('n5 (BP-R91, source side): a top-level destination token, the source token '
                                 'held inside a taken aggregate'),
+    'aggregate-nested-token': "z1 (BP-R92): a token inside the referent of a token the taken aggregate holds",
+    'nested-token-referent': "z2 (BP-R92): a token inside a top-level token's referent, the value moved between its tokens",
+    'nested-token-other-input': "z4 (BP-R92): another input stored through a token inside a top-level token's referent",
+    'aggregate-token-allocator': 'z6 (BP-R92): a value allocated in the allocator parameter, stored through a held token',
 }
 new_case_paths = [
     'tests/corpus/fail/memory-safety/g10b-collect-shared-claim-change-helper.buk',
@@ -369,7 +373,11 @@ new_row('residual/token-inside-aggregate-callee-store', 'false-rejection', 'resi
         'referent, or a value read through any input is SEM351 (BP-R85 i1/i3, BP-R89 j1/j2, BP-R90 x11/x8, BP-R91 '
         'n1/n3/n4). The source-side variant (BP-R91 n5): a value read through a token held inside an aggregate '
         'parameter and stored through a top-level token is SEM351 too, because the caller keeps only a top-level '
-        "token's referent backing. Each sound outer-allocated twin is a false rejection (origin/main: native 42, "
+        "token's referent backing. BP-R92 widens the class to nested tokens (a token whose referent holds write "
+        'tokens: z1, z2, z4, and the source-free z2 mirror g10b/sf-scratch-claim-nested-token in both library modes) '
+        "and to a parameter allocator's backing stored through a held token (z6): own referent means the longest "
+        'token-typed prefix of the written place, through no nested token on either path. '
+        "Each sound outer-allocated twin is a false rejection (origin/main: native 42, "
         'oracle 42); each unsafe twin was accepted on origin/main with a poison read (0xDDDDDDDE) or oracle exit 125. '
         'Re-admitting the twins needs caller-side retention through aggregate token fields (a NEW mechanism).',
         'BORROW-PRECISION-001 (Sprint 4)', 'none (user helpers)',

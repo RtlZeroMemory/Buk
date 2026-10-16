@@ -1087,8 +1087,28 @@ module internal BorrowForwarding =
                || Map.tryFind typeId typeDefinitions
                   |> Option.exists (fun definition -> MirFacts.isViewDescriptor definition.Kind))
 
+    // The type at a place below a type, reading through a view's payload where its own
+    // type has no such projection (`a.B` through `a: MutView[VW]`), and through Box payloads
+    // as the view walk's places do (payloadTypeAt).
+    let rec private referentTypeAt (context: ForwardingContext) typeId (projections: PlaceProjection list) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+        let fixedArrays = context.Origins.Boundary.FixedArrays
+
+        match projections with
+        | [] -> Some typeId
+        | projection :: rest ->
+            match Map.tryFind typeId typeDefinitions with
+            | Some { Kind = MirBox payload } when payload <> typeId -> referentTypeAt context payload projections
+            | definition ->
+                match typeAtPlace typeDefinitions fixedArrays typeId [ projection ], definition with
+                | Some next, _ -> referentTypeAt context next rest
+                | None, Some { Kind = MirView payload }
+                | None, Some { Kind = MirMutView payload } when payload <> typeId ->
+                    referentTypeAt context payload projections
+                | None, _ -> None
+
     // The write tokens on a place's path: each prefix length whose type is a MutView or
-    // MutableSpan, with that type (Box payloads transparent, as the view walk's places are).
+    // MutableSpan, with that type.
     let private tokenPrefixes (context: ForwardingContext) (place: Place) =
         let typeDefinitions = context.Origins.Boundary.Calls.Definitions
 
@@ -1096,11 +1116,7 @@ module internal BorrowForwarding =
         | Some rootType ->
             [ 0 .. place.Projections.Length ]
             |> List.choose (fun length ->
-                payloadTypeAt
-                    typeDefinitions
-                    context.Origins.Boundary.FixedArrays
-                    rootType
-                    (List.take length place.Projections)
+                referentTypeAt context rootType (List.take length place.Projections)
                 |> Option.filter (MirParameterPassing.writeToken typeDefinitions)
                 |> Option.map (fun typeId -> length, typeId))
         | None -> []
@@ -1188,7 +1204,10 @@ module internal BorrowForwarding =
         let rec fieldName visited typeId fieldId =
             match Map.tryFind typeId typeDefinitions with
             | Some definition when not (Set.contains typeId visited) ->
-                match definition.Fields |> List.tryFind (fun field -> field.FieldId = fieldId) with
+                match
+                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                    |> List.tryFind (fun field -> field.FieldId = fieldId)
+                with
                 | Some field -> Some field.Name
                 | None ->
                     match definition.Kind with
@@ -1203,8 +1222,7 @@ module internal BorrowForwarding =
             token
             |> List.indexed
             |> List.map (fun (index, projection) ->
-                let owner =
-                    payloadTypeAt typeDefinitions context.Origins.Boundary.FixedArrays rootType (List.take index token)
+                let owner = referentTypeAt context rootType (List.take index token)
 
                 match projection, owner with
                 | FieldProjection fieldId, Some owner
@@ -1369,7 +1387,11 @@ module internal BorrowForwarding =
 
             let allocationBacked = recovery.AllocationBackedTypes.Contains nested.Type
 
-            if origin = EntryOrigin && (callable || allocationBacked) then
+            // A held token's referent keeps a parameter allocator's backing too: the caller
+            // may pass a scratch allocator, and retains it nowhere there (z6).
+            let heldAllocator = heldToken.IsSome && nested.Type = recovery.Builtins.Allocator
+
+            if origin = EntryOrigin && (callable || allocationBacked || heldAllocator) then
                 place [] nested
                 |> Option.bind (fun source ->
                     let source =
@@ -1753,12 +1775,14 @@ module internal BorrowForwarding =
                     | Some parameter, _ when throughToken ->
                         // Through a write token: no contract can name its referent (OD2b), so the
                         // escape names the token and its holder (rulings BP-R89, BP-R92).
+                        let holders = lazy (tokenHolders check.Context)
+
                         let path =
-                            match
-                                tokenStore check.Context (lazy (tokenHolders check.Context)) target throughToken written
-                            with
+                            match tokenStore check.Context holders target throughToken written with
                             | TokenStore.HeldToken(Some token) -> tokenPathText check.Context written token
                             | _ -> ""
+
+                        let nested = throughNestedToken check.Context holders written
 
                         let holderMode =
                             function'.Parameters
@@ -1766,7 +1790,7 @@ module internal BorrowForwarding =
                             |> Option.map _.Mode
                             |> Option.defaultValue Look
 
-                        AllocationBackingEscape(ThroughWriteToken(target, path, parameter.Mode, holderMode))
+                        AllocationBackingEscape(ThroughWriteToken(target, path, nested, parameter.Mode, holderMode))
                     | Some parameter, _ -> AllocationBackingEscape(IntoChangeInput(target, parameter.Mode))
                     | None, Some _ -> AllocationBackingEscape PastScratchRegion
                     | None, None -> BorrowedResultEscape

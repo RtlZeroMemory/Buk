@@ -552,6 +552,29 @@ type BorrowDiagnosticTests() =
             Assert.Contains(note, value.Notes)
 
 
+    // BP-R89 to BP-R92, review R2-1: a store through a write token whose referent no retention
+    // reaches names the token's path, the holder's real mode and no `backed_by` advice, since no
+    // contract can name a token's referent (OD2b).
+    [<Theory;
+      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-self-field.buk",
+                 "'Keep4' stores a value that keeps the allocation backing of Take input 'vh' through write token 'vh.V', which Take input 'vh' holds; the caller cannot retain into that token's referent");
+      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-nested-token-referent.buk",
+                 "'Mv' stores a value that keeps the allocation backing of Look input 'a' through a write token inside the referent of write token 'a', Look input 'a'; the caller cannot retain into that token's referent");
+      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-claim-source.buk",
+                 "'Move' stores a value that keeps the allocation backing of Take input 'ss' through write token 'slot', Look input 'slot'; the caller cannot retain into that token's referent")>]
+    member _.``allocation-backing escapes through a held write token name the token and no contract``
+        (path: string, message: string)
+        =
+        let value = rejected (read path) |> diagnostic "SEM351"
+        Assert.Equal(message, value.Message)
+
+        Assert.Contains(
+            value.Notes,
+            fun text -> text.Contains("pass each write token as its own parameter", StringComparison.Ordinal)
+        )
+
+        Assert.DoesNotContain(value.Notes, fun text -> text.Contains("backed_by", StringComparison.Ordinal))
+
     // C33 round 3 (BP-R75): a scratch backing retained through a write token into the
     // referent that leaves names the token and the storing call in related notes.
     [<Fact>]

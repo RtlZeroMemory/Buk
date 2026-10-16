@@ -1,19 +1,20 @@
 // corpus: run
 // deps: Std.Kernel
 // expect-exit: 42
-// Soundness integration (BP-R91), n2: a write token held inside a taken aggregate reads a holder
-// out of its own referent (Replace) and stores it back through the same token (Set). The value
-// never leaves that token's referent, so the fail-closed aggregate-token rule admits it: native
-// 42, oracle 42.
+// Soundness integration (BP-R91, BP-R92), n2: a write token held inside a taken aggregate reads a
+// holder out of its own referent (Replace with an empty holder) and stores it back through the
+// same token (Set). The value never leaves that token's referent and nothing is allocated, so the
+// fail-closed held-token rule admits it: native 42, oracle 42. (The BP-R91 form, which allocated
+// the replacement in the allocator parameter, is the z6 class since BP-R92.)
 module Main;
-struct Holder { L: List[i32]; }
-func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(41); return xs; }
-func Clob(in storage: Allocator): i32 { var q = List[i32].Create(64) catch { _ => trap, }; var i = 0; while i < 64 { q.AddReserved(7); i = i + 1; } return i32.Truncate(q.Count()); }
+struct Holder { O: Option[Box[i32]]; }
 struct VH { V: MutView[Holder]; N: i32; }
-func Keep(take vh: VH, in storage: Allocator) { let e = List[i32].Create(0) catch { _ => trap, }; let h = vh.V.Replace(Holder { L: take e }); vh.V.Set(take h); return; }
+func Clob(in storage: Allocator): i32 { var q = List[i32].Create(64) catch { _ => trap, }; var i = 0; while i < 64 { q.AddReserved(7); i = i + 1; } return i32.Truncate(q.Count()); }
+func Keep(take vh: VH) { let h = vh.V.Replace(Holder { O: .None }); vh.V.Set(take h); return; }
 export func Main(in storage: Allocator): i32
 {
-    var arr: [Holder; 1] = [Holder { L: Make() }];
+    let b = Box[i32].Create(41) catch { _ => trap, };
+    var arr: [Holder; 1] = [Holder { O: .Some(take b) }];
     scratch 512 as temp
     {
         var m = arr.AsMutableSpan();
@@ -21,6 +22,6 @@ export func Main(in storage: Allocator): i32
         Keep(take VH { V: w, N: 1 });
     }
     let c = Clob();
-    let v = match arr[0].L.AsSpan().GetChecked(0) { .None => 9, .Some(x) => x, };
+    let v = match arr[0].O { .None => 9, .Some(x) => x.Get() + 0, };
     return v + 1 + c - 64;
 }
