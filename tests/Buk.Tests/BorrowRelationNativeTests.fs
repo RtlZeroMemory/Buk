@@ -781,7 +781,8 @@ export func Main(in storage: Allocator): i32 {
         let rejectedRoot = Helpers.tempSourcePackage rejected
 
         match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
-        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
         | Error problem -> failwith $"shared lending conflict was not source-linked: {problem}"
         | Ok _ -> failwith $"{selection} allowed a live item across the next Change"
 

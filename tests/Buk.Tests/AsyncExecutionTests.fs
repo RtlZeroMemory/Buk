@@ -758,7 +758,8 @@ type AsyncExecutionTests() =
         |> ignore
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM319")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM319")
         | Error(InfrastructureFailure message) ->
             Assert.True(
                 message.Contains("HIR079", StringComparison.Ordinal)

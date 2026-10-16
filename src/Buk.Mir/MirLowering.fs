@@ -541,7 +541,10 @@ module internal MirLowering =
                   Terminator = None }
 
             drafts.Add block
-            loweringStatement |> Option.iter (fun origin -> blockStatements[block.Id] <- origin)
+
+            loweringStatement
+            |> Option.iter (fun origin -> blockStatements[block.Id] <- origin)
+
             block
 
         // The indexes of drafts not yet seen terminated, in creation order, and the draft

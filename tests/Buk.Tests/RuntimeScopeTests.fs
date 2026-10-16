@@ -46,8 +46,7 @@ type RuntimeScopeTests() =
             $"module Main; import Std.Thread.{{Spawn}}; @no_send struct Seed {{ Value: i32; }} export func Main(in storage: Allocator): i32 {{ {setup} return match Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => 42, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](must_drop func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
 
         match RuntimeSupport.buildThread "thread-block-crossing" source with
-        | Error(Helpers.Diagnosed diagnostics) ->
-            Assert.Contains(diagnostics, fun value -> value.Id = diagnosticId)
+        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains(diagnostics, fun value -> value.Id = diagnosticId)
         | result -> failwithf "expected %s, got %A" diagnosticId result
 
     [<Theory;

@@ -804,7 +804,8 @@ export func Main(): i32
         let root = Helpers.tempSourcePackage source
 
         match Service.emitLlvm (Path.Combine(root, "buk.toml")) with
-        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
         | other -> failwithf "expected overlapping retained-view diagnostic, got %A" other
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
@@ -914,7 +915,8 @@ export func Main(): i32
                 "module Main; export func Main(): i32 { let values = [20, 21, 22]; return values[3]; }"
 
         match Service.build (Path.Combine(constant, "buk.toml")) (Path.Combine(constant, "out")) with
-        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM219")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM219")
         | Error problem -> failwith $"constant bounds failure was not a user diagnostic: {problem}"
         | Ok _ -> failwith "constant out-of-bounds fixed-array index was accepted"
 
@@ -1064,7 +1066,8 @@ export func Main(): i32
                 "module Main; enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; } func Bad(take value: i32) { panic; }  export func Main(): i32 { var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => {}, }; items.Drain(|take value| Bad(take value)); return 0; }"
 
         match Service.build (Path.Combine(unsafeRoot, "buk.toml")) (Path.Combine(unsafeRoot, "out")) with
-        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM227")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM227")
         | result -> failwithf "expected scoped-consumer safety diagnostic, got %A" result
 
         let allocatingRoot =
@@ -1092,7 +1095,8 @@ export func Main(): i32
                 "module Main; enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; } export func Main(): i32 { var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => {}, }; let value = 0; items.Drain([value] |take value| {}); return 0; }"
 
         match Service.build (Path.Combine(collisionRoot, "buk.toml")) (Path.Combine(collisionRoot, "out")) with
-        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM011")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM011")
         | result -> failwithf "expected duplicate closure binding diagnostic, got %A" result
 
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]

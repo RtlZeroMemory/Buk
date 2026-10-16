@@ -250,7 +250,7 @@ module internal ContractScheduleParity =
             | Error failure, _
             | _, Error failure ->
                 match failure with
-                | Helpers.Diagnosed diagnostics
+                | UserDiagnostics diagnostics
                 | PackageDiagnostics(_, diagnostics) ->
                     diagnostics
                     |> List.map _.Id

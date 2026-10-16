@@ -1053,8 +1053,7 @@ name = "{sdkName}"
                     |> List.exactlyOne
 
                 let native =
-                    sources
-                    |> List.find (fun source -> source.SourceFile.EndsWith("native.buk"))
+                    sources |> List.find (fun source -> source.SourceFile.EndsWith("native.buk"))
 
                 Assert.Equal(Some(Text.fileId native.Content), diagnostic.FileId)
             | other -> failwithf "expected %s in native.buk, got %A" expected other
@@ -1138,8 +1137,7 @@ name = "{sdkName}"
                 |> List.exactlyOne
 
             let main =
-                sources
-                |> List.find (fun source -> source.SourceFile.EndsWith("main.buk"))
+                sources |> List.find (fun source -> source.SourceFile.EndsWith("main.buk"))
 
             Assert.Equal(Some(Text.fileId main.Content), diagnostic.FileId)
             Assert.Contains("module Main imports raw FFI function", diagnostic.Message)

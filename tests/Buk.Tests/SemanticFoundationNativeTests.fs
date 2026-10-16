@@ -261,7 +261,8 @@ type SemanticFoundationNativeTests() =
             )
 
         match Service.build (Path.Combine(doubleTakeRoot, "buk.toml")) (Path.Combine(doubleTakeRoot, "out")) with
-        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
         | other -> failwithf "expected use-after-capture rejection, found %A" other
 
     [<Fact; Trait("Category", "SemanticCore")>]

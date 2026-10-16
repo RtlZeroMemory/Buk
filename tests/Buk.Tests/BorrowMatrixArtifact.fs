@@ -38,7 +38,7 @@ module BorrowMatrixArtifact =
 
     let private consumerFailure =
         function
-        | ConsumerDiagnostics diagnostics -> Helpers.Diagnosed diagnostics
+        | ConsumerDiagnostics diagnostics -> UserDiagnostics diagnostics
         | ConsumerCancelled -> CompilationCancelled
         | ConsumerCapacity capacity -> CompilationCapacity capacity
         | ConsumerInvariant problem -> CompilerInvariantFailure problem
@@ -265,7 +265,7 @@ module BorrowMatrixArtifact =
             // diagnostics carry the consumer's sources as the CLI's root failures do.
             let failure =
                 match failure, sources with
-                | UserDiagnostics diagnostics, Ok consumer when producer |> Result.isOk ->
+                | Helpers.Diagnosed diagnostics, Ok consumer when producer |> Result.isOk ->
                     CompilerFailure.ofPackageDiagnostics consumer diagnostics
                 | _ -> failure
 

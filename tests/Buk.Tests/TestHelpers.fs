@@ -77,7 +77,8 @@ module internal Helpers =
         match failure with
         | Buk.Compiler.PackageDiagnostics(sources, diagnostics) -> Some(sources, diagnostics)
         | Buk.Compiler.UserDiagnostics diagnostics when
-            diagnostics |> List.forall (fun (diagnostic: Buk.Semantics.Diagnostic) -> diagnostic.FileId.IsNone)
+            diagnostics
+            |> List.forall (fun (diagnostic: Buk.Semantics.Diagnostic) -> diagnostic.FileId.IsNone)
             ->
             Some([], diagnostics)
         | _ -> None
@@ -86,7 +87,8 @@ module internal Helpers =
     let (|DiagnosedIn|_|) failure = userDiagnostics failure
 
     /// A failure's diagnostics, in the shape `userDiagnostics` accepts.
-    let (|Diagnosed|_|) failure = userDiagnostics failure |> Option.map snd
+    let (|Diagnosed|_|) failure =
+        userDiagnostics failure |> Option.map snd
 
     let get =
         function

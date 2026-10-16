@@ -352,7 +352,8 @@ type SemanticFoundationGenericTests() =
         let root = Helpers.tempSourcePackage source
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
         | result -> failwithf "expected %s diagnostic, got %A" expected result
 
     [<Fact; Trait("Category", "SemanticCore")>]

@@ -50,8 +50,7 @@ type DiagnosticSelectionTests() =
             File.WriteAllText(path, text)
 
         match Service.build manifest (Path.Combine(root, "out")) with
-        | Error(Helpers.DiagnosedIn(sources, diagnostics)) ->
-            diagnostics, sources
+        | Error(Helpers.DiagnosedIn(sources, diagnostics)) -> diagnostics, sources
         | other -> failwithf "expected user diagnostics, got %s" (string (other |> Result.isOk))
 
     // The member path and text of the one reported diagnostic with `id`, and its local range.

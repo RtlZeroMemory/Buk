@@ -328,8 +328,7 @@ module Program =
         | [ "measure"; "native" ], [ manifest ] ->
             let output = required CommandLine.Flag.Out
 
-            measureNative (fun buildOut ->
-                Service.measureNativeFor request (profileOr ()) manifest buildOut output)
+            measureNative (fun buildOut -> Service.measureNativeFor request (profileOr ()) manifest buildOut output)
         | [ "measure"; "session" ], [ manifest ] ->
             let requests = CommandLine.hasSwitch CommandLine.Flag.Requests invocation
 
@@ -380,9 +379,7 @@ module Program =
         | [ "emit"; "c-header" ], [ manifest ] -> Service.emitCHeaderFor request manifest |> printText
         | [ "emit"; "llvm" ], [ manifest ] ->
             match option CommandLine.Flag.Profile, CommandLine.hasSwitch CommandLine.Flag.Raw invocation with
-            | Some profile, raw ->
-                Service.emitLlvmWithOptimizationFor request profile raw manifest
-                |> printText
+            | Some profile, raw -> Service.emitLlvmWithOptimizationFor request profile raw manifest |> printText
             | None, false -> Service.emitLlvmFor request manifest |> printText
             | None, true -> usageError format "'emit llvm --raw' requires '--profile'"
         // A Buk manifest selects its declared native dependency; any other input is a C header.
@@ -406,13 +403,11 @@ module Program =
             | Ok path ->
                 request.Output.WriteLine path
                 0
-            | Error message when format = CommandLine.DiagnosticFormat.Json ->
-                fail (InfrastructureFailure message)
+            | Error message when format = CommandLine.DiagnosticFormat.Json -> fail (InfrastructureFailure message)
             | Error message ->
                 request.Error.WriteLine message
                 2
-        | [ "ffi"; "verify" ], [ manifest ] ->
-            Service.verifyFfiTreatiesFor request manifest |> printText
+        | [ "ffi"; "verify" ], [ manifest ] -> Service.verifyFfiTreatiesFor request manifest |> printText
         | [ "authority"; "grant" ], manifest :: packages ->
             match option CommandLine.Flag.Target with
             | Some target -> Service.grantResolvedAuthorityForTargetFor request target manifest packages
@@ -439,8 +434,7 @@ module Program =
             Service.semanticApiDifferenceFor request before after
             |> Result.map (Service.renderSemanticExplanation json)
             |> printText
-        | [ "explain" ], [ "ffi"; manifest ] when not json ->
-            Service.explainFfiFor request manifest |> printText
+        | [ "explain" ], [ "ffi"; manifest ] when not json -> Service.explainFfiFor request manifest |> printText
         | [ "explain" ], [ "concurrency"; manifest ] when not json ->
             Service.semanticReportFor request "concurrency" manifest
             |> Result.map Service.renderSemanticReport

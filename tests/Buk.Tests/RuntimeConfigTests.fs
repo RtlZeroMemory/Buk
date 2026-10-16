@@ -27,7 +27,8 @@ type RuntimeConfigTests() =
                 "deadline-domain-mismatch"
                 "module Main; import Std.Runtime.{Deadline, Runtime}; func Wrong[A,B](runtime: Runtime[A], deadline: Deadline[B]): bool { return runtime.DeadlineReached(deadline); } export func Main(): i32 { return 42; }"
         with
-        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM019")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM019")
         | result -> failwithf "cross-runtime deadline was admitted: %A" result
 
     [<Fact>]

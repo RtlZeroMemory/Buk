@@ -476,16 +476,18 @@ module internal ClosureBinding =
     // winning mode, so Change beside Take stays visible to admission. Cleanup is
     // the transferred cleanup identity; two different identities conflict.
     type CaptureDemand =
-        { Mode: PassingMode
-          Changed: bool
-          Witness: TextRange
-          /// The captured name where the first demand reads it (the place's root local), so a
-          /// diagnostic about the capture names the binding, not the expression that demands
-          /// it (DIAG-003 item 16); the witness when the demand has no such local.
-          NameOrigin: TextRange
-          Nested: bool
-          Cleanup: CleanupId option
-          CleanupConflict: bool }
+        {
+            Mode: PassingMode
+            Changed: bool
+            Witness: TextRange
+            /// The captured name where the first demand reads it (the place's root local), so a
+            /// diagnostic about the capture names the binding, not the expression that demands
+            /// it (DIAG-003 item 16); the witness when the demand has no such local.
+            NameOrigin: TextRange
+            Nested: bool
+            Cleanup: CleanupId option
+            CleanupConflict: bool
+        }
 
     // The one capture-demand walker for closures and defers (BR-18, BR-93). A read
     // is Look; a write to a local, field or element place, `change` of such a

@@ -196,7 +196,8 @@ type ScratchStorageTests() =
             build ("module Main; " + declaration + " export func Main(): i32 { return 42; }")
 
         match result with
-        | Error(Helpers.Diagnosed diagnostics) -> Assert.Equal<string list>([ expectedId ], diagnostics |> List.map _.Id)
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Equal<string list>([ expectedId ], diagnostics |> List.map _.Id)
         | Error problem -> failwithf "scratch escape did not produce source diagnostics: %A" problem
         | Ok _ -> failwith "a scratch-backed view or callable escaped its lexical region"
 

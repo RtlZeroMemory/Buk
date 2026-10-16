@@ -1026,7 +1026,7 @@ type NativePartitionTests() =
 
             match buildRaw request $"error{jobs}" with
             | Ok _ -> failwith "broken build succeeded"
-            | Error(Helpers.Diagnosed diagnostics, _)
+            | Error(UserDiagnostics diagnostics, _)
             | Error(PackageDiagnostics(_, diagnostics), _) ->
                 diagnostics |> List.map Diagnostics.render |> String.concat "\n"
             | Error(failure, _) -> failwithf "unexpected build failure: %A" failure

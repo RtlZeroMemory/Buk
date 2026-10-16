@@ -561,7 +561,7 @@ type BorrowBaselineProductionTests() =
                 admission,
                 Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Category = Invariant })))
             | "compiler-invariant" -> admission, Error(CompilerInvariantFailure "MIR051 unrelated invariant")
-            | "wrong-count" -> admission, Error(Helpers.Diagnosed(List.tail diagnostics))
+            | "wrong-count" -> admission, Error(UserDiagnostics(List.tail diagnostics))
             | "accepted" -> admission, Ok()
             | "wrong-admission" -> Error "MIR051 unrelated invariant", ready
             | "accepted-admission" -> Ok(), ready

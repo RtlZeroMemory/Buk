@@ -330,8 +330,7 @@ type internal CompilerSession
             | Ok program -> Ok program
             | Error _ ->
                 this.Diagnostics()
-                |> Result.bind (fun localized ->
-                    Error(CompilerFailure.ofPackageDiagnostics snapshot.Sources localized)))
+                |> Result.bind (fun localized -> Error(CompilerFailure.ofPackageDiagnostics snapshot.Sources localized)))
 
     member this.BindModule() =
         this.TypecheckModule()

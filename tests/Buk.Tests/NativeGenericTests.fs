@@ -1095,7 +1095,8 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
             )
 
         match Service.build (Path.Combine(implicitRoot, "buk.toml")) (Path.Combine(implicitRoot, "out")) with
-        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM137")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM137")
         | value -> failwithf "expected ineligible implicit conversion, got %A" value
 
         let explicitRoot =
