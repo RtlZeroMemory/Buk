@@ -741,8 +741,9 @@ module RelationDescriptor =
                   for source in sources do
                       if not (exclusiveAuthority source) then
                           yield BoundaryAuthorityMismatch source
-              // FN2: a result path's prior payload names one whole Change input that is a
-              // directly held write token (the token a Replace exchanges through).
+              // FN2: a result path's prior payload names one whole Change or Look input that
+              // is a directly held write token (the token a Replace exchanges through; a Look
+              // write token lends exclusive authority over its referent, BP-R134).
               | PriorBackedBy(target, source) ->
                   if target.Root <> ResultRoot then
                       yield BoundaryAuthorityMismatch target
@@ -752,7 +753,11 @@ module RelationDescriptor =
                       |> Option.bind (fun index -> List.tryItem index writeTokens)
                       |> Option.defaultValue false
 
-                  if mode source <> Some Change || not source.Path.IsEmpty || not writeToken then
+                  if
+                      (mode source <> Some Change && mode source <> Some Look)
+                      || not source.Path.IsEmpty
+                      || not writeToken
+                  then
                       yield BoundaryAuthorityMismatch source
               | InvalidatedBy(target, event) when target = eventPlace event ->
                   let admitted =

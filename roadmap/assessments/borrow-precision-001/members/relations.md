@@ -1,7 +1,7 @@
 # BORROW-PRECISION-001 member RELATIONS: completion matrix
 
 Branch `slice/borrow-precision-relations-001`, base `ffe430cce` (BP-R94 fast track). Writers
-RELATIONS-W1 (T4.1, FN2 code) and RELATIONS-W2 (tests, RA remainder, P3-2/BP-R129, O2, census). Verdict moves are reported against `ffe430cce` (BP-R38). Status: `open`,
+RELATIONS-W1 (T4.1, FN2 code), RELATIONS-W2 (tests, RA remainder, P3-2/BP-R129, O2, census, MERGE-BASE 728524c42) and RELATIONS-W3 (BP-R134 TV-20, evidence). Verdict moves are reported against `ffe430cce` (BP-R38). Status: `open`,
 `done`, `deferred` (with REPAIR/NEW verdict), `struck`.
 
 ## T4.1 BA11: Take inputs of bodyless slots read as transfer sources (C17)
@@ -36,6 +36,7 @@ RELATIONS-W1 (T4.1, FN2 code) and RELATIONS-W2 (tests, RA remainder, P3-2/BP-R12
 | FN2-j | new `.bki` atom kind, cohort advance, forged-input verification | projection + hostile tests | done: ProjectionHostileTests prior payload rows and forged Look prior payload; .bki needs the Sprint 4 format step (atom kind `prior`, cohort relation-3) |
 | FN2-k | source-free exchange cells agree; writing the returned payload's source while live stays SEM202 | BorrowRelationNativeTests | done: source-free prior payload exchanges test |
 | FN2-l | `status/compiler-primitives.json`, `language/borrowing.md`, `compiler/borrow-solver.md`, `lang.borrow-core` | docs/ledgers | done in part: language/borrowing.md, compiler/borrow-solver.md; status/compiler-primitives.json models primitive identities with hostile test IDs, not relation atoms, so no entry is invented; the lang.borrow-core evidence id is left to the integration truth pass |
+| FN2-m (BP-R134, TV-20) | `a.Replace(take e)` over an allocation-backed Holder through a Look write token (was MIR062: the contract was not produced, because the lineage proof admitted only Change tokens) runs 42 natively and in an oracle build; scratch twins stay rejected; source-free agrees | corpus + native | done: a directly held Look write token lends exclusive authority over its referent (language/ownership.md), so the FN2 lineage proof and the atom's authority check admit it (`MirRelationInference.priorPayloadTokens`, `RelationDescriptor.validateSignatureWithEnvironment`); run/borrow-precision/fn2-look-token-allocation-backed-exchange, fn2-look-token-two-token-bound-exchange (z8e bound form), fn2-change-token-allocation-backed-exchange: 42 native and in oracle builds; fail twins fn2-look-token-allocation-backed-scratch, fn2-look-token-two-token-bound-scratch SEM329; BorrowRelationNativeTests source-free Look token exchange (42 / SEM329); BorrowRelationTests Look write token admitted, Look non-token refused. The nested form z8d (`a.Replace(b.Replace(take e))`) is MIR056, TV-16's (BP-R117), not this row. Observation (sound, imprecise, no verdict move: ffe430cce ICEs): a consumer that writes or drops the array behind the token while the exchanged-out Holder lives is SEM202 (.buk/probes/tv20w/v1-look-prior-storage, v3-no-out), in both token modes. |
 
 ## RELATION-ANY-SOURCE-002 remainder
 
@@ -58,9 +59,9 @@ RELATIONS-W1 (T4.1, FN2 code) and RELATIONS-W2 (tests, RA remainder, P3-2/BP-R12
 | --- | --- |
 | P3-a, P3-b (rev-sound-int, rev-c33-anchors) | done: early gates run before any value read; the value verifier's fallback uses `payloadPresent` with one message |
 | P3-2 (MIR027 on the b15m holder-downgrade wrapper) | done: `MirRelationInference.inferFrom` keeps an inferred reading whose authority its source lacks unavailable (fail closed); the body's SEM202 is reported (ras2-holder-downgrade-return) |
-| BP-R129 (`internal/look-holder-write-token-forward-MIR027`, JOINS h2/h3) | same root, same rule: both programs are invalid (a token in a Look holder is a shared downgrade) and are SEM202, pinned ras2-look-holder-forward-h2-excl/h3-visible; JOINS adds the row, adjudication text in this matrix |
+| BP-R129 (`internal/look-holder-write-token-forward-MIR027`, JOINS h2/h3) | done: same root, same rule: both programs are invalid (a token in a Look holder is a shared downgrade) and are a located SEM202 (rechecked by RELATIONS-W3 at 7:27 and 8:43), never MIR027; pinned ras2-look-holder-forward-h2-excl/h3-visible. The row lives in JOINS's census; `relations-census.py` closes it when present (integration) |
 | O2 (stated `borrows` without `backed_by`) | done: SEM358 names the missing backing (`ReturnOutsideStatedRelation missingBacking`), fail/run twins ras2-borrows-* |
-| BP-R131/BP-R132 (generic slot return, Instantiated SEM351) | g1 (EXITS probe) is sound: 42 native and oracle. g6/g7/g8 (.buk/probes/bp131) are accepted wrong code in Production on ffe430cce (g8 native 8, oracle 8), reported BLOCKED; owned by EXITS T2.12b (BP-R132). **TODO after MERGE-BASE:** make `instantiatedSlotReading` consume T2.12b's caller-default reading (it now skips any slot that describes the result), then pin g1 run 42 and g6/g7/g8 SEM351 at SemanticGeneric in both modes and source-free. g6-g8 are not pinned here. |
+| BP-R131/BP-R132/BP-R137 (generic slot return, Instantiated SEM351) | g6/g7/g8 are SEM351 at SemanticGeneric in both modes after MERGE-BASE 728524c42 (EXITS T2.12b owns them, pinned there as a14/g6/g7). g1 runs 42 natively and in an oracle build; its shadow-assert Instantiated SEM351 is the direct-call forward imprecision (g4-direct-wrap), ruled REPAIR to REPAIRS R4 (BP-R137); g1 is not pinned here. Census internal/generic-slot-return-instantiated-disagreement: owner REPAIRS. |
 
 ## Census rows
 

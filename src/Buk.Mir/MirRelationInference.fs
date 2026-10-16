@@ -1892,8 +1892,10 @@ module internal MirRelationInference =
         let joinedAt (at: PointId option) value =
             if at.IsNone then joinedOrigin value else None
 
-        // FN2 (REPLACE-RESULT-BACKING-001): the Change token parameter whose entry payload a
-        // Replace moves out, when its entry lineage is proven: the parameter's local is
+        // FN2 (REPLACE-RESULT-BACKING-001): the token parameter whose entry payload a Replace
+        // moves out, a Change token or a directly held Look token (which lends exclusive
+        // authority over its referent, language/ownership.md; BP-R134), when its entry
+        // lineage is proven: the parameter's local is
         // never stored, its one use in the body is this Replace's operand, and that use
         // lies in no block on a cycle. Then no store, Replace or write-through reaches the
         // referent between entry and the move-out on any path, and the token still names
@@ -1965,7 +1967,7 @@ module internal MirRelationInference =
                 |> List.choose (fun (index, parameter) ->
                     match Map.tryFind parameter.Type typeDefinitions with
                     | Some { Kind = MirMutView _ } when
-                        parameter.Mode = Change
+                        (parameter.Mode = Change || parameter.Mode = Look)
                         && not (stored.Contains parameter.LocalId)
                         && (match loads.TryGetValue parameter.LocalId with
                             | true, 1 -> true

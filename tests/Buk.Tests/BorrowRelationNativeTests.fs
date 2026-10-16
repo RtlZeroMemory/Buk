@@ -3841,6 +3841,77 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
             | Error failure -> Assert.Contains("SEM202", $"%A{failure}")
             | Ok _ -> failwith "a source-free consumer released the old payload's loan"
 
+    // FN2 / BP-R134 (TV-20): an exported exchange of an allocation-backed Holder through a
+    // Look write token publishes `prior_backed_by(result, a)` (was MIR062, the contract not
+    // produced). The valid consumer runs 42 from source and source-free; the twin whose
+    // exchanged Box lives in a scratch region is SEM329 from both.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free consumers read a Look token exchange of an allocation-backed payload``() =
+        let program region =
+            "module Main; import Holders.Api.{Holder, Mv}; export func Main(in storage: Allocator): i32 { var arr: [Holder; 1] = [Holder { O: .None }]; scratch 512 as temp { let b = Box[i32].Create(41, in: "
+            + region
+            + ") catch { _ => trap, }; var m = arr.AsMutableSpan(); let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; let o = Mv(w, Holder { O: .Some(take b) }); } let v = match arr[0].O { .None => 9, .Some(x) => x.Get() + 0, }; return v + 1; }"
+
+        let valid = program "storage"
+        let escape = program "temp"
+        let root = Helpers.tempKernelSourcePackage valid
+        let library = Path.Combine(root, "holders")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "api.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Holders.Api; export struct Holder { O: Option[Box[i32]]; } export func Mv(a: MutView[Holder], take e: Holder): Holder { return a.Replace(take e); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"holders\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "holders = { path = \"holders\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), escape)
+
+        match Service.build manifest (Path.Combine(root, "out-escape")) with
+        | Error(UserDiagnostics diagnostics) ->
+            Assert.True(diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = "SEM329"))
+        | result -> failwithf "a source consumer let the exchanged scratch Box escape: %A" result
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        let compile id (source: string) =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create id)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "holders" |> Helpers.get, Path.Combine(output, "holders.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled = compile 1 valid |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        match compile 2 escape with
+        | Error failure -> Assert.Contains("SEM329", $"%A{failure}")
+        | Ok _ -> failwith "a source-free consumer let the exchanged scratch Box escape"
+
     // BA11 (BORROW-PRECISION-001 T4.1): a `take self` slot over Self describes nothing at
     // its declaration and reads its transfer at the conformance. A source-free consumer
     // calling it through the library's generic forwarder keeps the transferred view's

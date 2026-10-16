@@ -237,7 +237,30 @@ for path in wanted:
                             'route': 'source', 'execution': None})
     report.append('case ' + path)
 
+# Rows another member's census adds (TOTAL-VERIFY BP-R134, JOINS BP-R129): closed here when present,
+# so the integration's one re-pin applies them on the merged census.
+OPTIONAL = {
+    'internal/view-replace-allocation-backed-holder-MIR062': (
+        'REPAIR',
+        'FN2 / BP-R134 (TV-20): a directly held Look write token lends exclusive authority over its referent, so '
+        'the FN2 lineage proof and the prior_backed_by authority check admit it; Mv is inferred '
+        'prior_backed_by(result, a) (was MIR062, the contract not produced). The one-token and bound two-token '
+        'exchanges run 42 natively and in oracle builds, source-free agrees, the scratch twins are SEM329. The '
+        'nested form (z8d) is MIR056, TV-16's.',
+        [RUN + BP + 'fn2-look-token-allocation-backed-exchange.buk', RUN + BP + 'fn2-look-token-two-token-bound-exchange.buk',
+         RUN + BP + 'fn2-change-token-allocation-backed-exchange.buk',
+         FAIL + BP + 'fn2-look-token-allocation-backed-scratch.buk',
+         FAIL + BP + 'fn2-look-token-two-token-bound-scratch.buk']),
+    'internal/look-holder-write-token-forward-MIR027': (
+        'REPAIR',
+        'BP-R129 (P3-2 sibling): both programs are invalid (a write token in a Look holder is a shared downgrade); '
+        'the inferred reading whose authority its source lacks stays unavailable, so the body's located SEM202 is '
+        'reported, never MIR027.',
+        [FAIL + RAS + 'look-holder-forward-h2-excl.buk', FAIL + RAS + 'look-holder-forward-h3-visible.buk']),
+}
+
 rows = {row['id']: row for row in census['rows']}
+ADJUDICATIONS.update({key: value for key, value in OPTIONAL.items() if key in rows})
 for key, (verdict, reason, paths) in ADJUDICATIONS.items():
     row = rows[key]
     for path in paths:

@@ -6954,8 +6954,9 @@ export func Main(): i32 {{
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``prior payload atoms name one Change write token and refine only themselves``() =
         // FN2 (REPLACE-RESULT-BACKING-001): `prior_backed_by(result, slot)` names one whole Change
-        // input that is a directly held write token. It refines only an identical atom, is
-        // never read by EL1, lends nothing, and states the path it names.
+        // or Look input that is a directly held write token (a Look write token lends exclusive
+        // authority over its referent, BP-R134). It refines only an identical atom, is never
+        // read by EL1, lends nothing, and states the path it names.
         let result = { Root = ResultRoot; Path = [] }
         let slot = { Root = ParameterRoot 0; Path = [] }
 
@@ -6964,9 +6965,10 @@ export func Main(): i32 {{
 
         let prior = descriptor [ PriorBackedBy(result, slot) ]
         Assert.Empty(RelationDescriptor.validateSignature false [ Change; Look ] [ true; false ] prior)
+        Assert.Empty(RelationDescriptor.validateSignature false [ Look; Look ] [ true; false ] prior)
 
         for modes, tokens, expected in
-            [ [ Look; Look ], [ true; false ], slot
+            [ [ Look; Look ], [ false; false ], slot
               [ Take; Look ], [ true; false ], slot
               [ Change; Look ], [ false; false ], slot ] do
             Assert.Equal<RelationDescriptorError list>(
