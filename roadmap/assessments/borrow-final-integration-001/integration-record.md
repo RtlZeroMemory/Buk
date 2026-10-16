@@ -1,3 +1,154 @@
 # BORROW-FINAL-INTEGRATION-001: integration record
 
-The conflict map, merge log, resolutions and intake items follow in later commits.
+Integration branch `slice/borrow-final-integration-001` for Sprints 3 (WITNESS), 4 (PRECISION) and
+5 (QUALIFY), ruling BP-R140. Stacked base: origin/main `6383be76b` plus the CORE-INT head
+`8daef0c51`, merged at `22518a6cc`.
+
+## 1. Conflict map (Phase 0 trial, 2026-10-17)
+
+A sequential trial on the local branch `tmp/final-int-trial-seq` (from `c6f35cd3c`) merged the
+members' pushed heads `--no-ff` in landing order, resolving at the owner where the resolution was
+quick. An independent trial on `tmp/final-int-trial`, each member alone over the base, is kept
+too. Several heads are WIP; the map is redone for real at each `MERGE` order, and every trial
+resolution below is a plan, not yet built or tested.
+
+| # | Member | Head | Sequential result |
+| --- | --- | --- | --- |
+| 1 | WITNESS | `b9e0b5958` | conflicts: BorrowSolve (3 hunks), census (9 pin-only) |
+| 2 | DIAG | `706c383b9` (WIP, item 3) | conflicts: BorrowSolve (1), MirSourceDiagnostics (3), 3 corpus headers |
+| 3 | EXPLAIN | `653e4bbbe` | clean after 1-2 (it already merges WITNESS `cdcd2e8f9`) |
+| 4 | PLACES | `ff32bb0e0` | clean |
+| 5 | RELATIONS | `eb3312073` (WIP) | conflicts: census (24 pin-only, 53 row additions), MirVerification (1), BorrowRelationNativeTests (2), ProjectionHostileTests (1) |
+| 6 | OWNERSHIP | `17a63312c` | census only (identity merge, no real conflict) |
+| 7 | RESIDUALS | `223045987` | conflicts: compiler/diagnostics.md (1), NativeConcurrencyTests (1), ProjectionHostileTests (3 interleaved) |
+| 8 | JOINS | `75bd02c14` | **aborted**: MirSummaryScheduler (2), SemanticModel (1), BorrowRelationTests (1), BorrowRelationNativeTests (1), sem410 cli/service goldens, test-affinity (1), census (identity merge clean) |
+| 9 | REPAIRS | `d28151c68` (WIP) | clean |
+| 10 | PARITY | `9495732be` | test-affinity (1); aborted in the trial, trivial |
+| 11 | FORGERY | `5387175c0` | MirVerification (1); aborted in the trial, trivial |
+| 12 | TRUST | `70e4d2612` | clean |
+
+Independent trial (each member alone over the base): WITNESS, DIAG and EXPLAIN each conflict in
+BorrowSolve with CORE; RELATIONS, OWNERSHIP, RESIDUALS and JOINS conflict in the census;
+RELATIONS also in ProjectionHostileTests; PLACES, REPAIRS, PARITY, FORGERY and TRUST are clean.
+
+### Conflicts, intent and planned resolution
+
+**C1. `src/Buk.Mir/BorrowSolve.fs` (CORE vs WITNESS, then DIAG).**
+- CORE (T2.4, BP-R17.5): `inPointOrder` returns a location function that answers `None` for a
+  point outside the point map; conflicts without both locations become an unlocated
+  `UnwitnessedBorrowConflict`; unlocated suspension conflicts become an unlocated
+  `UnprovenCrossingRequirement`; rules append the unlocated ones.
+- WITNESS (T3.1, DIAG-003 item 8, BP-R98): `unwitnessedConflictPoints` and the `accounted` set
+  replace `when conflicts.Count = 0`; reservation witnesses (`witnessOf`); new conflict fields
+  `ConflictLoan`, `Carriers`, `ActivatedLocation`.
+- DIAG (item 9): `UnprovenCrossingRequirement of CrossingFact` and `SourceLocal = Some place.Root`
+  for a crossing; adds `InvalidatedLiveBacking` to the unwitnessed cases (as WITNESS does).
+- Plan: CORE's `match location issue.Point, location point` shape carrying WITNESS's full record
+  (`ActivatedLocation = activatedAt |> Option.bind location`); rules = DIAG's crossing triple @
+  WITNESS's unwitnessed points, located through CORE's `location`, @ CORE's unlocated rules
+  `(rule, None, None)`. Open choice: an unlocated suspension conflict now needs a `CrossingFact`.
+  Plan: `ContextRequirement fact` maps to `UnprovenCrossingRequirement fact`; the other
+  requirements (NoSuspend, RetainedSharedBacking, ClosureEnvironment) carry no crossing fact and
+  map to `UnwitnessedBorrowConflict`, located at the enclosing function as BP-R17.5 requires
+  (forged input only; fails closed either way). Asked of `main` with the PLANNED event.
+
+**C2. `src/Buk.Compiler/MirSourceDiagnostics.fs` (WITNESS vs DIAG).** DIAG merged an older
+WITNESS (`54fcf9e63`). Three hunks: two new helpers (WITNESS `allocatorDeclaration`, DIAG
+`callNameIn`; keep both); the conflict message (WITNESS's structured-child reservation text
+first, then DIAG item 16's call-named self borrow); the notes (WITNESS T3.3 `fact :: advice`,
+then DIAG item 23's `oneReportPerBorrow`, BP-R135).
+
+**C3. Corpus headers of `fail/memory-safety/{exclusive-subslice-overlap,
+g9-rr02b-is-binding-twice-var-holder, structured-child-returned-work-beside-capture}.buk`.**
+WITNESS T3.1 re-pinned per-holder SEM202 lists; DIAG item 23 collapses to one SEM202 per borrow.
+Both are header-only (no verdict move). Plan: take DIAG's policy (BP-R135) and re-pin all three by
+running them on the integrated tree, recorded; the same for any other header DIAG's
+`diag-corpus-moves.md` script touched that WITNESS re-pinned.
+
+**C4. Census `roadmap/assessments/borrow-baseline-001/census.json` (every Sprint 4 member).**
+Pin-only conflicts plus row lists both sides appended at the same place. Plan: the recorded
+three-way identity merge [`census-merge.py`](census-merge.py) at each merge (rows, cases,
+sourceFiles and evidenceAnchors by identity; pins taken from ours; `provisionalAccounting`
+recomputed by the ledger test's rules; any real field conflict stops it), then one integrated
+re-pin with CORE-INT's `borrow-core-001/integration-census-repin.py` and the ledger tests. In the
+trial every census conflict merged with no real conflict.
+
+**C5. `src/Buk.Mir/MirVerification.fs` (CORE vs RELATIONS, then FORGERY).** CORE turned the
+verifier's results into lists (`Error [ ... ]`); RELATIONS adds the MIR006 malformed-value gate
+before snapshots; FORGERY adds the MIR019 builtin-identity check (BP-R130 b). Plan: all three,
+in CORE's list shape: malformed, snapshots, phase, module name, builtin definition.
+
+**C6. Tests in the root-failure shape (DIAG item 3, BP-R100).** RELATIONS' and others' new arms
+match `UserDiagnostics`; the integrated tree matches `Helpers.Diagnosed`. Plan: rerun
+`borrow-witness-001/members/diag-item3-rewrite.py` after every merge (idempotent), then fix the
+rest by hand. DIAG's head is WIP on item 3, so its final script is taken from its READY head.
+New diagnostic construction sites get `Fixes = []` (BP-R99) where the build says so.
+
+**C7. `tests/Buk.Tests/BorrowRelationNativeTests.fs` (RELATIONS).** Both hunks: keep RELATIONS'
+semantics (FN2: the `mutateOld = false` cell now runs 42) in the `Helpers.Diagnosed` shape.
+
+**C8. `tests/Buk.Tests/ProjectionHostileTests.fs` (RELATIONS, RESIDUALS).** Additive: new test
+methods inserted at the same place, interleaved by git. Plan: keep every method whole (a
+method-level union, scripted in the trial); no test is dropped.
+
+**C9. `compiler/diagnostics.md` (WITNESS vs RESIDUALS).** SEM353 takes RESIDUALS' T4.5 text
+(stated contracts that omit an invalidation; DG2), SEM354 keeps WITNESS's CAN023 text.
+
+**C10. `tests/Buk.Tests/NativeConcurrencyTests.fs` (RESIDUALS).** Take RESIDUALS: CRS1 restores
+the native Collect discharge test (BP-R88), which runs 42.
+
+**C11. JOINS (FN3 stage 2) against RELATIONS (T4.1, FN2): not resolved in the trial.**
+- `MirSummaryScheduler.fs`: RELATIONS adds `refinesCompleted`/`memberSlotContract`
+  (`BorrowClassifier.instantiatedSlotReading`, BA11); JOINS changes `refinesConformance`'s
+  arguments (`BodylessReading.writableResultPlace`, class A of BP-R114) and the result check to
+  `RelationDescriptor.satisfiesBy refine ... writable`. Plan: thread JOINS' writable place
+  through RELATIONS' `refinesCompleted` (both the published and the completed contract are
+  compared with class A's refinement), and keep JOINS' `satisfiesBy` with RELATIONS' places.
+  Needs both members' focused selections on the merged tree; if the class-A refinement and the
+  BA11 completion disagree on a member, that is a QUESTION, not a guess.
+- `SemanticModel.fs`: RELATIONS adds `PriorPayloadOrigin` (FN2); JOINS rewrites and exposes
+  `relationsOf` (classes B and B0). Plan: JOINS' function with RELATIONS' new origin handled in
+  it (a prior payload is never a Look/Change mix member; it reads as the token's exclusive
+  borrow when mixed, per its doc comment).
+- `BorrowRelationTests.fs`, `BorrowRelationNativeTests.fs`: additive method unions.
+- `sem410.cli.json`, `sem410.service.json`: WITNESS added `severity` and `fixes`; JOINS changed
+  the message and program. Re-capture both by their recorded commands on the integrated tree
+  (no hand edit).
+- `development/test-affinity.json`: one pattern both sides extended; take the union.
+- JOINS stays ejectable (OR5) if this does not converge.
+
+**C12. `development/test-affinity.json` (PARITY).** Adjacent rule lines; keep both rules.
+
+### Clean merges to watch
+
+PLACES, REPAIRS and TRUST merge clean textually; EXPLAIN is clean after WITNESS and DIAG. A clean
+text merge proves nothing about the shared owners (BorrowRecovery, BorrowCalls,
+BoundaryRelations, BorrowExports, Relations): each merge is built and its member's focused
+selection rerun, and the interaction check runs every member's corpus and matrix pins together.
+
+## 2. Intake items for this integration
+
+| Item | Source | Disposition plan |
+| --- | --- | --- |
+| Rerun the DIAG item-3 rewrite script after merging | BP-R100 | after each member merge; record its diff |
+| `Fixes = []` at member-added diagnostic sites | BP-R99 | compile errors fixed at merge |
+| One `.bki` format step for PriorBackedBy (RELATIONS), Reclaimed (OWNERSHIP) and CRS1 (RESIDUALS) | BP-R101 note, resume | one version bump after the three merges; projection tests; CRS1 gets its own final-review surface |
+| EXPLAIN/SOLVER perf-parity goldens t3-7, t4-11d, t4-5: one re-capture with the recorded commands | BP-R128 | after EXPLAIN merges over CORE's SOLVER; per-case old/new semantic comparison; any verdict move BLOCKED |
+| VC1 boundary line into trusted-base.md | BP-R130 (d, e) | at the TRUST merge |
+| trust.md row T5.4-8 wording | rev-trust r2 N1 | at the TRUST merge |
+| §10 pending rows become data after the Sprint 2-4 merges | Sprint 5 intake | after the Sprint 4 merges |
+| PARITY rows L1-L6 and FUZZ coverage rows L1-L3 as data (PriorBackedBy, Reclaimed, CRS1 backed_by) | BP-R116, BP-R136 | after RELATIONS, OWNERSHIP and RESIDUALS merge |
+| Flip the 3 OWNERSHIP probe headers (TV-19, MIR022) to accept; close internal-error/generic-payload-projection-change-receiver-MIR022 | total-verify-4 note | after OWNERSHIP merges over CORE; run them |
+| JOINS: the two BP-R129 internal-error rows replace the SEM410 pins | BP-R129 | check the census rows survive the merge |
+| g1 is not pinned until REPAIRS R4 lands | BP-R137 | verify at the REPAIRS merge; pin only with R4 |
+| IO-1/2 per-value origins of inline calls | diag-w3 (REPAIR carry) | taken only if cheap after Sprint 2 lands; otherwise stays carried, census row open |
+| Census: keep every member's rows; one integrated re-pin with a recorded script; ledger tests | BP-R77 | after all merges |
+| Numeric policy: integrated mirWork against main plus every ruled member delta | BP-R109 and member rulings | before the pre-check |
+| Borrow-matrix store snapshot against origin/main; every verdict move documented by a member | BP-R38 | interaction check, heavy, under `BUK_VERIFY=shadow-assert` (BP-R142) |
+| T5.5 qualifying fuzz soak; T5.6 gate record and dated assessment | BORROW-QUALIFY-001, BP-R116 | on the final integrated tree, after the pre-check |
+| Sprint 5 record names the heap-only oracle limit and RUNTIME-ORACLE-STACK-001 | BP-R121 | T5.6 |
+| Sprint 5 qualification lists the MustDrop-walk exhaustion bound | BP-R83 | T5.6 |
+
+## 3. Merge log
+
+(Filled at each `MERGE` order.)
