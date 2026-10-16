@@ -2069,7 +2069,7 @@ type AllocationBackingEscapeKind =
     | RetainedPastScratchRegion of writeToken: LocalId * retainedAt: (BlockId * int)
 
 type MirSourceRule =
-    /// The relation solver found a conflicting loan, access or invalidated backing but no
+    /// The relation solver found a conflicting loan or access but no
     /// witness pair for it.
     | UnwitnessedBorrowConflict
     /// A value crosses a thread or task boundary without proof of the required crossing fact.
