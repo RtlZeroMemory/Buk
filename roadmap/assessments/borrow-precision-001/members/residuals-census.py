@@ -4,7 +4,8 @@ Run from the worktree root:
     python roadmap/assessments/borrow-precision-001/members/residuals-census.py ffe430cce
 
 1. Renames the CB1 census keys to CRS1 in one place (decision CRS1, BP-R101): row ids, source keys,
-   census references, owners, gaps and texts (historical source records keep their wording).
+   census references, owners, gaps and texts (historical source records keep their wording under the
+   renamed key).
 2. Moves the case pins of the cells CRS1 flips from fail/ to run/ (observations on the old input move
    to historicalObservations through the re-pin below).
 3. Re-pins every census sourceFiles hash and every case pin whose file changed since the base, via
@@ -113,9 +114,14 @@ for case in census['cases']:
             report.append('method ' + case['id'])
 
 # 3c. File and package cases through the borrow-matrix census projection.
+# A library change (CRS1's Std.Kernel Collect contract) drifts every file and package case: each
+# case input hashes the library input (borrow-matrix.ps1 Get-LibraryInputHash), so then every such
+# case is re-projected and the census library identity re-pinned (BP-R149).
 renamed_new = set(MOVED.values())
+library_changed = any(path.startswith('lib/') for path in changed)
 projected_paths = sorted({case['path'] for case in census['cases']
-                          if case['kind'] != 'test-method' and (case['path'] in changed or case['path'] in renamed_new
+                          if case['kind'] != 'test-method' and (library_changed or case['path'] in changed
+                                                                or case['path'] in renamed_new
                                                                 or any(path.startswith(case['path'].rstrip('/') + '/')
                                                                        for path in changed))})
 os.makedirs('.buk/residuals-census', exist_ok=True)
@@ -128,7 +134,12 @@ if projected_paths:
                     + ' -Output .buk/residuals-census/census-projection.json'],
                    check=True, capture_output=True)
     with open('.buk/residuals-census/census-projection.json', encoding='utf-8-sig') as handle:
-        projected = {case['id']: case for case in json.load(handle)['cases']}
+        projection = json.load(handle)
+    projected = {case['id']: case for case in projection['cases']}
+    if census['libraryInputSha256'] != projection['libraryInputSha256']:
+        assert library_changed, 'unexplained library identity drift'
+        census['libraryInputSha256'] = projection['libraryInputSha256']
+        report.append('library identity')
 else:
     projected = {}
 for case in census['cases']:
@@ -289,6 +300,82 @@ for key, extra in [('residual/token-inside-aggregate-callee-store',
     if row['owner'] != TOKEN_OWNER:
         row['owner'] = TOKEN_OWNER
         report.append('owner ' + key)
+
+# BP-R147: the fail-closed BKI201 internal error a source-free v11 probe found (base and branch).
+BKI201 = 'internal-error/cleanup-export-without-must-drop-BKI201'
+BKI201_PROBE = 'roadmap/assessments/borrow-precision-001/members/probes/bki201-cleanup-export-without-must-drop'
+BKI201_OWNER = 'BKI-CLEANUP-CONTRACT-001 (follow-up slice)'
+if BKI201 not in rows:
+    row = {
+        'id': BKI201, 'sourceKey': BKI201,
+        'sourceRecord': {'sourceKey': BKI201, 'sourcePath': RECORD,
+                         'historicalDescription': 'A library exporting the @cleanup method of a struct without '
+                                                  '@must_drop: the source-free main build fails with bukc exit 2, '
+                                                  'infrastructure VerificationFailed "BKI201 invalid callable '
+                                                  'contract", in both library modes, on 6383be76b and on this branch.',
+                         'historicalTree': None, 'historicalDiagnosticIds': ['BKI201']},
+        'censusKind': 'internal-error', 'rowKind': 'internal-error',
+        'caseRefs': [BKI201_PROBE], 'historicalPins': [], 'contractArgument': None, 'unsafeTwinRefs': [],
+        'partition': 'programme-owned', 'owner': BKI201_OWNER,
+        'mechanism': {'verdict': 'REPAIR',
+                      'reason': 'Fails closed (no wrong code): the interface verifier refuses the projected cleanup '
+                                'contract of an exported cleanup method of a non-must_drop struct; the repair is in '
+                                "the cleanup contract projection, inside today's contract (BP-R147, BP-R141). Not "
+                                'pinned as a fail case (BP-R129). Record: ' + RECORD + '.',
+                      'trigger': 'BP-R147', 'stdImpact': 'exported cleanup methods of non-must_drop library types'},
+        'status': 'open', 'openGaps': ['repair-owner-BKI-CLEANUP-CONTRACT-001'], 'observations': [],
+        'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': git('rev-parse', base).strip(), 'sourceChanges': True,
+                             'baseTree': git('rev-parse', base + '^{tree}').strip()},
+        'applicability': {'state': 'pending', 'candidateKind': 'internal-error', 'censusRefs': [BKI201],
+                          'reason': 'Fail-closed internal error carried to its follow-up slice (BP-R147).',
+                          'reviewEvidence': None},
+        'historicalObservations': []}
+    census['rows'].append(row)
+    rows[BKI201] = row
+    report.append('added row ' + BKI201)
+
+# A twin's mechanism names its row's owner (the ledger's twin rule); the owners above changed.
+# A renamed row's source record keeps its historical description under the new key (source identity).
+for row in census['rows']:
+    if row['sourceRecord']['sourceKey'] != row['id'] and row['id'].startswith('residual/CRS1/'):
+        row['sourceRecord']['sourceKey'] = row['id']
+        report.append('source key ' + row['id'])
+for row in census['rows']:
+    for twin in row['unsafeTwinRefs']:
+        if twin['mechanism'] != row['owner']:
+            twin['mechanism'] = row['owner']
+            report.append('twin mechanism ' + row['id'])
+
+# New cases (this member's pins, twins and probes), through the borrow-matrix census projection.
+known = {case['id'] for case in census['cases']}
+wanted = sorted({ref for row in census['rows'] for ref in row['caseRefs']}
+                | {twin['caseId'] for row in census['rows'] for twin in row['unsafeTwinRefs']})
+new_paths = [path for path in wanted if path not in known and os.path.exists(path)
+             and (path.startswith('tests/') or path.startswith('roadmap/'))]
+if new_paths:
+    with open('.buk/residuals-census/new-paths.json', 'w', encoding='utf-8') as handle:
+        json.dump(new_paths, handle)
+    subprocess.run(['pwsh', '-NoProfile', '-Command',
+                    'pwsh ./tools/borrow-matrix.ps1 census -Path ' + new_paths[0]
+                    + ' -CensusPaths .buk/residuals-census/new-paths.json'
+                    + ' -Output .buk/residuals-census/new-projection.json'],
+                   check=True, capture_output=True)
+    with open('.buk/residuals-census/new-projection.json', encoding='utf-8-sig') as handle:
+        fresh_cases = {case['id']: case for case in json.load(handle)['cases']}
+    for path in new_paths:
+        fresh = fresh_cases[path]
+        if fresh['kind'] == 'file' and path.startswith('tests/corpus/'):
+            command = ('pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~'
+                       + os.path.basename(path)[:-4][:30] + '"')
+        else:
+            command = 'pwsh ./tools/borrow-matrix.ps1 snapshot -Path ' + path + ' -Output .buk/residuals-census/replay'
+        census['cases'].append({
+            'id': path, 'kind': fresh['kind'], 'path': path, 'variant': 'retained',
+            'inputSha256': fresh['inputSha256'], 'sourceSha256': fresh['sourceSha256'], 'header': fresh['header'],
+            'reproductionCommand': command, 'route': 'source', 'execution': None})
+        report.append('new case ' + path)
 
 # 5. Accounting.
 accounting = census['provisionalAccounting']

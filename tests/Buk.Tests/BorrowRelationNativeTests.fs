@@ -2297,9 +2297,7 @@ export func Main(in storage: Allocator): i32 {
         |> Helpers.get
         |> ignore
 
-        let source =
-            { Root = ParameterRoot 0
-              Path = [] }
+        let source = { Root = ParameterRoot 0; Path = [] }
 
         Assert.Contains(
             InvalidatedBy(source, Reset source),

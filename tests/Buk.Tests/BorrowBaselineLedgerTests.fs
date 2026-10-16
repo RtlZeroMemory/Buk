@@ -1736,8 +1736,7 @@ type BorrowBaselineLedgerTests() =
 
         // BP-R53: the read-first field-store loop (false rejection) and its unsafe twin are both SEM351 today.
         for name in
-            [ "bp-r22-owned-method-result-return"
-              "bp-r22-plus-chain-view-recursion"
+            [ "bp-r22-plus-chain-view-recursion"
               "bp-r53-x-field-read-first"
               "bp-r53-x-field" ] do
             match build name with
@@ -1745,15 +1744,20 @@ type BorrowBaselineLedgerTests() =
                 Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
             | other -> Assert.Fail($"{name}: expected today's SEM351 false rejection, got %A{other}")
 
-        match build "bp-r22-plus-chain-view-recursion-split" with
-        | Ok artifact ->
-            let start =
-                Diagnostics.ProcessStartInfo(artifact.ExecutablePath, UseShellExecute = false)
+        // The split neighbour, and the owned method result that v11's local form accepts (BORROW-PRECISION-001
+        // RESIDUALS: the backing-only result keeps the local owner's carried backing, not a loan of its place).
+        for name in
+            [ "bp-r22-plus-chain-view-recursion-split"
+              "bp-r22-owned-method-result-return" ] do
+            match build name with
+            | Ok artifact ->
+                let start =
+                    Diagnostics.ProcessStartInfo(artifact.ExecutablePath, UseShellExecute = false)
 
-            use child = Diagnostics.Process.Start start
-            child.WaitForExit()
-            Assert.Equal(42, child.ExitCode)
-        | other -> Assert.Fail($"the split neighbour must be accepted: %A{other}")
+                use child = Diagnostics.Process.Start start
+                child.WaitForExit()
+                Assert.Equal(42, child.ExitCode)
+            | other -> Assert.Fail($"{name} must be accepted: %A{other}")
 
     // BP-R28 C33 cohort (closure capture, stated-contract Look input, failure payload): Sprint 1 recorded
     // each probe as accepted with an oracle violation. SCRATCH-CLAIM-CONTAINER-ESCAPE-001 repairs them in
