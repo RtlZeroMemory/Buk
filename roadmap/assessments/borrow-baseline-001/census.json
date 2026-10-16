@@ -47443,13 +47443,13 @@
       "owner": "BORROW-CORE-001 TOTAL-MIR",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "era1 n9 (BP-R67): a MutView token stored with List.AddReserved and consumed by `for x in take xs` writes a span of `a`, which dies first; accepted on origin/main and on the soundness-integrated tree, native exit 1 instead of 42, poison-quarantine oracle exit 1 (a dangling read of a dead stack array; the heap oracle does not track stack storage). Expected: SEM202. Repair: AddReserved as a definition of element places, plus the for-take yield. Pinned at today's outcome by tests/Buk.Tests/BorrowBaselineLedgerTests.fs#soundness integration census probes retain today's outcome.",
-        "trigger": "BORROW-CORE-001 TOTAL-MIR (Sprint 2)",
+        "reason": "Fixed by BORROW-CORE-001 TOTAL-MIR (N9-1): BorrowViewDefinitions.ofBody records each container element store (List.AddReserved, SmallList Add and Set) as a definition of the receiver place's element places, and the view walk (BorrowIssue.valueViews) continues from a List or SmallList IntoIter into its source, so the token moved out by `for x in take xs` views what the stored token views. n9 is SEM202 at the inner block (12:5) and never builds; the valid twin runs 42 natively and under poison-quarantine-v1. Corpus: fail/view-write-landing/{list-token-for-take,list-token-iterator-next,smalllist-token-add-for-take,smalllist-token-set-for-take}-set-outlived (each accepted with native exit 1 on ffe430cce) and the run valid twins. Pinned by tests/Buk.Tests/BorrowBaselineLedgerTests.fs#soundness integration census probes retain today's outcome (SEM202).",
+        "trigger": "BORROW-CORE-001 TOTAL-MIR",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-repair-BORROW-CORE-001-TOTAL-MIR"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,

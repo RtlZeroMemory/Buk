@@ -2081,16 +2081,60 @@ module internal MirAsync =
                             |> List.mapi (fun index (_, origin) -> function'.FunctionId, block.Id, index, origin)
                             |> List.filter (fun (_, _, index, origin) -> index <> origin))
 
-                    Ok(
-                        { function' with
-                            AwaitPlan = planned
-                            Blocks =
-                                laidOut
-                                |> List.map (fun (block, instructions) ->
-                                    { block with
-                                        Instructions = instructions |> List.map fst }) },
-                        origins
-                    )))
+                    // A frame closure site names a position of the laid-out block: the
+                    // Specialized index of the instruction (or the terminator) moves past the
+                    // markers inserted before it and the snapshots dropped before it, so codegen's
+                    // frame layout and the emitted-site check read the closure planned there
+                    // (ASYNC-GENERIC-CLOSURE-FRAME-001).
+                    let laidOutPositions =
+                        laidOut
+                        |> List.map (fun (block, instructions) ->
+                            let moved =
+                                instructions
+                                |> List.indexed
+                                |> List.choose (fun (index, (instruction, origin)) ->
+                                    match instruction with
+                                    | MirSuspendPoint _ -> None
+                                    | _ -> Some(origin, index))
+
+                            block.Id, Map.ofList ((block.Instructions.Length, instructions.Length) :: moved))
+                        |> Map.ofList
+
+                    let laidOutSite (site: MirClosureSite) =
+                        Map.tryFind site.Block laidOutPositions
+                        |> Option.bind (Map.tryFind site.Position)
+                        |> Option.map (fun position -> { site with Position = position })
+
+                    // A site that names no laid-out instruction fails closed here, located at
+                    // its await point, before codegen reads the frame.
+                    let unplaced =
+                        planned
+                        |> List.tryPick (fun point ->
+                            point.FrameClosureSites
+                            |> List.tryFind (laidOutSite >> Option.isNone)
+                            |> Option.map (fun site -> point, site))
+
+                    match unplaced with
+                    | Some(point, site) ->
+                        Error
+                            $"MIR051 frame closure site {BlockId.value site.Block}:{site.Position}:{site.Ordinal} of await point {point.Point} names no laid-out position in function #{FunctionId.value function'.FunctionId}"
+                    | None ->
+                        let planned =
+                            planned
+                            |> List.map (fun point ->
+                                { point with
+                                    FrameClosureSites = point.FrameClosureSites |> List.choose laidOutSite })
+
+                        Ok(
+                            { function' with
+                                AwaitPlan = planned
+                                Blocks =
+                                    laidOut
+                                    |> List.map (fun (block, instructions) ->
+                                        { block with
+                                            Instructions = instructions |> List.map fst }) },
+                            origins
+                        )))
         |> List.fold
             (fun state next ->
                 state
