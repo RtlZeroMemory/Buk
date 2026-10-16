@@ -402,7 +402,24 @@ module internal FuzzReference =
                                            && carriers authority.Id |> List.contains carrier
                                            && authorizes authority at)
 
-                                not authorized
+                                // Disjoint sibling authority (compiler/borrow-solver.md): the
+                                // carrier holds another exclusive authority, live at the write (a
+                                // reservation: active), containing the written place and proven
+                                // disjoint from this loan; the write lands in its part.
+                                let disjointSibling =
+                                    loans
+                                    |> List.exists (fun authority ->
+                                        authority.Id <> loan.Id
+                                        && pairIn input.DisjointLoans authority.Id loan.Id
+                                        && authority.Exclusive
+                                        && covers authority.Place place
+                                        && carriers authority.Id |> List.contains carrier
+                                        && (match modeAt authority at with
+                                            | Some ActiveMode
+                                            | Some ExclusiveMode -> true
+                                            | _ -> false))
+
+                                not authorized && not disjointSibling
                             | _ -> true
 
                         if conflict then

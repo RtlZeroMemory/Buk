@@ -65,6 +65,37 @@ type FuzzTests() =
         Assert.Equal(1872498290, FuzzCore.caseSeed 7 12345)
 
     [<Fact>]
+    member _.``reference lets a carrier write through a disjoint sibling authority``() =
+        // Relation soak seed 1, case 21273: the write through loan 1's carrier lands in loan 1's
+        // part, which a DisjointLoans fact proves apart from the live shared loan 0.
+        let sibling =
+            { chain 1 with
+                Loans =
+                    [ FuzzRelation.issue 0 (root 0) SharedLoan 0
+                      FuzzRelation.issue 1 (root 0) ExclusiveLoan 0 ]
+                LoanUses = [ loan 1, point 0; loan 0, point 0 ]
+                DisjointLoans = [ loan 0, loan 1 ]
+                LoanCarriers = [ loan 1, root 9 ]
+                Accesses = [ access 0 (root 0) (WriteThroughAccess(root 9)) ] }
+
+        Assert.Equal("accept", verdict sibling)
+        Assert.Equal("reject", verdict { sibling with DisjointLoans = [] })
+
+        Assert.Equal(
+            "reject",
+            verdict
+                { sibling with
+                    LoanCarriers = [ loan 1, root 8 ] }
+        )
+        // A dead sibling authorizes nothing.
+        Assert.Equal(
+            "reject",
+            verdict
+                { sibling with
+                    LoanUses = [ loan 0, point 0 ] }
+        )
+
+    [<Fact>]
     member _.``reference rejects a write under a live exclusive loan and accepts a disjoint field``() =
         Assert.Equal("reject", verdict (exclusiveAcrossWrite (root 1)))
         Assert.Equal("reject", verdict (exclusiveAcrossWrite (field 1 0)))
