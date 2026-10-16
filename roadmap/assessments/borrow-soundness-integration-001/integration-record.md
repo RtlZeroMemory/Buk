@@ -673,17 +673,28 @@ mutate retained semantic and sealed native products", with a NullReferenceExcept
   hashes `MirValue` structurally, and that threw on the null payload.
 - **Which case of the ruling.** Case (a): the forged MIR is legitimately malformed, and admission
   must reject it, not crash.
-- **The fix.** It is in the verifier: `verifyFunction` now first rejects a function that contains a
-  missing value, or a string constant without its payload, with MIR006. The check walks the
-  canonical traversals before any pass hashes values. The new `MirValue.payloadPresent` is
-  exhaustive over MirValueKind (BA3). No exception is caught, and the test is unchanged.
+- **The fix.** It is in the verifier: `verifyFunction` now first rejects, with MIR006, a function
+  that contains a string constant without its payload. The check walks the canonical traversals
+  before any pass hashes values. The new `MirValue.payloadPresent` is exhaustive over MirValueKind
+  (BA3). No exception is caught, and the test is unchanged.
+- **Limit of the fix.** The check's null-value arms (a missing value or kind) are not effective
+  today. They run after eager bindings in `verifyFunction` that already read the values:
+  `values`/`hasAwait` (`MirAsync.containsAwait` reads `Kind`), `validAsyncPhase` and
+  `rawProvenance`. A null value would throw there before the guard is reached. Round-4 reviews
+  rev-sound-int N1 and rev-c33-anchors Q2 found this. The repair is carried to
+  BORROW-PRECISION-001 RELATIONS: order the check before those bindings, and have
+  `MirValueVerification` reuse `MirValue.payloadPresent`.
 - **Focused runs** (BackendTests, FactProducerGate, MirVerifierTests and the checkout-path test):
   288 of 288 in both modes.
 - **Why the pre-checks missed it.** `test -Affected` narrowed to about 11,637 tests and never
   selected BackendTests.
 - **The full suite.** `test -FullSuite` on `ffe430cce`, under `BUK_VERIFY=shadow-assert` through
-  heavy.ps1, passed: 12,050 executed, 12,050 passed, 0 skipped, 265 classes (BackendTests 45),
-  counted from the TRX. TRX
+  heavy.ps1, passed: 12,050 executed, 12,050 passed, 0 skipped, counted from the TRX.
+  The TRX holds 272 test classes: distinct `className` values in its TestDefinitions, including
+  BackendTests with 45 tests. The writer's counting script (`.buk/int-s1/trxcount.py`) grouped by
+  the last dot-separated segment of each class name. That merges classes whose names share a final
+  segment, so it printed 265. The class counts given above for pre-checks 2, 4 and 6 come from the
+  same script. TRX
   `.buk/test-results/98d2a71513e64f59bbd1c12bb3738037/k3nig_NULLPTRXDE_2026-10-16_14_44_49_net10.0.trx`
   (SHA-256 `ea18ace6fdd7b989…`).
 - After the full suite, only this record changed (docs), then `check`.
