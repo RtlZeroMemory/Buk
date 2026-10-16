@@ -149,7 +149,27 @@ module internal BorrowCalls =
                 | MirInterfaceInvokeNoPanic _
                 | MirInterfaceInvokePanic _
                 | MirInterfaceInvokeFailurePanic _ -> true
-                | _ -> false)
+                | MirReturn _
+                | MirFail _
+                | MirInvoke _
+                | MirInvokeNoPanic _
+                | MirInvokePanic _
+                | MirInvokeFailurePanic _
+                | MirBoxCreate _
+                | MirSystemBoxAllocate _
+                | MirListReserve _
+                | MirSystemListReserve _
+                | MirSmallListAdd _
+                | MirSmallListSet _
+                | MirCheckedBinary _
+                | MirCheckedBinaryFailure _
+                | MirCheckedRefCount _
+                | MirTryResult _
+                | MirPanic
+                | MirTrap
+                | MirGoto _
+                | MirBranch _
+                | MirUnreachable -> false)
         | ValueCall.DirectCall _
         | ValueCall.ScopeCall _
         | ValueCall.NotACall -> false
