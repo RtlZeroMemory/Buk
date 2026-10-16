@@ -2434,7 +2434,7 @@ module internal MirSummaryScheduler =
     // Presentation reads the same canonical refinement predicate as admission.
     // Removing retention atoms isolates the result contract; it does not change
     // the admitted contract or replace any verifier policy.
-    let private contractMismatch signature holdsNoView writable expected actual =
+    let private contractMismatch refine signature holdsNoView writable expected actual =
         let resultOnly descriptor =
             if RelationDescriptor.isUnspecified descriptor then
                 descriptor
@@ -2450,7 +2450,15 @@ module internal MirSummaryScheduler =
             |> List.distinct
 
         if
-            not (RelationDescriptor.satisfies signature holdsNoView writable (resultOnly expected) (resultOnly actual))
+            not (
+                RelationDescriptor.satisfiesBy
+                    refine
+                    signature
+                    holdsNoView
+                    writable
+                    (resultOnly expected)
+                    (resultOnly actual)
+            )
         then
             ResultRelationMismatch(List.distinct (places actual @ places expected))
         else
@@ -2484,7 +2492,7 @@ module internal MirSummaryScheduler =
                             | _ -> None)
                     )
                 else
-                    contractMismatch signature holdsNoView writable expected relations
+                    contractMismatch RelationDescriptor.refines signature holdsNoView writable expected relations
             else
                 let access = AccessSummary.closureParametersAsEnvironment captureCount access
 
@@ -2533,10 +2541,16 @@ module internal MirSummaryScheduler =
                     | unstated -> Some(BackingMismatch(target, unstated))
                 | _ -> None)
 
+        // A member is admitted by conformance refinement (CONFREF1), so its presentation reads
+        // that mode, with allocation backing set apart, never the callable-type mode.
+        let shape = RelationDescriptor.refinesConformanceShape
+
         match unstatedBacking () with
-        | Some mismatch when RelationDescriptor.satisfies signature holdsNoView writable expected member'.Relations ->
+        | Some mismatch when
+            RelationDescriptor.satisfiesBy shape signature holdsNoView writable expected member'.Relations
+            ->
             mismatch
-        | _ -> contractMismatch signature holdsNoView writable expected member'.Relations
+        | _ -> contractMismatch shape signature holdsNoView writable expected member'.Relations
 
     let private witness target captures contract mismatch =
         { Mismatch = mismatch

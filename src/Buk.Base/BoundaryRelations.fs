@@ -460,8 +460,12 @@ module RelationDescriptor =
     // (refines, refinesConformance). A transfer from an input that `holdsNoView` (its type
     // holds no view, so its supplied value carries no loan but its allocation backing)
     // issues no loan and is never compared; every other transfer is compared.
+    // `upperBound` is the callable-type mode (FN3 stage 2, class A): required upper-bound
+    // atoms need no supplied match, so a supplied contract may name fewer atoms; otherwise
+    // the canonical fact count is kept and coverage is required in both directions.
     let private refinesWith
         comparesBacking
+        upperBound
         signature
         (holdsNoView: BoundaryPlace -> bool)
         (writable: BoundaryPlace -> bool)
@@ -532,8 +536,15 @@ module RelationDescriptor =
 
             let matches broader narrower =
                 match broader, narrower with
-                | Owned left, Owned right
-                | NoSuspendWhileLive left, NoSuspendWhileLive right -> covers right left
+                | Owned left, Owned right -> covers right left
+                // NoSuspendWhileLive restricts the caller: in the callable-type mode a supplied
+                // atom must lie on or under a required one (class A, the restriction direction).
+                | NoSuspendWhileLive left, NoSuspendWhileLive right ->
+                    if upperBound then covers left right else covers right left
+                // Class A, rule 2: an owned supplied path refines any upper-bound requirement
+                // covering it; callers of the wider contract only loan more than needed.
+                | (SharedBorrow(leftTarget, _) | ExclusiveBorrow(leftTarget, _) | BackedBy(leftTarget, _)),
+                  Owned right when upperBound -> covers leftTarget right
                 | SharedBorrow(leftTarget, leftSources), SharedBorrow(rightTarget, rightSources)
                 | BackedBy(leftTarget, leftSources), BackedBy(rightTarget, rightSources) ->
                     covers leftTarget rightTarget && sourcesCover leftSources rightSources
@@ -626,13 +637,23 @@ module RelationDescriptor =
                 actualRetained
                 |> List.forall (fun relation -> expectedRetained |> List.exists (fun value -> matches value relation))
 
-            // Relation refinement keeps the canonical fact count and requires coverage in
-            // both directions. Access ceilings below instead allow an unused permission.
+            // Every supplied atom is matched by a required one. In the callable-type mode
+            // (class A) the required upper-bound atoms need no supplied match; only the
+            // guarantees callers rely on, every required Disjoint and Owned, must be met.
+            // Otherwise relation refinement keeps the canonical fact count and requires
+            // coverage in both directions. Access ceilings instead allow an unused permission.
+            let guarantee relation =
+                match relation with
+                | Disjoint _
+                | Owned _ -> true
+                | _ -> false
+
             retentionCovered
-            && expected.Length = actual.Length
+            && (upperBound || expected.Length = actual.Length)
             && (actual
                 |> List.forall (fun relation -> expected |> List.exists (fun value -> matches value relation)))
             && (expected
+                |> List.filter (fun relation -> not upperBound || guarantee relation)
                 |> List.forall (fun relation -> actual |> List.exists (matches relation)))
 
     /// Whether the contract `actual` may stand where `expected` is required for a callable
@@ -641,8 +662,11 @@ module RelationDescriptor =
     /// by a shared or exclusive borrow of that path states only whose allocation holds
     /// the value, and a callable type admits it implicitly (its callers assume it of
     /// every allocation-backed argument).
+    /// Class A (FN3 stage 2, BP-R114): the callable-type mode, in which a supplied contract
+    /// may name fewer atoms than the type (every supplied atom covered by a required one,
+    /// every required Disjoint and Owned met), since callers loan by the type's contract.
     let refines signature holdsNoView writable expected actual =
-        refinesWith false signature holdsNoView writable expected actual
+        refinesWith false true signature holdsNoView writable expected actual
 
     /// Whether a conformance member's contract `actual` refines its interface slot's
     /// contract `expected` (instantiated with the conformance's associated relations).
@@ -652,7 +676,13 @@ module RelationDescriptor =
     /// backing. Otherwise a call through the slot and the same call resolved to the
     /// member would issue different loans.
     let refinesConformance signature holdsNoView writable expected actual =
-        refinesWith true signature holdsNoView writable expected actual
+        refinesWith true false signature holdsNoView writable expected actual
+
+    /// The conformance refinement with allocation backing not compared: what a member's
+    /// mismatch presentation reads to tell an unstated backing apart from any other
+    /// difference (never an admission predicate).
+    let refinesConformanceShape signature holdsNoView writable expected actual =
+        refinesWith false false signature holdsNoView writable expected actual
 
     // An omitted requirement imposes no boundary constraint; it never becomes an
     // independence fact. A specified requirement may only be met by a completed
@@ -660,12 +690,17 @@ module RelationDescriptor =
     /// An omitted requirement reads no retention, since callers of an interface slot or
     /// callable type keep no loans on a Change input unless its contract states them
     /// (CARRIED-LOAN-CONTAINERS-001): a supplied contract that retains does not meet it.
-    let satisfies signature holdsNoView writable required actual =
+    /// `refine` is the refinement mode: `refines` for a callable type (`satisfies`),
+    /// `refinesConformanceShape` for a member's mismatch presentation.
+    let satisfiesBy refine signature holdsNoView writable required actual =
         if isUnspecified required then
             relations actual |> List.forall (isRetention >> not)
         else
             not (isUnspecified actual)
-            && refines signature holdsNoView writable required actual
+            && refine signature holdsNoView writable required actual
+
+    let satisfies signature holdsNoView writable required actual =
+        satisfiesBy refines signature holdsNoView writable required actual
 
     /// Checks a signature's relations against its parameter authority. `writeTokens`
     /// follows `parameterModes` (receiver at zero) and marks the parameters whose type

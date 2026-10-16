@@ -6166,6 +6166,83 @@ export func Main(): i32 {{
         | Ok _ -> failwith "an empty exclusive source list is not a borrow"
 
     [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``callable refinement is an upper bound while conformance refinement keeps the fact count``() =
+        // FN3 stage 2, class A (BP-R114) on raw descriptors: the first descriptor is required.
+        let result = { Root = ResultRoot; Path = [] }
+        let resultA = { result with Path = [ "A" ] }
+        let resultB = { result with Path = [ "B" ] }
+        let left = { Root = ParameterRoot 0; Path = [] }
+        let right = { Root = ParameterRoot 1; Path = [] }
+
+        let create relations =
+            RelationDescriptor.create relations |> Helpers.get
+
+        let required =
+            create
+                [ SharedBorrow(resultA, [ left ])
+                  BackedBy(resultA, [ left ])
+                  SharedBorrow(resultB, [ right ])
+                  BackedBy(resultB, [ right ]) ]
+
+        // Rule 1: fewer supplied atoms, each covered by a required one.
+        let fewer =
+            create [ SharedBorrow(resultA, [ left ]); BackedBy(resultA, [ left ]) ]
+
+        Assert.True(RelationDescriptor.refines lookSignature noView readOnly required fewer)
+        Assert.False(RelationDescriptor.refinesConformance lookSignature noView readOnly required fewer)
+
+        // A supplied atom outside every required one is still refused.
+        let outside =
+            create [ SharedBorrow(resultA, [ right ]); BackedBy(resultA, [ right ]) ]
+
+        Assert.False(RelationDescriptor.refines lookSignature noView readOnly required outside)
+
+        // Rule 2: a supplied Owned refines a covering upper-bound requirement; an Owned no
+        // required atom covers stays refused.
+        Assert.True(RelationDescriptor.refines lookSignature noView readOnly required (create [ Owned resultB ]))
+        Assert.False(RelationDescriptor.refinesConformance lookSignature noView readOnly required (create [ Owned resultB ]))
+
+        Assert.False(
+            RelationDescriptor.refines
+                lookSignature
+                noView
+                readOnly
+                (create [ SharedBorrow(resultA, [ left ]); BackedBy(resultA, [ left ]) ])
+                (create [ Owned resultB ])
+        )
+
+        // Rule 3: required guarantees (Disjoint, Owned) must be met by a supplied atom.
+        let guarded =
+            create [ Owned resultB; SharedBorrow(resultA, [ left ]); BackedBy(resultA, [ left ]) ]
+
+        Assert.False(RelationDescriptor.refines lookSignature noView readOnly guarded fewer)
+        Assert.True(RelationDescriptor.refines lookSignature noView readOnly guarded (create [ Owned resultB ]))
+
+        let disjoint = create [ Disjoint(left, right) ]
+        Assert.False(RelationDescriptor.refines lookSignature noView readOnly disjoint RelationDescriptor.independent)
+        Assert.True(RelationDescriptor.refines lookSignature noView readOnly disjoint disjoint)
+
+        // NoSuspendWhileLive restricts callers: in the callable mode a supplied atom lies on
+        // or under a required one; the conformance mode keeps its direction.
+        let noSuspend place =
+            create [ NoSuspendWhileLive place ]
+
+        Assert.True(RelationDescriptor.refines lookSignature noView readOnly (noSuspend result) (noSuspend resultA))
+        Assert.False(RelationDescriptor.refines lookSignature noView readOnly (noSuspend resultA) (noSuspend result))
+
+        Assert.True(
+            RelationDescriptor.refinesConformance lookSignature noView readOnly (noSuspend resultA) (noSuspend result)
+        )
+
+        // The writability key goes with every cross-kind match (class B): a supplied exclusive
+        // borrow never meets a shared requirement of a writable place, even with fewer atoms.
+        let exclusiveA =
+            create [ ExclusiveBorrow(resultA, [ left ]); BackedBy(resultA, [ left ]) ]
+
+        Assert.True(RelationDescriptor.refines lookSignature noView readOnly required exclusiveA)
+        Assert.False(RelationDescriptor.refines lookSignature noView (fun _ -> true) required exclusiveA)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
     member _.``mixed authority pair is canonical only on one place with non overlapping sources and refines kind for kind``
         ()
         =
