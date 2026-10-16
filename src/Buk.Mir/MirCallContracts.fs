@@ -543,27 +543,47 @@ module internal MirCallContracts =
             // ends at its statement (Reclaimed, BB1, as FunctionSummaries and HirCallContracts read
             // the discard).
             let endsAfter (instructions: MirInstruction list) index local =
+                let ownReclaim =
+                    MirStorageReclaim
+                        { Root = local
+                          FieldPath = []
+                          Type = parameter.Type }
+
                 instructions
                 |> List.skip (index + 1)
-                |> List.skipWhile (function
-                    | MirStorageReclaim place -> place.Root = local && place.FieldPath.IsEmpty
-                    | _ -> false)
+                |> List.skipWhile ((=) ownReclaim)
                 |> List.tryHead = Some(MirStorageDead local)
 
             // `use x = Keep(take owner)` (BB1 priority shape, BP-R87): an infallible callee that may
             // hand the owner back, whose result the `use` cleanup discharges on every later edge, as
             // FunctionSummaries.ownerUse reads it.
             let handBackDischarge local (value: MirValue) =
-                match value.Kind, Map.tryFind local cleanupDispositionsByLocal with
-                | MirCall(target, values), Some(Discharged _ as disposition) when
+                let registered =
+                    Map.tryFind local cleanupDispositionsByLocal
+                    |> Option.filter (function
+                        | Discharged _ -> true
+                        | Returned
+                        | Transferred _
+                        | EnvironmentDischarged _
+                        | Committed _
+                        | Invoked _
+                        | Reclaimed _ -> false)
+
+                match BorrowForms.call value with
+                | ValueCall.DirectCall(target, values) when
                     takeHandsBack target
                     && (directTakeDisposition target).IsSome
                     && (values
                         |> List.exists (dispositionTakenLocal >> Option.exists (snd >> (=) parameterLocal)))
                     && not (retainedLocally values)
                     ->
-                    Some disposition
-                | _ -> None
+                    registered
+                | ValueCall.DirectCall _
+                | ValueCall.InterfaceCall _
+                | ValueCall.CallableCall _
+                | ValueCall.ScopeCall _
+                | ValueCall.InvokedCall _
+                | ValueCall.NotACall -> None
 
             let instruction failurePayloadLocal endsHere =
                 function
