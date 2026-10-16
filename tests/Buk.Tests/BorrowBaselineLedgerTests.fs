@@ -1611,12 +1611,14 @@ type BorrowBaselineLedgerTests() =
     // BP-R22: the reduced probes pinned by the integration-observation rows keep today's outcome.
     // The internal error is asserted as the internal error it is (never a known-failure mark); the
     // two false rejections are asserted as SEM351 and the split neighbour as accepted, exit 42.
-    // BP-R28: the MIR032 internal failure found by the C33 soundness review keeps today's outcome,
-    // asserted as an internal failure (never a known-failure mark). TOTAL-VERIFY re-adjudicated the
-    // other three (BP-R73/BP-R77): the two BKI201 library exports (TV-12, TV-12b) are accepted and run
-    // 42; the ABI002 consumer (TV-11) is the C33 n1 scratch escape, now pinned with the confirmed
-    // soundness probes (RuntimeOracleTests, BP-R32). Library cases build as a real two-package graph
-    // (source-path mode): lib.buk is the library, main.buk its consumer.
+    // BP-R28: the move-replace-slot probe found by the C33 soundness review. T2.12c (BP-R123,
+    // BP-R146): the Replace result keeps its referent's allocation backing, so its Move (a
+    // Change-to-Change backing store, the CRS1 residual) is the located C33 rejection SEM351 before
+    // MIR032 is reached. TOTAL-VERIFY re-adjudicated the other three (BP-R73/BP-R77): the two BKI201
+    // library exports (TV-12, TV-12b) are accepted and run 42; the ABI002 consumer (TV-11) is the C33
+    // n1 scratch escape, now pinned with the confirmed soundness probes (RuntimeOracleTests, BP-R32).
+    // Library cases build as a real two-package graph (source-path mode): lib.buk is the library,
+    // main.buk its consumer.
     [<Fact>]
     member _.``BP-R28 census probes retain today's internal failures``() =
         let probes =
@@ -1656,11 +1658,13 @@ type BorrowBaselineLedgerTests() =
 
             app
 
+        // T2.12c (BP-R123, BP-R146): the Replace result keeps its referent's allocation backing, so the
+        // MIR032 probe's Move (a Change-to-Change backing store, the CRS1 residual) is the located C33
+        // rejection SEM351 before MIR032 is reached. TM-34 (CORE-INT) keeps it SEM351.
         match build (single "bp-r28-move-replace-slot-mir032") with
-        | Ok _ -> Assert.Fail("bp-r28-move-replace-slot-mir032 compiled; re-adjudicate its census row")
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            Assert.Fail($"bp-r28-move-replace-slot-mir032 now reports user diagnostics: %A{diagnostics}")
-        | Error failure -> Assert.Contains("MIR032", $"%A{failure}")
+            Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
+        | other -> Assert.Fail($"bp-r28-move-replace-slot-mir032: expected the C33 rejection SEM351, got %A{other}")
 
         for name in
             [ "bp-r28-export-cleanup-without-mustdrop-bki201"
