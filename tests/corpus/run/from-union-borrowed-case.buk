@@ -21,5 +21,5 @@ export func Main(): i32
 {
     let bytes: [u8; 2] = [42; 2];
     let error = AppError.From(take bytes.AsSpan());
-    return match error { .Held(view) => i32.From(view[0]), .Plain(_) => 0, };
+    return match error { .Held(held) => i32.From(held[0]), .Plain(_) => 0, };
 }
