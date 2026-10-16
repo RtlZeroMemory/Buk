@@ -2209,7 +2209,16 @@ module internal BorrowForwarding =
         | None, [ borrowed ] when returnedDirectly borrowed && not (scalarBorrowedSource borrowed) -> true
         | None, _ when borrowedCalls |> List.forall consumedByTerminatorTake -> true
         | None, _ when borrowedCalls |> List.forall consumedByTerminatorLook -> true
-        | _, [ borrowed ] when roots |> List.forall (scalarProjectionOf borrowed) -> true
+        // A scalar projection of the result read beside operands that do not hold it (`x +
+        // A(a, b).Value` as a checked `+`'s operands, BP-R22 plus-chain): the result dies there.
+        | _, [ borrowed ] when
+            roots |> List.exists (scalarProjectionOf borrowed)
+            && roots
+               |> List.forall (fun root ->
+                   scalarProjectionOf borrowed root
+                   || not (List.contains borrowed (materializedBorrowedCalls context root)))
+            ->
+            true
         | _ when
             borrowedCalls
             |> List.forall (fun borrowed ->

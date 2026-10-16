@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM351
+// R3 unsafe twin: one view temporary of the chain is stored into a Change parameter, outliving its source.
+module Main;
+view struct W { Value: i32; }
+struct Cell { Value: i32; }
+func See(source: Cell): W [borrows(result, source)] { return W { Value: source.Value }; }
+func A0M0(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A0M1(right, left, n - 1); }
+func A0M1(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A0M0(right, left, n - 1); }
+func A1M0(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A1M1(right, left, n - 1); }
+func A1M1(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A1M0(right, left, n - 1); }
+func Put(change out: W, w: W): i32 { out = w; return w.Value; }
+func Fill(change out: W): i32 { let c = Cell { Value: 7 }; let d = Cell { Value: 35 }; let a = See(c); let b = See(d); return Put(change out, A0M0(a, b, 1)) + A1M0(a, b, 2).Value; }
+export func Main(): i32 { var keep = W { Value: 0 }; let y = Fill(change keep); return y + keep.Value - 7; }

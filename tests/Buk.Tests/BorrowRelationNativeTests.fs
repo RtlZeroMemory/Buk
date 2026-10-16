@@ -315,6 +315,116 @@ export func Main(): i32
         | Error failure -> failwithf "unexpected artifact-only Pull failure: %A" failure
         | Ok _ -> failwith "artifact-only Pull item lost its borrow of the array"
 
+    // BORROW-PRECISION-REPAIRS-001 R3 and R4 across a package boundary: the library's mutually
+    // recursive view functions read in one `+` chain (R3), and its Wrap, a direct-call forward of a
+    // Take List beside a lent view (R4), admitted by the producer and read from the interface by
+    // the consumer. A view kept across a write of its cell, and a Wrap result holding a scratch
+    // List that leaves the block, stay rejected in the source-free consumer compile.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``artifact-only plus chain and direct wrap forward run and keep their rejections``() =
+        let consumer =
+            """module Main;
+import Chain.Api.{Cell, See, A0M0, A1M0, Wrap, Total};
+func Run(x: Span[u32], in storage: Allocator): u32 {
+    var l = List[u32].Create(4) catch { _ => panic, };
+    l.AddReserved(1);
+    let p = Wrap(take l, x);
+    return Total(p);
+}
+export func Main(in storage: Allocator): i32 {
+    var c = Cell { Value: 7 };
+    let d = Cell { Value: 33 };
+    let a = See(c);
+    let b = See(d);
+    let y = A0M0(a, b, 1).Value + A1M0(a, b, 2).Value;
+    let x: [u32; 1] = [1];
+    return y + i32.Truncate(Run(x.AsSpan()));
+}"""
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "chain")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "src", "api.buk"),
+            """module Chain.Api;
+export view struct W { Value: i32; }
+export struct Cell { Value: i32; }
+export struct Pair { A: Span[u32]; L: List[u32]; }
+export func See(source: Cell): W [borrows(result, source)] { return W { Value: source.Value }; }
+export func A0M0(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A0M1(right, left, n - 1); }
+func A0M1(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A0M0(right, left, n - 1); }
+export func A1M0(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A1M1(right, left, n - 1); }
+func A1M1(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A1M0(right, left, n - 1); }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func P(take l: List[u32], a: Span[u32]): Pair { return Pair { A: a, L: take l }; }
+export func Wrap(take l: List[u32], a: Span[u32]): Pair { return P(take l, a); }
+export func Total(p: Pair): u32 { return Head(p.L.AsSpan()) + Head(p.A); }
+"""
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"chain\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\nmemory = { path = \"../../Std.Memory\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "chain = { path = \"chain\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel"; "Buk.Std.Memory" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        Directory.Delete(Path.Combine(library, "src"), true)
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        Assert.False(Directory.Exists(Path.Combine(library, "src")))
+
+        let compile source =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(source: string))
+                [ StableKey.create "chain" |> Helpers.get, Path.Combine(output, "chain.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true
+                  StableKey.create "Buk.Std.Memory" |> Helpers.get, Path.Combine(output, "Buk.Std.Memory.bki"), true ]
+
+        let compiled = compile consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let kept =
+            consumer.Replace(
+                "    let y = A0M0(a, b, 1).Value + A1M0(a, b, 2).Value;",
+                "    let k = A0M0(a, b, 1);\n    c.Value = 9;\n    let y = k.Value + A1M0(a, b, 2).Value;"
+            )
+
+        let scratch =
+            consumer.Replace(
+                "func Run(x: Span[u32], in storage: Allocator): u32 {\n    var l = List[u32].Create(4) catch { _ => panic, };\n    l.AddReserved(1);\n    let p = Wrap(take l, x);\n    return Total(p);\n}",
+                "func Run(x: Span[u32], in storage: Allocator): u32 {\n    let p = Escape(x);\n    return Total(p);\n}\nfunc Escape(x: Span[u32]): Pair {\n    scratch 128 as temp {\n        var l = List[u32].Create(4, in: temp) catch { _ => panic, };\n        l.AddReserved(1);\n        return Wrap(take l, x);\n    }\n}"
+            )
+                .Replace("import Chain.Api.{Cell,", "import Chain.Api.{Pair, Cell,")
+
+        for name, source, id in [ "kept", kept, "SEM202"; "scratch", scratch, "SEM351" ] do
+            Assert.NotEqual<string>(consumer, source)
+
+            match compile source with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = id)
+            | Error failure -> failwithf "%s: unexpected artifact-only failure: %A" name failure
+            | Ok _ -> failwithf "%s: the artifact-only consumer accepted an unsafe twin" name
+
     // LOOP-CALL-RESULT-ORIGINS-001 (review p18): a copied descriptor whose callee lives in
     // another package. Its result relation comes from the library's interface, and the copy
     // still carries the loan the backedge store gives `s`: the reallocating `list.Add` before
