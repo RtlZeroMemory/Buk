@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 13:97
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class B baseline twin (rev-b b05): the
+// single-kind form; a write through the token while the value lives is SEM202.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }
+view struct Q { B: Option[MutView[u8]]; }
+opaque P: Q;
+func Make(t: MutableSpan[u8]): P { return P { Value: Q { B: t.GetMutChecked(0) } }; }
+export func Main(): i32 { var y: [u8; 2] = [42; 2]; var m = y.AsMutableSpan(); let p = Make(m); m[0] = 3; let k = match p.Value.B { .Some(v) => i32.From(v.Get()), .None => 0, }; return k; }

@@ -1,10 +1,11 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM359 @ 12:53
+// expect-error: SEM359 @ 13:53
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): class A specimen: an implementation
-// whose result borrows nothing, coerced to a borrowing reading. SEM359 today; under class A it
-// runs 42.
+// whose result borrows nothing (it infers Owned), coerced to a borrowing reading. SEM359 today;
+// under class A (a supplied Owned refines an upper bound covering it) it runs 42, once the MIR061
+// static-bytes view error (rev-method F9, TOTAL-MIR) is fixed.
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 view struct Two { A: Span[u8]; B: Option[Span[u8]]; }

@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM410 @ 14:49
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class B specimen (rev-b b16):
+// forwarding through a holder downgrade. SEM410 today; under B the holder's token stays a shared
+// downgrade and must not become an exclusive source, so it stays rejected.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }
+struct Holder { M: MutableSpan[u8]; }
+view struct Pair { A: Span[u8]; B: Option[MutView[u8]]; }
+opaque P: Pair;
+func Make(t: MutableSpan[u8], a: Span[u8]): P { return P { Value: Pair { A: a, B: t.GetMutChecked(0) } }; }
+func Wrap(h: Holder, a: Span[u8]): P { return Make(h.M, a); }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; var y: [u8; 2] = [1; 2]; let h = Holder { M: y.AsMutableSpan() }; let p = Wrap(h, x.AsSpan()); return Head8(p.Value.A); }

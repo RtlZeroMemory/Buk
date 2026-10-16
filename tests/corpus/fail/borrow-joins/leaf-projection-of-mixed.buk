@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM410 @ 12:45
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class B leaf composition (rev-method
+// F3): a writable leaf projected out of a mixed producer's result. SEM410 today at the producer;
+// under B the leaf carries the pair and runs 42.
+module Main;
+view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }
+opaque P: Pair;
+struct Impl { Arr: [u8; 2]; }
+func Make(change s: Impl, a: Span[u8]): P { return P { Value: Pair { A: a, B: s.Arr.AsMutableSpan() } }; }
+func Leaf(change s: Impl, a: Span[u8]): MutableSpan[u8] { let p = Make(change s, a); return p.Value.B; }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; var i = Impl { Arr: [1; 2] }; var r = Leaf(change i, x.AsSpan()); r[0] = 2; return i32.From(x[0]) + i32.From(i.Arr[0]) - 2; }
