@@ -1828,12 +1828,11 @@ type BorrowBaselineLedgerTests() =
             Assert.Equal<string list>([ "SEM123" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the h27 probe must be rejected with SEM123 (TV-17): %A{other}")
 
-        // BP-R112: an unused generic payload binding through `change self` (OWNERSHIP trace).
+        // BP-R112: an unused generic payload binding through `change self` (OWNERSHIP trace) was the
+        // internal error MIR022; TOTAL-VERIFY's TV-19 types the lent view, so it builds and runs 42.
         match build "roadmap/assessments/borrow-precision-001/members/probes/mir022-is-binding.buk" with
-        | Ok _ -> Assert.Fail "the MIR022 probe compiled; re-adjudicate its census row"
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            Assert.Fail($"the MIR022 probe now reports user diagnostics: %A{diagnostics}")
-        | Error failure -> Assert.Contains("MIR022 invalid case payload projection", $"%A{failure}")
+        | Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | other -> Assert.Fail($"the TV-19 probe must build and run 42: %A{other}")
 
     [<Fact>]
     member _.``retained sources live marks stubs and pins reconcile``() =

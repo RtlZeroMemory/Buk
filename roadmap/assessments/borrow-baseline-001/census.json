@@ -12188,18 +12188,18 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-precision-001/members/probes/mir022-is-binding.buk",
       "variant": "retained",
-      "inputSha256": "073064745e6539e9728080483d75de2b6dad872809c9f5a0a2d84ae80f8a0817",
-      "sourceSha256": "cb6f813f0f319b877a90a16590b285cdb1883ec41587f9afbeb069b3c32c2388",
+      "inputSha256": "718787681c98d22c31bc962e11a24606f9b63b4bfc48f73ec0ac05c55d380c3f",
+      "sourceSha256": "4dc2b596a71189d86665e942b7c5c472066389946bfddca009f4d6ea6111ef1e",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
+          "kind": "verdict",
           "reject": null,
-          "accept": null,
-          "reason": "current internal error MIR022 (invalid case payload projection), census row internal-error/generic-payload-projection-change-receiver-MIR022"
+          "accept": 42,
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -12217,18 +12217,18 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-precision-001/members/probes/mir022-match-binding.buk",
       "variant": "retained",
-      "inputSha256": "ba83c22a6188f148274b70632c647a828edca3d51d14f8fd3bbdaf61cb673fa1",
-      "sourceSha256": "def75dbc9aeb95caaea8f360ad5d5ffe6069b8107cc960652a348d1d0849c561",
+      "inputSha256": "427adbd83bbd5ab4a9fffeb4db663ff99188818ac64afa7bf781ea8e421d7094",
+      "sourceSha256": "b3d17c5b01f2a85ac5a847926f1d99b9b50cf6407d71336993dd639a0b7b666c",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
+          "kind": "verdict",
           "reject": null,
-          "accept": null,
-          "reason": "current internal error MIR022 (invalid case payload projection), census row internal-error/generic-payload-projection-change-receiver-MIR022"
+          "accept": 41,
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -12246,18 +12246,18 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-precision-001/members/probes/mir022-nested-branch.buk",
       "variant": "retained",
-      "inputSha256": "34ebd79c3c8a1b5962efb36f8a3582f31dfd148d95b1e3d5ad048ea26113d57d",
-      "sourceSha256": "50260dfd6da6688fb2b41adbf63fb2e34486c7ed6e11817341830583ad0470b6",
+      "inputSha256": "f1646b1dbfc188f3c319f10a83d34bca23ad9bab12398d77751f4868548cf3e4",
+      "sourceSha256": "36b74c55f450e4e9471b6ca85fa297310f95339234e35af7065491f02e28b520",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
+          "kind": "verdict",
           "reject": null,
-          "accept": null,
-          "reason": "current internal error MIR022 (invalid case payload projection), census row internal-error/generic-payload-projection-change-receiver-MIR022"
+          "accept": 41,
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -51228,13 +51228,13 @@
       "owner": "BORROW-CORE-001 TOTAL-VERIFY (Sprint 2)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "An unused payload binding of a case pattern through a generic `change self` receiver (`if self.Item is .Some(x)` with Item: Option[T]) is the internal error MIR022 on ffe430cce and on the OWNERSHIP branch; a match arm and a nested branch are the same, a used binding (control) runs. MirLowering.patternBindings types the projection through projectedType, which falls back to the bare payload type when the (MutView, [payload]) application is absent from the HIR type applications (absent only for an unused binding), and MirValueVerification rightly refuses it. Owner: the binder application discovery for bindings through a borrowed receiver, with the lowering fallback made fail-closed (cross-phase, BP-R112). Pinned by tests/Buk.Tests/BorrowBaselineLedgerTests.fs#soundness integration census probes retain today's outcome.",
+        "reason": "Fixed by BORROW-CORE-001 TOTAL-VERIFY (TV-19, 0bcbee785): ExecutionBodyDependencies.PatternProjections makes the instantiation request the lent view of an unused pattern binding, and MirLowering.patternProjectionType fails closed instead of falling back to the bare payload type. On the integrated tree the three probes compile and run 42, 41 and 41 natively and in poison-quarantine-v1 builds, in Production and shadow-assert (the used-binding control runs 41). Probe headers are accept verdicts. Pinned by tests/Buk.Tests/BorrowBaselineLedgerTests.fs#soundness integration census probes retain today's outcome (mir022-is-binding runs 42).",
         "trigger": "BORROW-CORE-001 TOTAL-VERIFY (Sprint 2)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-repair-TOTAL-VERIFY"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,

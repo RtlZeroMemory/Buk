@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: unsupported current internal error MIR022 (invalid case payload projection), census row internal-error/generic-payload-projection-change-receiver-MIR022
+// expect-verdict: accept 42
 module Main;
 struct Bag[T] {
     Item: Option[T];
