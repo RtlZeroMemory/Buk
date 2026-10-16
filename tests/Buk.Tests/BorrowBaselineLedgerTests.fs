@@ -2382,6 +2382,49 @@ type BorrowBaselineLedgerTests() =
                 |> List.contains "Category=BorrowBaselineLedger"
         )
 
+    // BORROW-CORE-001 integration (census affinity gap): editing any file the census pins by
+    // hash (a source file, a case's input, a row's historical pin) must select the ledger
+    // tests, or `test -Affected` misses the drift it causes. Ignored `.buk/` pins are never
+    // a changed tracked path.
+    [<Fact>]
+    member _.``every census-pinned path selects the reconciliation tests``() =
+        let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
+        let affinity = BorrowBaselineLedger.read "development/test-affinity.json"
+
+        let ledgerPatterns =
+            BorrowBaselineLedger.items affinity.["rules"]
+            |> List.filter (fun rule ->
+                not (isNull rule.["filters"])
+                && BorrowBaselineLedger.strings rule.["filters"]
+                   |> List.contains "Category=BorrowBaselineLedger")
+            |> List.map (BorrowBaselineLedger.field "pattern")
+
+        let pinned =
+            [ yield!
+                  BorrowBaselineLedger.items ledger.["sourceFiles"]
+                  |> List.map (BorrowBaselineLedger.field "path")
+              yield!
+                  BorrowBaselineLedger.items ledger.["cases"]
+                  |> List.map (BorrowBaselineLedger.field "path")
+              for row in BorrowBaselineLedger.items ledger.["rows"] do
+                  if not (isNull row.["historicalPins"]) then
+                      yield!
+                          BorrowBaselineLedger.items row.["historicalPins"]
+                          |> List.map (BorrowBaselineLedger.field "path") ]
+            |> List.filter (fun path -> not (path.StartsWith ".buk/"))
+            |> List.distinct
+
+        Assert.NotEmpty pinned
+
+        let unselected =
+            pinned
+            |> List.filter (fun path ->
+                ledgerPatterns
+                |> List.exists (fun pattern -> Regex.IsMatch(path, pattern))
+                |> not)
+
+        Assert.True(unselected.IsEmpty, sprintf "census-pinned paths no affinity rule selects: %A" unselected)
+
     [<Theory>]
     [<InlineData("{}")>]
     [<InlineData("\"bad\"")>]
