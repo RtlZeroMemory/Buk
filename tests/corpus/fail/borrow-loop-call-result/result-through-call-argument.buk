@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 22:9
+// LOOP-CALL-RESULT-ORIGINS-001 (review p12): `Both`'s result may be either argument, and its first
+// argument copies the descriptor `s`, which from the second trip on holds the backedge view of
+// `list`. By the signature `v` may read freed storage after the reallocating `list.Add`. The
+// base accepted it only because it lost that loan; this run returns `other`, so no free shows.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Pass(values: Span[i32]): Span[i32] { return values; }
+func Both(a: Span[i32], b: Span[i32]): Span[i32] { if a.Count() > 5 { return a; } return b; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var other: [i32; 1] = [5; 1];
+    var n = 0;
+    var total = 0;
+    var s = other.AsSpan();
+    while n < 3 {
+        let v = Both(Pass(s), other.AsSpan());
+        list.Add(7) catch { _ => trap, };
+        total = total + Head(v);
+        s = list.AsSpan();
+        n = n + 1;
+    }
+    return total;
+}

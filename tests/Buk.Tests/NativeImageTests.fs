@@ -1411,13 +1411,18 @@ type NativeImageTests() =
 
                 GC.GetAllocatedBytesForCurrentThread() - before
 
-            let withoutObserver = measure ()
+            // One sample can include JIT or tiering allocations on this thread; the check's own
+            // allocation is the minimum over a few samples, against the unchanged bound.
+            let sample () =
+                Seq.init 3 (fun _ -> measure ()) |> Seq.min
+
+            let withoutObserver = sample ()
             let previous = CompilerBuildIdentity.getBeforeCheckObserver ()
             CompilerBuildIdentity.setBeforeCheckObserver (Some(fun _ _ -> ()))
 
             let withObserver =
                 try
-                    measure ()
+                    sample ()
                 finally
                     CompilerBuildIdentity.setBeforeCheckObserver previous
 
@@ -1442,7 +1447,7 @@ type NativeImageTests() =
 
             let workers =
                 Array.init 8 (fun _ ->
-                    Task.Run(fun () ->
+                    Helpers.dedicatedAction (fun () ->
                         for _ in 1..24 do
                             let started = Interlocked.Increment(&sequence)
                             let outcome = scope.CheckCurrent()
@@ -1558,7 +1563,7 @@ type NativeImageTests() =
         let waiterWork = newWork ()
 
         let owner =
-            Task.Run(fun () ->
+            Helpers.dedicated (fun () ->
                 let previous = CompilerBuildIdentity.getBeforeCheckObserver ()
 
                 CompilerBuildIdentity.setBeforeCheckObserver (
@@ -1577,7 +1582,7 @@ type NativeImageTests() =
             Assert.True(started.Wait(TimeSpan.FromSeconds 30.0))
 
             let waiter =
-                Task.Run(fun () ->
+                Helpers.dedicated (fun () ->
                     let restore, sites, poisoned =
                         NativeImageTests.ConsumerObserver(
                             slot,

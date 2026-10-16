@@ -1,0 +1,45 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Mirror of the corpus case tests/corpus/run/memory-safety/claim-call-result-container-outer-valid.buk.
+// Valid twin of scratch-claim-container-call-result: the Shared lives in outer storage.
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func Create(take state: Shared[State]): Resources { return Resources { Remaining: 2, State: take state }; }
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+    func One(change self): Resource { return Resource { State: self.State.Retain() }; }
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    use state = try Shared[State].Create(State { Value: 40 });
+    use source = Resources.Create(take state.Retain());
+    use items = try List[Resource].Create(1, discharge: policy);
+    items.AddReserved(source.One());
+    return take items;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

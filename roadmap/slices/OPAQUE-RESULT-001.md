@@ -4,8 +4,8 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C |
-| Depends on | none across lanes; follows DEFAULT-SELF-REPR-001 in lane G |
-| Unblocks | ITER-ADAPT-001 (opaque adapter results, IT6), CORE-GENERATOR-001, CORE-NAMED-OPAQUE-001 |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; none across lanes; follows DEFAULT-SELF-REPR-001 in lane G |
+| Unblocks | STD-CORE-001 M2 (opaque view iteration members of generic types) and M5 (opaque adapter results; ITER-ADAPT-001 is absorbed there); DECL-VIEWS-001; CORE-GENERATOR-001, CORE-NAMED-OPAQUE-001 |
 | Decisions | IT6, IT8 |
 | Profile | stdlib-core |
 | Status | queued |

@@ -454,7 +454,7 @@ type LibraryCompilationMemoTests() =
 
         let results =
             [| for index in 1..4 ->
-                   Task.Run(fun () ->
+                   Helpers.dedicated (fun () ->
                        start.SignalAndWait()
 
                        LibraryMemoFixture.buildWith memo false manifest (Path.Combine(root, $"parallel-{index}"))
@@ -759,7 +759,7 @@ type LibraryCompilationMemoTests() =
         let timeout = TimeSpan.FromSeconds 30.0
 
         let first =
-            Task.Run(fun () ->
+            Helpers.dedicated (fun () ->
                 let work = LibraryMemoFixture.work QueryLimits.defaults
 
                 LibraryMemoFixture.inQuery work (fun () ->
@@ -782,7 +782,7 @@ type LibraryCompilationMemoTests() =
                 QueryLimits.defaults
 
         let waiter =
-            Task.Run(fun () ->
+            Helpers.dedicated (fun () ->
                 LibraryMemoFixture.inQuery waiterWork (fun () ->
                     waiting.Set()
 

@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Valid twin of fail/borrow-solver/coincident-use-kill-reallocation: `s = Pass(s)` runs before
+// the reallocating `list.Add` calls and the view is not used after them, so its loan ends at
+// that store.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Pass(values: Span[i32]): Span[i32] { return values; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var s = list.AsSpan();
+    s = Pass(s);
+    let first = Head(s);
+    list.Add(7) catch { _ => trap, };
+    list.Add(8) catch { _ => trap, };
+    return first;
+}

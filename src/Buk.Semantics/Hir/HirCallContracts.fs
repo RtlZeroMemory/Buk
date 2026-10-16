@@ -1,9 +1,12 @@
 // What this file is:
-// The HirCallContracts independent contract analyses.
+// The HirCallContracts contract analyses over verified HIR.
 // What it does:
 // Solves cleanup, disposition and execution summaries and checks call/application contracts;
 // the infallible, effect, non-blocking and exit summaries are HirCallSummaries' checked claims.
 // Why and how:
+// The fallible Take disposition walk (OwnerStep and its walk) is a hand-maintained mirror of the
+// binder's FunctionSummaries walk: HIR049 checks lowering fidelity and forged dispositions against
+// it, not the rule, so any rule change goes into both copies (and MirCallContracts) together.
 // The existing call graph and worklists retain their iteration order; admitted call facts expose only read-only views of the completed summary maps.
 namespace Buk.Semantics
 
@@ -43,6 +46,414 @@ type internal HirExecutionChecks =
 
 module internal HirCallContracts =
     open HirFacts
+
+    // Where a moved Take owner's value goes (HirCallContracts.analyzeCalls): kept, carried by a propagated
+    // failure, or surviving the caller's failure edges (returned on success, or inserted into a
+    // container the caller reaches through a parameter).
+    type private OwnerSite =
+        | StoredSite
+        | PayloadSite
+        | ReturnedSite
+
+    // One Take parameter's flow through its body: the dispositions its recognised sites give, the
+    // callee dispositions it depends on, and whether a move reached no recognised site (Incomplete).
+    type private OwnerFlow =
+        { Dispositions: Set<TakeFailureDisposition>
+          Dependencies: Set<FunctionId * int>
+          Invocations: Set<(FunctionId * int) * (FunctionId * int)>
+          Incomplete: bool }
+
+    // What an expression does with the values inside it, for the owner-flow walk: the one total
+    // classification of bound expression forms (BA3), so the walk itself names no IR form.
+    type private OwnerStep =
+        // A move of a local (`take x`, a transfer); `Some index` for a retiring `take x` argument.
+        | MovedLocal of LocalId * int option
+        // A local read as a value.
+        | BareLocal of LocalId
+        // An operand only lent or read in place.
+        | Lent of HirExpression
+        // An operand passed by `change`: lent for the call, and a place the callee may keep a taken
+        // argument in (BA8 retention), so a `take owner` beside it may stay in the caller's storage.
+        | Changed of HirExpression
+        // A field read of its operand; `take` of a field of a local moves its single-field owner
+        // (SEM124), so the taken field is a move of that local.
+        | Projected of HirExpression
+        // Operands whose values become part of this value.
+        | Carried of HirExpression list
+        // Operands consumed as temporaries of this expression.
+        | Operands of HirExpression list
+        | Matched of subject: HirExpression * conditions: HirExpression list * values: HirExpression list
+        | ValueBlock of HirStatement list * HirExpression
+        | Failed of payload: HirExpression * propagates: bool
+        | TriedResult of HirExpression * propagates: bool
+        | Called of FunctionId * HirExpression list
+        | InterfaceCalled of TypeId * InterfaceId * FunctionId * TypeId list * HirExpression list
+        | CallableCalled of HirExpression * HirExpression list
+        | TakenThunk of argument: int * thunk: FunctionId * captures: HirExpression list
+        // A closure literal and its capture values.
+        | Closure of FunctionId * HirExpression list
+        // A storage owner unwrapped into its payload (`OwnedArray.FromList`, `Box.IntoInner`).
+        | Unwrapped of HirExpression
+        | BoxCreated of HirExpression list
+        | Inserted of receiver: HirExpression * added: HirExpression * operands: HirExpression list * propagates: bool
+        | CallbackScope of HirExpression list
+        | Leaf
+
+    let private propagates =
+        function
+        | HirPropagate _ -> true
+        | HirCapture -> false
+
+    let rec private ownerStep (value: HirExpression) =
+        match value.Kind with
+        | HirLocal local -> BareLocal local
+        | HirPass(index, Take, retires, _, nested) -> takenStep (Some index) retires nested
+        | HirTransfer(_, _, nested) -> takenStep None false nested
+        | HirPass(_, Change, _, _, nested) -> Changed nested
+        | HirField(nested, _) -> Projected nested
+        | HirPass(_, Look, _, _, nested)
+        | HirIs(nested, _, _, _, _) -> Lent nested
+        | HirUnary(operator, nested) ->
+            if operator = HirOwnedArrayFromList || operator = HirBoxIntoInner then
+                Unwrapped nested
+            else
+                Carried [ nested ]
+        | HirOpaquePack(_, nested)
+        | HirErasedPack(_, _, nested)
+        | HirFixedArrayRepeat(nested, _)
+        | HirAttempt(nested, _, _, _, _)
+        | HirAwait(_, nested) -> Carried [ nested ]
+        | HirClosedThunk(thunk, captures, _, _) -> Closure(thunk, List.map snd captures)
+        | HirProduct(_, fields) -> Carried(List.map snd fields)
+        | HirSumCase(_, _, values)
+        | HirFixedArray values -> Carried values
+        | HirCatch(nested, _, handler, _) -> Carried [ nested; handler ]
+        | HirMatch(subject, _, arms, _) -> Matched(subject, arms |> List.choose _.Condition, arms |> List.map _.Value)
+        | HirBlockValue(statements, tail) -> ValueBlock(statements, tail)
+        | HirFail(_, nested, _, failure) -> Failed(nested, propagates failure)
+        | HirTryResult(nested, _, _, _, _, _, _, failure) -> TriedResult(nested, propagates failure)
+        | HirCall(target, _, _, values) -> Called(target, values)
+        | HirInterfaceCall(subject, interfaceId, slot, _, _, values, interfaceArguments) ->
+            InterfaceCalled(subject, interfaceId, slot, interfaceArguments, values)
+        | HirCallableCall(callable, _, _, values) -> CallableCalled(callable, values)
+        | HirBoxCreate(_, _, values) -> BoxCreated values
+        | HirListAdd(_, receiver, added, _, _, _, failure) -> Inserted(receiver, added, [], propagates failure)
+        | HirSmallListSet(receiver, position, added, _, _, _, failure) ->
+            Inserted(receiver, added, [ position ], propagates failure)
+        | HirStructuredCallbackScope(_, values) -> CallbackScope values
+        | HirBinary(left, operator, right) ->
+            // A capacity-checked insertion (`list.AddReserved(value)`, read through the primitive
+            // effect table) has no failure edge of its own.
+            if HirOperation.binaryEffect operator = PrimitiveEffect.CheckedCapacity then
+                Inserted(left, right, [], false)
+            else
+                Operands [ left; right ]
+        | HirListReserve(receiver, count, _) -> Operands [ receiver; count ]
+        | HirMutableSpanGetDisjointMutChecked(receiver, positions, _, _, _, _) -> Operands [ receiver; positions ]
+        | HirAtomicOperation(_, _, values)
+        | HirIntegerNamed(_, values)
+        | HirFloatOperation(_, values) -> Operands values
+        | HirConstantParameter _
+        | HirAssociatedConstant _
+        | HirInt32Constant _
+        | HirFloatConstant _
+        | HirInt64Constant _
+        | HirUnsignedConstant _
+        | HirStringConstant _
+        | HirBooleanConstant _
+        | HirUnitConstant
+        | HirFunctionAddress _
+        | HirInterfaceMethodAddress _
+        | HirScratchAllocator _
+        | HirPanic
+        | HirTrap -> Leaf
+
+    // The local a field chain reads from, if it is one.
+    and private projectedRoot value =
+        match ownerStep value with
+        | BareLocal local -> Some local
+        | Projected nested -> projectedRoot nested
+        | _ -> None
+
+    // A `take`/transfer of a local is a move, as is a retiring `take` of a field of a local (its
+    // single-field owner moves); of a closure literal, a taken thunk argument.
+    and private takenStep index retires nested =
+        match ownerStep nested with
+        | BareLocal local -> MovedLocal(local, (if retires then index else None))
+        | Projected owner when retires ->
+            match projectedRoot owner with
+            | Some local -> MovedLocal(local, index)
+            | None -> Carried [ nested ]
+        | Closure(thunk, captures) when index.IsSome -> TakenThunk(index.Value, thunk, captures)
+        | _ -> Carried [ nested ]
+
+
+    // The recognised-site facts the owner-flow walk reads from its caller: a callee's direct
+    // disposition, whether it may hand a Take argument back, and an interface call's exact target.
+    type private OwnerSites =
+        { Direct: FunctionId -> TakeFailureDisposition option
+          HandsBack: FunctionId -> bool
+          // Whether a value of a type is disposition-Copy, so it cannot hold an owner.
+          Copy: TypeId -> bool
+          InterfaceTarget: TypeId -> InterfaceId -> TypeId list -> FunctionId -> FunctionId option }
+
+    // One walk of one Take parameter (HirCallContracts.analyzeCalls, FALLIBLE-JOIN-DISPOSITION-001): each move of the
+    // owner either reaches a recognised disposition site or marks the path incomplete.
+    type private OwnerWalk =
+        { Sites: OwnerSites
+          Owner: LocalId
+          OwnerType: TypeId
+          Parameters: Set<LocalId>
+          mutable Flow: OwnerFlow }
+
+    let private dispose (walk: OwnerWalk) disposition =
+        walk.Flow <-
+            { walk.Flow with
+                Dispositions = Set.add disposition walk.Flow.Dispositions }
+
+    let private place (walk: OwnerWalk) site =
+        match site with
+        | PayloadSite -> dispose walk Returned
+        | ReturnedSite -> ()
+        | StoredSite -> walk.Flow <- { walk.Flow with Incomplete = true }
+
+    let private moved (walk: OwnerWalk) value =
+        match ownerStep value with
+        | MovedLocal(local, _)
+        | BareLocal local -> local = walk.Owner
+        | _ -> false
+
+    let rec private reachesParameter (walk: OwnerWalk) value =
+        match ownerStep value with
+        | BareLocal local
+        | MovedLocal(local, _) -> walk.Parameters.Contains local
+        | Lent nested
+        | Changed nested
+        | Projected nested -> reachesParameter walk nested
+        | _ -> false
+
+    // A direct `take owner` argument of a call: the callee's disposition (Committed or Discharged, or
+    // its own published failure dispositions). A callee that may hand the owner back is not its
+    // disposition: the owner continues in the call's value, which only a success return keeps
+    // disposed of (a payload or a store makes the path incomplete, so the three IR derivations agree).
+    let private consumedBy (walk: OwnerWalk) target argument site =
+        let handsBack = walk.Sites.HandsBack target
+
+        match walk.Sites.Direct target with
+        | Some disposition when not handsBack -> dispose walk disposition
+        | Some _ -> ()
+        | None ->
+            walk.Flow <-
+                { walk.Flow with
+                    Dependencies = Set.add (target, argument) walk.Flow.Dependencies }
+
+        match site with
+        | ReturnedSite -> ()
+        | PayloadSite
+        | StoredSite ->
+            if handsBack then
+                place walk StoredSite
+
+    // A taken thunk argument capturing `take owner`: the callee's disposition when it invokes the
+    // thunk (its own, or its published invocation dispositions), under the same hands-back gate and
+    // site rule as a direct argument (consumedBy): a callee that may return the thunk is not its
+    // disposition, and the owner continues in the call's value.
+    let private invokedBy (walk: OwnerWalk) target (position, thunk, captureIndex) site =
+        let handsBack = walk.Sites.HandsBack target
+
+        match walk.Sites.Direct target with
+        | Some disposition when not handsBack -> dispose walk disposition
+        | Some _ -> ()
+        | None ->
+            walk.Flow <-
+                { walk.Flow with
+                    Invocations = Set.add ((target, position), (thunk, captureIndex)) walk.Flow.Invocations }
+
+        match site with
+        | ReturnedSite -> ()
+        | PayloadSite
+        | StoredSite ->
+            if handsBack then
+                place walk StoredSite
+
+    let rec private ownerExpression (walk: OwnerWalk) site (value: HirExpression) =
+        let expression = ownerExpression walk
+        let kept = ownerExpression walk StoredSite
+
+        match ownerStep value with
+        | MovedLocal(local, _)
+        | BareLocal local when local = walk.Owner -> place walk site
+        | MovedLocal _
+        | BareLocal _
+        | Leaf -> ()
+        | Lent nested
+        | Changed nested
+        | Projected nested ->
+            if not (moved walk nested) then
+                kept nested
+        | Carried values
+        | Closure(_, values)
+        | TakenThunk(_, _, values) -> values |> List.iter (expression site)
+        | Unwrapped nested -> expression site nested
+        | Operands values -> values |> List.iter kept
+        | Matched(subject, conditions, values) ->
+            match ownerStep subject with
+            | BareLocal local when local = walk.Owner -> ()
+            | _ -> kept subject
+
+            conditions |> List.iter kept
+            values |> List.iter (expression site)
+        | ValueBlock(statements, tail) ->
+            statements |> List.iter (ownerStatement walk)
+            expression site tail
+        | Failed(payload, true) -> expression PayloadSite payload
+        | Failed(payload, false) -> kept payload
+        | TriedResult(nested, propagates) when propagates && moved walk nested ->
+            dispose walk Returned
+            place walk site
+        | TriedResult(nested, _) -> expression site nested
+        | Called(target, values) -> ownerArguments walk site target values
+        | InterfaceCalled(subject, interfaceId, slot, interfaceArguments, values) ->
+            match walk.Sites.InterfaceTarget subject interfaceId interfaceArguments slot with
+            | Some target -> ownerArguments walk site target values
+            | None -> values |> List.iter kept
+        | CallableCalled(callable, values) ->
+            if moved walk callable then
+                dispose walk (Invoked walk.OwnerType)
+            else
+                kept callable
+
+            values |> List.iter kept
+        | BoxCreated values ->
+            if values |> List.exists (moved walk) then
+                dispose walk Returned
+
+            values |> List.iter (expression site)
+        | Inserted(receiver, added, operands, propagates) -> ownerInserted walk receiver added operands propagates
+        | CallbackScope values ->
+            values
+            |> List.iteri (fun position scoped ->
+                if position = 1 && moved walk scoped then
+                    dispose walk (EnvironmentDischarged walk.OwnerType)
+                else
+                    kept scoped)
+
+    // A call's arguments. A `take owner` argument (direct, or captured by a taken thunk) beside a
+    // `change` argument the caller does not reach through a parameter may be kept in that local
+    // storage by the callee (BA8 retention, read from the call site alone since owner types carry no
+    // retention fact; BP-R58), so the path is incomplete; a disposition-Copy `change` argument
+    // cannot hold the owner (BP-R61). Beside only parameter-reached `change`
+    // arguments it survives the caller's failure edges as a parameter-reached insertion does, and the
+    // callee's disposition stands.
+    and private ownerArguments (walk: OwnerWalk) site target values =
+        let retainedLocally =
+            values
+            |> List.exists (fun argument ->
+                match ownerStep argument with
+                | Changed nested -> not (walk.Sites.Copy argument.Type) && not (reachesParameter walk nested)
+                | _ -> false)
+
+        for argument in values do
+            match ownerStep argument with
+            | MovedLocal(local, Some position) when local = walk.Owner ->
+                if retainedLocally then
+                    place walk StoredSite
+                else
+                    consumedBy walk target position site
+            | TakenThunk(position, thunk, captures) ->
+                for capture in captures do
+                    match ownerStep capture with
+                    | MovedLocal(local, Some captureIndex) when local = walk.Owner ->
+                        if retainedLocally then
+                            place walk StoredSite
+                        else
+                            invokedBy walk target (position, thunk, captureIndex) site
+                    | _ -> ownerExpression walk StoredSite capture
+            | _ -> ownerExpression walk StoredSite argument
+
+    // An insertion: a propagated failure returns the inserted value, owner included, in its payload;
+    // on success the value lives in the container, which survives the caller's failure edges (like a
+    // returned value) only when it is reached through a parameter. Otherwise the path is incomplete.
+    and private ownerInserted (walk: OwnerWalk) receiver added operands propagates =
+        if not (moved walk receiver) then
+            ownerExpression walk StoredSite receiver
+
+        operands |> List.iter (ownerExpression walk StoredSite)
+
+        if propagates then
+            ownerExpression walk PayloadSite added
+
+        ownerExpression
+            walk
+            (if reachesParameter walk receiver then
+                 ReturnedSite
+             else
+                 StoredSite)
+            added
+
+    and private ownerStatement (walk: OwnerWalk) statement =
+        let kept = ownerExpression walk StoredSite
+        let statements = List.iter (ownerStatement walk)
+
+        match statement with
+        | HirLocalDeclaration(_, _, value, _)
+        | HirAssignment(_, value, _)
+        | HirExpressionStatement(value, _) -> kept value
+        | HirFieldAssignment(target, value, _) ->
+            kept value
+            kept target
+        | HirReturn(_, value, _) -> ownerExpression walk ReturnedSite value
+        | HirIf(condition, yes, no, _) ->
+            kept condition
+            statements yes
+            statements no
+        | HirWhile(condition, body, _) ->
+            kept condition
+            statements body
+        | HirLoop(body, _)
+        | HirAwaitFor(body, _)
+        | HirBlock(body, _) -> statements body
+        | HirUse(_, _, target, value, _) -> ownerUse walk target value
+        | HirDefer(_, target, captures, _) ->
+            if
+                captures
+                |> List.exists (fun (local, mode, _, _) -> local = walk.Owner && mode = Take)
+            then
+                walk.Sites.Direct target |> Option.iter (dispose walk)
+        | HirBreak _
+        | HirContinue _ -> ()
+
+    // `use` of the bare owner discharges it by its cleanup; `use` of an unwrapped storage owner is
+    // discharged by the payload's registered static cleanup (environment discharge describes a taken
+    // callable itself, so it cannot certify an extracted payload). A `use` of any other value
+    // holding the owner keeps it in a local.
+    and private ownerUse (walk: OwnerWalk) target (value: HirExpression) =
+        match ownerStep value with
+        | Unwrapped nested when moved walk nested ->
+            match target with
+            | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)
+            | CallableEnvironmentCleanupTarget _ -> dispose walk (Transferred value.Type)
+        | _ when moved walk value ->
+            match target with
+            | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)
+            | CallableEnvironmentCleanupTarget typeId -> dispose walk (EnvironmentDischarged typeId)
+        | _ -> ownerExpression walk StoredSite value
+
+    let private walkOwner sites (body: HirBody) index =
+        let walk =
+            { Sites = sites
+              Owner = body.Parameters[index].LocalId
+              OwnerType = body.Parameters[index].Type
+              Parameters = body.Parameters |> List.map _.LocalId |> Set.ofList
+              Flow =
+                { Dispositions = Set.empty
+                  Dependencies = Set.empty
+                  Invocations = Set.empty
+                  Incomplete = false } }
+
+        body.Statements |> List.iter (ownerStatement walk)
+        walk.Flow
+
 
     let effectiveBodyWithFacts
         (
@@ -365,11 +776,6 @@ module internal HirCallContracts =
                 |> List.tryFind (_.Slot >> (=) slot)
                 |> Option.map _.Target)
 
-        let directTakenLocal (value: HirExpression) =
-            match value.Kind with
-            | HirPass(index, Take, true, _, { Kind = HirLocal local }) -> Some(index, local)
-            | _ -> None
-
         let invocationDependencies =
             Dictionary<FunctionId * int, Set<(FunctionId * int) * (FunctionId * int)>>()
 
@@ -396,210 +802,6 @@ module internal HirCallContracts =
                 typeDefinitions
             )
 
-        let analyzeDisposition (body: HirBody) (parameter: HirParameter) =
-            let parameterLocal = parameter.LocalId
-
-            let key =
-                body.FunctionId, (body.Parameters |> List.findIndex (fun value -> value.LocalId = parameterLocal))
-
-            let rec analyzeExpression inFailurePayload (value: HirExpression) =
-                let many values =
-                    values
-                    |> List.map (analyzeExpression inFailurePayload)
-                    |> List.fold
-                        (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
-                            Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
-                        (Set.empty, Set.empty)
-
-                let call target values =
-                    let mutable nested = many values
-
-                    for value in values do
-                        match value.Kind with
-                        | HirPass(index, Take, _, _, { Kind = HirClosedThunk(thunk, captures, _, _) }) ->
-                            for _, capture in captures do
-                                match directTakenLocal capture with
-                                | Some(captureIndex, local) when local = parameterLocal ->
-                                    match directDisposition target with
-                                    | Some disposition -> nested <- Set.add disposition (fst nested), snd nested
-                                    | None ->
-                                        let known =
-                                            match invocationDependencies.TryGetValue key with
-                                            | true, values -> values
-                                            | _ -> Set.empty
-
-                                        invocationDependencies[key] <-
-                                            Set.add ((target, index), (thunk, captureIndex)) known
-                                | _ -> ()
-                        | _ -> ()
-
-                    values
-                    |> List.choose directTakenLocal
-                    |> List.filter (snd >> (=) parameterLocal)
-                    |> List.fold
-                        (fun (dispositions, dependencies) (index, _) ->
-                            match directDisposition target with
-                            | Some disposition -> Set.add disposition dispositions, dependencies
-                            | None -> dispositions, Set.add (target, index) dependencies)
-                        nested
-
-                match value.Kind with
-                | HirBlockValue(statements, tail) ->
-                    let dispositions, dependencies = sequence statements
-                    let tailDispositions, tailDependencies = analyzeExpression inFailurePayload tail
-                    Set.union dispositions tailDispositions, Set.union dependencies tailDependencies
-                | HirTransfer(true, _, { Kind = HirLocal local }) when local = parameterLocal ->
-                    if inFailurePayload then
-                        Set.singleton Returned, Set.empty
-                    else
-                        Set.empty, Set.empty
-                | HirCall(target, _, _, values) -> call target values
-                | HirCallableCall(callable, _, _, values) ->
-                    let dispositions, dependencies = many (callable :: values)
-
-                    match directTakenLocal callable with
-                    | Some(_, local) when local = parameterLocal ->
-                        Set.add (Invoked parameter.Type) dispositions, dependencies
-                    | _ -> dispositions, dependencies
-                | HirListAdd(_, receiver, added, _, _, _, HirPropagate _) ->
-                    let receiverDispositions, receiverDependencies = analyzeExpression false receiver
-                    let addedDispositions, addedDependencies = analyzeExpression true added
-
-                    Set.union receiverDispositions addedDispositions, Set.union receiverDependencies addedDependencies
-                | HirListAdd(_, receiver, added, _, _, _, HirCapture) -> many [ receiver; added ]
-                | HirSmallListSet(receiver, index, added, _, _, _, HirPropagate _) ->
-                    let receiverDispositions, receiverDependencies = analyzeExpression false receiver
-                    let indexDispositions, indexDependencies = analyzeExpression false index
-                    let addedDispositions, addedDependencies = analyzeExpression true added
-
-                    Set.unionMany [ receiverDispositions; indexDispositions; addedDispositions ],
-                    Set.unionMany [ receiverDependencies; indexDependencies; addedDependencies ]
-                | HirSmallListSet(receiver, index, added, _, _, _, HirCapture) -> many [ receiver; index; added ]
-                | HirInterfaceCall(subject, interfaceId, slot, _, _, values, interfaceArguments) ->
-                    interfaceTarget subject interfaceId interfaceArguments slot
-                    |> Option.map (fun target -> call target values)
-                    |> Option.toList
-                    |> List.fold
-                        (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
-                            Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
-                        (many values)
-                | HirBoxCreate(_, _, values) ->
-                    values
-                    |> List.choose directTakenLocal
-                    |> List.filter (snd >> (=) parameterLocal)
-                    |> List.fold
-                        (fun (dispositions, dependencies) _ -> Set.add Returned dispositions, dependencies)
-                        (many values)
-                | HirStructuredCallbackScope(_, values) ->
-                    let dispositions, dependencies = many values
-
-                    values
-                    |> List.indexed
-                    |> List.choose (fun (index, value) ->
-                        match value.Kind with
-                        | HirPass(_, Take, true, _, { Kind = HirLocal local })
-                        | HirTransfer(true, _, { Kind = HirLocal local }) -> Some(index, local)
-                        | _ -> None)
-                    |> List.filter (snd >> (=) parameterLocal)
-                    |> List.fold
-                        (fun (dispositions, dependencies) (index, _) ->
-                            match index with
-                            | 1 -> Set.add (EnvironmentDischarged parameter.Type) dispositions, dependencies
-                            | _ -> dispositions, dependencies)
-                        (dispositions, dependencies)
-                | HirFail(_, nested, _, HirPropagate _) -> analyzeExpression true nested
-                | HirFail(_, nested, _, HirCapture) -> analyzeExpression false nested
-                | HirTransfer(_, _, nested)
-                | HirOpaquePack(_, nested)
-                | HirErasedPack(_, _, nested)
-                | HirPass(_, _, _, _, nested)
-                | HirUnary(_, nested)
-                | HirField(nested, _)
-                | HirIs(nested, _, _, _, _) -> analyzeExpression inFailurePayload nested
-                | HirBinary(left, _, right) -> many [ left; right ]
-                | HirProduct(_, fields) -> fields |> List.map snd |> many
-                | HirFixedArray values -> many values
-                | HirFixedArrayRepeat(value, _) -> analyzeExpression inFailurePayload value
-                | HirSumCase(_, _, values) -> many values
-                | HirMatch(subject, _, arms, _) ->
-                    subject
-                    :: (arms
-                        |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
-                    |> many
-                | HirCatch(left, _, right, _) -> many [ left; right ]
-                | HirTryResult(({ Kind = HirLocal local } as nested), _, _, _, _, _, _, HirPropagate _) when
-                    local = parameterLocal
-                    ->
-                    let dispositions, dependencies = analyzeExpression inFailurePayload nested
-                    Set.add Returned dispositions, dependencies
-                | HirAttempt(nested, _, _, _, _)
-                | HirTryResult(nested, _, _, _, _, _, _, _)
-                | HirAwait(_, nested) -> analyzeExpression inFailurePayload nested
-                | _ -> Set.empty, Set.empty
-
-            and statement =
-                function
-                | HirLocalDeclaration(_, _, value, _)
-                | HirAssignment(_, value, _)
-                | HirExpressionStatement(value, _)
-                | HirReturn(_, value, _) -> analyzeExpression false value
-                | HirFieldAssignment(target, value, _) ->
-                    let firstRead, firstTake = analyzeExpression false target
-                    let secondRead, secondTake = analyzeExpression false value
-                    Set.union firstRead secondRead, Set.union firstTake secondTake
-                | HirIf(condition, yes, no, _) ->
-                    sequence (HirExpressionStatement(condition, condition.Origin) :: yes @ no)
-                | HirWhile(condition, nested, _) ->
-                    sequence (HirExpressionStatement(condition, condition.Origin) :: nested)
-                | HirLoop(nested, _)
-                | HirAwaitFor(nested, _)
-                | HirBlock(nested, _) -> sequence nested
-                | HirUse(_, _, target, value, _) ->
-                    let dispositions, dependencies = analyzeExpression false value
-
-                    match value.Kind with
-                    | HirLocal local
-                    | HirTransfer(true, _, { Kind = HirLocal local }) when local = parameterLocal ->
-                        let disposition =
-                            match target with
-                            | StaticCleanupTarget target -> Discharged target
-                            | CallableEnvironmentCleanupTarget typeId -> EnvironmentDischarged typeId
-
-                        Set.add disposition dispositions, dependencies
-                    | _ ->
-                        match value.Kind with
-                        | HirUnary(HirOwnedArrayFromList,
-                                   { Kind = HirPass(_, Take, true, _, { Kind = HirLocal local }) })
-                        | HirUnary(HirBoxIntoInner, { Kind = HirTransfer(true, _, { Kind = HirLocal local }) }) when
-                            local = parameterLocal
-                            ->
-                            // A registered payload cleanup discharges the consumed
-                            // container too. Callable environment discharge remains
-                            // restricted to the original callable owner.
-                            let disposition =
-                                match target with
-                                | StaticCleanupTarget cleanup -> Discharged cleanup
-                                | CallableEnvironmentCleanupTarget _ -> Transferred value.Type
-
-                            Set.add disposition dispositions, dependencies
-                        | _ -> dispositions, dependencies
-                | HirDefer(_, target, captures, _) when
-                    captures
-                    |> List.exists (fun (local, mode, _, _) -> local = parameterLocal && mode = Take)
-                    ->
-                    (directDisposition target |> Option.toList |> Set.ofList), Set.empty
-                | _ -> Set.empty, Set.empty
-
-            and sequence statements =
-                statements
-                |> List.map statement
-                |> List.fold
-                    (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
-                        Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
-                    (Set.empty, Set.empty)
-
-            sequence body.Statements
-
         let isBox = HirTypes.isBoxWithFacts (typeDefinitions)
 
         // The published row set (IE-04): under the program's Copy bound, as the binder.
@@ -610,6 +812,49 @@ module internal HirCallContracts =
                 typeDefinitions,
                 HirFacts.copyBoundTypes program
             )
+
+        // Whether a callee may hand a Take argument back: its declared result (of the template, for
+        // an application) can hold storage, read as FunctionSummaries.analyzeTake reads it.
+        let handsBack target =
+            let semanticTarget = dispositionFunctionWithFacts functionApplicationsById target
+
+            match
+                Map.tryFind semanticTarget bodiesById,
+                Map.tryFind semanticTarget applicationTemplates,
+                Map.tryFind semanticTarget importedFunctionsById
+            with
+            | Some body, _, _ -> Some body.ResultType
+            | None, Some template, _ -> Some template.Body.ResultType
+            | None, None, Some imported -> Some imported.ResultType
+            | None, None, None -> None
+            |> Option.forall (rowDispositionCopy >> not)
+
+        // The one total rule (ownership.md: "one verified disposition … on every failure edge … An
+        // incomplete or merely assumed disposition rejects"; FALLIBLE-JOIN-DISPOSITION-001, BP-R43),
+        // mirrored by hand from the binder's FunctionSummaries.analyzeTake: every move of the owner
+        // reaches a recognised disposition site, or that path publishes nothing. HIR049 compares it
+        // with the published rows, so it verifies lowering fidelity and forged dispositions; a gap in
+        // the rule itself is shared with the binder (BP-R61).
+        let sites =
+            { Direct = directDisposition
+              HandsBack = handsBack
+              Copy = rowDispositionCopy
+              InterfaceTarget = interfaceTarget }
+
+        let analyzeDisposition (body: HirBody) (parameter: HirParameter) =
+            let index =
+                body.Parameters
+                |> List.findIndex (fun value -> value.LocalId = parameter.LocalId)
+
+            let flow = walkOwner sites body index
+
+            if not flow.Invocations.IsEmpty then
+                invocationDependencies[(body.FunctionId, index)] <- flow.Invocations
+
+            if flow.Incomplete then
+                Set.empty, Set.empty
+            else
+                flow.Dispositions, flow.Dependencies
 
         let requiredDispositionIndices (body: HirBody) =
             body.Parameters
@@ -1306,6 +1551,7 @@ module internal HirCallContracts =
                                                   | _ -> true
                                               | Committed target ->
                                                   directDisposition target <> Some(Committed target)
+                                                  || handsBack target
                                               | Invoked typeId ->
                                                   match Map.tryFind typeId typeDefinitions with
                                                   | Some { Kind = HirCallable contract } ->

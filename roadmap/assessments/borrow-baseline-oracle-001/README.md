@@ -516,3 +516,16 @@ otherwise stand.
     the `HeapAlloc`/`HeapFree` pair in `lib/Std.Sys.Sync.RwLock`) never passes the oracle's
     allocate and retire helpers. It is neither quarantined nor poisoned, and a use after its
     release is not detected.
+
+## 2026-10-15: control (iii) after the C33 fix
+
+[SCRATCH-CLAIM-CONTAINER-ESCAPE-001](../scratch-claim-container-escape-001/README.md) rejects
+original c1 and c3 at compile time (SEM351), so the original-probe rows now assert that rejection
+in both instrumentation modes, and c1-read's safe escape no longer builds. Control (iii) keeps c1's
+State/Resource/Resources recipe, collects inside the scratch region and lets the claim's control
+address leave the region only through the unsafe native observer: `oracle_observe` keeps it,
+and after the region `oracle_report` reads the payload and performs the escaped claim's release
+(the strong-count decrement normal cleanup does). Ordinary: exit 42, stdout `00000028`. Oracle:
+stdout `dddddddd`, exit 125 with the exact marker; the quarantine sweep catches the release write.
+A read-only escape is outside T1.4's stated detection limits: the read shows the poison bytes but
+raises no marker. The O22 safe neighbour (`c1-safe.buk`) collects with an inline loop.

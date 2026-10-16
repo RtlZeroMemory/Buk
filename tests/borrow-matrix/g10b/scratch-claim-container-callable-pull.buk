@@ -1,0 +1,79 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// Mirror of the corpus case tests/corpus/fail/memory-safety/scratch-claim-container-callable-pull.buk.
+// C33 round-1 F4 (h): a callable parameter's result stored into the other Change input.
+module Main;
+import Std.Kernel.{Discharge};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+func Pull(change source: Resources): Option[Resource] { return source.Next(); }
+func Step(change source: Resources, change items: List[Resource], func pull(change Resources): Option[Resource]): bool
+{
+    return match pull(change source)
+    {
+        .None => false,
+        .Some(item) => { items.AddReserved(take item); true },
+    };
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use source = Resources.Create(take state.Retain());
+        use items = try List[Resource].Create(0, discharge: policy);
+        try items.Reserve(1);
+        Step(change source, change items, Pull);
+        return take items;
+    }
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

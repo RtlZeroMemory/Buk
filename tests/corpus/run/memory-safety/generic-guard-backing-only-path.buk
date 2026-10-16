@@ -3,7 +3,10 @@
 // expect-exit: 42
 // Generic RwLock guards: each application's contract is its template's summary, whose
 // raw-pointer Native path is backed by the lock and not borrowed, so a guard's borrows
-// of the lock do not conflict with each other.
+// of the lock do not conflict with each other. The lock is registered directly (`use lock = take
+// incoming;`): the former `Keep(take incoming)` hand-back is the pinned false rejection
+// fail/control/fallible-take-use-handed-back-owner (FALLIBLE-JOIN-DISPOSITION-001, BP-R43 J3,
+// ruling BP-R51: recognising it needs a call-result identity fact, BB1 / FALLIBLE-TAKE-RECLAIM-001).
 module Main;
 import Std.Sync.{RwLock};
 union Error { Bad }
@@ -11,10 +14,9 @@ struct Cell { Value: i32; }
 func Write(value: MutView[Cell], replacement: i32): i32 { value.Value = replacement; return value.Value; }
 func Set(change value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; }
 func Read(value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { return value.Value; }
-func Keep(take value: RwLock[Cell]): RwLock[Cell] { return take value; }
 func Use(take incoming: RwLock[Cell]): i32 fails Error
 {
-    use lock = Keep(take incoming);
+    use lock = take incoming;
     { use readGuard = lock.ReadLock(); let first = readGuard.Value().Value; }
     { use writeGuard = lock.WriteLock(); let second = Write(writeGuard.Value(), 20); }
     let changed = try lock.WithWrite(Set);

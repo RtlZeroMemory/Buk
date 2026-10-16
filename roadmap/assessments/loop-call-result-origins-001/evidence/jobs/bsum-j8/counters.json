@@ -1,0 +1,96 @@
+{
+ "outcome": "ok",
+ "codegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+ "measuredObjectBytes": 54864,
+ "measuredExecutableBytes": 229376,
+ "counters": [
+  {
+   "name": "contracts-inferred",
+   "value": 6
+  },
+  {
+   "name": "contracts-precomputed",
+   "value": 5
+  },
+  {
+   "name": "files-parsed",
+   "value": 20
+  },
+  {
+   "name": "functions-lowered",
+   "value": 588
+  },
+  {
+   "name": "functions-materialized-speculative",
+   "value": 40
+  },
+  {
+   "name": "functions-verified",
+   "value": 647
+  },
+  {
+   "name": "functions-verified-speculative",
+   "value": 646
+  },
+  {
+   "name": "functions-verified-transient",
+   "value": 201
+  },
+  {
+   "name": "instantiated-summary-application-calls",
+   "value": 173
+  },
+  {
+   "name": "instantiated-summary-application-elisions",
+   "value": 19888
+  },
+  {
+   "name": "instantiated-summary-component-size-1",
+   "value": 585
+  },
+  {
+   "name": "instantiated-summary-component-size-3",
+   "value": 1
+  },
+  {
+   "name": "instantiated-summary-inference-evaluations",
+   "value": 462
+  },
+  {
+   "name": "instantiated-summary-inference-passes",
+   "value": 510
+  },
+  {
+   "name": "instantiated-summary-inference-reused-components",
+   "value": 0
+  },
+  {
+   "name": "instantiated-summary-inference-work",
+   "value": 32853
+  },
+  {
+   "name": "instantiated-summary-recursive-component-size-1",
+   "value": 3
+  },
+  {
+   "name": "instantiated-summary-recursive-component-size-3",
+   "value": 1
+  },
+  {
+   "name": "link-store-miss",
+   "value": 1
+  },
+  {
+   "name": "llvm-text-renders",
+   "value": 0
+  },
+  {
+   "name": "partition-store-published",
+   "value": 25
+  },
+  {
+   "name": "projection-signer-created",
+   "value": 1
+  }
+ ]
+}

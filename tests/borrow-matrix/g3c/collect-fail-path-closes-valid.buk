@@ -1,0 +1,80 @@
+// deps: Std.Kernel
+// expect-verdict: accept 41
+// Collect whose iterator fails after yielding one Resource: the collected item is discharged on the
+// failure path exactly once (Close counts its calls; exit = 40 + closes, a double discharge exits 42).
+// Valid variant of g3c/default-collect-claim-change-helper (items keep no backing of the iterator;
+// SCRATCH-CLAIM-CONTAINER-ESCAPE-001, ruling BP-R24). CB1 would restore the original.
+module Main;
+import Std.Kernel.{Discharge, From, Iterator};
+
+enum StepError { Broken }
+enum RunError { Failed }
+
+@must_drop struct Resource
+{
+    Hits: MutPtr[i32];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        unsafe "Hits points at Run's counter, which outlives every Resource"
+        {
+            self.Hits.Write(self.Hits.Read().WrappingAdd(1));
+        }
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    Hits: MutPtr[i32];
+
+    func Next(change self): Option[Resource] fails StepError
+    {
+        if self.Remaining <= 0 { fail StepError.Broken; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { Hits: self.Hits });
+    }
+}
+conform Resources to Iterator;
+
+conform RunError to From[StepError]
+{
+    func From(take value: StepError): RunError [pure, noalloc] { return RunError.Failed; }
+}
+conform RunError to From[AllocError]
+{
+    func From(take value: AllocError): RunError [pure, noalloc] { return RunError.Failed; }
+}
+
+func Run(using policy: ResourcePolicy, in storage: Allocator, hits: MutPtr[i32]): i32 fails RunError
+{
+    var source = Resources { Remaining: 1, Hits: hits };
+    use items = try source.Collect[ResourcePolicy](in: storage);
+    return 0;
+}
+
+func Count(using policy: ResourcePolicy, in storage: Allocator, hits: MutableSpan[i32]): i32 fails RunError
+{
+    unsafe "the counter outlives every Resource Run creates; Run returns before Count does"
+    {
+        return try Run(policy: policy, hits: hits.AsPointer());
+    }
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    var hits: [i32; 1] = [0];
+    let r = Count(policy: policy, hits: (change hits)[..]) catch { _ => 40, };
+    return r + hits[0];
+}

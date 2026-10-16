@@ -1,0 +1,24 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// C33 round-1 F4 (n3), source-free: an imported Pull(change source) result (a claim retained from
+// its Change input) stored into a List returned from the scratch block.
+module Main;
+import Lib.{State, Resource, Resources, ResourcePolicy, Pull};
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use source = Resources.Create(take state.Retain());
+        use items = try List[Resource].Create(0, discharge: policy);
+        try items.Reserve(1);
+        items.AddReserved(Pull(change source));
+        return take items;
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

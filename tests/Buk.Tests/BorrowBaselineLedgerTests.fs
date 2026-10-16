@@ -602,7 +602,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
               yield "precision/BA11-unnamed-neighbor/" + name
           yield "precision/REPLACE-native-mutateOld-false" ]
 
-    // BP-R22/R28/R32/R37/R45 integration observations: rows the integration adds from executed probes, each pinned
+    // BP-R22/R28/R32/R37/R45 and H integration observations: rows the integration adds from executed probes, each pinned
     // by a reduced case whose current outcome the "BP-R22 census probes" test asserts.
     let integrationKeys =
         [ "integration-observation/BP-R22/holder-from-scratch-MIR062"
@@ -620,7 +620,9 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "integration-observation/BP-R49/replace-struct-literal-HIR004"
           "integration-observation/BP-R49/closure-token-scratch-escape"
           "integration-observation/BP-R53/x-field-loop-view-SEM351"
-          "integration-observation/BP-R55/x-field-wrong-diagnostic" ]
+          "integration-observation/BP-R55/x-field-wrong-diagnostic"
+          "integration-observation/BP-R61/mutable-alias-retention"
+          "integration-observation/H/two-token-fn-HIR054" ]
 
     // Confirmed or contract-unsound soundness rows that stay open through Sprint 1 (BP-R22,
     // BP-R28, BP-R32); their repairs land in the soundness bundle after it.
@@ -629,6 +631,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "fallible-join/a/"
           "integration-observation/BP-R32/"
           "integration-observation/BP-R45/"
+          "integration-observation/BP-R61/"
           "integration-observation/BP-R49/closure-token-scratch-escape"
           "integration-observation/BP-R28/consumer-generic-step-ABI002"
           "integration-observation/BP-R28/closure-capture-scratch-escape"
@@ -1188,7 +1191,8 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
 
                 // BP-R32: contract-unsound rows Sprint 1 rules open (C33 and its family, Join(a),
                 // C06 coincident liveness) close only through a reviewed contract repair, never by
-                // adjudication or shrinkage on an observation alone.
+                // adjudication or shrinkage on an observation alone. Programme ejection (OR5) is not closure:
+                // an ejected row stays a programme-owned open obligation with its reentry.
                 if sprintOneOpenSoundness key then
                     let repair = row.["contractRepair"]
 
@@ -1207,7 +1211,8 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                             && hash (Path.Combine(root, evidence)) = field "reviewEvidenceSha256" repair)
 
                     check
-                        (repaired || (status = "open" && partition = "programme-owned"))
+                        (repaired
+                         || ((status = "open" || status = "ejected") && partition = "programme-owned"))
                         ("sprint 1 open soundness row " + id)
 
                 let mechanism = row.["mechanism"]
@@ -1440,6 +1445,16 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                     if key.StartsWith("claim/C33/") && outcome = "non-detection" then
                         check (status = "open" && kind = "soundness") ("C33 non-detection clearance " + id)
 
+                    // BP-R90: a soundness row closes only on an observation that rejects its
+                    // program (the BP-R22 MIR062 row's expected internal error included). A
+                    // reviewed contract repair never turns an accepted observation into a closure.
+                    if status = "adjudicated" && (sprintOneOpenSoundness key || kind = "soundness") then
+                        check
+                            (outcome = "rejected"
+                             || (key = "integration-observation/BP-R22/holder-from-scratch-MIR062"
+                                 && outcome = "internal-error"))
+                            ("soundness closure on an unrejected observation " + id)
+
                     check
                         (field "phase" observation <> "post-performance"
                          || field "phase" ledger = "post-performance")
@@ -1671,11 +1686,13 @@ type BorrowBaselineLedgerTests() =
                 (Path.Combine(root, "buk.toml"))
                 output
 
+        // The BP-R22 MIR062 probe (C33 v6, a Holder keeping scratch region 'temp's allocation backing
+        // returned out of the region) is the located rejection the language requires since
+        // SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness integration; BP-R66): SEM351, never acceptance.
         match build "bp-r22-holder-from-scratch-mir062" with
-        | Ok _ -> Assert.Fail "the BP-R22 MIR062 probe compiled; re-adjudicate its census row"
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            Assert.Fail($"the BP-R22 MIR062 probe now reports user diagnostics: %A{diagnostics}")
-        | Error failure -> Assert.Contains("MIR062", $"%A{failure}")
+            Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
+        | other -> Assert.Fail($"the BP-R22 MIR062 probe: expected the C33 rejection SEM351, got %A{other}")
 
         // BP-R44: the SplitAtMut cursor probe (MIR061 family, DIAG-003 item 13) keeps its internal failure.
         match build "bp-r44-m1-splitatmut-mir061" with
@@ -1691,6 +1708,13 @@ type BorrowBaselineLedgerTests() =
         | Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         | other ->
             Assert.Fail($"the BP-R49 HIR004 probe: expected the TV-13 admission (accepted, exit 42), got %A{other}")
+
+        // H: the C33 writer's two-token probe (scratch Shared stored through slot.Replace) fails consumer verification.
+        match build "h-hir054-two-token-fn" with
+        | Ok _ -> Assert.Fail "the HIR054 two-token probe compiled; re-adjudicate its census row"
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Fail($"the HIR054 two-token probe now reports user diagnostics: %A{diagnostics}")
+        | Error failure -> Assert.Contains("HIR054 invalid Copy read through View", $"%A{failure}")
 
         // BP-R53: the read-first field-store loop (false rejection) and its unsafe twin are both SEM351 today.
         for name in
@@ -1712,6 +1736,75 @@ type BorrowBaselineLedgerTests() =
             child.WaitForExit()
             Assert.Equal(42, child.ExitCode)
         | other -> Assert.Fail($"the split neighbour must be accepted: %A{other}")
+
+    // BP-R28 C33 cohort (closure capture, stated-contract Look input, failure payload): Sprint 1 recorded
+    // each probe as accepted with an oracle violation. SCRATCH-CLAIM-CONTAINER-ESCAPE-001 repairs them in
+    // the soundness integration (BP-R86): each is SEM351 and never builds.
+    [<Theory>]
+    [<InlineData("bp-r28-closure-both")>]
+    [<InlineData("bp-r28-closure-change-shared")>]
+    [<InlineData("bp-r28-closure-drive-helper")>]
+    [<InlineData("bp-r28-closure-look-source")>]
+    [<InlineData("bp-r28-stated-contract-look-input")>]
+    [<InlineData("bp-r28-failure-payload-r1")>]
+    [<InlineData("bp-r28-failure-payload-r3")>]
+    member _.``BP-R28 C33 cohort probes are rejected after the soundness bundle``(name: string) =
+        let source =
+            File.ReadAllText(
+                Path.Combine(
+                    BorrowBaselineLedger.root,
+                    "roadmap/assessments/borrow-baseline-integration-001/probes",
+                    name + ".buk"
+                )
+            )
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        match
+            Buk.Compiler.Service.buildWithOptionsFor
+                (Buk.Compiler.BuildRequest.ofProcess ())
+                { Inspect = false }
+                "baseline"
+                (Path.Combine(root, "buk.toml"))
+                (Path.Combine(root, "out"))
+        with
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
+        | other -> Assert.Fail($"{name}: expected the C33 rejection SEM351, got %A{other}")
+
+    // Soundness integration census probes (BORROW-SOUNDNESS-INTEGRATION-001), asserted at today's outcome,
+    // never as known-failure marks:
+    // - era1 n9 (BP-R67): a MutView token stored with List.AddReserved and consumed by `for x in take`
+    //   writes a span of `a`, which dies first. Accepted, exit 1 instead of 42 (a dangling read of a
+    //   dead stack array, which the heap oracle does not track). Census row
+    //   soundness/era1-n9-list-token-for-take, owner BORROW-CORE-001 TOTAL-MIR, which must flip this to SEM202.
+    // - C06 review probe h27: ConsumerVerification HIR027 on `var kk = k` of a loop pattern binding
+    //   (fail-closed internal error, census row internal-error/c06-review-h27-loop-pattern-binding-HIR027).
+    [<Fact>]
+    member _.``soundness integration census probes retain today's outcome``() =
+        let build (path: string) =
+            let root =
+                Helpers.tempKernelSourcePackage (File.ReadAllText(Path.Combine(BorrowBaselineLedger.root, path)))
+
+            Buk.Compiler.Service.buildWithOptionsFor
+                (Buk.Compiler.BuildRequest.ofProcess ())
+                { Inspect = false }
+                "baseline"
+                (Path.Combine(root, "buk.toml"))
+                (Path.Combine(root, "out"))
+
+        match build "roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk" with
+        | Ok artifact -> Assert.Equal(1, Helpers.run artifact.ExecutablePath)
+        | other -> Assert.Fail($"n9 changed outcome; re-adjudicate its census row: %A{other}")
+
+        match
+            build
+                "roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk"
+        with
+        | Ok _ -> Assert.Fail "the h27 HIR027 probe compiled; re-adjudicate its census row"
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Fail($"the h27 HIR027 probe now reports user diagnostics: %A{diagnostics}")
+        | Error failure -> Assert.Contains("HIR027 loop body retires outer local", $"%A{failure}")
 
     [<Fact>]
     member _.``retained sources live marks stubs and pins reconcile``() =
@@ -1936,14 +2029,17 @@ type BorrowBaselineLedgerTests() =
             (find "internal/VERIFIER-CONFORMANCE-").["historicalPins"].[0].["packageFiles"].["lib.buk"] <-
                 JsonValue.Create(String.replicate 64 "0")
         | "c33-adjudicated-on-acceptance" ->
-            // Closure by adjudication on an accepted observation, all other closure checks satisfied.
+            // Closure by adjudication on an accepted observation, all other closure checks satisfied,
+            // with C33's reviewed repair attached (BP-R90): the repair does not make it a closure.
             let c33 = find "claim/C33/c1"
             let observation, _ = BorrowBaselineLedger.observationFixture ledger c33
             set observation "outcome" "accepted"
             set c33 "status" "adjudicated"
             c33.["openGaps"] <- JsonArray()
         | "join-a-shrinkage" ->
+            // Shrinkage is no closure without a reviewed repair; the fault removes JOIN's attached repair.
             let join = find "fallible-join/a/p-struct"
+            join.["contractRepair"] <- null
             set join "partition" "shrinkage"
             join.["shrinkage"] <- JsonNode.Parse("""{"reason":"reviewed","reviewEvidence":"review.md"}""")
         | "duplicate-gap" ->
@@ -2006,7 +2102,7 @@ type BorrowBaselineLedgerTests() =
             | "partition-count-drift" -> "partition accounting drift "
             | "present-pin-hash-drift" -> "historical pin hash "
             | "present-pin-package-drift" -> "historical pin package drift "
-            | "c33-adjudicated-on-acceptance"
+            | "c33-adjudicated-on-acceptance" -> "soundness closure on an unrejected observation "
             | "join-a-shrinkage" -> "sprint 1 open soundness row "
             | "c33-non-detection" -> "C33 non-detection clearance "
             | "duplicate-gap" -> "duplicate gap "

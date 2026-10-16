@@ -112,14 +112,14 @@ type WorkerBudgetTests() =
         use canceled = new CancellationTokenSource()
 
         let owner =
-            Task.Run(fun () ->
+            Helpers.dedicated (fun () ->
                 SingleFlightLru.obtain table CancellationToken.None (fun wait -> wait ()) key Ok (fun () ->
                     entered.Set()
                     Assert.True(release.Wait timeout)
                     Ok 42))
 
         let waiter =
-            Task.Run(fun () ->
+            Helpers.dedicated (fun () ->
                 Assert.True(entered.Wait timeout)
 
                 budget.Run(
@@ -149,7 +149,11 @@ type WorkerBudgetTests() =
                             true
                 ))
 
-        try
+        let cleanup _ =
+            canceled.Cancel()
+            release.Set()
+
+        Helpers.runGated timeout (fun () -> [ waiter :> Task; owner :> Task ]) cleanup (fun () ->
             Assert.True(waiting.Wait timeout)
             Assert.True(SpinWait.SpinUntil((fun () -> budget.Active = 0), timeout))
             canceled.Cancel()
@@ -158,11 +162,7 @@ type WorkerBudgetTests() =
             Assert.False(owner.IsCompleted)
             release.Set()
             Assert.True(owner.Wait timeout)
-        finally
-            canceled.Cancel()
-            release.Set()
-            waiter.GetAwaiter().GetResult() |> ignore
-            owner.GetAwaiter().GetResult() |> ignore
+            owner.GetAwaiter().GetResult() |> ignore)
 
         Assert.Equal(Ok 42, owner.GetAwaiter().GetResult())
 
@@ -241,7 +241,7 @@ type WorkerBudgetTests() =
         use release = new ManualResetEventSlim(false)
 
         let run =
-            Task.Run(fun () ->
+            Helpers.dedicated (fun () ->
                 budget.Map(
                     jobs,
                     CancellationToken.None,
@@ -271,7 +271,7 @@ type WorkerBudgetTests() =
 
         let requests =
             Array.init 2 (fun request ->
-                Task.Run(fun () ->
+                Helpers.dedicated (fun () ->
                     budget.Run(
                         CancellationToken.None,
                         fun () ->
@@ -336,7 +336,7 @@ type WorkerBudgetTests() =
         let mutable calls = 0
 
         let waiting =
-            Task.Run(fun () ->
+            Helpers.dedicated (fun () ->
                 entered.Set()
                 budget.Run(cancellation.Token, fun () -> Interlocked.Increment(&calls)))
 
@@ -359,7 +359,7 @@ type WorkerBudgetTests() =
         use entered = new CountdownEvent(2)
 
         let run =
-            Task.Run(fun () ->
+            Helpers.dedicated (fun () ->
                 budget.Run(
                     CancellationToken.None,
                     fun () ->
@@ -437,7 +437,7 @@ type WorkerBudgetTests() =
 
         let entered =
             Array.init 2 (fun _ ->
-                Task.Run(fun () ->
+                Helpers.dedicated (fun () ->
                     budget.Run(CancellationToken.None, fun () -> both.SignalAndWait(TimeSpan.FromSeconds 5.0))))
 
         Assert.True(Task.WaitAll(entered |> Array.map (fun task -> task :> Task), timeout))

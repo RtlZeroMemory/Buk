@@ -1,0 +1,41 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C33 round 4 (BP-R79), r1: a MutView[i32] token into a scratch-allocated list beside a
+// MutView[Resource] token. An i32 referent holds no allocation backing, so it retains nothing
+// into the other referent. Before round 4: SEM329 (referent backing of any token).
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Look2(a: MutView[Resource], b: MutView[i32]): i32 { return b.Get(); }
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use s = try Shared[State].Create(State { Value: 40 });
+    use xs = try List[Resource].Create(1, discharge: policy);
+    xs.AddReserved(Resource { State: s.Retain() });
+    var n = 0;
+    scratch 256 as temp
+    {
+        var ints = try List[i32].Create(1, in: temp);
+        ints.AddReserved(2);
+        let xspan = xs.AsMutableSpan();
+        let ispan = ints.AsMutableSpan();
+        match xspan.GetMutChecked(0)
+        {
+            .None => {},
+            .Some(a) => { match ispan.GetMutChecked(0) { .None => {}, .Some(b) => { n = Look2(a, b); }, }; },
+        };
+    }
+    return s.Get().Value + n;
+}
+export func Main(in storage: Allocator): i32 { let policy = ResourcePolicy.Active; return Run(policy: policy) catch { _ => 0, }; }

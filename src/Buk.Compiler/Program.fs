@@ -505,7 +505,7 @@ module Program =
                 setting CommandLine.Flag.HeapCeiling CompileHost.DefaultHeapCeilingBytes
             with
             | Ok seconds, Ok ceiling ->
-                // AppContext.BaseDirectory names the image under its apphost and under `dotnet`.
+                // AppContext.BaseDirectory names the image whose self-contained apphost started the host.
                 let pipe =
                     option CommandLine.Flag.Pipe
                     |> Option.defaultWith (fun () -> CompileHostProtocol.pipeName AppContext.BaseDirectory)

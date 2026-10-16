@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM174
+// BP-R61 Join(a) family, mutable-alias retention (reduced from rev-join r3 mutview; siblings mutviewtake,
+// mutviewstruct, spanalias): Keep stores the Take owner through a MutView into caller-local storage while
+// Save publishes Committed(Keep). Accepted today (exit 42; the owner is reclaimed once, a false fact, not
+// wrong code). Owner FALLIBLE-TAKE-RECLAIM-001 / BB1, Sprint 4.
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Eat(take l: List[i32]) { return; }
+func Keep(w: MutView[Holder], take l: List[i32]) { w.Set(take Holder { L: take l }); }
+func Save(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var arr: [Holder; 1] = [Holder { L: Make() }]; var m = arr.AsMutableSpan(); let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; Keep(w, take l); return try FA(v); }
+export func Main(in storage: Allocator): i32 { let a = Save(1, Make()) catch { _ => 42, }; return a; }

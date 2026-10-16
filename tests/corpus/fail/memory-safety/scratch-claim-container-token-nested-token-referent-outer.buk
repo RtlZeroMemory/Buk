@@ -1,0 +1,35 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 15:86
+// Soundness integration (BP-R92), z2 twin: census residual/token-inside-aggregate-callee-store,
+// owner BORROW-PRECISION-001. Sound: the stored value lives in the outer storage (origin/main
+// 62e65c837: native 42, oracle 42, no violation). Rejected fail-closed: no retention reaches the
+// referent of a write token held inside an aggregate (or the referent backing of a source token
+// held inside one), so the callee admits only the token's own referent. Its unsafe twin is
+// scratch-claim-container-token-nested-token-referent; re-admitting it needs a NEW mechanism,
+// caller-side retention through aggregate token fields.
+module Main;
+struct Holder { O: Option[Box[i32]]; }
+view struct VW { B: MutView[Holder]; D: MutView[Holder]; }
+func Clob(in storage: Allocator): i32 { var q = List[i32].Create(64) catch { _ => trap, }; var i = 0; while i < 64 { q.AddReserved(7); i = i + 1; } return i32.Truncate(q.Count()); }
+func Mv(a: MutView[VW]) { let e = Holder { O: .None }; let hd = a.D.Replace(take e); a.B.Set(take hd); return; }
+export func Main(in storage: Allocator): i32
+{
+    var arr: [Holder; 1] = [Holder { O: .None }];
+    scratch 512 as temp
+    {
+        let b = Box[i32].Create(41, in: storage) catch { _ => trap, };
+        var ins: [Holder; 1] = [Holder { O: .Some(take b) }];
+        var m = arr.AsMutableSpan();
+        var n = ins.AsMutableSpan();
+        let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let w2 = match n.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        var vws: [VW; 1] = [VW { B: w, D: w2 }];
+        var vs = vws.AsMutableSpan();
+        let mv = match vs.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        Mv(mv);
+    }
+    let c = Clob();
+    let v = match arr[0].O { .None => 9, .Some(x) => x.Get() + 0, };
+    return v + 1 + c - 64;
+}

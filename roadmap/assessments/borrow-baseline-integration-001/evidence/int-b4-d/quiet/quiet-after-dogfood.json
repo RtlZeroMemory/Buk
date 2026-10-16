@@ -1,0 +1,35 @@
+{
+  "label": "after-dogfood",
+  "at": "2026-10-15T10:46:21.9284325+04:00",
+  "machine": "NULLPTRXDE",
+  "os": "Microsoft Windows 11 Pro 10.0.26200",
+  "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor           ",
+  "logicalProcessors": 16,
+  "physicalMiB": 63131.0,
+  "freePhysicalMiB": 37431.0,
+  "freeCommitMiB": 35198.0,
+  "cpuPercentSamples": [
+    12.1,
+    4.7,
+    12.7,
+    7.9,
+    8.8,
+    7.0,
+    6.8,
+    18.9,
+    2.4,
+    0.4
+  ],
+  "cpuPercentMean": 8.2,
+  "processCount": 357,
+  "busyProcesses": [
+    {
+      "name": "pwsh",
+      "id": 23472,
+      "cpuMsIn5s": 328.0
+    }
+  ],
+  "heavyProcesses": [],
+  "dotnetSdk": "10.0.303",
+  "processorCountCap": null
+}

@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Valid twin of fail/borrow-solver/coincident-method-self-loop: `h.S` only ever views `other`,
+// so the `self.S` that `h.S = h.Pick(..)` reads at the point that ends its loan stays valid
+// across the reallocating `list.Add`.
+module Main;
+import Std.Kernel.{Rejected};
+struct Holder { S: Span[i32]; func Pick(self, first: bool, a: Span[i32]): Span[i32] { if first { return a; } return self.S; } }
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var other: [i32; 1] = [42; 1];
+    var h = Holder { S: other.AsSpan() };
+    var n = 0;
+    while n < 3 {
+        list.Add(7) catch { _ => trap, };
+        h.S = h.Pick(n == 0, other.AsSpan());
+        n = n + 1;
+    }
+    return Head(h.S);
+}

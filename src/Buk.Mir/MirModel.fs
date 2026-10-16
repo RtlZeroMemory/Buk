@@ -306,6 +306,49 @@ module internal MirValue =
         | MirInvokeFailure _
         | MirScratchAllocator _ -> []
 
+    /// Whether a value's own literal payload is present: a string constant built without its
+    /// bytes (Unchecked.defaultof, forged MIR) is not, and no producer builds one. Exhaustive
+    /// over MirValueKind (BA3): a new value form with a reference payload must state it.
+    let payloadPresent (value: MirValue) =
+        match value.Kind with
+        | MirStringConstant bytes -> ImmutableBytes.isValid bytes
+        | MirTransfer _
+        | MirPass _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirAwait _
+        | MirCall _
+        | MirInterfaceCall _
+        | MirAtomicOperation _
+        | MirFloatOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirFixedArrayValue _
+        | MirSumCase _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirProduct _
+        | MirBinary _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirFloatConstant _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirScratchAllocator _ -> true
+
     /// The closure a value creates at its root (a closed thunk's target), exhaustive over
     /// MirValueKind (BA3) so a new value form must state whether it creates one.
     let closedThunkTarget (value: MirValue) =
@@ -425,6 +468,51 @@ module internal MirValue =
         | MirBinary(nested, MirFixedArrayIndex, _) -> argumentWindowRoot nested
         // A computed value names no place: lowering reserves the source of a view it
         // forms at the consumer instead (its operand), and never any other value.
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirFloatConstant _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirFloatOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
+
+    /// A `change` argument's root (FALLIBLE-JOIN-DISPOSITION-001, BP-R58): `Some root` for a
+    /// Change pass, whose root is the frame local its place names (argumentWindowRoot), and
+    /// None for every other value. A taken owner beside a Change argument the caller does not
+    /// reach through a parameter may stay in that local storage (BA8 retention).
+    let changePassRoot (value: MirValue) =
+        match value.Kind with
+        | MirPass(_, Change, _, _, nested) -> Some(argumentWindowRoot nested)
+        | MirPass _
+        | MirLoadLocal _
+        | MirErasedPack _
+        | MirOpaquePack _
+        | MirField _
+        | MirCasePayload _
         | MirConstantParameter _
         | MirScalarConstantRecipe _
         | MirFloatConstant _
@@ -1951,6 +2039,35 @@ type ArgumentConflictAdvice =
       CopyLookParameter: bool
       WholeRootCapture: bool }
 
+/// Where a value that keeps an allocation's backing is stored or taken (AllocationBackingEscape).
+type AllocationBackingEscapeKind =
+    /// A body stores a value that keeps one input's allocation backing (a claim retained from
+    /// it, an owner moved out of it) into another, Change input outside its stated or inferred
+    /// retention (BA8). The violation's SourceLocal is the input whose backing the value keeps.
+    /// A store through a write token is never one: its caller retains the inputs it can carry
+    /// into the token's referent and checks them there (BorrowIssue.writeTokenRetentions).
+    | IntoChangeInput of target: LocalId * sourceMode: PassingMode
+    /// A body stores, through a write token, a value that keeps one input's allocation backing
+    /// where no retention reaches (rulings BP-R89 to BP-R92): through a token held inside an
+    /// aggregate parameter or reached through another token's referent (`tokenPath`, the
+    /// token's path below `holder`, such as `V` or `A.B`; `nested` when the store goes through
+    /// a token inside that token's referent), or, for a top-level token (empty `tokenPath`), a
+    /// value read through a token held inside another parameter. No contract can name a
+    /// token's referent (OD2b). SourceLocal is the input whose backing the value keeps.
+    | ThroughWriteToken of
+        holder: LocalId *
+        tokenPath: string *
+        nested: bool *
+        sourceMode: PassingMode *
+        holderMode: PassingMode
+    /// A value that keeps a scratch region's allocation backing leaves the body past the
+    /// region's end. The violation's SourceLocal is the region's allocator.
+    | PastScratchRegion
+    /// As PastScratchRegion, where the value reached what leaves through the referent of a
+    /// write token passed to a call (BorrowIssue.writeTokenRetentions): the token and the
+    /// call's location, named in a related note.
+    | RetainedPastScratchRegion of writeToken: LocalId * retainedAt: (BlockId * int)
+
 type MirSourceRule =
     /// The relation solver found a conflicting loan, access or invalidated backing but no
     /// witness pair for it.
@@ -1960,6 +2077,9 @@ type MirSourceRule =
     /// A borrowed value escapes into storage, a result or a failure without an authenticated
     /// relation to what it borrows from.
     | BorrowedResultEscape
+    /// A value that keeps an allocation's backing (not a borrow: it lends nothing) is stored
+    /// or taken where that backing cannot follow (C33, BA8; decision CB1 is open).
+    | AllocationBackingEscape of AllocationBackingEscapeKind
     /// A return, failure or Panic exit leaves a scratch block while an owner declared
     /// outside it still holds storage allocated in the region (SEM329 on that exit).
     | ScratchRegionExitHolder
@@ -2018,6 +2138,12 @@ type SourcedRuleViolation =
         SourceOrigin: TextRange option
         /// The violation's source local is a statement temporary (see BorrowConflictOrigins).
         SourceIsStatementTemporary: bool
+        /// The Change input an allocation-backing escape stores into (IntoChangeInput), the parameter
+        /// holding the write token it stores through (ThroughWriteToken), or the write token
+        /// a retained scratch escape went through (RetainedPastScratchRegion).
+        TargetOrigin: TextRange option
+        /// The call that retained the value through that write token (RetainedPastScratchRegion).
+        RetentionOrigin: TextRange option
         EnclosingFunctionOrigin: TextRange option
         InstantiationOrigin: TextRange option
         TemplateName: string option

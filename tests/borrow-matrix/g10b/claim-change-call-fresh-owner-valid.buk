@@ -1,0 +1,43 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Mirror of the corpus case tests/corpus/run/memory-safety/claim-change-call-fresh-owner-valid.buk.
+// C33 precision pin (P4, p19): a fresh owner returned by a Change-receiver call and stored into
+// another Change input keeps no backing of the receiver.
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func Create(take state: Shared[State]): Resources { return Resources { Remaining: 2, State: take state }; }
+    func One(change self): Resource { return Resource { State: self.State.Retain() }; }
+    func Peek(self): Resource { return Resource { State: self.State.Retain() }; }
+}
+func MakeFresh(change source: Resources, in storage: Allocator): Resource fails AllocError { source.Remaining = source.Remaining - 1; return Resource { State: try Shared[State].Create(State { Value: source.Remaining }) }; }
+func Move(change source: Resources, change items: List[Resource], in storage: Allocator): bool fails AllocError { items.AddReserved(try MakeFresh(change source)); return true; }
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use state = try Shared[State].Create(State { Value: 40 });
+    use source = Resources.Create(take state.Retain());
+    use items = try List[Resource].Create(1, discharge: policy);
+    let moved = try Move(change source, change items);
+    if items.Count() == 1 { return state.Get().Value + 2; }
+    return 0;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return Run(policy: policy) catch { _ => 0, };
+}

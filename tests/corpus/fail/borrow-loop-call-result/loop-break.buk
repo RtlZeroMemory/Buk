@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 21:9
+// LOOP-CALL-RESULT-ORIGINS-001 (review p11): the loop is a `loop` left by `break`. `v` copies the
+// descriptor `s` holds, and from the second trip on `s` holds the backedge store's view of `list`,
+// so the reallocating `list.Add` frees what `v` is read through after it. The base compiler
+// accepted it (use after free under the oracle).
+module Main;
+import Std.Kernel.{Rejected};
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Pass(values: Span[i32]): Span[i32] { return values; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var other: [i32; 1] = [5; 1];
+    var n = 0;
+    var total = 0;
+    var s = other.AsSpan();
+    loop {
+        let v = Pass(s);
+        list.Add(7) catch { _ => trap, };
+        total = total + Head(v);
+        s = list.AsSpan();
+        n = n + 1;
+        if n >= 3 { break; }
+    }
+    return total;
+}
