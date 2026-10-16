@@ -55,6 +55,22 @@ module CompilerFailure =
         else
             UserDiagnostics diagnostics
 
+    /// The diagnostics of a failure of the package whose sources are `sources` itself: its
+    /// UserDiagnostics, or PackageDiagnostics that carry its own sources. A dependency's
+    /// attributed failure carries the dependency's sources and is not the package's own: it
+    /// stays an outer failure, so its diagnostics are never relabelled as this package's.
+    let ownDiagnostics (sources: Buk.SourceSyntax.PackageSources) failure =
+        match failure with
+        | UserDiagnostics diagnostics -> Some diagnostics
+        | PackageDiagnostics(files, diagnostics) when
+            List.map _.SourceFile files = List.map _.SourceFile (Diagnostics.packageSources sources)
+            ->
+            Some diagnostics
+        | _ -> None
+
+    /// A failure of the package itself, by `ownDiagnostics`.
+    let (|OwnDiagnostics|_|) sources failure = ownDiagnostics sources failure
+
     /// Localizes a package's diagnostics from its composite source space to member files; the
     /// one route by which a package's source diagnostics become a failure that carries them.
     let localize (sources: Buk.SourceSyntax.PackageSources) failure =

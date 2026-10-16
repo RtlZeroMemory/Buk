@@ -65,7 +65,15 @@ module internal ThreadScopeSplitCase =
             RuntimeSupport.expectUserRule "SEM351" "'WriteHalves'" diagnostics
         | Ok artifact when conflict = "none" -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         | Error(Helpers.Diagnosed diagnostics) when conflict <> "none" ->
-            RuntimeSupport.expectUserRule "SEM202" (if block then "a closure" else "'WriteHalves'") diagnostics
+            // Inline, the child holds the borrow its start took, and the report names that call
+            // (DIAG-003 item 16).
+            let holder =
+                if block then
+                    "the borrow taken by the call to 'Spawn'"
+                else
+                    "'WriteHalves'"
+
+            RuntimeSupport.expectUserRule "SEM202" holder diagnostics
         | result -> failwithf "unexpected split child result: %A" result
 
 [<Trait("Category", "Async")>]

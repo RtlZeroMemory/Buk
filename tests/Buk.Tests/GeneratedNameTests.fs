@@ -489,6 +489,6 @@ type GeneratedNameTests() =
             Assert.DoesNotContain("SEM", message)
         | other -> failwith $"classified as {other}"
 
-        match DriverBindFailure.classify id [ user ] with
-        | Helpers.Diagnosed [ only ] -> Assert.Equal("SEM001", only.Id)
-        | other -> failwith $"classified as {other}"
+        // Classification precedes localization (CompilerFailure.localize gives the boundary
+        // shape), so the driver-internal failure is the unlocalized user diagnostic itself.
+        Assert.Equal(UserDiagnostics [ user ], DriverBindFailure.classify id [ user ])

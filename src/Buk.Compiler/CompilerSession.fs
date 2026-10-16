@@ -236,12 +236,20 @@ type internal CompilerSession
               Spans = DriverSpans.session }
         )
 
+    // The package's own driver failures leave the session in the shape DIAG-003 item 3 fixes
+    // (BP-R100): the consumer route reports in package space, so they are localized here, once;
+    // a dependency's attributed failure passes unchanged.
+    let localized result =
+        result
+        |> Result.mapError (function
+            | UserDiagnostics _ as failure -> CompilerFailure.localize snapshot.Sources failure
+            | failure -> failure)
+
     // A driver product whose source rejection the session keeps as an inner result.
     let inner =
         function
         | Ok value -> Ok(Ok value)
-        | Error(UserDiagnostics diagnostics)
-        | Error(PackageDiagnostics(_, diagnostics)) -> Ok(Error diagnostics)
+        | Error(CompilerFailure.OwnDiagnostics snapshot.Sources diagnostics) -> Ok(Error diagnostics)
         | Error failure -> Error failure
 
     member _.Snapshot = snapshot
@@ -316,8 +324,8 @@ type internal CompilerSession
                         // that spine; its source errors are already localized at their boundary.
                         match this.Mir() with
                         | Ok _ -> Ok []
-                        | Error(UserDiagnostics diagnostics)
-                        | Error(PackageDiagnostics(_, diagnostics)) -> Ok(Diagnostics.order diagnostics)
+                        | Error(CompilerFailure.OwnDiagnostics snapshot.Sources diagnostics) ->
+                            Ok(Diagnostics.order diagnostics)
                         | Error failure -> Error failure))
             (Diagnostics.order
              >> List.map Diagnostics.render
@@ -344,17 +352,18 @@ type internal CompilerSession
                 |> Error)
 
     member this.HirBody() =
-        this.Bind() |> Result.bind (fun _ -> driver.HirLowered ExecutableShape)
+        this.Bind()
+        |> Result.bind (fun _ -> driver.HirLowered ExecutableShape |> localized)
 
     member this.Hir() =
-        this.Bind() |> Result.bind (fun _ -> driver.Hir ExecutableShape)
+        this.Bind() |> Result.bind (fun _ -> driver.Hir ExecutableShape |> localized)
 
     // Every MIR demand first refuses an invalid verification setting, then reports the
     // session's own source rejections, then the driver's MIR chain.
     member private this.MirChain(demand: DriverShape -> Result<'T, CompilerFailure>) =
         verification
         |> Result.bind (fun _ -> this.Hir())
-        |> Result.bind (fun _ -> demand ExecutableShape)
+        |> Result.bind (fun _ -> demand ExecutableShape |> localized)
 
     member this.MirGeneric() = this.MirChain driver.Generic
 
@@ -367,7 +376,8 @@ type internal CompilerSession
     member this.Mir() = this.MirChain driver.Mir
 
     member this.VerifiedCodegenUnit() =
-        this.Mir() |> Result.bind (fun _ -> driver.CodegenUnit ExecutableShape)
+        this.Mir()
+        |> Result.bind (fun _ -> driver.CodegenUnit ExecutableShape |> localized)
 
     /// Whether LLVM verifies this session's modules after every pass: its policy is Paranoid.
     member _.VerifiesEachLlvmPass() =
@@ -433,7 +443,9 @@ type internal CompilerSession
             |> Result.bind (fun (_, consumer) ->
                 verification
                 |> Result.bind (fun verification ->
-                    driver.Hir LibraryShape |> Result.map (fun hir -> verification, hir))
+                    driver.Hir LibraryShape
+                    |> localized
+                    |> Result.map (fun hir -> verification, hir))
                 |> Result.bind (fun (verification, hir) ->
                     let generic = Pipeline.lowerWithWork mirWork builtins hir
 

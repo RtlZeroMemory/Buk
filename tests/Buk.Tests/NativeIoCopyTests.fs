@@ -524,7 +524,7 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
         // relation to publish, so it stays an escape (SEM351); each diagnostic names its
         // own function, so the check pins only the quoted name.
         let slotMismatch = "SEM356", "'Write'"
-        let escape = "SEM351", "' escapes into"
+        let escape = "SEM351", "' escapes "
 
         let invalidSources =
             [ slotMismatch, source "i32" "self.Saved = bytes; return bytes.Count();" ""

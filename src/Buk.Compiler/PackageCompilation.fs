@@ -1121,19 +1121,14 @@ module internal PackageCompilation =
                     // own compileDependency call.
                     // A leaf library's own failure arrives localized with its own sources (its
                     // member paths); a dependency's keeps the sources it was attributed with.
-                    let own = Diagnostics.packageSources snapshot.Sources
-
-                    let attributeOwn diagnostics =
-                        PackageDiagnostics(own, FfiBindgen.explainWithCaptured authorities snapshot diagnostics)
-                        |> CompilerFailure.localize snapshot.Sources
-
                     let attribute =
                         function
-                        | UserDiagnostics diagnostics -> attributeOwn diagnostics
-                        | PackageDiagnostics(sources, diagnostics) when
-                            List.map _.SourceFile sources = List.map _.SourceFile own
-                            ->
-                            attributeOwn diagnostics
+                        | CompilerFailure.OwnDiagnostics snapshot.Sources diagnostics ->
+                            PackageDiagnostics(
+                                Diagnostics.packageSources snapshot.Sources,
+                                FfiBindgen.explainWithCaptured authorities snapshot diagnostics
+                            )
+                            |> CompilerFailure.localize snapshot.Sources
                         | failure -> failure
 
                     // A library compile's products are keyed by its root and its memo key (which
