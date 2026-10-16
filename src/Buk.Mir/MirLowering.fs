@@ -4398,8 +4398,14 @@ module internal MirLowering =
 
                     // An observed owner is matched in place: the subject local would be a
                     // second, never-stored owner of its type (MIR025 for a MustDrop owner).
+                    // The subject's store is the subject's own operation: a loan its value
+                    // issues there (an inline call's result) is located at the subject, not
+                    // at an earlier statement or the function's start (DIAG-INLINE-ORIGIN-001 4).
                     if not observesOwner then
-                        block.Instructions.Add(MirDeclareLocal(subjectLocal, false, observedSubject.Type))
+                        addSourceInstruction
+                            subjectExpression.Origin
+                            block
+                            (MirDeclareLocal(subjectLocal, false, observedSubject.Type))
 
                     let observedSubject =
                         match deferredTransfer with

@@ -98,8 +98,12 @@ type ThreadBoundaryTests() =
         | Error(Buk.Compiler.UserDiagnostics [ diagnostic ]) ->
             Assert.Equal("SEM202", diagnostic.Id)
 
-            // Inside the scope body the message names the closure environment ('scope').
-            Assert.Equal("'scope' is changed here while a borrow of it is still live", diagnostic.Message)
+            // DIAG-003 item 16: the message names the captured place and the child start that
+            // holds the capture, not the scope closure's environment.
+            Assert.Equal(
+                "'value' is changed here while the borrow taken by the call to 'Spawn' is still live",
+                diagnostic.Message
+            )
         | result -> failwithf "expected shared scoped mutation rejection, got %A" result
 
     [<Fact; Trait("Category", "Backend")>]

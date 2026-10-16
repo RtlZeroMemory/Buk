@@ -1265,3 +1265,38 @@ path = "vendor/probe.lib"
             // Both Main's box and the escaped box must be discharged before the
             // startup allocator-balance check, even when stderr is unavailable.
             Assert.Equal(1, NativeSupport.runWithClosedStandardInput artifact.ExecutablePath))
+
+/// Corpus headers pin codes and positions only; these pin the rendered text of diagnostics a
+/// review found wrong (joins-gate O1, O5, O6). Each case is built through the corpus package
+/// route, so a package case and a one-file case read the same way.
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusDiagnosticTextTests() =
+    [<Theory;
+      InlineData("fail/diagnostics/joins-o1-stated-pair-conflict.buk",
+                 "SEM201",
+                 "'result' is stated as two different borrows (shared and exclusive, or exclusive from different sources); one path can carry only one borrow",
+                 "ConflictingBoundaryBorrow");
+      InlineData("fail/diagnostics/joins-o5-named-function-coercion.buk",
+                 "SEM359",
+                 "the callable coercion in 'Main' does not refine its contract: its result relation over the result.A, 'a' does not match the published result contract over the result.A, the callable's environment, 'a', the result.B.Some",
+                 "captured environment");
+      InlineData("fail/diagnostics-joins-o6-internal-producer", "SEM410", "'Make'", "a closure")>]
+    member _.``a reviewed diagnostic renders user text``(path: string, id: string, text: string, absent: string) =
+        let casePath = Path.Combine(Corpus.directory (), path)
+
+        Helpers.withArtifactRoot ("corpus-text-" + id.ToLowerInvariant()) (fun root ->
+            let case =
+                File.ReadAllText(Corpus.headerFile casePath) |> Corpus.parse |> Helpers.get
+
+            let manifest = Corpus.writePackage root casePath case
+
+            let value =
+                match Service.build manifest (Path.Combine(root, "out")) with
+                | Error(UserDiagnostics diagnostics)
+                | Error(PackageDiagnostics(_, diagnostics)) ->
+                    diagnostics |> List.filter (fun value -> value.Id = id) |> List.exactlyOne
+                | other -> failwithf "%s: expected %s, got %A" path id other
+
+            Assert.Contains(text, value.Message)
+            Assert.DoesNotContain(absent, value.Message + String.concat " " value.Notes))

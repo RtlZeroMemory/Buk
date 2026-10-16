@@ -69,6 +69,20 @@ module internal MirSourceDiagnostics =
                 |> Option.map _.Text
             | _ -> None)
 
+    // The callee a call range names: the identifier just before its first argument list
+    // (`scope.Spawn(...)` is 'Spawn'). None for a range that does not start with a call.
+    let private callNameIn tokens (origin: TextRange option) =
+        origin
+        |> Option.bind (fun range ->
+            let inRange = tokensIn tokens range
+
+            inRange
+            |> Array.tryFindIndex (fun token -> token.Kind = LeftParen)
+            |> Option.filter (fun index -> index > 0)
+            |> Option.map (fun index -> inRange[index - 1])
+            |> Option.filter (fun token -> token.Kind = Identifier)
+            |> Option.map _.Text)
+
     let private quoted fallback =
         function
         | Some name -> $"'{name}'"
@@ -239,6 +253,50 @@ module internal MirSourceDiagnostics =
         | ConflictingAccess(_, _, MoveAccess) -> "is moved"
         | _ -> $"is {conflictVerb conflict.LoanKind}"
 
+    // One borrow of a named place is one report (DIAG-003 item 23, audit H-22): every later
+    // access that conflicts with the same live borrow (the borrowed result moved into a
+    // binding, a reborrow, a scope end, each use of an overlapping borrow) is a consequence
+    // of the one mistake, so it becomes a related note of the earliest located conflict. A
+    // conflict located only by its function's start (no source point) ranks last. A loan
+    // without a named source or issue point keeps one report per conflict point.
+    let private oneReportPerBorrow (reports: (SourcedBorrowConflict * Diagnostic) list) =
+        let borrowKey (sourced: SourcedBorrowConflict, diagnostic: Diagnostic) =
+            let origins = sourced.BorrowOrigins
+
+            match origins.SourceOrigin, origins.IssuedOrigin with
+            | Some place, Some issued ->
+                Choice1Of2(diagnostic.Id, origins.FunctionOrigin, origins.InstantiationOrigin, place, issued)
+            | _ -> Choice2Of2(sourced.Borrow.FunctionId, sourced.Borrow.ConflictAt, diagnostic)
+
+        let unlocated (sourced: SourcedBorrowConflict, _) =
+            match sourced.BorrowOrigins.ConflictOrigin with
+            | None -> true
+            | Some point -> sourced.BorrowOrigins.FunctionOrigin = Some point
+
+        reports
+        |> List.groupBy borrowKey
+        |> List.map (fun (_, group) ->
+            let ordered =
+                group
+                |> List.sortBy (fun ((_, diagnostic) as report) ->
+                    unlocated report, diagnostic.Range |> Option.map _.Start |> Option.defaultValue 0)
+
+            let primarySource, primary = List.head ordered
+
+            let consequences =
+                ordered.Tail
+                |> List.filter (unlocated >> not)
+                |> List.choose (fun (_, diagnostic) -> diagnostic.Range)
+                |> List.filter (fun range -> Some range <> primary.Range)
+                |> List.distinct
+                |> List.map (fun range ->
+                    { Span = range
+                      Label = "the same borrow also conflicts here" })
+
+            primarySource,
+            { primary with
+                Related = primary.Related @ consequences |> List.distinctBy _.Span })
+
     let private conflictDiagnosticsWith tokens (source: SourceText) (conflicts: SourcedBorrowConflict list) =
         conflicts
         |> List.groupBy conflictKey
@@ -261,11 +319,14 @@ module internal MirSourceDiagnostics =
                 else
                     quoted "the borrowed value" itemName
 
+            // A borrow that carries the place's own name (a capture of it, a structured
+            // child's reservation) is named by the call that took it (DIAG-003 item 16).
             let message =
-                if selfNamed then
-                    $"{sourceText} {happens} here while a borrow of it is still live"
-                else
-                    $"{sourceText} {happens} here while {itemText}, which borrows from it, is still live"
+                match selfNamed, callNameIn tokens origins.IssuedOrigin with
+                | true, Some call ->
+                    $"{sourceText} {happens} here while the borrow taken by the call to '{call}' is still live"
+                | true, None -> $"{sourceText} {happens} here while a borrow of it is still live"
+                | false, _ -> $"{sourceText} {happens} here while {itemText}, which borrows from it, is still live"
 
             let backings =
                 origins.BackingOrigins
@@ -332,6 +393,7 @@ module internal MirSourceDiagnostics =
                          $"; end that use of {itemText} before {sourceText} {happens}"
                      else
                          "") ] })
+        |> oneReportPerBorrow
         |> List.distinctBy (fun (sourced, diagnostic) ->
             let unnamedSource =
                 if sourced.BorrowOrigins.SourceOrigin.IsNone then
@@ -395,7 +457,9 @@ module internal MirSourceDiagnostics =
         functionName
         (witness: ContractMismatchWitness)
         =
-        let place (place: BoundaryPlace) =
+        // The contract's environment is the callable value's; only the supplied side can name
+        // a captured one (joins-gate O5).
+        let placeOn contractSide (place: BoundaryPlace) =
             let name =
                 sourced.ContractInputs
                 |> List.filter (fun (root, _) -> root = place.Root)
@@ -411,19 +475,24 @@ module internal MirSourceDiagnostics =
                 else
                     match place.Root with
                     | ReceiverRoot -> "the receiver 'self'"
+                    | EnvironmentRoot when contractSide -> "the callable's environment"
                     | EnvironmentRoot -> "the captured environment"
                     | ParameterRoot _ -> "an input"
                     | ResultRoot -> "the result"
 
             root + (place.Path |> List.map (fun name -> "." + name) |> String.concat "")
 
-        let names places =
-            places |> List.map place |> List.distinct |> String.concat ", "
+        let place = placeOn false
+
+        let namesOn contractSide places =
+            places |> List.map (placeOn contractSide) |> List.distinct |> String.concat ", "
+
+        let names = namesOn false
 
         let cause, advice =
             match witness.Mismatch with
-            | ResultRelationMismatch places ->
-                $"its result relation for {names places} does not match the published result contract",
+            | ResultRelationMismatch(supplied, contract) ->
+                $"its result relation over {names supplied} does not match the published result contract over {namesOn true contract}",
                 "return from a permitted source with the permitted authority, or state the required result relation on the contract"
             | BackingMismatch(target, sources) ->
                 $"it backs {place target} by the allocation of {names sources}, which its interface contract does not state",
@@ -516,7 +585,8 @@ module internal MirSourceDiagnostics =
                             $"into {destination}",
                             "store an owned value instead: a Change input keeps only what an input already holds (retention), never a new borrow of that input"
                         | EscapesByReturn -> "through this return", "return an owned value instead of the borrowed one"
-                        | EscapesByFailure -> "through this failure", "fail with an owned value instead of the borrowed one"
+                        | EscapesByFailure ->
+                            "through this failure", "fail with an owned value instead of the borrowed one"
                         | EscapesUnnamed ->
                             "into storage, a result or a failure",
                             "return or store an owned value instead of the borrowed one"

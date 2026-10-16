@@ -162,8 +162,7 @@ module RelationDescriptorError =
         function
         | InvalidBoundaryParameter index -> $"the relation names parameter {index}, which the function does not have"
         | InvalidBoundaryReceiver -> "the relation names 'self', but the function has no receiver"
-        | BoundaryAuthorityMismatch target ->
-            $"'{place target}' is not passed with the authority the relation needs"
+        | BoundaryAuthorityMismatch target -> $"'{place target}' is not passed with the authority the relation needs"
         | EmptyBoundarySources target -> $"the relation for '{place target}' names no source"
         | ConflictingBoundaryBorrow target ->
             $"'{place target}' is stated as two different borrows (shared and exclusive, or exclusive from different sources); one path can carry only one borrow"

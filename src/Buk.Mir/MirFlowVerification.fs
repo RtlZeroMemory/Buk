@@ -2647,8 +2647,7 @@ module internal MirFlowVerification =
                                     { Rule = FallibleTakeOwnerEscape
                                       FunctionId = function'.FunctionId
                                       Location = Some(block.Id, block.Instructions.Length)
-                                      SourceLocal =
-                                        unresolvedOwner facts true nextAvailable (protectedOwners block.Id) }
+                                      SourceLocal = unresolvedOwner facts true nextAvailable (protectedOwners block.Id) }
                                     "MIR057 fallible Take owner escapes failure"
                             | Ok(), Ok _ -> ()
                             | Error value, _

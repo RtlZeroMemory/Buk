@@ -37,9 +37,12 @@ module internal DiagnosticExplanations =
           Dependencies = []
           Member = None }
 
-    let private needs dependencies (value: Entry) = { value with Dependencies = dependencies }
+    let private needs dependencies (value: Entry) =
+        { value with
+            Dependencies = dependencies }
 
-    let private beside path text (value: Entry) = { value with Member = Some(path, text) }
+    let private beside path text (value: Entry) =
+        { value with Member = Some(path, text) }
 
     /// The covered codes, in descending corpus frequency (the top 30 of `tests/corpus` when the
     /// catalogue was written, SEM202 and SEM349 among them).
@@ -166,12 +169,12 @@ module internal DiagnosticExplanations =
               "module Main;\nexport func Main(): i32 { defer { panic; } return 42; }\n"
               "module Main;\nexport func Main(): i32 { var count = 41; defer { count = 42; } return 42; }\n"
           (entry
-                "SEM363"
-                "a declaration is not visible here"
-                [ "Declarations are module-private unless `internal` (package-wide) or `export`; an `internal` declaration of another module must still be imported."
-                  "Import it, or widen its visibility." ]
-                "module Main;\nexport func Main(): i32\n{\n    return Visible();\n}\n"
-                "module Main;\nimport Parts.Helper.{Visible};\nexport func Main(): i32\n{\n    return Visible();\n}\n"
+              "SEM363"
+              "a declaration is not visible here"
+              [ "Declarations are module-private unless `internal` (package-wide) or `export`; an `internal` declaration of another module must still be imported."
+                "Import it, or widen its visibility." ]
+              "module Main;\nexport func Main(): i32\n{\n    return Visible();\n}\n"
+              "module Main;\nimport Parts.Helper.{Visible};\nexport func Main(): i32\n{\n    return Visible();\n}\n"
            |> beside
                "src/helper.buk"
                "module Parts.Helper;\nfunc Hidden(): i32\n{\n    return 20;\n}\ninternal func Visible(): i32\n{\n    return 22;\n}\n")
@@ -225,12 +228,12 @@ module internal DiagnosticExplanations =
               "module Main;\nexport func Main(): i32\n{\n    let 5 = 5;\n    return 42;\n}\n"
               "module Main;\nexport func Main(): i32\n{\n    let five = 5;\n    return five + 37;\n}\n"
           (entry
-                "SEM349"
-                "a value stays live across an `await` that it cannot cross"
-                [ "Across a suspension the function's frame may resume later or on another thread: a value whose type must not be held while suspended (a lock guard), a borrow without a backing that stays valid, or a context-bound value cannot stay live there."
-                  "Release the value before the await, or acquire it after." ]
-                "module Main;\nimport Std.Runtime.{Operation};\nimport Std.Sync.{MutexGuard};\nstruct Cell\n{\n    Value: i32;\n}\nfunc Cross(take guard: MutexGuard[Cell], take operation: Operation[i32]): i32\n{\n    let marker = await operation.Await();\n    guard.Release();\n    return 42 + marker;\n}\nexport func Main(): i32\n{\n    return 42;\n}\n"
-                "module Main;\nimport Std.Runtime.{Operation};\nimport Std.Sync.{MutexGuard};\nstruct Cell\n{\n    Value: i32;\n}\nfunc Cross(take guard: MutexGuard[Cell], take operation: Operation[i32]): i32\n{\n    guard.Release();\n    let marker = await operation.Await();\n    return 42 + marker;\n}\nexport func Main(): i32\n{\n    return 42;\n}\n"
+              "SEM349"
+              "a value stays live across an `await` that it cannot cross"
+              [ "Across a suspension the function's frame may resume later or on another thread: a value whose type must not be held while suspended (a lock guard), a borrow without a backing that stays valid, or a context-bound value cannot stay live there."
+                "Release the value before the await, or acquire it after." ]
+              "module Main;\nimport Std.Runtime.{Operation};\nimport Std.Sync.{MutexGuard};\nstruct Cell\n{\n    Value: i32;\n}\nfunc Cross(take guard: MutexGuard[Cell], take operation: Operation[i32]): i32\n{\n    let marker = await operation.Await();\n    guard.Release();\n    return 42 + marker;\n}\nexport func Main(): i32\n{\n    return 42;\n}\n"
+              "module Main;\nimport Std.Runtime.{Operation};\nimport Std.Sync.{MutexGuard};\nstruct Cell\n{\n    Value: i32;\n}\nfunc Cross(take guard: MutexGuard[Cell], take operation: Operation[i32]): i32\n{\n    guard.Release();\n    let marker = await operation.Await();\n    return 42 + marker;\n}\nexport func Main(): i32\n{\n    return 42;\n}\n"
            |> needs [ "Std.Kernel"; "Std.Runtime"; "Std.Sync" ])
           entry
               "SEM309"

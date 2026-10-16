@@ -2030,7 +2030,9 @@ type RawReconstructionGap =
 /// A user-caused MIR rule that its producer reports without a borrow or suspension witness
 /// pair. compiler/diagnostics.md lists each family and its user diagnostic.
 type ContractMismatch =
-    | ResultRelationMismatch of BoundaryPlace list
+    /// The supplied implementation's result places, then the contract's (joins-gate O5: the
+    /// contract's environment is the callable value's, which a named function leaves empty).
+    | ResultRelationMismatch of supplied: BoundaryPlace list * contract: BoundaryPlace list
     | RetentionMismatch of BoundaryPlace list
     /// A conformance member backs a result path by an input's allocation that its slot's
     /// contract does not state (decision CONFREF1): the result path, then its sources.
@@ -2097,7 +2099,9 @@ type BorrowEscapeWitness =
 [<RequireQualifiedAccess>]
 module BorrowEscapeWitness =
     /// A producer that knows neither the value nor the destination.
-    let unnamed = { Value = None; Destination = EscapesUnnamed }
+    let unnamed =
+        { Value = None
+          Destination = EscapesUnnamed }
 
 type MirSourceRule =
     /// The relation solver found a conflicting loan, access or invalidated backing but no

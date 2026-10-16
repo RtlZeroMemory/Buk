@@ -700,7 +700,10 @@ module internal SemanticOperations =
                                     fun candidate ->
                                         candidate.Hir()
                                         |> Result.bind (fun candidateHir ->
-                                            if Hir.rangeInsensitiveFingerprint originalHir <> Hir.rangeInsensitiveFingerprint candidateHir then
+                                            if
+                                                Hir.rangeInsensitiveFingerprint originalHir
+                                                <> Hir.rangeInsensitiveFingerprint candidateHir
+                                            then
                                                 Error(
                                                     InfrastructureFailure
                                                         "SVC011 repair equivalence is not proven by normalized verified HIR"

@@ -426,12 +426,12 @@ module internal BindingModel =
 
         let broken (range: TextRange) =
             problems
-            |> List.exists (fun problem ->
-                range.Start <= problem.Start && problem.Start <= TextRange.finish range)
+            |> List.exists (fun problem -> range.Start <= problem.Start && problem.Start <= TextRange.finish range)
 
         let headerBroken =
             (tree.Imports |> List.exists (_.Range >> broken))
-            || (tree.Modules |> List.exists (fun header -> header.Imports |> List.exists (_.Range >> broken)))
+            || (tree.Modules
+                |> List.exists (fun header -> header.Imports |> List.exists (_.Range >> broken)))
             || tree.ModulePath.IsEmpty
             || problems
                |> List.exists (fun problem ->
@@ -465,7 +465,12 @@ module internal BindingModel =
                 |> split _.Range (fun value -> Option.toList value.Target.Name @ Option.toList value.Interface.Name)
 
             let names =
-                functionNames @ constantNames @ typeNames @ aliasNames @ interfaceNames @ conformanceNames
+                functionNames
+                @ constantNames
+                @ typeNames
+                @ aliasNames
+                @ interfaceNames
+                @ conformanceNames
                 |> List.map _.Text
                 |> Set.ofList
 
@@ -477,8 +482,7 @@ module internal BindingModel =
                     TypeAliases = aliases
                     Interfaces = interfaces
                     Conformances = conformances
-                    ConstantInitializers =
-                        tree.ConstantInitializers |> List.filter (broken >> not)
+                    ConstantInitializers = tree.ConstantInitializers |> List.filter (broken >> not)
                     Missing = []
                     Diagnostics = [] },
                 names

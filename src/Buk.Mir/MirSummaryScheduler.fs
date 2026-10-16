@@ -2441,7 +2441,7 @@ module internal MirSummaryScheduler =
             |> List.distinct
 
         if not (RelationDescriptor.satisfies signature holdsNoView (resultOnly expected) (resultOnly actual)) then
-            ResultRelationMismatch(List.distinct (places actual @ places expected))
+            ResultRelationMismatch(places actual, places expected)
         else
             RetentionMismatch(
                 RelationDescriptor.relations actual

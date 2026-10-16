@@ -198,7 +198,10 @@ module internal SignatureBinding =
 
             match errors with
             | [] -> "the relation cannot be applied to these places"
-            | errors -> errors |> List.map (RelationDescriptorError.describe placeName) |> String.concat "; "
+            | errors ->
+                errors
+                |> List.map (RelationDescriptorError.describe placeName)
+                |> String.concat "; "
 
         let bindPlace (tokens: Token list) =
             let rec bindPath path (remaining: Token list) =

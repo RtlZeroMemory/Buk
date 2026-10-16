@@ -403,11 +403,7 @@ type BorrowDiagnosticTests() =
     // DIAG-003 items 9-11: SEM350, SEM351 and SEM352 name the value, the destination and the
     // owner from their producers' locals. SEM352 is no longer reachable from source (the binder's
     // SEM173 rejects first), so its rendering is pinned on a located violation.
-    [<Theory;
-      InlineData("crossing");
-      InlineData("escape-into");
-      InlineData("escape-return");
-      InlineData("take-owner")>]
+    [<Theory; InlineData("crossing"); InlineData("escape-into"); InlineData("escape-return"); InlineData("take-owner")>]
     member _.``rule diagnostics name their value, destination and owner``(shape: string) =
         let source =
             "module Main;
@@ -473,7 +469,11 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
             Assert.Equal("'value' in 'Work' escapes into 'holder', which outlives 'value'", value.Message)
         | "escape-return" ->
             Assert.Equal("SEM351", value.Id)
-            Assert.Equal("a borrowed value in 'Work' escapes through this return, which outlives 'value'", value.Message)
+
+            Assert.Equal(
+                "a borrowed value in 'Work' escapes through this return, which outlives 'value'",
+                value.Message
+            )
         | _ ->
             Assert.Equal("SEM352", value.Id)
             Assert.StartsWith("'owner', taken by a fallible call in 'Work',", value.Message)

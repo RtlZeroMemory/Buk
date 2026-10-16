@@ -297,7 +297,11 @@ type StructuralFingerprintTests() =
         Assert.NotEqual(fingerprint [ ranged 1 7 ], fingerprint [ ranged 1 8 ])
         Assert.NotEqual(fingerprint [ ranged 1 7 ], fingerprint [ ranged 1 7; ranged 1 7 ])
         // Without exclusions the encoding is ofValue's.
-        Assert.Equal(StructuralFingerprint.ofValue [ ranged 1 7 ], StructuralFingerprint.ofValueExcluding (fun _ -> false) [ ranged 1 7 ])
+        Assert.Equal(
+            StructuralFingerprint.ofValue [ ranged 1 7 ],
+            StructuralFingerprint.ofValueExcluding (fun _ -> false) [ ranged 1 7 ]
+        )
+
         Assert.NotEqual(StructuralFingerprint.ofValue [ ranged 1 7 ], StructuralFingerprint.ofValue [ ranged 90 7 ])
 
     [<Fact; Trait("Category", "Query")>]

@@ -3561,6 +3561,7 @@ module internal BodyBinding =
                                             localId
                                             demand.Mode
                                             demand.Witness
+                                            demand.NameOrigin
                                             demand.Nested)
 
                                     payloads |> List.iter parameters.Add
@@ -9083,6 +9084,32 @@ module internal BodyBinding =
                                         (MemberBinding.SolvedMethodArguments >> resolve >> Result.map fst)
                                         (fun _ _ -> arguments)
                                 )
+                // A static call on an associated type of a generic parameter (`C.Size.From(x)`,
+                // decision D11): the parameter shadows a builtin qualifier, and the projection
+                // is resolved as a type like the parameter itself.
+                | CallExpression(MemberExpression((MemberExpression(NameExpression parameterName, Some _, _) as subjectSyntax),
+                                                  Some methodName,
+                                                  _),
+                                 arguments,
+                                 _) when
+                    substitution.ContainsKey parameterName.Text
+                    && BodyState.unshadowedName bodyState parameterName
+                    ->
+                    match bodyResolveTypeExpression (BodyState.constantScope bodyState) subjectSyntax with
+                    | Error problem -> Error problem
+                    | Ok subjectType ->
+                        let resolve =
+                            bodyResolveInterfaceSlot (BodyState.constantScope bodyState) None subjectType methodName
+
+                        resolve MemberBinding.InferMethodArguments
+                        |> Result.bind (
+                            bindSelectedInterfaceCall
+                                None
+                                methodName
+                                subjectType
+                                (MemberBinding.SolvedMethodArguments >> resolve >> Result.map fst)
+                                (fun _ _ -> arguments)
+                        )
                 | CallExpression(MemberExpression((NameExpression typeName as subjectSyntax), Some methodName, _),
                                  arguments,
                                  _) when
