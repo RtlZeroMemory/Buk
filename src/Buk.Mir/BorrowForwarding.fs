@@ -1087,23 +1087,132 @@ module internal BorrowForwarding =
                || Map.tryFind typeId typeDefinitions
                   |> Option.exists (fun definition -> MirFacts.isViewDescriptor definition.Kind))
 
-    // The write token a store through a token held inside a parameter lands under (ruling
-    // BP-R89): the shortest prefix of the written place typed as a MutView or MutableSpan, or
-    // None when no prefix is one (then nothing counts as its own referent: fail closed).
-    let private destinationTokenPath (context: ForwardingContext) (destination: Place) =
+    // The write tokens on a place's path: each prefix length whose type is a MutView or
+    // MutableSpan, with that type (Box payloads transparent, as the view walk's places are).
+    let private tokenPrefixes (context: ForwardingContext) (place: Place) =
         let typeDefinitions = context.Origins.Boundary.Calls.Definitions
 
-        [ 0 .. destination.Projections.Length ]
-        |> List.tryFind (fun length ->
-            Map.tryFind destination.Root context.State.LocalTypes
-            |> Option.bind (fun rootType ->
+        match Map.tryFind place.Root context.State.LocalTypes with
+        | Some rootType ->
+            [ 0 .. place.Projections.Length ]
+            |> List.choose (fun length ->
                 payloadTypeAt
                     typeDefinitions
                     context.Origins.Boundary.FixedArrays
                     rootType
-                    (List.take length destination.Projections))
-            |> Option.exists (MirParameterPassing.writeToken typeDefinitions))
-        |> Option.map (fun length -> List.take length destination.Projections)
+                    (List.take length place.Projections)
+                |> Option.filter (MirParameterPassing.writeToken typeDefinitions)
+                |> Option.map (fun typeId -> length, typeId))
+        | None -> []
+
+    // The types whose values can hold a write token, a type parameter or an erased interface
+    // (MirFacts.typesHoldingAny): a token whose referent has such a type reaches storage other
+    // than its own referent through it (z1, z2, ruling BP-R92).
+    let private tokenHolders (context: ForwardingContext) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        let tokens =
+            typeDefinitions
+            |> Map.toSeq
+            |> Seq.map fst
+            |> Seq.filter (MirParameterPassing.writeToken typeDefinitions)
+            |> Set.ofSeq
+
+        MirFacts.typesHoldingAny
+            ignore
+            typeDefinitions
+            context.Origins.Boundary.FixedArrays
+            (Set.union tokens context.Recovery.TypeParameters)
+
+    // Whether a token on the place's path has a referent that can hold a write token (or
+    // whose referent type is unknown): the place then reaches storage that no single token's
+    // referent names.
+    let private throughNestedToken (context: ForwardingContext) (holders: Lazy<Set<TypeId>>) (place: Place) =
+        tokenPrefixes context place
+        |> List.exists (fun (_, token) ->
+            match Map.tryFind token context.Origins.Boundary.Calls.Definitions with
+            | Some { Kind = MirMutView payload }
+            | Some { Kind = MirMutableSpan payload } -> holders.Value.Contains payload
+            | _ -> true)
+
+    // How a store through a write token lands (rulings BP-R46 B, BP-R89 to BP-R92). The
+    // caller retains its other arguments into a top-level token parameter's referent
+    // (BorrowIssue.writeTokenRetentions), so a store whose only token is that parameter, whose
+    // referent holds no token, is `CallerRetained`. Any other store through a token is
+    // `HeldToken` with the token's path: a token held inside an aggregate parameter (`vh.V`,
+    // `t.0`) or reached through another token's referent (`a.B`). No retention reaches that
+    // referent, so the store fails closed: only a value read out of that same token's own
+    // referent, through no nested token, is admitted. The token is the longest token-typed
+    // prefix of the written place (None when the place cannot be typed: nothing is admitted).
+    [<RequireQualifiedAccess>]
+    type private TokenStore =
+        | NotThroughToken
+        | CallerRetained
+        | HeldToken of token: PlaceProjection list option
+
+    let private tokenStore (context: ForwardingContext) holders target throughToken (destination: Place) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        let topLevelToken =
+            context.Recovery.Function.Parameters
+            |> List.exists (fun parameter ->
+                parameter.LocalId = target
+                && MirParameterPassing.writeToken typeDefinitions parameter.Type)
+
+        let tokens =
+            if destination.Root = target then
+                tokenPrefixes context destination
+            else
+                []
+
+        if not throughToken then
+            TokenStore.NotThroughToken
+        elif
+            topLevelToken
+            && (tokens |> List.map fst) = [ 0 ]
+            && not (throughNestedToken context holders destination)
+        then
+            TokenStore.CallerRetained
+        else
+            TokenStore.HeldToken(
+                tokens
+                |> List.tryLast
+                |> Option.map (fun (length, _) -> List.take length destination.Projections)
+            )
+
+    // The source text of a held token's path below its holder parameter (`V`, `0`, `A.B`),
+    // from the field names of the types along the path; an element is `[]`.
+    let private tokenPathText (context: ForwardingContext) (destination: Place) (token: PlaceProjection list) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        let rec fieldName visited typeId fieldId =
+            match Map.tryFind typeId typeDefinitions with
+            | Some definition when not (Set.contains typeId visited) ->
+                match definition.Fields |> List.tryFind (fun field -> field.FieldId = fieldId) with
+                | Some field -> Some field.Name
+                | None ->
+                    match definition.Kind with
+                    | MirBox payload
+                    | MirView payload
+                    | MirMutView payload -> fieldName (Set.add typeId visited) payload fieldId
+                    | _ -> None
+            | _ -> None
+
+        match Map.tryFind destination.Root context.State.LocalTypes with
+        | Some rootType ->
+            token
+            |> List.indexed
+            |> List.map (fun (index, projection) ->
+                let owner =
+                    payloadTypeAt typeDefinitions context.Origins.Boundary.FixedArrays rootType (List.take index token)
+
+                match projection, owner with
+                | FieldProjection fieldId, Some owner
+                | CaseFieldProjection(_, fieldId), Some owner ->
+                    fieldName Set.empty owner fieldId |> Option.defaultValue "?"
+                | _ -> "[]")
+            |> String.concat "."
+        | None -> ""
 
     // The input a leaf was read through (`source.GetChecked(0)`, then `r.State.Retain()`),
     // with the input place read: directly, through a view local of it, or through a local copy
@@ -1176,13 +1285,16 @@ module internal BorrowForwarding =
     // input keeps only its referent's backing there (OD2b, ruling BP-R75): an owner or claim
     // moved or read out of it is admitted, a callable it leads to stays an escape, and so
     // does a callee-local region's backing (storesLocalAllocation).
-    // Neither holds for a token a parameter holds inside an aggregate (a Take struct or
-    // tuple, `vh.V.Set(take h)`, rulings BP-R89 to BP-R91): the caller retains nothing into
-    // that token's referent, so the store fails closed. Only a value read out of that
-    // token's own referent is admitted; any other input's value, a sibling field of the
-    // same aggregate or another token's referent included, and any value this body read
-    // through an input, escapes. Likewise a value read through a token another parameter
-    // holds inside an aggregate: the caller keeps only a top-level token's referent backing.
+    // A store through a token held inside an aggregate parameter (a Take struct or tuple,
+    // `vh.V.Set(take h)`) or reached through another token's referent (`a.B.Set(take h)`,
+    // a token whose referent holds tokens) has no caller retention (TokenStore.HeldToken,
+    // rulings BP-R89 to BP-R92), so it fails closed. Only a value read out of that token's
+    // own referent, through no nested token, is admitted; any other input's value (a sibling
+    // field of the same aggregate, another token's referent) and any value this body read
+    // through an input escapes, whatever retention, closure capture or contract it has, since
+    // none of them reaches that referent. Likewise a value read through a token another
+    // parameter holds inside an aggregate or through a nested token: the caller keeps only a
+    // top-level token's own referent backing.
     // The result: each offending parameter, and whether the stored value is its callable.
     let private incomingDependencies (check: RetentionCheck) target throughToken (destination: Place) pointId value =
         let context = check.Context
@@ -1190,31 +1302,33 @@ module internal BorrowForwarding =
         let function' = recovery.Function
         let typeDefinitions = context.Origins.Boundary.Calls.Definitions
         let place = place typeDefinitions
+        let holders = lazy (tokenHolders context)
 
-        let tokenReferent =
-            throughToken
-            && function'.Parameters
-               |> List.exists (fun parameter ->
-                   parameter.LocalId = target
-                   && MirParameterPassing.writeToken typeDefinitions parameter.Type)
+        let store = tokenStore context holders target throughToken destination
+        let tokenReferent = (store = TokenStore.CallerRetained)
 
-        // A store through a token reached inside a parameter (BP-R89).
-        let aggregateToken = throughToken && not tokenReferent
+        let heldToken =
+            match store with
+            | TokenStore.HeldToken token -> Some token
+            | TokenStore.NotThroughToken
+            | TokenStore.CallerRetained -> None
 
-        let destinationToken =
-            if aggregateToken && destination.Root = target then
-                destinationTokenPath context destination
-            else
-                None
-
-        // A place under the destination token itself: its own referent (fail closed when the
-        // token cannot be named).
+        // A place under the held token itself, through no nested token: its own referent.
         let ownTokenReferent (source: Place) =
             source.Root = target
-            && destinationToken
+            && heldToken
+               |> Option.flatten
                |> Option.exists (fun token ->
                    source.Projections.Length >= token.Length
                    && List.take token.Length source.Projections = token)
+            && not (throughNestedToken context holders destination)
+            && not (throughNestedToken context holders source)
+
+        // A source the caller's retention into a top-level token's referent does not cover:
+        // read through a token held inside an aggregate, or through a nested token.
+        let uncoveredSource (source: Place) =
+            tokenPrefixes context source |> List.exists (fun (length, _) -> length > 0)
+            || throughNestedToken context holders source
 
         let closureCapturesOfThis =
             Map.tryFind function'.FunctionId context.ClosureCaptures
@@ -1230,15 +1344,17 @@ module internal BorrowForwarding =
 
         // Another token input a leaf was read through: a top-level token's referent backing
         // the caller retains (ruling BP-R75); only its callable escapes. A token held inside
-        // another parameter has no caller retention, so its allocation backing escapes too
-        // (ruling BP-R91, n5).
+        // another parameter, or a nested token, has no caller retention, so its allocation
+        // backing escapes too (rulings BP-R91 n5, BP-R92).
         let tokenInput callable origin (nested: MirValue) =
             inputRead origin nested
-            |> Option.map fst
-            |> Option.filter (fun (parameter: MirParameter) ->
+            |> Option.filter (fun (parameter: MirParameter, source) ->
                 parameter.LocalId <> target
                 && holdsWriteToken context.Origins parameter.Type
-                && (callable || not (MirParameterPassing.writeToken typeDefinitions parameter.Type)))
+                && (callable
+                    || not (MirParameterPassing.writeToken typeDefinitions parameter.Type)
+                    || uncoveredSource source))
+            |> Option.map fst
 
         recoverAllocationBacking
             recovery
@@ -1273,8 +1389,8 @@ module internal BorrowForwarding =
                         && parameter
                            |> Option.exists (fun parameter -> holdsWriteToken context.Origins parameter.Type)
 
-                    if aggregateToken then
-                        // No retention reaches the destination token's referent (BP-R89).
+                    if heldToken.IsSome then
+                        // No retention reaches the held token's referent (BP-R89, BP-R92).
                         if ownTokenReferent source then
                             None
                         else
@@ -1285,21 +1401,21 @@ module internal BorrowForwarding =
                         && not (retainedSource check target source)
                     then
                         parameter
-                        |> Option.filter (fun _ -> not tokenReferent || tokenCallable)
+                        |> Option.filter (fun _ -> not tokenReferent || tokenCallable || uncoveredSource source)
                         |> Option.map (fun parameter -> parameter, callable)
                     else
                         None)
-            // Read through an input here and stored through a token held in an aggregate
-            // (BP-R91, n1, n3, n4): nothing retains it there, unless it was read out of
-            // that token's own referent.
-            elif aggregateToken && (callable || allocationBacked) then
+            // Read through an input here and stored through a held token (BP-R91 n1, n3,
+            // n4): nothing retains it there, unless it was read out of that token's own
+            // referent.
+            elif heldToken.IsSome && (callable || allocationBacked) then
                 inputRead origin nested
                 |> Option.filter (fun (_, source) -> not (ownTokenReferent source))
                 |> Option.map (fun (parameter, _) -> parameter, callable)
             // Read through another token input here (`source.GetChecked(0)`, then a claim
             // or a callable of its element): its allocation backing is that token's
             // referent backing, which the caller retains (ruling BP-R75) for a top-level
-            // token; a callable, or a token held inside an aggregate, stays an escape.
+            // token; a callable, or a token held inside an aggregate or nested, escapes.
             elif tokenReferent && (callable || allocationBacked) then
                 tokenInput callable origin nested
                 |> Option.map (fun parameter -> parameter, callable)
@@ -1634,6 +1750,23 @@ module internal BorrowForwarding =
                 { Rule =
                     match allocationBacking, localRegion with
                     | _ when frameEnvironment -> FrameEnvironmentEscape
+                    | Some parameter, _ when throughToken ->
+                        // Through a write token: no contract can name its referent (OD2b), so the
+                        // escape names the token and its holder (rulings BP-R89, BP-R92).
+                        let path =
+                            match
+                                tokenStore check.Context (lazy (tokenHolders check.Context)) target throughToken written
+                            with
+                            | TokenStore.HeldToken(Some token) -> tokenPathText check.Context written token
+                            | _ -> ""
+
+                        let holderMode =
+                            function'.Parameters
+                            |> List.tryFind (fun candidate -> candidate.LocalId = target)
+                            |> Option.map _.Mode
+                            |> Option.defaultValue Look
+
+                        AllocationBackingEscape(ThroughWriteToken(target, path, parameter.Mode, holderMode))
                     | Some parameter, _ -> AllocationBackingEscape(IntoChangeInput(target, parameter.Mode))
                     | None, Some _ -> AllocationBackingEscape PastScratchRegion
                     | None, None -> BorrowedResultEscape

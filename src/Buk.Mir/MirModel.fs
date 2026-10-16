@@ -2004,6 +2004,13 @@ type AllocationBackingEscapeKind =
     /// A store through a write token is never one: its caller retains the inputs it can carry
     /// into the token's referent and checks them there (BorrowIssue.writeTokenRetentions).
     | IntoChangeInput of target: LocalId * sourceMode: PassingMode
+    /// A body stores, through a write token, a value that keeps one input's allocation backing
+    /// where no retention reaches (rulings BP-R89 to BP-R92): through a token held inside an
+    /// aggregate parameter or reached through another token's referent (`tokenPath`, the
+    /// token's path below `holder`, such as `V` or `A.B`), or, for a top-level token (empty
+    /// `tokenPath`), a value read through a token held inside another parameter. No contract
+    /// can name a token's referent (OD2b). SourceLocal is the input whose backing the value keeps.
+    | ThroughWriteToken of holder: LocalId * tokenPath: string * sourceMode: PassingMode * holderMode: PassingMode
     /// A value that keeps a scratch region's allocation backing leaves the body past the
     /// region's end. The violation's SourceLocal is the region's allocator.
     | PastScratchRegion
@@ -2082,7 +2089,8 @@ type SourcedRuleViolation =
         SourceOrigin: TextRange option
         /// The violation's source local is a statement temporary (see BorrowConflictOrigins).
         SourceIsStatementTemporary: bool
-        /// The Change input an allocation-backing escape stores into (IntoChangeInput), or the write token
+        /// The Change input an allocation-backing escape stores into (IntoChangeInput), the parameter
+        /// holding the write token it stores through (ThroughWriteToken), or the write token
         /// a retained scratch escape went through (RetainedPastScratchRegion).
         TargetOrigin: TextRange option
         /// The call that retained the value through that write token (RetainedPastScratchRegion).

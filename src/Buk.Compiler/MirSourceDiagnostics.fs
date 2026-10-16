@@ -520,6 +520,31 @@ module internal MirSourceDiagnostics =
                          "pass the source by look or take, so the contract can retain it, or store the value in the caller (decision CB1, a Change input as a retention source of allocation backing, is open)"
                      | Look
                      | Take -> $"state the retention in the contract ({stated}), or store the value in the caller")
+                // Through a write token whose referent no retention reaches (BP-R89 to BP-R92):
+                // no contract can name that referent, so the advice names no `backed_by`.
+                | AllocationBackingEscape(ThroughWriteToken(_, tokenPath, sourceMode, holderMode)) ->
+                    let modeName mode =
+                        match mode with
+                        | Look -> "Look"
+                        | Change -> "Change"
+                        | Take -> "Take"
+
+                    let input =
+                        match nameIn tokens sourced.SourceOrigin with
+                        | Some name -> $"{modeName sourceMode} input '{name}'"
+                        | None -> $"one {modeName sourceMode} input"
+
+                    let through =
+                        match nameIn tokens sourced.TargetOrigin, tokenPath with
+                        | Some holder, "" -> $"through write token '{holder}', a {modeName holderMode} input"
+                        | Some holder, path ->
+                            $"through write token '{holder}.{path}', which {modeName holderMode} input '{holder}' holds"
+                        | None, "" -> $"through a write token that one {modeName holderMode} input is"
+                        | None, path -> $"through write token '{path}', which one {modeName holderMode} input holds"
+
+                    "SEM351",
+                    $"{functionName} stores a value that keeps the allocation backing of {input} {through}; the caller cannot retain into that token's referent",
+                    "pass each write token as its own parameter, or store the value in the caller"
                 | AllocationBackingEscape PastScratchRegion
                 | AllocationBackingEscape(RetainedPastScratchRegion _) ->
                     let region = quoted "a scratch region" (nameIn tokens sourced.SourceOrigin)
