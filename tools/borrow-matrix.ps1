@@ -155,10 +155,13 @@ $ClassNames = @('ok', 'wrong-code', 'false-rejection', 'wrong-diagnostic', 'inte
 $MarkableClasses = @('false-rejection', 'wrong-diagnostic')
 
 # Parses one expected verdict: `reject ID|ID`, `accept N`, both joined by ` or `
-# (precision cells that are safe either way), or `unsupported <reason>`.
+# (precision cells that are safe either way), `unmodeled accept N` (a generated case
+# outside the verdict model: any located rejection, or an acceptance that exits N), or
+# `unsupported <reason>`.
 function ConvertFrom-Verdict([string] $Text) {
     $text = $Text.Trim()
     if ($text -cmatch '\Aunsupported\s+(?<reason>\S.*)\z') { return [pscustomobject]@{ kind = 'unsupported'; reject = $null; accept = $null; reason = $Matches.reason } }
+    if ($text -cmatch '\Aunmodeled\s+accept\s+(?<exit>[0-9]{1,3})\z') { return [pscustomobject]@{ kind = 'unmodeled'; reject = $null; accept = [int] $Matches.exit; reason = $null } }
     $reject = $null
     $accept = $null
     foreach ($part in @($text -csplit '\s+or\s+')) {
@@ -170,7 +173,7 @@ function ConvertFrom-Verdict([string] $Text) {
             if ($null -ne $accept) { throw "two accept alternatives in '$Text'" }
             $accept = [int] $Matches.exit
         }
-        else { throw "invalid expect-verdict '$Text'; write 'reject ID|ID', 'accept N', both joined by ' or ', or 'unsupported <reason>'" }
+        else { throw "invalid expect-verdict '$Text'; write 'reject ID|ID', 'accept N', both joined by ' or ', 'unmodeled accept N' or 'unsupported <reason>'" }
     }
     return [pscustomobject]@{ kind = 'verdict'; reject = $reject; accept = $accept; reason = $null }
 }
@@ -669,6 +672,14 @@ function Get-MatrixClass($Verdict, $Outcome) {
     if ($Outcome.kind -ceq 'accepted' -and $Outcome.failure -ceq 'BUK_RUNTIME_ORACLE_VIOLATION_V1') { return 'wrong-code' }
     if ($null -eq $Verdict) { return 'no-verdict' }
     if ($Verdict.kind -ceq 'unsupported') { return 'unsupported' }
+    # Outside the model: an acceptance must exit as generated; a rejection needs at least one
+    # diagnostic, and every diagnostic must be located (a position in the case).
+    if ($Verdict.kind -ceq 'unmodeled') {
+        if ($Outcome.kind -ceq 'accepted') { if ("$($Outcome.runExit)" -ceq "$($Verdict.accept)") { return 'ok' } else { return 'wrong-code' } }
+        $diagnostics = @($Outcome.diagnostics)
+        if ($diagnostics.Count -and -not @($diagnostics | Where-Object { -not ($_.PSObject.Properties.Name -contains 'position' -and $_.position) }).Count) { return 'ok' }
+        return 'wrong-diagnostic'
+    }
     if ($Outcome.kind -ceq 'accepted') {
         if ($null -ne $Verdict.accept -and "$($Outcome.runExit)" -ceq "$($Verdict.accept)") { return 'ok' }
         return 'wrong-code'
@@ -1876,6 +1887,13 @@ function Invoke-SelfTest {
     $accept = ConvertFrom-Verdict 'accept 42'
     $either = ConvertFrom-Verdict 'reject SEM202 or accept 42'
     $unsupported = ConvertFrom-Verdict 'unsupported probe error (SEM105)'
+    $unmodeled = ConvertFrom-Verdict 'unmodeled accept 42'
+    $located = & $rejected @('SEM202'); $located.diagnostics[0] | Add-Member -NotePropertyName position -NotePropertyValue 'main.buk:3:5'
+    & $check 'unmodeled: the generated exit is ok' ((Get-MatrixClass $unmodeled (& $accepted 42)) -ceq 'ok')
+    & $check 'unmodeled: another exit is wrong code' ((Get-MatrixClass $unmodeled (& $accepted 7)) -ceq 'wrong-code')
+    & $check 'unmodeled: a located rejection is ok' ((Get-MatrixClass $unmodeled $located) -ceq 'ok')
+    & $check 'unmodeled: an unlocated rejection is a wrong diagnostic' ((Get-MatrixClass $unmodeled (& $rejected @('SEM202'))) -ceq 'wrong-diagnostic')
+    & $check 'unmodeled: a rejection without a diagnostic is a wrong diagnostic' ((Get-MatrixClass $unmodeled (& $rejected @())) -ceq 'wrong-diagnostic')
     $omissions = Get-Content -LiteralPath (Join-Path $RepositoryRoot 'tests/borrow-matrix/evidence/omissions.json') -Raw | ConvertFrom-Json -Depth 6
     & $check 'omission inventory has the six original and four additional controls' ((@($omissions.controls.id) -join ',') -ceq 'm1,m2,m3,m4,m5,m6,take,store,argument-window,child')
     foreach ($control in $omissions.controls) {
@@ -1894,6 +1912,7 @@ function Invoke-SelfTest {
     $marker125 = & $accepted 125
     $marker125.failure = 'BUK_RUNTIME_ORACLE_VIOLATION_V1'
     & $check 'native marker wins over colliding expected125' ((Get-MatrixClass $exit125 $marker125) -ceq 'wrong-code')
+    & $check 'unmodeled: the oracle marker is wrong code' ((Get-MatrixClass $unmodeled $marker125) -ceq 'wrong-code')
     & $check 'accept: another exit is wrong code' ((Get-MatrixClass $accept (& $accepted 7)) -ceq 'wrong-code')
     & $check 'accept: a timeout is wrong code' ((Get-MatrixClass $accept (& $accepted 'timeout')) -ceq 'wrong-code')
     & $check 'accept: a rejection is a false rejection' ((Get-MatrixClass $accept (& $rejected @('SEM202'))) -ceq 'false-rejection')
@@ -1903,7 +1922,7 @@ function Invoke-SelfTest {
     & $check 'an internal error wins over every expectation' (@($reject, $accept, $either, $unsupported, $null | ForEach-Object { Get-MatrixClass $_ $internal }) -join ',' -ceq 'internal-error,internal-error,internal-error,internal-error,internal-error')
     & $check 'unsupported has no verdict' ((Get-MatrixClass $unsupported (& $accepted 7)) -ceq 'unsupported')
     & $check 'no expect-verdict has no verdict' ((Get-MatrixClass $null (& $accepted 7)) -ceq 'no-verdict')
-    foreach ($bad in @('reject', 'reject sem202', 'accept', 'accept 42 or accept 7', 'reject SEM202 or reject SEM125', 'unsupported', 'reject SEM202 and accept 42')) {
+    foreach ($bad in @('reject', 'reject sem202', 'accept', 'accept 42 or accept 7', 'reject SEM202 or reject SEM125', 'unsupported', 'reject SEM202 and accept 42', 'unmodeled', 'unmodeled reject SEM202', 'unmodeled accept 42 or accept 7')) {
         $threw = $false
         try { ConvertFrom-Verdict $bad | Out-Null } catch { $threw = $true }
         & $check "invalid verdict '$bad' is refused" $threw

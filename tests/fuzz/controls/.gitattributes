@@ -1,0 +1,2 @@
+# Control patches keep unified-diff context lines exactly (an empty context line is one space).
+*.patch -whitespace

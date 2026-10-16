@@ -1,0 +1,104 @@
+# BORROW-CORE-001 integration record
+
+Integration branch `slice/borrow-core-integration-001`, created at origin/main `6383be76b`
+(soundness bundle). Writer: CORE-INT-1. Merge order (int-c1, BP-R123): SOLVER, EXITS, TOTAL-MIR,
+TOTAL-VERIFY, FUZZ, then the TM-34 side branch `ddfaf4acd`.
+
+## 1. Phase 0 conflict map (trial merge, 2026-10-16)
+
+A trial merge of the members' pushed heads ran on the local branch `tmp/core-int-trial`
+(tip `57d30b9e2`, left in place, not pushed). Several heads were WIP; the map shows where the real
+merges will need work. No build ran.
+
+| Order | Member | Head merged | Textual result |
+| --- | --- | --- | --- |
+| 1 | SOLVER | `033d57772` (WIP, M2) | clean |
+| 2 | EXITS | `f1a69fbe2` (WIP, T2.12b) | 1 file: `roadmap/assessments/borrow-baseline-001/census.json` |
+| 3 | TOTAL-MIR | `544ef6353` (WIP) | clean |
+| 4 | TOTAL-VERIFY | `9cbd7f19b` | clean |
+| 5 | FUZZ | `5506ef6b4` | clean |
+| 6 | TM-34 | `ddfaf4acd` | clean |
+
+### Textual conflicts
+
+- **`census.json` (EXITS onto SOLVER).** 23 hunks, all `sha256` / `inputSha256` /
+  `sourceSha256` pins only, for `compiler/borrow-solver.md`,
+  `tests/Buk.Tests/BorrowRelationTests.fs` and `tests/Buk.Tests/BorrowBaselineProductionTests.fs`
+  (and the `solver-evidence/raw/C04-*` rows that pin BorrowRelationTests). Each side pinned its own
+  edit of the same file; neither hash matches the merged file. Rows, adjudications and method
+  names do not conflict (the C04 rename to "is DuplicateLoan and never throws" is SOLVER's and
+  merges cleanly). Planned resolution: take either side at the merge, then the one integrated
+  re-pin (BP-R77) recomputes every pin from the merged files with a recorded script. No row is
+  dropped.
+
+### Auto-merged files that two independent members edit (semantic watch list)
+
+Shared ancestry is excluded (FUZZ holds SOLVER M1 `ff090932b`; TOTAL-VERIFY holds TOTAL-MIR AGC
+`6fb26b46b`; TM-34 sits on TOTAL-MIR). Git merged these without conflict; each needs a read of the
+merged function and the focused selections of both members after the real merge.
+
+| File | Members (commits) | What to check |
+| --- | --- | --- |
+| `BorrowCalls.fs` | EXITS `69754cd7b` (T2.12b contract readings, `CarriesBacking` filter), TOTAL-VERIFY `2b86bfa00`/`15ecea65e` (TV-4/TV-5 BorrowForms classification) | both edit call-reading derivation; P3-6 (rebuild `deriveTerminatorCallReadings` on `BorrowForms.terminatorCall`) is still open on the merged tree and lands after both |
+| `BorrowModel.fs` | EXITS (`AllocationBacked`, `CarriesBacking` on `BorrowBoundaryFacts`), TOTAL-MIR n9/AGC, TOTAL-VERIFY TV-4 | the record gains fields; the two construction sites (`MirBorrow.fs`, `MirSummaryScheduler.fs`) both carry EXITS's fields on the trial tree; recheck any construction a later member commit adds |
+| `MirSummaryScheduler.fs` | EXITS (boundary facts fields), TOTAL-VERIFY TV-3 `8d8139842` (CONFREF1 `refinesConformanceMember`, MIR027) | EXITS's WIP fails MIR027 in the multi-package build (BP-R124); TV-3 rewrites the MIR027 member rule. Triage MIR027 on the merged tree, not on EXITS alone |
+| `BorrowExports.fs` | EXITS T2.12b export gate, TOTAL-VERIFY TV-4/TV-11/TV-13 | export backing rule (BP-R105/R111) against TV's interface-Self and body-free-package changes |
+| `BorrowRecovery.fs` | SOLVER FN4 one-liners, EXITS T2.12b, TOTAL-MIR TM-35 `forwardedSources`, TM-34 | three distinct functions per the int-c1 overlap table; read the merged `forwardedSources` |
+| `BorrowIssue.fs` | SOLVER FN4, TOTAL-MIR n9/TM-35/TM-36 | distinct hunks |
+| `BorrowSolve.fs` | SOLVER M1/M2 (`solveBoundaryLoans` split, BP-R125), EXITS T2.8–T2.10 (`collectSharedClaims`) | SOLVER's split must keep EXITS's claims collection; integrated `check` must pass (BP-R125) |
+| `MirBorrow.fs` | SOLVER M2, EXITS, TOTAL-MIR, TOTAL-VERIFY | distinct hunks on the trial tree |
+| `ProjectionEncoding.fs`, `ProjectionHostileTests.fs` | TOTAL-VERIFY TV-5/TV-11/TV-13, FUZZ (`decodeR...` relation targets) | FUZZ's bki-relation decoding against TV's projection changes |
+| `BorrowRelationTests.fs`, `BorrowBaselineProductionTests.fs`, `compiler/borrow-solver.md` | SOLVER, EXITS, TOTAL-VERIFY, FUZZ | census pins (see above); test names stay distinct |
+| `MirLowering.fs`, `MirAsync.fs`, `BorrowBaselineLedgerTests.fs`, `ModeParityTests.fs` | TOTAL-MIR and TOTAL-VERIFY/TM-34 only through shared ancestry | no independent overlap |
+
+### Census
+
+`census.json` is edited by all six heads; five merged textually. Every pinned file edited by more
+than one member carries one side's hash after the merge, so the integrated re-pin (BP-R77) is
+mandatory, not cosmetic. Member scripts exist (`solver-evidence/census-repin.py`,
+`exits-census.py`, `total-mir-census.py`, `total-verify-census.py`); the integration re-pin uses
+one recorded script over the merged tree, then `BorrowBaselineLedgerTests`.
+
+### Not resolved in the trial
+
+Nothing was aborted. The trial resolves census pins by taking HEAD's side only; the real merges
+take the members' cleared heads as the coordinator orders them.
+
+## 2. Merge log
+
+### FUZZ `fede319f2` (READY, member tree `0b0e071b`; BP-R126 merge on READY)
+
+- Merge commit `2e2ecbd21` (`--no-ff`), clean: no conflict. FUZZ carries SOLVER M1 `ff090932b`;
+  SOLVER's later head arrives in its own merge.
+- Build: full Release rebuild through `machine.ps1 -Class light`, 0 warnings, 0 errors. `grants` PASS.
+- FUZZ notes carried here: (1) `check` fails on FUZZ's tree only on SOLVER's `solveBoundaryLoans`
+  size (BP-R125); SOLVER's split arrives with its merge and the integrated `check` must pass.
+  (2) `harness-test` failed in FUZZ's worktree with "Access is denied" starting pwsh after the
+  S3-slot self-tests (infrastructure); rerun on this tree below.
+- FUZZ rows left to the integration writers:
+  - Gate-table rows (BP-R72): applied to the landed `borrow-baseline-001/gate-table.md` and
+    measured once all Sprint 2 members are merged. The fuzz-policy sentence already names the
+    borrow-program exception (200 of 500, 40 %, BP-R78); no correction needed.
+  - L1-L3 coverage rows (`PriorBackedBy`, `Reclaimed of TypeId`, CRS1 Change-source `backed_by`)
+    extend the targets with Sprint 4 facts (RELATIONS, OWNERSHIP, RESIDUALS). None of them exists
+    on the Sprint 2 tree. **Moved (BP-R136)** to the Sprint 3/4 integration, which merges
+    RELATIONS, OWNERSHIP and RESIDUALS; that integration writer owns them.
+- Focused selection `Category=Fuzz|FullyQualifiedName~DenseParityTests` on the merged tree:
+  28/28 Production (`.buk/test-results/e211e9025fa64318984c4ec3eff473a4/k3nig_NULLPTRXDE_2026-10-16_23_19_13_net10.0.trx`)
+  and 28/28 under `BUK_VERIFY=shadow-assert`
+  (`.buk/test-results/142e58ca9ffc48b99747330312306db6/k3nig_NULLPTRXDE_2026-10-16_23_22_31_net10.0.trx`);
+  classes FuzzTests and DenseParityTests.
+- `harness-test` (once, through `machine.ps1 -Class light`): **reproduces**. Every step through
+  truth and the S3-slot acquisitions passes; it then fails in the Windows kill-on-close self-test
+  (`tools/harness-state.ps1`, the `$bound = [Diagnostics.Process]::Start($start)` that starts pwsh
+  with `-EncodedCommand`): "Access is denied" starting pwsh with the worktree as working
+  directory. The same start (pwsh, `-NoProfile -NonInteractive -EncodedCommand`, no shell
+  execute, redirected output) succeeds from an ordinary agent shell, so the denial depends on the
+  harness-test process state at that point, not on pwsh or the encoding. `tools/` is unchanged by
+  every member (last edit `767c1c407`). Log in the ignored `.buk/harness-test-int.log`.
+  **Disposition (BP-R136): infrastructure.** The agent-launched process already sits in a job
+  object, so the self-test's child cannot be started into the kill-on-close job. `harness-test`
+  is a maintenance command that `validate` does not run, and `validate` binds kill-on-close with a
+  non-fatal warning (`harness-state.ps1` `Enable-ProcessTreeKillOnExit`). Not a regression; not an
+  integration owner; not fixed here. Reproduction: from an agent-launched shell in this worktree,
+  `pwsh -NoProfile -File F:/Buk/.buk/orchestration/borrow-programme/tools/machine.ps1 -Class light -Command "pwsh ./tools/buk.ps1 harness-test"`.

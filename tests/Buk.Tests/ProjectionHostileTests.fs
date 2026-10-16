@@ -3697,3 +3697,20 @@ type ProjectionHostileTests() =
         refusedWith "BKI117" [ "backed|o|p1,p0"; "exclusive|o|p0,p1" ]
         refusedWith "BKI201" [ "exclusive|o|p0"; "exclusive|o|p1" ]
         refusedWith "BKI201" [ "exclusive|o|" ]
+
+    // Every row-based section decodes through decodeRows, during verify and lazy loads alike,
+    // outside the archive reader's handler: invalid UTF-8 in any section is a located BKI104,
+    // never an exception (fuzz finding, bki-relation seed 1 case 9; BP-R64).
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``row sections holding invalid UTF-8 are refused as BKI104``() =
+        let damaged = Encoding.UTF8.GetBytes "crossing|p0/Qnl0ZXM=|send\n"
+        damaged[5] <- 0xC3uy
+
+        let refused name result =
+            match result with
+            | Error(Malformed message) -> Assert.StartsWith("BKI104", message)
+            | other -> failwithf "%s did not refuse invalid UTF-8 as BKI104: %A" name other
+
+        refused "rows" (ProjectionCodec.decodeRows damaged)
+        refused "relation" (ProjectionCodec.decodeRelation damaged)
+        refused "declarations" (ProjectionCodec.decodeDeclarations damaged)

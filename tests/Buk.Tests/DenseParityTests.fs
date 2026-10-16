@@ -133,7 +133,6 @@ module internal DenseParity =
           Loans =
             [ for index in 0 .. loans - 1 ->
                   { Loan = LoanId.create index
-                    Origin = OriginId.create index
                     Place = place ()
                     Kind = kinds[random.Next(0, kinds.Length)]
                     Point = point () } ]
@@ -151,7 +150,6 @@ module internal DenseParity =
                   { Point = point ()
                     Place = place ()
                     Kind = if random.Next(0, 2) = 0 then ReadAccess else WriteAccess } ]
-          DisjointPlaces = []
           AffineFacts = []
           DisjointLoans = []
           SameAuthorityLoans = []
@@ -169,13 +167,6 @@ module internal DenseParity =
           CrossingDemands = []
           SuspensionResumePolicy = SameExecutionContextSameNativeThread
           SuspensionDemands = []
-          Backings = []
-          PlaceBackings = []
-          Invalidations = []
-          RegionChildren = []
-          Marks = []
-          BackingsAfterMarks = []
-          Rewinds = []
           SyntheticPoints = Set.empty }
 
     /// A seeded input's whole solution (loan states, witnesses, errors, work telemetry) or
@@ -253,7 +244,6 @@ module internal DenseParity =
 
         let issue value root kind =
             { Loan = loan value
-              Origin = OriginId.create (id value)
               Place = place root
               Kind = kind
               Point = point 0 }
@@ -625,13 +615,9 @@ type DenseParityTests() =
             { Root = LocalId.create 1
               Projections = [ for index in 1..101 -> IndexProjection index ] }
 
-        let other =
-            { Root = LocalId.create 2
-              Projections = [] }
-
         let value =
             { original with
-                Errors = [ ContradictoryDisjoint(deep, other) ] }
+                Errors = [ ContradictoryCrossingEvidence deep ] }
 
         let refused =
             Assert.Throws<InvalidOperationException>(fun () -> DenseParity.baselineSolutionHash value |> ignore)
@@ -703,14 +689,6 @@ type DenseParityTests() =
             let kinds = input.Accesses |> List.map (_.Kind >> accessCase) |> Set.ofList
             Assert.Equal(9, kinds.Count)
             Assert.Equal(12, input.Loans |> List.map _.Kind |> Set.ofList |> Set.count)
-            Assert.Empty input.DisjointPlaces
-            Assert.Empty input.Backings
-            Assert.Empty input.PlaceBackings
-            Assert.Empty input.Invalidations
-            Assert.Empty input.RegionChildren
-            Assert.Empty input.Marks
-            Assert.Empty input.BackingsAfterMarks
-            Assert.Empty input.Rewinds
 
             let mutations = DenseParity.sensitivityInputs input
             Assert.Equal(19, mutations.Length)

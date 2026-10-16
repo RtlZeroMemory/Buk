@@ -706,7 +706,6 @@ export func Main(): i32
                 [ { Point = point accessPoint
                     Place = place
                     Kind = if writes then WriteAccess else ReadAccess } ]
-              DisjointPlaces = []
               AffineFacts = []
               DisjointLoans = []
               SameAuthorityLoans = []
@@ -718,13 +717,6 @@ export func Main(): i32
               CrossingDemands = []
               SuspensionResumePolicy = SameExecutionContextSameNativeThread
               SuspensionDemands = []
-              Backings = []
-              PlaceBackings = []
-              Invalidations = []
-              RegionChildren = []
-              Marks = []
-              BackingsAfterMarks = []
-              Rewinds = []
               SyntheticPoints = Set.empty }
 
         Assert.Equal(accepted, (Relations.solve input).Errors.IsEmpty)
