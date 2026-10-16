@@ -151,6 +151,7 @@
     <Compile Include="ProjectionHostileTests.fs" />
     <Compile Include="ProjectionExecutionTests.fs" />
     <Compile Include="ProjectionConcurrencyTests.fs" />
+    <Compile Include="PrimitiveForgeryBreadthTests.fs" />
     <Compile Include="ModulePackageTests.fs" />
     <Compile Include="ModuleNamespaceTests.fs" />
     <Compile Include="MemberResolutionTests.fs" />
