@@ -1,0 +1,206 @@
+# Trusted base of the compiler
+
+This document owns the inventory of the code and platform that Buk's safety
+claims trust without an independent check. It was written by
+[BORROW-QUALIFY-001](../roadmap/slices/BORROW-QUALIFY-001.md) T5.4. It names
+owners by module and function, never by line. Decisions stay with the
+[decision log](../development/decision-log.md), and each mechanism's contract
+stays with its owner document ([MIR](mir.md), [HIR](hir.md),
+[projection](projection-interface.md), [borrow solver](borrow-solver.md),
+[LLVM backend](llvm-backend.md), [incremental compilation](incremental-compilation.md)).
+This document records which of those owners a verdict rests on, and why that
+trust is justified.
+
+"Trusted" here means that a defect in the owner can produce an accepted
+program that should have been rejected, or wrong code, without a later check
+catching it in Production. Code that only produces candidates for a later
+verifier is not trusted: a defect there is a rejection or an internal error,
+never an unsound acceptance.
+
+## Scope and threat model
+
+- **In scope:** a well-formed source package, its dependencies' `.bki`
+  bundles (admitted as untrusted input), and the compiler's own phases.
+- **Out of scope:** a hostile `.bki` signed by a trusted authority, distribution
+  signing and source-free distribution (DIST-001, parked). Code running as the
+  same user can read the per-user keys (decision OD4), so the keys defend
+  against corruption, stale entries and other users, not against that code.
+- **Language-level trust.** `unsafe` sites, `trusted` Std primitives and raw FFI
+  are trusted by the language's own contract. Their authority is checked (the
+  authority roots below); the semantic claim their author makes is not.
+
+## 1. Admission owners
+
+Three owners admit facts. Each is an opaque type with no public constructor,
+so no other code can manufacture an admitted value.
+
+| Owner | Admitted type | What it checks | Trusted part |
+| --- | --- | --- | --- |
+| HIR: `HirVerification.verify` / `verifyLibrary` (`Hir/HirVerification.fsi`) | `VerifiedHir` | HIR typing, ownership (`HirOwnershipVerification`, HIR046 Panic edges), call contracts (`HirCallSummaries`), authority seals (`HirAuthority`) | `HirLowering` is trusted lowering: its output is verified, but the binder's diagnostics that never reach HIR (source rejections) are trusted to reject only. A binder false acceptance is caught by HIR or MIR verification. |
+| MIR: `MirAdmission` (`MirAdmission.fsi`) | `MirBody<'phase>`, `VerifiedCodegenReady` | Every phase transition through `MirVerification`: CFG, facts, ownership, Take dispositions, relation descriptors, StorageReclaim, cleanup, Panic edges, and the **borrow analysis** (`MirFlowVerification.verifyBoundaryLoans` runs the solver: `MirBorrow`, `Borrow*`) | The borrow solver is the verifier, not a producer it checks. Its user diagnostics and its admission verdict come from one owner, so its correctness is the programme's main claim, evidenced by the census, the borrow matrix, the fuzz soak and the memory-error oracle (plan §2 gates 1-6). `MirAuthority` seals effect, primitive and unsafe authority at trusted lowering and checks later phases against the seal. |
+| Projection: `ProjectionBundle` (`Projection/ProjectionBundle.fsi`), sessions through `ImportAdmission` | `AuthenticatedBundle`, `AdmittedBundle`, `VerifiedBundle`, `VerifiedGenericCapsule` | Archive canonical form and section hashes, manifest signature against the trust (`authenticate`: BKI402-BKI404), then index, conformance and generic-capsule verification (`ProjectionIndexVerify`, `ProjectionConformanceVerify`, `ProjectionGenericVerify`). Imported capsule HIR, completed by `ImportedGenericHir`, is checked with the consumer's HIR invariants (for example HIR027, `ArgumentAuthority`). | Imported `.bki` is always fully verified, in every mode (VC1). A well-formed change to a producer-trusted conclusion (`Disjoint`, stable exported conclusions) is not detectable by the consumer: decision FN7, pinned by T5.3, authenticated at the producer by `BorrowExports.disjointAuthenticated`. |
+
+### The `MirCallContracts` re-solve (FN6, VERIFY-CONSOLIDATE-001 item 4, MIR half)
+
+**Disposition: accepted, with this inventory as its record** (ruling BP-R118,
+decided by the coordinator under the owner's delegation of 2026-10-15,
+2026-10-16).
+
+- **What it is.** `MirCallContracts.analyze` reconstructs, from MIR bodies,
+  the cleanup-safety, exit (no_panic, no_trap), effect, non-blocking, panic and
+  fallible-Take disposition summaries. `MirVerification` calls it once per
+  verified body (the `callFacts` of the verifier's type facts), and
+  `MirValueVerification` reads `MirCallContracts.callableTargetSafe` over its
+  result. No production transform and no producer reads it.
+- **Why it stays.** It is the MIR verifier's own independent reconstruction.
+  Replacing it with a check of the binder's published claims (as HIR's
+  Production `PublishedClaims` mode does) would put `FunctionSummaries` and
+  `HirCallSummaries` inside the MIR verifier's trusted base: a weaker verifier,
+  not a consolidation. The 2026-09 [borrow audit](../roadmap/assessments/borrow-audit-2026-09.md)
+  rows "Cleanup safety, SEM168", "Function may-panic summary" and "Take needs a
+  failure disposition" record the three implementations disagreeing, with the
+  MIR reconstruction rejecting where the binder or HIR did not.
+- **Cost.** Under VC1 it runs once per SemanticGeneric verification in
+  Production; Paranoid adds the later phases. No performance sprint (PERF-*)
+  measured it as a hot spot, and the mirWork gates do not depend on it.
+- **Re-open trigger.** A measured verify-cost share: if the gate protocol
+  (decision GT1) attributes a material share of Production compile time to
+  `MirCallContracts.analyze`, a new slice may propose a certificate check with a
+  Paranoid re-solve, under its own decision. Agreement among the three
+  implementations of the may-panic and cleanup predicates remains the binder's
+  and HIR's concern (HIR046 and HIR088 in Paranoid).
+
+## 2. Production transforms after SemanticGeneric (VC1)
+
+Production verifies MIR once, at SemanticGeneric (decision VC1 and its
+amendments R52, R53, R63, R68, R61, R70), plus the functions that are
+Selectable at SemanticGeneric and resolve Suspending at Specialized. Every
+later transform is trusted in Production:
+
+| Transform | Owner | Production check | Justification |
+| --- | --- | --- | --- |
+| Instantiate (applications, devirtualized interface sites, opaque erasure) | `MirTransforms` via `MirAdmission.instantiateWithWork` | none (Paranoid: Instantiated verifier) | VC1-T (templates verified at SemanticGeneric), CONFREF1 refinement at admission (P6 for source, BKI202 for imports). Shadow run with the Instantiated scope found no record, so R70 deleted the narrowed verifier. |
+| Specialize | `MirTransforms` via `specializeWithWork` | Selectable-to-Suspending functions only (R63, R68) | VC1 shadow run with the Specialized scope: 0 records over the corpus, the borrow-matrix sample and the MIR verifier, hostile and native suites. Empty interface slots are **not** backed by the conformance invariant: follow-up [VERIFIER-CONFORMANCE-EMPTY-SLOT-001](../roadmap/slices/VERIFIER-CONFORMANCE-EMPTY-SLOT-001.md). Removing the Specialized class is [TEMPLATE-SUSPENSION-FACTS-001](../roadmap/slices/TEMPLATE-SUSPENSION-FACTS-001.md). |
+| Primitive (defer expansion, reclaim plan, async frames, materialization) | `MirTransforms`, `MirDeferPlan`, `MirReclaimPlan`, `MirAsync`, `MirMaterialization` via `primitiveWithWork` | none (Paranoid: Primitive verifier) | PERF-VERIFY-001 moved the defer-exit, reclaim and await facts to SemanticGeneric before VC1 took effect; the Primitive phase only realizes them. VC1-L records the one location class that moved. |
+| Ready chain | `MirPhaseChain` passes via `codegenReadyWithChain` | none (Paranoid: each pass's hook, CodegenReady verifier) | Each pass is an admitted transform with a registered Paranoid hook (R73, R102). |
+| P6 contract re-derivation | `MirAdmission.verifiedContracts` | contract-covers-result check stays | VC1-R: re-derivation yields only an internal MIR062, so it runs in Paranoid only. |
+| ABI, layout, link and runtime planning | `AbiPlan`, `LayoutPlan`, `LinkPlan`, `RuntimePlan` | `RuntimeProgramVerify` checks runtime programs independently; `PackageCompilation.publishedExitProblem` pairs projected and emitted exits (BKI505, EI-PUBLISHED-PANIC) | Planning reads verified CodegenReady only. |
+| LLVM lowering | `Buk.Backend.Llvm` (`LlvmLowering.emit`, `LlvmModule`) | LLVM module verification before and after the pass pipeline in every mode (LLVM004); per-pass verification in Paranoid only | The lowering is trusted for semantics: LLVM's verifier checks IR well-formedness, not agreement with MIR. Native execution evidence (corpus run cases, the memory-error oracle) is the check. |
+
+S3 runs the test suite under Shadow-assert (decision CORPUS1), so every
+skipped check runs over the corpus and the suites at every landing, and a
+rejection that only a skipped check produces fails S3.
+
+## 3. Product reuse
+
+A reused product is trusted to equal what a fresh compilation would produce.
+Each reuse owner keys on every input it reads, and the verification policy is
+an input of every key (CP1 as amended by PERF-VERIFY-001 R6), so Paranoid and
+Shadow never read Production products.
+
+| Owner | Products | Justification |
+| --- | --- | --- |
+| `LibraryCompilationMemo` | process-lifetime library `.bki`, receipts, object sets | Content-addressed key of every input (PC1-PC5, CP1); bundles are still admitted through the ordinary route. |
+| `LibraryArtifactStore`, `LibraryCacheKey` | persistent library, partition and link receipts | Per-user HMAC over schema, key id, complete key and payloads (OD4, PC1); a hit is re-signed by `ProjectionBundle.reseal` and re-admitted (`admitStored`). |
+| `BodyReuse` | stage-1 body products | Body text and declaration-layer hashes (PERF-IDENTITY-001); a product read outside its declared inputs is transient (R95). |
+| `MirPhaseChain` cached passes, MIR query families | per-function MIR products | Key hashes the input function and every declared read, including absent rows; an undeclared read makes the result transient (R95). |
+| `NativeObjects`, `EmissionPlan` | partition objects | Stable partition identity (PERF-PARALLEL-001). |
+| `ToolchainFileLease` | toolchain and link-input file hashes | File identity tuple revalidated before each use (LK1, LK1a). |
+
+## 4. Authority roots
+
+| Root | Owner | Mechanism | What it authorizes |
+| --- | --- | --- | --- |
+| Authority grants and bindgen receipts | `FfiBindgen` (`protect`, `verify`), `UserDataProtection` | Windows current-user DPAPI with purpose entropy; other hosts HMAC-SHA256 under an injected `BUK_AUTHORITY_SIGNING_KEY` (absent key fails closed) | RawFfi, trusted primitives and canonical Std identities for a package graph (F3, GRANT-SCOPE-001 lists open cells) |
+| Projection signer | `ProjectionAuthority.createEphemeral` (`ProjectionContracts`), held by `CompilationHost.projectionAuthority` | A process-ephemeral RSA-2048 key, created on first demand (PERF-PRODUCTS-001 R6) | That a `.bki` was emitted and verified by this process. It never becomes distribution trust. |
+| Library-cache reseal | `ProjectionBundle.reseal`, called by `PackageCompilation` for store hits | Re-signs an intact archive's manifest with the process signer after the store authenticated the entry; the result passes `authenticate` and verification like any emitted bundle | Nothing beyond what emit already grants (its contract comment). |
+| Library-cache key | `LibraryCacheKey` | DPAPI on Windows; a 0600 file in a 0700 directory on Linux; macOS unavailable | Store entry authenticity against corruption and other users (OD4). |
+| Compile host channel | `CompileHost`, `CompileHostProtocol`, `Buk.Client` (`PipeIdentity`, `HostLaunch`) | Pipe named by the user's SID (uid on Linux) and the compiler image identity (decision HOST1) | The client trusts the host's results; same-user boundary, as for the cache key. |
+
+## 5. Trusted Std and primitive families
+
+- The primitive families of [`status/compiler-primitives.json`](../status/compiler-primitives.json)
+  (scalar, storage, FFI, semantic-support, atomic-support types, protocols,
+  suspend-execution, process arguments, runtime host entry, trusted runtime
+  bridges, retained foreign callbacks) enter by authenticated identity
+  (`Builtins`, `Ffi.TrustedPrimitive`, `FfiTreaty`), never by spelling. Their
+  forgery evidence is T5.2's matrix.
+- Std code under `unsafe` or `trusted` (the `unsafeStd` paths of the review
+  tier, and any `lib/` source the tier's content scan marks) is trusted by
+  the language contract and needs a canonical-Std grant to bind.
+
+## 6. Platform
+
+| Component | Pin | Trusted for |
+| --- | --- | --- |
+| .NET runtime and SDK | `global.json` (SDK 10.0.303), runtime packs `BukRuntimePackVersion` 10.0.13 (`Directory.Build.props`, BUILD-RUNTIME-PATCH-001) | executing the compiler |
+| FSharp.Core | 10.1.301 (`Directory.Packages.props`) | compiler semantics of collections and structural equality |
+| LLVM | libLLVM, LLVMSharp and LLVMSharp.Interop 20.1.2 (`Directory.Packages.props`) | optimization and machine code; module verification is LLVM's own |
+| Linker and system libraries | lld-link or link.exe on Windows, clang on Linux, held through `ToolchainFileLease` | linking; Linux native execution is not claimed |
+| OS | Windows loader, DPAPI, `ResolveDelayLoadsFromDll` (NATIVE-LLVM-IMAGE1) | loading and key protection |
+
+## 7. The Production, Paranoid and Shadow contract
+
+`VerificationPolicy` is the one owner of the modes; `BuildRequest` reads
+`BUK_VERIFY` and nothing else selects a mode. An unknown value is an error.
+
+| Mode | HIR call contracts | MIR | LLVM | Use |
+| --- | --- | --- | --- | --- |
+| Production (`BUK_VERIFY` absent) | `PublishedClaims`: each body is checked against its own and its callees' published claims | SemanticGeneric, plus Selectable-to-Suspending at Specialized; P6 checks without re-derivation | module verified before and after optimization | every build |
+| Paranoid (`paranoid`) | `ResolvedComparison`: claims checked and every summary re-solved; a difference is HIR088 | every transition verified fresh, bodies lowered fresh (`lowerUnderPolicy`), P6 re-derivation; Paranoid-only work charged to `verify-work` under `MaxMirWork` | per-pass verification | MIR verifier and hostile tests (by trait) |
+| Shadow (`shadow`, `shadow-assert`) | `ResolvedReport`: differences returned as data | Production's route plus every skipped check through `MirAdmission.skippedCheck`; `VerificationShadow` records (ShadowRecord) or fails on (ShadowAssert) a later-only rejection | as Production | S3 (`shadow-assert`, CORPUS1); records feed the VC1 evidence |
+
+The reported outcome of a Shadow compilation is Production's; a library
+product whose compilation recorded a shadow finding is neither memoized nor
+stored (`ShadowFindingCount`).
+
+## 8. Production-only trusts
+
+Every trust that only Production takes, with its justification:
+
+| Trust | Justified by |
+| --- | --- |
+| Later MIR phases unverified | VC1 shadow evidence; CORPUS1 runs them at every S3 |
+| HIR summaries not re-solved | `PublishedClaims` still checks every claim against its body; Paranoid compares (HIR088) |
+| P6 not re-derived | VC1-R (only an internal MIR062 can result) |
+| LLVM passes not verified one by one | the module is verified after the pipeline; per-pass verification checks LLVM, not the program |
+| Reused products | keys include the policy (CP1/R6), so no mode reads another's product |
+| Empty interface slots at specialization | not justified by the verifier: [VERIFIER-CONFORMANCE-EMPTY-SLOT-001](../roadmap/slices/VERIFIER-CONFORMANCE-EMPTY-SLOT-001.md) owns it |
+
+No other Production-only trust was found, so T5.4 adds no new follow-up slice.
+
+## 9. Review against `Get-ReviewTier`
+
+The harness's review floor (`Get-ReviewTier` in `tools/harness-state.ps1`)
+was run, by AST extraction and in isolation, over every source path this
+inventory names
+([script](../roadmap/assessments/borrow-qualify-001/evidence/trusted-base-tier-check.ps1),
+[paths](../roadmap/assessments/borrow-qualify-001/evidence/trusted-base-paths.txt)).
+All are tier C except these, each with its note:
+
+| Path | Tier | Note |
+| --- | --- | --- |
+| `src/Buk.Compiler/BuildRequest.fs` | B | Reads `BUK_VERIFY`. A defect could select a weaker mode, but `VerificationPolicy.ofSetting` (C) owns the parse and rejects unknown values; the read itself is one call. Candidate for the C list. |
+| `src/Buk.Compiler/ToolchainFileLease.fs` | B | Toolchain identity for physical reuse (LK1). Candidate for the C list. |
+| `src/Buk.Compiler/CompileHost.fs`, `CompileHostProtocol.fs`, `src/Buk.Client/PipeIdentity.fs`, `HostLaunch.fs` | B | Same-user host channel; trusted for result transport, not for verdicts. |
+| `src/Buk.Semantics/Binding/BodyReuse.fs` | B | Body-product reuse identity. Candidate for the C list. |
+| `Directory.Packages.props`, `Directory.Build.props`, `global.json` | B | Platform pins (LLVM, runtime packs, SDK). |
+
+The C list is wider than this inventory: it also covers owners that only
+produce candidates for a verifier. No trusted owner is missing from both
+lists. Promoting the four "candidate" paths is a review-policy change for a
+harness slice; this record only names them.
+
+## 10. Rows added by later sprints
+
+These facts land with Sprints 2-4 and are added here as rows when they merge
+(BP-R116). Until then each row is pending.
+
+| Fact | Sprint member | Trusted owner (expected) | State |
+| --- | --- | --- | --- |
+| `.bki` relation atom `PriorBackedBy` | PRECISION RELATIONS | projection admission, `BorrowExports` | pending later sprint |
+| `.bki` relation atom `Reclaimed of TypeId` (BB1) | PRECISION OWNERSHIP | projection admission, MIR reclaim verification | pending later sprint |
+| CRS1 Change-source `backed_by` | PRECISION RESIDUALS (BP-R101) | projection admission (forged Change-source refusal) | pending later sprint |
+| FN3 stage-2 joins A, B, B0 (BP-R114) | PRECISION JOINS | `refines`, `CallableContract.admits`, `refinesConformance` | pending later sprint |
+| Refinement and export backing rule (T2.12b, BP-R105, BP-R111) | CORE EXITS | `BorrowExports` | pending later sprint |
+| Relation metering unit (BP-R109) | CORE SOLVER | `MirWork` | pending later sprint |
