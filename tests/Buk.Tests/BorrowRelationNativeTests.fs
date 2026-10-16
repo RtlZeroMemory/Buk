@@ -305,7 +305,10 @@ export func Main(): i32
         Assert.Equal(42, Helpers.run executable)
 
         let illegal =
-            consumer.Replace("    let seen = ReadS(first);\n    a[0] = 7;", "    a[0] = 7;\n    let seen = ReadS(first);")
+            consumer.Replace(
+                "    let seen = ReadS(first);\n    a[0] = 7;",
+                "    a[0] = 7;\n    let seen = ReadS(first);"
+            )
 
         Assert.NotEqual<string>(consumer, illegal)
 
@@ -410,10 +413,11 @@ export func Total(p: Pair): u32 { return Head(p.L.AsSpan()) + Head(p.A); }
             )
 
         let scratch =
-            consumer.Replace(
-                "func Run(x: Span[u32], in storage: Allocator): u32 {\n    var l = List[u32].Create(4) catch { _ => panic, };\n    l.AddReserved(1);\n    let p = Wrap(take l, x);\n    return Total(p);\n}",
-                "func Run(x: Span[u32], in storage: Allocator): u32 {\n    let p = Escape(x);\n    return Total(p);\n}\nfunc Escape(x: Span[u32]): Pair {\n    scratch 128 as temp {\n        var l = List[u32].Create(4, in: temp) catch { _ => panic, };\n        l.AddReserved(1);\n        return Wrap(take l, x);\n    }\n}"
-            )
+            consumer
+                .Replace(
+                    "func Run(x: Span[u32], in storage: Allocator): u32 {\n    var l = List[u32].Create(4) catch { _ => panic, };\n    l.AddReserved(1);\n    let p = Wrap(take l, x);\n    return Total(p);\n}",
+                    "func Run(x: Span[u32], in storage: Allocator): u32 {\n    let p = Escape(x);\n    return Total(p);\n}\nfunc Escape(x: Span[u32]): Pair {\n    scratch 128 as temp {\n        var l = List[u32].Create(4, in: temp) catch { _ => panic, };\n        l.AddReserved(1);\n        return Wrap(take l, x);\n    }\n}"
+                )
                 .Replace("import Chain.Api.{Cell,", "import Chain.Api.{Pair, Cell,")
 
         for name, source, id in [ "kept", kept, "SEM202"; "scratch", scratch, "SEM351" ] do

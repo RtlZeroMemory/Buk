@@ -703,7 +703,8 @@ module internal BorrowExports =
                                 | SharedBorrow({ Root = ResultRoot }, sources)
                                 | ExclusiveBorrow({ Root = ResultRoot }, sources) ->
                                     sources |> List.map (fun source -> source, false)
-                                | BackedBy({ Root = ResultRoot }, sources) -> sources |> List.map (fun source -> source, true)
+                                | BackedBy({ Root = ResultRoot }, sources) ->
+                                    sources |> List.map (fun source -> source, true)
                                 | _ -> [])
 
                         if sources.IsEmpty then
@@ -724,7 +725,8 @@ module internal BorrowExports =
                                     // (BorrowIssue.rejectExitScratchBacking). Only a borrow-capable
                                     // argument can back the result with callee-local storage (R4,
                                     // BP-R137), as for an aggregate's children below.
-                                    | Some argument when backing && not (canCarryBorrow Set.empty argument.Type) -> None
+                                    | Some argument when backing && not (canCarryBorrow Set.empty argument.Type) ->
+                                        None
                                     | Some argument -> scan visited argument
                                     | None -> Some None)
                     | None ->

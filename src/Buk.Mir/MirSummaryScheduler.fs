@@ -1806,7 +1806,9 @@ module internal MirSummaryScheduler =
                     functionSnapshot <- Map.add id template functionSnapshot
 
                 // A derived conformance list invalidates every application's memo (RR-15).
-                let conformancesChanged = not (obj.ReferenceEquals(flushedConformances, conformances))
+                let conformancesChanged =
+                    not (obj.ReferenceEquals(flushedConformances, conformances))
+
                 flushedConformances <- conformances
 
                 let visits =
