@@ -6,7 +6,8 @@ Task T2.13 (C34, internal-error census) for four member specs:
 [CLEANUP-JOIN-TAKE-001](../../../slices/CLEANUP-JOIN-TAKE-001.md) (CJT),
 [ASYNC-GENERIC-CLOSURE-FRAME-001](../../../slices/ASYNC-GENERIC-CLOSURE-FRAME-001.md) (AGC).
 Design note: [total-mir-design.md](total-mir-design.md). Branch `slice/borrow-core-total-mir-001`,
-base `ef13ad251` (Phase A; the Sprint 1 integration tip is merged at `GO`).
+base `ef13ad251` (Phase A); the soundness bundle tip `ffe430cce` merged `--no-ff` at `9601b3691`
+(fast-track BP-R94; no conflicts).
 
 Common acceptance for every internal-error row (BORROW-CORE-001 T2.13): the program is accepted
 (and its runtime claim executed natively under the T1.4 oracle) or rejected with a located user
@@ -53,6 +54,15 @@ Base evidence (Sprint 1 INT, `replay-l6b/native`, executed): `cleanup-opposite-o
 | X-5 | mirWork | Delta 0, or reported with attribution | numeric policy | open |
 | X-6 | Records | Member specs marked landed-with-sprint; `roadmap/borrow-checker-finishing.md`; ledger blockers with evidence | `check` (truth) | open |
 | X-7 | Pre-review gate | `pwsh ./tools/buk.ps1 check` passes; branch pushed | check log | open |
+
+## Soundness item n9 (BP-R67; highest priority)
+
+| ID | Item | DONE WHEN | Test / acceptance | State |
+| --- | --- | --- | --- | --- |
+| N9-1 | `n9-list-token-for-take.buk` (a MutView token stored by `List.AddReserved`, consumed by `for x in take xs`, written with a span of a dead stack array) is rejected | Located SEM202 at the owning mechanism (the view walk's definitions of element places), census row `soundness/era1-n9-list-token-for-take` flipped, ledger pin updated | corpus fail case `tests/corpus/fail/view-write-landing/list-token-for-take-set-outlived.buk` | open |
+| N9-2 | Valid twin (the written span outlives the token's referent) stays accepted | Native exit 42, also under the poison-quarantine oracle | corpus run case `tests/corpus/run/view-write-landing/list-token-for-take-set-valid.buk` | open |
+| N9-3 | Runtime evidence for the unsafe twin (the heap oracle is blind to stack storage) | Method recorded (a stack-overwrite probe showing the dangling read observes clobbered stack) | recorded run | open |
+| N9-4 | Sibling container stores (SmallList Add/Set) with the same walk gap | Each probed; any accepted-unsound shape fixed by the same owner with a case | corpus cases | open |
 
 ## Rulings received (BP-R15)
 
