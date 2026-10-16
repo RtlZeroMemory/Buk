@@ -49,11 +49,11 @@ Base evidence (Sprint 1 INT, `replay-l6b/native`, executed): `cleanup-opposite-o
 | AGC-7 | Census row `internal/ASYNC-GENERIC-CLOSURE-FRAME-001` closed | Variants `s16-generic-payload`, `second-two-await-two-closure` map to executed cases | census/matrix row cites cases | done: census variants mapped; the deleted test-method case removed by the script |
 | X-1 | Verdict parity | Corpus verdicts (native) unchanged apart from these rows | corpus category TRX | done: the corpus category plus `BorrowMatrixSampleShard*` under `BUK_VERIFY=shadow-assert` (BP-R142) on 7b760e985: 5065/5065 passed, 22 classes (`.buk/test-results/c7dea2f27e8746f8bf9b4228f66a24e2/k3nig_NULLPTRXDE_2026-10-17_01_02_10_net10.0.trx`). No existing corpus case changed its expectation against ffe430cce (only added cases); the one verdict move is the deleted ModeParity internal-error pin (AGC-5), now accepted 42 |
 | X-2 | Architecture | `Slice=architecture` passes | TRX | done: architecture-gate tests inside `check` (see X-7) |
-| X-3 | Borrow-matrix sample | Unchanged apart from these rows | sample TRX | done: BorrowMatrixSampleShard0..3 passed in the X-1 run (4/4), no verdict move (BP-R38) |
-| X-4 | Job-count parity | BUK_JOBS 1, 2, 8 identical on the new cases | recorded runs | open |
+| X-3 | Borrow-matrix sample | Unchanged apart from these rows | sample TRX | done: BorrowMatrixSampleShard0..3 passed in the X-1 run (4/4), no verdict move (BP-R38). BP-R157: the full `tests/borrow-matrix` snapshot of 4535e2e2d (3182 cases, in-process, shadow-assert, `.buk/tm/snap-cand/snapshot.json`) compared with the ffe430cce base snapshot (`borrow-precision-places-001/.buk/places/snap-base`): 0 differences |
+| X-4 | Job-count parity | BUK_JOBS 1, 2, 8 identical on the new cases | recorded runs | done: `DisplayName~borrow-core/` (57 corpus cases with exact diagnostic and exit pins) passed 57/57 at BUK_JOBS 1, 2 and 8 (`.buk/test-results/{d32decc30afa4bc5b620be0e6a893431,0c3380a4bfa8434c89ec1ac31770128b,97267bec824146398dd0611aeb7db778}`) |
 | X-5 | mirWork | Delta 0, or reported with attribution | numeric policy | done: `numeric-policy -Strict` compliant, 0 violations; mirWork 5,344,717, exactly the soundness-integration base value (delta 0) |
 | X-6 | Records | Member specs marked landed-with-sprint; `roadmap/borrow-checker-finishing.md`; ledger blockers with evidence | `check` (truth) | done: the four member specs record their disposition on this branch and land with the sprint; no ledger names them as a blocker; roadmap and plan rows are the integration's |
-| X-7 | Pre-review gate | `pwsh ./tools/buk.ps1 check` passes; branch pushed | check log | open |
+| X-7 | Pre-review gate | `pwsh ./tools/buk.ps1 check` passes; branch pushed | check log | done: `check` PASS on the READY head (truth, format, build, architecture gate, locks, diff-check); branch pushed |
 
 ## Soundness item n9 (BP-R67; highest priority)
 
