@@ -1,2 +1,127 @@
-failure: InfrastructureFailure
-  "SVC007 source dependency explanation is not yet connected; use the authenticated source-free contract service"
+{
+  "schemaVersion": 1,
+  "subject": "borrow",
+  "snapshotIdentity": "<snapshot>",
+  "fileIdentity": "<case>\\App\\src\\main.buk",
+  "publicContractHash": "d17455bb61b02e8c2881dd7e8d492cf74f4432198a3b0ee8701137213022e8b1",
+  "explanations": [
+    {
+      "subjectIdentity": "test/Main/function/Main",
+      "name": "Main",
+      "truth": [
+        {
+          "kind": "access",
+          "subject": "test/Main/function/Main",
+          "properties": []
+        }
+      ],
+      "cause": "verified public declaration contract",
+      "witnesses": [],
+      "consequence": "Consumers must satisfy this normalized public contract.",
+      "unsupportedReason": "The public contract does not retain the private operation that introduced an inferred fact."
+    },
+    {
+      "subjectIdentity": "<snapshot>:borrow:activation:src/main.buk:425:5,borrow-issued:src/main.buk:391:29,later-use:src/main.buk:435:8,source-place:src/main.buk:336:50,borrowed-item:src/main.buk:391:29",
+      "name": "conflicting borrow activation",
+      "truth": [
+        {
+          "kind": "borrow-conflict",
+          "subject": "<snapshot>:borrow:activation:src/main.buk:425:5,borrow-issued:src/main.buk:391:29,later-use:src/main.buk:435:8,source-place:src/main.buk:336:50,borrowed-item:src/main.buk:391:29",
+          "properties": [
+            {
+              "item1": "relations",
+              "item2": "ExclusiveLoan"
+            },
+            {
+              "item1": "witness-use",
+              "item2": "reachable after activation"
+            }
+          ]
+        }
+      ],
+      "cause": "Conflicting Next/Change while the borrowed item remains live.",
+      "witnesses": [
+        {
+          "role": "activation",
+          "file": "src/main.buk",
+          "range": {
+            "start": 425,
+            "length": 5
+          }
+        },
+        {
+          "role": "borrow-issued",
+          "file": "src/main.buk",
+          "range": {
+            "start": 391,
+            "length": 29
+          }
+        },
+        {
+          "role": "later-use",
+          "file": "src/main.buk",
+          "range": {
+            "start": 435,
+            "length": 8
+          }
+        },
+        {
+          "role": "source-place",
+          "file": "src/main.buk",
+          "range": {
+            "start": 336,
+            "length": 50
+          }
+        },
+        {
+          "role": "borrowed-item",
+          "file": "src/main.buk",
+          "range": {
+            "start": 391,
+            "length": 29
+          }
+        }
+      ],
+      "consequence": "The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.",
+      "unsupportedReason": "No semantics-preserving repair has been proven for this conflict."
+    }
+  ],
+  "diagnostics": [
+    {
+      "id": "SEM202",
+      "file": "src/main.buk",
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "borrow",
+      "range": {
+        "start": 425,
+        "length": 5
+      },
+      "message": "\u0027s\u0027 is changed here while \u0027writer\u0027, which borrows from it, is still live",
+      "related": [
+        {
+          "start": 391,
+          "length": 29,
+          "label": "\u0027s\u0027 is borrowed here"
+        },
+        {
+          "start": 435,
+          "length": 8,
+          "label": "\u0027writer\u0027 is used later here"
+        },
+        {
+          "start": 336,
+          "length": 50,
+          "label": "\u0027s\u0027 is declared here"
+        }
+      ],
+      "notes": [
+        "\u0027writer\u0027 holds an exclusive borrow of \u0027s\u0027",
+        "help: end that use of \u0027writer\u0027 before \u0027s\u0027 is changed, or borrow from \u0027s\u0027 again after it",
+        "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)"
+      ]
+    }
+  ],
+  "repairs": [],
+  "unsupportedReason": "Private operation history is unavailable except for reported borrow and execution witnesses; repairs are limited to authenticated canonical candidates."
+}

@@ -5,38 +5,42 @@ Main (test/Main/function/Main)
   cause: verified public declaration contract
   consequence: Consumers must satisfy this normalized public contract.
   unknown: The public contract does not retain the private operation that introduced an inferred fact.
-conflicting borrow activation (<snapshot>:borrow:activation:373:19,borrow-issued:344:28,later-use:393:22,source-place:314:29,borrowed-item:344:28)
+conflicting borrow activation (<snapshot>:borrow:activation:src/main.buk:373:19,borrow-issued:src/main.buk:344:28,later-use:src/main.buk:393:22,source-place:src/main.buk:314:29,borrowed-item:src/main.buk:344:28)
   borrow-conflict.relations: ResetInvalidationLoan
   borrow-conflict.witness-use: reachable after activation
   cause: Conflicting reset while the borrowed item remains live.
-  activation: 373:19
-  borrow-issued: 344:28
-  later-use: 393:22
-  source-place: 314:29
-  borrowed-item: 344:28
+  activation: src/main.buk:373:19
+  borrow-issued: src/main.buk:344:28
+  later-use: src/main.buk:393:22
+  source-place: src/main.buk:314:29
+  borrowed-item: src/main.buk:344:28
   consequence: The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.
   unknown: No semantics-preserving repair has been proven for this conflict.
-conflicting borrow activation (<snapshot>:borrow:activation:496:20,borrow-issued:470:25,later-use:517:18,source-place:439:30,borrowed-item:470:25)
+conflicting borrow activation (<snapshot>:borrow:activation:src/main.buk:496:20,borrow-issued:src/main.buk:470:25,later-use:src/main.buk:517:18,source-place:src/main.buk:439:30,borrowed-item:src/main.buk:470:25)
   borrow-conflict.relations: ResetInvalidationLoan
   borrow-conflict.witness-use: reachable after activation
   cause: Conflicting reset while the borrowed item remains live.
-  activation: 496:20
-  borrow-issued: 470:25
-  later-use: 517:18
-  source-place: 439:30
-  borrowed-item: 470:25
+  activation: src/main.buk:496:20
+  borrow-issued: src/main.buk:470:25
+  later-use: src/main.buk:517:18
+  source-place: src/main.buk:439:30
+  borrowed-item: src/main.buk:470:25
   consequence: The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.
   unknown: No semantics-preserving repair has been proven for this conflict.
 SEM202: 'cell' is reset here while 'borrowed', which borrows from it, is still live
-  primary: 373:19
-  related: 344:28
-  related: 393:22
-  related: 314:29
-  note: 'borrowed' borrows from 'cell' until 'cell' is reset; end that use of 'borrowed' before 'cell' is reset
+  primary: src/main.buk:373:19
+  related: src/main.buk:344:28: 'cell' is borrowed here
+  related: src/main.buk:393:22: 'borrowed' is used later here
+  related: src/main.buk:314:29: 'cell' is declared here
+  note: 'borrowed' borrows from 'cell' until 'cell' is reset
+  note: help: end that use of 'borrowed' before 'cell' is reset, or borrow from 'cell' again after it
+  note: no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)
 SEM202: 'other' is reset here while 'held', which borrows from it, is still live
-  primary: 496:20
-  related: 470:25
-  related: 517:18
-  related: 439:30
-  note: 'held' borrows from 'other' until 'other' is reset; end that use of 'held' before 'other' is reset
+  primary: src/main.buk:496:20
+  related: src/main.buk:470:25: 'other' is borrowed here
+  related: src/main.buk:517:18: 'held' is used later here
+  related: src/main.buk:439:30: 'other' is declared here
+  note: 'held' borrows from 'other' until 'other' is reset
+  note: help: end that use of 'held' before 'other' is reset, or borrow from 'other' again after it
+  note: no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)
 unknown: Private operation history is unavailable except for reported borrow and execution witnesses; repairs are limited to authenticated canonical candidates.

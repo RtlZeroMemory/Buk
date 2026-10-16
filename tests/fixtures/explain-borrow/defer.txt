@@ -5,4 +5,8 @@ Main (test/Main/function/Main)
   cause: verified public declaration contract
   consequence: Consumers must satisfy this normalized public contract.
   unknown: The public contract does not retain the private operation that introduced an inferred fact.
+SEM353: bukc cannot yet infer that a closure invalidates a borrowed parameter through this call
+  primary: src/main.buk:389:19
+  related: src/main.buk:381:29: a closure is declared here
+  note: pin the invalidation with `invalidated_by(...)` on a closure
 unknown: Private operation history is unavailable except for reported borrow and execution witnesses; repairs are limited to authenticated canonical candidates.

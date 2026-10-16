@@ -21,12 +21,12 @@
       "unsupportedReason": "The public contract does not retain the private operation that introduced an inferred fact."
     },
     {
-      "subjectIdentity": "<snapshot>:borrow:activation:379:19,borrow-issued:350:28,later-use:484:14,source-place:320:29,borrowed-item:350:28",
+      "subjectIdentity": "<snapshot>:borrow:activation:src/main.buk:379:19,borrow-issued:src/main.buk:350:28,later-use:src/main.buk:484:14,source-place:src/main.buk:320:29,borrowed-item:src/main.buk:350:28",
       "name": "conflicting borrow activation",
       "truth": [
         {
           "kind": "borrow-conflict",
-          "subject": "<snapshot>:borrow:activation:379:19,borrow-issued:350:28,later-use:484:14,source-place:320:29,borrowed-item:350:28",
+          "subject": "<snapshot>:borrow:activation:src/main.buk:379:19,borrow-issued:src/main.buk:350:28,later-use:src/main.buk:484:14,source-place:src/main.buk:320:29,borrowed-item:src/main.buk:350:28",
           "properties": [
             {
               "item1": "relations",
@@ -43,6 +43,7 @@
       "witnesses": [
         {
           "role": "activation",
+          "file": "src/main.buk",
           "range": {
             "start": 379,
             "length": 19
@@ -50,6 +51,7 @@
         },
         {
           "role": "borrow-issued",
+          "file": "src/main.buk",
           "range": {
             "start": 350,
             "length": 28
@@ -57,6 +59,7 @@
         },
         {
           "role": "later-use",
+          "file": "src/main.buk",
           "range": {
             "start": 484,
             "length": 14
@@ -64,6 +67,7 @@
         },
         {
           "role": "source-place",
+          "file": "src/main.buk",
           "range": {
             "start": 320,
             "length": 29
@@ -71,6 +75,7 @@
         },
         {
           "role": "borrowed-item",
+          "file": "src/main.buk",
           "range": {
             "start": 350,
             "length": 28
@@ -81,12 +86,12 @@
       "unsupportedReason": "No semantics-preserving repair has been proven for this conflict."
     },
     {
-      "subjectIdentity": "<snapshot>:borrow:activation:456:20,borrow-issued:430:25,later-use:484:27,source-place:399:30,borrowed-item:430:25",
+      "subjectIdentity": "<snapshot>:borrow:activation:src/main.buk:456:20,borrow-issued:src/main.buk:430:25,later-use:src/main.buk:484:27,source-place:src/main.buk:399:30,borrowed-item:src/main.buk:430:25",
       "name": "conflicting borrow activation",
       "truth": [
         {
           "kind": "borrow-conflict",
-          "subject": "<snapshot>:borrow:activation:456:20,borrow-issued:430:25,later-use:484:27,source-place:399:30,borrowed-item:430:25",
+          "subject": "<snapshot>:borrow:activation:src/main.buk:456:20,borrow-issued:src/main.buk:430:25,later-use:src/main.buk:484:27,source-place:src/main.buk:399:30,borrowed-item:src/main.buk:430:25",
           "properties": [
             {
               "item1": "relations",
@@ -103,6 +108,7 @@
       "witnesses": [
         {
           "role": "activation",
+          "file": "src/main.buk",
           "range": {
             "start": 456,
             "length": 20
@@ -110,6 +116,7 @@
         },
         {
           "role": "borrow-issued",
+          "file": "src/main.buk",
           "range": {
             "start": 430,
             "length": 25
@@ -117,6 +124,7 @@
         },
         {
           "role": "later-use",
+          "file": "src/main.buk",
           "range": {
             "start": 484,
             "length": 27
@@ -124,6 +132,7 @@
         },
         {
           "role": "source-place",
+          "file": "src/main.buk",
           "range": {
             "start": 399,
             "length": 30
@@ -131,6 +140,7 @@
         },
         {
           "role": "borrowed-item",
+          "file": "src/main.buk",
           "range": {
             "start": 430,
             "length": 25
@@ -144,7 +154,7 @@
   "diagnostics": [
     {
       "id": "SEM202",
-      "file": null,
+      "file": "src/main.buk",
       "severity": "error",
       "category": "Semantic",
       "stage": "borrow",
@@ -156,24 +166,29 @@
       "related": [
         {
           "start": 350,
-          "length": 28
+          "length": 28,
+          "label": "\u0027cell\u0027 is borrowed here"
         },
         {
           "start": 484,
-          "length": 14
+          "length": 14,
+          "label": "\u0027borrowed\u0027 is used later here"
         },
         {
           "start": 320,
-          "length": 29
+          "length": 29,
+          "label": "\u0027cell\u0027 is declared here"
         }
       ],
       "notes": [
-        "\u0027borrowed\u0027 borrows from \u0027cell\u0027 until \u0027cell\u0027 is reset; end that use of \u0027borrowed\u0027 before \u0027cell\u0027 is reset"
+        "\u0027borrowed\u0027 borrows from \u0027cell\u0027 until \u0027cell\u0027 is reset",
+        "help: end that use of \u0027borrowed\u0027 before \u0027cell\u0027 is reset, or borrow from \u0027cell\u0027 again after it",
+        "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)"
       ]
     },
     {
       "id": "SEM202",
-      "file": null,
+      "file": "src/main.buk",
       "severity": "error",
       "category": "Semantic",
       "stage": "borrow",
@@ -185,19 +200,24 @@
       "related": [
         {
           "start": 430,
-          "length": 25
+          "length": 25,
+          "label": "\u0027other\u0027 is borrowed here"
         },
         {
           "start": 484,
-          "length": 27
+          "length": 27,
+          "label": "\u0027held\u0027 is used later here"
         },
         {
           "start": 399,
-          "length": 30
+          "length": 30,
+          "label": "\u0027other\u0027 is declared here"
         }
       ],
       "notes": [
-        "\u0027held\u0027 borrows from \u0027other\u0027 until \u0027other\u0027 is reset; end that use of \u0027held\u0027 before \u0027other\u0027 is reset"
+        "\u0027held\u0027 borrows from \u0027other\u0027 until \u0027other\u0027 is reset",
+        "help: end that use of \u0027held\u0027 before \u0027other\u0027 is reset, or borrow from \u0027other\u0027 again after it",
+        "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)"
       ]
     }
   ],

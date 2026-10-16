@@ -447,9 +447,16 @@ type DenseParityTests() =
     [<Fact>]
     member _.``pinned borrow cases decide and charge as at the parent commit``() =
         if Environment.GetEnvironmentVariable "BUK_PERF_PARITY_CAPTURE" = "1" then
-            (DenseParity.cases () |> List.map (fun path -> path, DenseParity.caseHash path))
-            @ [ for seed in 1..100 -> $"{DenseParity.relationPrefix}{seed}", DenseParity.historicalRelationHash seed ]
-            |> PrimitiveParity.writeGolden "t3-7" false
+            // A re-capture keeps the pinned case set and order (BP-R128): only the hashes move.
+            PrimitiveParity.golden "t3-7"
+            |> Map.keys
+            |> Seq.map (fun key ->
+                if key.StartsWith(DenseParity.relationPrefix, StringComparison.Ordinal) then
+                    key, DenseParity.historicalRelationHash (int (key.Substring DenseParity.relationPrefix.Length))
+                else
+                    key, DenseParity.caseHash key)
+            |> Seq.toList
+            |> PrimitiveParity.writeGolden "t3-7" true
 
         // `#` keys are the file's notes (the FP1 #decided-delta, R90); the file keeps its key order.
         let golden =

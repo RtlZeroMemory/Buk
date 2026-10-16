@@ -263,14 +263,12 @@ type PathologyParityTests() =
     [<Fact>]
     member _.``borrow walk cases decide and charge as at the parent commit``() =
         if Environment.GetEnvironmentVariable "BUK_PERF_PARITY_CAPTURE" = "1" then
-            let keys =
-                PathologyParity.corpusCases ()
-                @ (PathologyParity.generated |> List.map fst)
-                @ (PathologyParity.forged |> List.map fst)
-
-            keys
-            |> List.map (fun key -> key, PathologyParity.caseHash key)
-            |> PrimitiveParity.writeGolden "t4-11d" false
+            // A re-capture keeps the pinned case set and order (BP-R128): only the hashes move.
+            PrimitiveParity.golden "t4-11d"
+            |> Map.keys
+            |> Seq.map (fun key -> key, PathologyParity.caseHash key)
+            |> Seq.toList
+            |> PrimitiveParity.writeGolden "t4-11d" true
 
         // `#` keys are the file's notes (the FP1 #decided-delta, R90).
         let golden =

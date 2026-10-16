@@ -1491,8 +1491,7 @@ entry = \"src/main.buk\"
         for jobs in [ 1; 2; 8 ] do
             let retained = QueryExecutor(retained = true)
 
-            let built, _, _ =
-                MirFamilyRun.instantiatedWithJobs jobs retained Production source
+            let built, _, _ = MirFamilyRun.instantiatedWithJobs jobs retained Production source
 
             let accepted = shape = "accepted"
             Assert.Equal(accepted, Result.isOk built)

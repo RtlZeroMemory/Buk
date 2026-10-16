@@ -21,12 +21,12 @@
       "unsupportedReason": "The public contract does not retain the private operation that introduced an inferred fact."
     },
     {
-      "subjectIdentity": "<snapshot>:borrow:activation:419:19,borrow-issued:390:28,later-use:439:22,source-place:360:29,borrowed-item:390:28",
+      "subjectIdentity": "<snapshot>:borrow:activation:src/main.buk:419:19,borrow-issued:src/main.buk:390:28,later-use:src/main.buk:439:22,source-place:src/main.buk:360:29,borrowed-item:src/main.buk:390:28",
       "name": "conflicting borrow activation",
       "truth": [
         {
           "kind": "borrow-conflict",
-          "subject": "<snapshot>:borrow:activation:419:19,borrow-issued:390:28,later-use:439:22,source-place:360:29,borrowed-item:390:28",
+          "subject": "<snapshot>:borrow:activation:src/main.buk:419:19,borrow-issued:src/main.buk:390:28,later-use:src/main.buk:439:22,source-place:src/main.buk:360:29,borrowed-item:src/main.buk:390:28",
           "properties": [
             {
               "item1": "relations",
@@ -43,6 +43,7 @@
       "witnesses": [
         {
           "role": "activation",
+          "file": "src/main.buk",
           "range": {
             "start": 419,
             "length": 19
@@ -50,6 +51,7 @@
         },
         {
           "role": "borrow-issued",
+          "file": "src/main.buk",
           "range": {
             "start": 390,
             "length": 28
@@ -57,6 +59,7 @@
         },
         {
           "role": "later-use",
+          "file": "src/main.buk",
           "range": {
             "start": 439,
             "length": 22
@@ -64,6 +67,7 @@
         },
         {
           "role": "source-place",
+          "file": "src/main.buk",
           "range": {
             "start": 360,
             "length": 29
@@ -71,126 +75,7 @@
         },
         {
           "role": "borrowed-item",
-          "range": {
-            "start": 390,
-            "length": 28
-          }
-        }
-      ],
-      "consequence": "The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.",
-      "unsupportedReason": "No semantics-preserving repair has been proven for this conflict."
-    },
-    {
-      "subjectIdentity": "<snapshot>:borrow:activation:419:19,borrow-issued:390:28,later-use:439:22,source-place:360:29,borrowed-item:390:28",
-      "name": "conflicting borrow activation",
-      "truth": [
-        {
-          "kind": "borrow-conflict",
-          "subject": "<snapshot>:borrow:activation:419:19,borrow-issued:390:28,later-use:439:22,source-place:360:29,borrowed-item:390:28",
-          "properties": [
-            {
-              "item1": "relations",
-              "item2": "ResetInvalidationLoan"
-            },
-            {
-              "item1": "witness-use",
-              "item2": "reachable after activation"
-            }
-          ]
-        }
-      ],
-      "cause": "Conflicting reset while the borrowed item remains live.",
-      "witnesses": [
-        {
-          "role": "activation",
-          "range": {
-            "start": 419,
-            "length": 19
-          }
-        },
-        {
-          "role": "borrow-issued",
-          "range": {
-            "start": 390,
-            "length": 28
-          }
-        },
-        {
-          "role": "later-use",
-          "range": {
-            "start": 439,
-            "length": 22
-          }
-        },
-        {
-          "role": "source-place",
-          "range": {
-            "start": 360,
-            "length": 29
-          }
-        },
-        {
-          "role": "borrowed-item",
-          "range": {
-            "start": 390,
-            "length": 28
-          }
-        }
-      ],
-      "consequence": "The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.",
-      "unsupportedReason": "No semantics-preserving repair has been proven for this conflict."
-    },
-    {
-      "subjectIdentity": "<snapshot>:borrow:activation:419:19,borrow-issued:390:28,later-use:439:22,source-place:360:29,borrowed-item:390:28",
-      "name": "conflicting borrow activation",
-      "truth": [
-        {
-          "kind": "borrow-conflict",
-          "subject": "<snapshot>:borrow:activation:419:19,borrow-issued:390:28,later-use:439:22,source-place:360:29,borrowed-item:390:28",
-          "properties": [
-            {
-              "item1": "relations",
-              "item2": "ResetInvalidationLoan"
-            },
-            {
-              "item1": "witness-use",
-              "item2": "reachable after activation"
-            }
-          ]
-        }
-      ],
-      "cause": "Conflicting reset while the borrowed item remains live.",
-      "witnesses": [
-        {
-          "role": "activation",
-          "range": {
-            "start": 419,
-            "length": 19
-          }
-        },
-        {
-          "role": "borrow-issued",
-          "range": {
-            "start": 390,
-            "length": 28
-          }
-        },
-        {
-          "role": "later-use",
-          "range": {
-            "start": 439,
-            "length": 22
-          }
-        },
-        {
-          "role": "source-place",
-          "range": {
-            "start": 360,
-            "length": 29
-          }
-        },
-        {
-          "role": "borrowed-item",
+          "file": "src/main.buk",
           "range": {
             "start": 390,
             "length": 28
@@ -204,7 +89,7 @@
   "diagnostics": [
     {
       "id": "SEM202",
-      "file": null,
+      "file": "src/main.buk",
       "severity": "error",
       "category": "Semantic",
       "stage": "borrow",
@@ -216,19 +101,24 @@
       "related": [
         {
           "start": 390,
-          "length": 28
+          "length": 28,
+          "label": "\u0027cell\u0027 is borrowed here"
         },
         {
           "start": 439,
-          "length": 22
+          "length": 22,
+          "label": "\u0027borrowed\u0027 is used later here"
         },
         {
           "start": 360,
-          "length": 29
+          "length": 29,
+          "label": "\u0027cell\u0027 is declared here"
         }
       ],
       "notes": [
-        "\u0027borrowed\u0027 borrows from \u0027cell\u0027 until \u0027cell\u0027 is reset; end that use of \u0027borrowed\u0027 before \u0027cell\u0027 is reset"
+        "\u0027borrowed\u0027 borrows from \u0027cell\u0027 until \u0027cell\u0027 is reset",
+        "help: end that use of \u0027borrowed\u0027 before \u0027cell\u0027 is reset, or borrow from \u0027cell\u0027 again after it",
+        "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)"
       ]
     }
   ],

@@ -21,12 +21,12 @@
       "unsupportedReason": "The public contract does not retain the private operation that introduced an inferred fact."
     },
     {
-      "subjectIdentity": "<snapshot>:borrow:activation:428:22,borrow-issued:396:31,later-use:451:22,source-place:351:44,borrowed-item:396:31",
+      "subjectIdentity": "<snapshot>:borrow:activation:src/main.buk:428:22,borrow-issued:src/main.buk:396:31,later-use:src/main.buk:451:22,source-place:src/main.buk:351:44,borrowed-item:src/main.buk:396:31",
       "name": "conflicting borrow activation",
       "truth": [
         {
           "kind": "borrow-conflict",
-          "subject": "<snapshot>:borrow:activation:428:22,borrow-issued:396:31,later-use:451:22,source-place:351:44,borrowed-item:396:31",
+          "subject": "<snapshot>:borrow:activation:src/main.buk:428:22,borrow-issued:src/main.buk:396:31,later-use:src/main.buk:451:22,source-place:src/main.buk:351:44,borrowed-item:src/main.buk:396:31",
           "properties": [
             {
               "item1": "relations",
@@ -43,6 +43,7 @@
       "witnesses": [
         {
           "role": "activation",
+          "file": "src/main.buk",
           "range": {
             "start": 428,
             "length": 22
@@ -50,6 +51,7 @@
         },
         {
           "role": "borrow-issued",
+          "file": "src/main.buk",
           "range": {
             "start": 396,
             "length": 31
@@ -57,6 +59,7 @@
         },
         {
           "role": "later-use",
+          "file": "src/main.buk",
           "range": {
             "start": 451,
             "length": 22
@@ -64,6 +67,7 @@
         },
         {
           "role": "source-place",
+          "file": "src/main.buk",
           "range": {
             "start": 351,
             "length": 44
@@ -71,66 +75,7 @@
         },
         {
           "role": "borrowed-item",
-          "range": {
-            "start": 396,
-            "length": 31
-          }
-        }
-      ],
-      "consequence": "The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.",
-      "unsupportedReason": "No semantics-preserving repair has been proven for this conflict."
-    },
-    {
-      "subjectIdentity": "<snapshot>:borrow:activation:428:22,borrow-issued:396:31,later-use:451:22,source-place:351:44,borrowed-item:396:31",
-      "name": "conflicting borrow activation",
-      "truth": [
-        {
-          "kind": "borrow-conflict",
-          "subject": "<snapshot>:borrow:activation:428:22,borrow-issued:396:31,later-use:451:22,source-place:351:44,borrowed-item:396:31",
-          "properties": [
-            {
-              "item1": "relations",
-              "item2": "ResetInvalidationLoan"
-            },
-            {
-              "item1": "witness-use",
-              "item2": "reachable after activation"
-            }
-          ]
-        }
-      ],
-      "cause": "Conflicting reset while the borrowed item remains live.",
-      "witnesses": [
-        {
-          "role": "activation",
-          "range": {
-            "start": 428,
-            "length": 22
-          }
-        },
-        {
-          "role": "borrow-issued",
-          "range": {
-            "start": 396,
-            "length": 31
-          }
-        },
-        {
-          "role": "later-use",
-          "range": {
-            "start": 451,
-            "length": 22
-          }
-        },
-        {
-          "role": "source-place",
-          "range": {
-            "start": 351,
-            "length": 44
-          }
-        },
-        {
-          "role": "borrowed-item",
+          "file": "src/main.buk",
           "range": {
             "start": 396,
             "length": 31
@@ -144,7 +89,7 @@
   "diagnostics": [
     {
       "id": "SEM202",
-      "file": null,
+      "file": "src/main.buk",
       "severity": "error",
       "category": "Semantic",
       "stage": "borrow",
@@ -156,19 +101,63 @@
       "related": [
         {
           "start": 396,
-          "length": 31
+          "length": 31,
+          "label": "\u0027cell\u0027 is borrowed here"
         },
         {
           "start": 451,
-          "length": 22
+          "length": 22,
+          "label": "\u0027borrowed\u0027 is used later here"
         },
         {
           "start": 351,
-          "length": 44
+          "length": 44,
+          "label": "\u0027cell\u0027 is declared here"
         }
       ],
       "notes": [
-        "\u0027borrowed\u0027 borrows from \u0027cell\u0027 until \u0027cell\u0027 is reset; end that use of \u0027borrowed\u0027 before \u0027cell\u0027 is reset"
+        "\u0027borrowed\u0027 borrows from \u0027cell\u0027 until \u0027cell\u0027 is reset",
+        "help: end that use of \u0027borrowed\u0027 before \u0027cell\u0027 is reset, or borrow from \u0027cell\u0027 again after it",
+        "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)"
+      ]
+    },
+    {
+      "id": "SEM202",
+      "file": "src/main.buk",
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "borrow",
+      "range": {
+        "start": 428,
+        "length": 22
+      },
+      "message": "\u0027cell\u0027 is reset here while \u0027borrowed\u0027, which borrows from it, is still live",
+      "related": [
+        {
+          "start": 396,
+          "length": 31,
+          "label": "\u0027cell\u0027 is borrowed here"
+        },
+        {
+          "start": 451,
+          "length": 22,
+          "label": "\u0027borrowed\u0027 is used later here"
+        },
+        {
+          "start": 351,
+          "length": 44,
+          "label": "\u0027cell\u0027 is declared here"
+        },
+        {
+          "start": 509,
+          "length": 11,
+          "label": "this call instantiates the generic body"
+        }
+      ],
+      "notes": [
+        "\u0027borrowed\u0027 borrows from \u0027cell\u0027 until \u0027cell\u0027 is reset",
+        "help: end that use of \u0027borrowed\u0027 before \u0027cell\u0027 is reset, or borrow from \u0027cell\u0027 again after it",
+        "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)"
       ]
     }
   ],

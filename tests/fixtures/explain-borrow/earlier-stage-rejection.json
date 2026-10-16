@@ -6,12 +6,12 @@
   "publicContractHash": null,
   "explanations": [
     {
-      "subjectIdentity": "<snapshot>:SEM019:46:4",
+      "subjectIdentity": "<snapshot>:SEM019:src/main.buk:46:4",
       "name": "SEM019",
       "truth": [
         {
           "kind": "source-rejection",
-          "subject": "<snapshot>:SEM019:46:4",
+          "subject": "<snapshot>:SEM019:src/main.buk:46:4",
           "properties": [
             {
               "item1": "diagnostic",
@@ -32,6 +32,7 @@
       "witnesses": [
         {
           "role": "primary",
+          "file": "src/main.buk",
           "range": {
             "start": 46,
             "length": 4
@@ -45,7 +46,7 @@
   "diagnostics": [
     {
       "id": "SEM019",
-      "file": null,
+      "file": "src/main.buk",
       "severity": "error",
       "category": "Semantic",
       "stage": "binding",

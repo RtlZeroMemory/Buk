@@ -1,14 +1,14 @@
 borrow: snapshot <snapshot>
 file: <case>\src\main.buk
 locations: zero-based UTF-16 offsets, start:length
-SEM019 (<snapshot>:SEM019:46:4)
+SEM019 (<snapshot>:SEM019:src/main.buk:46:4)
   source-rejection.diagnostic: SEM019
   source-rejection.owner: binding
   source-rejection.category: Semantic
   cause: stored value has the wrong type: expected 'i32', found 'bool'
-  primary: 46:4
+  primary: src/main.buk:46:4
   consequence: The source is rejected by the named compiler stage.
   unknown: The diagnostic owner did not supply a verified public contract or an equivalent repair.
 SEM019: stored value has the wrong type: expected 'i32', found 'bool'
-  primary: 46:4
+  primary: src/main.buk:46:4
 unknown: Source rejection prevented a verified public contract; no repair equivalence was proven.
