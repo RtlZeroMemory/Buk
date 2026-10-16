@@ -328,11 +328,7 @@ module internal BorrowDiagnostics =
             let blocks =
                 function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
 
-            let rec reads (value: MirValue) =
-                (match value.Kind with
-                 | MirLoadLocal loaded -> loaded = local
-                 | _ -> false)
-                || MirValue.children value |> List.exists reads
+            let reads = MirValue.readsLocal local
 
             let readsAt (blockId, index) =
                 Map.tryFind blockId blocks
