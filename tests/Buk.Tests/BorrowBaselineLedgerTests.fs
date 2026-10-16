@@ -1718,12 +1718,13 @@ type BorrowBaselineLedgerTests() =
             Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the BP-R22 MIR062 probe: expected the C33 rejection SEM351, got %A{other}")
 
-        // BP-R44: the SplitAtMut cursor probe (MIR061 family, DIAG-003 item 13) keeps its internal failure.
+        // BP-R44: the SplitAtMut cursor probe (MIR061 family, DIAG-003 item 13) grows the List while the
+        // cursor views it. Since TOTAL-MIR TM-35 and BP-R117 (b) (BorrowRecovery.forwardedSources) the
+        // forwarding no longer fails closed, and the reallocation is the located SEM202, never acceptance.
         match build "bp-r44-m1-splitatmut-mir061" with
-        | Ok _ -> Assert.Fail "the BP-R44 MIR061 probe compiled; re-adjudicate its census case"
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            Assert.Fail($"the BP-R44 MIR061 probe now reports user diagnostics: %A{diagnostics}")
-        | Error failure -> Assert.Contains("MIR061 forwarded relation cannot weaken its source loan", $"%A{failure}")
+            Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
+        | other -> Assert.Fail($"the BP-R44 SplitAtMut probe: expected the reallocation conflict SEM202, got %A{other}")
 
         // BP-R49: a struct-literal Replace argument through a MutView token fails consumer verification.
         match build "bp-r49-replace-struct-literal-hir004" with

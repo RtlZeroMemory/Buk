@@ -1,4 +1,5 @@
 // corpus: run
+// deps: Std.Kernel
 // expect-exit: 42
 // MTP (MATCH-TAKE-TRANSFER-PLACEMENT-001), the spec's exact line in Main with the minimal Make and Drop
 // that the spec implies, so a returned match whose arm takes its List binding. Not reproducible at ffe430cce (accepted 42 there

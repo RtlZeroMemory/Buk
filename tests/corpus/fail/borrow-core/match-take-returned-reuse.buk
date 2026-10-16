@@ -1,5 +1,6 @@
 // corpus: fail
-// expect-error: SEM117 @ 10:62
+// deps: Std.Kernel
+// expect-error: SEM117 @ 11:62
 // MTP negative neighbour: the arm reads its binding after taking it, a located use after retirement (SEM117), as at ffe430cce.
 module Main;
 @must_drop struct Token { Value: i32; @cleanup func Close(take self) { return; } }

@@ -10171,11 +10171,13 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/match-take-returned-reuse.buk",
       "variant": "retained",
-      "inputSha256": "6452cd4baa915455b04c8ed171e211b903bc2173cb9364dbc1d212db9476427e",
-      "sourceSha256": "0cf96cebdad6e6c3b09254963275ed74c10e11c494a2df2a86923d4fb5762af9",
+      "inputSha256": "34483369550e54849d6d2e70ae80346562e2352f20806ca635c32154605a3ef4",
+      "sourceSha256": "3eb9f2055f8a58ac6d5525cb0c5a472fcc962b635779b253aebfba5dd89e5a0c",
       "header": {
         "stage": null,
-        "deps": [],
+        "deps": [
+          "Std.Kernel"
+        ],
         "verdict": null,
         "holes": [],
         "knownFailure": null,
@@ -10237,8 +10239,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/view-struct-call-result-field-alias.buk",
       "variant": "retained",
-      "inputSha256": "eaadc383bf8add590c27220891c11cabe6ac8b7778c3f136b6a1744b79b016b9",
-      "sourceSha256": "9f9961a9afc343326d91997f37e9e68c7062f0096e2bdd34ab6247f7c5a4d190",
+      "inputSha256": "1a5cea9a89e372a5fae09c38aa39e83b49a24ec810d688b43868842c9938818b",
+      "sourceSha256": "9155e15d58847392b7604988f3028c67cac1a0f925eb5248c2ad69078c32e0ef",
       "header": {
         "stage": null,
         "deps": [],
@@ -10735,11 +10737,13 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-core/match-take-returned-list.buk",
       "variant": "retained",
-      "inputSha256": "64ead6987cc393be076bc888faec26a0e38e7f7caa357f773f52cf35f3eb6ebf",
-      "sourceSha256": "04dd0bf39646928fde0dd1955a7a64cd93a867633b7d11c99db8e8e12aed9bf8",
+      "inputSha256": "e20ef451e42dcbb1028d11237971eed2eaff5098fa243e2b5db6e50b450bef39",
+      "sourceSha256": "a5c03ed8ec7580345f0d5ff4710cf4399a1a3c35d423a2f5c5c53a97a8dce680",
       "header": {
         "stage": null,
-        "deps": [],
+        "deps": [
+          "Std.Kernel"
+        ],
         "verdict": null,
         "holes": [],
         "knownFailure": null,
@@ -10757,11 +10761,13 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-core/match-take-returned-mustdrop.buk",
       "variant": "retained",
-      "inputSha256": "da826063be8c3b38fb51334969a036ea7af981cdc87416a6a8b15e5396a39b66",
-      "sourceSha256": "740a3217f3a0064d230884526193166d73482d0f88c02ec167b0a3ba35bc0e76",
+      "inputSha256": "cd88259fe3c551f1ff1ddea636001e275153da6288877d30bd4beafdfe328597",
+      "sourceSha256": "d91d08a79c15c95aa2c8177ea75e30ce35d198274d633154b83e837257b02f03",
       "header": {
         "stage": null,
-        "deps": [],
+        "deps": [
+          "Std.Kernel"
+        ],
         "verdict": null,
         "holes": [],
         "knownFailure": null,

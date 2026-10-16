@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM202 @ 9:136
+// expect-error: SEM202 @ 9:119
 // BP-R113 twin: reading the source while the moved descriptor lives stays SEM202.
 module Main;
 view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }

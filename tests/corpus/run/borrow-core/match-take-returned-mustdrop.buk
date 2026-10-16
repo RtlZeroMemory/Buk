@@ -1,4 +1,5 @@
 // corpus: run
+// deps: Std.Kernel
 // expect-exit: 42
 // MTP variant: the taken binding is a MustDrop payload, closed by the callee; the returned match is in Main
 // and in a non-Main function under a value if. Not reproducible at ffe430cce (accepted 42 there and here).
