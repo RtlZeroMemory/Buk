@@ -364,10 +364,13 @@ module internal BorrowModel =
                 blocks
                 |> List.choose (fun block ->
                     match block.Terminator with
-                    | Some(MirCheckedBinary(receiver, MirListAddReserved, value, _, _, _))
+                    | Some(MirCheckedBinary(receiver, operator, value, _, _, _)) when operator = MirListAddReserved ->
+                        elementStore receiver value
                     | Some(MirSmallListAdd(receiver, value, _, _))
                     | Some(MirSmallListSet(receiver, _, value, _, _)) -> elementStore receiver value
-                    | _ -> None)
+                    // No other terminator stores a container element.
+                    | Some(MirReturn _ | MirFail _ | MirInvoke _ | MirInvokeNoPanic _ | MirInvokePanic _ | MirInvokeFailurePanic _ | MirCallableInvoke _ | MirInterfaceInvokeNoPanic _ | MirInterfaceInvoke _ | MirInterfaceInvokePanic _ | MirInterfaceInvokeFailurePanic _ | MirBoxCreate _ | MirSystemBoxAllocate _ | MirListReserve _ | MirSystemListReserve _ | MirCheckedBinary _ | MirCheckedBinaryFailure _ | MirCheckedRefCount _ | MirTryResult _ | MirPanic | MirTrap | MirGoto _ | MirBranch _ | MirUnreachable)
+                    | None -> None)
 
             let definitions =
                 blocks
