@@ -1209,6 +1209,35 @@ module internal MirLowering =
             // yields, a view returned by a call) is a held descriptor: the projection
             // reborrows through it like the unchecked constant index, never decomposes it
             // (ERA1 FR2 R2-1: `change arr[j].Box` was CMP001 here).
+            // Every level of the path is an exact-cover product the pattern owner decomposes
+            // (consumesWholeOwner's product kinds). A level it cannot decompose (an opaque
+            // that is not inline) is read in place from the stored temporary instead, as a
+            // bound local's path is (`let p = Make(); p.Value.B`): no level is read out of
+            // an owner without its retirement (MIR056, BP-R113).
+            let rec decomposable (subjectType: TypeId) fields =
+                match fields with
+                | [] -> true
+                | selected :: rest ->
+                    match Map.tryFind subjectType typeDefinitions with
+                    | Some definition when
+                        definition.Kind = HirStruct
+                        || (match definition.Kind with
+                            | HirTuple _ -> true
+                            | HirOpaque _ -> definition.InlineOpaque
+                            | _ -> false)
+                        ->
+                        decomposable fieldDefinitions[selected].Type rest
+                    | _ -> false
+
+            let rec readInPlace (subject: MirValue) fields =
+                match fields with
+                | [] -> subject
+                | selected :: rest ->
+                    readInPlace
+                        { Kind = MirField(subject, selected)
+                          Type = fieldDefinitions[selected].Type }
+                        rest
+
             match builtinApplication value.Type with
             | Some(BuiltinRepresentation(identity, _)) when
                 OwnershipObligations.builtinOwnership identity = BuiltinOwnership.WriteToken
@@ -1217,7 +1246,11 @@ module internal MirLowering =
                 && not (semanticObligation root.Type)
                 ->
                 materializeTemporary true false origin block root
-                |> Option.map (fun stored -> project stored fields)
+                |> Option.map (fun stored ->
+                    if decomposable root.Type fields then
+                        project stored fields
+                    else
+                        readInPlace stored fields)
             | _ -> None
 
         // A subject that is not a stable place is stored once. The store is a source
