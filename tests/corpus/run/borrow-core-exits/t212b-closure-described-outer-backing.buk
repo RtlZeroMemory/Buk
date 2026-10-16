@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-CORE-001 T2.12b sound twin of fail/borrow-core-exits/t212b-closure-described-scratch-backing: the
+// closure allocates in the caller's storage, which outlives the scratch block, so the result's backing stays
+// alive; accepted and run.
+module Main;
+struct Pair[T] { A: Span[T]; L: List[T]; }
+type Mk = func(a: Span[u32]): Pair[u32] [relation result = .SharedFrom(a)];
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(): u32 { var z: [u32; 64] = [7; 64]; var i: usize = 0; var s: u32 = 0; while i < 64 { z[i] = 7; s = s + z[i]; i = i + 1; } return s; }
+func Make(x: Span[u32], in storage: Allocator): Pair[u32]
+{
+    scratch 128 as temp
+    {
+        let mk: Mk = |a| Pair[u32] { A: a, L: List[u32].Create(4, in: storage) catch { _ => panic, } };
+        var p = mk(x);
+        p.L.AddReserved(42);
+        return take p;
+    }
+}
+export func Main(in storage: Allocator): i32 { let x: [u32; 1] = [1]; let p = Make(x.AsSpan()); let c = Clobber(); return i32.Truncate(Head(p.L.AsSpan())); }

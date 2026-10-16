@@ -607,8 +607,7 @@ type BorrowBaselineProductionTests() =
 
                 let moved =
                     point.InvokeBlockId
-                    |> Option.bind (fun invoke ->
-                        function'.Blocks |> List.tryFind (fun block -> block.Id = invoke))
+                    |> Option.bind (fun invoke -> function'.Blocks |> List.tryFind (fun block -> block.Id = invoke))
                     |> Option.bind _.Terminator
                     |> Option.map (MirTerminator.values >> List.collect retiringTakes)
                     |> Option.defaultValue []
@@ -631,7 +630,10 @@ type BorrowBaselineProductionTests() =
 
                     Assert.True(
                         List.contains (ParameterRoot index) taken,
-                        sprintf "summary %A does not take parameter %d" (AccessSummary.accesses function'.AccessSummary) index
+                        sprintf
+                            "summary %A does not take parameter %d"
+                            (AccessSummary.accesses function'.AccessSummary)
+                            index
                     ))
 
     [<Theory;

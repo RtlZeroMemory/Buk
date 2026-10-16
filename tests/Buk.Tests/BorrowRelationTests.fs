@@ -540,7 +540,9 @@ type BorrowRelationTests() =
                   Imports = Map.empty
                   InterfaceMethods = Map.empty
                   Definitions = Map.empty
-                  CallableRelations = fun _ -> RelationDescriptor.independent }
+                  CallableRelations = fun _ -> RelationDescriptor.independent
+                  AllocationBacked = (fun _ -> false)
+                  CarriesBacking = (fun _ -> false) }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -862,7 +864,9 @@ type BorrowRelationTests() =
                   Imports = Map.empty
                   InterfaceMethods = Map.empty
                   Definitions = Map.empty
-                  CallableRelations = fun _ -> RelationDescriptor.independent }
+                  CallableRelations = fun _ -> RelationDescriptor.independent
+                  AllocationBacked = (fun _ -> false)
+                  CarriesBacking = (fun _ -> false) }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -1454,7 +1458,9 @@ type BorrowRelationTests() =
                   Imports = Map.empty
                   InterfaceMethods = Map.empty
                   Definitions = Map.empty
-                  CallableRelations = fun _ -> RelationDescriptor.independent }
+                  CallableRelations = fun _ -> RelationDescriptor.independent
+                  AllocationBacked = (fun _ -> false)
+                  CarriesBacking = (fun _ -> false) }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -1554,7 +1560,9 @@ type BorrowRelationTests() =
                   Imports = Map.empty
                   InterfaceMethods = Map.empty
                   Definitions = Map.ofList [ mutView, definition ]
-                  CallableRelations = fun _ -> RelationDescriptor.independent }
+                  CallableRelations = fun _ -> RelationDescriptor.independent
+                  AllocationBacked = (fun _ -> false)
+                  CarriesBacking = (fun _ -> false) }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -1640,7 +1648,9 @@ type BorrowRelationTests() =
               Imports = Map.empty
               InterfaceMethods = Map.empty
               Definitions = Map.empty
-              CallableRelations = fun _ -> Unchecked.defaultof<_> }
+              CallableRelations = fun _ -> Unchecked.defaultof<_>
+              AllocationBacked = (fun _ -> false)
+              CarriesBacking = (fun _ -> false) }
 
         let boundary: BorrowModel.BorrowBoundaryFacts =
             { Calls = calls
@@ -2690,7 +2700,8 @@ type BorrowRelationTests() =
             let bound =
                 tree.Constants
                 |> List.filter (fun constant ->
-                    constant.Name |> Option.exists (fun name -> name.Text = "MaximumSupportedWorkers"))
+                    constant.Name
+                    |> Option.exists (fun name -> name.Text = "MaximumSupportedWorkers"))
 
             let boundProblems =
                 match bound with
@@ -2731,7 +2742,10 @@ type BorrowRelationTests() =
                 |> List.filter (fun method -> method.Name |> Option.exists (fun name -> name.Text = "Create"))
 
             let guardProblems =
-                if create |> List.exists (fun method -> statements method.Body |> List.exists guarded) then
+                if
+                    create
+                    |> List.exists (fun method -> statements method.Body |> List.exists guarded)
+                then
                     []
                 else
                     [ "no Create rejects workers > MaximumSupportedWorkers with UnsupportedWorkerCount" ]
@@ -5721,7 +5735,9 @@ export func Main(): i32 {{
               Imports = Map.empty
               InterfaceMethods = Map.empty
               Definitions = allocationDefinitions
-              CallableRelations = fun _ -> RelationDescriptor.independent }
+              CallableRelations = fun _ -> RelationDescriptor.independent
+              AllocationBacked = (fun _ -> false)
+              CarriesBacking = (fun _ -> false) }
 
         let boundary: BorrowModel.BorrowBoundaryFacts =
             { Calls = calls
