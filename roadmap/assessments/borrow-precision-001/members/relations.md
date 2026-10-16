@@ -81,3 +81,17 @@ RELATIONS-W1 (T4.1, FN2 code), RELATIONS-W2 (tests, RA remainder, P3-2/BP-R129, 
 Focused selections in Production and `BUK_VERIFY=shadow-assert`; borrow corpus (heavy); matrix
 sample (heavy) with BP-R38 moves; native and `BUK_RUNTIME_ORACLE=poison-quarantine-v1` runs of
 every flip; `Slice=architecture`; `check`. TRX paths counted here.
+
+### Perf-parity goldens (BP-R150)
+
+`Category=PerfParity` on this branch: 384 of 456 fail (TRX
+`.buk/test-results/351fbabd71674c3790ae15b97365d618/k3nig_NULLPTRXDE_2026-10-17_01_26_32_net10.0.trx`),
+classified from the TRX messages:
+- 357 moved MIR fingerprints (DeferPlanParity 107, PrimitiveParity 37, ReclaimPlanParity 165,
+  SpecializationResidual 48);
+- 19 moved artifact hashes (NativeOutputParity 17, InterfaceRequest 2): `.bki` payloads and
+  support objects; the sampled bucket objects are unchanged;
+- 8 row lists that name moved fingerprints (MirRenumbering* 7, SealedShapeParity 1);
+- 0 moved verdicts, diagnostics, admission results or work counts.
+Cause: FN2's cohort advance (`relation-2` -> `relation-3`, ProjectionCohort), which enters every
+library identity. Not re-captured here: FINAL-INT re-captures once after its `.bki` format step (BP-R150).
