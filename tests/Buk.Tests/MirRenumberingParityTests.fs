@@ -375,7 +375,10 @@ module internal MirRenumberingParity =
         // The t3-7 rows hash the build's SemanticGeneric rejections, explain borrow's one producer
         // (EXPLAIN-BORROW-QUERY-001, ruling BP-R128); they alone are re-captured, by
         // `BUK_PERF_PARITY_CAPTURE=1` over this group (the `#explain-borrow` note).
-        if group = "t3-7" && Environment.GetEnvironmentVariable "BUK_PERF_PARITY_CAPTURE" = "1" then
+        if
+            group = "t3-7"
+            && Environment.GetEnvironmentVariable "BUK_PERF_PARITY_CAPTURE" = "1"
+        then
             actual
             |> List.map (fun (row, form: MirRenumbering.Form) -> row, form.Decided)
             |> PrimitiveParity.writeGolden "t4-5" true

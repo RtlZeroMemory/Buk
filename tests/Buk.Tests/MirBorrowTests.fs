@@ -1676,7 +1676,9 @@ type MirBorrowTests() =
             |> Helpers.get
             |> Pipeline.lower builtins
 
-        let conflicts = Pipeline.semanticGenericRejectionsWithWork Production (MirWork.unmetered ignore ignore) generic
+        let conflicts =
+            Pipeline.semanticGenericRejectionsWithWork Production (MirWork.unmetered ignore ignore) generic
+
         Assert.True(conflicts.IsEmpty, sprintf "%A\ncontracts=%A" conflicts (Pipeline.contracts generic).Functions)
 
         generic
@@ -1723,7 +1725,8 @@ type MirBorrowTests() =
             |> Helpers.get
             |> Pipeline.lower builtins
 
-        let conflicts = Pipeline.semanticGenericRejectionsWithWork Production (MirWork.unmetered ignore ignore) generic
+        let conflicts =
+            Pipeline.semanticGenericRejectionsWithWork Production (MirWork.unmetered ignore ignore) generic
 
         let result =
             generic

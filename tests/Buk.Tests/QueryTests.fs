@@ -1927,11 +1927,11 @@ type QueryTests() =
 
         for explain in
             [ (fun check ->
-                Buk.Mir.Pipeline.semanticGenericRejectionsWithWork
-                    Production
-                    (Buk.Mir.MirWork.unmetered check check)
-                    generic
-                |> ignore)
+                  Buk.Mir.Pipeline.semanticGenericRejectionsWithWork
+                      Production
+                      (Buk.Mir.MirWork.unmetered check check)
+                      generic
+                  |> ignore)
               (fun check ->
                   Buk.Mir.Pipeline.suspensionConflictsWithWork Production check check generic
                   |> ignore) ] do

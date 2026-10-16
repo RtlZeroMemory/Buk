@@ -618,7 +618,10 @@ type internal CompilerSession
                                     verification
                                     |> Result.bind (fun verification ->
                                         let rejections =
-                                            Pipeline.semanticGenericRejectionsWithWork verification.Policy mirWork body
+                                            Pipeline.semanticGenericRejectionsWithWork
+                                                verification.Policy
+                                                mirWork
+                                                body
 
                                         let failures = rejections |> List.map (mirFailure body)
 
@@ -649,7 +652,8 @@ type internal CompilerSession
                                                 rejections
                                                 |> List.collect (function
                                                     | SourceViolation violation ->
-                                                        (Pipeline.locateSourceViolation body violation).LocatedBorrows
+                                                        (Pipeline.locateSourceViolation body violation)
+                                                            .LocatedBorrows
                                                     | InvariantViolation _ -> [])
 
                                             // Instances of one template (and several MIR points of one
@@ -696,7 +700,10 @@ type internal CompilerSession
                                                                 |> List.distinct
                                                                 |> String.concat ", "
                                                                 "witness-use",
-                                                                if (snd sourced.Head).BorrowOrigins.WitnessUseOrigin.IsSome then
+                                                                if
+                                                                    (snd sourced.Head)
+                                                                        .BorrowOrigins.WitnessUseOrigin.IsSome
+                                                                then
                                                                     "reachable after activation"
                                                                 else
                                                                     "not available" ] } ]
@@ -721,7 +728,9 @@ type internal CompilerSession
                                                     | UserDiagnostics diagnostics -> diagnostics
                                                     | _ -> [])
                                                 |> List.distinct
-                                                |> List.map (SemanticServices.semanticDiagnosticIn snapshot.Sources)
+                                                |> List.map (
+                                                    SemanticServices.semanticDiagnosticIn snapshot.Sources
+                                                )
 
                                             Ok
                                                 { report with

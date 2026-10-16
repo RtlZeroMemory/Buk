@@ -102,6 +102,7 @@ module internal MirAdmission =
     val shadowRejections: MirBody<'phase> -> (string * MirRejection) list
 
     val verifiedShadowRejections: VerifiedCodegenReady -> (string * MirRejection) list
+
     /// Every rejection of the build's SemanticGeneric admission (instantiateWithWork's verification
     /// and its policy's derivation check) in report order, decision DS1, whose head the build
     /// reports: the one producer of `explain borrow` (EXPLAIN-BORROW-QUERY-001, ruling BP-R97).

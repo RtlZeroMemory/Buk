@@ -1,9 +1,0 @@
-borrow: normalized associated relations
-  function 1
-inferred presentation:
-  result = .SharedFrom(parameter[0])
-normalized truth:
-  shared|o|p0
-  backed|o|p0
-source requirement:
-  none # body-bearing

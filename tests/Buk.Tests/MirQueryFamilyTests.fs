@@ -199,6 +199,13 @@ module internal MirFamilyRun =
             Pipeline.lowerWithWork counted builtins hir
             |> Pipeline.instantiateWithWork policy counted)
 
+    /// Lowering plus `explain borrow`'s one producer, the build's SemanticGeneric rejections
+    /// (EXPLAIN-BORROW-QUERY-001), at job width `jobs`: the rejections, work and family counts.
+    let explainWithJobs jobs (queries: QueryExecutor) policy (source: string) =
+        stagesWithJobs jobs queries source (fun counted builtins hir ->
+            Pipeline.lowerWithWork counted builtins hir
+            |> Pipeline.semanticGenericRejectionsWithWork policy counted)
+
     let ready (queries: QueryExecutor) policy chain (source: string) =
         readyWithJobs 1 queries policy chain source
 
@@ -1430,6 +1437,72 @@ entry = \"src/main.buk\"
             | _ -> Assert.Fail $"jobs {jobs} disagrees on rejection"
 
             Assert.Equal<Map<string, int64>>(expectedWork, work)
+
+    [<Theory; Trait("Category", "MirFamily"); Trait("Category", "ExplainBorrow")>]
+    [<InlineData("accepted")>]
+    [<InlineData("two-functions")>]
+    [<InlineData("unreachable-application")>]
+    member _.``explain borrow after a build recomputes no accepted product and equals a fresh explanation``
+        (shape: string)
+        =
+        // EXPLAIN-BORROW-QUERY-001 acceptance 3: `explain borrow`'s producer is the build's own
+        // SemanticGeneric verification, so on the build's retained executor it reuses every
+        // accepted Verified(function) product (only rejected, transient ones recompute, R95) and
+        // returns the fresh explanation's rejections with the fresh work, at every job width.
+        // The unreachable application (an interface default at the generic head's own `Crate[T]`)
+        // is the domain-mismatch fixture: an all-applications traversal verifies a function the
+        // build never verified, which would show as a non-transient compute here.
+        let prelude =
+            "view struct TestView { Value: i32; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; } func Reset(change source: Cell) [invalidated_by(source, reset(source))] { source.Value = 42; }"
+
+        let conflict =
+            "var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Reset(change cell); return borrowed.Value;"
+
+        let source =
+            match shape with
+            | "accepted" ->
+                "module Main; func Keep[T](take value: T): T { let kept = value; return kept; } func Leaf(text: StringView): StringView { return text; } func LeafAgain(text: StringView): StringView { return Leaf(text); } func Plain(value: i32): i32 { return value * 2; } export func Main(): i32 { let text = LeafAgain(\"abc\"); _ = text; return Keep(41) + Plain(0) + Keep(1); }"
+            | "two-functions" ->
+                "module Main; "
+                + prelude
+                + " func First(): i32 { "
+                + conflict
+                + " } func Second(): i32 { var other = Cell { Value: 1 }; let held = Borrow(other); Reset(change other); return held.Value; } export func Main(): i32 { return First() + Second(); }"
+            | _ ->
+                "module Main; "
+                + prelude
+                + " struct Crate[T] { item: T; } interface G1 { func Get(self): i32 { "
+                + conflict
+                + " } } conform[T] Crate[T] to G1; export func Main(): i32 { let c = Crate[i32] { item: 1 }; return c.Get(); }"
+
+        let explain jobs queries =
+            let rejections, work, count =
+                MirFamilyRun.explainWithJobs jobs queries Production source
+
+            sprintf "%A" rejections, work, count
+
+        let freshRejections, freshWork, _ = explain 1 (QueryExecutor())
+
+        if shape = "accepted" then
+            Assert.Equal("[]", freshRejections)
+        else
+            Assert.NotEqual<string>("[]", freshRejections)
+
+        for jobs in [ 1; 2; 8 ] do
+            let retained = QueryExecutor(retained = true)
+
+            let built, _, _ =
+                MirFamilyRun.instantiatedWithJobs jobs retained Production source
+
+            let accepted = shape = "accepted"
+            Assert.Equal(accepted, Result.isOk built)
+            let rejections, work, count = explain jobs retained
+            Assert.Equal(freshRejections, rejections)
+            Assert.Equal<Map<string, int64>>(freshWork, work)
+            Assert.Equal(count "functions-verified-transient", count "functions-verified")
+
+            if shape = "accepted" then
+                Assert.Equal(0L, count "functions-verified")
 
     [<Fact; Trait("Category", "MirFamily")>]
     member _.``an edited body reuses retained verification products identically under dispatch``() =

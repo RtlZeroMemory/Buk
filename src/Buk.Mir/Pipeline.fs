@@ -49,7 +49,10 @@ module Pipeline =
     let verifiedReuseCounts = MirAdmission.verifiedReuseCounts
     let shadowRejections = MirAdmission.shadowRejections
     let verifiedShadowRejections = MirAdmission.verifiedShadowRejections
-    let semanticGenericRejectionsWithWork = MirAdmission.semanticGenericRejectionsWithWork
+
+    let semanticGenericRejectionsWithWork =
+        MirAdmission.semanticGenericRejectionsWithWork
+
     let borrowRelationExplanations = MirAdmission.borrowRelationExplanations
     let suspensionConflictsWithWork = MirAdmission.suspensionConflictsWithWork
     let locateSourceViolation = MirAdmission.locateSourceViolation

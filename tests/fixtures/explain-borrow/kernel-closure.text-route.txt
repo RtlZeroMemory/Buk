@@ -1,5 +1,0 @@
-SEM202 [borrow] file1:425+5: 's' is changed here while 'writer', which borrows from it, is still live
-  related: 391+29: 's' is borrowed here
-  related: 435+8: 'writer' is used later here
-  related: 336+50: 's' is declared here
-  note: 'writer' holds an exclusive borrow of 's'; end that use of 'writer' before 's' is changed

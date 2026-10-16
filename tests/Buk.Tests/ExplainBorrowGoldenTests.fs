@@ -27,7 +27,10 @@ module ExplainBorrowGolden =
 
     let private manifest name kind (dependencies: string) =
         $"[package]\nname = \"{name}\"\nkind = \"{kind}\"\nroot = \"src\"\n"
-        + (if kind = "executable" then "entry = \"src/main.buk\"\n" else "")
+        + (if kind = "executable" then
+               "entry = \"src/main.buk\"\n"
+           else
+               "")
         + dependencies
 
     /// One pinned program: its id, and a function that writes it and returns its manifest path and
@@ -63,7 +66,8 @@ module ExplainBorrowGolden =
     let private prelude =
         "view struct TestView { Value: i32; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; } func Reset(change source: Cell) [invalidated_by(source, reset(source))] { source.Value = 42; }"
 
-    let private conflict = "var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Reset(change cell); return borrowed.Value;"
+    let private conflict =
+        "var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Reset(change cell); return borrowed.Value;"
 
     let fixtures: Fixture list =
         [ single "accepted-plain" "module Main; export func Main(): i32 { return 42; }"
@@ -112,8 +116,14 @@ module ExplainBorrowGolden =
               "composite"
               "buk.toml"
               [ "buk.toml", manifest "composite" "executable" ""
-                "src/main.buk", "module Main;\nimport Parts.Bad.{Touch};\nexport func Main(): i32\n{\n    return Touch();\n}\n"
-                "src/bad.buk", "module Parts.Bad;\n\n" + prelude + "\n\ninternal func Touch(): i32 { " + conflict + " }\n" ]
+                "src/main.buk",
+                "module Main;\nimport Parts.Bad.{Touch};\nexport func Main(): i32\n{\n    return Touch();\n}\n"
+                "src/bad.buk",
+                "module Parts.Bad;\n\n"
+                + prelude
+                + "\n\ninternal func Touch(): i32 { "
+                + conflict
+                + " }\n" ]
           files
               "source-dependency"
               "app/buk.toml"
@@ -121,7 +131,11 @@ module ExplainBorrowGolden =
                 "lib/src/lib.buk", "module Dep.Api;\n\nexport func Seven(): i32 { return 7; }\n"
                 "app/buk.toml", manifest "app" "executable" "[dependencies]\ndep = { path = \"../lib\" }\n"
                 "app/src/main.buk",
-                "module Main;\nimport Dep.Api.{Seven};\n" + prelude + "\nexport func Main(): i32 { " + conflict + " }\n" ] ]
+                "module Main;\nimport Dep.Api.{Seven};\n"
+                + prelude
+                + "\nexport func Main(): i32 { "
+                + conflict
+                + " }\n" ] ]
 
     let private normalize (root: string) (text: string) =
         let forward = root.Replace('\\', '/')
@@ -150,7 +164,9 @@ type ExplainBorrowGoldenTests() =
 
     [<Theory; MemberData(nameof ExplainBorrowGoldenTests.Fixtures)>]
     member _.``explain borrow matches its complete-output golden``(id: string) =
-        let fixture = ExplainBorrowGolden.fixtures |> List.find (fun fixture -> fixture.Id = id)
+        let fixture =
+            ExplainBorrowGolden.fixtures |> List.find (fun fixture -> fixture.Id = id)
+
         let directory = ExplainBorrowGolden.goldenDirectory ()
         let write = Environment.GetEnvironmentVariable "BUK_EXPLAIN_GOLDEN" = "write"
 
