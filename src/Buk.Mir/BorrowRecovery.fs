@@ -266,7 +266,8 @@ module internal BorrowRecovery =
             not (isCaptureGuard expansion current)
             && upstream
                |> List.exists (fun (issue: LoanIssue, _) ->
-                   not (siblingKinds |> List.exists (preserves issue.Kind)) && not (coveredBacking issue))
+                   not (siblingKinds |> List.exists (preserves issue.Kind))
+                   && not (coveredBacking issue))
         then
             state.Problem <- Some "MIR061 forwarded relation cannot weaken its source loan"
 
