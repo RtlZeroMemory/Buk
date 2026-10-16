@@ -63,3 +63,36 @@ one recorded script over the merged tree, then `BorrowBaselineLedgerTests`.
 
 Nothing was aborted. The trial resolves census pins by taking HEAD's side only; the real merges
 take the members' cleared heads as the coordinator orders them.
+
+## 2. Merge log
+
+### FUZZ `fede319f2` (READY, member tree `0b0e071b`; BP-R126 merge on READY)
+
+- Merge commit `2e2ecbd21` (`--no-ff`), clean: no conflict. FUZZ carries SOLVER M1 `ff090932b`;
+  SOLVER's later head arrives in its own merge.
+- Build: full Release rebuild through `machine.ps1 -Class light`, 0 warnings, 0 errors. `grants` PASS.
+- FUZZ notes carried here: (1) `check` fails on FUZZ's tree only on SOLVER's `solveBoundaryLoans`
+  size (BP-R125); SOLVER's split arrives with its merge and the integrated `check` must pass.
+  (2) `harness-test` failed in FUZZ's worktree with "Access is denied" starting pwsh after the
+  S3-slot self-tests (infrastructure); rerun on this tree below.
+- FUZZ rows left to the integration writers:
+  - Gate-table rows (BP-R72): applied to the landed `borrow-baseline-001/gate-table.md` and
+    measured once all Sprint 2 members are merged. The fuzz-policy sentence already names the
+    borrow-program exception (200 of 500, 40 %, BP-R78); no correction needed.
+  - L1-L3 coverage rows (`PriorBackedBy`, `Reclaimed of TypeId`, CRS1 Change-source `backed_by`)
+    extend the targets with Sprint 4 facts (RELATIONS, OWNERSHIP, RESIDUALS). None of them exists
+    on the Sprint 2 tree; they belong to the integration that merges those Sprint 4 members.
+- Focused selection `Category=Fuzz|FullyQualifiedName~DenseParityTests` on the merged tree:
+  28/28 Production (`.buk/test-results/e211e9025fa64318984c4ec3eff473a4/k3nig_NULLPTRXDE_2026-10-16_23_19_13_net10.0.trx`)
+  and 28/28 under `BUK_VERIFY=shadow-assert`
+  (`.buk/test-results/142e58ca9ffc48b99747330312306db6/k3nig_NULLPTRXDE_2026-10-16_23_22_31_net10.0.trx`);
+  classes FuzzTests and DenseParityTests.
+- `harness-test` (once, through `machine.ps1 -Class light`): **reproduces**. Every step through
+  truth and the S3-slot acquisitions passes; it then fails in the Windows kill-on-close self-test
+  (`tools/harness-state.ps1`, the `$bound = [Diagnostics.Process]::Start($start)` that starts pwsh
+  with `-EncodedCommand`): "Access is denied" starting pwsh with the worktree as working
+  directory. The same start (pwsh, `-NoProfile -NonInteractive -EncodedCommand`, no shell
+  execute, redirected output) succeeds from an ordinary agent shell, so the denial depends on the
+  harness-test process state at that point, not on pwsh or the encoding. `tools/` is unchanged by
+  every member (last edit `767c1c407`). Not investigated further (outside the integration's
+  owners); log in the ignored `.buk/harness-test-int.log`.
