@@ -3,6 +3,7 @@
 # (the `#` notes are kept); the harness then refuses test evidence because tracked content changed,
 # which is expected for a capture. The integration that holds EXPLAIN and SOLVER re-runs this once.
 # The two t4-5 partitions run one after another: each rewrites only its own t3-7 rows of t4-5.json.
+# The `#explain-borrow` note was added once by add-notes.py (idempotent); a capture keeps it.
 $ErrorActionPreference = 'Stop'
 $env:BUK_PERF_PARITY_CAPTURE = '1'
 try {
