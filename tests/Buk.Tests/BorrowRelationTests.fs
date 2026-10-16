@@ -6562,8 +6562,9 @@ export func Main(): i32 {{
 
     // CARRIED-LOAN-CONTAINERS-001: retention is `BackedBy` with a Change input as its
     // target, read once (RelationDescriptor.retentions). It lends nothing, names whole
-    // Take or Look inputs (never a Change input or a Look write token), is an upper
-    // bound in refinement, and an unstated slot or callable contract reads none.
+    // Take or Look inputs, or another Change input for its allocation backing only
+    // (CRS1), never a write token passed by Look or Change or the target itself, is an
+    // upper bound in refinement, and an unstated slot or callable contract reads none.
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``a Change input retains the inputs its contract names``() =
         let receiver = { Root = ReceiverRoot; Path = [] }
@@ -6600,10 +6601,30 @@ export func Main(): i32 {{
         Assert.Empty(RelationDescriptor.lending signature retaining |> RelationDescriptor.relations)
         Assert.Empty(RelationDescriptor.validateSignature true modes tokens retaining)
 
-        // Invalid: a Take target, a Change source, a write-token source, a path target.
+        // CRS1: another Change input is a retention source of allocation backing only.
+        let changeSource = create [ BackedBy(receiver, [ parameter 3 ]) ]
+        Assert.Empty(RelationDescriptor.validateSignature true modes tokens changeSource)
+
+        Assert.Equal<(BoundaryPlace * BoundaryPlace) list>(
+            [ receiver, parameter 3 ],
+            RelationDescriptor.retentions signature changeSource
+        )
+
+        Assert.True(BoundarySignature.isBackingOnlyRetentionSource signature (parameter 3))
+        Assert.False(BoundarySignature.isBackingOnlyRetentionSource signature (parameter 1))
+
+        // A forged Change-source retention: a Change write token as its source (an
+        // importer reads it through this same validation).
+        Assert.Contains(
+            BoundaryAuthorityMismatch(parameter 3),
+            RelationDescriptor.validateSignature true modes [ false; false; false; true; true ] changeSource
+        )
+
+        // Invalid: a Take target, the target itself as its source, a write-token source, a
+        // path target.
         for invalid, culprit in
             [ BackedBy(parameter 0, [ parameter 1 ]), parameter 0
-              BackedBy(receiver, [ parameter 3 ]), parameter 3
+              BackedBy(receiver, [ receiver ]), receiver
               BackedBy(receiver, [ parameter 2 ]), parameter 2
               BackedBy({ receiver with Path = [ "Items" ] }, [ parameter 0 ]), { receiver with Path = [ "Items" ] } ] do
             Assert.Contains(

@@ -1,11 +1,13 @@
+// corpus: run
 // deps: Std.Kernel
-// expect-verdict: reject SEM351
-// Hand-written collect loop whose Step(change source, change items) stores the claim Next retains.
-// Flipped by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (ruling BP-R21; was accept 42): a value carrying one
-// Change input's allocation backing stored into another Change input is a callee escape (BA8);
-// C33 probe c3 reproduces the unsoundness with a scratch-backed claim. Census residual: CB1.
+// expect-exit: 42
+// Collect over an iterator whose items retain a claim of its Shared state (restored by CRS1).
+// Decision CRS1: a Change input is a retention source for its allocation backing only, so the
+// claim the item keeps of a Change input's Shared may be retained in another Change input; the
+// caller's container then carries that input's backing. Unsafe twins (scratch-backed claim) stay
+// SEM351: scratch-claim-container-collect (c1), -loop (c3), -change-shared-helper.
 module Main;
-import Std.Kernel.{Discharge};
+import Std.Kernel.{Discharge, Iterator};
 
 struct State { Value: i32; }
 
@@ -51,33 +53,13 @@ struct Resources
         return .Some(Resource { State: self.State.Retain() });
     }
 }
-
-func AddItem(change items: List[Resource], take item: Resource): bool
-{
-    items.AddReserved(take item);
-    return true;
-}
-
-func Step(change source: Resources, change items: List[Resource]): bool
-{
-    return match source.Next()
-    {
-        .None => false,
-        .Some(item) => AddItem(change items, take item),
-    };
-}
+conform Resources to Iterator;
 
 func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
 {
     use state = try Shared[State].Create(State { Value: 40 });
     use source = Resources.Create(take state.Retain());
-    use items = try List[Resource].Create(0, discharge: policy);
-    var more = true;
-    while more
-    {
-        try items.Reserve(1);
-        more = Step(change source, change items);
-    }
+    use items = try await source.Collect(in: storage);
     if items.Count() == 2 { return state.Get().Value + 2; }
     return 0;
 }
@@ -85,5 +67,5 @@ func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocEr
 export func Main(in storage: Allocator): i32
 {
     let policy = ResourcePolicy.Active;
-    return Run(policy: policy) catch { _ => 0, };
+    return await Run(policy: policy) catch { _ => 0, };
 }

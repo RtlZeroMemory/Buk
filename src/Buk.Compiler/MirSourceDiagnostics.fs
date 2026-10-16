@@ -515,11 +515,8 @@ module internal MirSourceDiagnostics =
 
                     "SEM351",
                     $"{functionName} stores a value that keeps the allocation backing of {input} into {into}",
-                    (match sourceMode with
-                     | Change ->
-                         "pass the source by look or take, so the contract can retain it, or store the value in the caller (decision CB1, a Change input as a retention source of allocation backing, is open)"
-                     | Look
-                     | Take -> $"state the retention in the contract ({stated}), or store the value in the caller")
+                    // A Change source is retained for its allocation backing only (CRS1).
+                    $"state the retention in the contract ({stated}), or store the value in the caller"
                 // Through a write token whose referent no retention reaches (BP-R89 to BP-R92):
                 // no contract can name that referent, so the advice names no `backed_by`.
                 | AllocationBackingEscape(ThroughWriteToken(_, tokenPath, nested, sourceMode, holderMode)) ->

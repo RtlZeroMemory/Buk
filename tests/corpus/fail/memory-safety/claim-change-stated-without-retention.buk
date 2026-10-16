@@ -1,8 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 35:5
-// BA8 pin without scratch: a claim retained from one Change input stored into another Change input
-// is a callee escape; no contract can state it (a Change input is never a retention source).
+// expect-error: SEM351 @ 36:5
+// CRS1 boundary: a stated contract is an upper bound. Move keeps the allocation backing of its
+// Change input 'source' in 'items' but states only `backed_by(items, other)`, so the store is
+// still a callee escape (SEM351) whose advice names the missing `backed_by(items, source)`.
 module Main;
 import Std.Kernel.{Discharge};
 struct State { Value: i32; }
@@ -30,7 +31,7 @@ struct Resources
     }
     func One(change self): Resource { return Resource { State: self.State.Retain() }; }
 }
-func Move(change source: Resources, change items: List[Resource]): bool
+func Move(change source: Resources, change items: List[Resource], other: Shared[State]): bool [backed_by(items, other)]
 {
     items.AddReserved(Resource { State: source.State.Retain() });
     return true;
@@ -40,7 +41,7 @@ func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fa
     use state = try Shared[State].Create(State { Value: 40 });
     use source = Resources.Create(take state.Retain());
     use items = try List[Resource].Create(1, discharge: policy);
-    let moved = Move(change source, change items);
+    let moved = Move(change source, change items, state);
     return take items;
 }
 export func Main(in storage: Allocator): i32

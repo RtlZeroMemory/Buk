@@ -318,16 +318,14 @@ type NativeConcurrencyTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
-    // Soundness integration (BP-R87, BP-R88). The caller constructs each Resources and passes it with
-    // `take source`: the former constructor-result form (`use source = Resources.Create(take state)` inside a
+    // Soundness integration (BP-R87, BP-R88) and decision CRS1. The caller constructs each Resources and passes it
+    // with `take source`: the former constructor-result form (`use source = Resources.Create(take state)` inside a
     // fallible Take function) is the pinned BB1 false rejection fail/control/fallible-take-use-constructor-result-owner.
-    // Each Resource that Next yields retains a claim of the iterator's Shared State, so Std.Kernel's CollectStep
-    // stores one Change input's allocation backing into another: SEM351 under BA8 as ratified (census row
-    // residual/CB1/g10b-collect-shared-claim-change-helper; pin fail/memory-safety/collect-claim-retaining-resources-discharge).
-    // The program is sound (origin/main runs it, 42). This asserts today's rejection; restore the native discharge
-    // assertion (build, run, 42) when CB1 lands (Sprint 4).
+    // Each Resource that Next yields retains a claim of the iterator's Shared State: Std.Kernel's CollectStep retains
+    // that allocation backing of one Change input into another (CRS1), and Collect states its result backed by the
+    // iterator. Native discharge counting of every collected resource on the success and failure paths (BP-R88).
     [<Fact; Trait("Category", "Native"); Trait("Category", "StdCore")>]
-    member _.``Iterator Collect over claim-retaining resources is rejected today (CB1)``() =
+    member _.``Iterator Collect discharges each materialized resource``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
         let root = Helpers.testArtifactRoot "iterator-collect-discharge"
@@ -478,16 +476,11 @@ export func Main(in storage: Allocator): i32
         |> Helpers.get
         |> ignore
 
-        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
-            Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
 
-            Assert.Contains(
-                diagnostics,
-                fun diagnostic ->
-                    diagnostic.Message.Contains("'Std.Kernel.CollectStep' stores a value", StringComparison.Ordinal)
-            )
-        | other -> failwithf "expected today's CB1 rejection (SEM351 in CollectStep), got %A" other
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     // The RwLock is registered directly (`use lock = take incoming`): the former `Keep(take incoming)` hand-back is
     // the pinned BB1 false rejection fail/control/fallible-take-use-handed-back-owner (soundness integration, BP-R87).

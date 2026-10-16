@@ -1,12 +1,11 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel
-// expect-error: SEM351 @ 63:27
-// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-collect-shared-claim-change-helper.buk.
-// Iterator Collect over an iterator whose Next retains a Shared claim from its Change receiver.
-// Flipped by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (ruling BP-R21; was an accepted -valid case):
-// Std.Kernel's CollectStep, specialized to this iterator, stores the claim Next retains from its
-// Change iterator into its Change list: a callee escape (BA8). The helper contract is unsound in
-// general; C33 probes c1/c3 reproduce it with a scratch-backed claim. Census residual: proposed decision CB1.
+// expect-exit: 42
+// Collect over a conformance whose ItemRelation forwards its member's receiver field backing (restored by CRS1).
+// Decision CRS1: a Change input is a retention source for its allocation backing only, so the
+// claim the item keeps of a Change input's Shared may be retained in another Change input; the
+// caller's container then carries that input's backing. Unsafe twins (scratch-backed claim) stay
+// SEM351: scratch-claim-container-collect (c1), -loop (c3), -change-shared-helper.
 module Main;
 import Std.Kernel.{Discharge, Iterator};
 
@@ -47,14 +46,14 @@ struct Resources
         return Resources { Remaining: 2, State: take state };
     }
 
-    func Next(change self): Option[Resource]
+    func Next(change self): Option[Resource] [backed_by(result.Some.State, self.State)]
     {
         if self.Remaining <= 0 { return .None; }
         self.Remaining = self.Remaining - 1;
         return .Some(Resource { State: self.State.Retain() });
     }
 }
-conform Resources to Iterator;
+conform Resources to Iterator { relation ItemRelation = .Forwarded; }
 
 func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
 {

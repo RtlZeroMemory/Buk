@@ -2279,7 +2279,9 @@ export func Main(in storage: Allocator): i32 {
         | Error problem -> failwith $"wrong renamed-effect firewall: {problem}"
         | Ok _ -> failwith "renamed reset effect crossed MIR identity authority"
 
-        let unexportedReset =
+        // DG2 (DIAG-003 item 12, BORROW-PRECISION-001 T4.5): an unstated wrapper's reset of its
+        // Change parameter is inferred into its contract, so callers see the event.
+        let resetWrapper =
             Helpers.parse
                 "module Main; struct Cell { Value: i32; } func Reset(change source: Cell) [invalidated_by(source, reset(source))] { } func Forward(change source: Cell) { Reset(change source); } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
@@ -2288,13 +2290,22 @@ export func Main(in storage: Allocator): i32 {
             |> Hir.lower
             |> Hir.verify builtins
             |> Helpers.get
-            |> Pipeline.lower builtins
-            |> Pipeline.tryAdmitSemanticGenericUnchecked id
 
-        match unexportedReset with
-        | Error problem when problem.StartsWith("MIR064") -> ()
-        | Error problem -> failwith $"wrong unexported-event firewall: {problem}"
-        | Ok _ -> failwith "unexported reset wrapper reached callers"
+        resetWrapper
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        let source =
+            { Root = ParameterRoot 0
+              Path = [] }
+
+        Assert.Contains(
+            InvalidatedBy(source, Reset source),
+            Helpers.admittedRelations builtins resetWrapper "Forward"
+            |> RelationDescriptor.relations
+        )
 
         let transferredRelease export =
             $"module Main; @move_only struct Cell {{ Value: i32; }} func Release(take source: Cell) [invalidated_by(source, release(source))] {{ }} func Forward(take source: Cell) {export} {{ let owned = source; Release(take owned); }} export func Main(): i32 {{ return 42; }}"

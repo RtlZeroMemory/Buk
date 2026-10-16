@@ -1,14 +1,10 @@
-// corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 71:24
-// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-loop-shared-claim-change-helper.buk.
-// Hand-written collect loop whose Step(change source, change items) stores the claim Next retains.
-// Flipped by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (ruling BP-R21; was a run case ending in -valid):
-// the helper contract is unsound in general (C33 probe c3 reproduces a use-after-free through the
-// same shape with a scratch-backed claim). A value carrying one Change input's allocation backing
-// (here a Shared claim Next retains from its receiver) stored into another Change input is a callee
-// escape (BA8). Census residual: a Change input as a retention source for allocation backing
-// (proposed decision CB1).
+// expect-verdict: accept 42
+// Mirror of tests/corpus/run/memory-safety/g10b-loop-shared-claim-valid.buk (CRS1).
+// Decision CRS1: a Change input is a retention source for its allocation backing only, so the
+// claim the item keeps of a Change input's Shared may be retained in another Change input; the
+// caller's container then carries that input's backing. Unsafe twins (scratch-backed claim) stay
+// SEM351: scratch-claim-container-collect (c1), -loop (c3), -change-shared-helper.
 module Main;
 import Std.Kernel.{Discharge};
 

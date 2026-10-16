@@ -222,8 +222,20 @@ module internal MirSummaryScheduler =
           TypeDefinitions = typeDefinitions
           FixedArrays = fixedArrays
           Catalog = catalog
+          // A template's symbolic types (an associated item `I.Item` and the applications
+          // over it, `Option[I.Item]`) hold whatever their substitution holds, as its type
+          // parameters do: a stored item may keep an input's backing (CRS1's Collect over
+          // claim-retaining iterators). They have no definition to read.
           RetentionHolders =
-            MirFacts.retentionHolderTypes ignore typeDefinitions fixedArrays parameters
+            body.TypeApplications
+            |> List.filter (fun application -> not application.Concrete)
+            |> List.collect (fun application ->
+                application.TypeId
+                :: (application.Arguments
+                    |> List.filter (fun argument -> not (Map.containsKey argument typeDefinitions))))
+            |> Set.ofList
+            |> Set.union parameters
+            |> MirFacts.retentionHolderTypes ignore typeDefinitions fixedArrays
             |> Set.union catalog.RelationTypes
             |> Set.union catalog.AllocationBackedTypes
             |> Set.add builtins.StringView

@@ -1,8 +1,8 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM351
-// Mirror of the corpus case tests/corpus/fail/memory-safety/claim-change-to-change-store.buk.
-// BA8 pin without scratch: a claim retained from one Change input stored into another Change input
-// is a callee escape; no contract can state it (a Change input is never a retention source).
+// expect-verdict: accept 42
+// Mirror of the corpus case tests/corpus/run/memory-safety/claim-change-to-change-store-valid.buk.
+// Decision CRS1: a claim retained from one Change input stored into another Change input is the
+// retention `backed_by(items, source)` of allocation backing only; the claim lives in outer storage.
 module Main;
 import Std.Kernel.{Discharge};
 struct State { Value: i32; }
