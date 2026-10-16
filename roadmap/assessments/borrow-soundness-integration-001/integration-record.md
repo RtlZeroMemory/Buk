@@ -641,3 +641,21 @@ record changed (docs), then `check`.
 - Every program still builds under the fail-closed rule. Std `grants` passes. `grants -Manifest`
   builds `dogfood/bsum`, `dogfood/Rift` and `dogfood/Weave`.
 - After pre-check 4, only this record changed (docs), then `check`.
+
+## Pre-checks 5 and 6 (after BP-R92 and R2-1)
+
+- Pre-check 5 (`e67b30eb1`) failed with 11,636 of 11,637 passed. TRX
+  `.buk/test-results/1634f26b931540169178be401f4cc488/k3nig_NULLPTRXDE_2026-10-16_11_16_01_net10.0.trx`.
+  - The failure: CompilerCliTests "compiler assemblies embed no checkout path".
+  - The cause: a guarded match in the new `referentTypeAt` and in the `ThroughWriteToken` choice
+    left an fsc match-failure node that embeds the source path.
+  - `eb25a9552` rewrites both matches without guards, with no change in behaviour. A focused
+    shadow-assert run after it passed 153 of 153: the path test, FactProducerGate,
+    BorrowDiagnosticTests and corpus `scratch-claim-container-token*`.
+- Pre-check 6 (`eb25a9552`, `test -Affected -AllowFullSuite` under `BUK_VERIFY=shadow-assert`,
+  through heavy.ps1) passed: 11,637 executed, 11,637 passed, 0 skipped, 228 classes, counted from the
+  TRX. TRX
+  `.buk/test-results/f065c3ed85284fefa0f40e4c0105a229/k3nig_NULLPTRXDE_2026-10-16_12_21_30_net10.0.trx`
+  (SHA-256 `99880cc7632caf00…`). The machine was loaded, so the run took 58 minutes.
+- Grants on `eb25a9552`: Std `grants` passes, and `grants -Manifest` builds bsum, Rift and Weave.
+- After pre-check 6, only this record changed (docs), then `check`.
