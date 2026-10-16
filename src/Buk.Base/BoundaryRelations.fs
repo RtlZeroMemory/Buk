@@ -664,7 +664,8 @@ module RelationDescriptor =
         if isUnspecified required then
             relations actual |> List.forall (isRetention >> not)
         else
-            not (isUnspecified actual) && refines signature holdsNoView writable required actual
+            not (isUnspecified actual)
+            && refines signature holdsNoView writable required actual
 
     /// Checks a signature's relations against its parameter authority. `writeTokens`
     /// follows `parameterModes` (receiver at zero) and marks the parameters whose type

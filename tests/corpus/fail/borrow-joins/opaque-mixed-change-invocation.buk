@@ -1,9 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM410 @ 13:117
+// expect-error: SEM359 @ 13:117
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): class B closure specimen (rev-b b11): a
 // Change-invocation closure (exclusive environment) with a Look parameter. SEM410 today.
+// FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114): rejected, SEM359 (was SEM410 @ 13:117).
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }

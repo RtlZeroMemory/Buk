@@ -1,10 +1,11 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM351 @ 12:73
+// expect-error: SEM202 @ 13:97
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): class B0 twin: under B0 the Look token
 // is loaned exclusively for the value's life, so this write through it while the value lives must
 // be SEM202 (today SEM351).
+// FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114): rejected, SEM202 (was SEM351 @ 12:73).
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }

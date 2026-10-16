@@ -1,9 +1,10 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM351 @ 13:39
+// expect-exit: 42
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): class B specimen (rev-b b23): a Look
 // holder's sub-path and a Change input on one opaque path. SEM351 today; under B it runs 42.
+// FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114): accepted; runs 42 natively and under the oracle.
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }

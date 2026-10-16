@@ -1,10 +1,11 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM201 @ 13:19
+// expect-error: SEM356 @ 15:22
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): class B refinement-form swapped twin,
 // conformance slot form (BP-R114, R2-3). SEM201 today at the slot; under B the member does not
 // refine the slot (SEM356).
+// FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114): rejected, SEM356 (was SEM201 @ 13:19).
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }

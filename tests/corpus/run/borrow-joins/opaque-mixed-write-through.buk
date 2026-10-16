@@ -1,10 +1,11 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM410 @ 14:45
+// expect-exit: 42
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): class B specimen, rejected today
 // (SEM410). Under class B it runs 42: the write goes through p.Value.B, then i is read after p's
 // last use.
+// FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114): accepted; runs 42 natively and under the oracle.
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }

@@ -1,9 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM351 @ 13:60
+// expect-error: SEM410 @ 13:60
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): B0 ABOVE twin (rev-b c4t): writes o.X
 // while the value that reads all of s lives. SEM351 today; it must stay rejected.
+// FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114): rejected, SEM410 (was SEM351 @ 13:60).
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 struct Two { X: [u8; 2]; Y: [u8; 2]; }

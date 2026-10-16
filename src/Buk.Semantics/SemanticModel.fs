@@ -186,7 +186,8 @@ module InferredBorrowOrigin =
 
                 let sharedSources =
                     sourcesOf Look
-                    |> List.filter (fun look -> not (exclusiveSources |> List.exists (fun change -> covers change look)))
+                    |> List.filter (fun look ->
+                        not (exclusiveSources |> List.exists (fun change -> covers change look)))
 
                 if
                     sharedSources
@@ -196,7 +197,11 @@ module InferredBorrowOrigin =
                 elif sharedSources.IsEmpty then
                     Ok(Some [ ExclusiveBorrow(target, exclusiveSources) ])
                 else
-                    Ok(Some [ SharedBorrow(target, sharedSources); ExclusiveBorrow(target, exclusiveSources) ])
+                    Ok(
+                        Some
+                            [ SharedBorrow(target, sharedSources)
+                              ExclusiveBorrow(target, exclusiveSources) ]
+                    )
             else
                 Ok None
 

@@ -1,10 +1,7 @@
-// corpus: fail
-// deps: Std.Kernel, Std.Memory
-// expect-error: SEM410 @ 14:49
-// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
-// roadmap/assessments/borrow-precision-001/joins-gate.md): class B specimen (rev-b b16):
-// forwarding through a holder downgrade. SEM410 today; under B the holder's token stays a shared
-// downgrade and must not become an exclusive source, so it stays rejected.
+// Not a corpus case: an internal compiler error cannot be a pin (BP-R129).
+// BORROW-PRECISION-001 JOINS census row internal/look-holder-write-token-forward-MIR027.
+// Program: invalid (a token downgraded through a Look holder is never an exclusive source); needs a located user diagnostic.
+// Observed: MIR027 BoundaryAuthorityMismatch since T4.4 (was SEM410, which masked it). Build with deps Std.Kernel and Std.Memory.
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }

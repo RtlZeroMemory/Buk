@@ -1,11 +1,7 @@
-// corpus: fail
-// deps: Std.Kernel, Std.Memory
-// expect-error: SEM410 @ 14:48
-// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
-// roadmap/assessments/borrow-precision-001/joins-gate.md): class B boundary specimen: a generic
-// Take identity collapses a field-visible Pair onto the whole result. SEM410 today; the
-// field-precise answer is the parametric transfer reading (BORROW-PRECISION-SURVIVORS-001), not a
-// join.
+// Not a corpus case: an internal compiler error cannot be a pin (BP-R129).
+// BORROW-PRECISION-001 JOINS census row internal/generic-take-identity-view-struct-MIR061.
+// Program: valid (under class B it should run 42).
+// Observed: MIR061 since T4.4 (was SEM410, which masked it). Build with deps Std.Kernel and Std.Memory.
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }

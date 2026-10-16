@@ -1,10 +1,11 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM351 @ 15:33
+// expect-error: SEM410 @ 15:33
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): B0 overlap direction ABOVE (rev-method
 // r2-b0-above): a Look source on o.T and a Change source on o.T.Y on one opaque path. SEM351
 // today; it stays rejected under B0 (irreducible, SEM410).
+// FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114): rejected, SEM410 (was SEM351 @ 15:33).
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }
