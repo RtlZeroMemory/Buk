@@ -167,19 +167,19 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
-      "sha256": "93dcb490f91f71c33fa7cb7418c93ff909eedf23457104d57c48d364eaea1063"
+      "sha256": "18937dabcc2ee071c7118b006f4b5d9ded265ee230fd50d4b9b25190338df91e"
     },
     {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
-      "sha256": "534c0706d08bc0ff98e0c627bbc83cb01c5ff3c210b7d3cb1aca9da3a20bd67f"
+      "sha256": "3f2be6d9b9f4f29a56c2b65f5c2662de2741e253bdd9f60fb09b53fea55488e7"
     },
     {
       "path": "tests/Buk.Tests/ModeParityTests.fs",
-      "sha256": "34741948bd51bfea46f0e2013786faf5b9ee6fc44cd1bb4e77d3fd4802cf329c"
+      "sha256": "e9fcecd83c7f5812fbc04818c8352e1230cc8bff58bfdeeab9fc9fa1a71845c0"
     },
     {
       "path": "tests/Buk.Tests/ProjectionExecutionTests.fs",
-      "sha256": "85e6dbcd99f202e753cb8fefbb5235370c11daf3033c2441599a45f2b2a3ffa6"
+      "sha256": "a5c84eb61115c49956c11dc534e5aa55221f78936feeeff0b59c8666a2d1e3c9"
     },
     {
       "path": "language/borrowing.md",
@@ -219,7 +219,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
-      "sha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359"
+      "sha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2"
     },
     {
       "path": "tests/Buk.Tests/CallableIdentityTests.fs",
@@ -3182,8 +3182,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
       "variant": "concrete view exchange returns old backing separately from incoming retention (mutateOld=false)",
-      "inputSha256": "93dcb490f91f71c33fa7cb7418c93ff909eedf23457104d57c48d364eaea1063",
-      "sourceSha256": "93dcb490f91f71c33fa7cb7418c93ff909eedf23457104d57c48d364eaea1063",
+      "inputSha256": "18937dabcc2ee071c7118b006f4b5d9ded265ee230fd50d4b9b25190338df91e",
+      "sourceSha256": "18937dabcc2ee071c7118b006f4b5d9ded265ee230fd50d4b9b25190338df91e",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowRelationNativeTests.concrete view exchange returns old backing separately from incoming retention\"",
       "route": "native",
@@ -3194,8 +3194,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
       "variant": "known defect: a raw view reconstructed inside a closure fails verification",
-      "inputSha256": "534c0706d08bc0ff98e0c627bbc83cb01c5ff3c210b7d3cb1aca9da3a20bd67f",
-      "sourceSha256": "534c0706d08bc0ff98e0c627bbc83cb01c5ff3c210b7d3cb1aca9da3a20bd67f",
+      "inputSha256": "3f2be6d9b9f4f29a56c2b65f5c2662de2741e253bdd9f60fb09b53fea55488e7",
+      "sourceSha256": "3f2be6d9b9f4f29a56c2b65f5c2662de2741e253bdd9f60fb09b53fea55488e7",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~GeneratedNameTests.known defect: a raw view reconstructed inside a closure fails verification\"",
       "route": "source",
@@ -3206,8 +3206,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/ModeParityTests.fs",
       "variant": "a closure in a generic payload across an await is an internal compiler error in both policies",
-      "inputSha256": "34741948bd51bfea46f0e2013786faf5b9ee6fc44cd1bb4e77d3fd4802cf329c",
-      "sourceSha256": "34741948bd51bfea46f0e2013786faf5b9ee6fc44cd1bb4e77d3fd4802cf329c",
+      "inputSha256": "e9fcecd83c7f5812fbc04818c8352e1230cc8bff58bfdeeab9fc9fa1a71845c0",
+      "sourceSha256": "e9fcecd83c7f5812fbc04818c8352e1230cc8bff58bfdeeab9fc9fa1a71845c0",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ModeParityTests.a closure in a generic payload across an await is an internal compiler error in both policies\"",
       "route": "source",
@@ -3218,8 +3218,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/ProjectionExecutionTests.fs",
       "variant": "real bound package projects and compiles source-free through stable contracts",
-      "inputSha256": "85e6dbcd99f202e753cb8fefbb5235370c11daf3033c2441599a45f2b2a3ffa6",
-      "sourceSha256": "85e6dbcd99f202e753cb8fefbb5235370c11daf3033c2441599a45f2b2a3ffa6",
+      "inputSha256": "a5c84eb61115c49956c11dc534e5aa55221f78936feeeff0b59c8666a2d1e3c9",
+      "sourceSha256": "a5c84eb61115c49956c11dc534e5aa55221f78936feeeff0b59c8666a2d1e3c9",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ProjectionExecutionTests.real bound package projects and compiles source-free through stable contracts\"",
       "route": "source-free",
@@ -7017,8 +7017,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c05-live-self",
-      "inputSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
-      "sourceSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
+      "inputSha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2",
+      "sourceSha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7043,8 +7043,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c05-kill-at-write",
-      "inputSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
-      "sourceSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
+      "inputSha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2",
+      "sourceSha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7069,8 +7069,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c05-divergent-kill",
-      "inputSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
-      "sourceSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
+      "inputSha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2",
+      "sourceSha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7095,8 +7095,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c05-overlap-control",
-      "inputSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
-      "sourceSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
+      "inputSha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2",
+      "sourceSha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7121,8 +7121,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c20-static-field",
-      "inputSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
-      "sourceSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
+      "inputSha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2",
+      "sourceSha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7147,8 +7147,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c20-whole-local",
-      "inputSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
-      "sourceSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
+      "inputSha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2",
+      "sourceSha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7173,8 +7173,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c20-deferred-thunk",
-      "inputSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
-      "sourceSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
+      "inputSha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2",
+      "sourceSha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7199,8 +7199,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c20-take-callable-field",
-      "inputSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
-      "sourceSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
+      "inputSha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2",
+      "sourceSha256": "18e9d27b46e6c0efb2989e0b70fedbc9b2630944f87ab72364bf02f8f43d87a2",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -10033,6 +10033,150 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-fix-g5b/ie16-raw-view-missing-extent.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-fix-g5b/ie16-raw-view-missing-extent.buk",
+      "variant": "retained",
+      "inputSha256": "f7a6ac9f031169152000cc384c6e0f7572b99e94a4c8821ab84d39ebbe2a4d98",
+      "sourceSha256": "e37cde26ace8456a3c43de24bfc3bdb66b4f6e17d9dc33868a9a0a14cc6b39eb",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~ie16-raw-view-missing-extent\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-fix-g5b/raw-view-missing-provenance.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-fix-g5b/raw-view-missing-provenance.buk",
+      "variant": "retained",
+      "inputSha256": "5210e3f9e171226cb18787963b5168c859aca11d8ada6a2d39031288772a88ac",
+      "sourceSha256": "8abc82cb4c6a0157665c8ab472811256e10b30c912b7f9a95a734e71eb02cfc0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~raw-view-missing-provenance\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-fix-g5b/raw-view-dead-backing.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-fix-g5b/raw-view-dead-backing.buk",
+      "variant": "retained",
+      "inputSha256": "26363668950b0f5a11c1f79d0bfd20f9e29e2c07cf16c78c98c788b08c7f2f7c",
+      "sourceSha256": "44b19b2eb8320f01c0edac8765eb1678272f07f437549e5e0058b0300308b2e6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~raw-view-dead-backing\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-fix-g5b/raw-view-missing-alignment.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-fix-g5b/raw-view-missing-alignment.buk",
+      "variant": "retained",
+      "inputSha256": "56414aab97c3b28b8ef84f3a6f620a8bb662ea1278d15980e37e95ac55ec2712",
+      "sourceSha256": "d16466fc5b3aaa60ae3c7fe9b2e65ae93e22f8815654c4755b81a89849e53766",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~raw-view-missing-alignment\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-fix-g5b/raw-mutview-from-shared-pointer.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-fix-g5b/raw-mutview-from-shared-pointer.buk",
+      "variant": "retained",
+      "inputSha256": "01d76828028a93077bd08d220e04c6b0d86ba2c98a8865c2ed37ba32e8fd0699",
+      "sourceSha256": "78ddf9e50d92658cc22981f7827d4e3783528dacb63e632017686fd5ddc316a0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~raw-mutview-from-shared-pointer\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-fix-g5b/raw-span-proven-extent.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-fix-g5b/raw-span-proven-extent.buk",
+      "variant": "retained",
+      "inputSha256": "c7ace22b22a9a949938b9ad956b3578e2b0eaaf12f929313b1fc82c93995785a",
+      "sourceSha256": "8ea5063efa960f56b1a37884a99d59ea2d89155570fa9a52f9c7593ccf9bf6c0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~raw-span-proven-extent\"",
       "route": "source",
       "execution": null
     }
@@ -24198,23 +24342,17 @@
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
+      "owner": "BORROW-WITNESS-001 DIAG",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "The imported-place MIR061 is gone: a consumer that borrows a Box payload through a published Borrow and then Exclusive gets the same user diagnostics with and without its producer source, with or without the fallible wrapper (ProjectionExecutionTests \"real bound package projects and compiles source-free through stable contracts\", DIAG-003 item 13 parity loop). The reduced List SplitAtMut cursor program that fails with \"MIR061 forwarded relation cannot weaken its source loan\" is a different defect, owned by TOTAL-MIR as TM-35 (census row internal/splitatmut-list-cursor-forwarded-weaken, BP-R104); DIAG classifies that text as an invariant in compiler/diagnostics.md. Record: roadmap/assessments/borrow-witness-001/members/diag.md. Earlier reason: Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
+        "trigger": "BORROW-WITNESS-001 DIAG (Sprint 3)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "complete-reproduction-route-and-current-stage",
-        "sibling-and-source-free-boundaries",
-        "missing-executable-pin",
-        "variant:historical-MIR061-imported-place",
-        "variant:present-source-SEM354",
-        "variant:nested-BorrowFallible-SEM202",
-        "variant:source-and-source-free-parity"
+        "current-execution-in-ledger",
+        "TOTAL-MIR TM-35 owns the SplitAtMut cursor variant"
       ],
       "observations": [],
       "shrinkage": null,
@@ -24238,27 +24376,35 @@
       "requiredVariants": [
         {
           "id": "historical-MIR061-imported-place",
-          "caseRefs": [],
-          "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "caseRefs": [
+            "test/tests/Buk.Tests/ProjectionExecutionTests.fs#real bound package projects and compiles source-free through stable contracts"
+          ],
+          "status": "closed",
+          "reason": "Parity loop: no MIR061; user diagnostics only."
         },
         {
           "id": "present-source-SEM354",
-          "caseRefs": [],
-          "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "caseRefs": [
+            "test/tests/Buk.Tests/ProjectionExecutionTests.fs#real bound package projects and compiles source-free through stable contracts"
+          ],
+          "status": "closed",
+          "reason": "Parity loop: the with-source build reports the same user diagnostics."
         },
         {
           "id": "nested-BorrowFallible-SEM202",
-          "caseRefs": [],
-          "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "caseRefs": [
+            "test/tests/Buk.Tests/ProjectionExecutionTests.fs#real bound package projects and compiles source-free through stable contracts"
+          ],
+          "status": "closed",
+          "reason": "Parity loop, BorrowFallible variant: identical diagnostics."
         },
         {
           "id": "source-and-source-free-parity",
-          "caseRefs": [],
-          "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "caseRefs": [
+            "test/tests/Buk.Tests/ProjectionExecutionTests.fs#real bound package projects and compiles source-free through stable contracts"
+          ],
+          "status": "closed",
+          "reason": "Parity loop asserts (Id, Message, Range) equality."
         },
         {
           "id": "present-source-MIR061-splitatmut-cursor",
@@ -24266,7 +24412,7 @@
             "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-m1-splitatmut-mir061.buk"
           ],
           "status": "open",
-          "reason": "BP-R44: a SplitAtMut cursor over a list MutableSpan with a reallocation fails with \"MIR061 forwarded relation cannot weaken its source loan\" on the base and the candidate; asserted as today's internal failure."
+          "reason": "TOTAL-MIR TM-35 (BP-R104); not DIAG scope."
         }
       ],
       "presentSourceAssertions": [
@@ -24740,25 +24886,17 @@
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
+      "owner": "BORROW-WITNESS-001 DIAG",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "No internal error remains: a raw view reconstruction without one of its proofs is the located user diagnostic SEM397 at View.FromRaw (exit 1), never MIR083. The spec repro is tests/corpus/fail/borrow-fix-g5b/ie16-raw-view-missing-extent.buk; each reachable missing proof has a fail case and the proved extent a run case. Initialization and change access are unreachable from source: the HIR verifier asserts all four proof classes or none, derived facts are initialized, and the binder requires a MutPtr for a mutable view (SEM312). Record: roadmap/assessments/borrow-witness-001/members/diag.md. Earlier reason: Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
+        "trigger": "BORROW-WITNESS-001 DIAG (Sprint 3)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution",
-        "complete-reproduction-route-and-current-stage",
-        "sibling-and-source-free-boundaries",
-        "variant:rr01-extent",
-        "variant:extent-positive",
-        "variant:provenance",
-        "variant:backing",
-        "variant:initialization",
-        "variant:alignment",
-        "variant:change-authority"
+        "current-execution-in-ledger",
+        "variant:initialization"
       ],
       "observations": [],
       "shrinkage": null,
@@ -24782,45 +24920,57 @@
       "requiredVariants": [
         {
           "id": "rr01-extent",
-          "caseRefs": [],
-          "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "caseRefs": [
+            "tests/corpus/fail/borrow-fix-g5b/ie16-raw-view-missing-extent.buk"
+          ],
+          "status": "closed",
+          "reason": "One SEM397, exit 1."
         },
         {
           "id": "extent-positive",
-          "caseRefs": [],
-          "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "caseRefs": [
+            "tests/corpus/run/borrow-fix-g5b/raw-span-proven-extent.buk"
+          ],
+          "status": "closed",
+          "reason": "Runs."
         },
         {
           "id": "provenance",
-          "caseRefs": [],
-          "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "caseRefs": [
+            "tests/corpus/fail/borrow-fix-g5b/raw-view-missing-provenance.buk"
+          ],
+          "status": "closed",
+          "reason": "SEM397."
         },
         {
           "id": "backing",
-          "caseRefs": [],
-          "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "caseRefs": [
+            "tests/corpus/fail/borrow-fix-g5b/raw-view-dead-backing.buk"
+          ],
+          "status": "closed",
+          "reason": "SEM397."
         },
         {
           "id": "initialization",
           "caseRefs": [],
-          "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "status": "unreachable",
+          "reason": "Unreachable from source: derived raw facts are initialized and the HIR verifier asserts all four proof classes or none."
         },
         {
           "id": "alignment",
-          "caseRefs": [],
-          "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "caseRefs": [
+            "tests/corpus/fail/borrow-fix-g5b/raw-view-missing-alignment.buk"
+          ],
+          "status": "closed",
+          "reason": "SEM397."
         },
         {
           "id": "change-authority",
-          "caseRefs": [],
-          "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "caseRefs": [
+            "tests/corpus/fail/borrow-fix-g5b/raw-mutview-from-shared-pointer.buk"
+          ],
+          "status": "closed",
+          "reason": "The binder rejects a mutable view from a shared pointer (SEM312) before any raw proof."
         }
       ],
       "historicalObservations": []
@@ -48225,7 +48375,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 581,
-    "canonicalCases": 363,
+    "canonicalCases": 369,
     "applicableOpenSourceRows": 417,
     "linkedOpenObligationIds": 417,
     "nonCensusSourceRows": 164,

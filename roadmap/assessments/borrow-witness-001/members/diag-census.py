@@ -63,6 +63,20 @@ RAW_CASES = [G5B + name + '.buk' for name in ['ie16-raw-view-missing-extent', 'r
                                                'raw-view-dead-backing', 'raw-view-missing-alignment',
                                                'raw-mutview-from-shared-pointer']] + [
     'tests/corpus/run/borrow-fix-g5b/raw-span-proven-extent.buk']
+
+
+def census_case(projected_case):
+    """A projected file case in the census schema (the projection omits the route fields)."""
+    path = projected_case['id']
+    stem = path.rsplit('/', 1)[-1][:-len('.buk')]
+    return {'id': path, 'kind': projected_case['kind'], 'path': path, 'variant': 'retained',
+            'inputSha256': projected_case['inputSha256'], 'sourceSha256': projected_case['sourceSha256'],
+            'header': projected_case['header'],
+            'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~' + stem + '"',
+            'route': 'source', 'execution': None}
+
+
+census['cases'] = [census_case(case) if 'path' not in case else case for case in census['cases']]
 known_paths = {case['path'] for case in census['cases']}
 projected_paths = sorted(set(RAW_CASES) - known_paths | {case['path'] for case in census['cases']
                           if case['kind'] != 'test-method' and (case['path'] in changed
@@ -83,7 +97,7 @@ else:
     projected = {}
 for path in RAW_CASES:
     if path not in known_paths:
-        census['cases'].append(projected[path])
+        census['cases'].append(census_case(projected[path]))
         report.append('new case ' + path)
 for case in census['cases']:
     if case['id'] in projected and case['kind'] != 'test-method':
