@@ -535,6 +535,11 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
             "initialization"
             "alignment"
             "change-authority" ]
+          "splitatmut-list-cursor-forwarded-weaken", [ "executed-regression" ]
+          "list-span-box-token-call-MIR061", [ "executed-regression" ]
+          "static-bytes-view-struct-MIR061", [ "executed-regression" ]
+          "field-visible-call-result-return-MIR032", [ "executed-regression" ]
+          "match-arm-move-or-close-MIR049", [ "executed-regression" ]
           "DIAG-003/item13",
           [ "historical-MIR061-imported-place"
             "present-source-SEM354"

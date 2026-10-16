@@ -133,6 +133,14 @@ NEW_ROWS = [
      [RUN + 'list-span-split-cursor-loop.buk', RUN + 'list-span-split-cursor-loop-panics.buk',
       RUN + 'list-span-split-write-then-read.buk', FAIL + 'list-span-split-cursor-loop-add.buk',
       FAIL + 'list-span-split-half-alias-read.buk']),
+    ('internal/list-span-box-token-call-MIR061', 'internal-error', ['MIR061'], 'BP-R117 (b) (TOTAL-VERIFY probes)',
+     'BorrowRecovery.forwardedSources: an upstream backing loan is covered by an inherited lending loan of an '
+     'overlapping place, so a List span token passed to a call whose result reborrows it weakens nothing (the '
+     'TOTAL-VERIFY bound probe and the single-call form are accepted and run 42). BP-R73: the scratch Box stored '
+     'through the helper is SEM329 like the direct Replace, and reserving the List while the result lives is SEM202; '
+     'both were masked by MIR061 on ffe430cce. A backing loan of another place still fails closed.',
+     [RUN + 'list-span-token-call-result-reborrow.buk', RUN + 'list-span-token-exchange-bound.buk',
+      FAIL + 'list-span-token-call-scratch-escape.buk', FAIL + 'list-span-token-call-result-reserve.buk']),
     ('internal/static-bytes-view-struct-MIR061', 'internal-error', ['MIR061'], 'BP-R106',
      'TM-36 (6cd5e72ea): BorrowIssue.issueCompilerKnownLoans issues no loan for a compiler-known static view '
      'operand (static data outlives every local).', [RUN + 'view-struct-static-bytes-field.buk']),

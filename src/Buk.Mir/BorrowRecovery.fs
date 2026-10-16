@@ -245,13 +245,28 @@ module internal BorrowRecovery =
                 else
                     None)
 
+        // An upstream backing loan is kept without a backing sibling when the reborrow
+        // inherits a lending loan (shared or exclusive) of an overlapping place: that loan
+        // conflicts with every invalidation of the place the backing loan guards (a List
+        // span's token passed to a call whose result reborrows it, BP-R117). A backing loan
+        // of another place (an allocator's region) is not covered and still fails closed.
+        let coveredBacking (issue: LoanIssue) =
+            issue.Kind = BackingLoan
+            && current.Kind <> BackingLoan
+            && upstream
+               |> List.exists (fun (other: LoanIssue, _) ->
+                   other.Kind <> BackingLoan
+                   && preserves other.Kind current.Kind
+                   && (carries other.Place issue.Place || carries issue.Place other.Place))
+
         // A capture loan inherited by a shared read (BP-CAPTURE-INHERIT) has no sibling
         // kinds: the backing of what it captured stays with the closure, whose carrier
         // liveness keeps it, so only the upstream loans it preserves are forwarded.
         if
             not (isCaptureGuard expansion current)
             && upstream
-               |> List.exists (fun (issue: LoanIssue, _) -> siblingKinds |> List.exists (preserves issue.Kind) |> not)
+               |> List.exists (fun (issue: LoanIssue, _) ->
+                   not (siblingKinds |> List.exists (preserves issue.Kind)) && not (coveredBacking issue))
         then
             state.Problem <- Some "MIR061 forwarded relation cannot weaken its source loan"
 
