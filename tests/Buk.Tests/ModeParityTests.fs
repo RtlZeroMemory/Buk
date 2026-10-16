@@ -94,36 +94,6 @@ module internal ModeParity =
                 else
                     Some $"production {at production index} <> paranoid {at paranoid index}")
 
-    /// The outcome class of one source program (a corpus header and body) under Production and
-    /// Paranoid: accepted, rejected, or the failure class with an internal error's ID.
-    let outcomeClasses (name: string) (source: string) =
-        Helpers.withArtifactRoot ("parity-" + name) (fun root ->
-            let caseDirectory = Path.Combine(root, "case")
-            Directory.CreateDirectory caseDirectory |> ignore
-            let casePath = Path.Combine(caseDirectory, name + ".buk")
-            File.WriteAllText(casePath, source)
-
-            let case =
-                match Corpus.parse source with
-                | Ok case -> case
-                | Error problem -> failwithf "%s: invalid corpus header: %s" name problem
-
-            let packageRoot = Path.Combine(root, "package")
-            Directory.CreateDirectory packageRoot |> ignore
-            let manifest = Corpus.writePackage packageRoot casePath case
-
-            [ None; Some "paranoid" ]
-            |> List.map (fun setting ->
-                let output = Path.Combine(root, "out-" + Guid.NewGuid().ToString("N"))
-
-                match
-                    NativeBuild.buildWithOptionsFor (request setting) { Inspect = false } "baseline" manifest output
-                with
-                | Ok _ -> "accepted"
-                | Error(UserDiagnostics _) -> "rejected"
-                | Error(CompilerInvariantFailure message) -> "internal compiler error " + message.Split(' ')[0]
-                | Error failure -> $"failure {failure}"))
-
     /// A corpus case laid out as the corpus runner lays it out (header, dependencies, grants).
     let corpusDifference (path: string) =
         let casePath = Path.Combine(Corpus.directory (), path)
@@ -158,6 +128,12 @@ type ModeParityTests() =
     // into SemanticGeneric, exactly its shadow-list cases differ (ruling R5).
     static member Cases: obj array seq =
         [ "run/basic-exit.buk"
+          // ASYNC-GENERIC-CLOSURE-FRAME-001: frame closure sites after primitive lowering's
+          // marker insertion (was MIR051 in Paranoid, CGN004 in Production).
+          "run/borrow-core/async-closure-in-generic-box-across-await.buk"
+          "run/borrow-core/async-closure-created-between-awaits.buk"
+          "run/borrow-core/async-inline-closure-suspends-always-argument.buk"
+          "run/borrow-core/async-inline-closure-suspends-argument.buk"
           "run/callable-env-drop/async-call-result-copy.buk"
           "run/callable-env-drop/async-union-storage.buk"
           "run/closure-environment/async-closure-field-across-await.buk"
@@ -226,33 +202,6 @@ type ModeParityTests() =
         match ModeParity.corpusDifference path with
         | None -> ()
         | Some difference -> failwithf "%s: %s" path difference
-
-    // ASYNC-GENERIC-CLOSURE-FRAME-001 (probe s16, a defect of the sprint base): a closure held in a
-    // generic payload across an await breaks a frame fact. Paranoid's Primitive verifier reports
-    // it (MIR051); Production skips that verifier and codegen's runtime plan finds the same broken
-    // fact (CGN004). Both are internal compiler errors (exit 5), never an escaping exception
-    // (FINAL-FACTS F2). The bug slice's fix replaces this pin with a run or fail corpus case.
-    [<Fact>]
-    member _.``a closure in a generic payload across an await is an internal compiler error in both policies``() =
-        let source =
-            String.concat
-                "\n"
-                [ "// corpus: run"
-                  "// expect-exit: 42"
-                  "// deps: Std.Kernel, Std.Runtime"
-                  "module Main;"
-                  "import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};"
-                  "type Look = func(): i32;"
-                  "struct Box1[T] { V: T; }"
-                  "func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }"
-                  "func Keep[C, T](runtime: Runtime[C], take v: T): T { let b = Box1[T] { V: take v }; await runtime.Yield(); return take b.V; }"
-                  "func Serve[C](runtime: Runtime[C], seed: i32): i32 { let k = seed + 1; let f: Look = await Keep(runtime, [copy k] || k * 2); return f(); }"
-                  "export func Main(in storage: Allocator): i32 { return RuntimeHost.Run(Config(), |runtime| await Serve(runtime, 20), in: storage) catch { _ => 0, }; }" ]
-
-        Assert.Equal<string list>(
-            [ "internal compiler error CGN004"; "internal compiler error MIR051" ],
-            ModeParity.outcomeClasses "s16-closure-in-generic-box" source
-        )
 
     [<Fact; Trait("Category", "Native")>]
     member _.``Production and Paranoid build bsum identically``() =

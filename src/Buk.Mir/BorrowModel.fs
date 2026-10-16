@@ -358,8 +358,7 @@ module internal BorrowModel =
             let elementStore receiver value =
                 BorrowPlaces.place typeDefinitions [] receiver
                 |> Option.map (fun (place: Place) ->
-                    place.Root,
-                    (place.Projections @ [ RangeProjection(0UL, System.UInt64.MaxValue) ], value))
+                    place.Root, (place.Projections @ [ RangeProjection(0UL, System.UInt64.MaxValue) ], value))
 
             let elementStores =
                 blocks
