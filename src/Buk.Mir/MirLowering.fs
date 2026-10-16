@@ -960,6 +960,9 @@ module internal MirLowering =
                 match Map.tryFind subjectType typeDefinitions with
                 | Some definition when
                     (definition.Kind = HirStruct
+                     // A view struct owns its descriptors like a struct: a field binding of a
+                     // fresh one moves that descriptor out (BP-R113, `Make(change s, a).B`).
+                     || definition.Kind = HirViewStruct
                      || (match definition.Kind with
                          | HirTuple _ -> true
                          | HirOpaque _ -> definition.InlineOpaque
