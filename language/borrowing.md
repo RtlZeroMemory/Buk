@@ -137,11 +137,16 @@ it states, so a default body that borrows into such a result needs them stated.
 The reading:
 
 - the sources are the parameters that can lend, plus a callable's environment
-  by invocation mode (shared for Look, exclusive for Change, none for `take`);
-  `change` parameters, directly held write tokens passed by Look, and a Change
-  invocation's environment are exclusive-capable;
+  by invocation mode (shared for Look, exclusive for Change, none for `take`),
+  plus every Take input whose type can carry a borrow (a `take self` receiver
+  included), which is a transfer source (decision BA11): it lends nothing of
+  its own storage, and the result keeps what the supplied value carries
+  (`backed_by(result, input)`, BA1); `change` parameters, directly held write
+  tokens passed by Look, a Change invocation's environment and a Take input
+  that can carry a writable borrow are exclusive-capable;
 - a writable path with exactly one exclusive-capable source is exclusive from
-  it, and read-only sources don't count for that path;
+  it, and read-only sources don't count for that path; when that source is a
+  transfer, the path is only backed by it;
 - a read-only path is shared from every source, `change` sources included
   (EL1a);
 - a writable path with two or more exclusive-capable sources, or a path with no
@@ -152,7 +157,13 @@ The reading:
 Stated facts keep their paths; only undescribed paths are read, and missing
 facts are never read as independence. An interface slot stores its reading in
 its descriptor, so an implied slot and its equivalent annotation are one
-contract. Callable-type identity carries the completed EL1 reading
+contract. A slot whose types are not known at its declaration (one over `Self`
+or an interface parameter, such as `From[T]`'s `From(take value: T): Self`)
+describes nothing there; at each conformance, where the member's types are
+concrete, its transfer paths read as BA11 states (a path backed by Take inputs
+alone), and conformance admission and every call through the slot read that
+one completion. Its other paths stay undescribed: a member that borrows into
+them does not refine the slot. Callable-type identity carries the completed EL1 reading
 ([CALLABLE-IDENTITY-EL1-001](../roadmap/slices/CALLABLE-IDENTITY-EL1-001.md)):
 an implied reading and its equivalent annotation have one type and `.bki` key,
 including invariant positions, declaration-order cycles and generic

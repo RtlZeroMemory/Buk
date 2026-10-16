@@ -562,6 +562,82 @@ type ProjectionHostileTests() =
             if File.Exists path then
                 File.Delete path
 
+    // BA11 (BORROW-PRECISION-001 T4.1): a Take input is a transfer source, so a slot reads
+    // `backed_by(result, m)` for a lone writable transfer and loans nothing. A forged slot
+    // that keeps that descriptor but passes the write token by Look claims a transfer for
+    // a Look input: callers would loan nothing of a token whose referent the result still
+    // writes. Projection refuses it.
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "BorrowCore")>]
+    member _.``a forged slot transfer from a Look input is refused``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Transfer.Model; export interface Pass { func Hand(take m: MutableSpan[u8]): MutableSpan[u8]; }"
+            |> Helpers.parse
+            |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let pass =
+            projected.Declarations
+            |> List.find (fun declaration -> declaration.Name = "Pass")
+
+        let hand =
+            match pass.Shape with
+            | InterfaceDeclaration interface' -> List.exactlyOne interface'.Methods
+            | _ -> failwith "expected the Pass interface"
+
+        let transfer =
+            projected.Relations
+            |> List.find (fun relation -> hand.Relations |> List.contains relation.Hash)
+
+        Assert.Equal<BoundaryRelation list>(
+            [ BackedBy({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 0; Path = [] } ]) ],
+            RelationDescriptor.relations transfer.Descriptor
+        )
+
+        let forged =
+            { projected with
+                Declarations =
+                    projected.Declarations
+                    |> List.map (fun declaration ->
+                        match declaration.Shape with
+                        | InterfaceDeclaration interface' when declaration.Name = "Pass" ->
+                            { declaration with
+                                Shape =
+                                    InterfaceDeclaration
+                                        { interface' with
+                                            Methods =
+                                                interface'.Methods
+                                                |> List.map (fun method' ->
+                                                    { method' with
+                                                        Parameters =
+                                                            method'.Parameters
+                                                            |> List.map (fun parameter ->
+                                                                { parameter with Mode = Look }) }) } }
+                        | _ -> declaration) }
+
+        let path =
+            Path.Combine(Path.GetTempPath(), $"buk-slot-look-transfer-{Guid.NewGuid():N}.bki")
+
+        try
+            match Projection.emit ProjectionFixture.trust path forged with
+            | Error(VerificationFailed _) -> ()
+            | result -> failwithf "a slot transfer from a Look input reached projection: %A" result
+        finally
+            if File.Exists path then
+                File.Delete path
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``borrowed sealed case pattern does not claim payload Take``() =
         let context = SemanticContext.create ()

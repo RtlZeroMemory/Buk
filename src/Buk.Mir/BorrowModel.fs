@@ -169,6 +169,7 @@ type internal BoundaryLoanProgram =
       // TokenReach uses these occurrence facts only for its Moves bit.
       AggregateProjectionStores: Map<FunctionId, Set<BlockId * int>>
       CallableRelations: CallableContract -> RelationDescriptor
+      SlotRelations: bool -> PassingMode list -> TypeId list -> TypeId -> RelationDescriptor -> RelationDescriptor
       ViewTypes: Set<TypeId>
       BorrowTypes: Set<TypeId>
       // Relation inference's facts of TypeDefinitions, built once for every function.
@@ -208,7 +209,10 @@ module internal BorrowModel =
           InterfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>
           Definitions: Map<TypeId, MirTypeDefinition>
           // The caller's relations for a callable contract (MirFacts.callableCallRelations).
-          CallableRelations: CallableContract -> RelationDescriptor }
+          CallableRelations: CallableContract -> RelationDescriptor
+          // A slot's relations at one conformance, from its member's types (BA11,
+          // BorrowClassifier.instantiatedSlotReading; MirFacts.slotCallRelationsFor).
+          SlotRelations: bool -> PassingMode list -> TypeId list -> TypeId -> RelationDescriptor -> RelationDescriptor }
 
     // Boundary resolution consumes concrete tables; imported fallback rules stay here.
     type BorrowBoundaryFacts =
@@ -618,6 +622,7 @@ module internal BorrowModel =
           AggregateProjectionStores = aggregateProjectionStores
           CallableRelations =
             MirFacts.callableCallRelationsFor builtins typeParameters.Contains typeDefinitions fixedArrays
+          SlotRelations = MirFacts.slotCallRelationsFor builtins typeParameters.Contains typeDefinitions fixedArrays
           ViewTypes = relationCatalog.ViewTypes
           BorrowTypes = relationCatalog.RelationTypes
           RelationCatalog = relationCatalog

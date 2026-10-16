@@ -186,6 +186,46 @@ type BackendTests() =
         | Error problem -> Assert.StartsWith("MIR006", problem)
         | Ok _ -> failwith "a null text literal was admitted"
 
+        // A missing nested value or kind is rejected by the flow verifier's first check with
+        // MIR006 (malformedValues), before any binding of the verification reads a kind:
+        // the async and provenance facts once threw a NullReferenceException on it.
+        let forgeReturned rebuild =
+            { rawMir with
+                Functions =
+                    rawMir.Functions
+                    |> List.map (fun body ->
+                        if body.FunctionId <> marker.FunctionId then
+                            body
+                        else
+                            { body with
+                                Blocks =
+                                    body.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Terminator =
+                                                block.Terminator
+                                                |> Option.map (function
+                                                    | MirReturn({ Kind = MirStringConstant _ } as value) ->
+                                                        MirReturn(rebuild value)
+                                                    | terminator -> terminator) }) }) }
+
+        for name, forged in
+            [ "null nested value",
+              forgeReturned (fun value ->
+                  { value with
+                      Kind = MirTransfer(false, None, Unchecked.defaultof<MirValue>) })
+              "null kind",
+              forgeReturned (fun value ->
+                  { value with
+                      Kind = Unchecked.defaultof<MirValueKind> }) ] do
+            match Pipeline.tryAdmitUnchecked builtins forged with
+            | Error problem ->
+                Assert.StartsWith(
+                    "MIR006 malformed value: a missing value or a string constant without its payload",
+                    problem
+                )
+            | Ok _ -> failwithf "a forged %s was admitted" name
+
         let replaceLiteral (body: UncheckedMir) =
             { body with
                 Functions =

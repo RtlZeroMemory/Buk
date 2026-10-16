@@ -12,6 +12,12 @@ open Buk.Semantics
 
 
 module internal MirValueVerification =
+    /// MIR006 for a value without its payload (MirValue.payloadPresent): the flow verifier's
+    /// early gate (MirFlowVerification.malformedValues) and this verifier's fallback report it
+    /// with one message.
+    let malformedValueMessage =
+        "MIR006 malformed value: a missing value or a string constant without its payload"
+
     open MirFacts
 
     let validDisjointResult
@@ -513,7 +519,7 @@ module internal MirValueVerification =
                 | MirConstantParameter identity when Map.tryFind identity constantParameters = Some value.Type -> Ok()
                 | MirUnsignedConstant number when IntegerConversion.unsignedConstantFits builtins value.Type number ->
                     Ok()
-                | MirStringConstant bytes when value.Type = builtins.StringView && ImmutableBytes.isValid bytes -> Ok()
+                | MirStringConstant _ when value.Type = builtins.StringView && MirValue.payloadPresent value -> Ok()
                 | MirBooleanConstant _ when value.Type = builtins.Bool -> Ok()
                 | MirUnitConstant when value.Type = builtins.Unit -> Ok()
                 | MirScratchAllocator(_, KnownExtent _) when value.Type = builtins.Allocator -> Ok()
@@ -2667,6 +2673,7 @@ module internal MirValueVerification =
                         ->
                         verify operand
                     | _ -> Error "MIR080 invalid range operation"
+                | _ when not (MirValue.payloadPresent value) -> Error malformedValueMessage
                 | _ -> Error $"MIR006 malformed value %A{value.Kind}"
 
         // A storage owner behind the MutView of a BA10 exclusive field alias is observed

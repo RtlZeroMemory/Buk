@@ -68,15 +68,36 @@ module internal BorrowCalls =
                     else
                         None)
 
-            let resultType =
+            // The member's concrete parameter and result types, receiver first.
+            let memberTypes =
                 exact
                 |> Option.bind (fun conformance -> conformance.MethodBindings |> List.tryFind (_.Slot >> (=) slot))
                 |> Option.bind (fun binding ->
                     context.Calls.FunctionAt binding.Target
-                    |> Option.map _.ResultType
+                    |> Option.map (fun member' -> member'.Parameters |> List.map _.Type, member'.ResultType)
                     |> Option.orElseWith (fun () ->
-                        Map.tryFind binding.Target context.Calls.Imports |> Option.map _.ResultType))
-                |> Option.defaultValue method'.ResultType
+                        Map.tryFind binding.Target context.Calls.Imports
+                        |> Option.map (fun imported -> imported.ParameterTypes, imported.ResultType)))
+
+            let resultType =
+                memberTypes |> Option.map snd |> Option.defaultValue method'.ResultType
+
+            // BA11 (T4.1): an undescribed slot reads at the conformance as its admission
+            // reads it (BorrowClassifier.instantiatedSlotReading).
+            let relations =
+                match relations, memberTypes with
+                | Some relations, Some(parameterTypes, memberResult) when
+                    parameterTypes.Length = method'.ParameterModes.Length
+                    ->
+                    Some(
+                        context.Calls.SlotRelations
+                            method'.HasReceiver
+                            method'.ParameterModes
+                            parameterTypes
+                            memberResult
+                            relations
+                    )
+                | relations, _ -> relations
 
             relations
             |> Option.map (fun relations ->

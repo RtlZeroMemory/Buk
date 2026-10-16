@@ -781,7 +781,8 @@ export func Main(in storage: Allocator): i32 {
         let rejectedRoot = Helpers.tempSourcePackage rejected
 
         match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Error(UserDiagnostics diagnostics) ->
+            Assert.True(diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = "SEM202"))
         | Error problem -> failwith $"shared lending conflict was not source-linked: {problem}"
         | Ok _ -> failwith $"{selection} allowed a live item across the next Change"
 
@@ -3755,6 +3756,72 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         match compile conflict with
         | Error failure -> Assert.Contains("SEM202", $"%A{failure}")
         | Ok _ -> failwith "a source-free consumer released the read path's second source"
+
+    // BA11 (BORROW-PRECISION-001 T4.1): a `take self` slot over Self describes nothing at
+    // its declaration and reads its transfer at the conformance. A source-free consumer
+    // calling it through the library's generic forwarder keeps the transferred view's
+    // loan exactly as a source consumer does: a later write runs, a write while the
+    // result is live is SEM202 from both.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free consumers read BA11 transfers of slots over Self``() =
+        let consumer =
+            "module Main; import Rewraps.Api.{Go, Holder}; export func Main(): i32 { var a: [u8; 2] = [42; 2]; let h = Go(take Holder { S: a.AsSpan() }); let v = i32.From(h.S[0]); a[0] = 7; return v; }"
+
+        let conflict =
+            "module Main; import Rewraps.Api.{Go, Holder}; export func Main(): i32 { var a: [u8; 2] = [42; 2]; let h = Go(take Holder { S: a.AsSpan() }); a[0] = 7; return i32.From(h.S[0]); }"
+
+        let root = Helpers.tempSourcePackage consumer
+        let library = Path.Combine(root, "rewraps")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "api.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Rewraps.Api; export interface Rewrap { func Again(take self): Self; } export struct Holder { S: Span[u8]; } conform Holder to Rewrap { func Again(take self): Holder { return self; } } export func Go[H](take h: H): H requires H: Rewrap { return h.Again(); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"rewraps\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nrewraps = { path = \"rewraps\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), conflict)
+
+        match Service.build manifest (Path.Combine(root, "out-conflict")) with
+        | Error(UserDiagnostics diagnostics) ->
+            Assert.True(diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = "SEM202"))
+        | result -> failwithf "a source consumer released the transferred view's loan: %A" result
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        let compile (source: string) =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "rewraps" |> Helpers.get, Path.Combine(output, "rewraps.bki"), true ]
+
+        let compiled = compile consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        match compile conflict with
+        | Error failure -> Assert.Contains("SEM202", $"%A{failure}")
+        | Ok _ -> failwith "a source-free consumer released the transferred view's loan"
 
     // Implied equals explicit for slots (RE3): the stored slot descriptor of an
     // unannotated slot and of its equivalent annotation have one relation identity.

@@ -295,11 +295,25 @@ module RelationDescriptor =
             left.Root = right.Root
             && (prefix left.Path right.Path || prefix right.Path left.Path)
 
+        // A source place covered by another source of the same atom is subsumed
+        // (RELATION-ANY-SOURCE-002): a loan or backing of `other` covers `other.Bytes`,
+        // so `.SharedFrom(other, other.Bytes)` and `.SharedFrom(other)` are one identity.
+        let canonicalSources sources =
+            let sources = List.distinct sources
+
+            sources
+            |> List.filter (fun source ->
+                sources
+                |> List.exists (fun other ->
+                    other <> source && other.Root = source.Root && prefix other.Path source.Path)
+                |> not)
+            |> List.sort
+
         let normalize =
             function
-            | SharedBorrow(place, sources) -> SharedBorrow(place, sources |> List.distinct |> List.sort)
-            | ExclusiveBorrow(place, sources) -> ExclusiveBorrow(place, sources |> List.distinct |> List.sort)
-            | BackedBy(place, sources) -> BackedBy(place, sources |> List.distinct |> List.sort)
+            | SharedBorrow(place, sources) -> SharedBorrow(place, canonicalSources sources)
+            | ExclusiveBorrow(place, sources) -> ExclusiveBorrow(place, canonicalSources sources)
+            | BackedBy(place, sources) -> BackedBy(place, canonicalSources sources)
             | Disjoint(left, right) when right < left -> Disjoint(right, left)
             | relation -> relation
 
@@ -312,8 +326,7 @@ module RelationDescriptor =
             individuallyNormalized
             |> List.choose select
             |> List.groupBy fst
-            |> List.map (fun (place, values) ->
-                values |> List.collect snd |> List.distinct |> List.sort |> rebuild place)
+            |> List.map (fun (place, values) -> values |> List.collect snd |> canonicalSources |> rebuild place)
 
         let combinedShared =
             combineSources

@@ -540,7 +540,9 @@ type BorrowRelationTests() =
                   Imports = Map.empty
                   InterfaceMethods = Map.empty
                   Definitions = Map.empty
-                  CallableRelations = fun _ -> RelationDescriptor.independent }
+                  CallableRelations = fun _ -> RelationDescriptor.independent
+
+                  SlotRelations = fun _ _ _ _ relations -> relations }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -862,7 +864,9 @@ type BorrowRelationTests() =
                   Imports = Map.empty
                   InterfaceMethods = Map.empty
                   Definitions = Map.empty
-                  CallableRelations = fun _ -> RelationDescriptor.independent }
+                  CallableRelations = fun _ -> RelationDescriptor.independent
+
+                  SlotRelations = fun _ _ _ _ relations -> relations }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -1454,7 +1458,9 @@ type BorrowRelationTests() =
                   Imports = Map.empty
                   InterfaceMethods = Map.empty
                   Definitions = Map.empty
-                  CallableRelations = fun _ -> RelationDescriptor.independent }
+                  CallableRelations = fun _ -> RelationDescriptor.independent
+
+                  SlotRelations = fun _ _ _ _ relations -> relations }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -1554,7 +1560,9 @@ type BorrowRelationTests() =
                   Imports = Map.empty
                   InterfaceMethods = Map.empty
                   Definitions = Map.ofList [ mutView, definition ]
-                  CallableRelations = fun _ -> RelationDescriptor.independent }
+                  CallableRelations = fun _ -> RelationDescriptor.independent
+
+                  SlotRelations = fun _ _ _ _ relations -> relations }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -1640,7 +1648,9 @@ type BorrowRelationTests() =
               Imports = Map.empty
               InterfaceMethods = Map.empty
               Definitions = Map.empty
-              CallableRelations = fun _ -> Unchecked.defaultof<_> }
+              CallableRelations = fun _ -> Unchecked.defaultof<_>
+
+              SlotRelations = fun _ _ _ _ relations -> relations }
 
         let boundary: BorrowModel.BorrowBoundaryFacts =
             { Calls = calls
@@ -5632,7 +5642,9 @@ export func Main(): i32 {{
               Imports = Map.empty
               InterfaceMethods = Map.empty
               Definitions = allocationDefinitions
-              CallableRelations = fun _ -> RelationDescriptor.independent }
+              CallableRelations = fun _ -> RelationDescriptor.independent
+
+              SlotRelations = fun _ _ _ _ relations -> relations }
 
         let boundary: BorrowModel.BorrowBoundaryFacts =
             { Calls = calls

@@ -2590,6 +2590,16 @@ module internal DeclarationCompletion =
                         | true, { Template = BuiltinTemplate builtin } -> Some builtin
                         | _ -> None
 
+                    // The payload a builtin container or owner holds (its first argument), as
+                    // MIR's classifier reads it (MirParameterPassing.borrowView), so the slot
+                    // reading and the conformance check classify one type alike.
+                    let heldPayload typeId =
+                        match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
+                        | true,
+                          { Template = BuiltinTemplate(BuiltinList | BuiltinOwnedArray | BuiltinSmallList | BuiltinSmallListIterator | BuiltinBox | BuiltinShared | BuiltinAtomic)
+                            Arguments = payload :: _ } -> Some payload
+                        | _ -> None
+
                     let rec carriesBorrow visiting typeId =
                         if typeId = state.Builtins.StringView then
                             true
@@ -2598,8 +2608,9 @@ module internal DeclarationCompletion =
                         else
                             let visiting = Set.add typeId visiting
 
-                            match builtinApplication typeId with
-                            | Some(BuiltinView | BuiltinMutView | BuiltinSpan | BuiltinMutableSpan) -> true
+                            match builtinApplication typeId, heldPayload typeId with
+                            | Some(BuiltinView | BuiltinMutView | BuiltinSpan | BuiltinMutableSpan), _ -> true
+                            | _, Some payload -> carriesBorrow visiting payload
                             | _ ->
                                 match Map.tryFind typeId fixedArrays with
                                 | Some array when not (ConstantExtent.isZero array.Length) ->
@@ -2838,7 +2849,7 @@ module internal DeclarationCompletion =
                                         | Some(BuiltinView | BuiltinSpan) -> Some(BorrowLeaf false)
                                         | Some(BuiltinMutView | BuiltinMutableSpan) -> Some(BorrowLeaf true)
                                         | Some(BuiltinList | BuiltinOwnedArray | BuiltinSmallList | BuiltinSmallListIterator) ->
-                                            Some(BorrowLender None)
+                                            Some(BorrowLender(heldPayload typeId |> Option.map List.singleton))
                                         | _ ->
                                             (tryObligationDefinition state bindInitializer) typeId
                                             |> Option.map SemanticBorrowTypes.describe

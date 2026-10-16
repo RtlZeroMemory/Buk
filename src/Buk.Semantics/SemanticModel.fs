@@ -1990,6 +1990,74 @@ module BorrowClassifier =
             added @ (problems |> List.collect (BodylessReading.conservative sources))
         | ReadingUndetermined -> []
 
+    /// BA11 (T4.1): the contract of a slot whose published descriptor describes no
+    /// result path because its completion could not read it, at one conformance. A slot
+    /// over Self or an interface parameter (`From[T]`'s `From(take value: T): Self`) is
+    /// read only where its signature is concrete: the member's signature (`modes`, `types`,
+    /// receiver first). Only BA11's reading is added: a borrowed result path whose EL1
+    /// reading is a transfer alone (a lone Take input whose value carries borrows, or Take
+    /// inputs backing a read-only path), `backed_by(result, input)`. A transfer lends
+    /// nothing, so the result only keeps what the supplied values carry. Every other path
+    /// stays undescribed: one with a lending source, and one without a reading (EL1 rule 3
+    /// with several exclusive-capable sources, a transfer included, or no source). A slot
+    /// that states or was completed with any result fact is unchanged. Conformance
+    /// admission (MirSummaryScheduler) and every caller through the slot (BorrowCalls)
+    /// read this one function, so source and source-free consumers agree.
+    let instantiatedSlotReading
+        (classifier: BorrowClassifier)
+        hasReceiver
+        (modes: PassingMode list)
+        (types: TypeId list)
+        resultType
+        (stated: RelationDescriptor)
+        =
+        let statedRelations = RelationDescriptor.relations stated
+
+        let describesResult =
+            statedRelations
+            |> List.exists (fun relation ->
+                RelationDescriptor.places relation
+                |> List.exists (fun place -> place.Root = ResultRoot))
+
+        let sources = parameterSources classifier hasReceiver modes types
+
+        let transfer place =
+            sources
+            |> Option.defaultValue []
+            |> List.exists (fun source ->
+                source.Place = place
+                && (match source.Authority with
+                    | TransferSource _ -> true
+                    | SharedSource
+                    | ExclusiveSource
+                    | WriteTokenSource -> false))
+
+        // A path's reading is BA11's when it is one backing by transfer sources alone.
+        let transferOnly (added: BoundaryRelation list) =
+            added
+            |> List.groupBy (function
+                | SharedBorrow(target, _)
+                | ExclusiveBorrow(target, _)
+                | BackedBy(target, _) -> Some target
+                | _ -> None)
+            |> List.collect (fun (_, relations) ->
+                match relations with
+                | [ BackedBy(_, backing) as relation ] when List.forall transfer backing -> [ relation ]
+                | _ -> [])
+
+        if RelationDescriptor.isUnspecified stated || describesResult then
+            stated
+        else
+            match BodylessReading.read classifier.BorrowShape sources statedRelations resultType with
+            | ReadingAdds added
+            | ReadingMissing(_, added) ->
+                match transferOnly added with
+                | [] -> stated
+                | added ->
+                    RelationDescriptor.create (statedRelations @ added)
+                    |> Result.defaultValue stated
+            | ReadingUndetermined -> stated
+
 [<RequireQualifiedAccess>]
 module CallableContract =
     /// The ownership roots of a callable type (CE2, CE3), one rule for every layer's

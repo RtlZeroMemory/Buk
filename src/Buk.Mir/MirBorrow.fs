@@ -235,7 +235,8 @@ module internal MirBorrow =
               Imports = program.ImportedFunctions
               InterfaceMethods = program.InterfaceMethods
               Definitions = program.TypeDefinitions
-              CallableRelations = program.CallableRelations }
+              CallableRelations = program.CallableRelations
+              SlotRelations = program.SlotRelations }
 
         let boundaryFacts: BorrowBoundaryFacts =
             { Calls = callFacts
