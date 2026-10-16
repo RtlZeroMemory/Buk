@@ -161,8 +161,6 @@ module Service =
     let explainFfi manifestPath =
         SemanticOperations.explainFfi (BuildRequest.ofProcess ()) manifestPath
 
-    let explainBorrowRequest = SemanticOperations.explainBorrowRequest
-    let explainBorrow = SemanticOperations.explainBorrow
     let queryTrace = SemanticOperations.queryTrace
     let queryBaseline = SemanticOperations.queryBaseline
     let measureNative = NativeBuild.measureNative

@@ -4,9 +4,9 @@
 // Renders every pinned program's borrow explanation (the semantic document as JSON and as text) and
 // compares it byte for byte with its committed golden under tests/fixtures/explain-borrow.
 // Why and how:
-// The member spec is golden-first: today's output was captured before the route moved onto the
-// verifier's own witnesses, and every later delta is a reviewed golden edit listed in the member's
-// matrix. Paths are normalized to `<case>`; nothing else is rewritten. `BUK_EXPLAIN_GOLDEN=write`
+// The member spec is golden-first: the output of both former routes was captured at b1656283d
+// before the route moved onto the verifier's own witnesses; the deleted text route's goldens went
+// with it, and every delta of the remaining document is listed in the member's matrix. Paths are normalized to `<case>`; nothing else is rewritten. `BUK_EXPLAIN_GOLDEN=write`
 // rewrites the goldens from the current compiler (capture only; the comparison is the test).
 namespace Buk.Tests
 
@@ -140,16 +140,7 @@ module ExplainBorrowGolden =
                 (Service.renderSemanticExplanation json report).Replace(report.SnapshotIdentity, "<snapshot>")
             | Error failure -> $"failure: %A{failure}\n"
 
-        // The text route that EXPLAIN-BORROW-QUERY-001 deletes (its before-image).
-        let textRoute =
-            match Service.explainBorrow manifestPath with
-            | Ok text -> text
-            | Error failure -> $"failure: %A{failure}
-"
-
-        [ fixture.Id + ".json", document true
-          fixture.Id + ".txt", document false
-          fixture.Id + ".text-route.txt", textRoute ]
+        [ fixture.Id + ".json", document true; fixture.Id + ".txt", document false ]
         |> List.map (fun (name, text) -> name, normalize root text)
 
 [<Trait("Slice", "borrow"); Trait("Category", "ExplainBorrowGolden")>]

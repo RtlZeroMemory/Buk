@@ -93,6 +93,18 @@ not completion of the designed surfaces below. Public source/source-free views
 share projection facts; local borrow witnesses retain roles and source ranges.
 Human locations explicitly use zero-based UTF-16 offsets and retain diagnostic
 notes. API differences include previous/current normalized facts.
+`explain borrow` has one producer and one renderer (EXPLAIN-BORROW-QUERY-001,
+ruling BP-R97): the build's own SemanticGeneric verification
+(`MirAdmission.semanticGenericRejectionsWithWork`: the reachable function set,
+its Verified(function) products and every rejection of the reported class in
+DS1 order, whose head the build reports) and the borrow branch of
+`CompilerSession.Explain`. Its diagnostics are the build's rendered diagnostics;
+its witnesses, explanation identities and diagnostics name their member file
+(`File`) with file-local offsets, so the borrow subject serves source
+dependencies and composite packages (the other subjects keep SVC007/SVC017).
+A materialized application the build never verifies is not explained. The
+normalized relation facts of private functions are the semantic `borrow`
+operation's facts (`semanticReport "borrow"`); there is no separate text route.
 Accepted source-operation records append resolved Take call-entry retirement and
 cleanup transfer, typed-failure continuation/conversion, selected storage
 destination and explicit Panic witnesses. They read the existing bound snapshot

@@ -86,7 +86,13 @@ module internal DenseParity =
                 match session.MirGeneric() with
                 | Ok body ->
                     let mutable work = 0L
-                    let conflicts = Pipeline.borrowConflictsWithWork (fun () -> work <- work + 1L) body
+                    // The build's SemanticGeneric rejections (EXPLAIN-BORROW-QUERY-001).
+                    let conflicts =
+                        Pipeline.semanticGenericRejectionsWithWork
+                            Production
+                            (MirWork.unmetered (fun () -> work <- work + 1L) ignore)
+                            body
+
                     sprintf "%A\nwork=%d" conflicts work
                 | Error problems -> sprintf "%A" problems
 

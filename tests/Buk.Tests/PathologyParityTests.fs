@@ -182,8 +182,12 @@ module internal PathologyParity =
 
             let mutable work = 0L
 
+            // The build's SemanticGeneric rejections (explain borrow's one producer, EXPLAIN-BORROW-QUERY-001).
             let conflicts =
-                Pipeline.borrowConflictsWithWork (fun () -> work <- work + 1L) lowered
+                Pipeline.semanticGenericRejectionsWithWork
+                    Production
+                    (MirWork.unmetered (fun () -> work <- work + 1L) ignore)
+                    lowered
 
             hash (admission + "\n--\n" + sprintf "%A\nwork=%d" conflicts work))
 

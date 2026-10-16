@@ -113,6 +113,7 @@ module internal SemanticExplanations =
                 Map.tryFind function'.FunctionId origins
                 |> Option.map (fun origin ->
                     [ { Role = "function"
+                        File = None
                         Range = SemanticServices.semanticRange origin } ])
                 |> Option.defaultValue []
               Consequence =
@@ -392,6 +393,7 @@ module internal SemanticExplanations =
                         fact.Evidence
                         |> List.map (fun (role, range) ->
                             { Role = role
+                              File = None
                               Range = SemanticServices.semanticRange range })
                       Consequence =
                         "The solved contract is checked once in source evaluation order; explicit type and capture pins remain constraints."
@@ -452,12 +454,14 @@ module internal SemanticExplanations =
                           Cause = cause
                           Witnesses =
                             [ { Role = "closure"
+                                File = None
                                 Range = SemanticServices.semanticRange fact.Closure }
                               { Role =
                                   if fact.Source = ExpectedContract then
                                       "parameter"
                                   else
                                       "authority-use"
+                                File = None
                                 Range = SemanticServices.semanticRange fact.Witness } ]
                           Consequence =
                             if fact.Snapshot then
@@ -487,6 +491,7 @@ module internal SemanticExplanations =
                         ("operation", operation) :: witnesses
                         |> List.map (fun (role, range) ->
                             { Role = role
+                              File = None
                               Range = SemanticServices.semanticRange range })
                       Consequence = consequence
                       UnsupportedReason =
@@ -733,9 +738,9 @@ module internal SemanticExplanations =
           Repairs = []
           UnsupportedReason = Some reason }
 
-    let rejected subject snapshot file (diagnostics: Diagnostic list) =
-        let diagnostics =
-            diagnostics |> Diagnostics.order |> List.map SemanticServices.semanticDiagnostic
+    // `semantic` names each localized diagnostic's member file (SemanticServices.semanticDiagnosticIn).
+    let rejected subject snapshot file (semantic: Diagnostic -> SemanticDiagnosticV1) (diagnostics: Diagnostic list) =
+        let diagnostics = diagnostics |> Diagnostics.order |> List.map semantic
 
         { SchemaVersion = 1
           Subject = subject
@@ -750,6 +755,7 @@ module internal SemanticExplanations =
                     + ":"
                     + diagnostic.Id
                     + ":"
+                    + (diagnostic.File |> Option.map (fun file -> file + ":") |> Option.defaultValue "")
                     + (diagnostic.Range
                        |> Option.map (fun range -> $"{range.Start}:{range.Length}")
                        |> Option.defaultValue "file")
@@ -766,11 +772,15 @@ module internal SemanticExplanations =
                   Cause = diagnostic.Message
                   Witnesses =
                     (diagnostic.Range
-                     |> Option.map (fun range -> { Role = "primary"; Range = range })
+                     |> Option.map (fun range ->
+                         { Role = "primary"
+                           File = diagnostic.File
+                           Range = range })
                      |> Option.toList)
                     @ (diagnostic.Related
                        |> List.map (fun related ->
                            { Role = "related"
+                             File = diagnostic.File
                              Range =
                                { Start = related.Start
                                  Length = related.Length } }))
@@ -796,7 +806,10 @@ module internal SemanticExplanations =
               yield $"  cause: {explanation.Cause}"
 
               for witness in explanation.Witnesses do
-                  yield $"  {witness.Role}: {witness.Range.Start}:{witness.Range.Length}"
+                  let file =
+                      witness.File |> Option.map (fun file -> file + ":") |> Option.defaultValue ""
+
+                  yield $"  {witness.Role}: {file}{witness.Range.Start}:{witness.Range.Length}"
 
               yield $"  consequence: {explanation.Consequence}"
 
@@ -807,13 +820,17 @@ module internal SemanticExplanations =
           for diagnostic in report.Diagnostics do
               yield $"{diagnostic.Id}: {diagnostic.Message}"
 
+              let file =
+                  diagnostic.File |> Option.map (fun file -> file + ":") |> Option.defaultValue ""
+
               yield!
                   diagnostic.Range
-                  |> Option.map (fun range -> $"  primary: {range.Start}:{range.Length}")
+                  |> Option.map (fun range -> $"  primary: {file}{range.Start}:{range.Length}")
                   |> Option.toList
 
               for range in diagnostic.Related do
-                  yield $"  related: {range.Start}:{range.Length}"
+                  let label = if range.Label = "" then "" else ": " + range.Label
+                  yield $"  related: {file}{range.Start}:{range.Length}{label}"
 
               for note in diagnostic.Notes do
                   yield "  note: " + note
