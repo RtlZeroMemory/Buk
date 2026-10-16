@@ -258,7 +258,18 @@ module internal BorrowRecovery =
         let matching =
             upstream |> List.filter (fun (issue, _) -> preserves issue.Kind current.Kind)
 
-        if matching.IsEmpty then
+        // An upstream backing loan grants no access authority: it records the allocation
+        // the carrier's referent lives in, which the borrow's own backing sibling keeps
+        // (the check above). A shared or exclusive reborrow of a carrier whose upstream is
+        // backing only (a List's MutableSpan, split by SplitAtMut) weakens nothing: like a
+        // carrier with no upstream, it borrows its own place (TM-35).
+        if
+            matching.IsEmpty
+            && current.Kind <> BackingLoan
+            && upstream |> List.forall (fun (issue, _) -> issue.Kind = BackingLoan)
+        then
+            [ source ], Set.singleton current.Loan, complete
+        elif matching.IsEmpty then
             state.Problem <- Some "MIR061 forwarded relation cannot weaken its source loan"
             [ source ], Set.singleton current.Loan, complete
         else

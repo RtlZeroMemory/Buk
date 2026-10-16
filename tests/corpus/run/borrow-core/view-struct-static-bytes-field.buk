@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// TM-36 (BP-R106): a view struct field holding a string literal's bytes borrows no place: static data
+// outlives every local, so the compiler-known view issues no loan (was MIR061 invalid compiler-known view source).
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct One { A: Span[u8]; }
+export func Main(): i32 { let t = One { A: "*".AsBytes() }; return i32.From(Byte(t.A)); }

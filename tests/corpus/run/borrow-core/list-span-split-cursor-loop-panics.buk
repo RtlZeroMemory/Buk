@@ -1,0 +1,16 @@
+// corpus: run
+// expect-exit: 101
+// TM-35 (BP-R104): SplitAtMut over a List span in a loop, the tail stored back into the cursor. The
+// exclusive half of a List span has only the List's backing upstream, which grants no authority, so the
+// split weakens nothing (was MIR061). The list holds one element, so the second split of the empty tail
+// panics at run time: exit 101.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var n = 0;
+    var cur = list.AsMutableSpan();
+    while n < 2 { let (h, t) = cur.SplitAtMut(1); cur = t; n = n + 1; }
+    return 42;
+}
