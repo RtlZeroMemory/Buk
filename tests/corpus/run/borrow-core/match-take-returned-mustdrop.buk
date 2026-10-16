@@ -1,0 +1,15 @@
+// corpus: run
+// expect-exit: 42
+// MTP variant: the taken binding is a MustDrop payload, closed by the callee; the returned match is in Main
+// and in a non-Main function under a value if. Not reproducible at ffe430cce (accepted 42 there and here).
+module Main;
+@must_drop struct Token { Value: i32; @cleanup func Close(take self) { return; } }
+func Make(): Option[Token] { return .Some(Token { Value: 42 }); }
+func Drop(take value: Token): i32 { let v = value.Value; value.Close(); return v; }
+func Flag(): bool { return true; }
+func Run(): i32 { return if Flag() { match Make() { .Some(value) => Drop(take value), .None => 0, } } else { 1 }; }
+export func Main(): i32
+{
+    if Run() != 42 { return 1; }
+    return match Make() { .Some(value) => Drop(take value), .None => 0, };
+}
