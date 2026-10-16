@@ -477,7 +477,10 @@ module internal BorrowIssue =
                 | MirCall _
                 | MirInterfaceCall _
                 | MirCallableCall _ -> results projections value
-                | MirBinary(operand, MirFixedArrayIntoIter, _) -> viewed projections operand
+                // A consuming iterator holds its source's elements (a List's or SmallList's
+                // IntoIter takes over the container), so its element places are the source's.
+                | MirBinary(operand, MirFixedArrayIntoIter, _)
+                | MirUnary((MirListIntoIter | MirSmallListIntoIter), operand) -> viewed projections operand
                 | MirBinary(receiver, MirSmallListRemove, _)
                 | MirUnary(MirListNext, receiver) -> consumed projections receiver
                 | MirUnary _

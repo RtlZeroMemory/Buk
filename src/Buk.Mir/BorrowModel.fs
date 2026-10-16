@@ -349,8 +349,27 @@ module internal BorrowModel =
               ClosureStores = lazy [] }
 
         // One body's definitions. A field store with an empty path is a MutView Set (a
-        // write through the view), not a definition of the view local.
-        let ofBody localTypes closureStores (blocks: MirBlock list) =
+        // write through the view), not a definition of the view local. A container
+        // element store (List.AddReserved's checked insert, a SmallList's Add or Set)
+        // defines every element place of its receiver place with the stored value: a
+        // token stored there and later moved out (`for x in take xs`, B1-R4) views what
+        // the stored token views (BP-R67, era1 n9).
+        let ofBody typeDefinitions localTypes closureStores (blocks: MirBlock list) =
+            let elementStore receiver value =
+                BorrowPlaces.place typeDefinitions [] receiver
+                |> Option.map (fun (place: Place) ->
+                    place.Root,
+                    (place.Projections @ [ RangeProjection(0UL, System.UInt64.MaxValue) ], value))
+
+            let elementStores =
+                blocks
+                |> List.choose (fun block ->
+                    match block.Terminator with
+                    | Some(MirCheckedBinary(receiver, MirListAddReserved, value, _, _, _))
+                    | Some(MirSmallListAdd(receiver, value, _, _))
+                    | Some(MirSmallListSet(receiver, _, value, _, _)) -> elementStore receiver value
+                    | _ -> None)
+
             let definitions =
                 blocks
                 |> List.collect _.Instructions
@@ -361,6 +380,7 @@ module internal BorrowModel =
                         Some(local, (path |> List.map (snd >> FieldProjection), value))
                     | None, Some(_, [], _)
                     | None, None -> None)
+                |> fun stores -> stores @ elementStores
                 |> List.groupBy fst
                 |> List.map (fun (local, entries) -> local, List.map snd entries)
                 |> Map.ofList

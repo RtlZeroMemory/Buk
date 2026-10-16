@@ -1793,9 +1793,11 @@ type BorrowBaselineLedgerTests() =
     // Soundness integration census probes (BORROW-SOUNDNESS-INTEGRATION-001), asserted at today's outcome,
     // never as known-failure marks:
     // - era1 n9 (BP-R67): a MutView token stored with List.AddReserved and consumed by `for x in take`
-    //   writes a span of `a`, which dies first. Accepted, exit 1 instead of 42 (a dangling read of a
-    //   dead stack array, which the heap oracle does not track). Census row
-    //   soundness/era1-n9-list-token-for-take, owner BORROW-CORE-001 TOTAL-MIR, which must flip this to SEM202.
+    //   writes a span of `a`, which dies first. Accepted on the soundness bundle, exit 1 instead of 42 (a
+    //   dangling read of a dead stack array, which the heap oracle does not track). BORROW-CORE-001
+    //   TOTAL-MIR closed census row soundness/era1-n9-list-token-for-take: container element stores
+    //   define element places and a List or SmallList IntoIter holds its source's elements, so it is
+    //   SEM202 and never builds.
     // - C06 review probe h27: ConsumerVerification HIR027 on `var kk = k` of a loop pattern binding
     //   (fail-closed internal error, census row internal-error/c06-review-h27-loop-pattern-binding-HIR027).
     [<Fact>]
@@ -1812,8 +1814,9 @@ type BorrowBaselineLedgerTests() =
                 (Path.Combine(root, "out"))
 
         match build "roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk" with
-        | Ok artifact -> Assert.Equal(1, Helpers.run artifact.ExecutablePath)
-        | other -> Assert.Fail($"n9 changed outcome; re-adjudicate its census row: %A{other}")
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
+        | other -> Assert.Fail($"n9 must be rejected with SEM202: %A{other}")
 
         match
             build
