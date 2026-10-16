@@ -90,6 +90,8 @@ paths:
 - `SharedBorrow(place, finite sources)`;
 - `ExclusiveBorrow(place, finite sources)`;
 - `BackedBy(place, finite sources)`;
+- `PriorBackedBy(place, Change input)`, spelled `prior_backed_by(result, slot)`
+  (decision FN2);
 - `InvalidatedBy(place, boundary event)`;
 - `RetainedUntil(place, owner or operation)`;
 - `GenerationBound(place, binder or owner)`;
@@ -104,6 +106,17 @@ loans; it neither copies the referent nor erases a dependency. Nested product/su
 paths inside an opaque collection normalize at its valid public prefix while
 preserving every distinct backing origin. Internal initializer field names do
 not become public collection members.
+
+`PriorBackedBy(result, slot)` (decision FN2) says the result is the payload the
+Change input `slot`, a directly held write token, held at entry: the result
+carries what that payload carried and borrows nothing of the token place, so a
+caller may write through the token while the result lives. It is inferred only
+for the moved-out payload of a `Replace` whose token provably still names its
+entry referent, with no store, `Replace` or write through it on any path before;
+a rebinding, alias, second `Replace`, loop or unknown lineage refuses it and the
+result reads as the token's exclusive borrow, its sound upper bound. EL1 never
+reads it by default, it refines only an identical atom, and through a further
+call it reads as the token's exclusive borrow.
 
 `Disjoint` means the two named public places cannot overlap under the published
 contract. It exists so independently returned exclusive views remain usable

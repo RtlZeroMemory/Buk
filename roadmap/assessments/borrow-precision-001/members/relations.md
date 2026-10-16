@@ -1,69 +1,79 @@
 # BORROW-PRECISION-001 member RELATIONS: completion matrix
 
-Branch `slice/borrow-precision-relations-001`, base `ffe430cce` (BP-R94 fast track). Writer
-RELATIONS-W1. Verdict moves are reported against `ffe430cce` (BP-R38). Status: `open`,
+Branch `slice/borrow-precision-relations-001`, base `ffe430cce` (BP-R94 fast track). Writers
+RELATIONS-W1 (T4.1, FN2 code) and RELATIONS-W2 (tests, RA remainder, P3-2/BP-R129, O2, census). Verdict moves are reported against `ffe430cce` (BP-R38). Status: `open`,
 `done`, `deferred` (with REPAIR/NEW verdict), `struck`.
 
 ## T4.1 BA11: Take inputs of bodyless slots read as transfer sources (C17)
 
 | Item | Acceptance line | Test / evidence | Status |
 | --- | --- | --- | --- |
-| T4.1-a | slot completion admits the transfer reading for Take inputs under the three guards | code + corpus | open |
-| T4.1-b | `fail/from-union-borrowed-case` becomes a run case (native 42, oracle 42) | corpus run | open |
-| T4.1-c | the two `g10r-` neighbours flip SEM356 -> SEM202 at the caller write (census rows: three candidates) | corpus fail | open |
-| T4.1-d | `From[Wrap]` returning a view of the input's own storage stays SEM351 | corpus fail | open |
-| T4.1-e | guard 1: a non-carrying Take type gains no transfer | corpus fail | open |
-| T4.1-f | guard 3: writable path with >= 2 exclusive-capable sources (transfer + lending, two writable transfers) keeps no reading | corpus fail pair | open |
-| T4.1-g | lone writable transfer positive | corpus run | open |
-| T4.1-h | `take self` receiver form | corpus run/fail | open |
-| T4.1-i | source-free consumers agree | BorrowRelationNativeTests `.bki`-only | open |
-| T4.1-j | forged descriptor claiming a transfer for a Look input is refused | hostile descriptor test | open |
-| T4.1-k | `language/borrowing.md` EL1 text gains the transfer source; BA11 row implemented | docs | open |
+| T4.1-a | slot completion admits the transfer reading for Take inputs under the three guards | code + corpus | done: `BorrowClassifier.instantiatedSlotReading`, read by MirSummaryScheduler and BorrowCalls |
+| T4.1-b | `fail/from-union-borrowed-case` becomes a run case (native 42, oracle 42) | corpus run | done: run/from-union-borrowed-case 42 native and oracle |
+| T4.1-c | the two `g10r-` neighbours flip SEM356 -> SEM202 at the caller write (census rows: three candidates) | corpus fail | done: g10r-* SEM202 at the caller write |
+| T4.1-d | `From[Wrap]` returning a view of the input's own storage stays SEM351 | corpus fail | done: fail/borrow-precision/ba11-from-own-storage |
+| T4.1-e | guard 1: a non-carrying Take type gains no transfer | corpus fail | done: ba11-noncarrying-take |
+| T4.1-f | guard 3: writable path with >= 2 exclusive-capable sources (transfer + lending, two writable transfers) keeps no reading | corpus fail pair | done: ba11-transfer-plus-lending, ba11-two-writable-transfers |
+| T4.1-g | lone writable transfer positive | corpus run | done: run ba11-lone-writable-transfer + conflict twin |
+| T4.1-h | `take self` receiver form | corpus run/fail | done: run ba11-take-self-slot, ba11-take-self-result-self + conflict twin |
+| T4.1-i | source-free consumers agree | BorrowRelationNativeTests `.bki`-only | done: BorrowRelationNativeTests source-free BA11 transfers |
+| T4.1-j | forged descriptor claiming a transfer for a Look input is refused | hostile descriptor test | done: ProjectionHostileTests forged slot transfer from a Look input |
+| T4.1-k | `language/borrowing.md` EL1 text gains the transfer source; BA11 row implemented | docs | done: language/borrowing.md EL1 transfer source; decision-log BA11 row |
 
 ## REPLACE-RESULT-BACKING-001 (FN2, `prior_backed_by`)
 
 | Item | Acceptance line | Test / evidence | Status |
 | --- | --- | --- | --- |
-| FN2-a | atom `PriorBackedBy(result, <Change input>)` in the relation model; source spelling `prior_backed_by` | code | open |
-| FN2-b | body inference only for the moved-out payload of `MirViewReplace`, with proven entry-referent lineage and no store, Replace or write-through before it | code + F# tests | open |
-| FN2-c | caller applies only the prior payload's loans, no loan of the token place | code | open |
-| FN2-d | `fail/borrow-precision/exchange-old-payload-backing` back to run, exit 42 | corpus run | open |
-| FN2-e | native test mutateOld=false accepted, native 42; mutateOld=true stays SEM202 | BorrowRelationNativeTests | open |
-| FN2-f | unsafe twins stay SEM202: exchange-call-source-write, retention-call-source-write, retention-call-holder-write, set-holder-source-write | corpus fail | open |
-| FN2-g | `slot.Replace(x); return slot.Get();` keeps borrowing the token | corpus fail | open |
-| FN2-h | rebind-then-Replace (direct, alias, call-mediated), double-Replace and unknown-lineage joins refuse the atom; unchanged-token positive | corpus + F# | open |
-| FN2-i | never EL1-default-read; refines only an identical atom | F# raw descriptor tests | open |
-| FN2-j | new `.bki` atom kind, cohort advance, forged-input verification | projection + hostile tests | open |
-| FN2-k | source-free exchange cells agree; writing the returned payload's source while live stays SEM202 | BorrowRelationNativeTests | open |
-| FN2-l | `status/compiler-primitives.json`, `language/borrowing.md`, `compiler/borrow-solver.md`, `lang.borrow-core` | docs/ledgers | open |
+| FN2-a | atom `PriorBackedBy(result, <Change input>)` in the relation model; source spelling `prior_backed_by` | code | done: `PriorBackedBy` (Buk.Base), `prior_backed_by` spelling |
+| FN2-b | body inference only for the moved-out payload of `MirViewReplace`, with proven entry-referent lineage and no store, Replace or write-through before it | code + F# tests | done: `PriorPayloadOrigin` in MirRelationInference with entry-lineage proof |
+| FN2-c | caller applies only the prior payload's loans, no loan of the token place | code | done: `RelationDescriptor.priorPayloads`, BorrowCalls/BorrowRecovery |
+| FN2-d | `fail/borrow-precision/exchange-old-payload-backing` back to run, exit 42 | corpus run | done: run/borrow-precision/exchange-old-payload-backing 42 native and oracle |
+| FN2-e | native test mutateOld=false accepted, native 42; mutateOld=true stays SEM202 | BorrowRelationNativeTests | done: BorrowRelationNativeTests mutateOld true/false |
+| FN2-f | unsafe twins stay SEM202: exchange-call-source-write, retention-call-source-write, retention-call-holder-write, set-holder-source-write | corpus fail | done: fn2-old-payload-write, fn2-holders-read-after-write, fn2-call-mediated-write + existing unsafe twins |
+| FN2-g | `slot.Replace(x); return slot.Get();` keeps borrowing the token | corpus fail | done: fn2-get-after-replace |
+| FN2-h | rebind-then-Replace (direct, alias, call-mediated), double-Replace and unknown-lineage joins refuse the atom; unchanged-token positive | corpus + F# | done: fn2-rebind/double/loop-replace (stated and inferred) + BorrowRelationTests |
+| FN2-i | never EL1-default-read; refines only an identical atom | F# raw descriptor tests | done: BorrowRelationTests prior payload atoms |
+| FN2-j | new `.bki` atom kind, cohort advance, forged-input verification | projection + hostile tests | done: ProjectionHostileTests prior payload rows and forged Look prior payload; .bki needs the Sprint 4 format step (atom kind `prior`, cohort relation-3) |
+| FN2-k | source-free exchange cells agree; writing the returned payload's source while live stays SEM202 | BorrowRelationNativeTests | done: source-free prior payload exchanges test |
+| FN2-l | `status/compiler-primitives.json`, `language/borrowing.md`, `compiler/borrow-solver.md`, `lang.borrow-core` | docs/ledgers | done in part: language/borrowing.md, compiler/borrow-solver.md; status/compiler-primitives.json models primitive identities with hostile test IDs, not relation atoms, so no entry is invented; the lang.borrow-core evidence id is left to the integration truth pass |
 
 ## RELATION-ANY-SOURCE-002 remainder
 
 | Item | Acceptance line | Test / evidence | Status |
 | --- | --- | --- | --- |
-| RA-1 (FR-15) | EL1 reading of represented opaque results: one borrowed path at the root; inline opaque keeps fields; cells over Span, struct, view struct, nested, inline; slot and callable; run and conflict; source-free | corpus + native | open |
-| RA-2 (IE-20, MIR006) | RE5 coercion in a generic body (ra02b) gives a located diagnostic, never MIR006; one owner for the MIR006 rule (BP-R93) | corpus fail | open |
-| RA-3 | one RE5 validator (slot `statedFactValid` vs `BodylessReading.sharedOnWritable`); SEM359 names the callable type | code + corpus | open |
-| RA-4 (FR-16) | multi-field union payload through a callable type (ra03) accepted, 42 | corpus run + twin | open |
-| RA-5 | forged any-source set test asserts the refusing check per forgery | F# test | open |
-| RA-6 (DQ-11) | closure capture of a Look write token returning a SplitAtMut half: located, fail cell | corpus fail | open |
-| RA-7 (CS-13) | one return walker and one mismatch channel: confirm no HIR copy remains | inspection | open |
-| RA-8 (CS-12) | one `sourceLends` predicate derived from the classifier; message fits `change` sources | code + corpus | open |
-| RA-9 (ra06) | overlapping sources normalize to one identity or are rejected; corpus cell and projection identity test | corpus + F# | open |
-| RA-10 | panic edge of an any-source result: run and fail cell; source-free negatives for callable-type, generic-bound and shared-list routes | corpus + native | open |
+| RA-1 (FR-15) | EL1 reading of represented opaque results: one borrowed path at the root; inline opaque keeps fields; cells over Span, struct, view struct, nested, inline; slot and callable; run and conflict; source-free | corpus + native | done (borrow-fix-g2b3 cells; ra01 42 native and oracle, conflict twin SEM202) |
+| RA-2 (IE-20, MIR006) | RE5 coercion in a generic body (ra02b) gives a located diagnostic, never MIR006; one owner for the MIR006 rule (BP-R93) | corpus fail | done: SEM019 (ras2-generic-forward) and SEM359 (ras2-generic-closure); one MIR006 predicate `MirValueVerification.malformedFunction` at program and body (P3-a, P3-b) |
+| RA-3 | one RE5 validator (slot `statedFactValid` vs `BodylessReading.sharedOnWritable`); SEM359 names the callable type | code + corpus | done: slot `statedFactValid` uses `BodylessReading.sharedOnWritable`; SEM359 message names the required callable type as uninhabitable |
+| RA-4 (FR-16) | multi-field union payload through a callable type (ra03) accepted, 42 | corpus run + twin | done (borrow-fix-g2b3 fr16 cells; ra03 42 native and oracle) |
+| RA-5 | forged any-source set test asserts the refusing check per forgery | F# test | done: forged any-source test asserts BKI206, BKI206, BKI229 per forgery |
+| RA-6 (DQ-11) | closure capture of a Look write token returning a SplitAtMut half: located, fail cell | corpus fail | done: ras2-closure-look-token-split (SEM015 + 2x SEM357) |
+| RA-7 (CS-13) | one return walker and one mismatch channel: confirm no HIR copy remains | inspection | done: inspection, no HIR walker or shared mismatch channel remains |
+| RA-8 (CS-12) | one `sourceLends` predicate derived from the classifier; message fits `change` sources | code + corpus | done: `SignatureBinding.sourceLends` read by three binders; message fits every mode (scalar table, not the classifier: header-time types are incomplete) |
+| RA-9 (ra06) | overlapping sources normalize to one identity or are rejected; corpus cell and projection identity test | corpus + F# | done: canonical source folding + ras2-overlapping-sources run/fail + BorrowRelationTests identity |
+| RA-10 | panic edge of an any-source result: run and fail cell; source-free negatives for callable-type, generic-bound and shared-list routes | corpus + native | done: ras2-any-source-panic-edge run/fail; source-free negatives already in BorrowRelationNativeTests any-source consumer test |
+
+## Routed items
+
+| Item | Disposition |
+| --- | --- |
+| P3-a, P3-b (rev-sound-int, rev-c33-anchors) | done: early gates run before any value read; the value verifier's fallback uses `payloadPresent` with one message |
+| P3-2 (MIR027 on the b15m holder-downgrade wrapper) | done: `MirRelationInference.inferFrom` keeps an inferred reading whose authority its source lacks unavailable (fail closed); the body's SEM202 is reported (ras2-holder-downgrade-return) |
+| BP-R129 (`internal/look-holder-write-token-forward-MIR027`, JOINS h2/h3) | same root, same rule: both programs are invalid (a token in a Look holder is a shared downgrade) and are SEM202, pinned ras2-look-holder-forward-h2-excl/h3-visible; JOINS adds the row, adjudication text in this matrix |
+| O2 (stated `borrows` without `backed_by`) | done: SEM358 names the missing backing (`ReturnOutsideStatedRelation missingBacking`), fail/run twins ras2-borrows-* |
+| BP-R131/BP-R132 (generic slot return, Instantiated SEM351) | g1 (EXITS probe) is sound: 42 native and oracle. g6/g7/g8 (.buk/probes/bp131) are accepted wrong code in Production on ffe430cce (g8 native 8, oracle 8), reported BLOCKED; owned by EXITS T2.12b (BP-R132). **TODO after MERGE-BASE:** make `instantiatedSlotReading` consume T2.12b's caller-default reading (it now skips any slot that describes the result), then pin g1 run 42 and g6/g7/g8 SEM351 at SemanticGeneric in both modes and source-free. g6-g8 are not pinned here. |
 
 ## Census rows
 
 | Row | Status |
 | --- | --- |
-| precision/tests/corpus/fail/from-union-borrowed-case.buk | open |
-| precision/BA11-unnamed-neighbor/g10r-* (three) | open |
-| precision/tests/corpus/fail/borrow-precision/exchange-old-payload-backing.buk | open |
-| precision/REPLACE-native-mutateOld-false | open |
-| precision/.../ra01-opaque-slot-result.buk | open |
-| precision/.../ra03-union-payload-callable.buk | open |
-| internal/RELATION-ANY-SOURCE-002 (MIR006) | open |
-| backlog FR-15, FR-16, IE-20, CS-12, DQ-11; plan-disposition BA11, RELATION-ANY-SOURCE-002, REPLACE; ra06 | open |
+| precision/tests/corpus/fail/from-union-borrowed-case.buk | adjudicated REPAIR (script `relations-census.py`) |
+| precision/BA11-unnamed-neighbor/g10r-* (three) | adjudicated by `relations-census.py` (REPAIR, FN2 rows NEW) |
+| precision/tests/corpus/fail/borrow-precision/exchange-old-payload-backing.buk | adjudicated by `relations-census.py` (REPAIR, FN2 rows NEW) |
+| precision/REPLACE-native-mutateOld-false | adjudicated by `relations-census.py` (REPAIR, FN2 rows NEW) |
+| precision/.../ra01-opaque-slot-result.buk | adjudicated by `relations-census.py` (REPAIR, FN2 rows NEW) |
+| precision/.../ra03-union-payload-callable.buk | adjudicated by `relations-census.py` (REPAIR, FN2 rows NEW) |
+| internal/RELATION-ANY-SOURCE-002 (MIR006) | adjudicated by `relations-census.py` (REPAIR, FN2 rows NEW) |
+| backlog FR-15, FR-16, IE-20, CS-12, DQ-11; plan-disposition BA11, RELATION-ANY-SOURCE-002, REPLACE; ra06 | adjudicated by `relations-census.py` (REPAIR, FN2 rows NEW) |
 
 ## Evidence (READY)
 
