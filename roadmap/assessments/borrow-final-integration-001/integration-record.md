@@ -200,3 +200,39 @@ the ledger tests rerun.
 | --- | --- | --- | --- | --- |
 | stacked base | CORE-INT `8daef0c51` | `22518a6cc` | none | not built |
 | MERGE 1 | CORE-INT `630977f90` (SOLVER, EXITS T2.12b, TOTAL-MIR, TOTAL-VERIFY; integrated census re-pin) | `7ed765394` | none (this branch had only docs) | full Release build through machine.ps1 light 0W/0E (226 s); grants PASS |
+| MERGE 2 | WITNESS `b9e0b5958` | `bc0d8159e` | BorrowSolve (3 hunks) over SOLVER's split `solveBoundaryLoans` (BP-R125) and T2.4's unlocated rule: WITNESS's witness (`witnessOf`, use carriers, reservation activation) moved into `boundaryConflict`, its unwitnessed-point rule into `boundaryRules`; CORE's unlocated rule kept as is (BP-R144 applies at DIAG). Integration fix `818ad7bf6`: FN4 (SOLVER M1) deleted `InvalidatedLiveBacking` and `LoanIssue.Origin`, which WITNESS still named; the T2.4 test passes the new use-carrier argument. Census: identity merge | build 0W/0E |
+| MERGE 3 | PLACES `ff32bb0e0` | `6c382e48d` | census only (identity merge) | |
+| MERGE 4 | OWNERSHIP `17a63312c` | `f5bfaa856` | census only (identity merge) | |
+| MERGE 5 | PARITY `9495732be` | `9af56cd81` | none | |
+| MERGE 6 | FORGERY `5387175c0` | `2ed1108ed` | none (CORE-INT's MirVerification no longer conflicts) | |
+| MERGE 7 | TRUST `70e4d2612` | `6f6be6696` | none | grants PASS |
+| intake | census re-pin | `ac06a883b` | BP-R77 script after merges 2-7 | |
+| intake | TRUST: VC1 line, T5.4-8 row; BKI-CLEANUP-CONTRACT-001 stub and named limit (BP-R147) | `24fa628c7` | | |
+| intake | TV-19 flips (`tv19-flip.py`), ledger pin, re-pin | `daf7d60c3` | the first focused run failed only on `soundness integration census probes retain today's outcome`: it pinned the MIR022 internal error, which TV-19 fixes on this tree | probes: see below |
+
+### TV-19 probe runs (integrated tree after merge 7, `.buk/tv19/run-probes.ps1`)
+
+One-shot `bukc-host build` with private caches; oracle builds set `BUK_RUNTIME_ORACLE=poison-quarantine-v1`
+in the build request's environment (BP-R139; the oracle and native executables differ), and every
+executable ran without it.
+
+| Probe | Production native | Production oracle | shadow-assert native | shadow-assert oracle |
+| --- | --- | --- | --- | --- |
+| mir022-is-binding | 42 | 42 | 42 | 42 |
+| mir022-match-binding | 41 | 41 | 41 | 41 |
+| mir022-nested-branch | 41 | 41 | 41 | 41 |
+| mir022-control-used-binding (control) | 41 | 41 | 41 | 41 |
+
+### Focused selection after merges 2-7 (light, both modes)
+
+Filter (`.buk/final-int-focused-filter.txt`): the test classes of the merged members' changed
+tests (WitnessDiagnostic, BorrowDiagnostic, VerificationPolicy, MustDropUse, ClosureContext,
+ProjectionConcurrency, BorrowParity, MirVerifier, PrimitiveMemory, MirBorrow,
+BorrowBaselineLedger) plus the T2.4 test the WITNESS merge touched. Corpus and matrix are heavy
+and wait for the coordinator.
+
+| Mode | TRX | Result |
+| --- | --- | --- |
+| Production (first run, before the TV-19 flips) | `.buk/test-results/27a05a897c384f389a6beeaa1608b990/*.trx` | 707/708; the one failure is the TV-19 ledger pin, fixed in `daf7d60c3` |
+| Production | `.buk/test-results/ce9eb24769ba44138bf2ce48df4e393a/k3nig_NULLPTRXDE_2026-10-17_02_06_16_net10.0.trx` | 708/708 passed |
+| shadow-assert | `.buk/test-results/9ea1e3cff313421e8bcdf063a2da25db/k3nig_NULLPTRXDE_2026-10-17_02_15_31_net10.0.trx` | 708/708 passed |
