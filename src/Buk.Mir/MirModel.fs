@@ -1955,20 +1955,31 @@ type MirLocalOrigin =
       LocalId: LocalId
       Origin: TextRange }
 
+/// One witnessed borrow conflict (BORROW-WITNESS-001 T3.1): the conflicting loan, the place it
+/// borrows with its projections, every carrier that holds it (collection order) and `Item`, the
+/// carrier that holds it at the witness use (the first carrier when no use names one). A
+/// structured child's reservation has no carriers; its source is the reserved place.
 type BorrowConflict =
-    { FunctionId: FunctionId
-      Error: RelationError
-      Source: Place
-      SourceParameterIndex: int option
-      Backings: (Place * int option) list
-      Item: Place
-      LoanKind: LoanKind
-      IssuedAt: PointId
-      IssuedLocation: BlockId * int
-      WitnessUse: PointId option
-      WitnessUseLocation: (BlockId * int) option
-      ConflictAt: PointId
-      ConflictLocation: BlockId * int }
+    {
+        FunctionId: FunctionId
+        Error: RelationError
+        ConflictLoan: LoanId
+        Source: Place
+        SourceParameterIndex: int option
+        Backings: (Place * int option) list
+        Carriers: Place list
+        Item: Place
+        LoanKind: LoanKind
+        IssuedAt: PointId
+        IssuedLocation: BlockId * int
+        /// Where a structured child's Change reservation becomes active (a two-phase borrow);
+        /// None for every other loan.
+        ActivatedLocation: (BlockId * int) option
+        WitnessUse: PointId option
+        WitnessUseLocation: (BlockId * int) option
+        ConflictAt: PointId
+        ConflictLocation: BlockId * int
+    }
 
 type BorrowConflictOrigins =
     {
