@@ -1,0 +1,33 @@
+program        lines scenario    median s  lines/s alloc GB  peak MB    deps    root  imports    bind     hir     mir  codegen   link  other   jit n  jit s     gc 0/1/2 pause s
+
+pathology              tool        median s     min s     max s  outcomes
+loans-live-8           candidate       1.23      1.19      1.75  ok,ok,ok,ok,ok
+                       exclusive ms: sf-bind=128 llvm-emit=111 sf-mir-instantiate=87 link-execute=80 sf-hir-verify=76
+loans-live-32          candidate       1.24      1.21      1.25  ok,ok,ok,ok,ok
+                       exclusive ms: sf-bind=132 llvm-emit=109 sf-mir-instantiate=99 link-execute=82 sf-hir-verify=77
+loans-live-64          candidate       1.35      1.33      1.42  ok,ok,ok,ok,ok
+                       exclusive ms: sf-mir-instantiate=177 sf-bind=136 llvm-emit=114 link-execute=85 sf-hir-verify=77
+loans-sequential-8     candidate       1.21      1.19      1.25  ok,ok,ok,ok,ok
+                       exclusive ms: sf-bind=131 llvm-emit=114 sf-mir-instantiate=87 link-execute=78 sf-hir-verify=77
+loans-sequential-32    candidate       1.24      1.21      1.28  ok,ok,ok,ok,ok
+                       exclusive ms: sf-bind=132 llvm-emit=107 sf-mir-instantiate=95 link-execute=81 sf-hir-verify=77
+loans-sequential-64    candidate       1.27      1.26      1.29  ok,ok,ok,ok,ok
+                       exclusive ms: sf-bind=140 sf-mir-instantiate=115 llvm-emit=109 sf-hir-verify=79 link-execute=79
+loans-disjoint-8       candidate       1.21      1.20      1.22  ok,ok,ok,ok,ok
+                       exclusive ms: sf-bind=130 llvm-emit=110 sf-mir-instantiate=88 link-execute=80 sf-hir-verify=76
+loans-disjoint-32      candidate       1.25      1.24      1.27  ok,ok,ok,ok,ok
+                       exclusive ms: sf-bind=135 llvm-emit=115 sf-mir-instantiate=101 link-execute=80 sf-hir-verify=77
+loans-disjoint-64      candidate       1.37      1.33      1.62  ok,ok,ok,ok,ok
+                       exclusive ms: sf-mir-instantiate=175 sf-bind=143 llvm-emit=111 link-execute=80 sf-hir-verify=79
+summary-ring-2         candidate       1.23      1.22      1.27  ok,ok,ok,ok,ok
+                       exclusive ms: sf-bind=128 llvm-emit=112 sf-mir-instantiate=84 link-execute=81 sf-hir-verify=79
+summary-ring-8         candidate       1.28      1.26      1.29  ok,ok,ok,ok,ok
+                       exclusive ms: sf-bind=132 llvm-emit=107 sf-mir-instantiate=89 link-execute=80 sf-hir-verify=80
+summary-ring-32        candidate       1.38      1.36      1.42  ok,ok,ok,ok,ok
+                       exclusive ms: sf-bind=149 sf-mir-instantiate=136 llvm-emit=127 sf-mir-lower=104 link-execute=82
+summary-chain-2        candidate       1.25      1.21      1.27  ok,ok,ok,ok,ok
+                       exclusive ms: sf-bind=128 llvm-emit=116 link-execute=82 sf-hir-verify=80 sf-mir-instantiate=77
+summary-chain-8        candidate       1.24      1.23      1.29  ok,ok,ok,ok,ok
+                       exclusive ms: sf-bind=129 llvm-emit=106 sf-mir-instantiate=80 link-execute=79 sf-hir-verify=78
+summary-chain-32       candidate       1.36      1.34      1.54  ok,ok,ok,ok,ok
+                       exclusive ms: sf-bind=149 llvm-emit=126 sf-mir-instantiate=120 sf-mir-lower=96 sf-hir-verify=81

@@ -106,6 +106,43 @@ module StableKey =
 
     let value (StableKey value) = value
 
+    /// The source-facing name of a declaration key: `<module>.<name>` for a declaration
+    /// (`<package>/<module>/<kind>/<name>`), with each `member/<name>` or `default/<name>` step
+    /// appended (`<module>.<Type>.<member>` for a method). None for a compiler-owned or a
+    /// generated (closure or defer) key, which names no source declaration of its own.
+    let declarationName (StableKey value) =
+        let parts = value.Split('/')
+
+        let memberSteps =
+            seq { 4..2 .. parts.Length - 1 }
+            |> Seq.forall (fun index ->
+                index + 1 < parts.Length
+                && (parts[index] = "member" || parts[index] = "default"))
+
+        if
+            parts.Length >= 4
+            && parts.Length % 2 = 0
+            && not (parts[0].StartsWith("buk.", StringComparison.Ordinal))
+            && Array.contains parts[2] declarationKinds
+            && memberSteps
+        then
+            Some(String.Join(".", [ yield parts[1]; for index in 3..2 .. parts.Length - 1 -> parts[index] ]))
+        else
+            None
+
+    /// The member a key's last step names (`.../member/<name>` or `.../default/<name>`), for a
+    /// member of a compiler-owned type application, whose key names no source declaration.
+    let memberName (StableKey value) =
+        let parts = value.Split('/')
+
+        if
+            parts.Length >= 2
+            && (parts[parts.Length - 2] = "member" || parts[parts.Length - 2] = "default")
+        then
+            Some parts[parts.Length - 1]
+        else
+            None
+
     // A key is read by position, never by searching its text for a keyword. Its grammar is a
     // root, then (for a package root) a module segment, then (kind, name) steps, and at most one
     // trailing leaf such as `Self`: `<package>/<module>/<kind>/<name>(/<kind>/<name>)*[/<leaf>]`,

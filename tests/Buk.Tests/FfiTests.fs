@@ -733,6 +733,7 @@ type FfiTests() =
       InlineData("helper-reserve", "MIR061");
       InlineData("helper-release", "");
       InlineData("alias-diamond", "");
+      InlineData("alias-diamond-loop", "");
       InlineData("alias-depth", "MIR061");
       InlineData("stable-reserve", "MIR061");
       InlineData("stable-release", "");
@@ -754,14 +755,23 @@ type FfiTests() =
         let finish =
             match scenario with
             | "alias-diamond"
+            | "alias-diamond-loop"
             | "alias-depth" ->
-                let count = if scenario = "alias-diamond" then 24 else 100
+                let count = if scenario = "alias-depth" then 100 else 24
+
+                // A loop makes the body's flow cyclic, so the recovery cannot take a
+                // repeated step once by flow acyclicity alone (C33 round 3).
+                let loop =
+                    if scenario = "alias-diamond-loop" then
+                        "var round: u8 = 0; while round < 2 { round = round + 1; }"
+                    else
+                        ""
 
                 let aliases =
                     [ for index in 1..count -> $"let p{index} = Choose(true, p{index - 1}, p{index - 1});" ]
                     |> String.concat " "
 
-                $"unsafe \"the alias graph retains the pointer table\" {{ let p0 = pointers.AsSpan().AsPointer(); {aliases} let pointer = p{count}.Read().AssumeNonNull(); return pointer.Read(); }}"
+                $"{loop} unsafe \"the alias graph retains the pointer table\" {{ let p0 = pointers.AsSpan().AsPointer(); {aliases} let pointer = p{count}.Read().AssumeNonNull(); return pointer.Read(); }}"
             | "escape" -> "return pointers;"
             | "reserve" ->
                 "let pointer = unsafe \"the array contains initialized pointers\" { pointers.AsSpan().AsPointer().Read().AssumeNonNull() }; try bytes.Reserve(1); unsafe \"the original backing must still be live\" { return pointer.Read(); }"

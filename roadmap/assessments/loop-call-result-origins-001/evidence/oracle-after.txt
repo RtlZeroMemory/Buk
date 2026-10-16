@@ -1,0 +1,70 @@
+### fail/borrow-loop-call-result/backedge-call-store.buk
+src\main.buk:23:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+### fail/borrow-loop-call-result/call-chain.buk
+src\main.buk:23:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+### fail/borrow-loop-call-result/callable-call.buk
+src\main.buk:24:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+### fail/borrow-loop-call-result/for-loop.buk
+src\main.buk:21:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+### fail/borrow-loop-call-result/generic-call.buk
+src\main.buk:23:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+### fail/borrow-loop-call-result/method-call.buk
+src\main.buk:24:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+### fail/borrow-loop-call-result/mutable-result-carrier.buk
+src\main.buk:23:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+### fail/borrow-loop-call-result/nested-call.buk
+src\main.buk:22:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+### fail/borrow-loop-call-result/straight-call.buk
+src\main.buk:22:9: SEM202 [borrow] 'list' is changed here while 'v', which borrows from it, is still live
+### run/borrow-loop-call-result/backedge-call-store-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/call-chain-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/callable-call-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/for-loop-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/fresh-view-each-trip.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/generic-call-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/later-store-outside-loop.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/method-call-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/mutable-result-carrier-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/nested-call-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/result-dead-before-change.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/straight-call-read-first.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)
+### run/borrow-loop-call-result/unrelated-backedge-view.buk
+native exit=42 (0x0000002A)
+oracle build rc=0
+oracle exit=42 (0x0000002A)

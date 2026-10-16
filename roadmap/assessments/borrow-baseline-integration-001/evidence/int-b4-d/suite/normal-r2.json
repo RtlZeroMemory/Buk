@@ -1,0 +1,15 @@
+{
+  "side": "normal",
+  "rep": 2,
+  "filter": "Category=Corpus",
+  "exit": 0,
+  "trx": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\int-b4\\img-normal\\.buk\\test-results\\b7f8a83ab08d462a8bf3d3ced924069f\\k3nig_NULLPTRXDE_2026-10-15_11_27_02_net10.0.trx",
+  "trxSha256": "8557a045a0402a0b8d1877155578352bac8e15d12681dc9090c400a7699902e2",
+  "total": 4831,
+  "executed": 4831,
+  "passed": 4831,
+  "failed": 0,
+  "hostIntervalSeconds": 623.9,
+  "summedTestSeconds": 5460.3,
+  "commandWallSeconds": 625.2
+}

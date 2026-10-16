@@ -1392,6 +1392,418 @@ module internal FunctionSummaries =
 
         finalizedInterfaces
 
+    // Where a moved Take owner's value goes (analyzeTake): kept, carried by a propagated
+    // failure, or surviving the caller's failure edges (returned on success, or inserted into a
+    // container the caller reaches through a parameter).
+    type private OwnerSite =
+        | StoredSite
+        | PayloadSite
+        | ReturnedSite
+
+    // One Take parameter's flow through its body: the dispositions its recognised sites give, the
+    // callee dispositions it depends on, and whether a move reached no recognised site (Incomplete).
+    type private OwnerFlow =
+        { Dispositions: Set<TakeFailureDisposition>
+          Dependencies: Set<FunctionId * int>
+          Invocations: Set<(FunctionId * int) * (FunctionId * int)>
+          Incomplete: bool }
+
+    // What an expression does with the values inside it, for the owner-flow walk: the one total
+    // classification of bound expression forms (BA3), so the walk itself names no IR form.
+    type private OwnerStep =
+        // A move of a local (`take x`, a transfer); `Some index` for a retiring `take x` argument.
+        | MovedLocal of LocalId * int option
+        // A local read as a value.
+        | BareLocal of LocalId
+        // An operand only lent or read in place.
+        | Lent of BoundExpression
+        // An operand passed by `change`: lent for the call, and a place the callee may keep a taken
+        // argument in (BA8 retention), so a `take owner` beside it may stay in the caller's storage.
+        | Changed of BoundExpression
+        // A field read of its operand; `take` of a field of a local moves its single-field owner
+        // (SEM124), so the taken field is a move of that local.
+        | Projected of BoundExpression
+        // Operands whose values become part of this value.
+        | Carried of BoundExpression list
+        // Operands consumed as temporaries of this expression.
+        | Operands of BoundExpression list
+        | Matched of subject: BoundExpression * conditions: BoundExpression list * values: BoundExpression list
+        | ValueBlock of BoundStatement list * BoundExpression
+        | Failed of payload: BoundExpression * propagates: bool
+        | TriedResult of BoundExpression * propagates: bool
+        | Called of FunctionId * BoundExpression list
+        | InterfaceCalled of TypeId * InterfaceId * FunctionId * TypeId list * BoundExpression list
+        | CallableCalled of BoundExpression * BoundExpression list
+        | TakenThunk of argument: int * thunk: FunctionId * captures: BoundExpression list
+        // A closure literal and its capture values.
+        | Closure of FunctionId * BoundExpression list
+        // A storage owner unwrapped into its payload (`OwnedArray.FromList`, `Box.IntoInner`).
+        | Unwrapped of BoundExpression
+        | BoxCreated of BoundExpression list
+        | Inserted of
+            receiver: BoundExpression *
+            added: BoundExpression *
+            operands: BoundExpression list *
+            propagates: bool
+        | CallbackScope of BoundExpression list
+        | Leaf
+
+    let private propagates =
+        function
+        | BoundPropagate _ -> true
+        | BoundCapture -> false
+
+    let rec private ownerStep (value: BoundExpression) =
+        match value.Kind with
+        | BoundLocal local -> BareLocal local
+        | BoundPass(index, Take, retires, _, nested) -> takenStep (Some index) retires nested
+        | BoundTransfer(_, _, nested) -> takenStep None false nested
+        | BoundPass(_, Change, _, _, nested) -> Changed nested
+        | BoundField(nested, _) -> Projected nested
+        | BoundPass(_, Look, _, _, nested)
+        | BoundIs(nested, _, _, _, _) -> Lent nested
+        | BoundUnary(operator, nested) ->
+            if operator = BoundOwnedArrayFromList || operator = BoundBoxIntoInner then
+                Unwrapped nested
+            else
+                Carried [ nested ]
+        | BoundOpaquePack(_, nested)
+        | BoundErasedPack(_, _, nested)
+        | BoundFixedArrayRepeat(nested, _)
+        | BoundAttempt(nested, _, _, _, _)
+        | BoundAwait(_, nested) -> Carried [ nested ]
+        | BoundClosedThunk(thunk, captures, _, _) -> Closure(thunk, List.map snd captures)
+        | BoundProduct(_, fields) -> Carried(List.map snd fields)
+        | BoundSumCase(_, _, values)
+        | BoundFixedArray values -> Carried values
+        | BoundCatch(nested, _, handler, _) -> Carried [ nested; handler ]
+        | BoundMatch(subject, _, arms, _) -> Matched(subject, arms |> List.choose _.Condition, arms |> List.map _.Value)
+        | BoundBlockValue(statements, tail) -> ValueBlock(statements, tail)
+        | BoundFail(_, nested, _, failure) -> Failed(nested, propagates failure)
+        | BoundTryResult(nested, _, _, _, _, _, _, failure) -> TriedResult(nested, propagates failure)
+        | BoundCall(target, _, _, values) -> Called(target, values)
+        | BoundInterfaceCall(subject, interfaceId, slot, _, _, values, interfaceArguments) ->
+            InterfaceCalled(subject, interfaceId, slot, interfaceArguments, values)
+        | BoundCallableCall(callable, _, _, values) -> CallableCalled(callable, values)
+        | BoundBoxCreate(_, _, values) -> BoxCreated values
+        | BoundListAdd(_, receiver, added, _, _, _, failure) -> Inserted(receiver, added, [], propagates failure)
+        | BoundSmallListSet(receiver, position, added, _, _, _, failure) ->
+            Inserted(receiver, added, [ position ], propagates failure)
+        | BoundStructuredCallbackScope(_, values) -> CallbackScope values
+        | BoundBinary(left, operator, right) ->
+            // A capacity-checked insertion (`list.AddReserved(value)`, read through the primitive
+            // effect table) has no failure edge of its own.
+            if BoundOperation.binaryEffect operator = PrimitiveEffect.CheckedCapacity then
+                Inserted(left, right, [], false)
+            else
+                Operands [ left; right ]
+        | BoundListReserve(receiver, count, _) -> Operands [ receiver; count ]
+        | BoundMutableSpanGetDisjointMutChecked(receiver, positions, _, _, _, _) -> Operands [ receiver; positions ]
+        | BoundAtomicOperation(_, _, values)
+        | BoundIntegerNamed(_, values)
+        | BoundFloatOperation(_, values) -> Operands values
+        | BoundConstantParameter _
+        | BoundAssociatedConstant _
+        | BoundInt32Constant _
+        | BoundFloatConstant _
+        | BoundInt64Constant _
+        | BoundUnsignedConstant _
+        | BoundStringConstant _
+        | BoundBooleanConstant _
+        | BoundUnitConstant
+        | BoundFunctionAddress _
+        | BoundInterfaceMethodAddress _
+        | BoundScratchAllocator _
+        | BoundPanic
+        | BoundTrap -> Leaf
+
+    // The local a field chain reads from, if it is one.
+    and private projectedRoot value =
+        match ownerStep value with
+        | BareLocal local -> Some local
+        | Projected nested -> projectedRoot nested
+        | _ -> None
+
+    // A `take`/transfer of a local is a move, as is a retiring `take` of a field of a local (its
+    // single-field owner moves); of a closure literal, a taken thunk argument.
+    and private takenStep index retires nested =
+        match ownerStep nested with
+        | BareLocal local -> MovedLocal(local, (if retires then index else None))
+        | Projected owner when retires ->
+            match projectedRoot owner with
+            | Some local -> MovedLocal(local, index)
+            | None -> Carried [ nested ]
+        | Closure(thunk, captures) when index.IsSome -> TakenThunk(index.Value, thunk, captures)
+        | _ -> Carried [ nested ]
+
+
+    // The recognised-site facts the owner-flow walk reads from its caller: a callee's direct
+    // disposition, whether it may hand a Take argument back, and an interface call's exact target.
+    type private OwnerSites =
+        { Direct: FunctionId -> TakeFailureDisposition option
+          HandsBack: FunctionId -> bool
+          // Whether a value of a type is disposition-Copy, so it cannot hold an owner.
+          Copy: TypeId -> bool
+          InterfaceTarget: TypeId -> InterfaceId -> TypeId list -> FunctionId -> FunctionId option }
+
+    // One walk of one Take parameter (analyzeTake, FALLIBLE-JOIN-DISPOSITION-001): each move of the
+    // owner either reaches a recognised disposition site or marks the path incomplete.
+    type private OwnerWalk =
+        { Sites: OwnerSites
+          Owner: LocalId
+          OwnerType: TypeId
+          Parameters: Set<LocalId>
+          mutable Flow: OwnerFlow }
+
+    let private dispose (walk: OwnerWalk) disposition =
+        walk.Flow <-
+            { walk.Flow with
+                Dispositions = Set.add disposition walk.Flow.Dispositions }
+
+    let private place (walk: OwnerWalk) site =
+        match site with
+        | PayloadSite -> dispose walk Returned
+        | ReturnedSite -> ()
+        | StoredSite -> walk.Flow <- { walk.Flow with Incomplete = true }
+
+    let private moved (walk: OwnerWalk) value =
+        match ownerStep value with
+        | MovedLocal(local, _)
+        | BareLocal local -> local = walk.Owner
+        | _ -> false
+
+    let rec private reachesParameter (walk: OwnerWalk) value =
+        match ownerStep value with
+        | BareLocal local
+        | MovedLocal(local, _) -> walk.Parameters.Contains local
+        | Lent nested
+        | Changed nested
+        | Projected nested -> reachesParameter walk nested
+        | _ -> false
+
+    // A direct `take owner` argument of a call: the callee's disposition (Committed or Discharged, or
+    // its own published failure dispositions). A callee that may hand the owner back is not its
+    // disposition: the owner continues in the call's value, which only a success return keeps
+    // disposed of (a payload or a store makes the path incomplete, so the three IR derivations agree).
+    let private consumedBy (walk: OwnerWalk) target argument site =
+        let handsBack = walk.Sites.HandsBack target
+
+        match walk.Sites.Direct target with
+        | Some disposition when not handsBack -> dispose walk disposition
+        | Some _ -> ()
+        | None ->
+            walk.Flow <-
+                { walk.Flow with
+                    Dependencies = Set.add (target, argument) walk.Flow.Dependencies }
+
+        match site with
+        | ReturnedSite -> ()
+        | PayloadSite
+        | StoredSite ->
+            if handsBack then
+                place walk StoredSite
+
+    // A taken thunk argument capturing `take owner`: the callee's disposition when it invokes the
+    // thunk (its own, or its published invocation dispositions), under the same hands-back gate and
+    // site rule as a direct argument (consumedBy): a callee that may return the thunk is not its
+    // disposition, and the owner continues in the call's value.
+    let private invokedBy (walk: OwnerWalk) target (position, thunk, captureIndex) site =
+        let handsBack = walk.Sites.HandsBack target
+
+        match walk.Sites.Direct target with
+        | Some disposition when not handsBack -> dispose walk disposition
+        | Some _ -> ()
+        | None ->
+            walk.Flow <-
+                { walk.Flow with
+                    Invocations = Set.add ((target, position), (thunk, captureIndex)) walk.Flow.Invocations }
+
+        match site with
+        | ReturnedSite -> ()
+        | PayloadSite
+        | StoredSite ->
+            if handsBack then
+                place walk StoredSite
+
+    let rec private ownerExpression (walk: OwnerWalk) site (value: BoundExpression) =
+        let expression = ownerExpression walk
+        let kept = ownerExpression walk StoredSite
+
+        match ownerStep value with
+        | MovedLocal(local, _)
+        | BareLocal local when local = walk.Owner -> place walk site
+        | MovedLocal _
+        | BareLocal _
+        | Leaf -> ()
+        | Lent nested
+        | Changed nested
+        | Projected nested ->
+            if not (moved walk nested) then
+                kept nested
+        | Carried values
+        | Closure(_, values)
+        | TakenThunk(_, _, values) -> values |> List.iter (expression site)
+        | Unwrapped nested -> expression site nested
+        | Operands values -> values |> List.iter kept
+        | Matched(subject, conditions, values) ->
+            match ownerStep subject with
+            | BareLocal local when local = walk.Owner -> ()
+            | _ -> kept subject
+
+            conditions |> List.iter kept
+            values |> List.iter (expression site)
+        | ValueBlock(statements, tail) ->
+            statements |> List.iter (ownerStatement walk)
+            expression site tail
+        | Failed(payload, true) -> expression PayloadSite payload
+        | Failed(payload, false) -> kept payload
+        | TriedResult(nested, propagates) when propagates && moved walk nested ->
+            dispose walk Returned
+            place walk site
+        | TriedResult(nested, _) -> expression site nested
+        | Called(target, values) -> ownerArguments walk site target values
+        | InterfaceCalled(subject, interfaceId, slot, interfaceArguments, values) ->
+            match walk.Sites.InterfaceTarget subject interfaceId interfaceArguments slot with
+            | Some target -> ownerArguments walk site target values
+            | None -> values |> List.iter kept
+        | CallableCalled(callable, values) ->
+            if moved walk callable then
+                dispose walk (Invoked walk.OwnerType)
+            else
+                kept callable
+
+            values |> List.iter kept
+        | BoxCreated values ->
+            if values |> List.exists (moved walk) then
+                dispose walk Returned
+
+            values |> List.iter (expression site)
+        | Inserted(receiver, added, operands, propagates) -> ownerInserted walk receiver added operands propagates
+        | CallbackScope values ->
+            values
+            |> List.iteri (fun position scoped ->
+                if position = 1 && moved walk scoped then
+                    dispose walk (EnvironmentDischarged walk.OwnerType)
+                else
+                    kept scoped)
+
+    // A call's arguments. A `take owner` argument (direct, or captured by a taken thunk) beside a
+    // `change` argument the caller does not reach through a parameter may be kept in that local
+    // storage by the callee (BA8 retention, read from the call site alone since owner types carry no
+    // retention fact; BP-R58), so the path is incomplete; a disposition-Copy `change` argument
+    // cannot hold the owner (BP-R61). Beside only parameter-reached `change`
+    // arguments it survives the caller's failure edges as a parameter-reached insertion does, and the
+    // callee's disposition stands.
+    and private ownerArguments (walk: OwnerWalk) site target values =
+        let retainedLocally =
+            values
+            |> List.exists (fun argument ->
+                match ownerStep argument with
+                | Changed nested -> not (walk.Sites.Copy argument.Type) && not (reachesParameter walk nested)
+                | _ -> false)
+
+        for argument in values do
+            match ownerStep argument with
+            | MovedLocal(local, Some position) when local = walk.Owner ->
+                if retainedLocally then
+                    place walk StoredSite
+                else
+                    consumedBy walk target position site
+            | TakenThunk(position, thunk, captures) ->
+                for capture in captures do
+                    match ownerStep capture with
+                    | MovedLocal(local, Some captureIndex) when local = walk.Owner ->
+                        if retainedLocally then
+                            place walk StoredSite
+                        else
+                            invokedBy walk target (position, thunk, captureIndex) site
+                    | _ -> ownerExpression walk StoredSite capture
+            | _ -> ownerExpression walk StoredSite argument
+
+    // An insertion: a propagated failure returns the inserted value, owner included, in its payload;
+    // on success the value lives in the container, which survives the caller's failure edges (like a
+    // returned value) only when it is reached through a parameter. Otherwise the path is incomplete.
+    and private ownerInserted (walk: OwnerWalk) receiver added operands propagates =
+        if not (moved walk receiver) then
+            ownerExpression walk StoredSite receiver
+
+        operands |> List.iter (ownerExpression walk StoredSite)
+
+        if propagates then
+            ownerExpression walk PayloadSite added
+
+        ownerExpression
+            walk
+            (if reachesParameter walk receiver then
+                 ReturnedSite
+             else
+                 StoredSite)
+            added
+
+    and private ownerStatement (walk: OwnerWalk) statement =
+        let kept = ownerExpression walk StoredSite
+        let statements = List.iter (ownerStatement walk)
+
+        match statement with
+        | BoundLocalDeclaration(_, _, value, _)
+        | BoundAssignment(_, value, _)
+        | BoundExpressionStatement(value, _) -> kept value
+        | BoundFieldAssignment(target, value, _) ->
+            kept value
+            kept target
+        | BoundReturn(_, value, _) -> ownerExpression walk ReturnedSite value
+        | BoundIf(condition, yes, no, _) ->
+            kept condition
+            statements yes
+            statements no
+        | BoundWhile(condition, body, _) ->
+            kept condition
+            statements body
+        | BoundLoop(body, _)
+        | BoundAwaitFor(body, _)
+        | BoundBlock(body, _) -> statements body
+        | BoundUse(_, _, target, value, _) -> ownerUse walk target value
+        | BoundDefer(_, target, captures, _) ->
+            if
+                captures
+                |> List.exists (fun (local, mode, _, _) -> local = walk.Owner && mode = Take)
+            then
+                walk.Sites.Direct target |> Option.iter (dispose walk)
+        | BoundBreak _
+        | BoundContinue _ -> ()
+
+    // `use` of the bare owner discharges it by its cleanup; `use` of an unwrapped storage owner is
+    // discharged by the payload's registered static cleanup (environment discharge describes a taken
+    // callable itself, so it cannot certify an extracted payload). A `use` of any other value
+    // holding the owner keeps it in a local.
+    and private ownerUse (walk: OwnerWalk) target (value: BoundExpression) =
+        match ownerStep value with
+        | Unwrapped nested when moved walk nested ->
+            match target with
+            | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)
+            | CallableEnvironmentCleanupTarget _ -> dispose walk (Transferred value.Type)
+        | _ when moved walk value ->
+            match target with
+            | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)
+            | CallableEnvironmentCleanupTarget typeId -> dispose walk (EnvironmentDischarged typeId)
+        | _ -> ownerExpression walk StoredSite value
+
+    let private walkOwner sites (function': BoundFunction) index =
+        let walk =
+            { Sites = sites
+              Owner = function'.Parameters[index].LocalId
+              OwnerType = function'.Parameters[index].Type
+              Parameters = function'.Parameters |> List.map _.LocalId |> Set.ofList
+              Flow =
+                { Dispositions = Set.empty
+                  Dependencies = Set.empty
+                  Invocations = Set.empty
+                  Incomplete = false } }
+
+        function'.Body.Statements |> List.iter (ownerStatement walk)
+        walk.Flow
+
+
     // Take failure analysis walks completed bodies in function/parameter order.
     // Exact interface selection still normalizes prerequisites at each original
     // encounter: that can allocate types, adopt applications and report failures.
@@ -1458,11 +1870,6 @@ module internal FunctionSummaries =
                 |> List.tryFind (_.Slot >> (=) slot)
                 |> Option.map _.Target)
 
-        let directTakenLocal (value: BoundExpression) =
-            match value with
-            | { Kind = BoundPass(index, Take, true, _, { Kind = BoundLocal local }) } -> Some(index, local)
-            | _ -> None
-
         let directDisposition target =
             match exactFunction target with
             | Some function' when function'.FailureType.IsSome -> None
@@ -1479,240 +1886,63 @@ module internal FunctionSummaries =
         let invocationDependencies =
             System.Collections.Generic.Dictionary<FunctionId * int, Set<(FunctionId * int) * (FunctionId * int)>>()
 
+        let resultCopy =
+            dispositionCopyUnder declarationState.Builtins definitionsById fixedArrays copyBound
+
+        // Whether a callee may hand a Take argument back: its declared result (of the template, for
+        // an application) can hold storage. Then the call is not the owner's disposition; the owner
+        // continues in the call's value (BB1: compiler reclaim never justifies Committed). The HIR
+        // (HirCallContracts.handsBackWithFacts) and MIR (MirCallContracts) checks read the same
+        // declared result, so the three derivations agree.
+        let handsBack target =
+            let template =
+                Map.tryFind target effects.Cleanup.ApplicationTemplates
+                |> Option.defaultValue target
+
+            match exactFunction target with
+            | Some function' -> Some function'.ResultType
+            | None ->
+                effects.Cleanup.Imports
+                |> List.tryFind (fun imported -> imported.FunctionId = template)
+                |> Option.map _.ResultType
+                |> Option.orElse (
+                    effects.Cleanup.ImportedTemplates
+                    |> List.tryFind (fun imported -> imported.Function.FunctionId = template)
+                    |> Option.map _.Function.ResultType
+                )
+            |> Option.forall (resultCopy >> not)
+
+        // The one total rule (ownership.md: "one verified disposition … on every failure edge … An
+        // incomplete or merely assumed disposition rejects"; FALLIBLE-JOIN-DISPOSITION-001, BP-R43).
+        // Every move of the owner must reach a recognised disposition site: a direct `take` call
+        // argument whose callee consumes it (Committed or Discharged, or the callee's own published
+        // failure dispositions), a callable invoked as the owner, a callback scope's environment,
+        // `use` or `defer` of the bare owner, a propagated failure payload (Returned), a container
+        // insertion into a container reached through a parameter, or a success return. Any other move
+        // (into a local, an aggregate, a `use` of an aggregate, a Box, a local container, an aggregate
+        // call argument, or a callee that hands it back) makes that path incomplete, so the parameter
+        // publishes nothing (SEM174). HirCallContracts.analyzeCalls mirrors the rule by hand; its
+        // HIR049 verifies lowering fidelity and forged dispositions, not the rule itself.
+        let sites =
+            { Direct = directDisposition
+              HandsBack = handsBack
+              Copy = resultCopy
+              InterfaceTarget = interfaceTarget }
+
         let analyzeParameter (function': BoundFunction) (parameter: BoundParameter) =
-            let key =
-                function'.FunctionId,
-                (function'.Parameters
-                 |> List.findIndex (fun value -> value.LocalId = parameter.LocalId))
+            let index =
+                function'.Parameters
+                |> List.findIndex (fun value -> value.LocalId = parameter.LocalId)
 
-            // A path that moves the owner into a local (`let x = p;`, or `_ = p;` whose hidden
-            // local reclaims it) leaves that path without a verified disposition, and an
-            // incomplete disposition rejects whatever another path publishes (ERA1 FR2 R2-4;
-            // `Reclaimed` is FALLIBLE-TAKE-RECLAIM-001). The walk is the total structural one.
-            let rec movesIntoLocal part =
-                match part with
-                | BoundPart.Statement(BoundLocalDeclaration(_, _, { Kind = BoundLocal local }, _))
-                | BoundPart.Statement(BoundLocalDeclaration(_,
-                                                            _,
-                                                            { Kind = BoundTransfer(_, _, { Kind = BoundLocal local }) },
-                                                            _))
-                | BoundPart.Statement(BoundLocalDeclaration(_,
-                                                            _,
-                                                            { Kind = BoundPass(_,
-                                                                               Take,
-                                                                               _,
-                                                                               _,
-                                                                               { Kind = BoundLocal local }) },
-                                                            _)) when local = parameter.LocalId -> true
-                | BoundPart.Statement statement -> BoundParts.statementParts statement |> List.exists movesIntoLocal
-                | BoundPart.Expression expression -> BoundParts.expressionParts expression |> List.exists movesIntoLocal
+            let flow = walkOwner sites function' index
 
-            let rec analyzeExpression inFailurePayload (value: BoundExpression) =
-                let many values =
-                    values
-                    |> List.map (analyzeExpression inFailurePayload)
-                    |> List.fold
-                        (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
-                            Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
-                        (Set.empty, Set.empty)
+            if not flow.Invocations.IsEmpty then
+                invocationDependencies[(function'.FunctionId, index)] <- flow.Invocations
 
-                let call target values =
-                    let mutable nested = many values
-
-                    for value in values do
-                        match value.Kind with
-                        | BoundPass(index, Take, _, _, { Kind = BoundClosedThunk(thunk, captures, _, _) }) ->
-                            for _, capture in captures do
-                                match directTakenLocal capture with
-                                | Some(captureIndex, local) when local = parameter.LocalId ->
-                                    match directDisposition target with
-                                    | Some disposition -> nested <- Set.add disposition (fst nested), snd nested
-                                    | None ->
-                                        let known =
-                                            match invocationDependencies.TryGetValue key with
-                                            | true, values -> values
-                                            | _ -> Set.empty
-
-                                        invocationDependencies[key] <-
-                                            Set.add ((target, index), (thunk, captureIndex)) known
-                                | _ -> ()
-                        | _ -> ()
-
-                    values
-                    |> List.choose directTakenLocal
-                    |> List.filter (snd >> (=) parameter.LocalId)
-                    |> List.fold
-                        (fun (dispositions, dependencies) (index, _) ->
-                            match directDisposition target with
-                            | Some disposition -> Set.add disposition dispositions, dependencies
-                            | None -> dispositions, Set.add (target, index) dependencies)
-                        nested
-
-                match value.Kind with
-                | BoundBlockValue(statements, tail) ->
-                    let dispositions, dependencies = sequence statements
-                    let tailDispositions, tailDependencies = analyzeExpression inFailurePayload tail
-                    Set.union dispositions tailDispositions, Set.union dependencies tailDependencies
-                | BoundTransfer(true, _, { Kind = BoundLocal local }) when local = parameter.LocalId ->
-                    if inFailurePayload then
-                        Set.singleton Returned, Set.empty
-                    else
-                        Set.empty, Set.empty
-                | BoundCall(target, _, _, values) -> call target values
-                | BoundCallableCall(callable, _, _, values) ->
-                    let dispositions, dependencies = many (callable :: values)
-
-                    match directTakenLocal callable with
-                    | Some(_, local) when local = parameter.LocalId ->
-                        Set.add (Invoked parameter.Type) dispositions, dependencies
-                    | _ -> dispositions, dependencies
-                | BoundListAdd(_, receiver, added, _, _, _, BoundPropagate _) ->
-                    let receiverDispositions, receiverDependencies = analyzeExpression false receiver
-
-                    let addedDispositions, addedDependencies = analyzeExpression true added
-
-                    Set.union receiverDispositions addedDispositions, Set.union receiverDependencies addedDependencies
-                | BoundListAdd(_, receiver, added, _, _, _, BoundCapture) -> many [ receiver; added ]
-                | BoundSmallListSet(receiver, index, added, _, _, _, BoundPropagate _) ->
-                    let receiverDispositions, receiverDependencies = analyzeExpression false receiver
-
-                    let indexDispositions, indexDependencies = analyzeExpression false index
-                    let addedDispositions, addedDependencies = analyzeExpression true added
-
-                    Set.unionMany [ receiverDispositions; indexDispositions; addedDispositions ],
-                    Set.unionMany [ receiverDependencies; indexDependencies; addedDependencies ]
-                | BoundSmallListSet(receiver, index, added, _, _, _, BoundCapture) -> many [ receiver; index; added ]
-                | BoundInterfaceCall(subject, interfaceId, slot, _, _, values, interfaceArguments) ->
-                    interfaceTarget subject interfaceId interfaceArguments slot
-                    |> Option.map (fun target -> call target values)
-                    |> Option.toList
-                    |> List.fold
-                        (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
-                            Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
-                        (many values)
-                | BoundBoxCreate(_, _, values) ->
-                    let dispositions, dependencies = many values
-
-                    values
-                    |> List.choose directTakenLocal
-                    |> List.filter (snd >> (=) parameter.LocalId)
-                    |> List.fold
-                        (fun (dispositions, dependencies) _ -> Set.add Returned dispositions, dependencies)
-                        (dispositions, dependencies)
-                | BoundStructuredCallbackScope(_, values) ->
-                    let dispositions, dependencies = many values
-
-                    values
-                    |> List.indexed
-                    |> List.choose (fun (index, value) ->
-                        match value.Kind with
-                        | BoundPass(_, Take, true, _, { Kind = BoundLocal local })
-                        | BoundTransfer(true, _, { Kind = BoundLocal local }) -> Some(index, local)
-                        | _ -> None)
-                    |> List.filter (snd >> (=) parameter.LocalId)
-                    |> List.fold
-                        (fun (dispositions, dependencies) (index, _) ->
-                            match index with
-                            | 1 -> Set.add (EnvironmentDischarged parameter.Type) dispositions, dependencies
-                            | _ -> dispositions, dependencies)
-                        (dispositions, dependencies)
-                | BoundFail(_, nested, _, BoundPropagate _) -> analyzeExpression true nested
-                | BoundFail(_, nested, _, BoundCapture) -> analyzeExpression false nested
-                | BoundTransfer(_, _, nested)
-                | BoundOpaquePack(_, nested)
-                | BoundErasedPack(_, _, nested)
-                | BoundPass(_, _, _, _, nested)
-                | BoundUnary(_, nested)
-                | BoundField(nested, _)
-                | BoundIs(nested, _, _, _, _) -> analyzeExpression inFailurePayload nested
-                | BoundBinary(left, _, right) -> many [ left; right ]
-                | BoundProduct(_, fields) -> fields |> List.map snd |> many
-                | BoundFixedArray values -> many values
-                | BoundFixedArrayRepeat(value, _) -> analyzeExpression inFailurePayload value
-                | BoundSumCase(_, _, values) -> many values
-                | BoundMatch(subject, _, arms, _) ->
-                    subject
-                    :: (arms
-                        |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
-                    |> many
-                | BoundCatch(value, _, handler, _) -> many [ value; handler ]
-                | BoundTryResult(({ Kind = BoundLocal local } as nested), _, _, _, _, _, _, BoundPropagate _) when
-                    local = parameter.LocalId
-                    ->
-                    let dispositions, dependencies = analyzeExpression inFailurePayload nested
-                    Set.add Returned dispositions, dependencies
-                | BoundAttempt(nested, _, _, _, _)
-                | BoundTryResult(nested, _, _, _, _, _, _, _)
-                | BoundAwait(_, nested) -> analyzeExpression inFailurePayload nested
-                | _ -> Set.empty, Set.empty
-
-            and statement =
-                function
-                | BoundLocalDeclaration(_, _, value, _)
-                | BoundAssignment(_, value, _)
-                | BoundExpressionStatement(value, _)
-                | BoundReturn(_, value, _) -> analyzeExpression false value
-                | BoundFieldAssignment(target, value, _) ->
-                    let firstDispositions, firstDependencies = analyzeExpression false target
-                    let secondDispositions, secondDependencies = analyzeExpression false value
-
-                    Set.union firstDispositions secondDispositions, Set.union firstDependencies secondDependencies
-                | BoundIf(condition, yes, no, _) ->
-                    sequence (BoundExpressionStatement(condition, condition.Origin) :: yes @ no)
-                | BoundWhile(condition, body, _) ->
-                    sequence (BoundExpressionStatement(condition, condition.Origin) :: body)
-                | BoundLoop(body, _)
-                | BoundAwaitFor(body, _)
-                | BoundBlock(body, _) -> sequence body
-                | BoundUse(_, _, target, value, _) ->
-                    let dispositions, dependencies = analyzeExpression false value
-
-                    match value.Kind with
-                    | BoundLocal local
-                    | BoundTransfer(true, _, { Kind = BoundLocal local }) when local = parameter.LocalId ->
-                        let disposition =
-                            match target with
-                            | StaticCleanupTarget target -> Discharged target
-                            | CallableEnvironmentCleanupTarget typeId -> EnvironmentDischarged typeId
-
-                        Set.add disposition dispositions, dependencies
-                    | _ ->
-                        match value.Kind with
-                        | BoundUnary(BoundOwnedArrayFromList,
-                                     { Kind = BoundPass(_, Take, true, _, { Kind = BoundLocal local }) })
-                        | BoundUnary(BoundBoxIntoInner, { Kind = BoundTransfer(true, _, { Kind = BoundLocal local }) }) when
-                            local = parameter.LocalId
-                            ->
-                            // The original storage is consumed, and the payload's
-                            // registered static cleanup covers every later failure.
-                            // Environment discharge describes a taken callable itself;
-                            // it cannot certify an extracted container payload.
-                            let disposition =
-                                match target with
-                                | StaticCleanupTarget cleanup -> Discharged cleanup
-                                | CallableEnvironmentCleanupTarget _ -> Transferred value.Type
-
-                            Set.add disposition dispositions, dependencies
-                        | _ -> dispositions, dependencies
-                | BoundDefer(_, target, captures, _) when
-                    captures
-                    |> List.exists (fun (local, mode, _, _) -> local = parameter.LocalId && mode = Take)
-                    ->
-                    (directDisposition target |> Option.toList |> Set.ofList), Set.empty
-                | _ -> Set.empty, Set.empty
-
-            and sequence statements =
-                statements
-                |> List.map statement
-                |> List.fold
-                    (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
-                        Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
-                    (Set.empty, Set.empty)
-
-            if function'.Body.Statements |> List.exists (BoundPart.Statement >> movesIntoLocal) then
+            if flow.Incomplete then
                 Set.empty, Set.empty
             else
-                sequence function'.Body.Statements
+                flow.Dispositions, flow.Dependencies
 
         let requiredParameters =
             requiredParameters declarationState.Builtins definitionsById fixedArrays copyBound

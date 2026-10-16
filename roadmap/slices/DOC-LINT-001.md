@@ -4,8 +4,8 @@
 | --- | --- |
 | Lane | H |
 | Minimum review tier | C (normative language documents) |
-| Depends on | FORMAT-001 (reuses its parser entry) |
-| Unblocks | trustworthy specification examples |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; FORMAT-001 (reuses its parser entry) |
+| Unblocks | STD-QUALIFY-001 M4 (checked documentation); trustworthy specification examples |
 | Decisions | D8, SB9 |
 | Profile | foundation |
 | Status | queued |

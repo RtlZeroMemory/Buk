@@ -1,9 +1,36 @@
 # Measurement methodology
 
-This is the provisional contract for parent T1.2/T1.6. The
-[gate table](gate-table.md) has no frozen numbers. FN1 freezes gate shapes now;
-reviewed final data sets numbers later. Any subsequent number change needs a
-decision-log entry. PERF-PARALLEL-001 and combined INT must settle first.
+This is the measurement method for parent T1.2/T1.6. The numbers it produced live in the final
+[gate table](../borrow-baseline-001/gate-table.md), measured on 15 October 2026 on the post-performance
+integration candidate (BP-R11). Any later number change needs a decision-log row (FN1, GATE-CEIL1). The
+member's [schema table](gate-table.md) is kept as history.
+
+## Final rule (BP-R10, BP-R11, BP-R31; decision GATE-CEIL1)
+
+- Measurements run on the candidate that lands, after BUILD-RUNTIME-PATCH-001 is merged (BP-R11), with N=5, no
+  processor cap, in a coordinator-booked quiet window. Every timed command runs through
+  `F:/Buk/.buk/orchestration/borrow-programme/tools/heavy-exclusive.ps1`, which holds both machine-wide heavy
+  slots. `heavy.ps1 -Slots 1` holds one slot only and does not serialize, so it is not used (BP-R31 correction).
+  Process population and CPU noise are recorded before the window, after each group and at the end.
+- Time ceiling = max(N=5) x 1.5, rounded up to 100 ms. Memory ceiling = max compiler peak working set x 1.25,
+  rounded up to 1 MiB. Each row names its rule.
+- Exceptions:
+  - (a) A row whose current value is a defect owned by a later task takes its ceiling from the attributed
+    defect-free component, and the defect is a recorded exceedance. The C11 internal BND001 failure (exit 2, CMP001) gets a time-to-failure ceiling;
+    the failure is owned by T2.6.
+  - (b) Fuzz case, time, memory and detection budgets are labelled policy derived from fixed calibration prices
+    (generators arrive in T2.14).
+  - (c) The oracle suite-time row is the paired normal/oracle overhead x 1.5.
+
+## Post-performance counting
+
+After PERF-PARALLEL-001, inference counters come from `SolveEnv.CountPass`:
+- a speculative solve counts only when `applyPrecomputed` accepts it;
+- a discarded speculative solve is re-solved serially and counted once there;
+- summary component sizes are counted once over the schedule's components (size > 1, or a self-loop).
+
+So counts depend only on the serial schedule, and they are equal at BUK_JOBS 1, 2 and 8. The M2 regression asserts
+this, including that discards occur at jobs 2 and 8.
 
 ## Workload bytes and real dimensions
 
@@ -77,7 +104,7 @@ observations. Attribute current cost from authentic query dispositions, physical
 `contracts-inferred` computes, phase/wall/CPU and request-work facts with their
 declared bases. Fresh pass/work attribution needs a genuinely computing producer
 and an authenticated construction/request match; a transported snapshot alone
-does not establish it. Re-anchor this overlapping report route after PERF landing.
+does not establish it. This route was re-anchored after PERF landing (Post-performance counting above).
 
 ## Reproducible commands
 
@@ -148,6 +175,9 @@ own compiler host is started/stopped. Native oracle time is separate; grant and
 prepared-Std setup remains visible in workflow totals.
 
 ## C11 and future budgets
+
+**Outcome (15 October 2026): refuted and attributed; see the [gate table](../borrow-baseline-001/gate-table.md#c11-the-92-s-chained-generic-claim-t16-m-f3).**
+The pre-outcome method follows.
 
 C11 stays unresolved. Retain equivalent 4k/8k chained-generic sources and the
 1k/2k controls, current BND001/CMP001/stage and all N5 outcomes. Historical

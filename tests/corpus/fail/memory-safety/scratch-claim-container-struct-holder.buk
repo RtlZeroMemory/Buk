@@ -1,0 +1,55 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 47:9
+// C33 neighbour: a user struct holding the claim, built by a helper call, stored into the List.
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func Create(take state: Shared[State]): Resources { return Resources { Remaining: 2, State: take state }; }
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+    func One(change self): Resource { return Resource { State: self.State.Retain() }; }
+}
+struct Holder { Value: Resource; }
+func Wrap(change source: Resources): Holder { return Holder { Value: source.One() }; }
+enum HolderPolicy { Active }
+conform HolderPolicy to Discharge[Holder]
+{
+    func Discharge(take value: Holder) [noalloc, no_panic, no_trap] { value.Value.Close(); return; }
+}
+func Run(using policy: HolderPolicy, in storage: Allocator): List[Holder] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use source = Resources.Create(take state.Retain());
+        use items = try List[Holder].Create(1, discharge: policy);
+        items.AddReserved(Wrap(change source));
+        return take items;
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = HolderPolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

@@ -4,8 +4,8 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C |
-| Depends on | none across lanes; follows DECL-VIEWS-001 in lane G (IMPORTED-STATIC-MEMBER-001 landed in lane L1 by MEMBER-RESOLUTION-001) |
-| Unblocks | Std default methods on shared interfaces (for example `TextWriter` convenience methods) |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; none across lanes; follows DECL-VIEWS-001 in lane G (IMPORTED-STATIC-MEMBER-001 landed in lane L1 by MEMBER-RESOLUTION-001) |
+| Unblocks | IFACE-GENERIC-DEFAULT-001; STD-CORE-001 M4 (Kernel-owned default members of TextWriter, the forwarding interfaces and Iterator) |
 | Decisions | none new (projection identity owner, greenfield rules) |
 | Profile | stdlib-core |
 | Status | queued |

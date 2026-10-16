@@ -1,0 +1,94 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 87:5
+// C33 BP-R46 (B): the token views a Holder element of an outer List[Holder]; the helper stores
+// the claim inside a fresh Holder through it.
+module Main;
+import Std.Kernel.{Discharge};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}@must_drop struct Holder
+{
+    R: Resource;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.R.Close();
+        return;
+    }
+}
+enum HolderPolicy { Active }
+conform HolderPolicy to Discharge[Holder]
+{
+    func Discharge(take value: Holder) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+func PutH(slot: MutView[Holder], take r: Resource): bool
+{
+    use old = slot.Replace(Holder { R: take r });
+    return true;
+}
+func Run(using policy: HolderPolicy, in storage: Allocator): List[Holder] fails AllocError
+{
+    use outer = try Shared[State].Create(State { Value: 2 }, in: storage);
+    use items = try List[Holder].Create(0, discharge: policy);
+    try items.Reserve(1);
+    items.AddReserved(Holder { R: Resource { State: outer.Retain() } });
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        let span = items.AsMutableSpan();
+        match span.GetMutChecked(0) { .None => {}, .Some(slot) => { PutH(slot, Resource { State: state.Retain() }); }, };
+    }
+    return take items;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = HolderPolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

@@ -831,6 +831,16 @@ module internal BorrowExports =
             || BorrowIssue.captureDependencies recovery context.Origins value
                |> List.contains BorrowIssue.FrameEnvironment
 
+        // A returned value that keeps a scratch region's allocation backing lends nothing
+        // of it: its escape names the region (C33, round-1 P1), whatever else it carries.
+        let scratchLocals = (MirFacts.functionStructures () function').ScratchLocals
+
+        let scratchBacking =
+            unauthenticated
+            |> List.tryFind (fun (issue, _) ->
+                context.State.AllocationBackingLoans.Contains issue.Loan
+                && scratchLocals.Contains issue.Place.Root)
+
         match forgedDisjoint, unauthenticated, frameEnvironment with
         | true, _, _ ->
             RecoveryProblem.set recoveryProblem
@@ -840,10 +850,53 @@ module internal BorrowExports =
                 recoveryProblem
                 (violation FrameEnvironmentEscape (Some(block.Id, block.Instructions.Length)))
                 $"MIR061 a callable's frame environment cannot escape function#{FunctionId.value function'.FunctionId}"
-        | false, (issue, carrier) :: _, false ->
+        | false, first :: _, false ->
+            let issue, carrier = scratchBacking |> Option.defaultValue first
+
+            // A backing that reached the returned carrier through a write token's referent
+            // names that token and the call that retained it (writeTokenRetentions): the
+            // retention issued it on the referent, or forwarded it there. The referent is
+            // reached from the returned owner through the places the token views, so the
+            // returned carrier itself need not be the retention's target.
+            let issuedCarriers =
+                context.State.Issues
+                |> Seq.tryPick (fun (candidate, carriers) ->
+                    if candidate.Loan = issue.Loan then Some carriers else None)
+                |> Option.map Seq.toList
+                |> Option.defaultValue []
+
+            let retainedThrough =
+                context.Retentions
+                |> List.tryPick (fun retention ->
+                    match retention.WriteToken with
+                    | Some token when
+                        ((issue.Point = retention.IssuePoint
+                          && issuedCarriers
+                             |> List.exists (fun held ->
+                                 carries retention.Target held || carries held retention.Target))
+                         || (match
+                                 context.State.CarrierOrigins.ForwardedAt.TryGetValue(
+                                     (issue.Loan, retention.Target.Root)
+                                 )
+                             with
+                             | true, points -> points.Contains retention.Point
+                             | _ -> false))
+                        ->
+                        recovery.PointIds
+                        |> Seq.tryFind (fun pair -> pair.Value = retention.Point)
+                        |> Option.map (fun pair -> token, pair.Key)
+                    | Some _
+                    | None -> None)
+
+            let rule =
+                match scratchBacking, retainedThrough with
+                | Some _, Some(token, at) -> AllocationBackingEscape(RetainedPastScratchRegion(token, at))
+                | Some _, None -> AllocationBackingEscape PastScratchRegion
+                | None, _ -> BorrowedResultEscape
+
             RecoveryProblem.setRule
                 recoveryProblem
-                { violation BorrowedResultEscape (Some(block.Id, block.Instructions.Length)) with
+                { violation rule (Some(block.Id, block.Instructions.Length)) with
                     SourceLocal = Some issue.Place.Root }
                 $"MIR061 borrowed result cannot escape without an authenticated relation in function#{FunctionId.value function'.FunctionId}: {issue.Kind} {issue.Place} via {carrier}; declared={RelationDescriptor.relations function'.Relations}"
         | false, [], false -> ()
@@ -929,7 +982,7 @@ module internal BorrowExports =
                 recovery.Problem
                 { BorrowRecoveryFacts.violation
                       recovery
-                      BorrowedResultEscape
+                      (AllocationBackingEscape PastScratchRegion)
                       (Some(block.Id, block.Instructions.Length)) with
                     SourceLocal = Some owner }
                 "MIR061 a failure value is backed by a scratch region of this function"

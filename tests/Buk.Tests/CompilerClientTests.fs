@@ -157,7 +157,7 @@ module internal ClientFixture =
                 PipeOptions.CurrentUserOnly ||| PipeOptions.Asynchronous
             )
 
-        Task.Run(fun () ->
+        Helpers.dedicated (fun () ->
             use server = server
             server.WaitForConnectionAsync().Wait(TimeSpan.FromSeconds 60.0) |> ignore
 

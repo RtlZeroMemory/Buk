@@ -1071,3 +1071,213 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
   writer's unsafe x-field (`probes/bp-r53-x-field.buk`): a correct rejection with the wrong diagnostic and
   location (SEM351 at the field store instead of SEM202 at the reallocating Add). Today's SEM351 is the
   assertion in the BP-R22 probe test. Census 565 rows / 311 cases / 401 open.
+- BP-R61 (recorded only): Join(a)-family row `integration-observation/BP-R61/mutable-alias-retention`
+  (soundness, open under the Sprint 1 closure guard; owner FALLIBLE-TAKE-RECLAIM-001 / BB1, Sprint 4). A
+  MutView or MutableSpan to a caller-local place lets the callee keep the Take owner in caller-local
+  storage while `Committed(<callee>)` is published. Reduced case `probes/bp-r61-mutview-retention.buk`
+  (from rev-join r3 mutview): the BP-R32 theory asserts acceptance with exit 42 in both modes, no oracle
+  violation, and the published `Save: fallible-take-dispositions = parameter[1]=Committed(Eat)|Committed(Keep)`.
+  The siblings mutviewtake, mutviewstruct and spanalias stay unpinned (gap). Census 566 rows / 312 cases / 402 open.
+- C (re-merge of BUILD-RUNTIME-PATCH-001): `git merge --no-ff origin/main` (575622cc2) at `7b46c0751`,
+  tree `337d4826`; 27 files (build definition, lock files, `tools/buk.ps1`, test hardening), no conflicts.
+  The interim `NuGetAudit=false` override (BP-R5/R19) is dropped: the plain `pwsh ./tools/buk.ps1 build`
+  restore passed the audit, full Release rebuild 0 warnings/0 errors, `grants` PASS. Focused run through
+  heavy.ps1 (filter in `.buk/int-b3/c-filter.txt`: the merged test classes CompileHost, CompilerClient,
+  ImportAdmission, ImportFacts, LibraryArtifactCache, LibraryCompilationMemo, LinkReceipt, NativeImage,
+  Query, WorkerBudget, plus WireClosure, BorrowMatrixTool, BorrowRelation, DenseParity, RuntimeOracle and the
+  BorrowBaseline Ledger/Replay/Contract/Experiment and BorrowMatrix categories): 895/896, TRX
+  `.buk/test-results/7c8b926c…`. The one failure was mine, not the merge's: the BP-R32 closure guard refused
+  a programme ejection (OR5) of a Join(a) row in "raw failed cases stay open … accept programme ejection"
+  (BorrowBaselineReplayConsumerTests, a class my earlier runs had not selected). Ejection is not closure, so
+  the guard now admits `ejected` rows that stay programme-owned. Ledger + Replay classes 110/110 after the fix
+  (TRX `.buk/test-results/881c4a7d…`).
+
+## Claude INT-B4: main merge, H08 control (i) and the D command list
+
+- Main merge: `git merge --no-ff origin/main` (`92b77b247`, STD-REWRITE-PLAN-001, docs only: CONTEXT.md,
+  roadmap/roadmap.md, development/decision-log.md, new roadmap/slices and plan files) at `8ccccbeff`, no
+  conflicts; `check` PASS; build reused (no compiler input changed), plain restore, no NuGetAudit override.
+- H08 control (i), re-executed under BP-R60 with today's `#if` define (no new harness command). Scripts in
+  [evidence/int-b4-d](evidence/int-b4-d/):
+  1. `pwsh -NoProfile -File .buk/int-b4/prepare-image.ps1 -Kind h08` (copy: `prepare-image.ps1`): `git archive`
+     of HEAD (`8ccccbeff`, tree `5bd20056`, `roadmap/assessments` excluded) into the ignored
+     `.buk/int-b4/img-h08`, then `git apply --ignore-whitespace` of the tracked H08-window-002 patch
+     (`call-access-control.patch`, SHA-256 `794274ff…`; the only delta is the Mir project's
+     `DefineConstants` += `BUK_ORACLE_CALL_ACCESS_CONTROL`, [image-h08.diff](evidence/int-b4-d/image-h08.diff)),
+     then `dotnet build Buk.sln -c Release` there (0 warnings, 0 errors). Control Mir DLL `50849234…`
+     differs from the production Mir DLL `6819b48d…`.
+  2. `pwsh -NoProfile -File .buk/int-b4/h08-control.ps1 -Out .buk/int-b4/h08` (copy: `h08-control.ps1`), through
+     heavy.ps1: on the control image, `BUK_ORACLE_CONTROL_EXPECTED=1 dotnet test Buk.sln -c Release --no-build
+     --filter "FullyQualifiedName~H08 production sibling"` passed 1/1 (asserts ordinary exit 42 and oracle exit
+     221; [h08-control-image.trx](evidence/int-b4-d/h08-control-image.trx)); on the worktree's production image,
+     `pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~H08 production sibling"` passed 1/1 (SEM202 in both
+     modes; [h08-production.trx](evidence/int-b4-d/h08-production.trx)).
+  3. Liveness of the define: the control image with the expectation absent fails the production assertion
+     (1/1 failed, [h08-control-image-inverse.trx](evidence/int-b4-d/h08-control-image-inverse.trx)).
+  Control (i) is caught. Executed at `8ccccbeff`; H re-runs it only if a compiler source, the Mir project or
+  RuntimeOracleTests changes before the landing candidate.
+- D command list (BP-R10/R11/R31; runner [d-run.ps1](evidence/int-b4-d/d-run.ps1); every timed command through
+  `pwsh -NoProfile -File F:/Buk/.buk/orchestration/borrow-programme/tools/heavy-exclusive.ps1 -Command "<cmd>"`,
+  no processor cap; quiet snapshots before, after each group and after the last
+  ([quiet-snapshot.ps1](evidence/int-b4-d/quiet-snapshot.ps1): process population, busy processes, CPU noise
+  over 10 s, free commit and physical memory)). Each command was smoke-run once untimed (-Repeat 1, machine not
+  quiet) through heavy.ps1:
+
+  | Group | Gate rows | Command (output under `.buk/int-b4/d/`) | Smoke |
+  | --- | --- | --- | --- |
+  | borrow | Loan count, Summary SCCs | `./tools/buk.ps1 scale -Workloads borrow -LoanCounts @(8,32,64) -SummaryMembers @(2,8,32) -Repeat 5 -Seed 1 -SkipRust -Output <d>/borrow` | exit 0, 1.1 min |
+  | pathology | Chained generics, Large functions, C11 refutation | `./tools/buk.ps1 scale -Workloads pathology -PathologyGrowth -Repeat 5 -Seed 1 -SkipRust -Output <d>/pathology` | exit 0, 1.7 min; chained-generic-4000/8000 end in the C11 refusal (CMP001 BND001 relation budget in `Relations.solve`) after 7.7 s / 21.4 s, not ~92 s |
+  | dogfood | bsum, Rift (client and host routes) | `./tools/buk.ps1 scale -Workloads @('bsum','rift') -Repeat 5 -Seed 1 -OrdinaryBuilds -SkipRust [-ViaHost] -Output <d>/dogfood-cli` / `dogfood-host` | exit 0, 2.2 / 1.3 min |
+  | calibration | relation, borrow-program, bki-relation fuzz (R1, R2, P1, P2, B1, B2) | 5 × `./tools/buk.ps1 test -Filter '<the six calibration selections>'`; per-test durations from each TRX | 8/8 passed, 1.6 min |
+  | c11trace | C11 attribution (M-F3) | 3 × `./tools/buk.ps1 measure -Mode native -Manifest <d>/pathology/programs/pathology/chained-generic-4000/buk.toml -Trace -Output <d>/c11-trace-r<n>.json`, then `python attribute-trace.py <speedscope>` (on-CPU thread time per phase) | complete nettrace and Speedscope; measure exits 1 with the compiler's refusal (exit 2), as designed; smoke attribution: 78.5 % of on-CPU time inclusive in MirBorrow boundary verification (access collection), 0 % in `Relations.solve`, which refuses at its budget check |
+  | oracle | Memory-error oracle suite (BP-R10(c)) | 5 ABBA-interleaved pairs of `suite-side.ps1 -Side normal|oracle -Filter 'Category=Corpus'` | oracle side = the harness `test` route; normal side = the private image of `prepare-image.ps1 -Kind normal` (the suite request selects `none`), same `dotnet test` arguments; subset smoke 126/126 both sides, full normal corpus below |
+
+  The paired population is the corpus (every executed corpus program). The borrow-matrix sample cannot run
+  without the oracle: its artifact engines require a captured oracle completion, and the normal image fails 3 of 22
+  tests with tool-error (TRX `c7be8946…`). So the matrix sample has no separable normal side today; its row cell
+  states that reason instead of a number. Memory peaks come from the compiler reports in the scale results
+  (compiler peak working set; client-route peaks stay null, never substituted).
+  Full normal-corpus smoke: 4831/4831 passed, host interval 637 s (TRX `23ed232c…`, private image; untimed,
+  machine not quiet). Estimated quiet window: about 2.5 h (scale groups and calibration about 40 min, three
+  C11 traces about 2 min, five corpus pairs about 110 min, snapshots about 3 min).
+
+## Claude INT-B4: D (the gate table)
+
+- Window: QUIET GO 10:26, last timed run 12:38:53 (15 October 2026), `pwsh -NoProfile -File .buk/int-b4/d-run.ps1`
+  on `a38f31445` (tree `1aae454d`); every command through heavy-exclusive.ps1, no processor cap; all groups exited
+  as expected (the C11 traces exit 1 because measure propagates the compiler's refusal, exit 2). Quiet snapshots:
+  CPU 5.6 % before; 8.2, 2.1, 8.2, 7.9, 3.7 % after each group; 10.6 % at the end (browser activity, recorded as a
+  0.6-point deviation from the 10 % premise); no compiler, test or build process at either end.
+- Result: [gate table](../borrow-baseline-001/gate-table.md), every cell numeric or carrying a named reason; the
+  BP-R10/R11 rule in the measurements methodology, the table and decision-log row GATE-CEIL1 (M-F2); the member
+  schema table is marked superseded.
+- C11 (M-F3): refuted (chained-generic-4000 refusal 6.76 s median, 6.33-7.18 s, N=5, the same CMP001/BND001
+  refusal) and attributed by three traces (66-74 % of on-CPU time in MirBorrow boundary-loan derivation, 27-32 % in
+  BorrowSolve relation-input/access collection, 0 % in `Relations.solve`). T1.6 complete; CM05 rewritten.
+- Oracle suite (CM04): five ABBA corpus pairs, 4831/4831 on both sides in every pair, overhead median +4.6 s
+  (min -58.3, max +58.8; pair noise larger than the overhead), ceiling 88200 ms (BP-R10(c)).
+- Evidence: `evidence/int-b4-d/` (derived `gate-numbers.json`, scale summaries, borrow and pathology results,
+  suite pair JSONs with TRX hashes, quiet snapshots, C11 envelopes and attributions, scripts) and
+  `raw-manifest.json` (60 raw artifacts by path, size and SHA-256; kept in the writer worktree).
+
+## Claude INT-B4: H (landing candidate)
+
+- Main merge: `git merge --no-ff origin/main` (`5dc05545d`, STD-REWRITE-RATIFY-001, docs only), no conflicts.
+- Landing items (code-and-data candidate `687f1f303`, tree `c99bd1a9`):
+  - Lane C move (M-F1/K-F1): CONTEXT lane table and current-work note, `status/project-state.json` nextGoal,
+    roadmap and slices-README lane C heads now name BORROW-CORE-001; BORROW-BASELINE-001 and MEMORY-SAFETY-003 are
+    listed as landed; the slice's Status is landed.
+  - K-F8 provisional wording: fixed in the r2a batch (header and README); the bound test name keeps its executed
+    wording, with the reason stated in the contracts README.
+  - Stubs [RUNTIME-PACK-ROOT-001](../../slices/RUNTIME-PACK-ROOT-001.md) (BP-R48: identity r2 N1 and the
+    ResolvedAppHostPack note, reviewer file pinned by SHA-256; lane H) and
+    [WORKER-BUDGET-SCHEDULER-001](../../slices/WORKER-BUDGET-SCHEDULER-001.md) (BP-R63, with the harness r3 N2
+    `runGated` cleanup note; lane C), both registered in the lane tables.
+  - HIR054 census row `integration-observation/H/two-token-fn-HIR054` (internal-error, programme-owned, owner
+    BORROW-CORE-001 TOTAL-VERIFY, its TV-1): the C33 writer probe `wt9/wt-two-token-fn.buk` copied to
+    `probes/h-hir054-two-token-fn.buk` (header changed only) reproduces on this tree as infrastructure
+    ConsumerVerification "HIR054 invalid Copy read through View"; the BP-R22 census probe test asserts it; the
+    language-correct outcome is a located rejection (the author expects SEM351), never acceptance. The slice spec's
+    census pin was repinned after its Status edit. Ledger + Replay 110/110 (TRX `ac3db5c5…`).
+- Final re-anchor (T1.1, coordinator order after PRECHECK GO): anchored run on `687f1f303` with
+  `BUK_ORACLE_COMMIT=687f1f3037a2a1b83632aedea38258c6294467be`, `BUK_ORACLE_TREE=c99bd1a9a4cb5c579879781fadc8c0a21a7873a1`,
+  `BUK_ORACLE_ANCHOR=int-b4-final`, `BUK_ORACLE_COMMAND=pwsh ./tools/buk.ps1 test -Filter "Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests"`:
+  385/385 (BorrowBaselineLedger 84, BorrowBaselineContract 45, RuntimeOracle 80, BorrowBaselineProduction 32,
+  BorrowRelation 135, DenseParity 9), TRX kept as [evidence/int-b4-final/run.trx](evidence/int-b4-final/run.trx).
+  Ingestion (`.buk/int-b4/ingest.py`, adapted from INT-B3's): 17 BP-R32-theory summaries and 6 C33 records, the same
+  images before and after, give 15 rows post-performance observations. Their 24 earlier provisional observations
+  moved to `historicalObservations`. Outcomes are unchanged from INT-B3's run: C33 c1 42/125, c3 -1073741819/125,
+  c1-read 42/125; Join(a) seven 42/42, p-let rejected; C06 cohort 42 / 0xDDDDDDDD; BP-R45 42/89 vs poison;
+  BP-R49 103/125; BP-R61 42/42. The BP-R44/45/49/61 cohort-unanchored gaps are removed. `post-performance-refresh`
+  is removed from all 548 rows: rows with records are refreshed by them, and every other row was re-derived by the
+  validator on this tree. `phase` is `post-performance` (the schema's final value) and the baseline identity is the
+  anchor. Every row stays open unless adjudicated. Ledger + Replay 110/110 after ingestion (TRX `1b31d95f…`).
+
+## Claude INT-B4: final fix round r3 (docs and census data only)
+
+- GATE F1 (P2, BP-R78): the borrow-program fuzz row is priced per program across both native modes, compile
+  included, from P2's observed maximum: 7.14 s x 1.5 = 10800 ms per program. Landing soak: 500 programs in the
+  unchanged 90-minute wall budget. Detection cap: 200 programs, at most 36 min. The fuzz-policy rationale now
+  states the per-case pricing. GATE-CEIL1 and the methodology quote no borrow-program number. The Sprint 2 FUZZ
+  member's staged row text (`borrow-core-fuzz-001`, `roadmap/assessments/borrow-core-001/members/fuzz.md:41`)
+  quotes neither the old numbers nor the new ones (`<n>`/`<s>` placeholders and its observed detection at case 88);
+  that branch was not edited.
+- GATE F2: the chained-generics summary row now matches the detail table (6760 ms; 21996-22910 ms).
+- METHOD P3-1: T1.9 and CM10 are done, citing `687f1f303`. METHOD P3-2: the gate table names the C11 outcome once
+  as an internal BND001 failure (exit 2, CMP001), owned by T2.6. Its ceilings are time-to-failure ceilings, and the
+  methodology, GATE-CEIL1, T1.6 and CM05 use the same wording.
+- CONTRACT N3: the census row `member-observation/CONTRACT/C28/conditional-reborrow-loop-carried` no longer
+  carries the stale "not established" or "remains unreached" clauses. It says the SEM123 case pre-empts the
+  conflict and that `conditional-reborrow-backedge-live` proves the rejection.
+- CENSUS R1: the ingest template (`bp_argument` in `.buk/int-b4/ingest.py`) now uses BP-R40's wording for
+  accepted programs ("accepted; no failure facts (the probe has no fallible Take); …", with poison read, stale
+  read, oracle marker or ordinary run). The 16 affected current observations (C06 x8, BP-R45 x6, BP-R49
+  closure-token x2) were re-derived from the retained `evidence/int-b4-final/observations.json`, with outcome,
+  exit and diagnostic fields asserted equal. Nothing was rerun. The original artifacts were overwritten by the
+  later pre-check, which reran the theory without the anchor, so the retained evidence file is the source.
+- CENSUS R2: `provisionalAccounting.meaning` now describes post-performance counters. The block keeps its schema
+  name, because renaming it would need validator code.
+- SOLVER P3: only the oracle-backed rows (BP-R32 theory and C33 records) were ingested at the final re-anchor. The
+  census tooling has no mechanical TRX-to-observation ingestion for test-method rows, and building one would be
+  code. So the SOLVER rows (`claim/C04/*`, `claim/C05/*`, `claim/C20/*`, `member-observation/SOLVER/*`) keep
+  `current-execution`, although the `int-b4-final` run executed their tests (BorrowRelation 135,
+  BorrowBaselineProduction 32, DenseParity 9, all passed). Their current-execution observations are a Sprint 2 INT
+  item.
+- MERGE N1: WORKER-BUDGET-SCHEDULER-001 names the RuntimeOracleTests rendezvous (two-way `Barrier` over thread-pool
+  `Task.Run`) and the BorrowMatrixToolTests sharded build, to move onto `Helpers.dedicated` plus `runGated`.
+
+## Claude INT-B4: S3 fix (BP-R80, verification-mode-aware probe pins)
+
+- S3 on `b834b65b1` failed 11796/11797 (coordinator, TRX `487745b6…`). The failing test was
+  "BP-R28 census probes retain today's internal failures". S3 runs the suite under `BUK_VERIFY=shadow-assert`
+  (decision CORPUS1), and there the n1 consumer probe (`bp-r28-consumer-generic-step-abi002`) does not reach
+  ABI002. The pre-check had run under Production.
+- Every internal-failure probe was built in each mode through the CLI
+  ([probe-modes.ps1](evidence/int-b4-s3fix/probe-modes.ps1), outputs in
+  [probe-modes.json](evidence/int-b4-s3fix/probe-modes.json)). Seven probes give the same failure in both modes:
+  MIR062, MIR032, MIR061, HIR004, HIR054, BKI201 Close, and BKI201 Reject. Only the ABI002 probe differs:
+  - Production: `infrastructure: ConsumerVerification "ABI002 layout references an unknown type"`;
+  - shadow-assert: `internal compiler error: shadow-assert: {"case":"<Lib>","phase":"Instantiated","rule":"invariant","id":"MIR019","file":"","offset":-1}`,
+    the library's later-only MIR019 type-definition invariant, which Production skips;
+  - Paranoid: `internal compiler error: MIR019 invalid type definitions`.
+- Test-only fix: the BP-R28 pin reads the policy through `BuildRequest.verification` and asserts the exact failure
+  for each mode: ABI002 for Production and shadow-record, the shadow record's phase/rule/id for shadow-assert, and
+  MIR019 for Paranoid. It still fails if the probe compiles or reports user diagnostics. The other pins need no
+  change: the S3 suite under shadow-assert failed nothing else.
+- The census row `integration-observation/BP-R28/consumer-generic-step-ABI002` records the mode dependence: the
+  same internal-error class in every mode, owned by TOTAL-VERIFY TV-11, outcome unchanged.
+- Evidence, both modes through heavy.ps1, filter: Ledger, the Replay classes, Contract and RuntimeOracle, which
+  covers the BP-R22, BP-R28 and BP-R32 probes.
+  - Production: 235/235, TRX `7cec17dc…`.
+  - `BUK_VERIFY=shadow-assert`: 235/235, TRX `144faa3b…`.
+  - Each run: Ledger 84, Contract 45, RuntimeOracle 80, ReplayConsumer 21, ReplayPolicy 4, Replay 1; 19 probe tests.
+- Lesson for later sprints: a pre-check must also run under `BUK_VERIFY=shadow-assert`, as S3 does.
+
+## Claude INT-B4: S3 fix 2 (BP-R84, oracle linearity tests)
+
+- S3 attempt 2 on `f86249c3c` failed 11796/11797 (coordinator, TRX `2aac8b73…`) on RuntimeOracleTests
+  "oracle deep cons list teardown grows linearly with depth": depth 200000 took 73 ms and depth 400000 took 510 ms.
+  The machine was shared, and the same test had failed under load before and passed on a rerun. At 73 ms the
+  smaller depth is small enough for scheduler and timer noise to decide the ratio.
+- Test-only fix; the oracle is untouched.
+  - Both wall-clock linearity tests (deep cons-list teardown, scratch exits over a growing quarantine) keep the
+    minimum of three timed runs per depth (`oracleMilliseconds`, as BP-R63's allocation sample does) and the bound
+    double < 3.0 x single.
+  - Their depths rise to 500000/1000000 (teardown) and 250000/500000 (scratch), keeping the 2x relation and staying
+    at or below about 10^6 reservations, where the BP-R20 address index is constant per record.
+  - Each run appends both timings to a `oracle-linearity-*/samples.jsonl` test artifact, so the times are visible
+    on a pass too.
+- Robustness evidence: the two tests ran 10 times in a row in each BUK_VERIFY mode (Production and shadow-assert)
+  through heavy.ps1, while a heavy load ran intermittently in the other heavy slot (13 back-to-back
+  `scale -Workloads pathology -PathologyGrowth -Repeat 1` rounds). The load was not continuous: the log samples
+  `load-processes=0` for 10 of the 20 runs (Production 6, shadow-assert 4), so only about half the runs overlapped
+  the load (correction, soundness integration). Result: 20/20 runs passed, 2/2 tests each. The
+  smaller depth's minimum was 368-498 ms (teardown) and 402-503 ms (scratch), and the double/single ratio ranged
+  0.91-1.53 (bound 3.0). The teardown that BP-R20 fixed was quadratic and exceeded the two-minute run limit at depth
+  10^6, so a regression of that kind still fails these tests by a wide margin.
+- Class runs, once per mode (RuntimeOracle, Ledger and the Replay classes):
+  - Production: 190/190, TRX `2d74c707…`.
+  - shadow-assert: 190/190, TRX `e513e9f4…`.
+  - Each run: RuntimeOracle 80, Ledger 84, ReplayConsumer 21, ReplayPolicy 4, Replay 1.
+- Evidence files: [linearity-samples.json](evidence/int-b4-s3fix/linearity-samples.json) (all 40 samples) and
+  [linearity-10x.log](evidence/int-b4-s3fix/linearity-10x.log), with the runner script beside them.

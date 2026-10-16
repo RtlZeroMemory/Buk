@@ -9,7 +9,7 @@
 | Unblocks | [BORROW-CORE-001](BORROW-CORE-001.md) |
 | Decisions | FN1 (ratified); prepares the Sprint-4 owner decisions (T1.10) |
 | Profile | stdlib-core |
-| Status | queued (sprint of the accepted [Final Borrow Checker plan](../borrow-final-plan.md)) |
+| Status | landed (Sprint 1 of the accepted [Final Borrow Checker plan](../borrow-final-plan.md); [gate table](../assessments/borrow-baseline-001/gate-table.md), [integration record](../assessments/borrow-baseline-integration-001/integration-record.md)) |
 
 Line numbers are those of `2d5e2a3b`; re-anchor by function name after
 PERF-PARALLEL-001.

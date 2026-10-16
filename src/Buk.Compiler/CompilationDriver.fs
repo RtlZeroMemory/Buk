@@ -478,9 +478,6 @@ type internal CompilationDriver
         |> CompilerFailure.ofQueryResult
         |> Result.bind (Result.mapError UserDiagnostics)
 
-    let evaluate name compute =
-        evaluateWith QueryTransience.Refuse None name compute
-
     // Every phase demands the parse so that its query records the dependency; the route's parse
     // span times only this driver's first demand (later demands are retained hits), one span per
     // compile as at the base.

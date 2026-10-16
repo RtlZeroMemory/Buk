@@ -1,0 +1,24 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported current internal error HIR027 (loop body retires outer local), census row internal-error/c06-review-h27-loop-pattern-binding-HIR027
+// C06 review r2 probe h27 (pre-existing on origin/main 62e65c837 and on the merged tree): `var kk = k` on a pattern
+// binding inside a loop fails ConsumerVerification. Fail-closed; owner BORROW-CORE-001 TOTAL-VERIFY.
+module Main;
+struct P { X: u8; }
+export func Main(): i32 {
+    var a: [P; 4] = [P { X: 1 }; 4];
+    var w = a.AsMutableSpan();
+    var keep: Option[MutableSpan[P]] = .None;
+    var n: usize = 0;
+    var seen: u8 = 0;
+    while n < 2 {
+        let (h, t) = w.SplitAtMut(n + 1);
+        if keep is .Some(k) {
+            var kk = k;
+            var ki = kk.Mut();
+            if ki.Next() is .Some(e) { e.X = 7; seen = e.X; }
+        }
+        if n == 0 { keep = .Some(t); }
+        n = n + 1;
+    }
+    return i32.From(seen);
+}

@@ -545,7 +545,9 @@ function Get-UserCompilerFacts {
     $sourceAssemblies = @($projects | ForEach-Object { $_.assembly + '.dll' })
     $toolchain = Get-ToolchainReceipt
     $policy = [ordered]@{
-        schemaVersion = 1; composite = $false; selfContained = $false
+        schemaVersion = 1; composite = $false; selfContained = $true
+        # The self-contained host carries this runtime, whatever the selected SDK bundles.
+        hostRuntime = "Microsoft.NETCore.App/$(Get-RuntimePackPin)"
         toolchain = $toolchain; packs = $packs; activePacks = $active
         externalAssemblies = @($inputs | Where-Object { $_.name.EndsWith('.dll', [StringComparison]::Ordinal) -and $_.name -cnotin $sourceAssemblies })
         manifests = @($inputs | Where-Object { $_.name.EndsWith('.deps.json', [StringComparison]::Ordinal) -or $_.name.EndsWith('.runtimeconfig.json', [StringComparison]::Ordinal) })
@@ -568,11 +570,30 @@ function Get-AotLinkerIdentity {
     return $null
 }
 
+# The NativeAOT runtime packs the client links are SDK PackageDownloads: no lock entry
+# binds them, so their exact version and the restored package's content hash do.
+function Get-ClientNativeAotPacks($Assets) {
+    $runtimePacks = @(foreach ($download in @($Assets.project.frameworks.Values | ForEach-Object { @($_.downloadDependencies) })) {
+        if ($download.name -notmatch '^Microsoft\.NETCore\.App\.Runtime\.NativeAOT\.') { continue }
+        if ($download.version -notmatch '^\[([^,\]]+),\s*\1\]$') { throw "the client's NativeAOT runtime pack $($download.name) has no exact version" }
+        $version = $Matches[1]; $id = $download.name.ToLowerInvariant()
+        $hashPaths = @(foreach ($parent in $Assets.packageFolders.Keys) {
+            $path = [IO.Path]::Combine($parent, $id, $version, "$id.$version.nupkg.sha512")
+            if (Test-Path -LiteralPath $path -PathType Leaf) { $path }
+        })
+        if ($hashPaths.Count -ne 1) { throw "the client's NativeAOT runtime pack $($download.name) $version has no unique restored location; run restore then build" }
+        [ordered]@{ name = "$($download.name)/$version"; contentHash = [IO.File]::ReadAllText($hashPaths[0]).Trim() }
+    })
+    if ($runtimePacks.Count -eq 0) { throw 'the client has no NativeAOT runtime pack; run restore then build' }
+    return $runtimePacks
+}
+
 # The NativeAOT client's inputs: its verified Release IL outputs, the locked
-# ILCompiler packs, the publisher, the client project and the shared build inputs
-# (ILC properties live there and leave the IL unchanged), the toolchain receipt
-# and the platform linker (ruling R50). Equal facts let an image reuse the
-# previous image's client bytes instead of running ILC again.
+# ILCompiler packs, the content-hashed NativeAOT runtime packs, the publisher, the
+# client project and the shared build inputs (ILC properties live there and leave
+# the IL unchanged), the toolchain receipt and the platform linker (ruling R50).
+# Equal facts let an image reuse the previous image's client bytes instead of
+# running ILC again.
 function Get-UserClientFacts([object[]] $Projects, $Toolchain) {
     $directory = [IO.Path]::Combine($script:RepositoryRoot, 'src', 'Buk.Client', 'bin', 'Release', (Get-ReleaseTargetSuffix))
     $assets = Get-Content -LiteralPath (Join-Path $script:RepositoryRoot 'src/Buk.Client/obj/project.assets.json') -Raw | ConvertFrom-Json -AsHashtable
@@ -581,6 +602,8 @@ function Get-UserClientFacts([object[]] $Projects, $Toolchain) {
         [ordered]@{ name = $name; contentHash = $assets.libraries[$name].sha512 }
     })
     if ($packs.Count -eq 0) { throw 'the client has no locked ILCompiler pack; run restore then build' }
+    $runtimePacks = @(Get-ClientNativeAotPacks $assets)
+    $packs = @($packs) + @($runtimePacks | Sort-Object { $_.name })
     return Get-JsonIdentity ([ordered]@{
         inputs = @(Get-CompilerImageFiles $directory); packs = $packs
         publisher = Get-TrackedContentDigest @('tools/buk.ps1', 'src/Buk.Client/packages.lock.json')
@@ -620,6 +643,64 @@ function Write-UserCompilerReuseList([string] $Path, [string[]] $Names) {
     } finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary } }
 }
 
+# The compiler host is self-contained (decision RUNTIME-PATCH1): its apphost starts the
+# runtime the image carries, never an installed one. The published runtimeconfig must name
+# exactly the pinned Microsoft.NETCore.App as an included framework and no shared framework,
+# the apphost must be present, and the image's runtime host and core files must be the
+# active locked Runtime pack's bytes.
+function Get-RuntimeCoreFileNames {
+    if ($IsWindows) { return @('hostfxr.dll', 'hostpolicy.dll', 'coreclr.dll', 'clrjit.dll', 'System.Private.CoreLib.dll') }
+    return @('libhostfxr.so', 'libhostpolicy.so', 'libcoreclr.so', 'libclrjit.so', 'System.Private.CoreLib.dll')
+}
+
+# name -> SHA-256 of each runtime core file in the active locked Runtime pack at the pin.
+function Get-ActiveRuntimePackCoreFiles([string] $Pin) {
+    $rid = Split-Path -Leaf (Get-ReleaseTargetSuffix)
+    $assets = Get-Content -LiteralPath (Join-Path $script:RepositoryRoot 'src/Buk.Compiler/obj/project.assets.json') -Raw | ConvertFrom-Json -AsHashtable
+    $package = $assets.libraries["Microsoft.NETCore.App.Runtime.$rid/$Pin"]
+    if (-not $package) { throw "the compiler has no locked Microsoft.NETCore.App.Runtime.$rid $Pin; run restore then build" }
+    $locations = @(foreach ($parent in $assets.packageFolders.Keys) {
+        $path = Join-Path $parent $package.path
+        if (Test-Path -LiteralPath $path -PathType Container) { $path }
+    })
+    if ($locations.Count -ne 1) { throw "Microsoft.NETCore.App.Runtime.$rid $Pin has no unique restored location" }
+    $files = @{}
+    foreach ($name in Get-RuntimeCoreFileNames) {
+        $found = @(Get-ChildItem -LiteralPath (Join-Path $locations[0] "runtimes/$rid") -Recurse -File -Filter $name | Where-Object { $_.Name -ceq $name })
+        if ($found.Count -ne 1) { throw "Microsoft.NETCore.App.Runtime.$rid $Pin has no unique $name" }
+        $files[$name] = Get-FileSha256 $found[0].FullName
+    }
+    return $files
+}
+
+function Get-SelfContainedHostImageErrors([string] $Image, [string] $Pin, [hashtable] $RuntimeFiles) {
+    $errors = [Collections.Generic.List[string]]::new()
+    if (-not (Test-Path -LiteralPath (Join-Path $Image (Get-CompilerHostName)) -PathType Leaf)) { $errors.Add("the compiler image has no $(Get-CompilerHostName) apphost") }
+    $configPath = Join-Path $Image 'bukc-host.runtimeconfig.json'
+    if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) { $errors.Add('the compiler image has no bukc-host.runtimeconfig.json') }
+    else {
+        $config = (Read-Json $configPath).runtimeOptions
+        $names = @($config.PSObject.Properties.Name)
+        foreach ($shared in @('framework', 'frameworks')) { if ($names -ccontains $shared) { $errors.Add("the compiler image's runtimeconfig names a shared $shared") } }
+        $included = @($config.includedFrameworks)
+        if ($included.Count -ne 1 -or $included[0].name -cne 'Microsoft.NETCore.App' -or $included[0].version -cne $Pin) {
+            $errors.Add("the compiler image's runtimeconfig includes [$((@($included | ForEach-Object { "$($_.name) $($_.version)" })) -join ', ')], not exactly Microsoft.NETCore.App $Pin")
+        }
+    }
+    foreach ($name in @($RuntimeFiles.Keys | Sort-Object)) {
+        $path = Join-Path $Image $name
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $errors.Add("the compiler image has no $name") }
+        elseif ((Get-FileSha256 $path) -cne $RuntimeFiles[$name]) { $errors.Add("the compiler image's $name is not the pinned Runtime pack's file") }
+    }
+    return @($errors)
+}
+
+function Assert-SelfContainedHostImage([string] $Image) {
+    $pin = Get-RuntimePackPin
+    $errors = @(Get-SelfContainedHostImageErrors $Image $pin (Get-ActiveRuntimePackCoreFiles $pin))
+    if ($errors.Count) { throw "the compiler image is not self-contained on Microsoft.NETCore.App ${pin}: $($errors -join '; '); no user compiler was selected" }
+}
+
 function Publish-UserCompiler {
     Assert-ReleaseBuild
     $parent = Join-Path $script:RepositoryRoot '.buk/compiler'
@@ -650,13 +731,14 @@ function Publish-UserCompiler {
     if (Test-Path -LiteralPath $compiledList) { Remove-Item -LiteralPath $compiledList }
     $extension = Join-Path $script:RepositoryRoot 'tools/compiler-r2r.targets'
     $arguments = @('publish', (Join-Path $script:RepositoryRoot 'src/Buk.Compiler/Buk.Compiler.fsproj'), '--configuration', 'Release', '--no-build', '--no-restore', '--output', $image,
-        '-p:SelfContained=false', "-p:CustomAfterMicrosoftCommonTargets=$extension", "-p:BukR2RReuseList=$reuseList", "-p:BukR2RCompiledList=$compiledList",
+        "-p:CustomAfterMicrosoftCommonTargets=$extension", "-p:BukR2RReuseList=$reuseList", "-p:BukR2RCompiledList=$compiledList",
         "-p:BukR2RReuseDirectory=$(if ($validPrevious) { $previous.directory } else { $parent })")
     $watch = [Diagnostics.Stopwatch]::StartNew()
     if ((Invoke-Dotnet $arguments 'ReadyToRun publish') -ne 0) { throw 'ReadyToRun publish failed; no user compiler was selected' }
     $watch.Stop()
     Assert-ReleaseBuild
     if ((Get-JsonIdentity (Get-UserCompilerFacts)) -cne $identity) { throw 'compiler/publisher inputs changed during ReadyToRun publish; no user compiler was selected' }
+    Assert-SelfContainedHostImage $image
     $compiled = @(Get-Content -LiteralPath $compiledList | Where-Object { $_ })
     # The client beside bukc-host: the previous image's bytes when its facts are equal.
     if ($validPrevious -and $previous.facts.client -ceq $facts.client) {
@@ -780,6 +862,71 @@ function Invoke-Restore([switch] $Locked) {
     if ((Invoke-Dotnet @('tool', 'restore', '--configfile', $config) 'tool restore') -ne 0) { throw 'dotnet tool restore failed' }
     $arguments = @('restore', (Get-Workspace), '--configfile', $config) + @(if ($Locked) { '--locked-mode' })
     if ((Invoke-Dotnet $arguments 'package restore') -ne 0) { throw 'dotnet restore failed' }
+    Assert-RestoredRuntimePacks
+}
+
+# The runtime-family packs every restore resolved (decision RUNTIME-PATCH1). The SDK restores
+# its runtime and apphost packs as PackageDownloads, which no lock file records and NuGetAudit
+# does not audit, and takes a pack from its own installation (<dotnet root>/packs) without any
+# download when that installation holds the requested version. So every project's assets must
+# name each runtime-family download and library at exactly BukRuntimePackVersion, and every
+# project must obtain the runtime and apphost packs of both supported RIDs at the pin: as a
+# download, or from the selected SDK installation's packs directory at exactly the pin.
+# This harness check is the one owner of the restore-time pin; the R2R publish guard
+# (tools/compiler-r2r.targets) owns the publish-time crossgen and runtime packs.
+$script:RuntimeFamilyPackPattern = '^(Microsoft\.[A-Za-z]+\.App\.(Runtime|Host|Crossgen2)\..+|(runtime\.[^.]+\.)?Microsoft\.DotNet\.ILCompiler|Microsoft\.NET\.ILLink\.Tasks)$'
+
+function Get-RuntimePackPin([string] $Root = $script:RepositoryRoot) {
+    [xml] $props = Get-Content -LiteralPath (Join-Path $Root 'Directory.Build.props') -Raw
+    $pin = "$(@($props.SelectNodes('/Project/PropertyGroup/BukRuntimePackVersion'))[0].InnerText)".Trim()
+    if ($pin -notmatch '^\d+\.\d+\.\d+$') { throw "Directory.Build.props must pin BukRuntimePackVersion to an exact release, found '$pin'" }
+    return $pin
+}
+
+# The runtime and apphost packs every project must obtain at the pin: one of each for every
+# RuntimeIdentifier that Directory.Build.props names.
+function Get-RequiredRuntimePacks([string] $Root = $script:RepositoryRoot) {
+    [xml] $props = Get-Content -LiteralPath (Join-Path $Root 'Directory.Build.props') -Raw
+    $rids = @("$(@($props.SelectNodes('/Project/PropertyGroup/RuntimeIdentifiers'))[0].InnerText)".Split(';', [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object Trim | Where-Object { $_ })
+    if (-not $rids.Count) { throw 'Directory.Build.props names no RuntimeIdentifiers' }
+    return @(foreach ($rid in $rids) { "Microsoft.NETCore.App.Runtime.$rid"; "Microsoft.NETCore.App.Host.$rid" })
+}
+
+# The packs directory of the selected SDK installation (the SDK's NetCoreTargetingPackRoot).
+function Get-SdkPacksRoot { return Join-Path (Split-Path -Parent (Get-Command dotnet -ErrorAction Stop).Source) 'packs' }
+
+function Get-RestoredRuntimePackErrors([string] $Pin, [hashtable] $AssetsByProject, [string] $PacksRoot, [string[]] $Required) {
+    $errors = [Collections.Generic.List[string]]::new()
+    foreach ($project in @($AssetsByProject.Keys | Sort-Object)) {
+        $assets = $AssetsByProject[$project]
+        $downloads = @($assets.project.frameworks.Values | ForEach-Object { @($_.downloadDependencies) } | Where-Object { $_ })
+        foreach ($download in $downloads) {
+            if ($download.name -notmatch $script:RuntimeFamilyPackPattern) { continue }
+            if ($download.version -cne "[$Pin, $Pin]") { $errors.Add("$project downloads $($download.name) $($download.version), not $Pin") }
+        }
+        foreach ($library in @($assets.libraries.Keys)) {
+            $name, $version = $library -split '/', 2
+            if ($name -match $script:RuntimeFamilyPackPattern -and $version -cne $Pin) { $errors.Add("$project resolves $name $version, not $Pin") }
+        }
+        foreach ($name in $Required) {
+            if (@($downloads | Where-Object { $_.name -ceq $name }).Count) { continue }
+            $installed = [IO.Path]::Combine($PacksRoot, $name, $Pin)
+            if (-not (Test-Path -LiteralPath $installed -PathType Container)) { $errors.Add("$project does not download $name at $Pin, and the SDK installation has no $installed") }
+        }
+    }
+    return @($errors)
+}
+
+function Assert-RestoredRuntimePacks {
+    $pin = Get-RuntimePackPin
+    $assets = @{}
+    foreach ($project in @(Get-BuildProjectGraph)) {
+        $path = [IO.Path]::Combine($project.directory, 'obj', 'project.assets.json')
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "restore wrote no assets for $($project.path)" }
+        $assets[$project.path] = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
+    }
+    $errors = @(Get-RestoredRuntimePackErrors $pin $assets (Get-SdkPacksRoot) (Get-RequiredRuntimePacks))
+    if ($errors.Count) { throw "runtime-family packs outside BukRuntimePackVersion: $($errors -join '; ')" }
 }
 
 function Invoke-Format([switch] $Check) {
@@ -3873,6 +4020,179 @@ function Test-UserCompilerReferenceCatalogs {
     Write-Host 'PASS user compiler reference catalogs: transitive/diamond closure, unrelated cutoff, own-ref cutoff and missing-image refusal'
 }
 
+# The R2R publish guard (tools/compiler-r2r.targets) fails closed unless the SDK resolved
+# exactly the pinned BukRuntimePackVersion for both the crossgen and the runtime pack. A
+# fixture project imports the live targets with fake resolved pack items and runs only the
+# guard's hook target.
+function Test-CompilerR2RPackGuard {
+    $root = New-GeneratedDirectory 'buk-harness-r2r-guard-'
+    try {
+        $targets = [Security.SecurityElement]::Escape((Join-Path $script:RepositoryRoot 'tools/compiler-r2r.targets'))
+        $project = Join-Path $root 'guard.proj'
+        [IO.File]::WriteAllText($project, @"
+<Project>
+  <PropertyGroup>
+    <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
+    <PublishReadyToRunUseCrossgen2>true</PublishReadyToRunUseCrossgen2>
+    <Crossgen2TasksOverriden>false</Crossgen2TasksOverriden>
+    <PublishReadyToRunUseRuntimePackOptimizationData>false</PublishReadyToRunUseRuntimePackOptimizationData>
+    <BukR2RCompiledList>`$(MSBuildThisFileDirectory)compiled.txt</BukR2RCompiledList>
+  </PropertyGroup>
+  <ItemGroup>
+    <ResolvedCrossgen2Pack Include="Microsoft.NETCore.App.Crossgen2.fixture" NuGetPackageVersion="`$(FixtureCrossgen)" Condition="'`$(FixtureCrossgen)' != ''" />
+    <ResolvedRuntimePack Include="Microsoft.NETCore.App.Runtime.fixture" NuGetPackageVersion="`$(FixtureRuntime)" Condition="'`$(FixtureRuntime)' != ''" />
+  </ItemGroup>
+  <Import Project="$targets" />
+  <Target Name="_CreateR2RImages" />
+</Project>
+"@)
+        $pin = '1.2.3'; $other = '1.2.4'
+        foreach ($case in @(
+            @('pinned packs', $pin, $pin, $pin, $null),
+            @('unpinned crossgen pack', $pin, $other, $pin, 'unpinned crossgen pack'),
+            @('unpinned runtime pack', $pin, $pin, $other, 'unpinned runtime pack'),
+            @('no resolved packs', $pin, '', '', 'unpinned crossgen pack'),
+            @('empty pin', '', $pin, $pin, 'unpinned crossgen pack')
+        )) {
+            $output = & dotnet msbuild $project -nologo -nodeReuse:false -t:_CreateR2RImages "-p:BukRuntimePackVersion=$($case[1])" "-p:FixtureCrossgen=$($case[2])" "-p:FixtureRuntime=$($case[3])" 2>&1 | Out-String
+            $exitCode = $LASTEXITCODE
+            if ($null -eq $case[4]) {
+                if ($exitCode -ne 0) { throw "R2R pack guard refused $($case[0]): $output" }
+            }
+            elseif ($exitCode -eq 0 -or $output -notlike "*$($case[4])*") { throw "R2R pack guard case '$($case[0])' expected '$($case[4])', got exit $exitCode`: $output" }
+        }
+    }
+    finally { Remove-GeneratedDirectory $root 'buk-harness-r2r-guard-*' }
+    Write-Host 'PASS R2R pack guard: pinned packs pass; a crossgen or runtime mismatch, no resolved pack or an empty pin fails closed'
+}
+
+# The restored runtime-pack check (decision RUNTIME-PATCH1) on fixture assets: the pinned
+# graph passes; a wrong download version, a runtime-family library resolved only through the
+# libraries section, a missing apphost download (an SDK-installed pack) and an inexact pin fail
+# with the project, pack and version named.
+function Test-RestoredRuntimePacks {
+    $pin = '1.2.3'
+    $required = @('Microsoft.NETCore.App.Runtime.win-x64', 'Microsoft.NETCore.App.Runtime.linux-x64', 'Microsoft.NETCore.App.Host.win-x64', 'Microsoft.NETCore.App.Host.linux-x64')
+    $graph = {
+        $downloads = @(foreach ($pack in $required) { @{ name = $pack; version = "[$pin, $pin]" } })
+        @{ 'src/A/A.fsproj' = @{ project = @{ frameworks = @{ 'net10.0' = @{ downloadDependencies = $downloads } } }; libraries = @{ 'FSharp.Core/10.1.301' = @{}; "Microsoft.DotNet.ILCompiler/$pin" = @{} } } }
+    }
+    $withoutHost = { $a = & $graph; $d = $a['src/A/A.fsproj'].project.frameworks['net10.0']; $d.downloadDependencies = @($d.downloadDependencies | Where-Object { $_.name -cne 'Microsoft.NETCore.App.Host.win-x64' }); $a }
+    $root = New-GeneratedDirectory 'buk-harness-runtime-pin-'
+    try {
+        $packs = Join-Path $root 'packs'
+        New-Item -ItemType Directory -Force -Path (Join-Path $packs 'Microsoft.NETCore.App.Host.win-x64/1.2.2') | Out-Null
+        $errors = @(Get-RestoredRuntimePackErrors $pin (& $graph) $packs $required)
+        if ($errors.Count) { throw "restored runtime-pack check refused the pinned fixture: $($errors -join '; ')" }
+        $missing = [IO.Path]::Combine($packs, 'Microsoft.NETCore.App.Host.win-x64', $pin)
+        foreach ($case in @(
+            @('wrong download version', { $a = & $graph; $a['src/A/A.fsproj'].project.frameworks['net10.0'].downloadDependencies[0].version = '[1.2.2, 1.2.2]'; $a }, 'src/A/A.fsproj downloads Microsoft.NETCore.App.Runtime.win-x64 [1.2.2, 1.2.2], not 1.2.3'),
+            @('library-only runtime pack', { $a = & $graph; $a['src/A/A.fsproj'].libraries['Microsoft.NETCore.App.Runtime.win-x64/1.2.2'] = @{}; $a }, 'src/A/A.fsproj resolves Microsoft.NETCore.App.Runtime.win-x64 1.2.2, not 1.2.3'),
+            @('library-only ILCompiler', { $a = & $graph; $a['src/A/A.fsproj'].libraries['runtime.win-x64.Microsoft.DotNet.ILCompiler/1.2.2'] = @{}; $a }, 'src/A/A.fsproj resolves runtime.win-x64.Microsoft.DotNet.ILCompiler 1.2.2, not 1.2.3'),
+            @('SDK-installed apphost at another version', $withoutHost, "src/A/A.fsproj does not download Microsoft.NETCore.App.Host.win-x64 at 1.2.3, and the SDK installation has no $missing")
+        )) {
+            $errors = @(Get-RestoredRuntimePackErrors $pin (& $case[1]) $packs $required)
+            if (-not @($errors | Where-Object { $_.Contains($case[2]) }).Count) { throw "restored runtime-pack case '$($case[0])' expected '$($case[2])', got: $($errors -join '; ')" }
+        }
+        # An apphost pack the selected SDK installation holds at exactly the pin is not downloaded.
+        New-Item -ItemType Directory -Force -Path $missing | Out-Null
+        $errors = @(Get-RestoredRuntimePackErrors $pin (& $withoutHost) $packs $required)
+        if ($errors.Count) { throw "restored runtime-pack check refused an SDK-installed apphost at the pin: $($errors -join '; ')" }
+        foreach ($value in @('', '10.0', '[10.0.13]')) {
+            [IO.File]::WriteAllText((Join-Path $root 'Directory.Build.props'), "<Project><PropertyGroup><BukRuntimePackVersion>$value</BukRuntimePackVersion></PropertyGroup></Project>")
+            Assert-HarnessRejects "runtime pin '$value'" 'must pin BukRuntimePackVersion to an exact release' { Get-RuntimePackPin $root }
+        }
+        # The required packs follow the RuntimeIdentifiers that Directory.Build.props names.
+        [IO.File]::WriteAllText((Join-Path $root 'Directory.Build.props'), '<Project><PropertyGroup><RuntimeIdentifiers>win-x64;osx-arm64</RuntimeIdentifiers></PropertyGroup></Project>')
+        $derived = @(Get-RequiredRuntimePacks $root) -join ','
+        if ($derived -cne 'Microsoft.NETCore.App.Runtime.win-x64,Microsoft.NETCore.App.Host.win-x64,Microsoft.NETCore.App.Runtime.osx-arm64,Microsoft.NETCore.App.Host.osx-arm64') { throw "required runtime packs not derived from RuntimeIdentifiers: $derived" }
+        [IO.File]::WriteAllText((Join-Path $root 'Directory.Build.props'), '<Project><PropertyGroup /></Project>')
+        Assert-HarnessRejects 'no RuntimeIdentifiers' 'names no RuntimeIdentifiers' { Get-RequiredRuntimePacks $root }
+    }
+    finally { Remove-GeneratedDirectory $root 'buk-harness-runtime-pin-*' }
+    if ((Get-RuntimePackPin) -notmatch '^\d+\.\d+\.\d+$') { throw 'the live runtime pack pin is not exact' }
+    if (@(Get-RequiredRuntimePacks).Count -lt 2) { throw 'the live RuntimeIdentifiers derive no required runtime packs' }
+    Test-RestoreAssertsRuntimePacks
+    Write-Host 'PASS restored runtime packs: pinned graph and an SDK-installed apphost at the pin pass; wrong download, library-only pack, SDK-installed apphost at another version, inexact pin and missing RuntimeIdentifiers are refused; both restore modes assert'
+}
+
+# Both restore modes end in the restored-pack assertion: with dotnet stubbed, a locked and an
+# unlocked Invoke-Restore each run tool restore, package restore, then the assertion.
+function Test-RestoreAssertsRuntimePacks {
+    $seen = [Collections.Generic.List[string]]::new()
+    function Invoke-Dotnet([string[]] $Arguments, [string] $Reason) { $seen.Add("$Reason$(if ($Arguments -contains '--locked-mode') { ' locked' })"); return 0 }
+    function Assert-RestoredRuntimePacks { $seen.Add('assert') }
+    Invoke-Restore
+    Invoke-Restore -Locked
+    if (($seen -join ',') -cne 'tool restore,package restore,assert,tool restore,package restore locked,assert') { throw "restore did not end in the restored-pack assertion: $($seen -join ',')" }
+}
+
+# The self-contained image check (decision RUNTIME-PATCH1) on fixture images: the pinned
+# image passes; another included runtime version, a shared `framework` or `frameworks`, two
+# included frameworks, a missing apphost and a swapped or missing runtime core file are refused,
+# each with its message.
+function Test-SelfContainedHostImage {
+    $root = New-GeneratedDirectory 'buk-harness-self-contained-'
+    try {
+        $pin = '1.2.3'
+        $write = {
+            param([string] $Image, [string] $Options)
+            if (Test-Path -LiteralPath $Image) { Remove-Item -LiteralPath $Image -Recurse -Force }
+            New-Item -ItemType Directory -Path $Image | Out-Null
+            [IO.File]::WriteAllBytes((Join-Path $Image (Get-CompilerHostName)), [byte[]](1, 2, 3))
+            foreach ($name in Get-RuntimeCoreFileNames) { [IO.File]::WriteAllText((Join-Path $Image $name), "pinned $name") }
+            [IO.File]::WriteAllText((Join-Path $Image 'bukc-host.runtimeconfig.json'), "{ `"runtimeOptions`": { `"tfm`": `"net10.0`", $Options } }")
+        }
+        $pinned = '"includedFrameworks": [ { "name": "Microsoft.NETCore.App", "version": "1.2.3" } ]'
+        $image = Join-Path $root 'image'
+        & $write $image $pinned
+        $runtime = @{}; foreach ($name in Get-RuntimeCoreFileNames) { $runtime[$name] = Get-FileSha256 (Join-Path $image $name) }
+        $errors = @(Get-SelfContainedHostImageErrors $image $pin $runtime)
+        if ($errors.Count) { throw "self-contained image check refused the pinned fixture: $($errors -join '; ')" }
+        $core = @(Get-RuntimeCoreFileNames)[2]
+        foreach ($case in @(
+            @('another runtime version', '"includedFrameworks": [ { "name": "Microsoft.NETCore.App", "version": "1.2.2" } ]', $null, 'includes [Microsoft.NETCore.App 1.2.2], not exactly Microsoft.NETCore.App 1.2.3'),
+            @('shared framework', ($pinned + ', "framework": { "name": "Microsoft.NETCore.App", "version": "1.2.3" }'), $null, 'names a shared framework'),
+            @('shared frameworks', ($pinned + ', "frameworks": [ { "name": "Microsoft.NETCore.App", "version": "1.2.3" } ]'), $null, 'names a shared frameworks'),
+            @('two included frameworks', '"includedFrameworks": [ { "name": "Microsoft.NETCore.App", "version": "1.2.3" }, { "name": "Microsoft.AspNetCore.App", "version": "1.2.3" } ]', $null, 'not exactly Microsoft.NETCore.App 1.2.3'),
+            @('missing apphost', $pinned, { param($i) Remove-Item -LiteralPath (Join-Path $i (Get-CompilerHostName)) }, "has no $(Get-CompilerHostName) apphost"),
+            @('swapped runtime file', $pinned, { param($i) [IO.File]::WriteAllText((Join-Path $i $core), 'machine runtime') }, "$core is not the pinned Runtime pack's file"),
+            @('missing runtime file', $pinned, { param($i) Remove-Item -LiteralPath (Join-Path $i $core) }, "has no $core")
+        )) {
+            & $write $image $case[1]
+            if ($case[2]) { & $case[2] $image }
+            $errors = @(Get-SelfContainedHostImageErrors $image $pin $runtime)
+            if (-not @($errors | Where-Object { $_.Contains($case[3]) }).Count) { throw "self-contained image case '$($case[0])' expected '$($case[3])', got: $($errors -join '; ')" }
+        }
+    }
+    finally { Remove-GeneratedDirectory $root 'buk-harness-self-contained-*' }
+    Write-Host 'PASS self-contained host image: pinned image passes; another runtime, a shared framework(s), two frameworks, a missing apphost and a swapped or missing runtime file are refused'
+}
+
+# The client's NativeAOT runtime-pack facts on fixture assets: the version and the restored
+# content hash are bound; an inexact version, a missing restored pack and no pack are refused.
+function Test-ClientNativeAotPacks {
+    $root = New-GeneratedDirectory 'buk-harness-nativeaot-'
+    try {
+        $packName = 'Microsoft.NETCore.App.Runtime.NativeAOT.win-x64'; $id = $packName.ToLowerInvariant()
+        $writeHash = { param($version, $hash) $d = [IO.Path]::Combine($root, $id, $version); New-Item -ItemType Directory -Force -Path $d | Out-Null; [IO.File]::WriteAllText((Join-Path $d "$id.$version.nupkg.sha512"), $hash) }
+        & $writeHash '1.2.3' 'hash-a'; & $writeHash '1.2.4' 'hash-a'
+        $assets = { param($range) @{ packageFolders = @{ $root = @{} }; project = @{ frameworks = @{ 'net10.0' = @{ downloadDependencies = @(@{ name = $packName; version = $range }, @{ name = 'Microsoft.NETCore.App.Host.win-x64'; version = '[1.2.3, 1.2.3]' }) } } } } }
+        $base = Get-JsonIdentity @(Get-ClientNativeAotPacks (& $assets '[1.2.3, 1.2.3]'))
+        if ($base -cne (Get-JsonIdentity @([ordered]@{ name = "$packName/1.2.3"; contentHash = 'hash-a' }))) { throw 'NativeAOT pack facts do not name the exact version and content hash' }
+        if ((Get-JsonIdentity @(Get-ClientNativeAotPacks (& $assets '[1.2.4, 1.2.4]'))) -ceq $base) { throw 'a NativeAOT pack version change left the client facts unchanged' }
+        & $writeHash '1.2.3' 'hash-b'
+        if ((Get-JsonIdentity @(Get-ClientNativeAotPacks (& $assets '[1.2.3, 1.2.3]'))) -ceq $base) { throw 'a NativeAOT pack content change left the client facts unchanged' }
+        Assert-HarnessRejects 'inexact NativeAOT version' 'has no exact version' { Get-ClientNativeAotPacks (& $assets '[1.2.3, )') }
+        Assert-HarnessRejects 'unrestored NativeAOT pack' 'has no unique restored location' { Get-ClientNativeAotPacks (& $assets '[1.2.5, 1.2.5]') }
+        $without = & $assets '[1.2.3, 1.2.3]'
+        $without.project.frameworks['net10.0'].downloadDependencies = @($without.project.frameworks['net10.0'].downloadDependencies | Where-Object { $_.name -cne $packName })
+        Assert-HarnessRejects 'no NativeAOT pack' 'the client has no NativeAOT runtime pack' { Get-ClientNativeAotPacks $without }
+    }
+    finally { Remove-GeneratedDirectory $root 'buk-harness-nativeaot-*' }
+    Write-Host 'PASS client NativeAOT packs: version and content hash bound; inexact version, unrestored pack and no pack refused'
+}
+
 function Test-UserCompilerImages {
     $root = Join-Path ([IO.Path]::GetTempPath()) ('buk-harness-user-' + [guid]::NewGuid().ToString('N'))
     $parent = Join-Path $root 'images'
@@ -3963,6 +4283,10 @@ function Test-Harness([switch] $WithCompiler) {
     Test-ShadowAssertRouting
     Test-ScaleGenerator
     Test-UserCompilerReferenceCatalogs
+    Test-CompilerR2RPackGuard
+    Test-RestoredRuntimePacks
+    Test-SelfContainedHostImage
+    Test-ClientNativeAotPacks
     Test-UserCompilerImages
     Test-TestAffinity
     Test-InvocationRoot

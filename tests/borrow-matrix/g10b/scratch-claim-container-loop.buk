@@ -1,0 +1,91 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// Mirror of the corpus case tests/corpus/fail/memory-safety/scratch-claim-container-loop.buk.
+// C33 probe c3: the hand-written collect loop. Step moves the claim Next retained from its Change
+// receiver into its other Change input (BA8 callee escape). Before the fix the program ran and
+// crashed natively (0xC0000005) reading the freed scratch claim.
+module Main;
+import Std.Kernel.{Discharge};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+
+func AddItem(change items: List[Resource], take item: Resource): bool
+{
+    items.AddReserved(take item);
+    return true;
+}
+
+func Step(change source: Resources, change items: List[Resource]): bool
+{
+    return match source.Next()
+    {
+        .None => false,
+        .Some(item) => AddItem(change items, take item),
+    };
+}
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use source = Resources.Create(take state.Retain());
+        use items = try List[Resource].Create(0, discharge: policy);
+        var more = true;
+        while more
+        {
+            try items.Reserve(1);
+            more = Step(change source, change items);
+        }
+        return take items;
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

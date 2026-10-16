@@ -194,7 +194,7 @@ type RuntimeOracleTests() =
     let portableLink = NativeSupport.portableLink
     let captureLink = NativeSupport.captureLink
 
-    let build mode source =
+    let buildResult mode source =
         let root = Helpers.tempKernelSourcePackage source
         let output = Path.Combine(root, "out")
 
@@ -205,7 +205,8 @@ type RuntimeOracleTests() =
                 "baseline"
                 (Path.Combine(root, "buk.toml"))
                 output)
-        |> Helpers.get
+
+    let build mode source = buildResult mode source |> Helpers.get
 
     let assertMode mode (artifact: BuildArtifact) =
         Assert.Contains("|" + mode + "|", artifact.CodegenIdentity)
@@ -339,6 +340,22 @@ type RuntimeOracleTests() =
               Assert.False(NativeSupport.hasRuntimeOracleViolation stderr, stderr)
               yield watch.Elapsed.TotalMilliseconds ]
         |> List.min
+
+    // BP-R84: every linearity sample is appended to one artifact, so runs show the actual times.
+    let recordLinearity (name: string) (single: float) (double: float) =
+        let directory = Helpers.testArtifactRoot "oracle-linearity"
+        Directory.CreateDirectory directory |> ignore
+
+        File.AppendAllText(
+            Path.Combine(directory, "samples.jsonl"),
+            JsonSerializer.Serialize(
+                {| test = name
+                   single = single
+                   double = double |}
+            )
+            + "
+"
+        )
 
     let assertViolation (exit: int, stderr: string) =
         Assert.Equal(125, exit)
@@ -731,8 +748,12 @@ type RuntimeOracleTests() =
     let observedScratch mode source =
         // LayoutPlan represents Shared as one address; Resource's sole field is at zero.
         // AbiPlan/LlvmTypes put State's i32 payload after the four i64 control words.
+        // oracle_observe keeps the escaped claim's control address inside the scratch region;
+        // oracle_report reads its payload after the region and performs the escaped claim's
+        // release (the strong-count decrement normal cleanup would do), the write the oracle's
+        // quarantine sweep must catch.
         let observer =
-            "#include <stddef.h>\ntypedef unsigned long long U; struct StatePayload { int value; }; struct SharedStateControl { U strong; U weak; U provider; U context; struct StatePayload payload; }; struct Resource { struct SharedStateControl* state; }; _Static_assert(sizeof(int)==4 && sizeof(struct Resource)==8 && offsetof(struct Resource,state)==0, \"Resource/State ABI\"); _Static_assert(offsetof(struct SharedStateControl,payload)==32 && sizeof(struct SharedStateControl)==40 && offsetof(struct StatePayload,value)==0, \"Shared State payload ABI\"); __declspec(dllimport) void* GetStdHandle(unsigned int); __declspec(dllimport) int WriteFile(void*,const void*,unsigned int,unsigned int*,void*); int oracle_observe(const struct Resource* items){ int value=items[0].state->payload.value; char out[9]; unsigned int bits=(unsigned int)value; const char hex[]=\"0123456789abcdef\"; for(int i=0;i<8;i++) out[i]=hex[(bits >> ((7-i)*4)) & 15]; out[8]='\\n'; unsigned int written=0; WriteFile(GetStdHandle((unsigned int)-11),out,9,&written,0); return value; }"
+            "#include <stddef.h>\ntypedef unsigned long long U; struct StatePayload { int value; }; struct SharedStateControl { U strong; U weak; U provider; U context; struct StatePayload payload; }; struct Resource { struct SharedStateControl* state; }; _Static_assert(sizeof(int)==4 && sizeof(struct Resource)==8 && offsetof(struct Resource,state)==0, \"Resource/State ABI\"); _Static_assert(offsetof(struct SharedStateControl,payload)==32 && sizeof(struct SharedStateControl)==40 && offsetof(struct StatePayload,value)==0, \"Shared State payload ABI\"); __declspec(dllimport) void* GetStdHandle(unsigned int); __declspec(dllimport) int WriteFile(void*,const void*,unsigned int,unsigned int*,void*); static struct SharedStateControl* captured; int oracle_observe(const struct Resource* items){ captured=items[0].state; return 0; } int oracle_report(void){ int value=captured->payload.value; captured->strong-=1; char out[9]; unsigned int bits=(unsigned int)value; const char hex[]=\"0123456789abcdef\"; for(int i=0;i<8;i++) out[i]=hex[(bits >> ((7-i)*4)) & 15]; out[8]='\\n'; unsigned int written=0; WriteFile(GetStdHandle((unsigned int)-11),out,9,&written,0); return value; }"
 
         let artifact, objects = sourceWithNative mode "oracle_observe" source observer
         let raw = artifact.RawLlvmText.Value |> Helpers.get
@@ -1874,55 +1895,20 @@ type RuntimeOracleTests() =
                 | Error _ -> Assert.Fail("H08 failed outside the borrow contract")
                 | Ok _ -> Assert.Fail("the production compiler lost H08 CALL-ACCESS rejection")
 
+    // SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (ruling BP-R21): the original probes were accepted, and
+    // c3 crashed natively (0xC0000005) while the oracle caught c1 (exit 125 with the marker). Both
+    // are now rejected at compile time with SEM351 in either instrumentation mode, so neither builds.
     [<Theory; InlineData("c1"); InlineData("c3")>]
-    member _.``C33 original probes retain contract unsoundness independently of detection``(case: string) =
+    member _.``C33 original probes are rejected at compile time``(case: string) =
         let source =
             File.ReadAllText(Path.Combine(repository, "tests/fixtures/runtime-oracle/" + case + ".buk"))
 
-        let results =
-            [ for mode in [ "none"; "poison-quarantine-v1" ] do
-                  let artifact = build mode source
-                  assertMode mode artifact
-                  let directory = Path.GetDirectoryName artifact.ObjectPaths.Head
-                  let result = observeSource mode ("O20-O21-" + case) source artifact
-
-                  use record =
-                      JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "observation.json")))
-
-                  let stderr = record.RootElement.GetProperty("stderr").GetString()
-                  let marker = NativeSupport.hasRuntimeOracleViolation stderr
-
-                  let classification =
-                      if marker && result = 125 then
-                          "oracle-violation"
-                      elif not marker && result = 42 then
-                          "constant-return-non-detection"
-                      elif not marker && OperatingSystem.IsWindows() && result = -1073741819 then
-                          "observed-access-violation"
-                      else
-                          "unresolved"
-
-                  // Original probes are observations; the separate read-through control must be caught.
-                  File.WriteAllText(
-                      Path.Combine(directory, "c33-classification.json"),
-                      JsonSerializer.Serialize(
-                          {| caseId = case
-                             instrumentation = mode
-                             exitCode = result
-                             stdout = record.RootElement.GetProperty("stdout").GetString()
-                             stderr = stderr
-                             classification = classification
-                             contractStatus = "C33 remains contract-unsound independently of detection" |},
-                          JsonSerializerOptions(WriteIndented = true)
-                      )
-                  )
-
-                  yield result, stderr ]
-
-        // Complete both runs before checking marker coherence; no guessed exit is a golden.
-        for result, stderr in results do
-            if NativeSupport.hasRuntimeOracleViolation stderr then
-                assertViolation (result, stderr)
+        for mode in [ "none"; "poison-quarantine-v1" ] do
+            match buildResult mode source with
+            | Error(UserDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM351")
+            | Error failure -> Assert.Fail($"C33 {case} failed outside the borrow contract: %A{failure}")
+            | Ok _ -> Assert.Fail($"C33 {case} escapes its scratch region and must not build")
 
     // BP-R32: two confirmed contract violations stay open in Sprint 1, which changes no verdict.
     // C06 coincident liveness accepts a read through a span whose list reallocated, and the oracle
@@ -1932,7 +1918,10 @@ type RuntimeOracleTests() =
     // BP-R44 extends the C06 cohort (field store, method reading self, copy carrier). BP-R45 adds the
     // loop-carried call-result origins (LOOP-CALL-RESULT-ORIGINS-001): `let v = Pass(s)` in a loop
     // inherits only s's entry-value loans, so the reallocating Add before v's use is missed. BP-R49
-    // adds the C33 closure-captured write-token escape (SCRATCH-CLAIM-CONTAINER-ESCAPE-001).
+    // adds the C33 closure-captured write-token escape (SCRATCH-CLAIM-CONTAINER-ESCAPE-001). BP-R61
+    // adds Join(a)-family mutable-alias retention (a false published fact, not wrong code).
+    // The soundness integration (BORROW-SOUNDNESS-INTEGRATION-001) lands the four repairs and flips
+    // every case except BP-R61 to its rejection; BP-R61 stays an open contract row (BB1).
     // Each case writes one bp-r32-observation.json that the census anchors.
     [<Theory>]
     [<InlineData("bp-r32-c06-coincident-uaf")>]
@@ -1943,6 +1932,7 @@ type RuntimeOracleTests() =
     [<InlineData("bp-r45-loop-call-result-f9b")>]
     [<InlineData("bp-r45-loop-call-result-f9c")>]
     [<InlineData("bp-r49-closure-token-scratch-escape")>]
+    [<InlineData("bp-r61-mutview-retention")>]
     [<InlineData("join-a-p-assign")>]
     [<InlineData("join-a-p-let")>]
     [<InlineData("join-a-p-letty")>]
@@ -2044,32 +2034,41 @@ type RuntimeOracleTests() =
                 Assert.Equal("rejected", run.outcome)
                 Assert.Contains("SEM149", run.diagnosticIds)
         elif case.StartsWith("join-a-", StringComparison.Ordinal) then
-            Assert.Equal<string list>([ "Save: fallible-take-dispositions = parameter[1]=Committed(Eat)" ], facts)
+            // Join(a), repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration): a move of the
+            // Take parameter outside a recognised disposition site makes the path incomplete, so Save
+            // is SEM174 in both modes. A rejected program publishes no facts at all, so `facts` proves
+            // nothing here (BP-R90 F6); the rejection is the assertion.
+            for run in runs do
+                Assert.Equal("rejected", run.outcome)
+                Assert.Contains("SEM174", run.diagnosticIds)
+        elif case = "bp-r61-mutview-retention" then
+            // BP-R61: the owner kept through a MutView in caller-local storage is published as Committed(Keep).
+            Assert.Equal<string list>(
+                [ "Save: fallible-take-dispositions = parameter[1]=Committed(Eat)|Committed(Keep)" ],
+                facts
+            )
 
             for run in runs do
                 Assert.Equal("accepted", run.outcome)
                 Assert.Equal(System.Nullable<int> 42, run.exitCode)
                 Assert.False(NativeSupport.hasRuntimeOracleViolation run.stderr, run.stderr)
         elif case = "bp-r49-closure-token-scratch-escape" then
-            // BP-R49 C33 cohort: accepted in both modes; the oracle run reports the escaped claim.
+            // BP-R49 C33 cohort, repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness integration):
+            // the creator retains the scratch claim's allocation backing in the captured token's
+            // referent, so the escape is SEM351 in both modes and never builds.
             for run in runs do
-                Assert.Equal("accepted", run.outcome)
-
-            let oracle = runs |> List.find (fun run -> run.mode = "poison-quarantine-v1")
-            assertViolation (oracle.exitCode.Value, oracle.stderr)
+                Assert.Equal("rejected", run.outcome)
+                Assert.Contains("SEM351", run.diagnosticIds)
         else
+            // The C06 cohort (bp-r32-c06, bp-r44-c06-*), repaired by COINCIDENT-USE-LIVENESS-001: a use at
+            // a loan's own kill point keeps the loan live from its issue. The loop cohort
+            // (bp-r45-loop-call-result-*), repaired by LOOP-CALL-RESULT-ORIGINS-001: a call result in a
+            // loop inherits the loans its argument carries in from the previous trip. In both, the
+            // reallocating write before the stale read now conflicts: SEM202 in both modes, nothing builds
+            // (soundness integration).
             for run in runs do
-                Assert.Equal("accepted", run.outcome)
-            // The ordinary run reads freed heap bytes (no stable golden); the oracle run reads poison.
-            let oracle = runs |> List.find (fun run -> run.mode = "poison-quarantine-v1")
-            // f9c sums its three reads: 5 + the poisoned stale read + 42 = 0xDDDDDE0C (ordinary 5 + 42 + 42 = 89).
-            let poison =
-                if case = "bp-r45-loop-call-result-f9c" then
-                    0xDDDDDE0C
-                else
-                    0xDDDDDDDD
-
-            Assert.Equal(System.Nullable<int> poison, oracle.exitCode)
+                Assert.Equal("rejected", run.outcome)
+                Assert.Contains("SEM202", run.diagnosticIds)
 
     [<Fact>]
     member _.``C33 read through escaped scratch claim authentic paired control``() =
@@ -2080,9 +2079,13 @@ type RuntimeOracleTests() =
             let canonical =
                 File.ReadAllText(Path.Combine(repository, "tests/fixtures/runtime-oracle/c1.buk"))
 
+            // The control shares c1's types and iterator; since SCRATCH-CLAIM-CONTAINER-ESCAPE-001
+            // rejects c1's safe escape (SEM351), its claim leaves the scratch region only through
+            // the unsafe native observer, which keeps the address and reads it after the region.
             let recipe (text: string) =
                 let start = text.IndexOf("struct State", StringComparison.Ordinal)
-                text.Substring(start, text.IndexOf("export func Main", StringComparison.Ordinal) - start)
+                let ending = "conform Resources to Iterator;"
+                text.Substring(start, text.IndexOf(ending, StringComparison.Ordinal) + ending.Length - start)
 
             Assert.Equal(recipe canonical, recipe source)
 
@@ -2173,6 +2176,10 @@ type RuntimeOracleTests() =
     // quadrupled the oracle time; the bound below leaves margin for timing noise only.
     // This is a wall-clock cost regression (a quadratic owner fails it), not a measurement:
     // gate-table timings come only from the D protocol (REV-BB-GATE final r1 F5).
+    // BP-R84: each depth's time is the minimum of three runs (oracleMilliseconds), and the smaller
+    // depth is large enough (about 180 ms on the Sprint 1 machine) that scheduler and timer noise
+    // cannot dominate; at 200000 it took 73 ms and a loaded S3 run failed the ratio. Depths stay at
+    // or below about 10^6 reservations, where the oracle's address index is constant per record.
     [<Fact>]
     member _.``oracle deep cons list teardown grows linearly with depth``() =
         let source (depth: int) =
@@ -2182,17 +2189,20 @@ type RuntimeOracleTests() =
 
         let timed depth = oracleMilliseconds (source depth)
 
-        let single = timed 200000
-        let double = timed 400000
+        let single = timed 500000
+        let double = timed 1000000
+
+        recordLinearity "teardown" single double
 
         Assert.True(
             (double < 3.0 * single),
-            $"oracle teardown is not linear: depth 200000 took %.0f{single} ms, depth 400000 took %.0f{double} ms"
+            $"oracle teardown is not linear: depth 500000 took %.0f{single} ms, depth 1000000 took %.0f{double} ms"
         )
 
     // BP-R23: a scratch exit retires only its own region's records; it no longer sweeps the
     // whole quarantine, which made many scratch exits over a large quarantine quadratic.
-    // A wall-clock cost regression like the teardown test above, never measurement evidence.
+    // A wall-clock cost regression like the teardown test above, never measurement evidence; its
+    // depths follow the same BP-R84 rule (minimum of three runs, smaller depth not noise-dominated).
     [<Fact>]
     member _.``oracle scratch exits over a growing quarantine grow linearly``() =
         let source (depth: int) =
@@ -2202,12 +2212,14 @@ type RuntimeOracleTests() =
             + string depth
             + " { return 1; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
-        let single = oracleMilliseconds (source 100000)
-        let double = oracleMilliseconds (source 200000)
+        let single = oracleMilliseconds (source 250000)
+        let double = oracleMilliseconds (source 500000)
+
+        recordLinearity "scratch" single double
 
         Assert.True(
             (double < 3.0 * single),
-            $"oracle scratch exits are not linear: depth 100000 took %.0f{single} ms, depth 200000 took %.0f{double} ms"
+            $"oracle scratch exits are not linear: depth 250000 took %.0f{single} ms, depth 500000 took %.0f{double} ms"
         )
 
     // BP-R25: abnormal exits through the runtime's own handlers verify the quarantine, so a

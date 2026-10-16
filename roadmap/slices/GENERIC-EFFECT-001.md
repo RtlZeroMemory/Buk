@@ -4,8 +4,8 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C |
-| Depends on | IFACE-GENERIC-DEFAULT-001 (lane order only) |
-| Unblocks | `noalloc` output through `DisplayFormat` and other generic writers; Rift's move to `DisplayFormat` (FLAGSHIP-001) |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; IFACE-GENERIC-DEFAULT-001 (lane order only) |
+| Unblocks | STD-CORE-001 M4 (`noalloc` through generic writers); INTERP-002 (allocation-free `Print`); ASYNC-FRAMES-001; Rift's move to `DisplayFormat` (FLAGSHIP-001, IB3) |
 | Decisions | GE1, D2, DG1 |
 | Profile | stdlib-core |
 | Status | queued |

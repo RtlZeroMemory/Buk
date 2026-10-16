@@ -6,9 +6,9 @@
 | Minimum review tier | C (borrow retention, memory safety) |
 | Depends on | PERF-VERIFY-001 (landed) |
 | Unblocks | a sound `scratch` region for claims stored into Change containers |
-| Decisions | none yet |
+| Decisions | BA8 (enforced for allocation backing, ruling BP-R21); CB1 proposed (owner) |
 | Profile | foundation |
-| Status | queued (bug stub) |
+| Status | implemented on `slice/scratch-claim-container-escape-001` (split out of BORROW-CORE-001 T2.12, rulings BP-R16, BP-R21, BP-R24); lands after Sprint 1 with its own Tier-C review and S3; [record](../assessments/scratch-claim-container-escape-001/README.md) |
 
 > **Final Borrow Checker plan (accepted 13 October 2026):** member EXITS of [BORROW-CORE-001](BORROW-CORE-001.md) (Sprint 2, task T2.12). Claim C33 is contract-unsound because scratch storage escapes. [BORROW-BASELINE-001](BORROW-BASELINE-001.md) T1.4 records probes c1/c3 under the memory-error oracle; detection affects the runtime evidence, not the required fix. T2.12 unconditionally requires SEM351, including container-only shapes.
 
@@ -112,3 +112,13 @@ export func Main(in storage: Allocator): i32
   list; fix the one owner; no special case for `Collect`.
 - Regressions: c1 and c3 as corpus fail cases (SEM351) with borrow-matrix mirrors, and a
   valid neighbour that keeps the claim inside the region.
+
+## Outcome
+
+The owner is BA8's callee-escape rule, which did not count allocation backing as a dependency:
+c3's `Step` and Std.Kernel's `CollectStep` (c1) moved a claim carrying one Change input's scratch
+backing into another Change input. The fix, the four flipped `-valid`/run cases (now SEM351
+regressions with unsafe twins and CB1 census residuals), the located diagnostics for dependency
+generics, the kept Collect failure-path coverage and control (iii) are in the
+[record](../assessments/scratch-claim-container-escape-001/README.md). The Std rewrite carries c1,
+c3 and their neighbours as must-pass regressions.

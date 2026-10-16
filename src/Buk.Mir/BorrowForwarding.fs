@@ -552,27 +552,53 @@ module internal BorrowForwarding =
         let directBorrowResultValues = directBorrowResultValues context
         let reachesLoad = reachesLoad context propagation
         let reissued = propagation.Reissued
-        let mutable changed = false
+        let changed = ref false
+
+        // What the retention keeps (RetainedDependencies): a type-directed token retention
+        // forwards only the loans its referent can hold.
+        let kept (retention: CallRetention) (issue: LoanIssue) preservePayloadDependencies =
+            let backing = context.State.AllocationBackingLoans.Contains issue.Loan
+
+            match retention.Keeps with
+            | RetainedDependencies.Everything -> preservePayloadDependencies || backing
+            | RetainedDependencies.ViewLoans -> preservePayloadDependencies && not backing
+            | RetainedDependencies.AllocationBacking
+            | RetainedDependencies.ReferentBacking -> backing
+
+        let forward (retention: CallRetention) source preservePayloadDependencies =
+            for issue, carriers in context.State.Issues do
+                if
+                    kept retention issue preservePayloadDependencies
+                    && carriesLoan issue retention.Target
+                    && not (reissued.Contains(retention.IssuePoint, issue.Place, issue.Kind, retention.Target))
+                    && carriers
+                       |> Seq.exists (fun carrier -> carries carrier source || carries source carrier)
+                    && reachesLoad issue source retention.Point
+                then
+                    if recordCarrier context retention.Point None issue.Loan carriers retention.Target then
+                        changed.Value <- true
 
         for retention in context.Retentions do
-            for nested, prefix, selection, _ in directBorrowResultValues retention.Point retention.Value do
-                match forwardingSource context nested prefix selection with
-                | Some(source, _, preservePayloadDependencies) ->
-                    for issue, carriers in context.State.Issues do
-                        if
-                            (preservePayloadDependencies
-                             || context.State.AllocationBackingLoans.Contains issue.Loan)
-                            && carriesLoan issue retention.Target
-                            && not (reissued.Contains(retention.IssuePoint, issue.Place, issue.Kind, retention.Target))
-                            && carriers
-                               |> Seq.exists (fun carrier -> carries carrier source || carries source carrier)
-                            && reachesLoad issue source retention.Point
-                        then
-                            if recordCarrier context retention.Point None issue.Loan carriers retention.Target then
-                                changed <- true
+            match retention.Keeps with
+            // Another token input: the allocation backing that the places it views carry
+            // (its referent's container's and contents'), never its own loans (OD2b, rulings
+            // BP-R75, BP-R82).
+            | RetainedDependencies.ReferentBacking ->
+                match place context.Origins.Boundary.Calls.Definitions [] retention.Value with
+                | Some token ->
+                    for viewed in viewedAliases context.Origins token do
+                        forward retention viewed false
                 | None -> ()
+            | RetainedDependencies.Everything
+            | RetainedDependencies.ViewLoans
+            | RetainedDependencies.AllocationBacking ->
+                for nested, prefix, selection, _ in directBorrowResultValues retention.Point retention.Value do
+                    match forwardingSource context nested prefix selection with
+                    | Some(source, _, preservePayloadDependencies) ->
+                        forward retention source preservePayloadDependencies
+                    | None -> ()
 
-        changed
+        changed.Value
 
     let private forwardInvokedCaptures (context: ForwardingContext) propagation invokedCaptureStores =
         let mutable changed = false
@@ -1061,6 +1087,212 @@ module internal BorrowForwarding =
                || Map.tryFind typeId typeDefinitions
                   |> Option.exists (fun definition -> MirFacts.isViewDescriptor definition.Kind))
 
+    // The type at a place below a type, reading through a view's payload where its own
+    // type has no such projection (`a.B` through `a: MutView[VW]`), and through Box payloads
+    // as the view walk's places do (payloadTypeAt).
+    let rec private referentTypeAt (context: ForwardingContext) typeId (projections: PlaceProjection list) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+        let fixedArrays = context.Origins.Boundary.FixedArrays
+
+        match projections with
+        | [] -> Some typeId
+        | projection :: rest ->
+            let definition = Map.tryFind typeId typeDefinitions
+
+            let box, view =
+                match definition with
+                | Some { Kind = MirBox payload } -> Some payload, None
+                | Some { Kind = MirView payload }
+                | Some { Kind = MirMutView payload } -> None, Some payload
+                | _ -> None, None
+
+            match box with
+            | Some payload ->
+                if payload <> typeId then
+                    referentTypeAt context payload projections
+                else
+                    None
+            | None ->
+                match typeAtPlace typeDefinitions fixedArrays typeId [ projection ], view with
+                | Some next, _ -> referentTypeAt context next rest
+                | None, Some payload ->
+                    if payload <> typeId then
+                        referentTypeAt context payload projections
+                    else
+                        None
+                | None, None -> None
+
+    // The write tokens on a place's path: each prefix length whose type is a MutView or
+    // MutableSpan, with that type.
+    let private tokenPrefixes (context: ForwardingContext) (place: Place) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        match Map.tryFind place.Root context.State.LocalTypes with
+        | Some rootType ->
+            [ 0 .. place.Projections.Length ]
+            |> List.choose (fun length ->
+                referentTypeAt context rootType (List.take length place.Projections)
+                |> Option.filter (MirParameterPassing.writeToken typeDefinitions)
+                |> Option.map (fun typeId -> length, typeId))
+        | None -> []
+
+    // The types whose values can hold a write token, a type parameter or an erased interface
+    // (MirFacts.typesHoldingAny): a token whose referent has such a type reaches storage other
+    // than its own referent through it (z1, z2, ruling BP-R92).
+    let private tokenHolders (context: ForwardingContext) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        let tokens =
+            typeDefinitions
+            |> Map.toSeq
+            |> Seq.map fst
+            |> Seq.filter (MirParameterPassing.writeToken typeDefinitions)
+            |> Set.ofSeq
+
+        MirFacts.typesHoldingAny
+            ignore
+            typeDefinitions
+            context.Origins.Boundary.FixedArrays
+            (Set.union tokens context.Recovery.TypeParameters)
+
+    // Whether a token on the place's path has a referent that can hold a write token (or
+    // whose referent type is unknown): the place then reaches storage that no single token's
+    // referent names.
+    let private throughNestedToken (context: ForwardingContext) (holders: Lazy<Set<TypeId>>) (place: Place) =
+        tokenPrefixes context place
+        |> List.exists (fun (_, token) ->
+            match Map.tryFind token context.Origins.Boundary.Calls.Definitions with
+            | Some { Kind = MirMutView payload }
+            | Some { Kind = MirMutableSpan payload } -> holders.Value.Contains payload
+            | _ -> true)
+
+    // How a store through a write token lands (rulings BP-R46 B, BP-R89 to BP-R92). The
+    // caller retains its other arguments into a top-level token parameter's referent
+    // (BorrowIssue.writeTokenRetentions), so a store whose only token is that parameter, whose
+    // referent holds no token, is `CallerRetained`. Any other store through a token is
+    // `HeldToken` with the token's path: a token held inside an aggregate parameter (`vh.V`,
+    // `t.0`) or reached through another token's referent (`a.B`). No retention reaches that
+    // referent, so the store fails closed: only a value read out of that same token's own
+    // referent, through no nested token, is admitted. The token is the longest token-typed
+    // prefix of the written place (None when the place cannot be typed: nothing is admitted).
+    [<RequireQualifiedAccess>]
+    type private TokenStore =
+        | NotThroughToken
+        | CallerRetained
+        | HeldToken of token: PlaceProjection list option
+
+    let private tokenStore (context: ForwardingContext) holders target throughToken (destination: Place) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        let topLevelToken =
+            context.Recovery.Function.Parameters
+            |> List.exists (fun parameter ->
+                parameter.LocalId = target
+                && MirParameterPassing.writeToken typeDefinitions parameter.Type)
+
+        let tokens =
+            if destination.Root = target then
+                tokenPrefixes context destination
+            else
+                []
+
+        if not throughToken then
+            TokenStore.NotThroughToken
+        elif
+            topLevelToken
+            && (tokens |> List.map fst) = [ 0 ]
+            && not (throughNestedToken context holders destination)
+        then
+            TokenStore.CallerRetained
+        else
+            TokenStore.HeldToken(
+                tokens
+                |> List.tryLast
+                |> Option.map (fun (length, _) -> List.take length destination.Projections)
+            )
+
+    // The source text of a held token's path below its holder parameter (`V`, `0`, `A.B`),
+    // from the field names of the types along the path; an element is `[]`.
+    let private tokenPathText (context: ForwardingContext) (destination: Place) (token: PlaceProjection list) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        let rec fieldName visited typeId fieldId =
+            match Map.tryFind typeId typeDefinitions with
+            | Some definition when not (Set.contains typeId visited) ->
+                match
+                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                    |> List.tryFind (fun field -> field.FieldId = fieldId)
+                with
+                | Some field -> Some field.Name
+                | None ->
+                    match definition.Kind with
+                    | MirBox payload
+                    | MirView payload
+                    | MirMutView payload -> fieldName (Set.add typeId visited) payload fieldId
+                    | _ -> None
+            | _ -> None
+
+        match Map.tryFind destination.Root context.State.LocalTypes with
+        | Some rootType ->
+            token
+            |> List.indexed
+            |> List.map (fun (index, projection) ->
+                let owner = referentTypeAt context rootType (List.take index token)
+
+                match projection, owner with
+                | FieldProjection fieldId, Some owner
+                | CaseFieldProjection(_, fieldId), Some owner ->
+                    fieldName Set.empty owner fieldId |> Option.defaultValue "?"
+                | _ -> "[]")
+            |> String.concat "."
+        | None -> ""
+
+    // The input a leaf was read through (`source.GetChecked(0)`, then `r.State.Retain()`),
+    // with the input place read: directly, through a view local of it, or through a local copy
+    // of an input view (a `Span`), whose entry origin the recovery names at the leaf's
+    // definition. The leaf is defined in this body, yet its allocation backing is that input's.
+    let private inputRead (context: ForwardingContext) pointId origin (nested: MirValue) =
+        let function' = context.Recovery.Function
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+        let place = place typeDefinitions
+
+        let parameterOf (source: Place) =
+            function'.Parameters
+            |> List.tryFind (fun (parameter: MirParameter) -> parameter.LocalId = source.Root)
+            |> Option.map (fun parameter -> parameter, source)
+
+        compilerKnownOperandPlace
+            typeDefinitions
+            place
+            (BorrowAffine.affineValueFor context.Origins.Blocks context.Origins.Affine)
+            nested
+        |> Option.toList
+        |> List.collect (fun source ->
+            let viewed = viewedPlace context.Origins { Root = source.Root; Projections = [] }
+
+            [ source
+              { viewed with
+                  Projections = viewed.Projections @ source.Projections } ])
+        |> List.tryPick parameterOf
+        |> Option.orElseWith (fun () ->
+            let at =
+                match origin with
+                | DefinedAt point -> point
+                | _ -> pointId
+
+            compilerKnownLoan typeDefinitions nested
+            |> Option.bind (fun (operand, _, _) ->
+                borrowResultValues context (Some at) operand
+                |> List.tryPick (fun (view, _, selection, viewOrigin) ->
+                    if viewOrigin = EntryOrigin then
+                        place [] view
+                        |> Option.bind (fun source ->
+                            parameterOf
+                                { source with
+                                    Projections = source.Projections @ selection })
+                    else
+                        None)))
+
     // Whether a value stored into a writable parameter holds a callable another
     // parameter supplied that no retention names (G2c2): it carries its caller's
     // capture loans, which this body cannot see, so a callable moved between two Change
@@ -1068,13 +1300,94 @@ module internal BorrowForwarding =
     // (BoundarySignature.isRetentionSource). The allocation-backing recovery follows
     // callables to the parameters they come from. A closure's captures stored into
     // each other are its creator's to check.
-    let private storesIncomingCallable (check: RetentionCheck) capturedTogether target pointId value =
+    // C33 (BA8, ruling BP-R21 B): allocation backing is a dependency too. A value that
+    // carries another Change input's allocation backing (a Shared claim retained from
+    // it, though it lends nothing of it, or an owner moved out of it) is derived from
+    // that input, and a Change input is never a retention source, so storing it into
+    // this Change input escapes: the caller cannot see that its container now lives in
+    // the other argument's allocations (a scratch region's, c3). Whatever the source's
+    // mode: a Look or Take input's allocation backing is kept only within the stated or
+    // inferred retention (`retainedSource`), so a stated contract that does not name it
+    // cannot hide the store (round-1 F2, ruling BP-R27).
+    // A store through a write-token parameter (`slot.Replace(take next)`, throughToken with
+    // the target a MutView or MutableSpan parameter) lands in the caller's referent, which
+    // no contract can name as a retention target (OD2b): the caller's call retains every
+    // argument into that referent (BorrowIssue.writeTokenRetentions, rulings BP-R46 B and
+    // BP-R74), a callable with its capture loans included, and checks them there, so an
+    // input's allocation backing or callable stored through it is admitted. Another token
+    // input keeps only its referent's backing there (OD2b, ruling BP-R75): an owner or claim
+    // moved or read out of it is admitted, a callable it leads to stays an escape, and so
+    // does a callee-local region's backing (storesLocalAllocation).
+    // A store through a token held inside an aggregate parameter (a Take struct or tuple,
+    // `vh.V.Set(take h)`) or reached through another token's referent (`a.B.Set(take h)`,
+    // a token whose referent holds tokens) has no caller retention (TokenStore.HeldToken,
+    // rulings BP-R89 to BP-R92), so it fails closed. Only a value read out of that token's
+    // own referent, through no nested token, is admitted; any other input's value (a sibling
+    // field of the same aggregate, another token's referent) and any value this body read
+    // through an input escapes, whatever retention, closure capture or contract it has, since
+    // none of them reaches that referent. Likewise a value read through a token another
+    // parameter holds inside an aggregate or through a nested token: the caller keeps only a
+    // top-level token's own referent backing.
+    // The result: each offending parameter, and whether the stored value is its callable.
+    let private incomingDependencies (check: RetentionCheck) target throughToken (destination: Place) pointId value =
         let context = check.Context
         let recovery = context.Recovery
         let function' = recovery.Function
-        let place = place context.Origins.Boundary.Calls.Definitions
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+        let place = place typeDefinitions
+        let holders = lazy (tokenHolders context)
+
+        let store = tokenStore context holders target throughToken destination
+        let tokenReferent = (store = TokenStore.CallerRetained)
+
+        let heldToken =
+            match store with
+            | TokenStore.HeldToken token -> Some token
+            | TokenStore.NotThroughToken
+            | TokenStore.CallerRetained -> None
+
+        // A place under the held token itself, through no nested token: its own referent.
+        let ownTokenReferent (source: Place) =
+            source.Root = target
+            && heldToken
+               |> Option.flatten
+               |> Option.exists (fun token ->
+                   source.Projections.Length >= token.Length
+                   && List.take token.Length source.Projections = token)
+            && not (throughNestedToken context holders destination)
+            && not (throughNestedToken context holders source)
+
+        // A source the caller's retention into a top-level token's referent does not cover:
+        // read through a token held inside an aggregate, or through a nested token.
+        let uncoveredSource (source: Place) =
+            tokenPrefixes context source |> List.exists (fun (length, _) -> length > 0)
+            || throughNestedToken context holders source
+
+        let closureCapturesOfThis =
+            Map.tryFind function'.FunctionId context.ClosureCaptures
+            |> Option.defaultValue Set.empty
+
+        let capturedTogether (source: Place) =
+            closureCapturesOfThis.Contains target
+            && closureCapturesOfThis.Contains source.Root
 
         let graph = graphFor recovery.Boundary recovery.Graphs function'
+
+        let inputRead = inputRead context pointId
+
+        // Another token input a leaf was read through: a top-level token's referent backing
+        // the caller retains (ruling BP-R75); only its callable escapes. A token held inside
+        // another parameter, or a nested token, has no caller retention, so its allocation
+        // backing escapes too (rulings BP-R91 n5, BP-R92).
+        let tokenInput callable origin (nested: MirValue) =
+            inputRead origin nested
+            |> Option.filter (fun (parameter: MirParameter, source) ->
+                parameter.LocalId <> target
+                && holdsWriteToken context.Origins parameter.Type
+                && (callable
+                    || not (MirParameterPassing.writeToken typeDefinitions parameter.Type)
+                    || uncoveredSource source))
+            |> Option.map fst
 
         recoverAllocationBacking
             recovery
@@ -1084,20 +1397,67 @@ module internal BorrowForwarding =
             (Some pointId)
             (Some pointId)
             value
-        |> List.exists (fun (nested: MirValue, _, selection, origin) ->
-            origin = EntryOrigin
-            && recovery.CallableTypes.Contains nested.Type
-            && (place [] nested
-                |> Option.exists (fun source ->
+        |> List.choose (fun (nested: MirValue, _, selection, origin) ->
+            let callable = recovery.CallableTypes.Contains nested.Type
+
+            let allocationBacked = recovery.AllocationBackedTypes.Contains nested.Type
+
+            // A held token's referent keeps a parameter allocator's backing too: the caller
+            // may pass a scratch allocator, and retains it nowhere there (z6).
+            let heldAllocator = heldToken.IsSome && nested.Type = recovery.Builtins.Allocator
+
+            if origin = EntryOrigin && (callable || allocationBacked || heldAllocator) then
+                place [] nested
+                |> Option.bind (fun source ->
                     let source =
                         { source with
                             Projections = source.Projections @ selection }
 
-                    source.Root <> target
-                    && not (capturedTogether source)
-                    && not (retainedSource check target source)
-                    && function'.Parameters
-                       |> List.exists (fun (parameter: MirParameter) -> parameter.LocalId = source.Root))))
+                    let parameter =
+                        function'.Parameters
+                        |> List.tryFind (fun (parameter: MirParameter) -> parameter.LocalId = source.Root)
+
+                    // A callable another token input leads to: a caller or a closure's
+                    // creator retains only that token's referent backing (ruling BP-R75),
+                    // never the capture loans of a callable kept there.
+                    let tokenCallable =
+                        tokenReferent
+                        && callable
+                        && parameter
+                           |> Option.exists (fun parameter -> holdsWriteToken context.Origins parameter.Type)
+
+                    if heldToken.IsSome then
+                        // No retention reaches the held token's referent (BP-R89, BP-R92).
+                        if ownTokenReferent source then
+                            None
+                        else
+                            parameter |> Option.map (fun parameter -> parameter, callable)
+                    elif
+                        source.Root <> target
+                        && (tokenCallable || not (capturedTogether source))
+                        && not (retainedSource check target source)
+                    then
+                        parameter
+                        |> Option.filter (fun _ -> not tokenReferent || tokenCallable || uncoveredSource source)
+                        |> Option.map (fun parameter -> parameter, callable)
+                    else
+                        None)
+            // Read through an input here and stored through a held token (BP-R91 n1, n3,
+            // n4): nothing retains it there, unless it was read out of that token's own
+            // referent.
+            elif heldToken.IsSome && (callable || allocationBacked) then
+                inputRead origin nested
+                |> Option.filter (fun (_, source) -> not (ownTokenReferent source))
+                |> Option.map (fun (parameter, _) -> parameter, callable)
+            // Read through another token input here (`source.GetChecked(0)`, then a claim
+            // or a callable of its element): its allocation backing is that token's
+            // referent backing, which the caller retains (ruling BP-R75) for a top-level
+            // token; a callable, or a token held inside an aggregate or nested, escapes.
+            elif tokenReferent && (callable || allocationBacked) then
+                tokenInput callable origin nested
+                |> Option.map (fun parameter -> parameter, callable)
+            else
+                None)
 
     // A Change parameter that carries the allocation backing of a local allocator (a
     // scratch block's) outlives that allocation (G10B2), and one carrying a parameter
@@ -1251,7 +1611,7 @@ module internal BorrowForwarding =
         // capture refers to storage the store outlives. A copied closure-holding
         // place carries its closures' capture loans, unless it is a retained
         // source's value (a Take callable parameter); another parameter's callable
-        // is storesIncomingCallable's.
+        // is incomingDependencies'.
         let storesCapture =
             captureDependencies recovery origins value
             |> List.exists (function
@@ -1271,7 +1631,8 @@ module internal BorrowForwarding =
         || storesDirectBorrow
         || storesCarriedLoan
         || (writable && storesCapture)
-        || (writable && storesIncomingCallable check capturedTogether target pointId value)
+        || (writable
+            && not (incomingDependencies check target throughToken destination pointId value).IsEmpty)
         || (writable
             && storesRetainedValue check visited target throughToken destination pointId (storedPlaces false))
         || (writable
@@ -1303,7 +1664,8 @@ module internal BorrowForwarding =
         |> List.exists (fun local ->
             check.Context.Retentions
             |> List.filter (fun retention ->
-                retention.Target.Root = local
+                retention.Keeps <> RetainedDependencies.ReferentBacking
+                && retention.Target.Root = local
                 && storedPlaces
                    |> List.exists (fun source ->
                        source.Root = local
@@ -1383,19 +1745,78 @@ module internal BorrowForwarding =
                                   carries carrier source
                                   && carrierReaches recovery check.Context.State.CarrierOrigins issue source pointId)))
 
+            // A value that keeps another input's allocation backing lends nothing: its
+            // escape names both inputs (C33, round-1 P1).
+            let allocationBacking =
+                if frameEnvironment || not (throughToken || writableParameter check.Context target) then
+                    None
+                else
+                    incomingDependencies check target throughToken written pointId value
+                    |> List.tryFind (fun (_, callable) -> not callable)
+                    |> Option.map fst
+
+            // A stored value backed by a scratch region of this body names the region (C33,
+            // round-1 P1), as an exit past the region does.
+            let localRegion =
+                if frameEnvironment || allocationBacking.IsSome then
+                    None
+                else
+                    check.Context.State.Issues
+                    |> Seq.tryPick (fun (issue, carriers) ->
+                        if
+                            check.Context.State.AllocationBackingLoans.Contains issue.Loan
+                            && (MirFacts.functionStructures () function').ScratchLocals.Contains issue.Place.Root
+                            && carriers
+                               |> Seq.exists (fun carrier ->
+                                   stored
+                                   |> List.exists (fun source ->
+                                       carries carrier source
+                                       && carrierReaches
+                                           recovery
+                                           check.Context.State.CarrierOrigins
+                                           issue
+                                           source
+                                           pointId))
+                        then
+                            Some issue.Place.Root
+                        else
+                            None)
+
             RecoveryProblem.setRule
                 recoveryProblem
                 { Rule =
-                    if frameEnvironment then
-                        FrameEnvironmentEscape
-                    else
-                        BorrowedResultEscape
+                    match allocationBacking, localRegion with
+                    | _ when frameEnvironment -> FrameEnvironmentEscape
+                    | Some parameter, _ ->
+                        if throughToken then
+                            // Through a write token: no contract can name its referent (OD2b), so the
+                            // escape names the token and its holder (rulings BP-R89, BP-R92).
+                            let holders = lazy (tokenHolders check.Context)
+
+                            let path =
+                                match tokenStore check.Context holders target throughToken written with
+                                | TokenStore.HeldToken(Some token) -> tokenPathText check.Context written token
+                                | _ -> ""
+
+                            let nested = throughNestedToken check.Context holders written
+
+                            let holderMode =
+                                function'.Parameters
+                                |> List.tryFind (fun candidate -> candidate.LocalId = target)
+                                |> Option.map _.Mode
+                                |> Option.defaultValue Look
+
+                            AllocationBackingEscape(ThroughWriteToken(target, path, nested, parameter.Mode, holderMode))
+                        else
+                            AllocationBackingEscape(IntoChangeInput(target, parameter.Mode))
+                    | None, Some _ -> AllocationBackingEscape PastScratchRegion
+                    | None, None -> BorrowedResultEscape
                   FunctionId = function'.FunctionId
                   Location =
                     recovery.PointIds
                     |> Seq.tryFind (fun pair -> pair.Value = pointId)
                     |> Option.map _.Key
-                  SourceLocal = None }
+                  SourceLocal = allocationBacking |> Option.map _.LocalId |> Option.orElse localRegion }
                 $"MIR061 borrowed result cannot escape into {destination}"
 
     // A call result whose only dependency is the storage of this body's own allocator
@@ -1865,9 +2286,13 @@ module internal BorrowForwarding =
         // A retention into a parameter's token place whose value holds no write token
         // stores through the token (`vh.V.Replace(take h)`, FR1 B1); a token retained
         // there rebinds it (a Repoint call), which writes the parameter's own storage.
+        // A token input's referent backing is no stored value: the caller retains it
+        // (ruling BP-R75).
         let retainedStores =
             context.Retentions
-            |> List.filter (fun retention -> retention.Point = pointId)
+            |> List.filter (fun retention ->
+                retention.Point = pointId
+                && retention.Keeps <> RetainedDependencies.ReferentBacking)
             |> List.choose (fun retention ->
                 let written = writtenPlace context retention.Target
 
