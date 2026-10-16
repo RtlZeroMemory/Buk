@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM359 @ 11:53
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class C/A unsafe twin: under class A
+// this write to x while n is live must be SEM202 (today SEM359).
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Node { V: Span[u8]; Next: Option[Box[Node]]; }
+func Mk(a: Span[u8]): Node { return Node { V: a, Next: Option[Box[Node]].None }; }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; let f: func(Span[u8]): Node = Mk; let n = f(x.AsSpan()); x[0] = 7; return i32.From(Byte(n.V)); }
