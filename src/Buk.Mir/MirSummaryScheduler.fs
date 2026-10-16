@@ -1699,7 +1699,6 @@ module internal MirSummaryScheduler =
                         interfaceArguments
                 with
                 | Some interface', ExactConformance(conformance, _) ->
-                    if System.Environment.GetEnvironmentVariable "BUK_DBG_R15" = "1" then eprintfn "DBG15 conf %A" conformance.AssociatedRelations
                     interface'.Methods
                     |> List.forall (fun method' ->
                         match

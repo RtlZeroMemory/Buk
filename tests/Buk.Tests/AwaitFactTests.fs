@@ -575,9 +575,9 @@ type AwaitFactTests() =
     // R38: the borrow-matrix awaits whose rejection only a later phase produced at the parent,
     // with the parent's diagnostics (line:column of src/main.buk).
     static member RoutedMatrixCases: obj array seq =
-        [ "g2b2/rr15b-generic-iterator-pull.buk", "SEM202 30:1; SEM202 30:1; SEM202 34:17"
-          "g2b2/rr15b-pull-item-kept-across-write.buk", "SEM202 26:1; SEM202 26:1; SEM202 30:17; SEM202 31:5"
-          "g2b2/rr15d-generic-iterator-first-item.buk", "SEM202 26:5" ]
+        // rr15b-generic-iterator-pull and rr15d-generic-iterator-first-item are accepted since
+        // BORROW-PRECISION-REPAIRS-001 R1; their unsafe twin keeps the routed rejection.
+        [ "g2b2/rr15b-pull-item-kept-across-write.buk", "SEM202 26:1; SEM202 26:1; SEM202 30:17; SEM202 31:5" ]
         |> Seq.map (fun (path, expected) -> [| box path; box expected |])
 
     // SemanticGeneric admission alone reports exactly the parent's diagnostics, which the build

@@ -219,6 +219,102 @@ export func Main(in storage: Allocator): i32 {
         | Error failure -> failwithf "unexpected artifact-only Box failure: %A" failure
         | Ok _ -> failwith "artifact-only Box payload lost its backing lifetime"
 
+    // BORROW-PRECISION-REPAIRS-001 R1 (RR-15): a generic Pull published by a library and
+    // instantiated by the consumer at its StableShared Cursor. The item is a shared borrow of
+    // the iterator, read through the conformance's associated relation, in the source build and
+    // in the source-free consumer compile; a write of the array the item views before the read
+    // stays SEM202 there.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``artifact-only generic Pull reads the conformance's associated relation and rejects a live write``() =
+        let consumer =
+            """module Main;
+import Std.Kernel.{Iterator};
+import Iters.Api.{Pull};
+struct Cursor
+{
+    Items: Span[u8];
+    Left: i32;
+    func Next(change self): Option[Span[u8]]
+    {
+        if self.Left <= 0 { return .None; }
+        self.Left = self.Left - 1;
+        return .Some(self.Items);
+    }
+}
+conform Cursor to Iterator
+{
+    relation ItemRelation = .StableShared;
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var c = Cursor { Items: a.AsSpan(), Left: 2 };
+    let first = match await Pull(change c) { .Some(item) => item, .None => trap, };
+    let seen = ReadS(first);
+    a[0] = 7;
+    return i32.From(seen);
+}"""
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "iters")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "src", "api.buk"),
+            "module Iters.Api; import Std.Kernel.{Iterator}; export func Pull[I](change it: I): Option[I.Item] fails I.Error requires I: Iterator { return try await I.Next(change it); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"iters\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "iters = { path = \"iters\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        Directory.Delete(Path.Combine(library, "src"), true)
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        Assert.False(Directory.Exists(Path.Combine(library, "src")))
+
+        let compile source =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(source: string))
+                [ StableKey.create "iters" |> Helpers.get, Path.Combine(output, "iters.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled = compile consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let illegal =
+            consumer.Replace("    let seen = ReadS(first);\n    a[0] = 7;", "    a[0] = 7;\n    let seen = ReadS(first);")
+
+        Assert.NotEqual<string>(consumer, illegal)
+
+        match compile illegal with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Error failure -> failwithf "unexpected artifact-only Pull failure: %A" failure
+        | Ok _ -> failwith "artifact-only Pull item lost its borrow of the array"
+
     // LOOP-CALL-RESULT-ORIGINS-001 (review p18): a copied descriptor whose callee lives in
     // another package. Its result relation comes from the library's interface, and the copy
     // still carries the loan the backedge store gives `s`: the reallocating `list.Add` before

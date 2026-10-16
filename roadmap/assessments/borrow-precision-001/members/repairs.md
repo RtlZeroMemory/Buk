@@ -2,7 +2,7 @@
 
 Member of Sprint 4 (BORROW-PRECISION-001), spec task T4.2 (REPAIR rows), ruling BP-R133.
 Branch `slice/borrow-precision-repairs-001`, base `6383be76b` (holds the soundness bundle `ffe430cce`).
-Writer: REPAIRS-W1. Every row starts `open`.
+Writers: REPAIRS-W1 (stopped at the usage limit, 2026-10-16), REPAIRS-W2 (BP-R138). R4 added by BP-R137; R2 reclassified by BP-R148.
 
 ## Rows
 
@@ -13,11 +13,12 @@ Writer: REPAIRS-W1. Every row starts `open`.
 | R1t | `g2b2/rr15b-pull-item-kept-across-write` stays rejected (unsafe twin) | twin | reject SEM202 in Production, shadow-assert, source-free | open |
 | R1n | neighbours `rr15a-*`, `a6-iter-07b`, `a6-iter-10` keep their verdicts | neighbour | matrix sample, no unexplained move | open |
 | R1u | new unsafe twin of rr15d: FirstItem item read after the array write | twin | reject SEM202 all modes | open |
-| R2 | `g10b2/g10b2-overwritten-in-block-valid` accepted (SEM351 false rejection) | REPAIR | accept 42 native + oracle, source-free both modes; known-failure mark removed | open |
+| R2 | `g10b2/g10b2-overwritten-in-block-valid`: reclassified (BP-R148) from REPAIR to correct rejection: the Panic exit of the overwriting `Mk()` leaves the scratch List in `out`, and the caller's cleanup drops it through the freed allocator | ADJUDICATED | matrix verdict `reject SEM351`, header adjudication, census row closed as correct rejection; no compiler change | done |
 | R2t | `g10b2/g10b2-overwritten-after-block-escapes` stays rejected | twin | reject all modes | open |
-| R2b | new twin: overwrite on only one branch inside the block | twin | reject all modes | open |
-| R2l | new twin: overwrite inside a loop inside the block (state its verdict by hand derivation) | twin | verdict as derived, all modes | open |
-| R2r | new twin: read of the stored value before the overwrite inside the block | twin (valid) | accept + run native/oracle | open |
+| R2b | `g10b2-overwritten-one-branch-escapes` (matrix + corpus fail) | twin | SEM351 on ffe430cce and here | done (probe) |
+| R2l | `g10b2-overwritten-in-loop-escapes`: hand-derived SEM351 (zero-iteration path keeps the scratch List at the region end) | twin | SEM351 | done (probe) |
+| R2r | `g10b2-overwritten-read-before-valid` and `g10b2-overwritten-in-block-nopanic-valid` (matrix + corpus run) | twin (valid) | 42 native and oracle build, already on ffe430cce | done (probe) |
+| R4 | g4-direct-wrap (BP-R137): `BorrowExports.scanLocalBacking` reads a BackedBy source whose argument lends nothing (an owner moved into the call) as callee-local storage | REPAIR | g4 42 native + oracle build; g1 passes shadow-assert; twins (L borrows `l`, A views a local, scratch-backed List) stay SEM351 | open |
 | R3 | BP-R22 plus-chain `bp-r22-plus-chain-view-recursion` accepted (SEM351 false rejection) | REPAIR | accept 42 native + oracle, source-free both modes | open |
 | R3t | new unsafe twins: a view temporary of the chain is stored / returned past its source | twin | reject all modes | open |
 | C1 | census rows closed with a recorded script; hashes of edited census-pinned files re-pinned (BP-R77); `BorrowBaselineLedgerTests` | census | TRX | open |
