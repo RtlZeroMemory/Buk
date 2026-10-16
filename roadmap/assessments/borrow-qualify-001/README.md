@@ -45,7 +45,7 @@ record with its evidence.
 
 | Limit | Statement | Source | State |
 | --- | --- | --- | --- |
-| Memory-error oracle is heap-only | The T1.4 poison-and-quarantine oracle cannot see a dangling read of dead **stack** storage. The era1 n9 program read a dead stack array, exited 1 natively and under the oracle, and showed no oracle marker; it was found by native exit code. Runtime claims over stack storage need value-tagged native evidence, not the oracle alone. | journal entry of the soundness integration (n9 triage); n9 now SEM202 (TOTAL-MIR) | open |
+| Memory-error oracle is heap-only | The T1.4 poison-and-quarantine oracle cannot see a dangling read of dead **stack** storage. The era1 n9 program read a dead stack array, exited 1 natively and under the oracle, and showed no oracle marker; it was found by native exit code. Runtime claims over stack storage need value-tagged native evidence, not the oracle alone. | journal entry of the soundness integration (n9 triage); n9 now SEM202 (TOTAL-MIR); stack-scope oracle owned by RUNTIME-ORACLE-STACK-001 (WITNESS, BP-R121; link pending until it lands) | open |
 | MustDrop-walk exhaustion bound | When the MustDrop type walk exhausts its bound, both the binder and the verifier read the type as MustDrop (fail closed). A program at the bound may be rejected or charged as MustDrop although it is not. | BP-R83 (P3-5) | open |
 | Async-carrier probe coverage | Async-carrier variants are covered only by the probes named in each ruling (for example CRS1's closure-capture and async-carrier variants, BP-R101), not by a generated matrix. | BP-R101 conditions | open |
 | Parity scope | Gate 5 covers library-shaped corpus cases and cross-package matrix pairs only. | plan §2 gate 5 | open |

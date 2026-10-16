@@ -36,9 +36,20 @@ so no other code can manufacture an admitted value.
 
 | Owner | Admitted type | What it checks | Trusted part |
 | --- | --- | --- | --- |
-| HIR: `HirVerification.verify` / `verifyLibrary` (`Hir/HirVerification.fsi`) | `VerifiedHir` | HIR typing, ownership (`HirOwnershipVerification`, HIR046 Panic edges), call contracts (`HirCallSummaries`), authority seals (`HirAuthority`) | `HirLowering` is trusted lowering: its output is verified, but the binder's diagnostics that never reach HIR (source rejections) are trusted to reject only. A binder false acceptance is caught by HIR or MIR verification. |
+| HIR: `HirVerification.verify` / `verifyLibrary` (`Hir/HirVerification.fsi`) | `VerifiedHir` | HIR typing, ownership (`HirOwnershipVerification`, HIR046 Panic edges), call contracts (`HirCallSummaries`), authority seals (`HirAuthority`) | The HIR verifier checks HIR's internal consistency, not that it means what the source says. A binder false acceptance of a rule the HIR or MIR verifier re-checks (typing, ownership, borrows, contracts, seals) is caught there; semantic fidelity of elaboration is trusted (see "Semantic fidelity" below). |
 | MIR: `MirAdmission` (`MirAdmission.fsi`) | `MirBody<'phase>`, `VerifiedCodegenReady` | Every phase transition through `MirVerification`: CFG, facts, ownership, Take dispositions, relation descriptors, StorageReclaim, cleanup, Panic edges, and the **borrow analysis** (`MirFlowVerification.verifyBoundaryLoans` runs the solver: `MirBorrow`, `Borrow*`) | The borrow solver is the verifier, not a producer it checks. Its user diagnostics and its admission verdict come from one owner, so its correctness is the programme's main claim, evidenced by the census, the borrow matrix, the fuzz soak and the memory-error oracle (plan §2 gates 1-6). `MirAuthority` seals effect, primitive and unsafe authority at trusted lowering and checks later phases against the seal. |
 | Projection: `ProjectionBundle` (`Projection/ProjectionBundle.fsi`), sessions through `ImportAdmission` | `AuthenticatedBundle`, `AdmittedBundle`, `VerifiedBundle`, `VerifiedGenericCapsule` | Archive canonical form and section hashes, manifest signature against the trust (`authenticate`: BKI402-BKI404), then index, conformance and generic-capsule verification (`ProjectionIndexVerify`, `ProjectionConformanceVerify`, `ProjectionGenericVerify`). Imported capsule HIR, completed by `ImportedGenericHir`, is checked with the consumer's HIR invariants (for example HIR027, `ArgumentAuthority`). | Imported `.bki` is always fully verified, in every mode (VC1). A well-formed change to a producer-trusted conclusion (`Disjoint`, stable exported conclusions) is not detectable by the consumer: decision FN7, pinned by T5.3, authenticated at the producer by `BorrowExports.disjointAuthenticated`. |
+
+### Semantic fidelity of elaboration and lowering
+
+The parser and the binder's elaboration (overload and conversion choice,
+constants, desugaring), `HirLowering` and `MirLowering` are trusted to
+preserve the source's meaning. The HIR and MIR verifiers check that their
+output is internally consistent, not that it is the program the source wrote:
+a wrong overload, conversion, constant or desugaring yields well-typed,
+well-borrowed HIR and MIR that is wrong code. As for LLVM lowering (§2), the
+check is native execution evidence: the corpus run cases, the dogfood builds
+and the memory-error oracle.
 
 ### The `MirCallContracts` re-solve (FN6, VERIFY-CONSOLIDATE-001 item 4, MIR half)
 
@@ -49,17 +60,20 @@ decided by the coordinator under the owner's delegation of 2026-10-15,
 - **What it is.** `MirCallContracts.analyze` reconstructs, from MIR bodies,
   the cleanup-safety, exit (no_panic, no_trap), effect, non-blocking, panic and
   fallible-Take disposition summaries. `MirVerification` calls it once per
-  verified body (the `callFacts` of the verifier's type facts), and
-  `MirValueVerification` reads `MirCallContracts.callableTargetSafe` over its
-  result. No production transform and no producer reads it.
+  verified body (the `callFacts` of the verifier's type facts). Its readers are
+  all verifier modules: `MirFlowVerification`, `MirContracts`, `MirFacts`
+  (cleanup and drain predicates) and `MirValueVerification`, which also calls
+  `MirCallContracts.callableTargetSafe` over it. No production transform and no
+  producer reads it.
 - **Why it stays.** It is the MIR verifier's own independent reconstruction.
   Replacing it with a check of the binder's published claims (as HIR's
   Production `PublishedClaims` mode does) would put `FunctionSummaries` and
   `HirCallSummaries` inside the MIR verifier's trusted base: a weaker verifier,
   not a consolidation. The 2026-09 [borrow audit](../roadmap/assessments/borrow-audit-2026-09.md)
   rows "Cleanup safety, SEM168", "Function may-panic summary" and "Take needs a
-  failure disposition" record the three implementations disagreeing, with the
-  MIR reconstruction rejecting where the binder or HIR did not.
+  failure disposition" record the three implementations disagreeing (for
+  example SEM168 for `a + b` inside `@cleanup`: the binder rejects, HIR accepts,
+  MIR rejects).
 - **Cost.** Under VC1 it runs once per SemanticGeneric verification in
   Production; Paranoid adds the later phases. No performance sprint (PERF-*)
   measured it as a hot spot, and the mirWork gates do not depend on it.
@@ -80,12 +94,21 @@ later transform is trusted in Production:
 | Transform | Owner | Production check | Justification |
 | --- | --- | --- | --- |
 | Instantiate (applications, devirtualized interface sites, opaque erasure) | `MirTransforms` via `MirAdmission.instantiateWithWork` | none (Paranoid: Instantiated verifier) | VC1-T (templates verified at SemanticGeneric), CONFREF1 refinement at admission (P6 for source, BKI202 for imports). Shadow run with the Instantiated scope found no record, so R70 deleted the narrowed verifier. |
-| Specialize | `MirTransforms` via `specializeWithWork` | Selectable-to-Suspending functions only (R63, R68) | VC1 shadow run with the Specialized scope: 0 records over the corpus, the borrow-matrix sample and the MIR verifier, hostile and native suites. Empty interface slots are **not** backed by the conformance invariant: follow-up [VERIFIER-CONFORMANCE-EMPTY-SLOT-001](../roadmap/slices/VERIFIER-CONFORMANCE-EMPTY-SLOT-001.md). Removing the Specialized class is [TEMPLATE-SUSPENSION-FACTS-001](../roadmap/slices/TEMPLATE-SUSPENSION-FACTS-001.md). |
+| Specialize | `MirTransforms` via `specializeWithWork` | Selectable-to-Suspending functions only (R63, R68) | VC1 shadow run with the Specialized scope: 0 records over the corpus, the borrow-matrix sample and the MIR verifier, hostile and native suites. Removing the Specialized class is [TEMPLATE-SUSPENSION-FACTS-001](../roadmap/slices/TEMPLATE-SUSPENSION-FACTS-001.md). |
 | Primitive (defer expansion, reclaim plan, async frames, materialization) | `MirTransforms`, `MirDeferPlan`, `MirReclaimPlan`, `MirAsync`, `MirMaterialization` via `primitiveWithWork` | none (Paranoid: Primitive verifier) | PERF-VERIFY-001 moved the defer-exit, reclaim and await facts to SemanticGeneric before VC1 took effect; the Primitive phase only realizes them. VC1-L records the one location class that moved. |
 | Ready chain | `MirPhaseChain` passes via `codegenReadyWithChain` | none (Paranoid: each pass's hook, CodegenReady verifier) | Each pass is an admitted transform with a registered Paranoid hook (R73, R102). |
 | P6 contract re-derivation | `MirAdmission.verifiedContracts` | contract-covers-result check stays | VC1-R: re-derivation yields only an internal MIR062, so it runs in Paranoid only. |
 | ABI, layout, link and runtime planning | `AbiPlan`, `LayoutPlan`, `LinkPlan`, `RuntimePlan` | `RuntimeProgramVerify` checks runtime programs independently; `PackageCompilation.publishedExitProblem` pairs projected and emitted exits (BKI505, EI-PUBLISHED-PANIC) | Planning reads verified CodegenReady only. |
 | LLVM lowering | `Buk.Backend.Llvm` (`LlvmLowering.emit`, `LlvmModule`) | LLVM module verification before and after the pass pipeline in every mode (LLVM004); per-pass verification in Paranoid only | The lowering is trusted for semantics: LLVM's verifier checks IR well-formedness, not agreement with MIR. Native execution evidence (corpus run cases, the memory-error oracle) is the check. |
+
+**Trusted in every mode: empty interface slots.** The MIR verifier's
+conformance invariant (`MirContracts.invalidConformanceTarget`) skips empty
+slots, and Paranoid runs the same verifier, so for an empty slot every mode
+rests on CONFREF1's refinement at admission (P6 for source, BKI202 for
+imports), not on the verifier. This holds for instantiated and devirtualized
+bodies as well as at Specialize (R70). Owner:
+[VERIFIER-CONFORMANCE-EMPTY-SLOT-001](../roadmap/slices/VERIFIER-CONFORMANCE-EMPTY-SLOT-001.md)
+(pending in §10).
 
 S3 runs the test suite under Shadow-assert (decision CORPUS1), so every
 skipped check runs over the corpus and the suites at every landing, and a
@@ -115,7 +138,7 @@ Shadow never read Production products.
 | Projection signer | `ProjectionAuthority.createEphemeral` (`ProjectionContracts`), held by `CompilationHost.projectionAuthority` | A process-ephemeral RSA-2048 key, created on first demand (PERF-PRODUCTS-001 R6) | That a `.bki` was emitted and verified by this process. It never becomes distribution trust. |
 | Library-cache reseal | `ProjectionBundle.reseal`, called by `PackageCompilation` for store hits | Re-signs an intact archive's manifest with the process signer after the store authenticated the entry; the result passes `authenticate` and verification like any emitted bundle | Nothing beyond what emit already grants (its contract comment). |
 | Library-cache key | `LibraryCacheKey` | DPAPI on Windows; a 0600 file in a 0700 directory on Linux; macOS unavailable | Store entry authenticity against corruption and other users (OD4). |
-| Compile host channel | `CompileHost`, `CompileHostProtocol`, `Buk.Client` (`PipeIdentity`, `HostLaunch`) | Pipe named by the user's SID (uid on Linux) and the compiler image identity (decision HOST1) | The client trusts the host's results; same-user boundary, as for the cache key. |
+| Compile host channel | `CompileHost`, `CompileHostProtocol`, `Buk.Client` (`PipeIdentity`, `HostLaunch`) | Pipe named by the user's SID (uid on Linux) and the compiler image identity (decision HOST1) | The client shows the verdict the host returns. `CompilationHost` (C) computes it; the channel and client paths (B, §9) are trusted to transport it faithfully. Same-user boundary, as for the cache key. |
 
 ## 5. Trusted Std and primitive families
 
@@ -165,9 +188,9 @@ Every trust that only Production takes, with its justification:
 | P6 not re-derived | VC1-R (only an internal MIR062 can result) |
 | LLVM passes not verified one by one | the module is verified after the pipeline; per-pass verification checks LLVM, not the program |
 | Reused products | keys include the policy (CP1/R6), so no mode reads another's product |
-| Empty interface slots at specialization | not justified by the verifier: [VERIFIER-CONFORMANCE-EMPTY-SLOT-001](../roadmap/slices/VERIFIER-CONFORMANCE-EMPTY-SLOT-001.md) owns it |
 
 No other Production-only trust was found, so T5.4 adds no new follow-up slice.
+The empty-slot gap is not Production-only; it is the every-mode note in §2.
 
 ## 9. Review against `Get-ReviewTier`
 
@@ -175,15 +198,17 @@ The harness's review floor (`Get-ReviewTier` in `tools/harness-state.ps1`)
 was run, by AST extraction and in isolation, over every source path this
 inventory names
 ([script](../roadmap/assessments/borrow-qualify-001/evidence/trusted-base-tier-check.ps1),
-[paths](../roadmap/assessments/borrow-qualify-001/evidence/trusted-base-paths.txt)).
-All are tier C except these, each with its note:
+[paths](../roadmap/assessments/borrow-qualify-001/evidence/trusted-base-paths.txt),
+[result](../roadmap/assessments/borrow-qualify-001/evidence/trusted-base-tier-result.txt):
+97 paths, 82 C and 15 B). All are tier C except these, each with its note:
 
 | Path | Tier | Note |
 | --- | --- | --- |
 | `src/Buk.Compiler/BuildRequest.fs` | B | Reads `BUK_VERIFY`. A defect could select a weaker mode, but `VerificationPolicy.ofSetting` (C) owns the parse and rejects unknown values; the read itself is one call. Candidate for the C list. |
 | `src/Buk.Compiler/ToolchainFileLease.fs` | B | Toolchain identity for physical reuse (LK1). Candidate for the C list. |
-| `src/Buk.Compiler/CompileHost.fs`, `CompileHostProtocol.fs`, `src/Buk.Client/PipeIdentity.fs`, `HostLaunch.fs` | B | Same-user host channel; trusted for result transport, not for verdicts. |
+| `src/Buk.Compiler/CompileHost.fs`, `CompileHostProtocol.fs`, `src/Buk.Client/PipeIdentity.fs`, `HostLaunch.fs` | B | Same-user host channel: trusted to transport the verdict faithfully (a defect could change the verdict shown); `CompilationHost` (C) computes it. |
 | `src/Buk.Semantics/Binding/BodyReuse.fs` | B | Body-product reuse identity. Candidate for the C list. |
+| `src/Buk.SourceSyntax/Syntax.fs` and the binder's ordinary elaboration owners (for example `ConstantBinding`, `NumericBinding`, `MemberBinding`, `RangeBinding`) | B | Trusted for semantic fidelity only (§1), checked by native execution evidence. `Get-ReviewTier` keeps ordinary feature owners at B by design; its ownership-bearing binder owners are C. Not a C-list candidate: this trust is the same as for every feature owner, and runtime evidence is its check. |
 | `Directory.Packages.props`, `Directory.Build.props`, `global.json` | B | Platform pins (LLVM, runtime packs, SDK). |
 
 The C list is wider than this inventory: it also covers owners that only
@@ -204,3 +229,6 @@ These facts land with Sprints 2-4 and are added here as rows when they merge
 | FN3 stage-2 joins A, B, B0 (BP-R114) | PRECISION JOINS | `refines`, `CallableContract.admits`, `refinesConformance` | pending later sprint |
 | Refinement and export backing rule (T2.12b, BP-R105, BP-R111) | CORE EXITS | `BorrowExports` | pending later sprint |
 | Relation metering unit (BP-R109) | CORE SOLVER | `MirWork` | pending later sprint |
+| Empty-slot conformance check (VERIFIER-CONFORMANCE-EMPTY-SLOT-001, TV-3: the verifier stops skipping empty slots) | CORE TOTAL-VERIFY (BP-R95) | `MirContracts` conformance invariant; updates the §2 every-mode note, the Specialize row and §8 | pending later sprint |
+| Suspension-conditional SemanticGeneric facts (TEMPLATE-SUSPENSION-FACTS-001) | CORE TOTAL-VERIFY (BP-R95) | updates the §2 Specialize production check | pending later sprint |
+| Stack-scope memory-error oracle (RUNTIME-ORACLE-STACK-001, BP-R121) | WITNESS | runtime oracle; updates the T5.6 named limit "heap-only oracle" | pending later sprint |

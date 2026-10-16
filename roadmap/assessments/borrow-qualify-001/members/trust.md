@@ -14,9 +14,10 @@ States: `open`, `done` (evidence named), `pending later sprint` (added as data a
 | T5.4-6 | Production / Paranoid / Shadow contract | done | inventory §7 (VerificationPolicy, HirContractCheck, skippedCheck, VerificationShadow, CORPUS1) |
 | T5.4-7 | `MirCallContracts` re-solve disposition (FN6, VERIFY-CONSOLIDATE-001 item 4, MIR half) | done | ACCEPT (BP-R118): inventory §1 subsection; FN6 row appended; VERIFY-CONSOLIDATE-001 item 4 status |
 | T5.4-8 | Production-only trusts justified, or named follow-up stubs | done | inventory §8: all justified; the one unbacked class already owned by VERIFIER-CONFORMANCE-EMPTY-SLOT-001; no new stub |
-| T5.4-9 | Inventory reviewed against `Get-ReviewTier` C paths; note per owner missing | done | inventory §9; script `evidence/trusted-base-tier-check.ps1` over `evidence/trusted-base-paths.txt`: 67 paths, 57 C, 10 B, each B with a note |
+| T5.4-9 | Inventory reviewed against `Get-ReviewTier` C paths; note per owner missing | done | inventory §9; script `evidence/trusted-base-tier-check.ps1` over `evidence/trusted-base-paths.txt`: 97 paths, 82 C, 15 B, each B with a note (r1 F4 added the solver, verifiers, parser and binder elaboration owners) |
 | T5.4-10 | Later-sprint trusted facts (PriorBackedBy, Reclaimed, CRS1, joins A/B/B0, T2.12b, relation meter) | pending later sprint | rows in the inventory's later-sprint table |
 | T5.4-11 | Architecture/ledger links (`compiler/architecture.md` pointer) and `check` | done | `check` passed on 1fe370e03 (truth, links, format, build reuse, architecture gates, locks, diff-check) |
 | T5.6-1 | Record skeleton: exit-gate table (plan §2, all `open`) | done | `README.md` gate table, gates 1-9 `open` |
 | T5.6-2 | Named limits: T1.4 oracle heap-only (n9), MustDrop-walk exhaustion bound, async-carrier probe coverage | done | `README.md` named limits (n9 heap-only oracle, BP-R83 P3-5, BP-R101 async-carrier probes, parity scope) |
 | T5.6-3 | Plan §4 Std facilities by name (readiness table, `open`) | done | `README.md` Std-rewrite readiness rows and deferred facilities, all `open` |
+| R1 | Review trust-r1 F1-F7 | done | F1 semantic-fidelity section and narrowed HIR row; F2 §10 TOTAL-VERIFY rows; F3 every-mode empty-slot note; F4 paths regenerated; F5 audit wording and consumers; F6 host wording; F7 RUNTIME-ORACLE-STACK-001 pending (README and §10) |
