@@ -1603,7 +1603,7 @@ type BorrowBaselineLedgerTests() =
     // BP-R22: the reduced probes pinned by the integration-observation rows keep today's outcome.
     // The internal error is asserted as the internal error it is (never a known-failure mark); the
     // two false rejections are asserted as SEM351 and the split neighbour as accepted, exit 42.
-    // BP-R28: the three internal failures found by the C33 soundness review keep today's outcome,
+    // BP-R28: the internal failures found by the C33 soundness review keep today's outcome,
     // asserted as internal failures (never a known-failure mark). BP-R37 adds the Returned|Committed
     // library export the consumer refuses with BKI201 (TOTAL-VERIFY TV-12b). Library cases build as a real
     // two-package graph (source-path mode): lib.buk is the library, main.buk its consumer.
@@ -1663,9 +1663,16 @@ type BorrowBaselineLedgerTests() =
             | Buk.Base.Production
             | Buk.Base.Shadow Buk.Base.ShadowRecord -> [ "ABI002 layout references an unknown type" ]
 
+        // T2.12c (BP-R123, BP-R146): the Replace result keeps its referent's allocation backing, so the
+        // MIR032 probe's Move (a Change-to-Change backing store, the CRS1 residual) is the located C33
+        // rejection SEM351 before MIR032 is reached. TM-34 (CORE-INT) keeps it SEM351.
+        match build (single "bp-r28-move-replace-slot-mir032") with
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
+        | other -> Assert.Fail($"bp-r28-move-replace-slot-mir032: expected the C33 rejection SEM351, got %A{other}")
+
         for name, app, expected in
-            [ "bp-r28-move-replace-slot-mir032", single "bp-r28-move-replace-slot-mir032", [ "MIR032" ]
-              "bp-r28-consumer-generic-step-abi002", pair "bp-r28-consumer-generic-step-abi002", abi002
+            [ "bp-r28-consumer-generic-step-abi002", pair "bp-r28-consumer-generic-step-abi002", abi002
               "bp-r28-export-cleanup-without-mustdrop-bki201",
               pair "bp-r28-export-cleanup-without-mustdrop-bki201",
               [ "BKI201" ]
