@@ -544,7 +544,8 @@ module internal HirFacts =
                 match value.Kind with
                 | HirIs(subject, _, pattern, _, _) -> patternProjectionPaths subject.Type pattern
                 | HirMatch(subject, _, arms, _) ->
-                    arms |> List.collect (fun arm -> patternProjectionPaths subject.Type arm.Pattern)
+                    arms
+                    |> List.collect (fun arm -> patternProjectionPaths subject.Type arm.Pattern)
                 | _ -> [])
             |> List.distinct
           Intrinsic =

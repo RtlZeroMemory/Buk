@@ -7522,9 +7522,12 @@ module internal DeclarationCompletion =
                     dependencies.PatternProjections
                     |> List.iter (fun (subjectType, steps) ->
                         let viewOf typeId =
-                            match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
-                            | true, { Template = BuiltinTemplate(BuiltinView | BuiltinMutView as template)
-                                      Arguments = [ payload ] } -> Some(template, payload)
+                            match
+                                (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId
+                            with
+                            | true,
+                              { Template = BuiltinTemplate(BuiltinView | BuiltinMutView as template)
+                                Arguments = [ payload ] } -> Some(template, payload)
                             | _ -> None
 
                         // The binder's definition query (BodyBinding.tryDefinition) for case
