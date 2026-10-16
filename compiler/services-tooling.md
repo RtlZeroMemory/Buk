@@ -251,7 +251,7 @@ path that prefixes the positionals, so `numeric-policy verify-inputs` is not
 | `numeric-policy` | `<root>` | **`--out <report.json>`**, `--strict` |
 | `numeric-policy verify-inputs` | `<root> <report.json>` | none |
 | `unsafe-map` | `<buk.toml>` | `--json` |
-| `explain` | `<subject> <buk.toml>` or `api <before.toml> <after.toml>` | `--json` |
+| `explain` | `<code>`, `<subject> <buk.toml>` or `api <before.toml> <after.toml>` | `--json` (subjects) |
 | `concurrency-map` | `<buk.toml>` | none |
 | `facts` | `<operation> <buk.toml>` | none |
 | `cache clean` | none | `--rotate-key` |
@@ -261,6 +261,13 @@ path that prefixes the positionals, so `numeric-policy verify-inputs` is not
 and `help` print the usage summary and exit 0. `explain` subjects are
 `ownership`, `failure`, `storage`, `borrow` and `execution` (human or `--json`),
 `api` over two manifests, and the text reports `ffi` and `concurrency`.
+`explain <code>` (a diagnostic code such as `SEM202`, matched before the
+subjects) prints that code's catalogue entry without a manifest: what the
+diagnostic means, why, a minimal program that reports it and its fix
+(`DiagnosticExplanations`, DIAG-003 item 2). The catalogue covers the 30 most
+frequent codes of `tests/corpus`, SEM202 and SEM349 among them;
+`DiagnosticExplanationTests` compiles every example (it reports exactly its
+code) and every fix (it builds). An uncovered code is a usage error naming it.
 
 Every bukc command attaches the per-user persistent library cache
 ([incremental compilation](incremental-compilation.md), decisions PC1–PC5).

@@ -355,7 +355,7 @@ type BorrowDiagnosticTests() =
     [<Theory;
       InlineData("fail/borrow-fix-g4b2b5/g4b2b5-ba10-alias-case-same-payload-twice.buk", 4);
       InlineData("fail/memory-safety/g4b-y14-option-in-struct-drop-read.buk", 2);
-      InlineData("fail/memory-safety/exclusive-subslice-span-write.buk", 5)>]
+      InlineData("fail/memory-safety/exclusive-subslice-span-write.buk", 1)>]
     member _.``repeated borrow witnesses retain the existing source causes``(path: string, expected: int) =
         let source = read ("tests/corpus/" + path)
 

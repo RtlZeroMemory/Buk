@@ -258,7 +258,8 @@ module internal MirSourceDiagnostics =
     // binding, a reborrow, a scope end, each use of an overlapping borrow) is a consequence
     // of the one mistake, so it becomes a related note of the earliest located conflict. A
     // conflict located only by its function's start (no source point) ranks last. A loan
-    // without a named source or issue point keeps one report per conflict point.
+    // without a named source or issue point keeps one report per conflict point and
+    // borrowed place, so distinct places never merge.
     let private oneReportPerBorrow (reports: (SourcedBorrowConflict * Diagnostic) list) =
         let borrowKey (sourced: SourcedBorrowConflict, diagnostic: Diagnostic) =
             let origins = sourced.BorrowOrigins
@@ -266,7 +267,7 @@ module internal MirSourceDiagnostics =
             match origins.SourceOrigin, origins.IssuedOrigin with
             | Some place, Some issued ->
                 Choice1Of2(diagnostic.Id, origins.FunctionOrigin, origins.InstantiationOrigin, place, issued)
-            | _ -> Choice2Of2(sourced.Borrow.FunctionId, sourced.Borrow.ConflictAt, diagnostic)
+            | _ -> Choice2Of2(sourced.Borrow.FunctionId, sourced.Borrow.ConflictAt, sourced.Borrow.Source, diagnostic)
 
         let unlocated (sourced: SourcedBorrowConflict, _) =
             match sourced.BorrowOrigins.ConflictOrigin with

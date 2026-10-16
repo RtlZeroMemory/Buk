@@ -71,9 +71,9 @@ type ThreadBoundaryTests() =
         with
         // The scope body itself spawns: a helper receiving the scope and `change value` is
         // SEM351 since G1b (fail-closed; tests/corpus/fail/memory-safety/g1b-rr09b-*). Inside
-        // the body the diagnostic names the scope body closure.
+        // the body the diagnostic names the child start that holds the capture (DIAG-003 item 16).
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            RuntimeSupport.expectUserRule "SEM202" "a closure" diagnostics
+            RuntimeSupport.expectUserRule "SEM202" "the borrow taken by the call to 'Spawn'" diagnostics
         | result -> failwithf "expected live scoped mutation rejection, got %A" result
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "BorrowCore")>]
@@ -85,7 +85,7 @@ type ThreadBoundaryTests() =
         with
         // The scope body itself spawns (a helper receiving the scope is SEM351 since G1b).
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            RuntimeSupport.expectUserRule "SEM202" "a closure" diagnostics
+            RuntimeSupport.expectUserRule "SEM202" "the borrow taken by the call to 'Spawn'" diagnostics
         | result -> failwithf "expected overlapping scoped siblings rejection, got %A" result
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "BorrowCore")>]
