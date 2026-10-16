@@ -123,6 +123,12 @@ module MirDiagnosticOrder =
     let unmapped =
         { Positions = lazy (Dictionary<BlockId, int>() :> IReadOnlyDictionary<BlockId, int>, Int32.MaxValue) }
 
+    /// The start offset of the function's source, when it has one (a capacity location,
+    /// BORROW-CORE-001 T2.6).
+    let functionStart (order: MirPointOrder) =
+        let _, start = order.Positions.Value
+        if start = Int32.MaxValue then None else Some start
+
     /// The key of a problem without a point: after every located point.
     let unlocated =
         { MirPointKey.BlockPosition = Int32.MaxValue

@@ -335,6 +335,7 @@ module internal MirBorrow =
           PlannedLocations = plannedLocations }
 
     let private deriveBoundaryLoans
+        checkWork
         observeSolve
         (program: BoundaryLoanProgram)
         functionAt
@@ -407,7 +408,7 @@ module internal MirBorrow =
                   SourceLocal = local }
                 "MIR067 a write token reached through shared access lends no write authority")
 
-        solveAccesses observeSolve originFacts recoveryFacts collectedLoans accessFacts entries
+        solveAccesses checkWork observeSolve originFacts recoveryFacts collectedLoans accessFacts entries
         |> BorrowAccesses.relocatePlanned collection.PlannedLocations
 
     let private ignoreSolve (_: BorrowRecoveryProblem) (_: bool) (_: Lazy<RelationInput>) = ()
@@ -415,6 +416,7 @@ module internal MirBorrow =
     /// One function's boundary-loan reconstruction, reporting every callee row it reads to
     /// `observeContract` (a `FunctionAt` read) or `observeBody` (a `BodyAt` read).
     let internal verifyBoundaryLoansObserved
+        checkWork
         observeContract
         observeBody
         (program: BoundaryLoanProgram)
@@ -423,6 +425,7 @@ module internal MirBorrow =
         (function': MirFunction)
         =
         deriveBoundaryLoans
+            checkWork
             ignoreSolve
             program
             (functionLookup observeContract program.Functions)
@@ -437,6 +440,7 @@ module internal MirBorrow =
     /// solve is scheduled and the one RelationInput it solves (BorrowSolve.solveAccesses).
     /// Production evidence (BorrowBaselineProductionTests) reads the pipeline through it.
     let internal verifyBoundaryLoansSolveObserved
+        checkWork
         observeSolve
         (program: BoundaryLoanProgram)
         canonicalDisjointFunctionId
@@ -444,6 +448,7 @@ module internal MirBorrow =
         (function': MirFunction)
         =
         deriveBoundaryLoans
+            checkWork
             observeSolve
             program
             (functionLookup ignore2 program.Functions)
@@ -452,8 +457,15 @@ module internal MirBorrow =
             mutableLocals
             function'
 
-    let internal verifyBoundaryLoans program canonicalDisjointFunctionId mutableLocals function' =
-        verifyBoundaryLoansObserved ignore2 ignore2 program canonicalDisjointFunctionId mutableLocals function'
+    let internal verifyBoundaryLoans checkWork program canonicalDisjointFunctionId mutableLocals function' =
+        verifyBoundaryLoansObserved
+            checkWork
+            ignore2
+            ignore2
+            program
+            canonicalDisjointFunctionId
+            mutableLocals
+            function'
 
     /// Runs `perFunction` over every function of a body with the boundary-loan program the
     /// borrow verifier builds for it; boundaryConflicts and the R20 evidence test share it.
@@ -541,6 +553,6 @@ module internal MirBorrow =
 
     let boundaryConflicts checkWork select =
         boundaryFunctions checkWork (fun program canonicalDisjointFunctionId mutableLocals function' ->
-            verifyBoundaryLoans program canonicalDisjointFunctionId mutableLocals function'
+            verifyBoundaryLoans checkWork program canonicalDisjointFunctionId mutableLocals function'
             |> snd
             |> select)

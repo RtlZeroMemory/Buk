@@ -331,7 +331,8 @@ type QueryTests() =
                 { Key = (if transient then "child-stage" else "phase")
                   Limit = "mir-work"
                   Maximum = 3
-                  Observed = 4L },
+                  Observed = 4L
+                  Location = None },
                 capacity
             )
         | other -> failwithf "expected first scoped work crossing, got %A" other
@@ -383,7 +384,8 @@ type QueryTests() =
                 { Key = "terminal"
                   Limit = "mir-work"
                   Maximum = 1
-                  Observed = 2L },
+                  Observed = 2L
+                  Location = None },
                 capacity
             )
         | other -> failwithf "expected terminal work crossing, got %A" other

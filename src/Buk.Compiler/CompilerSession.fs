@@ -52,7 +52,8 @@ type SemanticDocument internal (initial: WorkspaceSnapshot, limits: QueryLimits)
                     { Key = "Document.Edit"
                       Limit = name
                       Maximum = maximum
-                      Observed = int64 observed }
+                      Observed = int64 observed
+                      Location = None }
             )
 
         if isNull source then

@@ -495,7 +495,8 @@ module FfiBindgen =
                                     { Key = path
                                       Limit = "authority-bytes"
                                       Maximum = limits.MaxManifestBytes
-                                      Observed = stream.Length }
+                                      Observed = stream.Length
+                                      Location = None }
                             )
                         else
                             let bytes = Array.zeroCreate<byte> (int stream.Length)
