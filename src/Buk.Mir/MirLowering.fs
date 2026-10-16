@@ -4658,6 +4658,11 @@ module internal MirLowering =
         // restored when the sequence ends, normally or by an exception.
         and lowerStatements (current: BlockDraft option) breakTarget continueTarget scopeDepth active statements =
             let previous = expressionControl
+            // The registrations the sequence finds armed: its own registrations sit above
+            // them, and a `take` in the sequence may disarm any of them, so the sequence
+            // end runs exactly the registrations not among them (an outer owner taken here
+            // leaves the stack shorter than `scopeDepth`, CLEANUP-JOIN-TAKE-001).
+            let entered = Set.ofList active
             let mutable current = current
             let mutable active = active
             let mutable remaining = statements
@@ -4668,7 +4673,9 @@ module internal MirLowering =
                     expressionControl <- breakTarget, continueTarget, scopeDepth, active
 
                     match current, remaining with
-                    | Some block, [] -> ending <- Some(Some block, runDefers block scopeDepth active)
+                    | Some block, [] ->
+                        let outer = active |> List.filter entered.Contains |> List.length
+                        ending <- Some(Some block, runDefers block outer active)
                     | None, _ -> ending <- Some(None, active)
                     | Some block, statement :: rest ->
                         let next, nextActive =
@@ -4906,7 +4913,7 @@ module internal MirLowering =
                     joinBlock.Terminator <- Some MirUnreachable
                     None, active
                 else
-                    let trueEnd, _ =
+                    let trueEnd, trueActive =
                         lowerScopeWith
                             guardBound
                             ifOrigin
@@ -4917,7 +4924,7 @@ module internal MirLowering =
                             conditionActive
                             whenTrue
 
-                    let falseEnd, _ =
+                    let falseEnd, falseActive =
                         lowerScope
                             ifOrigin
                             (if mayFalse then Some falseBlock else None)
@@ -4932,11 +4939,21 @@ module internal MirLowering =
                         | Some value -> value.Terminator <- Some(MirGoto joinBlock.Id)
                         | None -> ()
 
-                    if trueEnd.IsNone && falseEnd.IsNone then
+                    // The join continues with the registrations every falling-through
+                    // branch left armed: a `take` in a branch disarms its owner on that path
+                    // (CLEANUP-JOIN-TAKE-001), and the binder makes the branches agree on
+                    // MustDrop and resource ownership at the join (SEM169), so both end stacks
+                    // are the same.
+                    match trueEnd, falseEnd with
+                    | None, None ->
                         joinBlock.Terminator <- Some MirUnreachable
                         None, conditionActive
-                    else
-                        Some joinBlock, conditionActive
+                    | Some _, None -> Some joinBlock, trueActive
+                    | None, Some _ -> Some joinBlock, falseActive
+                    | Some _, Some _ when trueActive = falseActive -> Some joinBlock, trueActive
+                    | Some _, Some _ ->
+                        invalidOp
+                            $"if branches leave different cleanups armed at the join: %A{trueActive} and %A{falseActive}"
             | HirWhile(condition, body, whileOrigin) ->
                 let conditionExpression = condition
 
