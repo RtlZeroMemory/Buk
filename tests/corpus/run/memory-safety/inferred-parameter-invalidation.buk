@@ -1,8 +1,8 @@
-// corpus: fail
-// expect-error: SEM353 @ 20:5
-// `Work` resets its borrowed parameter through `Reset`. Body-bearing contracts are
-// inferred, but bukc cannot yet infer an invalidation event, so it reports this as an
-// unsupported shape and asks for `invalidated_by(...)` (decision DG2).
+// corpus: run
+// expect-exit: 42
+// T4.5 (DIAG-003 item 12, DG2): `Work` resets its borrowed parameter through `Reset`
+// without stating it; the event is inferred into Work's contract, so the body is accepted.
+// Was the SEM353 regression `fail/diagnostics/undeclared-parameter-invalidation`.
 module Main;
 
 struct Cell

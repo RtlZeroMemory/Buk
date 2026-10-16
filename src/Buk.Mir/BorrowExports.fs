@@ -126,9 +126,13 @@ module internal BorrowExports =
 
     // Each parameter is its own caller origin; an immutable local stored from a
     // place under a caller origin stands for that origin's path, to a fixpoint.
-    let private callerOrigins catalog (origins: BorrowOriginFacts) (recovery: BorrowRecoveryFacts) entries =
-        let function' = recovery.Function
-        let mutableLocals = recovery.MutableLocals
+    let private callerOriginsOf
+        catalog
+        (origins: BorrowOriginFacts)
+        (isMutable: LocalId -> bool)
+        (function': MirFunction)
+        (instructions: MirInstruction list)
+        =
         let place = place origins.Boundary.Calls.Definitions
 
         let mutable callerOrigins =
@@ -145,12 +149,11 @@ module internal BorrowExports =
         while callerOriginsChanged do
             callerOriginsChanged <- false
 
-            for _, _, instruction, _ in entries do
+            for instruction in instructions do
                 match instruction with
-                | Some(MirSnapshotLocal(local, value))
-                | Some((MirInitializeLocal(local, value) | MirStoreLocal(local, value))) when
-                    not (mutableLocals.Contains local) && not (Map.containsKey local callerOrigins)
-                    ->
+                | MirSnapshotLocal(local, value)
+                | MirInitializeLocal(local, value)
+                | MirStoreLocal(local, value) when not (isMutable local) && not (Map.containsKey local callerOrigins) ->
                     match place [] value |> Option.bind (callerBoundaryIn catalog callerOrigins) with
                     | Some boundary ->
                         callerOrigins <- Map.add local boundary callerOrigins
@@ -159,6 +162,11 @@ module internal BorrowExports =
                 | _ -> ()
 
         callerOrigins
+
+    let private callerOrigins catalog (origins: BorrowOriginFacts) (recovery: BorrowRecoveryFacts) entries =
+        entries
+        |> List.choose (fun (_, _, instruction, _) -> instruction)
+        |> callerOriginsOf catalog origins recovery.MutableLocals.Contains recovery.Function
 
     let private callerBoundary (context: ExportContext) (source: Place) =
         callerBoundaryIn context.Catalog context.CallerOrigins source
@@ -170,35 +178,69 @@ module internal BorrowExports =
         | Rewind _ -> Rewind boundary
         | Release _ -> Release boundary
 
-    let private exportsEvent (function': MirFunction) boundary event =
-        let expected = rebaseEvent event boundary
-
-        RelationDescriptor.relations function'.Relations
-        |> List.contains (InvalidatedBy(boundary, expected))
-
-    let private authenticateCallEvents
-        (context: ExportContext)
-        pointId
+    // The parameter invalidation events one call causes on its caller's boundary (DG2,
+    // DIAG-003 item 12): each callee event `InvalidatedBy(t, e(t))` whose target argument
+    // names one caller boundary place `b`, as `InvalidatedBy(b, e(b))`. The one reading of
+    // a call's events: the export check authenticates each against the function's contract
+    // (authenticateCallEvents), and the summary scheduler infers a body-bearing contract
+    // from them (inferredEvents).
+    let private callBoundaryEvents
+        catalog
+        origins
+        callerOrigins
         ((signature: BoundarySignature), _, relations, _, arguments)
         =
+        RelationDescriptor.relations relations
+        |> List.choose (function
+            | InvalidatedBy(target, event) when target = eventPlace event ->
+                boundaryPlace origins signature arguments target
+                |> Option.bind (callerBoundaryIn catalog callerOrigins)
+                |> Option.map (fun boundary -> InvalidatedBy(boundary, rebaseEvent event boundary))
+            | _ -> None)
+
+    /// The parameter invalidation events a body's calls cause (DG2), as the
+    /// `InvalidatedBy(p, e(p))` facts its inferred contract states: every call value of
+    /// every instruction and terminator, read through `origins`' call readings. An event
+    /// only adds an access where the function is called, so the set is monotone in the
+    /// callee contracts the summary scheduler's fixed point reads.
+    let internal inferredEvents
+        catalog
+        (origins: BorrowOriginFacts)
+        (isMutable: LocalId -> bool)
+        (function': MirFunction)
+        =
+        let instructions = function'.Blocks |> List.collect _.Instructions
+
+        let events =
+            callBoundaryEvents catalog origins (callerOriginsOf catalog origins isMutable function' instructions)
+
+        [ for block in function'.Blocks do
+              for instruction in block.Instructions do
+                  for value in MirInstruction.values instruction |> List.collect values do
+                      yield! directCall origins.Boundary value |> Option.map events |> Option.defaultValue []
+
+              for value in MirTerminator.blockValues block.Terminator |> List.collect values do
+                  yield! directCall origins.Boundary value |> Option.map events |> Option.defaultValue []
+
+              yield!
+                  terminatorCall origins.Boundary block.Terminator
+                  |> Option.map events
+                  |> Option.defaultValue [] ]
+        |> List.distinct
+
+    let private authenticateCallEvents (context: ExportContext) pointId call =
         let recovery = context.Recovery
-        let recoveryProblem = recovery.Problem
-        let boundaryPlace = boundaryPlace context.Origins
         let violation = BorrowRecoveryFacts.violation recovery
         let locationOf = BorrowRecoveryFacts.locationOf recovery
+        let exported = RelationDescriptor.relations recovery.Function.Relations
 
-        RelationDescriptor.relations relations
-        |> List.iter (function
-            | InvalidatedBy(target, event) when target = eventPlace event ->
-                boundaryPlace signature arguments target
-                |> Option.bind (callerBoundary context)
-                |> Option.iter (fun boundary ->
-                    if not (exportsEvent recovery.Function boundary event) then
-                        RecoveryProblem.setRule
-                            recoveryProblem
-                            (violation UninferredBoundaryEvent (locationOf pointId))
-                            "MIR064 boundary event effect was not exported")
-            | _ -> ())
+        callBoundaryEvents context.Catalog context.Origins context.CallerOrigins call
+        |> List.iter (fun event ->
+            if not (List.contains event exported) then
+                RecoveryProblem.setRule
+                    recovery.Problem
+                    (violation UninferredBoundaryEvent (locationOf pointId))
+                    "MIR064 boundary event effect was not exported")
 
     let private checkCallBoundaries (context: ExportContext) =
         let origins = context.Origins

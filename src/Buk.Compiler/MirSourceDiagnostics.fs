@@ -581,8 +581,8 @@ module internal MirSourceDiagnostics =
                     "every failure path must return, transfer, discharge or commit the taken owner"
                 | UninferredBoundaryEvent ->
                     "SEM353",
-                    $"bukc cannot yet infer that {functionName} invalidates a borrowed parameter through this call",
-                    $"pin the invalidation with `invalidated_by(...)` on {functionName}"
+                    $"{functionName} invalidates a borrowed parameter through this call, but its contract does not state that invalidation",
+                    $"state the invalidation with `invalidated_by(...)` on {functionName}, or leave its contract to inference"
                 | ArgumentBorrowConflict advice ->
                     "SEM125",
                     $"conflicting call authority in {functionName}: the arguments of this call use {lentArgument} at the same time, and one of them changes, moves or exclusively borrows it",

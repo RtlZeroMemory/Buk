@@ -1,0 +1,30 @@
+module Lib;
+
+export view struct TestView
+{
+    Value: i32;
+}
+
+export struct Cell
+{
+    Value: i32;
+}
+
+export func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))]
+{
+    return TestView { Value: source.Value };
+}
+
+func Reset(change source: Cell) [invalidated_by(source, reset(source))]
+{
+    source.Value = 42;
+}
+
+// The contract of Work states no invalidation: it is inferred from the Reset call
+// (DG2, DIAG-003 item 12) and projected into the interface.
+export func Work(change cell: Cell): i32
+{
+    Reset(change cell);
+    return cell.Value;
+}
+
