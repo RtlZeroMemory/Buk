@@ -41,6 +41,13 @@ module internal BorrowIssue =
         | CopiedCallablePlace of Place
         | FrameEnvironment
 
+    // Where a backing-only call result's backing recovers to (v11): a parameter, whose
+    // backing loan the export check authenticates, or a local allocation-backed owner,
+    // whose carried loans the result keeps instead of a loan of its place.
+    type private BackingLeaf =
+        | BackingParameter of Place
+        | BackingLocal of Place
+
     // The place a frame environment loan names (G12). No instruction accesses it and
     // no parameter is rooted there, so its loan conflicts with nothing and no result
     // relation authenticates it: a carrier that outlives the frame escapes.
@@ -2322,7 +2329,14 @@ module internal BorrowIssue =
                             (fun found (value: MirValue, _, _, origin) ->
                                 found
                                 |> Option.bind (fun places ->
-                                    match place typeDefinitions [] value with
+                                    // A claim retained from an owner (`state.Retain()`) keeps
+                                    // that owner's allocation backing: read the owner's place.
+                                    let leafValue =
+                                        match value.Kind with
+                                        | MirUnary(MirSharedRetain, owner) -> owner
+                                        | _ -> value
+
+                                    match place typeDefinitions [] leafValue with
                                     // The source itself, the walk's root.
                                     | Some leaf when leaf.Root = source.Root && origin = RootOrigin -> Some places
                                     // A Take input's value transferred into the source: the
@@ -2330,7 +2344,13 @@ module internal BorrowIssue =
                                     // export check compares with the inferred one.
                                     | Some leaf when takeParameters.Contains leaf.Root -> Some places
                                     | Some leaf when parameters.Contains leaf.Root ->
-                                        Some({ leaf with Projections = [] } :: places)
+                                        Some(BackingParameter { leaf with Projections = [] } :: places)
+                                    // A local allocation-backed owner of this body (a Shared the
+                                    // source retained a claim of): the result keeps the backing
+                                    // that local carries (its carriers' loans), not a loan of its
+                                    // place, which dies at its scope end while the claim does not.
+                                    | Some leaf when recovery.AllocationBackedTypes.Contains leafValue.Type ->
+                                        Some(BackingLocal { leaf with Projections = [] } :: places)
                                     | _ when (resolvedCall value).IsSome -> Some places
                                     | _ when not (canCarryLoan recovery Set.empty value.Type) -> Some places
                                     | _ -> None))
@@ -2407,7 +2427,9 @@ module internal BorrowIssue =
                                 retainSourceBacking source carrier
 
                                 for leaf in leaves do
-                                    issueAs (allocatorParameter leaf) leaf carrier
+                                    match leaf with
+                                    | BackingParameter leaf -> issueAs (allocatorParameter leaf) leaf carrier
+                                    | BackingLocal leaf -> retainSourceBacking leaf carrier
                             | None -> issue source carrier)
                 | None, _ when staticBoundary signature arguments sourceBoundary -> ()
                 | None, Some _ -> rejectTemporary context pointId
