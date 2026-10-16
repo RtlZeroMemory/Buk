@@ -102,3 +102,62 @@ take the members' cleared heads as the coordinator orders them.
   non-fatal warning (`harness-state.ps1` `Enable-ProcessTreeKillOnExit`). Not a regression; not an
   integration owner; not fixed here. Reproduction: from an agent-launched shell in this worktree,
   `pwsh -NoProfile -File F:/Buk/.buk/orchestration/borrow-programme/tools/machine.ps1 -Class light -Command "pwsh ./tools/buk.ps1 harness-test"`.
+
+### Successor CORE-INT-2 (BP-R138)
+
+CORE-INT-1 stopped at the weekly usage limit. Its uncommitted record edits and the re-pin script
+were committed unchanged as `8daef0c51`. Merge orders (coordinator, BP-R126 adjusted): the four
+IMPLEMENTED heads below, in the int-c1 order; later READY or FIXED heads are re-merged.
+
+### SOLVER `3e808359b`
+
+- Merge commit `98f212808`, clean.
+- Semantic conflict with FUZZ: SOLVER M2 (T2.6) makes `Relations.solve` return
+  `Result<RelationSolution, RelationCapacity>`; FUZZ's `FuzzRelation.solveOnce` and the
+  DenseParity reference test still read a bare solution. Resolution `45a2bf338`: both solve
+  through `RelationSolve.admitted` (TestHelpers), which raises the refusal's BND001 text, so a
+  budget refusal stays a fuzz finding exactly as the former throw was. FUZZ's semantics are
+  unchanged; SOLVER's API stays the one owner.
+
+### EXITS `728524c42` (T2.12b)
+
+- Merge commit `339d92c2f`. Textual conflict: 23 hunks in `census.json`, all sha256 pins.
+  The first resolution took HEAD's whole file and so dropped EXITS's non-conflicting census rows;
+  `d9c767272` restores the three-way result with only the 23 pin hunks resolved to HEAD.
+- `MirContracts`: EXITS added an Imports `targetShape` lookup for MIR027 ("TV-3's targetShape
+  replaces this one at integration"); resolved in the TOTAL-VERIFY merge below.
+
+### TOTAL-MIR `97a96f8fc`
+
+- Merge commit `651e5b2f9`. `census.json` conflicted on inserted rows (EXITS's and TOTAL-MIR's
+  new cases at the same position) and on the provisional accounting. Resolved by the recorded
+  JSON three-way merge `integration-census-merge.py`: objects key by key, rows and cases by
+  `id` (source files by `path`), a member's new entries after their predecessor, hash pins to
+  HEAD (re-derived by the re-pin), provisional counts take both deltas (the ledger test
+  re-derives them); any other disagreement stops it. Check: the result holds exactly
+  HEAD's cases plus TOTAL-MIR's new ones minus the one case TOTAL-MIR retired, and every entry
+  equals one side's.
+
+### TOTAL-VERIFY `0bcbee785`
+
+- Merge commit `21750b2cb`. `census.json` merged textually; the JSON merge script gives the
+  identical document.
+- `MirContracts` (MIR027): two hunks. Kept TV-3's side whole: one `targetShape` lookup (owned
+  body or import), the shared `classifier`, and `refinesConformanceMember`. EXITS's
+  `targetHoldsNoView` wrapper goes; EXITS's T2.12b intent (an imported member's shape) is
+  TV-3's lookup verbatim. The file now equals TOTAL-VERIFY's.
+
+### Integration items done after the merges
+
+- **P3-6** (`c9fb1ef80`): `BorrowCalls.deriveTerminatorCallReadings` reads every call through
+  `BorrowForms.terminatorCall`, the one terminator call partition; owner creation keeps its
+  storage relation and creation contract. `f05b853b3` is Fantomas over merged members' lines.
+- **Census affinity gap** (`594ac9bd6`): three `development/test-affinity.json` rules select
+  `Category=BorrowBaselineLedger` for every census-pinned tracked path (source files, case
+  inputs, historical pins), and the ledger test `every census-pinned path selects the
+  reconciliation tests` fails on any unselected pin.
+- **Soundness record** (rev-sound-int round 3 N1): condition 3 reads "`CallerRetained` and
+  Change targets".
+- **BP-R77 re-pin** (`630977f90`): `integration-census-repin.py 6383be76b --apply`; every drift
+  explained by a changed path; a second run reports no change. Output in
+  `integration-evidence/census-repin.txt`.
