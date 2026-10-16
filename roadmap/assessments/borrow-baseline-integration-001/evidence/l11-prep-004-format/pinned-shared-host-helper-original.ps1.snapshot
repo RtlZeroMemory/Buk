@@ -1,0 +1,33 @@
+# Run one heavy command (corpus-wide test run, borrow-matrix sample, 50k scale, numeric policy,
+# full-diagnostics dump) under one of the sprint's machine-wide heavy slots (ruling R70).
+# Usage (from your worktree):
+#   pwsh -NoProfile -File F:/Buk/.buk/orchestration/2026-10-11/perf-s4/heavy.ps1 -Command "<command>"
+# The command runs in the current directory. Slots are named mutexes: a holder that dies releases
+# its slot (abandoned mutex), so a crashed run never blocks the others.
+param(
+    [Parameter(Mandatory)] [string] $Command,
+    [int] $Slots = 2
+)
+$ErrorActionPreference = 'Stop'
+$mutexes = [System.Threading.Mutex[]](1..$Slots | ForEach-Object { [System.Threading.Mutex]::new($false, "Global\BukPerfS4Heavy-$_") })
+$index = -1
+$waited = [System.Diagnostics.Stopwatch]::StartNew()
+try {
+    $index = [System.Threading.WaitHandle]::WaitAny([System.Threading.WaitHandle[]]$mutexes)
+}
+catch [System.Threading.AbandonedMutexException] {
+    $index = $_.Exception.MutexIndex
+}
+Write-Host ("heavy slot {0} acquired after {1:N0} s at {2}" -f ($index + 1), $waited.Elapsed.TotalSeconds, (Get-Date -Format o))
+$code = 1
+try {
+    $env:MSBUILDDISABLENODEREUSE = '1'
+    pwsh -NoProfile -Command $Command
+    $code = $LASTEXITCODE
+}
+finally {
+    $mutexes[$index].ReleaseMutex()
+    foreach ($m in $mutexes) { $m.Dispose() }
+    Write-Host ("heavy slot {0} released at {1}" -f ($index + 1), (Get-Date -Format o))
+}
+exit $code

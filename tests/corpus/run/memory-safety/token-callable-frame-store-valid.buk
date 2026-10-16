@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C33 BP-R46 (B) valid twin of token-callable-frame-store: the closure captures nothing.
+module Main;
+struct Holder { F: func(): i32; }
+func Set(slot: MutView[Holder], f: func(): i32)
+{
+    let h = Holder { F: f };
+    let old = slot.Replace(take h);
+    return;
+}
+func Fill(slot: MutView[Holder])
+{
+    var local: i32 = 40;
+    let f: func(): i32 = || 42;
+    Set(slot, f);
+    return;
+}
+export func Main(): i32
+{
+    var hs: [Holder; 1] = [Holder { F: || 1 }];
+    match hs.GetMutChecked(0) { .Some(s) => { Fill(s); }, .None => {}, };
+    let g = hs[0].F;
+    return g();
+}

@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "C:\Users\k3nig\.codex\visualizations\2026\10\13\01a13748-509c-7e13-9a48-06b42bb68019\oracle-adoption-preparation-001\l11-prep-002-retain-source.py", line 87, in <module>
+    git('diff','--cached','--check')
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\k3nig\.codex\visualizations\2026\10\13\01a13748-509c-7e13-9a48-06b42bb68019\oracle-adoption-preparation-001\l11-prep-002-retain-source.py", line 12, in git
+    if run.returncode:raise RuntimeError(run.stderr.decode())
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError

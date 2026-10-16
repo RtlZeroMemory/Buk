@@ -1,0 +1,283 @@
+{
+  "phase": "L11-PREP-001 FAILED at formatter; no execution GO continuation",
+  "release": {
+    "lease": "L11-PREP-001",
+    "state": "FAILED formatter; explicitly RELEASED",
+    "releasedUtc": "2026-10-14T04:10:45.5237762Z",
+    "ownedProcessScope": "L11 Python formatter plus Fantomas children",
+    "ownedProcesses": [],
+    "ownedCount": 0,
+    "processObservationToolChunk": "6f256d",
+    "originalSource": "b2fc35e8c37516433f5f85d2f1317a6a1e16086b",
+    "originalTree": "ad061cdb064f5153b5505b6e1cea88ad4b2a7d80",
+    "formatterExit": 1,
+    "formatterRuns": 1,
+    "partialFormattedFiles": [
+      "src/Buk.Compiler/CommandLine.fs",
+      "src/Buk.Compiler/NativeBuild.fs",
+      "tests/Buk.Tests/BorrowBaselineLedgerTests.fs",
+      "tests/Buk.Tests/BorrowBaselineReplayTests.fs",
+      "tests/Buk.Tests/BorrowMatrixToolTests.fs",
+      "tests/Buk.Tests/CompilationDriverTests.fs",
+      "tests/Buk.Tests/CorpusTests.fs",
+      "tests/Buk.Tests/LibraryCompilationMemoTests.fs",
+      "tests/Buk.Tests/NativeSupport.fs",
+      "tests/Buk.Tests/RequestInputTests.fs",
+      "tests/Buk.Tests/RuntimeOracleTests.fs"
+    ],
+    "failure": "Fantomas tests/Buk.Tests could not parse BorrowMatrixArtifact.fs",
+    "sourceRepairPerformed": false,
+    "currentPinReconciliationPerformed": false,
+    "wrapperPrepared": false,
+    "buildTestCheckNativeBenchmarkGrantsS3RemoteExecuted": false,
+    "allHistoricalTuplesAndGoldensUnchanged": true
+  },
+  "artifacts": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/before-format.json",
+      "bytes": 68935,
+      "sha256": "77aaed194a6bca01fff0480af3687de2af59f9877eabb3bdd4f373dd7ef20f10",
+      "rawGitBlob": "c4648ad9e0313c56c5d077f30888c61adffbcd8d",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/format-result.json",
+      "bytes": 138321,
+      "sha256": "96069112e09f7891b3da18bd27b58b0e8ad379379a47fa286649b454482f6109",
+      "rawGitBlob": "e44b077e4f8c16b15aee57800194baf25a587a28",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/format.log",
+      "bytes": 911,
+      "sha256": "867516b18432d87d467132b08b347d89438be4b695a6b58c41dc04e4503612a0",
+      "rawGitBlob": "1ab89da42b974a59336238181527410ceed93309",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/source-delta-before-format.diff.log",
+      "bytes": 222255,
+      "sha256": "ead3d7545598cd1bc68da45fdf019005222a7022a37f432fe4467b3e799c8740",
+      "rawGitBlob": "af9ff748306bc632628cd4f285e94078c1fcd4a2",
+      "originalBytesPreserved": true,
+      "originalPrivateName": "source-delta-before-format.diff",
+      "purpose": "Exact stdout of the preserved Git diff command; existing evidence *.log attributes apply"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/formatter-working-delta.diff.log",
+      "bytes": 48209,
+      "sha256": "3711e25e7a9a1223591ec802edbd0e562eb503ca2aa504021d5fef27cd46babf",
+      "rawGitBlob": "31e48262b9bda398748f4c6b4a8e732bdcfc29ed",
+      "originalBytesPreserved": true,
+      "originalPrivateName": "formatter-working-delta.diff",
+      "purpose": "Exact stdout of the preserved Git diff command; existing evidence *.log attributes apply"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/l11-format-used.py.snapshot",
+      "bytes": 3091,
+      "sha256": "c56a1e13172c907979759913406dd0120fdedd7b1410c717db7fabd2e2331d1b",
+      "rawGitBlob": "8f402e4cede40d3526b1a725508642728b920810",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/before-format/src/Buk.Compiler/CommandLine.fs.snapshot",
+      "bytes": 17556,
+      "sha256": "0e8d20a6888f17ce30be9da0b5d2fa0d54fdf5c123abe418999e6506d47dd32b",
+      "rawGitBlob": "2f40c4f28e78e609ae82c4e2a7dff935115add8a",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/after-format/src/Buk.Compiler/CommandLine.fs.snapshot",
+      "bytes": 17676,
+      "sha256": "4dfc9d2581516d39445c6dbb743b27bb2671fc4aefcee2909c977bbed506e6f8",
+      "rawGitBlob": "e5c6c568aebaffcca12b599dc48750843bdd0f5f",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/before-format/src/Buk.Compiler/NativeBuild.fs.snapshot",
+      "bytes": 79899,
+      "sha256": "86219d043b298660c8fcc9fd798d4b5ac6db52c37356b5297e1f6c8e1c14db1e",
+      "rawGitBlob": "c350304d578e60dc3b44732707a02865a0df03da",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/after-format/src/Buk.Compiler/NativeBuild.fs.snapshot",
+      "bytes": 81233,
+      "sha256": "056b93446e6e1411d02fcc216edd4fb039932b00b27b9ea6f90bdc0c3fde900e",
+      "rawGitBlob": "98fc2627ba091372bddded2fa0c4d5344587c375",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/before-format/tests/Buk.Tests/BorrowBaselineLedgerTests.fs.snapshot",
+      "bytes": 95011,
+      "sha256": "c87764b3a0782d0b3398fb22ddd22c36c02c2fa67bc485f617c61bf5a3995463",
+      "rawGitBlob": "21fd246fbdda8550122f6a122b691b06d41a4479",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/after-format/tests/Buk.Tests/BorrowBaselineLedgerTests.fs.snapshot",
+      "bytes": 95227,
+      "sha256": "716541e2b35017d00c0983977470025a6a2d92f78b45a5a0b61460a0df0d1402",
+      "rawGitBlob": "140fbfef95866105f6e5ee3ecbc12c285fc8c70b",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/before-format/tests/Buk.Tests/BorrowBaselineReplayTests.fs.snapshot",
+      "bytes": 40012,
+      "sha256": "eb4250b05559e75cb1535927f900aebf7fc041f8911c94b6ebbbca749e29a963",
+      "rawGitBlob": "55c824bee0f7455afa963af43b996a78f4e5c90f",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/after-format/tests/Buk.Tests/BorrowBaselineReplayTests.fs.snapshot",
+      "bytes": 41534,
+      "sha256": "8becab4593b0c4d48689cc63bc559dcd11798c412a9b641b2a835ca752f5f716",
+      "rawGitBlob": "afe3d03bfd0b84f8282caddf96f3bbc76deba0a4",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/before-format/tests/Buk.Tests/BorrowMatrixToolTests.fs.snapshot",
+      "bytes": 96892,
+      "sha256": "197a6bd257d31e183ee36079b606274c11e21be401c163737f76936ac86e1a14",
+      "rawGitBlob": "f3351935c4467524271ff4a08dfa7571fb7a29a8",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/after-format/tests/Buk.Tests/BorrowMatrixToolTests.fs.snapshot",
+      "bytes": 97678,
+      "sha256": "25c0469e70af5306f056b1f6b520ee46b7253ef67f039465dac8ec805d0db234",
+      "rawGitBlob": "423db0f3cd375e87641538efe88140633ae3bf39",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/before-format/tests/Buk.Tests/CompilationDriverTests.fs.snapshot",
+      "bytes": 28326,
+      "sha256": "f316ee621b99814630231f1c95427dac695f906701fb8a66ed7faed34b2c36dd",
+      "rawGitBlob": "ebe193802aca221a9cfd1662a6ce685e98c432d0",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/after-format/tests/Buk.Tests/CompilationDriverTests.fs.snapshot",
+      "bytes": 28430,
+      "sha256": "2adf18ae36c8d418982c7f6daf0274c48678c48acee02a5fcb8f193ac04deee1",
+      "rawGitBlob": "70461e7ab2ee6b96f2ffd59269f6d8f224617fab",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/before-format/tests/Buk.Tests/CorpusTests.fs.snapshot",
+      "bytes": 57008,
+      "sha256": "513aaa59ae9878ecb796e5ed395b27e936d2086ba3bdcc882846d2d0f360c5f2",
+      "rawGitBlob": "56a3cad9a9b67d54a02c2b4fa0cd5fb1f90d296a",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/after-format/tests/Buk.Tests/CorpusTests.fs.snapshot",
+      "bytes": 57125,
+      "sha256": "958e76adccc57ca4678409066f16b62107e93c2945d97d2c96a97bcd99525cda",
+      "rawGitBlob": "83a84cc681e7167310ebcdd8665d03977d62019d",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/before-format/tests/Buk.Tests/LibraryCompilationMemoTests.fs.snapshot",
+      "bytes": 34126,
+      "sha256": "4f84bddd1471852244260352e26343f9448dcc7237eb43c74ee287db587ceb44",
+      "rawGitBlob": "6de12091e18a148c830511702de6b4023b1bd549",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/after-format/tests/Buk.Tests/LibraryCompilationMemoTests.fs.snapshot",
+      "bytes": 34216,
+      "sha256": "58760921bdfdb140ec15988339a6a191c7d39d63606d614b2c69fe694a47becd",
+      "rawGitBlob": "646df1a7b2258641e0ce587736d9a2eff27ac1fd",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/before-format/tests/Buk.Tests/NativeSupport.fs.snapshot",
+      "bytes": 18375,
+      "sha256": "690313e39de53dc2b3048432fb6c1c7f6f0bb4cdb982e1cdbe9f0dfea9c192dc",
+      "rawGitBlob": "e89c41ccca471ea3f18ced88879b83ee20bf5122",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/after-format/tests/Buk.Tests/NativeSupport.fs.snapshot",
+      "bytes": 19095,
+      "sha256": "f3096dee17e5adfe9a67ce99a318701f0b3a3c2d53da18a3d4ec4a9ac8879bc2",
+      "rawGitBlob": "3f2fe9c6d0cee22a9510989ce147e76e17ecd769",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/before-format/tests/Buk.Tests/RequestInputTests.fs.snapshot",
+      "bytes": 26496,
+      "sha256": "4a7d816559a782f2ed4cdb4cf520f28ce75654df1eae8c592b22cdda8188a3a9",
+      "rawGitBlob": "7ea985c31a63b57a2e7f9382988ae52f51361fe3",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/after-format/tests/Buk.Tests/RequestInputTests.fs.snapshot",
+      "bytes": 26518,
+      "sha256": "e0046d738f2a79b2953ccd565fc5ebbf3779461e179d50e7e6038bb3d2185389",
+      "rawGitBlob": "56295380c51cf0cbeda73e8b9f5113e244fe70a1",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/before-format/tests/Buk.Tests/RuntimeOracleTests.fs.snapshot",
+      "bytes": 94862,
+      "sha256": "ae7c3da1edbc17646bf9f84d22edb0dda183cdf6e75f3d1e92b730456e908147",
+      "rawGitBlob": "025816efb8cd66d396a2b6f589b387fbec07c602",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/after-format/tests/Buk.Tests/RuntimeOracleTests.fs.snapshot",
+      "bytes": 95299,
+      "sha256": "28fccb45a52f933efffbe81aed1c6c2114d9ecf880d45ca320bff97395443bd5",
+      "rawGitBlob": "c1414fb4745c9f669ef5cae81ba6a416a7c8b10a",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/before-format/tests/Buk.Tests/BorrowMatrixArtifact.fs.snapshot",
+      "bytes": 11020,
+      "sha256": "40c5740d56173829fa27bd7253a6416e488deaeb3f53753e2186525a3a321e6f",
+      "rawGitBlob": "2d344b4ecfc014ec1ff3306a2375a2fc6356bf08",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/after-format/tests/Buk.Tests/BorrowMatrixArtifact.fs.snapshot",
+      "bytes": 11020,
+      "sha256": "40c5740d56173829fa27bd7253a6416e488deaeb3f53753e2186525a3a321e6f",
+      "rawGitBlob": "2d344b4ecfc014ec1ff3306a2375a2fc6356bf08",
+      "originalBytesPreserved": true
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-001/retention-whitespace.log",
+      "bytes": 17959,
+      "sha256": "461e04c10668cc84bebe735da2a1f82872a1cdd9ff2dd83be4d7cfbb2c756e62",
+      "rawGitBlob": "55188332a7235410fa0057e302b8b194be5b1ace",
+      "originalBytesPreserved": true
+    }
+  ],
+  "artifactCount": 31,
+  "formatStages": [
+    {
+      "stage": "tool restore",
+      "exit": 0,
+      "seconds": 0.9
+    },
+    {
+      "stage": "Fantomas src",
+      "formatted": 2,
+      "unchanged": 239,
+      "errored": 0,
+      "exit": 0
+    },
+    {
+      "stage": "Fantomas tests/Buk.Tests",
+      "formatted": 9,
+      "unchanged": 152,
+      "errored": 1,
+      "exit": 1
+    }
+  ],
+  "remaining": "Owner source repair and fresh preparation GO; canonical current-only pins/used wrapper/78-row request refresh remain unperformed",
+  "failureSourceIdsPreserved": true,
+  "retentionMetadata": "Initial cached diff-check exited2 solely mandatory space-prefixed unified-diff blank context in two copied command outputs. Their raw bytes now retained with .diff.log suffix under existing log attributes, no attribute or source rule change, original private .diff files unchanged. Metadata failure log retained."
+}

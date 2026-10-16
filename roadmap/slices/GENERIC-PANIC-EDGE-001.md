@@ -6,7 +6,7 @@
 | Minimum review tier | C (generics, ownership, public semantics) |
 | Depends on | MEMORY-SAFETY-001 |
 | Unblocks | the last internal route to MP1's rule (MIR055 at instantiation) |
-| Decisions | MP1, GC4, MS-VW1 |
+| Decisions | MP1, GC4, MS-VW1; [BB3](../../development/decision-log.md#2026-10-13-sprint-1-ownership-proposals-borrow-baseline-001), proposed — explicit owner ratification required, never auto-ratifies (generic-Panic design gate) |
 | Profile | stdlib-core |
 | Status | queued (design gate) |
 
@@ -33,7 +33,14 @@ fire in the generic body.
 
 ## Design gate
 
-The orchestrator chooses at scheduling; the recommendation is left open.
+The owner explicitly ratifies the design gate before dependent implementation.
+[BB3](../../development/decision-log.md#2026-10-13-sprint-1-ownership-proposals-borrow-baseline-001)
+recommends option (b) using the already settled BF-G3 `requires T: MustDrop`
+permission, without a new bound spelling or body inference. It is proposed,
+never auto-ratifies, and changes no current verdict. The historical acceptance
+below that admits panic-free unbounded MustDrop arguments conflicts with the
+canonical permission rule; owner ratification must reconcile it. That historical
+text is retained to keep the unresolved choice visible.
 
 - (a) Check generic bodies with an unbounded `T` treated as possibly MustDrop on
   Panic edges: every generic that holds a `take T` across a may-panic operation is

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "operation": "check",
+  "sourceFingerprint": "ace2f05d25a7203e191debabd5de2ad04c7058846ca9ee8a4d75635fde5c4cf9",
+  "diagnostics": [
+    {
+      "id": "SEM123",
+      "file": "src/main.buk",
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "binding",
+      "range": {
+        "start": 354,
+        "length": 261
+      },
+      "message": "loop body cannot retire an outer binding",
+      "related": [],
+      "notes": []
+    }
+  ],
+  "facts": [],
+  "fixes": [],
+  "tests": []
+}

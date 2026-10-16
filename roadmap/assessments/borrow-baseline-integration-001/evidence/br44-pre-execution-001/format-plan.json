@@ -1,0 +1,39 @@
+{
+  "phase": "UNEXECUTED/PENDING ROOT FORMATTER-ONLY GO",
+  "preparedOnHead": "990eba2f7b0c798276ebf75b2b62770314c70a97",
+  "preparedOnTree": "edbd1b93f91b36d85954ea90ec734018fa4f590c",
+  "reviewedFunctionalSource": "d9bff83b699248a0551af70d8b0479856149ed1a",
+  "wrapper": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br44-pre-execution-001/format-once.py",
+    "sha256": "72dc5f1cd8c7cc46575890a1ec47aec6e29d91d5db2bc04611b2651e94c83b2e",
+    "pythonStaticParseOnly": true,
+    "executed": false
+  },
+  "invocationArguments": [
+    "python",
+    "<absolute retained format-once.py>",
+    "--root-go",
+    "<actual ROOT-authored formatter-only GO>",
+    "--output",
+    "<exact fresh absolute granted INT packet>"
+  ],
+  "runtimeGuard": "actual matching ROOT phase/go/owner/active lease/source HEAD and tree/request SHA/used-wrapper SHA/one command/one invocation/no build-test-native/output path; template is rejected",
+  "freshPacketFiles": [
+    "used-format-wrapper.py.snapshot",
+    "root-go-original.json",
+    "lease-state-before-original.json",
+    "before-format.json",
+    "before-format/<all tracked F# paths>",
+    "source-delta-before-format.diff.log",
+    "format.stdout.log",
+    "format.stderr.log",
+    "after-format/<changed paths>",
+    "formatter-working-delta.diff.log",
+    "format-result.json"
+  ],
+  "failureProtocol": "one formatter only; first failure retains raw before/post/exit/logs and stops; no loop or expectation edit; task records actual zero-owned RELEASE",
+  "passProtocol": "retain true result then canonical CURRENT-only pin reconciliation without CaptureExecutionIdentity; preserve history and commit actual clean formatted source/request before separate execution grant",
+  "formatRunsNow": 0,
+  "buildTestCheckNativeNow": false,
+  "foreignProcessesTouched": false
+}

@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "operation": "check",
+  "sourceFingerprint": "0af7aedba0cbff6ed19ca70f99979cc7a63cf1457211141a07ca039f07f3ba0a",
+  "diagnostics": [
+    {
+      "id": "SEM202",
+      "file": "src/main.buk",
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "borrow",
+      "range": {
+        "start": 392,
+        "length": 14
+      },
+      "message": "\u0027parent\u0027 is changed here while \u0027child\u0027, which borrows from it, is still live",
+      "related": [
+        {
+          "start": 295,
+          "length": 88
+        },
+        {
+          "start": 415,
+          "length": 19
+        },
+        {
+          "start": 229,
+          "length": 34
+        },
+        {
+          "start": 199,
+          "length": 25
+        }
+      ],
+      "notes": [
+        "\u0027child\u0027 holds an exclusive borrow of \u0027parent\u0027; end that use of \u0027child\u0027 before \u0027parent\u0027 is changed"
+      ]
+    }
+  ],
+  "facts": [],
+  "fixes": [],
+  "tests": []
+}

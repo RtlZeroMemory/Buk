@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM356 @ 14:5
+// A conformance that stores its Take view into an element of `self` retains it,
+// which its slot does not state.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+interface Keeper { func Keep(change self, take s: Span[u8]); }
+struct Holder { Items: [Span[u8]; 1]; }
+conform Holder to Keeper
+{
+    func Keep(change self, take s: Span[u8]) { self.Items[0] = s; }
+}
+func KeepThrough[K](change keeper: K, take s: Span[u8]) requires K: Keeper { keeper.Keep(take s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [5; 4];
+    var h = Holder { Items: [b.AsSpan()] };
+    KeepThrough(change h, a.AsSpan());
+    a[0] = 7;
+    return First(h.Items[0]);
+}

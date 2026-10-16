@@ -1,0 +1,26 @@
+{
+  "phase": "BR37 actual provisional no-ff Oracle adoption; no heavy evidence",
+  "head": "b48d80a42b5fb06681b0b7779ed375112651eaf9",
+  "tree": "51c6e3ffa47d7192a2a0c448a06af81cc4f8fedd",
+  "parents": [
+    "fd53c2fd1d398e5ab20b99108ae19e006d9e8ff6",
+    "02cb0e7126eb6afac97dcf78b227b0043ff3c9c0"
+  ],
+  "originalOracleHead": "c00aee7275ff13c7e6694911c4e8982a4d905496",
+  "deliveryHead": "02cb0e7126eb6afac97dcf78b227b0043ff3c9c0",
+  "deliveryTree": "a7ecb2b978b6d2421d366ac85a768460e98fb639",
+  "actualConflicts": [
+    "development/test-affinity.json"
+  ],
+  "affinityUnion": true,
+  "projectRegistrations": [
+    "RuntimeOracleTests.fs",
+    "BorrowBaselineContractTests.fs",
+    "BorrowBaselineProductionTests.fs",
+    "BorrowBaselineLedgerTests.fs",
+    "BorrowBaselineReplayTests.fs"
+  ],
+  "exactBe5Rule": "source-consultations-001/oracle-source-be5a7650-results-consultation-original.md whitespace=cr-at-eol,-blank-at-eof",
+  "sourceObservationsRepinned": false,
+  "compilerOrHarnessExecution": false
+}

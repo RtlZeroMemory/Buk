@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 18:5
+// C33 BP-R46 (B): a helper stores a callable input through a token; the caller's closure
+// capturing a frame local escapes into the outer array through that retention.
+module Main;
+struct Holder { F: func(): i32; }
+func Set(slot: MutView[Holder], f: func(): i32)
+{
+    let h = Holder { F: f };
+    let old = slot.Replace(take h);
+    return;
+}
+func Fill(slot: MutView[Holder])
+{
+    var local: i32 = 40;
+    let f: func(): i32 = || local + 2;
+    Set(slot, f);
+    return;
+}
+export func Main(): i32
+{
+    var hs: [Holder; 1] = [Holder { F: || 1 }];
+    match hs.GetMutChecked(0) { .Some(s) => { Fill(s); }, .None => {}, };
+    let g = hs[0].F;
+    return g();
+}

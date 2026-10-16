@@ -1,0 +1,15 @@
+{
+  "side": "oracle",
+  "rep": 5,
+  "filter": "Category=Corpus",
+  "exit": 0,
+  "trx": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-results\\9b3fc61b85974490a1ad653e3945bf77\\k3nig_NULLPTRXDE_2026-10-15_12_28_27_net10.0.trx",
+  "trxSha256": "aeb873a16b96a1aa9a4d05a9bef0b51a2fd3d089add9099b110ad648418197a3",
+  "total": 4831,
+  "executed": 4831,
+  "passed": 4831,
+  "failed": 0,
+  "hostIntervalSeconds": 615.8,
+  "summedTestSeconds": 5365.7,
+  "commandWallSeconds": 655.2
+}

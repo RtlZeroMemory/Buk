@@ -657,7 +657,9 @@ module internal BorrowRecovery =
             |> List.collect (changedCallRootsInValue context.Boundary.Calls)
             |> List.append (
                 DenseMap.tryFind at graph.Terminators
-                |> Option.map (changedRootsAfterTerminator context.Boundary.Calls)
+                |> Option.map (fun terminator ->
+                    changedRootsAfterTerminator context.Boundary.Calls terminator
+                    @ mutatorChangedRoots terminator)
                 |> Option.defaultValue []
             )
             |> List.append (
@@ -1399,7 +1401,17 @@ module internal BorrowRecovery =
           mutable ElementDepth: int
           // The loads whose whole value a growth-cycle cut already recovered (FR1 B2),
           // shared with that nested recovery so a cycle it meets again stops.
-          Flattened: HashSet<FunctionId * PointId * LocalId> }
+          Flattened: HashSet<FunctionId * PointId * LocalId>
+          // The loads this recovery already expanded into their reaching definitions,
+          // with the carrier, selection and fallback they were expanded for.
+          Expanded:
+              HashSet<
+                  PointId *
+                  LocalId *
+                  PlaceProjection list *
+                  PlaceProjection list *
+                  (MirValue * PlaceProjection list * PlaceProjection list) option
+               > }
 
     let private elementType
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
@@ -1552,19 +1564,33 @@ module internal BorrowRecovery =
     // with the result path it backs and the path of the argument it transfers
     // (RelationDescriptor.transfers). No loan of the argument's storage is involved:
     // recovery continues into the supplied value, as through an alias.
-    let private transferredArguments (recovery: BorrowValueRecovery) (value: MirValue) =
+    let private callArguments sources (recovery: BorrowValueRecovery) (value: MirValue) =
         let appendProjections = appendProjections recovery.Facts.Boundary.Calls.Definitions
         let call = resultCall recovery.Facts.Boundary recovery.Graph value
 
         match call with
         | Some((_, resultType, _, _, _) as call) ->
-            resultTransfers call
-            |> List.choose (fun (target, source, argument) ->
+            sources call
+            |> List.choose (fun (target: BoundaryPlace, source: BoundaryPlace, argument: MirValue) ->
                 Option.map2
                     (fun resultPath argumentPath -> resultPath, argument, argumentPath)
                     (appendProjections resultType target.Path [])
                     (appendProjections argument.Type source.Path []))
         | None -> []
+
+    let private transferredArguments = callArguments resultTransfers
+
+    // C33: the backing recovery also follows a result into each argument whose
+    // allocations it lives in (a non-transfer `BackedBy` source, resultBackingSources):
+    // a Shared claim retained from a Change receiver's field lives in the claim's
+    // allocation, so a scratch region backing that allocation backs the result wherever
+    // it is stored. The borrow recovery does not: such a result lends nothing of the
+    // argument's storage beyond the caller's own backing loan.
+    let private backedArguments (recovery: BorrowValueRecovery) value =
+        if recovery.AllocationBackingOnly then
+            callArguments resultBackingSources recovery value
+        else
+            []
 
     // G10B, the caller default: a call whose contract states no result fact but an owned
     // one may return a value that lives in the allocation of any allocation-backed
@@ -1587,6 +1613,42 @@ module internal BorrowRecovery =
             || recovery.Facts.CallableTypes.Contains typeId
         else
             canCarryView recovery.Facts typeId
+
+    // C33 (round-1 F3, ruling BP-R27): a contract states no fact of a call's failure
+    // payload, so an allocation-backed payload may live in the allocations of any argument
+    // that can carry backing, an invoked callable's captures included (a claim retained
+    // from a scratch-backed Change input, moved into `fail`). The backing recovery follows
+    // a caught or propagated failure into each of them; the borrow recovery does not.
+    // The callable an invoke terminator calls (MirCallableInvoke), followed like an argument:
+    // its closure's captures can carry allocation backing.
+    let private invokedCallable (recovery: BorrowValueRecovery) predecessor =
+        match Map.tryFind predecessor recovery.Graph.BlocksById |> Option.bind _.Terminator with
+        | Some(MirCallableInvoke(callee, _, _, _, _)) -> [ callee ]
+        | Some(MirInvoke _ | MirInvokeNoPanic _ | MirInvokePanic _ | MirInvokeFailurePanic _ | MirInterfaceInvoke _ | MirInterfaceInvokeNoPanic _ | MirInterfaceInvokePanic _ | MirInterfaceInvokeFailurePanic _ | MirReturn _ | MirFail _ | MirBoxCreate _ | MirSystemBoxAllocate _ | MirListReserve _ | MirSystemListReserve _ | MirSmallListAdd _ | MirSmallListSet _ | MirCheckedBinary _ | MirCheckedBinaryFailure _ | MirCheckedRefCount _ | MirTryResult _ | MirPanic | MirTrap | MirGoto _ | MirBranch _ | MirUnreachable)
+        | None -> []
+
+    // C33 (round-1 F3, ruling BP-R27): a contract states no fact of a call's failure
+    // payload, so an allocation-backed payload may live in the allocations of any argument
+    // that can carry backing, an invoked callable's captures included (a claim retained
+    // from a scratch-backed Change input, moved into `fail`). The backing recovery follows
+    // a caught or propagated failure into each of them; the borrow recovery does not.
+    let private failureBacking (recovery: BorrowValueRecovery) (value: MirValue) =
+        match BorrowForms.invokeFailure value with
+        | Some predecessor when
+            recovery.AllocationBackingOnly
+            && recovery.Facts.AllocationBackedTypes.Contains value.Type
+            ->
+            let terminator =
+                Map.tryFind predecessor recovery.Graph.BlocksById |> Option.bind _.Terminator
+
+            match terminatorCall recovery.Facts.Boundary terminator with
+            | Some(_, _, _, _, arguments) ->
+                arguments @ invokedCallable recovery predecessor
+                |> List.filter (fun argument -> carriesBacking recovery argument.Type)
+                |> List.map (fun argument -> [], argument, [])
+            | None -> []
+        | Some _
+        | None -> []
 
     let private undescribedBacking (recovery: BorrowValueRecovery) (value: MirValue) =
         let facts = recovery.Facts
@@ -1613,14 +1675,10 @@ module internal BorrowRecovery =
 
         // A callable call may also return a value in the allocation its closure captured
         // (G10B2): the invoked callable is followed like an argument.
-        let invokedCallable =
+        let callee =
             match BorrowForms.call value with
             | ValueCall.CallableCall(callee, _) -> [ callee ]
-            | ValueCall.InvokedCall predecessor ->
-                match Map.tryFind predecessor recovery.Graph.BlocksById |> Option.bind _.Terminator with
-                | Some(MirCallableInvoke(callee, _, _, _, _)) -> [ callee ]
-                | Some(MirInvoke _ | MirInvokeNoPanic _ | MirInvokePanic _ | MirInvokeFailurePanic _ | MirInterfaceInvoke _ | MirInterfaceInvokeNoPanic _ | MirInterfaceInvokePanic _ | MirInterfaceInvokeFailurePanic _ | MirReturn _ | MirFail _ | MirBoxCreate _ | MirSystemBoxAllocate _ | MirListReserve _ | MirSystemListReserve _ | MirSmallListAdd _ | MirSmallListSet _ | MirCheckedBinary _ | MirCheckedBinaryFailure _ | MirCheckedRefCount _ | MirTryResult _ | MirPanic | MirTrap | MirGoto _ | MirBranch _ | MirUnreachable)
-                | None -> []
+            | ValueCall.InvokedCall predecessor -> invokedCallable recovery predecessor
             | ValueCall.DirectCall _
             | ValueCall.ScopeCall _
             | ValueCall.InterfaceCall _
@@ -1634,7 +1692,7 @@ module internal BorrowRecovery =
                 facts.AllocationBackedTypes.Contains resultType
                 && not (describesResult relations)
                 ->
-                arguments @ invokedCallable
+                arguments @ callee
                 |> List.filter (fun argument -> carriesBacking recovery argument.Type)
                 |> List.map (fun argument -> [], argument, [])
             | Some _
@@ -1929,6 +1987,54 @@ module internal BorrowRecovery =
         | Some resultType, Some sourceType -> resultType = sourceType
         | _ -> false
 
+    // Whether a body's flow graph has no cycle (Kahn's algorithm over its flow edges),
+    // computed once per graph shape.
+    let private acyclicShapes =
+        System.Runtime.CompilerServices.ConditionalWeakTable<MirFunctionGraph, obj>()
+
+    let private flowAcyclic (graph: BorrowStoreGraph) =
+        match acyclicShapes.TryGetValue graph.Shape with
+        | true, known -> unbox<bool> known
+        | _ ->
+            let indegree = Dictionary<PointId, int>()
+            let successors = Dictionary<PointId, ResizeArray<PointId>>()
+
+            for source, target in graph.FlowEdges do
+                if not (indegree.ContainsKey source) then
+                    indegree[source] <- 0
+
+                indegree[target] <-
+                    (match indegree.TryGetValue target with
+                     | true, count -> count
+                     | _ -> 0)
+                    + 1
+
+                match successors.TryGetValue source with
+                | true, list -> list.Add target
+                | _ -> successors[source] <- ResizeArray [ target ]
+
+            let ready =
+                Stack<PointId>(indegree |> Seq.filter (fun entry -> entry.Value = 0) |> Seq.map _.Key)
+
+            let mutable ordered = 0
+
+            while ready.Count > 0 do
+                let point = ready.Pop()
+                ordered <- ordered + 1
+
+                match successors.TryGetValue point with
+                | true, list ->
+                    for next in list do
+                        indegree[next] <- indegree[next] - 1
+
+                        if indegree[next] = 0 then
+                            ready.Push next
+                | _ -> ()
+
+            let acyclic = ordered = indegree.Count
+            acyclicShapes.AddOrUpdate(graph.Shape, box acyclic)
+            acyclic
+
     let rec private recoverValues
         (context: BorrowRecoveryFacts)
         allocationBackingOnly
@@ -1984,36 +2090,47 @@ module internal BorrowRecovery =
               Found = ResizeArray<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin>()
               ElementStorageCache = Dictionary<PointId option * MirValue, (MirValue * PointId option) list option>()
               ElementDepth = 0
-              Flattened = flattened }
+              Flattened = flattened
+              Expanded = HashSet(HashIdentity.Structural) }
 
         let recoveryProblem = context.Problem
         let pending = recovery.Pending
         pending.Push(root, [], [], at, None, visiting)
 
         // `visiting` stops a cycle of reaching definitions on one path; the work
-        // count bounds the paths, which may share definitions across joins.
+        // count bounds the paths, which may share definitions across joins. In a body
+        // whose flow has no cycle `visiting` never stops a path, so a step met again on
+        // another path (the same value, carrier, selection, point and fallback) finds
+        // nothing new and is taken once: a chain of calls each backed by two copies of
+        // the previous link (`let p2 = Choose(c, p1, p1)`) would otherwise double the
+        // work at every link.
+        let acyclic = flowAcyclic graph
+        let taken = HashSet(HashIdentity.Structural)
+
         while pending.Count > 0 && work.Value <= QueryLimits.defaults.MaxMirWork do
             let value, prefix, selection, at, fallback, visiting = pending.Pop()
-            work.Value <- work.Value + 1
 
-            if work.Value > QueryLimits.defaults.MaxMirWork then
-                RecoveryProblem.set recoveryProblem
-                <| Some "MIR061 borrow origin recovery exceeds the bounded work limit"
+            if not acyclic || taken.Add((value, prefix, selection, at, fallback)) then
+                work.Value <- work.Value + 1
 
-            // A terminator-produced value read its operands at that terminator, before a
-            // Take there moved them: boundary producers and the allocation backing
-            // (a scratch-allocated payload moved into a Shared owner) read them there.
-            // A point-free recovery stays point-free.
-            let at =
-                if producersOnly || (allocationBackingOnly && at.IsSome) then
-                    valueProducerPoint graph at value
-                else
-                    at
+                if work.Value > QueryLimits.defaults.MaxMirWork then
+                    RecoveryProblem.set recoveryProblem
+                    <| Some "MIR061 borrow origin recovery exceeds the bounded work limit"
 
-            let value =
-                checkedPredecessorValue graph.BlocksById value |> Option.defaultValue value
+                // A terminator-produced value read its operands at that terminator, before a
+                // Take there moved them: boundary producers and the allocation backing
+                // (a scratch-allocated payload moved into a Shared owner) read them there.
+                // A point-free recovery stays point-free.
+                let at =
+                    if producersOnly || (allocationBackingOnly && at.IsSome) then
+                        valueProducerPoint graph at value
+                    else
+                        at
 
-            recoverValue recovery value (prefix, selection, at, fallback, visiting)
+                let value =
+                    checkedPredecessorValue graph.BlocksById value |> Option.defaultValue value
+
+                recoverValue recovery value (prefix, selection, at, fallback, visiting)
 
         if pending.Count > 0 then
             RecoveryProblem.set recoveryProblem
@@ -2059,7 +2176,10 @@ module internal BorrowRecovery =
             recovery.Pending.Push(child, prefix, selection, at, fallback, visiting)
 
         let transfers =
-            transferredArguments recovery value @ undescribedBacking recovery value
+            transferredArguments recovery value
+            @ backedArguments recovery value
+            @ undescribedBacking recovery value
+            @ failureBacking recovery value
 
         let constructedAggregate =
             match value.Kind with
@@ -2339,7 +2459,21 @@ module internal BorrowRecovery =
 
                 for nested, _, nestedSelection, origin in whole do
                     found.Add(nested, prefix, nestedSelection, origin)
-        | Some at, _ when not (Set.contains (at, local, selection) visiting) ->
+        // A load already expanded for the same carrier, selection and fallback (reached
+        // again on another path, so with other `visiting` entries) adds nothing, in every
+        // body, cyclic ones included. Its first expansion pushed every reaching definition
+        // and mutation; a step that expansion later cut by `visiting` is an ancestor on its
+        // path, whose own expansion pushed all of its definitions, so by induction over the
+        // walk nothing reachable from the load is left out (the FR-14 revisit rule below).
+        // Only a real expansion is recorded: a load cut by `visiting` or by a growth cycle
+        // is not, so a later path still expands it. Without this, a chain of calls each
+        // backed by two copies of the previous link (`let p2 = Choose(c, p1, p1)`) doubles
+        // the work at every link; the pending-step `taken` set above cannot dedup a cyclic
+        // body, where `visiting` cuts depend on the path (FfiTests alias-diamond-loop).
+        | Some at, _ when
+            not (Set.contains (at, local, selection) visiting)
+            && recovery.Expanded.Add((at, local, prefix, selection, fallback))
+            ->
             let definitions, unknown, incoming, mutations, _ =
                 storesReaching recovery.Graph at local selection
 
@@ -2642,6 +2776,13 @@ module internal BorrowRecovery =
         let named = callbackNamed query
         let namedOrigins = callbackNamedOrigins query
 
+        let operationBacked (graph: BorrowStoreGraph) (value: MirValue) =
+            let operatorValue =
+                checkedPredecessorValue graph.BlocksById value |> Option.defaultValue value
+
+            MirOperation.valueClassification context.Boundary.Calls.Definitions operatorValue
+            |> Option.exists (fun usage -> usage.Classification.Backing.IsSome)
+
         let point =
             match recovered with
             | DefinedAt at -> Some at
@@ -2675,7 +2816,51 @@ module internal BorrowRecovery =
                 origin
                 prefix
                 selection
-        | None, _ -> [ named calleeGraph captureMap origin, prefix, selection ]
+        | None, _ ->
+            match named calleeGraph captureMap origin with
+            // C33 (round-1 F1): the backing recovery follows an operation that backs its
+            // result (a retained claim) into its operand (recoverOperationBacking), so the
+            // operation names no allocation of its own: its operand's origins stand for it.
+            | UnnamedOrigin when allocationBackingOnly && operationBacked calleeGraph origin -> []
+            // In the backing recovery, a producer the closure body built (a fresh aggregate
+            // stored into a Change capture), or a call result of the closure body that a
+            // creator-side reading reported, is nothing the invoking body can interpret: it
+            // names the allocation backing the value carries instead, recovered through the
+            // same body with no call reported (its transfers, backed and undescribed
+            // arguments, BA1/G10B).
+            | UnnamedOrigin when
+                allocationBackingOnly
+                && (producersOnly || (resultCall context.Boundary calleeGraph origin).IsSome)
+                && point.IsSome
+                && not (Set.contains (point.Value, origin) visited)
+                ->
+                let at = point.Value
+                let visited = Set.add (at, origin) visited
+
+                [ for nested in
+                      recoverValues
+                          context
+                          allocationBackingOnly
+                          false
+                          (fun _ -> false)
+                          activeFunctions
+                          work
+                          calleeGraph
+                          (Some at)
+                          (Some at)
+                          origin do
+                      for named, _, nestedSelection in
+                          namedOrigins
+                              calleeGraph
+                              captureMap
+                              activeFunctions
+                              repeated
+                              visited
+                              (Some at)
+                              completedAt
+                              nested do
+                          yield named, prefix, nestedSelection ]
+            | named -> [ named, prefix, selection ]
         | Some _, Some at when Set.contains (at, origin) visited -> []
         | Some arguments, Some at ->
             let visited = Set.add (at, origin) visited

@@ -1,0 +1,39 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="fc81253c-806c-48ec-9518-d42292395e0f" name="k3nig@NULLPTRXDE 2026-10-13 19:53:30" runUser="nullptrxde\k3nig" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-10-13T19:53:30.5156797+04:00" queuing="2026-10-13T19:53:30.5156798+04:00" start="2026-10-13T19:53:14.0597322+04:00" finish="2026-10-13T19:53:30.5193305+04:00" />
+  <TestSettings name="default" id="db855b2d-f5ca-4674-8294-41b1867a70e4">
+    <Deployment runDeploymentRoot="k3nig_NULLPTRXDE_2026-10-13_19_53_30" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="b37f033e-0e38-41e3-8358-f774375c3dcd" testId="3df143a4-bb94-0203-fb52-d27a122982e0" testName="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;fail/borrow-baseline/conditional-reborrow-loop-car&quot;···)" computerName="NULLPTRXDE" duration="00:00:12.4346142" startTime="2026-10-13T19:53:17.9968112+04:00" endTime="2026-10-13T19:53:30.3908009+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b37f033e-0e38-41e3-8358-f774375c3dcd" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;fail/borrow-baseline/conditional-reborrow-loop-car&quot;···)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="3df143a4-bb94-0203-fb52-d27a122982e0">
+      <Execution id="b37f033e-0e38-41e3-8358-f774375c3dcd" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="C28 source probes retain today's corpus verdict" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="3df143a4-bb94-0203-fb52-d27a122982e0" executionId="b37f033e-0e38-41e3-8358-f774375c3dcd" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="1" executed="1" passed="1" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.12)&#xD;
+[xUnit.net 00:00:00.25]   Discovering: Buk.Tests&#xD;
+[xUnit.net 00:00:03.31]   Discovered:  Buk.Tests&#xD;
+[xUnit.net 00:00:03.34]   Starting:    Buk.Tests&#xD;
+[xUnit.net 00:00:15.82]   Finished:    Buk.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="NULLPTRXDE" outcome="Warning" timestamp="2026-10-13T19:53:30.4811018+04:00">
+        <Text>Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

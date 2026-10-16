@@ -475,6 +475,20 @@ module internal BorrowCalls =
                 |> Option.map (fun argument -> target, source, argument)
             | _ -> None)
 
+    /// C33: the arguments in whose allocations a call's result lives without
+    /// transferring them: the non-transfer `BackedBy` sources of its result paths
+    /// (RelationDescriptor.lending), each with the result path it backs and the source
+    /// path. A scratch region that backs such an argument's allocations backs the result.
+    let internal resultBackingSources ((signature: BoundarySignature), _, relations, _, arguments: MirValue list) =
+        RelationDescriptor.lending signature relations
+        |> RelationDescriptor.relations
+        |> List.collect (function
+            | BackedBy(({ Root = ResultRoot } as target), sources) -> sources |> List.map (fun source -> target, source)
+            | _ -> [])
+        |> List.choose (fun (target, source) ->
+            boundaryArgument signature arguments source
+            |> Option.map (fun argument -> target, source, argument))
+
     /// The arguments a call's result borrows: the sources of its lending result
     /// relations (a view argument's referent, an owner argument's storage). A store of
     /// the result keeps what each one names (G2c3, G2c4).

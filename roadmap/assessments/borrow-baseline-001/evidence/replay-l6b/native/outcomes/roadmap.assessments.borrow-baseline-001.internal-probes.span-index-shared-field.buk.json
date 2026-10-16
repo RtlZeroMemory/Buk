@@ -1,0 +1,1 @@
+{"kind":"internal","bukcExit":2,"runExit":null,"diagnostics":[],"failure":"bukc exit 2: infrastructure: ConsumerVerification \u0022HIR054 invalid Copy read through View\u0022","stdout":null,"explain":null,"seconds":0.4}

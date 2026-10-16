@@ -538,6 +538,7 @@ module Relations =
 
         let loanIds = input.Loans |> List.map _.Loan
         let reservationIds = input.ChangeReservations |> List.map _.Loan
+        let reservationLoans = Set.ofList reservationIds
         let allLoanIds = Set.ofList (loanIds @ reservationIds)
         let errors = ResizeArray<RelationError>()
 
@@ -664,8 +665,12 @@ module Relations =
         let kinds = Dictionary<LoanId, LoanKind * Place>()
 
         // A loan is live where issue-reachability meets use-reachability backwards.
-        // Kills stop both walks and are removed from the intersection; unreachable
-        // uses produce their own diagnostic rather than extending the loan.
+        // One point is one instruction: its uses are evaluated first, then its kill, then
+        // its own accesses (COINCIDENT-USE-LIVENESS-001). A kill stops the forward walk and
+        // is removed from the live set; it stops the backward walk only where it is not also
+        // a use of the loan, so a loan used at its own kill point is live on every point from
+        // its issue up to that point. Unreachable uses produce their own diagnostic rather
+        // than extending the loan.
         validLoans
         |> List.iter (fun issue ->
             if not (points.Contains issue.Point) then
@@ -673,8 +678,9 @@ module Relations =
 
             let kills = Map.tryFind issue.Loan killsByLoan |> Option.defaultValue Set.empty
             let uses = Map.tryFind issue.Loan usesByLoan |> Option.defaultValue Set.empty
+            let killsAfterUses = Set.difference kills uses
             let forward = reachable successors [ issue.Point ] kills.Contains
-            let backward = reachable predecessors uses kills.Contains
+            let backward = reachable predecessors uses killsAfterUses.Contains
             let livePoints = (forward.Intersect backward).ExceptKeys kills
             charge livePoints.Count
             live[issue.Loan] <- livePoints
@@ -1169,7 +1175,31 @@ module Relations =
                                                     contains authorityPlace access.Place
                                                 | _ -> false)))
 
+                                // A partition sibling (DisjointLoans: a Next item and the
+                                // cursor's unvisited remainder, split halves) covers a part the
+                                // live loan does not: a write through a carrier holding such an
+                                // exclusive sibling, live at the write (a reservation: active
+                                // there) and containing the written place, cannot reach the
+                                // live loan's part (COINCIDENT-USE-LIVENESS-001: the cursor's
+                                // remainder is live up to the next Next that reads it).
+                                let disjointByCarrier =
+                                    carriersByLoan
+                                    |> Map.exists (fun authority carriers ->
+                                        List.contains carrier carriers
+                                        && provenDisjointLoans authority loan
+                                        && (if reservationLoans.Contains authority then
+                                                // A reservation authorizes only while active
+                                                // (BORROW-CORE-001 T2.2), never while only reserved.
+                                                snd (state authority access.Point)
+                                            else
+                                                live.ContainsKey authority && live[authority].Contains access.Point)
+                                        && (match kinds.TryGetValue authority with
+                                            | true, (ExclusiveLoan, authorityPlace) ->
+                                                contains authorityPlace access.Place
+                                            | _ -> false))
+
                                 not authorizedByCarrier
+                                && not disjointByCarrier
                                 && (reserved'
                                     || active'
                                     || kind = SharedLoan
@@ -1440,14 +1470,20 @@ module Relations =
             pending.Enqueue start
             let mutable found = None
 
+            // An ordinary loan's use at its own kill point precedes that kill, so it is a
+            // witness; a reservation used at its kill point is dead (C07), so it is not.
+            let usesBeforeKill = not (reservationLoans.Contains loan)
+
             while pending.Count > 0 && found.IsNone do
                 charge 1
                 let point = pending.Dequeue()
 
-                if points.Contains point && reached.Add point && not (kills.Contains point) then
-                    if targets.Contains point && admits point then
+                if points.Contains point && reached.Add point then
+                    let killed = kills.Contains point
+
+                    if targets.Contains point && admits point && (usesBeforeKill || not killed) then
                         found <- Some point
-                    else
+                    elif not killed then
                         match successors.TryGetValue point with
                         | true, next -> next |> Seq.sortBy PointId.value |> Seq.iter pending.Enqueue
                         | _ -> ()

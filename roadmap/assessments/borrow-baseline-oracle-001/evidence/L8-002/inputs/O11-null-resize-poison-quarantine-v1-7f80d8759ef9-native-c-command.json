@@ -1,0 +1,15 @@
+{
+  "arguments": [
+    "--target=x86_64-pc-windows-msvc",
+    "-c",
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-c75f8d8619d44658a217176674e6b6f2\\App\\probe.c",
+    "-o",
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-c75f8d8619d44658a217176674e6b6f2\\App\\probe.obj"
+  ],
+  "exitCode": 0,
+  "objectSha256": "24f0b1b027b2ff5e3efe5ff4f18521595e7fb03d9cb718f764a3c10c4fe45a63",
+  "stderr": "",
+  "tool": "C:\\\\Program Files\\\\LLVM\\\\bin\\clang.exe",
+  "toolSha256After": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+  "toolSha256Before": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a"
+}

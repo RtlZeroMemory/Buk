@@ -82,6 +82,57 @@ module internal Helpers =
     let compilationWork request limits =
         Buk.Compiler.CompilationHost.compilationWork request limits |> get
 
+    /// Starts gate-test work on its own thread. A test whose tasks must run at the same time to
+    /// pass its gates (a barrier, a countdown or a bounded wait for another task) never depends on
+    /// thread-pool injection, which a saturated test process can delay past any timeout.
+    let dedicated (work: unit -> 'T) : System.Threading.Tasks.Task<'T> =
+        System.Threading.Tasks.Task.Factory.StartNew(
+            Func<'T> work,
+            System.Threading.CancellationToken.None,
+            System.Threading.Tasks.TaskCreationOptions.LongRunning,
+            System.Threading.Tasks.TaskScheduler.Default
+        )
+
+    /// `dedicated` for work without a result.
+    let dedicatedAction (work: unit -> unit) : System.Threading.Tasks.Task =
+        System.Threading.Tasks.Task.Factory.StartNew(
+            Action work,
+            System.Threading.CancellationToken.None,
+            System.Threading.Tasks.TaskCreationOptions.LongRunning,
+            System.Threading.Tasks.TaskScheduler.Default
+        )
+
+    /// The bounded join after a gated scenario: it waits at most `timeout` for `tasks`, then
+    /// rethrows the scenario's own failure first, and fails rather than hangs when a task
+    /// outlives the bound. Task faults are left for the caller to observe.
+    let joinGated (timeout: TimeSpan) (primary: Runtime.ExceptionServices.ExceptionDispatchInfo option) tasks =
+        let finished =
+            try
+                System.Threading.Tasks.Task.WaitAll((Array.ofSeq tasks: System.Threading.Tasks.Task array), timeout)
+            with :? AggregateException ->
+                true
+
+        primary |> Option.iter _.Throw()
+
+        if not finished then
+            failwithf "gated tasks did not finish within %O after their scenario" timeout
+
+    /// Runs a gated scenario: `cleanup completed` opens every gate, then the tasks are joined
+    /// with `joinGated`, so the scenario's first failure is the one reported.
+    let runGated (timeout: TimeSpan) (tasks: unit -> System.Threading.Tasks.Task seq) cleanup scenario =
+        let mutable primary = None
+        let mutable completed = false
+
+        try
+            try
+                scenario ()
+                completed <- true
+            with error ->
+                primary <- Some(Runtime.ExceptionServices.ExceptionDispatchInfo.Capture error)
+        finally
+            cleanup completed
+            joinGated timeout primary (tasks ())
+
     /// The admitted MIR contracts a projection of this verified HIR publishes (P8): the one
     /// route every test that projects a module directly takes.
     let contracts builtins verified =

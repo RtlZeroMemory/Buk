@@ -1,0 +1,49 @@
+{
+  "filter": "check architecture gate",
+  "assembly": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+  "executed": 33,
+  "passed": 33,
+  "failed": 0,
+  "skipped": 0,
+  "reports": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/check/check.trx",
+      "sha256": "825f4438531f3d89b07876df6144bb9501ac30d85a47ea5024b3e6f1b62d2747",
+      "passedTests": [
+        "Buk.Tests.FactProducerGateTests.the scanner reads siblings with nested or-patterns and multi-line arms",
+        "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \"| _ when true -> []\")",
+        "Buk.Tests.FactProducerGateTests.the scanner leaves named arms, comments and strings alone(arm: \"| MirPanic -> []\")",
+        "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \"| _, _ -> []\")",
+        "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \"| other when other.IsEmpty -> []\")",
+        "Buk.Tests.FactProducerGateTests.the scanner flags mid-line arms of one-line matches",
+        "Buk.Tests.OwnershipDefinitionGateTests.the effect walkers classify operators only through the primitive effect table",
+        "Buk.Tests.FactProducerGateTests.the other fact producers keep only their allowlisted catch-alls",
+        "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \"| (other as kept) -> [ kept ]\")",
+        "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \"| other -> [ other ]\")",
+        "Buk.Tests.OwnershipDefinitionGateTests.ownership shapes are built only by the catalog",
+        "Buk.Tests.FactProducerGateTests.the scanner leaves named arms, comments and strings alone(arm: \"| MirPanic -> [] // | _ -> []\")",
+        "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \"| (_) -> []\")",
+        "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \"| _ -> []\")",
+        "Buk.Tests.FactProducerGateTests.the scanner leaves named arms, comments and strings alone(arm: \"| false -> []\")",
+        "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \"| MirPanic | _ -> []\")",
+        "Buk.Tests.FactProducerGateTests.the scanner leaves named arms, comments and strings alone(arm: \"| Some(MirPanic | MirReturn _) -> []\")",
+        "Buk.Tests.FactProducerGateTests.the scanner leaves named arms, comments and strings alone(arm: \"| MirPanic -> ignore \\\"| _ -> []\\\"; []\")",
+        "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \"| _ as kept -> [ kept ]\")",
+        "Buk.Tests.OwnershipDefinitionGateTests.CopyBounds proven is built only by the admission owners",
+        "Buk.Tests.OwnershipDefinitionGateTests.CopyBounds concrete is used only at the allowlisted sites",
+        "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \"| (_, _) -> []\")",
+        "Buk.Tests.OwnershipDefinitionGateTests.the Copy scalar set is listed only by the builtin ownership table",
+        "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \"| _other -> ()\")",
+        "Buk.Tests.FactProducerGateTests.borrow functions stay within the size ceiling",
+        "Buk.Tests.FactProducerGateTests.the scanner ignores catch-alls over unguarded forms",
+        "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \"| MirPanic -> [] | _ -> []\")",
+        "Buk.Tests.FactProducerGateTests.the scanner flags partial tuple wildcards only where siblings name guarded forms",
+        "Buk.Tests.FactProducerGateTests.the core borrow producers keep only their allowlisted catch-alls",
+        "Buk.Tests.FactProducerGateTests.the scanner leaves named arms, comments and strings alone(arm: \"| MirPanic -> [ value ] |> List.filter (fun item -\"···)",
+        "Buk.Tests.FactProducerGateTests.the size scanner measures nested and top-level spans",
+        "Buk.Tests.FactProducerGateTests.the scanner reads the guarded unions",
+        "Buk.Tests.FactProducerGateTests.the scanner keys arms by their full nesting path"
+      ]
+    }
+  ]
+}

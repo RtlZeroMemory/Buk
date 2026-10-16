@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// COINCIDENT-USE-LIVENESS-001 (review r2, m6): two split halves, each walked by its own cursor;
+// writes through earlier items of both while each remainder stays live up to its next `Next`.
+// Halves, items and remainders are disjoint partition siblings. The base rejected it; it is a
+// precision gain.
+module Main;
+struct P { X: u8; }
+export func Main(): i32 {
+    var a: [P; 4] = [P { X: 1 }; 4];
+    var v = a.AsMutableSpan();
+    let (h, t) = v.SplitAtMut(2);
+    var hi = h.Mut();
+    var ti = t.Mut();
+    var s: u8 = 0;
+    if hi.Next() is .Some(e0) {
+        if ti.Next() is .Some(f0) {
+            e0.X = 20;
+            f0.X = 21;
+            if ti.Next() is .Some(f1) { f1.X = 1; s = f1.X; }
+            if hi.Next() is .Some(e1) { e1.X = 0; s = s + e1.X; }
+            s = s + e0.X + f0.X;
+        }
+    }
+    return i32.From(s);
+}

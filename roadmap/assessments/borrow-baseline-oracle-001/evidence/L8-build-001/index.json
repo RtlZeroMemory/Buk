@@ -1,0 +1,23 @@
+{
+  "phase": "compiler-build",
+  "status": "failed",
+  "sourceCommit": "d080fc7deddb6838334b76ab566e393e9db88eb2",
+  "tree": "10da8d7cb65c67b8cc88b6104c8b59ad66944761",
+  "testAttempted": false,
+  "nativeProgramAttempted": false,
+  "authenticFiles": [
+    {
+      "path": "attempt.json",
+      "sha256": "c2bfc92609666fd182ff015755bf96a793c3c5d0b5b54bd92986fe290b4db1de"
+    },
+    {
+      "path": "build.log",
+      "sha256": "866332fd30f2da5890ce110cbe5285439e1b17cb112afad039e36c6c6708af9a"
+    },
+    {
+      "path": "NativeBuild.failed.fs",
+      "sha256": "ac4a881dff4fcb14686af0ad076e59cdefe3642688209faf2b31a0810dffd575"
+    }
+  ],
+  "repair": "internal withLinkObserver outputRoot:string annotation resolves Path.IsPathFullyQualified overload; no public or production behavior change"
+}

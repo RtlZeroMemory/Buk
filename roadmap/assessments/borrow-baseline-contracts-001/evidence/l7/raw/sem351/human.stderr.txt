@@ -1,0 +1,6 @@
+src\main.buk:8:62: SEM351 [borrow] a borrowed value in 'Make' escapes into storage, a result or a failure that outlives 'local'
+ 8 | func Make(): MutableSpan[u8] { var local: [u8; 4] = [42; 4]; return Pass(take local.AsMutableSpan()); }
+   |                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  note: src\main.buk:8:32: 'local' is declared here
+  note: src\main.buk:8:1: 'Make' is declared here
+  note: return or store an owned value instead of the borrowed one

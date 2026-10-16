@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Valid twin of fail/borrow-solver/coincident-use-kill-loop: each trip borrows the view again
+// after its reallocating `list.Add`, so `s = Pass(s)` uses a live view only.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Pass(values: Span[i32]): Span[i32] { return values; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var s = list.AsSpan();
+    var n = 0;
+    while n < 3 {
+        list.Add(7) catch { _ => trap, };
+        s = list.AsSpan();
+        s = Pass(s);
+        n = n + 1;
+    }
+    return Head(s);
+}

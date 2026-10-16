@@ -1,0 +1,39 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="f566f745-fcef-4707-bd75-72474a2f9548" name="k3nig@NULLPTRXDE 2026-10-13 22:43:42" runUser="nullptrxde\k3nig" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-10-13T22:43:43.0032736+04:00" queuing="2026-10-13T22:43:43.0032737+04:00" start="2026-10-13T22:43:29.6457731+04:00" finish="2026-10-13T22:43:43.0060816+04:00" />
+  <TestSettings name="default" id="d08ddabb-2e05-486d-997c-c7aa41db5a69">
+    <Deployment runDeploymentRoot="k3nig_NULLPTRXDE_2026-10-13_22_43_42" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="26c8bb2b-feca-4e36-b55e-5800bffe2a52" testId="ee3879c9-658b-de57-b8e0-87d1c36b328f" testName="Buk.Tests.RuntimeOracleTests.H08 production sibling rejects and isolated control image exposes stale resize" computerName="NULLPTRXDE" duration="00:00:09.7610232" startTime="2026-10-13T22:43:33.1556518+04:00" endTime="2026-10-13T22:43:42.8755331+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="26c8bb2b-feca-4e36-b55e-5800bffe2a52" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Buk.Tests.RuntimeOracleTests.H08 production sibling rejects and isolated control image exposes stale resize" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-oracle-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="ee3879c9-658b-de57-b8e0-87d1c36b328f">
+      <Execution id="26c8bb2b-feca-4e36-b55e-5800bffe2a52" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.RuntimeOracleTests" name="H08 production sibling rejects and isolated control image exposes stale resize" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="ee3879c9-658b-de57-b8e0-87d1c36b328f" executionId="26c8bb2b-feca-4e36-b55e-5800bffe2a52" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="1" executed="1" passed="1" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.12)&#xD;
+[xUnit.net 00:00:00.15]   Discovering: Buk.Tests&#xD;
+[xUnit.net 00:00:02.92]   Discovered:  Buk.Tests&#xD;
+[xUnit.net 00:00:02.96]   Starting:    Buk.Tests&#xD;
+[xUnit.net 00:00:12.76]   Finished:    Buk.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="NULLPTRXDE" outcome="Warning" timestamp="2026-10-13T22:43:42.9664332+04:00">
+        <Text>Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

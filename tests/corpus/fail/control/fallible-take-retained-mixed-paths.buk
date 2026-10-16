@@ -1,0 +1,44 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM174 @ 31:24
+// expect-error: SEM174 @ 32:25
+// expect-error: SEM174 @ 33:25
+// expect-error: SEM174 @ 34:21
+// expect-error: SEM174 @ 35:24
+// FALLIBLE-JOIN-DISPOSITION-001 round 3 (review join-r2 N1, N2, and the N5 field move): the owner
+// stays in local storage on the second path, so Eat never runs there and the local is reclaimed
+// when `try FA(v)` fails. ThunkHold and ThunkHoldS pass a taken thunk capturing it into a callee
+// that hands the thunk back (BP-R57 N1); StashLocal and MapAdd pass it beside a caller-local
+// `change` argument the callee keeps it in (BP-R58: the call-site retention rule, since owner types
+// carry no retention fact); FieldWrap moves its single-field owner through `take h.L` into a callee
+// that hands it back (BP-R57 N5). Each is SEM174. Before the fix each published Committed(Eat)
+// (plus Committed(Hold), Committed(HoldS) or Committed(Stash); FieldWrap Committed(EatH) only)
+// and ran to exit 42.
+module Main;
+import Std.Memory.Collections.{StringMap};
+import Std.Memory.Text.{String};
+enum A { X }
+struct Holder { L: List[i32]; }
+struct FH { F: func take(); }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Eat(take l: List[i32]) { return; }
+func EatH(take h: Holder) { return; }
+func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; }
+func Hold(take f: func take()): func take() { return f; }
+func HoldS(take f: func take()): FH { return FH { F: f }; }
+func Stash(change box: Holder, take l: List[i32]) { box.L = take l; }
+func ThunkHold(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let g = Hold([take l] || Eat(take l)); return try FA(v); }
+func ThunkHoldS(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let g = HoldS([take l] || Eat(take l)); return try FA(v); }
+func StashLocal(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var hh = Holder { L: Make() }; Stash(change hh, take l); return try FA(v); }
+func MapAdd(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var m = StringMap[List[i32]].Create(2) catch { _ => trap, }; let key = String.ToOwned("k") catch { _ => trap, }; m.Add(take key, take l) catch { _ => trap, }; return try FA(v); }
+func FieldWrap(v: i32, take h: Holder): i32 fails A { if v == 0 { EatH(take h); return try FA(v); } let w = Wrap(take h.L); return try FA(v); }
+export func Main(in storage: Allocator): i32
+{
+    let a = ThunkHold(1, Make()) catch { _ => 0, };
+    let b = ThunkHoldS(1, Make()) catch { _ => 0, };
+    let c = StashLocal(1, Make()) catch { _ => 0, };
+    let d = MapAdd(1, Make()) catch { _ => 0, };
+    let e = FieldWrap(1, Holder { L: Make() }) catch { _ => 0, };
+    return a + b + c + d + e + 42;
+}

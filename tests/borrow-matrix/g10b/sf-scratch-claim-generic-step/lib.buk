@@ -1,0 +1,57 @@
+module Lib;
+import Std.Kernel.{Discharge, Iterator};
+
+export struct State { Value: i32; }
+
+@must_drop export struct Resource
+{
+    State: Shared[State];
+    @cleanup export func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+export enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+@must_drop export struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup export func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    export func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    export func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Resources to Iterator;
+export func StepG[I](change iterator: I, change items: List[I.Item]): bool fails I.Error
+    requires I: Iterator + MustDrop
+{
+    return try match (await I.Next(change iterator))
+    {
+        .None => false,
+        .Some(item) => { items.AddReserved(take item); true },
+    };
+}

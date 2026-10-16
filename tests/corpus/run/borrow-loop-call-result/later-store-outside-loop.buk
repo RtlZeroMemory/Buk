@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// LOOP-CALL-RESULT-ORIGINS-001 boundary: the view of `list` is stored into `s` only after the
+// copy `v` was taken and no loop brings it back, so `v` keeps the view of `other` alone and may
+// be read after the reallocating `list.Add`.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Pass(values: Span[i32]): Span[i32] { return values; }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var other: [i32; 1] = [5; 1];
+    var n = 0;
+    var total = 0;
+    var s = other.AsSpan();
+    let v = Pass(s);
+    s = list.AsSpan();
+    list.Add(7) catch { _ => trap, };
+    return Head(v) + 37;
+}

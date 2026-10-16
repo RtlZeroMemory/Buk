@@ -1,0 +1,36 @@
+{
+  "phase": "BR35 exact immutable evidence EOF treatment; compiler-free Git metadata only",
+  "authorization": "common-brief BR35; direct root follow-up exact two copied report paths",
+  "originalFinding": "visible-review-whitespace-inspection.json",
+  "originalInspectionExit": 2,
+  "owner": "roadmap/assessments/borrow-baseline-integration-001/evidence/.gitattributes",
+  "exactRules": [
+    "solver-repairs-001/visible-solver-e1885a6f-consultation-original.md whitespace=cr-at-eol,-blank-at-eof",
+    "solver-repairs-001/visible-solver-cc986362-result-reconciliation-original.md whitespace=cr-at-eol,-blank-at-eof"
+  ],
+  "introducedReportsBase": "fc9b2f17bb06133ad6ce79b66898b0c68ae4b37c",
+  "metadataCommand": "git diff --check fc9b2f17bb06133ad6ce79b66898b0c68ae4b37c -- <three exact retained report paths>",
+  "metadataExit": 0,
+  "metadataOutput": [],
+  "effectiveAttributes": [
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-solver-e1885a6f-consultation-original.md: text: unset",
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-solver-e1885a6f-consultation-original.md: whitespace: cr-at-eol,-blank-at-eof",
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-solver-e1885a6f-consultation-original.md: diff: unspecified",
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-solver-e1885a6f-consultation-original.md: filter: unspecified",
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-solver-cc986362-result-reconciliation-original.md: text: unset",
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-solver-cc986362-result-reconciliation-original.md: whitespace: cr-at-eol,-blank-at-eof",
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-solver-cc986362-result-reconciliation-original.md: diff: unspecified",
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-solver-cc986362-result-reconciliation-original.md: filter: unspecified",
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-tooling-msr5-and-upload-provenance-original.md: text: unset",
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-tooling-msr5-and-upload-provenance-original.md: whitespace: cr-at-eol",
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-tooling-msr5-and-upload-provenance-original.md: diff: unspecified",
+    "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/visible-tooling-msr5-and-upload-provenance-original.md: filter: unspecified"
+  ],
+  "verifiedReportOriginalCopyHashLengthRawBlobAndCommittedBlobCount": 3,
+  "originalTerminalBytesUnchanged": "SOLVER aa60277b/8b001fec tails remain0A0A, exact declared lengths/SHA/blobs",
+  "normalization": false,
+  "broadRelaxation": false,
+  "textDiffHidden": false,
+  "harnessOrHeavyRun": false,
+  "meaning": "Existing -text and normal text diff remain. Only the two exact immutable evidence reports disable blank-at-eof; no blank-at-eol/diff/binary/wildcard/source/schema/docs exemption. This metadata diff inspection provides no harness/review/S3/publication qualification."
+}

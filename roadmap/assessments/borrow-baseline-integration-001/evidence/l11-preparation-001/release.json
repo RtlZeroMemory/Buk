@@ -1,0 +1,32 @@
+{
+  "lease": "L11-PREP-001",
+  "state": "FAILED formatter; explicitly RELEASED",
+  "releasedUtc": "2026-10-14T04:10:45.5237762Z",
+  "ownedProcessScope": "L11 Python formatter plus Fantomas children",
+  "ownedProcesses": [],
+  "ownedCount": 0,
+  "processObservationToolChunk": "6f256d",
+  "originalSource": "b2fc35e8c37516433f5f85d2f1317a6a1e16086b",
+  "originalTree": "ad061cdb064f5153b5505b6e1cea88ad4b2a7d80",
+  "formatterExit": 1,
+  "formatterRuns": 1,
+  "partialFormattedFiles": [
+    "src/Buk.Compiler/CommandLine.fs",
+    "src/Buk.Compiler/NativeBuild.fs",
+    "tests/Buk.Tests/BorrowBaselineLedgerTests.fs",
+    "tests/Buk.Tests/BorrowBaselineReplayTests.fs",
+    "tests/Buk.Tests/BorrowMatrixToolTests.fs",
+    "tests/Buk.Tests/CompilationDriverTests.fs",
+    "tests/Buk.Tests/CorpusTests.fs",
+    "tests/Buk.Tests/LibraryCompilationMemoTests.fs",
+    "tests/Buk.Tests/NativeSupport.fs",
+    "tests/Buk.Tests/RequestInputTests.fs",
+    "tests/Buk.Tests/RuntimeOracleTests.fs"
+  ],
+  "failure": "Fantomas tests/Buk.Tests could not parse BorrowMatrixArtifact.fs",
+  "sourceRepairPerformed": false,
+  "currentPinReconciliationPerformed": false,
+  "wrapperPrepared": false,
+  "buildTestCheckNativeBenchmarkGrantsS3RemoteExecuted": false,
+  "allHistoricalTuplesAndGoldensUnchanged": true
+}

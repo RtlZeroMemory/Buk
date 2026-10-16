@@ -1,0 +1,31 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported current internal error MIR061 (forwarded relation cannot weaken its source loan), pinned by BP-R44
+// BP-R44: the C06 reviewer's m1 (rev-liveness), a SplitAtMut cursor over a list MutableSpan with a
+// reallocation, fails with MIR061 on the base and the candidate. MIR061 family row (DIAG-003 item 13,
+// Sprint 3). Asserted as today's internal failure, never as a known-failure mark.
+module Main;
+import Std.Kernel.{Rejected};
+struct Cursor { S: Span[i32]; func Next(change self): Span[i32] { return self.S; } }
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Pass(values: Span[i32]): Span[i32] { return values; }
+func Either(first: bool, a: Span[i32], b: Span[i32]): Span[i32] { if first { return a; } return b; }
+func Re(change s: Span[i32], first: bool, a: Span[i32]) { if first { s = a; } }
+func Call(func g(): Span[i32]): Span[i32] { return g(); }
+func SetFirst(s: MutableSpan[i32], v: i32) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(v); } }
+export func Main(in storage: Allocator): i32 {
+    var list = List[i32].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var other: [i32; 1] = [5; 1];
+    var n = 0;
+    list.Add(1) catch { _ => trap, };
+    list.Add(2) catch { _ => trap, };
+    var cur = list.AsMutableSpan();
+    while n < 2 {
+        let (h, t) = cur.SplitAtMut(1);
+        SetFirst(h, 9);
+        list.Add(7) catch { _ => trap, };
+        cur = t;
+        n = n + 1;
+    }
+    return 42;
+}

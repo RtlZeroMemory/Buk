@@ -475,7 +475,24 @@ module internal BorrowModel =
         { Point: PointId
           IssuePoint: PointId
           Target: Place
-          Value: MirValue }
+          Value: MirValue
+          Keeps: RetainedDependencies
+          // The write token whose referent keeps the value (writeTokenRetentions), named in a
+          // rejection the retention causes; None for a contract's retention.
+          WriteToken: LocalId option }
+
+    // What a retention keeps of its value. A contract's retention keeps everything the
+    // value carries. A write token's referent keeps only what its type can hold
+    // (BorrowIssue.writeTokenRetentions, ruling BP-R74): the value's view loans, its
+    // allocation backing, or both. Another write token input keeps none of its own loans
+    // there (OD2b), only the allocation backing its referent place carries (its container's
+    // and its contents'), when its referent type can hold backing; the callee may move or
+    // claim the contents into the target (rulings BP-R75, BP-R79, BP-R82).
+    and [<RequireQualifiedAccess>] RetainedDependencies =
+        | Everything
+        | ViewLoans
+        | AllocationBacking
+        | ReferentBacking
 
     type BorrowAccessFacts =
         { AffineFacts: (PointId * AffineFact) list

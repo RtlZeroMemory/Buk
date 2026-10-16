@@ -1,0 +1,1263 @@
+{
+  "phase": "provisional",
+  "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+  "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~checked before-images|FullyQualifiedName~checked comparison|FullyQualifiedName~diagnostic input identities|FullyQualifiedName~C28 source probes|FullyQualifiedName~historical receipt\"",
+  "exitCode": 1,
+  "resultCounts": {
+    "attempted": 29,
+    "passed": 28,
+    "failed": 1,
+    "skipped": 0
+  },
+  "identityBefore": {
+    "phase": "provisional",
+    "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+    "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+    "sourceChanges": false,
+    "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+    "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+    "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+    "verificationSetting": null,
+    "selectionRoute": "mixed; actual CLI/service/native request routes recorded separately",
+    "selectedCliFolder": ".buk/compiler/e7e53122cc651bc2399d5953d1efab9fb07730b40e42adc66257c4a1df2a33ca-b3592c52c9004cf2aed2f836943b22e9",
+    "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+    "cliApphostSha256": "62aa30cf131534f6621b9f946d9d15ad21bbdad8d62f0b6fbe99b5afe8b5556f",
+    "assemblies": [
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "e1adbea8d7d93399e03a300b4e3b3e3f3add22813404328ee4e69b45f7981cf6",
+        "bytes": 562176
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "b512ce5a9df77e8cf2aaed8ea076035417bb3e27ff66d109702dd4cf71dad575",
+        "bytes": 292864
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "446c6d66f99b1d0eec631423bc8786999f68523a11863bc96e63ac45fac1677b",
+        "bytes": 764928
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "3df24d339cc408a8a699e983699a2278c439d42b8addbbddc66a1256c8cf4d38",
+        "bytes": 4619776
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "71ee0cc1ecdc91451e17fc5917e51d5b9f34832de6f00ea4ef852a1da242cfa0",
+        "bytes": 177664
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "e367fb72b61bbe2b107cfc26bc49a18ea8bdc0ac37bf85f1ee2e872125c80ff5",
+        "bytes": 8341504
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "61bb9725737a1eee8a1de1cc014e4f12c4580388db6000849565eab768bf2935",
+        "bytes": 494080
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+        "sha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "bytes": 7769600
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "bytes": 1373696
+      }
+    ]
+  },
+  "identityAfter": {
+    "phase": "provisional",
+    "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+    "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+    "sourceChanges": false,
+    "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+    "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+    "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+    "verificationSetting": null,
+    "selectionRoute": "mixed; actual CLI/service/native request routes recorded separately",
+    "selectedCliFolder": ".buk/compiler/e7e53122cc651bc2399d5953d1efab9fb07730b40e42adc66257c4a1df2a33ca-b3592c52c9004cf2aed2f836943b22e9",
+    "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+    "cliApphostSha256": "62aa30cf131534f6621b9f946d9d15ad21bbdad8d62f0b6fbe99b5afe8b5556f",
+    "assemblies": [
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "e1adbea8d7d93399e03a300b4e3b3e3f3add22813404328ee4e69b45f7981cf6",
+        "bytes": 562176
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "b512ce5a9df77e8cf2aaed8ea076035417bb3e27ff66d109702dd4cf71dad575",
+        "bytes": 292864
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "446c6d66f99b1d0eec631423bc8786999f68523a11863bc96e63ac45fac1677b",
+        "bytes": 764928
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "3df24d339cc408a8a699e983699a2278c439d42b8addbbddc66a1256c8cf4d38",
+        "bytes": 4619776
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "71ee0cc1ecdc91451e17fc5917e51d5b9f34832de6f00ea4ef852a1da242cfa0",
+        "bytes": 177664
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "e367fb72b61bbe2b107cfc26bc49a18ea8bdc0ac37bf85f1ee2e872125c80ff5",
+        "bytes": 8341504
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "61bb9725737a1eee8a1de1cc014e4f12c4580388db6000849565eab768bf2935",
+        "bytes": 494080
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+        "sha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "bytes": 7769600
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "bytes": 1373696
+      }
+    ]
+  },
+  "globalWrapperLimitation": "Global cliApphostSha256 erroneously hashes bukc.exe client, not selected bukc-host.exe. These wrapper bytes remain unchanged and are nonqualifying for CLI. The actual per-comparison before/after captures pin selected host 0faa12... and CLI compiler 4c0b...; CLI projections must use those authentic records.",
+  "comparisons": [
+    {
+      "id": "sem202",
+      "path": "tests/corpus/fail/borrow-fix-g2b1/default-result-change-after.buk",
+      "sourceSha256": "e46315ea2eb23294ae8d901997947b9d7d1f2c3545600961fe0a19661d59e608",
+      "identityBefore": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityBeforePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/identity-before.json",
+      "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/identity-after.json",
+      "routeFiles": [
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/human.txt",
+          "sha256": "63857b6050a152bf22f78a4ab209bbde4758e8800db80c55848f8f72962b1ecd"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/cli.json",
+          "sha256": "44c3f04cce111c382e3438a5f906495b12772f79596a47a7f263fce0ae062275"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/service.json",
+          "sha256": "861d35a24602c47fa1884bb78495d259a45d88e5f08319db8911a0bfd5edba9d"
+        }
+      ]
+    },
+    {
+      "id": "sem349",
+      "path": "tests/corpus/fail/memory-safety/await-nested-generic-span-parameter.buk",
+      "sourceSha256": "3b66ed7b13554a633a30e9a1169141e5e3964de5c437ae770975abfd7d206e39",
+      "identityBefore": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityBeforePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/identity-before.json",
+      "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/identity-after.json",
+      "routeFiles": [
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/human.txt",
+          "sha256": "ed942cfb6afcf2cbca976e1d9a96c199362f02965befaad357815da7242c959b"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/cli.json",
+          "sha256": "0521939f7062e602e2a003541fe3df683594310f6d6d2168ee90f3072c255fdf"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/service.json",
+          "sha256": "73367290da7b72590e0a6b4a935d1d28452baf2f348b1319f367e471f9b61e17"
+        }
+      ]
+    },
+    {
+      "id": "sem351",
+      "path": "tests/corpus/fail/memory-safety/take-transfer-local-escape.buk",
+      "sourceSha256": "869fc9a44a0a9dc028d8db7239ee7bebf8cf401858bf96615c85e470524923b4",
+      "identityBefore": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityBeforePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/identity-before.json",
+      "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/identity-after.json",
+      "routeFiles": [
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/human.txt",
+          "sha256": "5bd53d67541686e5772c86c15c4d4a6fa950298b870a0354e11a626789d6425c"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/cli.json",
+          "sha256": "447f4a7c738274fb6ae1f5fee870f898c66244099f555b803d1b731435a531fe"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/service.json",
+          "sha256": "d5ca38efbc185b2b3fbfb91e612e636811ba09dee1367781510ee850bffc21ee"
+        }
+      ]
+    },
+    {
+      "id": "sem354",
+      "path": "tests/corpus/fail/box-element-access/temporary-outlives-statement.buk",
+      "sourceSha256": "3dff48d1887037bd0e82f5f215255326fc1a62ebc4ca6b52993579ca59c15c84",
+      "identityBefore": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityBeforePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/identity-before.json",
+      "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/identity-after.json",
+      "routeFiles": [
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/human.txt",
+          "sha256": "78c22dde4c72e8ddb4dce9890fcb797ed6e4b37758facecc82f35e951cf0328e"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/cli.json",
+          "sha256": "c7a2cc805f1c83d3584936683f6f9ab06766096c8a860a5bc4970a89d76e1881"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/service.json",
+          "sha256": "316797ddcd6722009ddb9e88beacc63a75ee9b4105e30c1fb3c85625b1236f9a"
+        }
+      ]
+    },
+    {
+      "id": "sem356",
+      "path": "tests/corpus/fail/relations/forwarded-relation-underivable.buk",
+      "sourceSha256": "5ecfbb8d345d0e6c69fe30c2447a1b4e49815793d555b1fabbcd483c45a29b91",
+      "identityBefore": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityBeforePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/identity-before.json",
+      "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/identity-after.json",
+      "routeFiles": [
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/human.txt",
+          "sha256": "93666aa563377a481e1c299b67126e31254bc67318dc859ec4c9c190bd6b1647"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/cli.json",
+          "sha256": "19032750e63eb6cf6964bdc5bc4ce73fe5350dab8fece3d51e09442087f27f94"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/service.json",
+          "sha256": "e1c16f0659c34fb00b80ec77be89f5dcf6b1515ed996a86b8704898a0bc113d7"
+        }
+      ]
+    },
+    {
+      "id": "sem356-retains",
+      "path": "tests/corpus/fail/memory-safety/carried-loan-conformance-index-store-unstated.buk",
+      "sourceSha256": "2685e8c206fb636e76571baa1089efa3673e23fffcffa236309e96db9638b838",
+      "identityBefore": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityBeforePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/identity-before.json",
+      "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/identity-after.json",
+      "routeFiles": [
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/human.txt",
+          "sha256": "f4fe8ee000a9b2b89271498c871088969152e9c72848e28f4d42500c9e7c51e5"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/cli.json",
+          "sha256": "85ba80c181e84506653c6e2a8fc2826a90e9218f905eae49fa63e08d1702523c"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/service.json",
+          "sha256": "816c7ab8ac44676ffbf31a5d87b12bb9e500fb5ca816e3303f3f67442f0e4c10"
+        }
+      ]
+    },
+    {
+      "id": "sem356-access",
+      "path": "tests/corpus/fail/borrow-fix-g2b1/generic-member-exceeds-access-ceiling.buk",
+      "sourceSha256": "de6692cf910e85b4e8d5d769e66f0058d8f82f881f4254ce02b55c491152ba1f",
+      "identityBefore": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityBeforePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/identity-before.json",
+      "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/identity-after.json",
+      "routeFiles": [
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/human.txt",
+          "sha256": "e22e16d03900fbb8e5103ae6f003c191132c332da0dcb2ea3dab920fae6b935b"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/cli.json",
+          "sha256": "5013b06ea4e3187bbf1fc1ba53ebad91886f0ec8f8362390659ffbee56a6d420"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/service.json",
+          "sha256": "8cccb5565a5c98616514c8ab7061f8c4cc4aaae12138bc6cd7cbf89a2dfc62ac"
+        }
+      ]
+    },
+    {
+      "id": "sem410",
+      "path": "tests/corpus/fail/opaque-admission/mixed-explicit-producer.buk",
+      "sourceSha256": "24b4519dcc06b6b27ea93e13446a6bb84dbed6390c8c1a1bd166b9efd18c4bbd",
+      "identityBefore": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityBeforePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/identity-before.json",
+      "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/identity-after.json",
+      "routeFiles": [
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/human.txt",
+          "sha256": "a4426d59458199276d5424a4b73d9402a87bb20ab68d70e92fbf87db5e2ac6b4"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/cli.json",
+          "sha256": "ba5e6b7ee23f4dca7425d7e5e24e631ef537407aa12910837d9056155dc14f57"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/service.json",
+          "sha256": "8305cb91eec32b3dd5ba77219e86b9d3f5d6161a9df0fad80df73786fbdc3632"
+        }
+      ]
+    },
+    {
+      "id": "sem356-multi-member",
+      "path": "tests/corpus/fail/borrow-baseline/multi-member-witness",
+      "sourceSha256": "59f73aec066f7bacc145c6e4548c3ba5217c104826862509d1da20956b2fa3b8",
+      "identityBefore": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "verificationPolicy": "Production"
+      },
+      "identityBeforePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/identity-before.json",
+      "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/identity-after.json",
+      "routeFiles": [
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/human.txt",
+          "sha256": "dbd605a2f9aae2075ace0e973a453f148e4aac0cfaa0589ccaf7f2b97228c76b"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/cli.json",
+          "sha256": "642b6d7e206477280343255247a94bbe028c0259d27f32aa0ad3acb0ac28bee3"
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/service.json",
+          "sha256": "9e9ea1217b04c4cbd379dffdf14609d947e3a65fdb77fccbd618ed9acee717dc"
+        }
+      ]
+    }
+  ],
+  "c28Inputs": [
+    {
+      "path": "tests/corpus/run/borrow-baseline/conditional-reborrow-disjoint.buk",
+      "sha256": "ca443f0a5199e475d0436c8f76ff070e1d7f0978c22cb71f812764fa8c905eaf",
+      "originalRetainedPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/conditional-reborrow-disjoint.buk"
+    },
+    {
+      "path": "tests/corpus/run/borrow-baseline/conditional-reborrow-ended.buk",
+      "sha256": "d85b4ce5a95d96701f6de0f5a63b66376a27adc8d633dd319f3f1e9a9cd8094f",
+      "originalRetainedPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/conditional-reborrow-ended.buk"
+    },
+    {
+      "path": "tests/corpus/run/borrow-baseline/conditional-reborrow-loop-ended.buk",
+      "sha256": "d4f230884821994c88425de8ed4838c7ecafdb34f967ac8b57e479bdce599adf",
+      "originalRetainedPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/conditional-reborrow-loop-ended.buk"
+    },
+    {
+      "path": "tests/corpus/run/borrow-baseline/get-or-insert-found.buk",
+      "sha256": "79c2fc7035beb0225054da4c885e2f69da686a833cacb67339182c6419a20418",
+      "originalRetainedPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/get-or-insert-found.buk"
+    },
+    {
+      "path": "tests/corpus/run/borrow-baseline/get-or-insert-missing.buk",
+      "sha256": "103b9e86e248785eb941ac9804c7e331a694d85af8309e859e9fe7813cee13b8",
+      "originalRetainedPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/get-or-insert-missing.buk"
+    },
+    {
+      "path": "tests/corpus/run/borrow-baseline/get-or-insert-option-join.buk",
+      "sha256": "a882418bb06c0045a3c515e50a99cbe45d0c3e955f8374c91fd1abdc7f814f5c",
+      "originalRetainedPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/get-or-insert-option-join.buk"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-baseline/conditional-reborrow-live.buk",
+      "sha256": "0af7aedba0cbff6ed19ca70f99979cc7a63cf1457211141a07ca039f07f3ba0a",
+      "originalRetainedPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/conditional-reborrow-live.buk"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-baseline/conditional-reborrow-loop-carried.buk",
+      "sha256": "b68ddd62590f502b7d0d54b312afe12ca4412989ea0cbd7b90ff54c8c8068644",
+      "originalRetainedPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/conditional-reborrow-loop-carried.buk"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-baseline/get-or-insert-live-view-write.buk",
+      "sha256": "34401bffe8ace916d920c8719bddb0f56634ab5ad9aa083b1df20a2b53abf3be",
+      "originalRetainedPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/get-or-insert-live-view-write.buk"
+    }
+  ],
+  "testResults": [
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"fail/borrow-baseline/conditional-reborrow-live.buk\")",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356-access\", family: \"SEM356\", relative: \"tests/corpus/fail/borrow-fix-g2b1/generic-member-e\"···, sourceHash: \"de6692cf910e85b4e8d5d769e66f0058d8f82f881f4254ce02\"···)",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"message\")",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"notes\")",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356-multi-member\", family: \"SEM356\", relative: \"tests/corpus/fail/borrow-baseline/multi-member-wit\"···, sourceHash: \"59f73aec066f7bacc145c6e4548c3ba5217c104826862509d1\"···)",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.historical receipt and TRX preserve authentic bytes and original counts(owner: \"perf-products-001\")",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem410\", family: \"SEM410\", relative: \"tests/corpus/fail/opaque-admission/mixed-explicit-\"···, sourceHash: \"24b4519dcc06b6b27ea93e13446a6bb84dbed6390c8c1a1bd1\"···)",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem354\", family: \"SEM354\", relative: \"tests/corpus/fail/box-element-access/temporary-out\"···, sourceHash: \"3dff48d1887037bd0e82f5f215255326fc1a62ebc4ca6b5299\"···)",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"fail/borrow-baseline/get-or-insert-live-view-write\"···)",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/get-or-insert-found.buk\")",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.diagnostic input identities include every package member",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"label\")",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"order\")",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"severity\")",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/get-or-insert-option-join.buk\")",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"fail/borrow-baseline/conditional-reborrow-loop-car\"···)",
+      "outcome": "Failed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/conditional-reborrow-ended.buk\")",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem349\", family: \"SEM349\", relative: \"tests/corpus/fail/memory-safety/await-nested-gener\"···, sourceHash: \"3b66ed7b13554a633a30e9a1169141e5e3964de5c437ae7709\"···)",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"range\")",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem351\", family: \"SEM351\", relative: \"tests/corpus/fail/memory-safety/take-transfer-loca\"···, sourceHash: \"869fc9a44a0a9dc028d8db7239ee7bebf8cf401858bf96615c\"···)",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"related\")",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356-retains\", family: \"SEM356\", relative: \"tests/corpus/fail/memory-safety/carried-loan-confo\"···, sourceHash: \"2685e8c206fb636e76571baa1089efa3673e23fffcffa23630\"···)",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/get-or-insert-missing.buk\")",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem202\", family: \"SEM202\", relative: \"tests/corpus/fail/borrow-fix-g2b1/default-result-c\"···, sourceHash: \"e46315ea2eb23294ae8d901997947b9d7d1f2c3545600961fe\"···)",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.historical receipt and TRX preserve authentic bytes and original counts(owner: \"perf-verify-001\")",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/conditional-reborrow-disjoint.\"···)",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/conditional-reborrow-loop-ende\"···)",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.historical receipt and TRX preserve authentic bytes and original counts(owner: \"perf-identity-001\")",
+      "outcome": "Passed"
+    },
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356\", family: \"SEM356\", relative: \"tests/corpus/fail/relations/forwarded-relation-und\"···, sourceHash: \"5ecfbb8d345d0e6c69fe30c2447a1b4e49815793d555b1fabb\"···)",
+      "outcome": "Passed"
+    }
+  ],
+  "failure": "conditional-reborrow-loop-carried: actual SEM123 at src/main.buk:13:5, loop body cannot retire an outer binding. Expected SEM202 mismatched; borrow-backedge reach remains unresolved.",
+  "artifacts": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/conditional-reborrow-disjoint.buk",
+      "sha256": "ca443f0a5199e475d0436c8f76ff070e1d7f0978c22cb71f812764fa8c905eaf",
+      "byteLength": 646
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/conditional-reborrow-ended.buk",
+      "sha256": "d85b4ce5a95d96701f6de0f5a63b66376a27adc8d633dd319f3f1e9a9cd8094f",
+      "byteLength": 518
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/conditional-reborrow-live.buk",
+      "sha256": "0af7aedba0cbff6ed19ca70f99979cc7a63cf1457211141a07ca039f07f3ba0a",
+      "byteLength": 509
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/conditional-reborrow-loop-carried.buk",
+      "sha256": "b68ddd62590f502b7d0d54b312afe12ca4412989ea0cbd7b90ff54c8c8068644",
+      "byteLength": 612
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/conditional-reborrow-loop-ended.buk",
+      "sha256": "d4f230884821994c88425de8ed4838c7ecafdb34f967ac8b57e479bdce599adf",
+      "byteLength": 625
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/get-or-insert-found.buk",
+      "sha256": "79c2fc7035beb0225054da4c885e2f69da686a833cacb67339182c6419a20418",
+      "byteLength": 596
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/get-or-insert-live-view-write.buk",
+      "sha256": "34401bffe8ace916d920c8719bddb0f56634ab5ad9aa083b1df20a2b53abf3be",
+      "byteLength": 487
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/get-or-insert-missing.buk",
+      "sha256": "103b9e86e248785eb941ac9804c7e331a694d85af8309e859e9fe7813cee13b8",
+      "byteLength": 599
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/c28-inputs/get-or-insert-option-join.buk",
+      "sha256": "a882418bb06c0045a3c515e50a99cbe45d0c3e955f8374c91fd1abdc7f814f5c",
+      "byteLength": 897
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+      "sha256": "9e30a081f6c77ce06c1c1fb2510bff5e4f682f3bfa1e6d8784a6b0f8ca79a367",
+      "byteLength": 52717
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/l7-after.json",
+      "sha256": "5ad7aeb45ddce2eb9b784b688fed6769166d62d89db3c61c87c79b5eeee6105b",
+      "byteLength": 2665
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/l7-before.json",
+      "sha256": "5ad7aeb45ddce2eb9b784b688fed6769166d62d89db3c61c87c79b5eeee6105b",
+      "byteLength": 2665
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/l7-build.log",
+      "sha256": "c1c5e3e20badf02efd69d17c9075d995099784229fba506ea46456250281fee7",
+      "byteLength": 13
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/l7-focus.log",
+      "sha256": "5899c4d6efe7aa06be029276084e871a486667b950ddca1e7baa15344e58e7f1",
+      "byteLength": 2292
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/l7-format.log",
+      "sha256": "d7bb4ee400bd66e9257ac866a9ab298b591422e78e37181f97812a643dfcf101",
+      "byteLength": 682
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/cli.json",
+      "sha256": "44c3f04cce111c382e3438a5f906495b12772f79596a47a7f263fce0ae062275",
+      "byteLength": 804
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/human.stderr.txt",
+      "sha256": "6c93116b365476828e2c56ebf2fa8852551f11060a3588b6294e1b0c88ba4052",
+      "byteLength": 536
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/human.txt",
+      "sha256": "63857b6050a152bf22f78a4ab209bbde4758e8800db80c55848f8f72962b1ecd",
+      "byteLength": 535
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/identity-after.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/identity-before.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/json.stderr.txt",
+      "sha256": "92e41621fba9fb15aeedf5030fe321ab1c522a864e0a14cfa379f56ead9a1f5c",
+      "byteLength": 1545
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/service.json",
+      "sha256": "861d35a24602c47fa1884bb78495d259a45d88e5f08319db8911a0bfd5edba9d",
+      "byteLength": 914
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/cli.json",
+      "sha256": "0521939f7062e602e2a003541fe3df683594310f6d6d2168ee90f3072c255fdf",
+      "byteLength": 585
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/human.stderr.txt",
+      "sha256": "6f2a6cd7842020d83b4340f98d8ea20762c02add9803a39c6a09cf8f5666b673",
+      "byteLength": 486
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/human.txt",
+      "sha256": "ed942cfb6afcf2cbca976e1d9a96c199362f02965befaad357815da7242c959b",
+      "byteLength": 485
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/identity-after.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/identity-before.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/json.stderr.txt",
+      "sha256": "dec894bc16d009766ca0746e773b5bba89760af1513b6550a730ec38a3bf298e",
+      "byteLength": 956
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/service.json",
+      "sha256": "73367290da7b72590e0a6b4a935d1d28452baf2f348b1319f367e471f9b61e17",
+      "byteLength": 770
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/cli.json",
+      "sha256": "447f4a7c738274fb6ae1f5fee870f898c66244099f555b803d1b731435a531fe",
+      "byteLength": 683
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/human.stderr.txt",
+      "sha256": "6d16c8fa85fec0c7a117eda83531690f86bae577957b67e8cce8a39dd9195466",
+      "byteLength": 514
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/human.txt",
+      "sha256": "5bd53d67541686e5772c86c15c4d4a6fa950298b870a0354e11a626789d6425c",
+      "byteLength": 513
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/identity-after.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/identity-before.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/json.stderr.txt",
+      "sha256": "8bb3c2d4ae9f3b4ca5ac0e634a16eceedd5717b46aecd5c5b0754c62e2adf966",
+      "byteLength": 1239
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/service.json",
+      "sha256": "d5ca38efbc185b2b3fbfb91e612e636811ba09dee1367781510ee850bffc21ee",
+      "byteLength": 815
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/cli.json",
+      "sha256": "c7a2cc805f1c83d3584936683f6f9ab06766096c8a860a5bc4970a89d76e1881",
+      "byteLength": 1399
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/human.stderr.txt",
+      "sha256": "b868c7c3f729675def5ca47dbcb0c0e2f264752c4dbf7262d0444b6e7a707357",
+      "byteLength": 1008
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/human.txt",
+      "sha256": "78c22dde4c72e8ddb4dce9890fcb797ed6e4b37758facecc82f35e951cf0328e",
+      "byteLength": 1006
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/identity-after.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/identity-before.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/json.stderr.txt",
+      "sha256": "f93149c38ec3fe14f9f799bd1e2e87422de82ff398eff621ca224e214e16238a",
+      "byteLength": 2510
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/service.json",
+      "sha256": "316797ddcd6722009ddb9e88beacc63a75ee9b4105e30c1fb3c85625b1236f9a",
+      "byteLength": 1442
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/cli.json",
+      "sha256": "5013b06ea4e3187bbf1fc1ba53ebad91886f0ec8f8362390659ffbee56a6d420",
+      "byteLength": 751
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/human.stderr.txt",
+      "sha256": "f8d1a552e301869ce098d26f0437c7072052df6df184a0b3b6770cb5dcbe7c52",
+      "byteLength": 565
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/human.txt",
+      "sha256": "e22e16d03900fbb8e5103ae6f003c191132c332da0dcb2ea3dab920fae6b935b",
+      "byteLength": 564
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/identity-after.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/identity-before.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/json.stderr.txt",
+      "sha256": "629732486d0cb6462ec3b37cda7d1ca8e0129d5f32937535f205dd84d7ebbc65",
+      "byteLength": 1328
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/service.json",
+      "sha256": "8cccb5565a5c98616514c8ab7061f8c4cc4aaae12138bc6cd7cbf89a2dfc62ac",
+      "byteLength": 843
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/cli.json",
+      "sha256": "642b6d7e206477280343255247a94bbe028c0259d27f32aa0ad3acb0ac28bee3",
+      "byteLength": 660
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/human.stderr.txt",
+      "sha256": "16b39d3882a7aafd2cbd10f1e15dadbde0b50f5c7f7ccc1fd25cb739ea5f649b",
+      "byteLength": 501
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/human.txt",
+      "sha256": "dbd605a2f9aae2075ace0e973a453f148e4aac0cfaa0589ccaf7f2b97228c76b",
+      "byteLength": 500
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/identity-after.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/identity-before.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/json.stderr.txt",
+      "sha256": "657a31017752fc0cb61c2a76e4ab9268aca866e33e93ac15c7d1e3f2e61191e5",
+      "byteLength": 1057
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/service.json",
+      "sha256": "9e9ea1217b04c4cbd379dffdf14609d947e3a65fdb77fccbd618ed9acee717dc",
+      "byteLength": 845
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/cli.json",
+      "sha256": "85ba80c181e84506653c6e2a8fc2826a90e9218f905eae49fa63e08d1702523c",
+      "byteLength": 800
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/human.stderr.txt",
+      "sha256": "ba57e5e699853168e2d9a00ad4d17aea906dc4b929301e09a28aebac2824de9c",
+      "byteLength": 563
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/human.txt",
+      "sha256": "f4fe8ee000a9b2b89271498c871088969152e9c72848e28f4d42500c9e7c51e5",
+      "byteLength": 562
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/identity-after.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/identity-before.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/json.stderr.txt",
+      "sha256": "4ad7ba99ac52c1e6c66bb7c95903d5ede39f95df84d441ff66b7fbb7b86bd296",
+      "byteLength": 1380
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/service.json",
+      "sha256": "816c7ab8ac44676ffbf31a5d87b12bb9e500fb5ca816e3303f3f67442f0e4c10",
+      "byteLength": 892
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/cli.json",
+      "sha256": "19032750e63eb6cf6964bdc5bc4ce73fe5350dab8fece3d51e09442087f27f94",
+      "byteLength": 597
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/human.stderr.txt",
+      "sha256": "365da3c2e0b46c4ada5d12982f97c85dce05d8d020d0e7ce83ed9950ac92aa5a",
+      "byteLength": 394
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/human.txt",
+      "sha256": "93666aa563377a481e1c299b67126e31254bc67318dc859ec4c9c190bd6b1647",
+      "byteLength": 393
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/identity-after.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/identity-before.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/json.stderr.txt",
+      "sha256": "fc993fe6cf9aab11160639fa5d03f7eeb98eddd52de03fbe8e9a910b5a5a996a",
+      "byteLength": 968
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/service.json",
+      "sha256": "e1c16f0659c34fb00b80ec77be89f5dcf6b1515ed996a86b8704898a0bc113d7",
+      "byteLength": 751
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/cli.json",
+      "sha256": "ba5e6b7ee23f4dca7425d7e5e24e631ef537407aa12910837d9056155dc14f57",
+      "byteLength": 711
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/human.stderr.txt",
+      "sha256": "c76da9d8a85caf61bc3291e755d9c4fbd4997ac68aa802308a90d2064a1ef39d",
+      "byteLength": 700
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/human.txt",
+      "sha256": "a4426d59458199276d5424a4b73d9402a87bb20ab68d70e92fbf87db5e2ac6b4",
+      "byteLength": 699
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/identity-after.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/identity-before.json",
+      "sha256": "df6e0e95bad0f76a2867ce4a64e41941264225b2e9b2aab898342c6496f87d2e",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/json.stderr.txt",
+      "sha256": "cf980fafc292679ec93c078e5cfe620e8ea446add1ebf094feef1e925d8b3805",
+      "byteLength": 1082
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/service.json",
+      "sha256": "8305cb91eec32b3dd5ba77219e86b9d3f5d6161a9df0fad80df73786fbdc3632",
+      "byteLength": 892
+    }
+  ]
+}

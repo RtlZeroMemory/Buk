@@ -4361,6 +4361,485 @@ type BorrowRelationTests() =
         Assert.Contains(DuplicateLoan duplicate, solved.Errors)
         Assert.Contains(UnknownLoan(loan 9), solved.Errors)
 
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "BorrowCore")>]
+    member _.``C04 raw duplicate loan with access throws today's exact exception``(reservation: bool) =
+        let root = place 1 []
+
+        let shared =
+            { Loan = loan 1
+              Origin = origin 1
+              Place = root
+              Kind = SharedLoan
+              Point = point 0 }
+
+        let duplicate =
+            { input [ 0; 1 ] [ 0, 1 ] [ shared ] [] [] [] [] [] [] [] with
+                Loans =
+                    if reservation then
+                        [ shared ]
+                    else
+                        [ shared
+                          { shared with
+                              Origin = origin 2
+                              Kind = ExclusiveLoan } ]
+                ChangeReservations =
+                    if reservation then
+                        [ { Loan = loan 1
+                            Place = root
+                            ReservedAt = point 0
+                            ActivatedAt = Some(point 1)
+                            CompletedAt = None } ]
+                    else
+                        [] }
+
+        Assert.Equal<RelationError list>([ DuplicateLoan(loan 1) ], (Relations.solve duplicate).Errors)
+
+        let error =
+            Assert.Throws<KeyNotFoundException>(fun () ->
+                Relations.solve
+                    { duplicate with
+                        Accesses =
+                            [ { Point = point 1
+                                Place = root
+                                Kind = ReadAccess } ] }
+                |> ignore)
+
+        Assert.Equal("The given key 'LoanId 1' was not present in the dictionary.", error.Message)
+
+        let distinct =
+            if reservation then
+                { duplicate with
+                    ChangeReservations =
+                        [ { duplicate.ChangeReservations.Head with
+                              Loan = loan 2 } ] }
+            else
+                { duplicate with
+                    Loans =
+                        [ shared
+                          { duplicate.Loans[1] with
+                              Loan = loan 2 } ] }
+
+        let control =
+            Relations.solve
+                { distinct with
+                    Accesses =
+                        [ { Point = point 1
+                            Place = root
+                            Kind = ReadAccess } ] }
+
+        Assert.DoesNotContain(DuplicateLoan(loan 1), control.Errors)
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "BorrowCore")>]
+    member _.``C05 raw dead alias authorizes write through today's contract gap``(killAtWrite: bool) =
+        let root = place 1 []
+        let carrier = place 9 []
+
+        let issue id =
+            { Loan = loan id
+              Origin = origin id
+              Place = root
+              Kind = ExclusiveLoan
+              Point = point 0 }
+
+        let raw =
+            { input
+                  [ 0; 1; 2 ]
+                  [ 0, 1; 1, 2 ]
+                  [ issue 1; issue 2 ]
+                  [ loan 1, point 2; loan 2, point (if killAtWrite then 1 else 0) ]
+                  (if killAtWrite then [ loan 2, point 1 ] else [])
+                  []
+                  [ { Point = point 1
+                      Place = root
+                      Kind = WriteThroughAccess carrier } ]
+                  []
+                  []
+                  [] with
+                SameAuthorityLoans = [ loan 1, loan 2 ]
+                LoanCarriers = [ loan 2, carrier ] }
+
+        let solved = Relations.solve raw
+        Assert.Empty solved.Errors
+        Assert.Contains((loan 1, point 1), solved.LoanStates.Value.LiveLoans)
+
+        // The authority (loan 2) is dead at the write in both twins. Used and killed at the
+        // write (killAtWrite), its use there keeps it live from its issue up to the write
+        // (COINCIDENT-USE-LIVENESS-001); that use is the write through its carrier, which
+        // BORROW-CORE-001 T2.2 lets authorize the write. Used only before the write, it is
+        // the dead alias T2.2 rejects.
+        Assert.DoesNotContain((loan 2, point 1), solved.LoanStates.Value.LiveLoans)
+        Assert.Contains((loan 2, point 0), solved.LoanStates.Value.LiveLoans)
+
+        let unrelated = Relations.solve { raw with SameAuthorityLoans = [] }
+
+        if killAtWrite then
+            Assert.Equal<RelationError list>(
+                [ ConflictingLoans(point 0, loan 1, loan 2)
+                  ConflictingAccess(point 1, loan 1, WriteThroughAccess carrier) ],
+                unrelated.Errors
+            )
+        else
+            Assert.Contains(ConflictingAccess(point 1, loan 1, WriteThroughAccess carrier), unrelated.Errors)
+            Assert.Contains(ConflictingLoans(point 0, loan 1, loan 2), unrelated.Errors)
+
+        let liveSelf =
+            Relations.solve
+                { raw with
+                    Loans = [ issue 1 ]
+                    LoanUses = [ loan 1, point 1 ]
+                    LoanKills = []
+                    SameAuthorityLoans = []
+                    LoanCarriers = [ loan 1, carrier ] }
+
+        Assert.Empty liveSelf.Errors
+        Assert.Contains((loan 1, point 1), liveSelf.LoanStates.Value.LiveLoans)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``C06 raw use at its own kill point keeps the loan live there unlike a use after the kill``() =
+        let root = place 1 []
+
+        let issued =
+            { Loan = loan 7
+              Origin = origin 7
+              Place = root
+              Kind = SharedLoan
+              Point = point 0 }
+
+        let raw =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ issued ]
+                [ loan 7, point 1 ]
+                [ loan 7, point 1 ]
+                []
+                [ { Point = point 1
+                    Place = root
+                    Kind = WriteAccess } ]
+                []
+                []
+                []
+
+        // One point is one instruction: its uses, then its kill, then its own accesses
+        // (COINCIDENT-USE-LIVENESS-001). The use at p1 keeps the loan live from its issue up
+        // to p1; the kill at p1 ends it before p1's own write, as a store that ends the loan
+        // its target held does.
+        let coincident = Relations.solve raw
+        Assert.Empty coincident.Errors
+        Assert.Equal<(LoanId * PointId) list>([ loan 7, point 0 ], coincident.LoanStates.Value.LiveLoans)
+
+        let after =
+            Relations.solve
+                { raw with
+                    Points = [ point 0; point 1; point 2 ]
+                    Edges = [ point 0, point 1; point 1, point 2 ]
+                    LoanUses = [ loan 7, point 2 ]
+                    Accesses = [] }
+
+        Assert.Equal<RelationError list>([ DeadLoanUse(loan 7, point 2) ], after.Errors)
+
+    // REV-BB-SOLVER F1: an exclusive loan issued at p0 whose only later use is at its own kill
+    // point p2 was never live, so a write to its place at p1 was accepted. The use at p2 now
+    // keeps the loan live from p0 up to p2, and is the conflict's witness; the kill still ends
+    // the loan at p2, before that point's own accesses.
+    [<Theory; Trait("Category", "BorrowCore")>]
+    [<InlineData("use-at-kill")>]
+    [<InlineData("no-kill")>]
+    [<InlineData("kill-after-use")>]
+    [<InlineData("use-after-kill")>]
+    [<InlineData("no-access")>]
+    member _.``a loan used at its own kill point is live from its issue through that use``(shape: string) =
+        let root = place 1 []
+
+        let issued =
+            { Loan = loan 2
+              Origin = origin 2
+              Place = root
+              Kind = ExclusiveLoan
+              Point = point 0 }
+
+        let write =
+            { Point = point 1
+              Place = root
+              Kind = WriteAccess }
+
+        let uses, kills, accesses =
+            match shape with
+            | "use-at-kill" -> [ loan 2, point 2 ], [ loan 2, point 2 ], [ write ]
+            | "no-kill" -> [ loan 2, point 2 ], [], [ write ]
+            | "kill-after-use" -> [ loan 2, point 2 ], [ loan 2, point 3 ], [ write ]
+            | "use-after-kill" -> [ loan 2, point 3 ], [ loan 2, point 2 ], [ write ]
+            | _ -> [ loan 2, point 2 ], [ loan 2, point 2 ], []
+
+        let solved =
+            input [ 0; 1; 2; 3 ] [ 0, 1; 1, 2; 2, 3 ] [ issued ] uses kills [] accesses [] [] []
+            |> Relations.solve
+
+        let conflict = ConflictingAccess(point 1, loan 2, WriteAccess)
+
+        match shape with
+        | "use-after-kill" ->
+            // The kill at p2 ends the loan before its use at p3: that use is dead, and the
+            // loan is live nowhere, so the write at p1 meets no live loan.
+            Assert.Equal<RelationError list>([ DeadLoanUse(loan 2, point 3) ], solved.Errors)
+            Assert.Empty solved.LoanStates.Value.LiveLoans
+        | _ ->
+            let expectedLive =
+                [ loan 2, point 0; loan 2, point 1 ]
+                @ (if kills = [ loan 2, point 2 ] then
+                       []
+                   else
+                       [ loan 2, point 2 ])
+
+            Assert.Equal<(LoanId * PointId) list>(expectedLive, solved.LoanStates.Value.LiveLoans)
+
+            if accesses.IsEmpty then
+                Assert.Empty solved.Errors
+            else
+                Assert.Equal<RelationError list>([ conflict ], solved.Errors)
+
+                // The witness is the use at p2, also when p2 kills the loan.
+                Assert.Equal<(RelationError * LoanId * PointId option) list>(
+                    [ conflict, loan 2, Some(point 2) ],
+                    solved.ConflictWitnesses
+                )
+
+    // REV-LIVENESS F3: one point orders its issues first, then its uses, its kill and its own
+    // accesses. A loan issued and killed at one point is live nowhere, so a loop that issues,
+    // uses and kills it at p2 never carries it to the writes at p1 and p3; issued at p0
+    // instead, the same loan is live at p0 and p1 up to its use at p2, and the write at p1
+    // conflicts (the kill at p2 still ends it before p3).
+    [<Theory; InlineData(true); InlineData(false); Trait("Category", "BorrowCore")>]
+    member _.``an issue at its own kill point precedes the kill``(issueAtKill: bool) =
+        let root = place 1 []
+        let issuePoint = if issueAtKill then 2 else 0
+
+        let solved =
+            input
+                [ 0; 1; 2; 3 ]
+                [ 0, 1; 1, 2; 2, 3; 3, 1 ]
+                [ { Loan = loan 4
+                    Origin = origin 4
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point issuePoint } ]
+                [ loan 4, point 2 ]
+                [ loan 4, point 2 ]
+                []
+                [ { Point = point 1
+                    Place = root
+                    Kind = WriteAccess }
+                  { Point = point 3
+                    Place = root
+                    Kind = WriteAccess } ]
+                []
+                []
+                []
+            |> Relations.solve
+
+        if issueAtKill then
+            Assert.Empty solved.Errors
+            Assert.Empty solved.LoanStates.Value.LiveLoans
+        else
+            Assert.Equal<RelationError list>([ ConflictingAccess(point 1, loan 4, WriteAccess) ], solved.Errors)
+
+            Assert.Equal<(LoanId * PointId) list>(
+                [ loan 4, point 0; loan 4, point 1 ],
+                solved.LoanStates.Value.LiveLoans
+            )
+
+    // COINCIDENT-USE-LIVENESS-001: a Next item and the cursor's remainder are disjoint
+    // partition siblings (DisjointLoans). The remainder stays live up to the next Next that
+    // reads it, so a write through the item meets it; the write lands in the item's part and
+    // does not conflict. It still conflicts against an overlapping sibling (no disjointness
+    // fact), against a forged fact naming an unknown loan (FN7: only authenticated producers'
+    // facts discharge overlap), when the sibling authority is dead at the write, through a
+    // carrier that does not hold it, when the authority is shared, when the authority's place
+    // does not contain the written place, and when the authority is a reservation that is
+    // reserved but not yet active (BORROW-CORE-001 T2.2); an active reservation authorizes.
+    [<Theory; Trait("Category", "BorrowCore")>]
+    [<InlineData("disjoint")>]
+    [<InlineData("not-disjoint")>]
+    [<InlineData("forged")>]
+    [<InlineData("authority-dead")>]
+    [<InlineData("other-carrier")>]
+    [<InlineData("shared-authority")>]
+    [<InlineData("authority-place-excludes-write")>]
+    [<InlineData("authority-place-contains-write")>]
+    [<InlineData("reserved-only")>]
+    [<InlineData("active-reservation")>]
+    member _.``a write through a disjoint sibling authority does not conflict with the live sibling``(shape: string) =
+        let root = place 1 []
+        let rootF = place 1 [ FieldProjection(FieldId.create 1) ]
+        let rootG = place 1 [ FieldProjection(FieldId.create 2) ]
+        let item = place 8 []
+        let remainder = place 3 []
+        let viaCarrier = if shape = "other-carrier" then place 9 [] else item
+
+        let written =
+            match shape with
+            | "authority-place-excludes-write" -> rootG
+            | "authority-place-contains-write" -> rootF
+            | _ -> root
+
+        let issue id kind loanPlace =
+            { Loan = loan id
+              Origin = origin id
+              Place = loanPlace
+              Kind = kind
+              Point = point 0 }
+
+        let authorityPlace =
+            match shape with
+            | "authority-place-excludes-write"
+            | "authority-place-contains-write" -> rootF
+            | _ -> root
+
+        let reservation =
+            match shape with
+            | "reserved-only" -> Some(point 2)
+            | "active-reservation" -> Some(point 1)
+            | _ -> None
+
+        let loans =
+            [ issue 1 ExclusiveLoan root ]
+            @ (match reservation with
+               | Some _ -> []
+               | None ->
+                   [ issue
+                         2
+                         (if shape = "shared-authority" then
+                              SharedLoan
+                          else
+                              ExclusiveLoan)
+                         authorityPlace ])
+
+        let reservations =
+            reservation
+            |> Option.map (fun activatedAt ->
+                { Loan = loan 2
+                  Place = root
+                  ReservedAt = point 0
+                  ActivatedAt = Some activatedAt
+                  CompletedAt = None })
+            |> Option.toList
+
+        let solved =
+            { input
+                  [ 0; 1; 2 ]
+                  [ 0, 1; 1, 2 ]
+                  loans
+                  [ loan 1, point 2; loan 2, point (if shape = "authority-dead" then 0 else 2) ]
+                  []
+                  reservations
+                  [ { Point = point 1
+                      Place = written
+                      Kind = WriteThroughAccess viaCarrier } ]
+                  []
+                  []
+                  [] with
+                DisjointLoans =
+                    match shape with
+                    | "not-disjoint" -> []
+                    | "forged" -> [ loan 2, loan 99 ]
+                    | _ -> [ loan 2, loan 1 ]
+                LoanCarriers = [ loan 1, remainder; loan 2, item ] }
+            |> Relations.solve
+
+        let conflict = ConflictingAccess(point 1, loan 1, WriteThroughAccess viaCarrier)
+
+        match shape with
+        | "disjoint"
+        | "authority-place-contains-write"
+        | "active-reservation" -> Assert.Empty solved.Errors
+        | "not-disjoint" -> Assert.Contains(conflict, solved.Errors)
+        | "other-carrier" ->
+            // The other carrier holds neither sibling, so the write meets both.
+            Assert.Equal<RelationError list>(
+                [ conflict; ConflictingAccess(point 1, loan 2, WriteThroughAccess(place 9 [])) ],
+                solved.Errors
+            )
+        | "shared-authority" ->
+            // A shared authority authorizes no write, and the write meets it too.
+            Assert.Contains(conflict, solved.Errors)
+            Assert.Contains(ConflictingAccess(point 1, loan 2, WriteThroughAccess item), solved.Errors)
+        | "forged" ->
+            Assert.Contains(conflict, solved.Errors)
+            Assert.Contains(ContradictoryDisjointLoan(loan 2, loan 99), solved.Errors)
+        | _ -> Assert.Contains(conflict, solved.Errors)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``C07 raw reservation own use before activation differs from use at kill``() =
+        let root = place 1 []
+
+        let reservation =
+            { Loan = loan 5
+              Place = root
+              ReservedAt = point 0
+              ActivatedAt = Some(point 1)
+              CompletedAt = None }
+
+        let raw =
+            input [ 0; 1 ] [ 0, 1 ] [] [ loan 5, point 0 ] [] [ reservation ] [] [] [] []
+
+        Assert.Empty((Relations.solve raw).Errors)
+
+        let killed =
+            Relations.solve
+                { raw with
+                    Points = [ point 0; point 1; point 2 ]
+                    Edges = [ point 0, point 1; point 1, point 2 ]
+                    LoanUses = [ loan 5, point 1 ]
+                    LoanKills = [ loan 5, point 1 ] }
+
+        Assert.Equal<RelationError list>(
+            [ ActivationWithoutReservation(loan 5); DeadLoanUse(loan 5, point 1) ],
+            killed.Errors
+        )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``C09 raw maximal point loan product pins work and shape without a time gate``() =
+        let pointCount = 32768
+        let loanCount = 64
+        let root = place 1 []
+
+        let raw =
+            input
+                [ 0 .. pointCount - 1 ]
+                [ for value in 0 .. pointCount - 2 -> value, value + 1 ]
+                [ for value in 0 .. loanCount - 1 ->
+                      { Loan = loan (100 + value)
+                        Origin = origin (100 + value)
+                        Place = root
+                        Kind = SharedLoan
+                        Point = point (value * 512) } ]
+                [ for value in 0 .. loanCount - 1 -> loan (100 + value), point (value * 512) ]
+                []
+                []
+                []
+                []
+                []
+                []
+
+        let solved = Relations.solve raw
+        Assert.Empty solved.Errors
+        Assert.Equal(64, solved.LoanStates.Value.LiveLoans.Length)
+        Assert.Equal(4293728, solved.Telemetry.WorklistOperations)
+        Assert.True(solved.Telemetry.WorklistOperations < 8388608)
+
+        let aboveCeiling =
+            { raw with
+                Loans =
+                    { raw.Loans.Head with
+                        Loan = loan 999
+                        Origin = origin 999 }
+                    :: raw.Loans }
+
+        let refusal =
+            Assert.Throws<InvalidOperationException>(fun () -> Relations.solve aboveCeiling |> ignore)
+
+        Assert.Equal("BND001 relation solving exceeds the admitted input/fact budget", refusal.Message)
+
     [<Theory; InlineData("index"); InlineData("result"); Trait("Category", "HIR")>]
     member _.``S03 suffix HIR rejects forged index and result identities``(mutation: string) =
         let context = Helpers.semanticContext ()

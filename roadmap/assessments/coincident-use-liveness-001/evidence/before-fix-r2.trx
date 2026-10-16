@@ -1,0 +1,303 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="76bf0993-1ae7-44a0-868d-aa18c602236e" name="k3nig@NULLPTRXDE 2026-10-15 04:35:09" runUser="nullptrxde\k3nig" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-10-15T04:35:09.2830875+04:00" queuing="2026-10-15T04:35:09.2830876+04:00" start="2026-10-15T04:35:04.4136661+04:00" finish="2026-10-15T04:35:17.3467510+04:00" />
+  <TestSettings name="default" id="484cb739-537f-41ac-85da-164164785fbe">
+    <Deployment runDeploymentRoot="k3nig_NULLPTRXDE_2026-10-15_04_35_09" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="e2c4495c-78c8-4d85-b826-9149bd142a20" testId="aad304cc-840c-2f81-208c-bd3f3d827742" testName="Buk.Tests.CorpusTests7.corpus case(path: &quot;fail/memory-safety/partition-next-alias-source-wri&quot;···)" computerName="NULLPTRXDE" duration="00:00:06.0167896" startTime="2026-10-15T04:35:08.7639254+04:00" endTime="2026-10-15T04:35:14.7791946+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e2c4495c-78c8-4d85-b826-9149bd142a20" />
+    <UnitTestResult executionId="0372aa51-257b-4e6b-bfdc-21963f60db65" testId="0aed4d8d-3718-f892-ac56-d57dec26f211" testName="Buk.Tests.CorpusTests8.corpus case(path: &quot;run/borrow-fix-g4b2b2b/g4b2b2b-ownedarray-mustdrop&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.0546007" startTime="2026-10-15T04:35:16.1033610+04:00" endTime="2026-10-15T04:35:17.1562425+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0372aa51-257b-4e6b-bfdc-21963f60db65" />
+    <UnitTestResult executionId="f6f043a5-0f7e-461d-8d10-1aaece0a5a5c" testId="c9dfe378-e3bd-06d5-6f5f-2d1b82158eb5" testName="Buk.Tests.CorpusTests7.corpus case(path: &quot;run/borrow-fix-g4b2b2b/g4b2b2b-ownedarray-intoiter&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.9096263" startTime="2026-10-15T04:35:14.7807834+04:00" endTime="2026-10-15T04:35:16.6888716+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f6f043a5-0f7e-461d-8d10-1aaece0a5a5c" />
+    <UnitTestResult executionId="56453cd2-1c97-4133-ade3-61dac7c4c6d1" testId="4b6f436f-38b4-1bb3-9641-de2fc2217ac2" testName="Buk.Tests.CorpusTests8.corpus case(path: &quot;run/borrow-solver/coincident-copy-carrier-loop-reb&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.7718127" startTime="2026-10-15T04:35:14.3306216+04:00" endTime="2026-10-15T04:35:16.1015879+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="56453cd2-1c97-4133-ade3-61dac7c4c6d1" />
+    <UnitTestResult executionId="af0fd772-698b-49fe-9432-e715cdb48cf4" testId="95ed163e-aca3-99e4-b24b-5f6153ccd3c1" testName="Buk.Tests.CorpusTests10.corpus case(path: &quot;run/borrow-solver/coincident-method-self-loop-unbo&quot;···)" computerName="NULLPTRXDE" duration="00:00:04.9285372" startTime="2026-10-15T04:35:11.2987574+04:00" endTime="2026-10-15T04:35:16.2263744+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="af0fd772-698b-49fe-9432-e715cdb48cf4" />
+    <UnitTestResult executionId="f2f13ea6-f7ba-4760-8d57-4cffa8a1ea83" testId="64ed72e2-fcd5-a9a2-cfb2-e710ab9b10f3" testName="Buk.Tests.CorpusTests2.corpus case(path: &quot;fail/borrow-solver/coincident-field-store-loop.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:03.3586286" startTime="2026-10-15T04:35:12.3100046+04:00" endTime="2026-10-15T04:35:15.6691472+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f2f13ea6-f7ba-4760-8d57-4cffa8a1ea83">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-solver/coincident-field-store-loop.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513&#xD;
+   at Buk.Tests.CorpusTests2.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 643&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="2d097a39-5db5-4428-b053-9bb7012bb093" testId="0a6ae944-f937-c0a1-4780-01b2c5dd18a2" testName="Buk.Tests.CorpusTests15.corpus case(path: &quot;run/memory-safety/partition-next-items-across-trip&quot;···)" computerName="NULLPTRXDE" duration="00:00:06.3985025" startTime="2026-10-15T04:35:09.2737452+04:00" endTime="2026-10-15T04:35:15.6665841+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2d097a39-5db5-4428-b053-9bb7012bb093" />
+    <UnitTestResult executionId="abba6227-1824-4448-8759-3649dd6e8aae" testId="92970e35-86cf-883c-8682-f0709b314363" testName="Buk.Tests.BorrowRelationTests.a write through a disjoint sibling authority does not conflict with the live sibling(shape: &quot;forged&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0001931" startTime="2026-10-15T04:35:07.8504780+04:00" endTime="2026-10-15T04:35:07.8505088+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="abba6227-1824-4448-8759-3649dd6e8aae" />
+    <UnitTestResult executionId="9f4f7ce9-deb6-47da-8f80-a23480d9939e" testId="a81d1521-f1b9-3769-c368-8520bd11b39f" testName="Buk.Tests.CorpusTests11.corpus case(path: &quot;run/borrow-solver/coincident-next-remainder.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:06.7487950" startTime="2026-10-15T04:35:07.8075553+04:00" endTime="2026-10-15T04:35:14.5198730+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9f4f7ce9-deb6-47da-8f80-a23480d9939e">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : run/borrow-solver/coincident-next-remainder.buk: expected compilation to succeed, got:
+  SEM202 @ src/main.buk:20:13: 'v' is changed here while 'it', which borrows from it, is still live</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513&#xD;
+   at Buk.Tests.CorpusTests11.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 715&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="44943715-2b71-4631-9a5a-64394598cdc1" testId="da593f63-0e02-6954-a992-c2dda69f51b7" testName="Buk.Tests.CorpusTests5.corpus case(path: &quot;run/borrow-fix-g4b2b2b/g4b2b2b-ownedarray-getmutch&quot;···)" computerName="NULLPTRXDE" duration="00:00:03.7329980" startTime="2026-10-15T04:35:12.8146035+04:00" endTime="2026-10-15T04:35:16.5468856+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="44943715-2b71-4631-9a5a-64394598cdc1" />
+    <UnitTestResult executionId="f6d3549d-5279-42ac-ab42-f36f66f2a34c" testId="48b27dfc-6c08-7d91-7c56-90b232709c19" testName="Buk.Tests.CorpusTests9.corpus case(path: &quot;run/borrow-fix-g4b2b2b/g4b2b2b-ownedarray-mut-loop&quot;···)" computerName="NULLPTRXDE" duration="00:00:05.8190524" startTime="2026-10-15T04:35:10.2836857+04:00" endTime="2026-10-15T04:35:16.1033152+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f6d3549d-5279-42ac-ab42-f36f66f2a34c" />
+    <UnitTestResult executionId="61d90701-b63e-405e-9810-8e85ac4789d6" testId="fa4012c8-9c42-a0a3-798b-280481a28f21" testName="Buk.Tests.BorrowRelationTests.a write through a disjoint sibling authority does not conflict with the live sibling(shape: &quot;other-carrier&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0037897" startTime="2026-10-15T04:35:07.8495090+04:00" endTime="2026-10-15T04:35:07.8495571+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="61d90701-b63e-405e-9810-8e85ac4789d6" />
+    <UnitTestResult executionId="e8f16cf1-920e-4ea2-ae8f-8fbc56bde33a" testId="62c8748c-6525-8849-9d1b-37b5b6309dd1" testName="Buk.Tests.BorrowRelationTests.a write through a disjoint sibling authority does not conflict with the live sibling(shape: &quot;disjoint&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0241870" startTime="2026-10-15T04:35:07.8275970+04:00" endTime="2026-10-15T04:35:07.8442897+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e8f16cf1-920e-4ea2-ae8f-8fbc56bde33a">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Empty() Failure: Collection was not empty&#xD;
+Collection: [ConflictingAccess (PointId 1, LoanId 1, WriteThroughAccess { Root = LocalId 8
+                                                             Projections = [] })]</Message>
+          <StackTrace>   at Buk.Tests.BorrowRelationTests.a write through a disjoint sibling authority does not conflict with the live sibling(String shape) in /_//tests/Buk.Tests/BorrowRelationTests.fs:line 4702&#xD;
+   at InvokeStub_BorrowRelationTests.a write through a disjoint sibling authority does not conflict with the live sibling(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="6ea379bf-bf44-409b-94ca-d39a35940c46" testId="b7d1f3bb-fbcc-98fa-dcf8-ecabbe1da22d" testName="Buk.Tests.BorrowRelationTests.an issue at its own kill point precedes the kill(issueAtKill: False)" computerName="NULLPTRXDE" duration="00:00:00.0024691" startTime="2026-10-15T04:35:07.8536303+04:00" endTime="2026-10-15T04:35:07.8537094+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6ea379bf-bf44-409b-94ca-d39a35940c46">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Collections differ&#xD;
+Expected: [ConflictingAccess (PointId 1, LoanId 4, WriteAccess)]&#xD;
+Actual:   []</Message>
+          <StackTrace>   at Buk.Tests.BorrowRelationTests.an issue at its own kill point precedes the kill(Boolean issueAtKill) in /_//tests/Buk.Tests/BorrowRelationTests.fs:line 4644&#xD;
+   at InvokeStub_BorrowRelationTests.an issue at its own kill point precedes the kill(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="ff93e1fb-a77b-4f11-ad79-8f7b01e3f877" testId="fcda008a-b8ab-f56d-f857-55ed6d9d5917" testName="Buk.Tests.CorpusTests10.corpus case(path: &quot;run/borrow-fix-g4b2b2b/g4b2b2b-ownedarray-stablepo&quot;···)" computerName="NULLPTRXDE" duration="00:00:01.0111283" startTime="2026-10-15T04:35:16.2279186+04:00" endTime="2026-10-15T04:35:17.2375592+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ff93e1fb-a77b-4f11-ad79-8f7b01e3f877" />
+    <UnitTestResult executionId="693e4994-32f5-4691-81f8-7fdee4740817" testId="88b0557f-4c12-effe-fe1b-287c63148121" testName="Buk.Tests.CorpusTests3.corpus case(path: &quot;fail/borrow-solver/coincident-method-self-loop.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:01.7566754" startTime="2026-10-15T04:35:14.5223819+04:00" endTime="2026-10-15T04:35:16.2769910+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="693e4994-32f5-4691-81f8-7fdee4740817">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-solver/coincident-method-self-loop.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513&#xD;
+   at Buk.Tests.CorpusTests3.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 651&#xD;
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="08bda7fc-04b8-4d72-b8eb-f6dc3c902e94" testId="87794484-2bea-6f6d-b60b-6a461a0185a4" testName="Buk.Tests.CorpusTests1.corpus case(path: &quot;fail/borrow-solver/coincident-copy-carrier-loop.bu&quot;···)" computerName="NULLPTRXDE" duration="00:00:07.8116162" startTime="2026-10-15T04:35:07.8558304+04:00" endTime="2026-10-15T04:35:15.6676394+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="08bda7fc-04b8-4d72-b8eb-f6dc3c902e94">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-solver/coincident-copy-carrier-loop.buk: expected compilation to fail, but it succeeded</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513&#xD;
+   at Buk.Tests.CorpusTests1.corpus case(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 635&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="686280a4-a498-4150-8597-625f1e21843a" testId="87ac99b6-3eb9-f7d2-f140-8f71f52f56b8" testName="Buk.Tests.BorrowRelationTests.a write through a disjoint sibling authority does not conflict with the live sibling(shape: &quot;not-disjoint&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0439168" startTime="2026-10-15T04:35:07.8065993+04:00" endTime="2026-10-15T04:35:07.8153446+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="686280a4-a498-4150-8597-625f1e21843a" />
+    <UnitTestResult executionId="486da896-f4e2-4487-b0bc-41e4c7ddaed5" testId="11c75512-9fe4-7aa1-cfdb-b5ec3350b339" testName="Buk.Tests.CorpusTests9.corpus case(path: &quot;run/borrow-solver/coincident-field-store-loop-unbo&quot;···)" computerName="NULLPTRXDE" duration="00:00:00.9750841" startTime="2026-10-15T04:35:16.1050217+04:00" endTime="2026-10-15T04:35:17.0767874+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="486da896-f4e2-4487-b0bc-41e4c7ddaed5" />
+    <UnitTestResult executionId="c39b8a25-39d9-4e86-bc13-700368b8739a" testId="f25d4e91-087e-0ec5-fb4b-e17229158025" testName="Buk.Tests.BorrowRelationTests.an issue at its own kill point precedes the kill(issueAtKill: True)" computerName="NULLPTRXDE" duration="00:00:00.0025267" startTime="2026-10-15T04:35:07.8527365+04:00" endTime="2026-10-15T04:35:07.8527705+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c39b8a25-39d9-4e86-bc13-700368b8739a" />
+    <UnitTestResult executionId="7f56846f-84d9-4530-8f21-6203910d470f" testId="5a13144b-8a74-390f-d725-b844986110e1" testName="Buk.Tests.CorpusTests6.corpus case(path: &quot;run/borrow-fix-g4b2b2b/g4b2b2b-ownedarray-intoiter&quot;···)" computerName="NULLPTRXDE" duration="00:00:02.4745765" startTime="2026-10-15T04:35:13.8250609+04:00" endTime="2026-10-15T04:35:16.2984119+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7f56846f-84d9-4530-8f21-6203910d470f" />
+    <UnitTestResult executionId="a7562c35-f695-4aec-a1fb-7bf2eae080c7" testId="d148e618-a6a9-252d-8dcf-1a7d63157c27" testName="Buk.Tests.BorrowRelationTests.a write through a disjoint sibling authority does not conflict with the live sibling(shape: &quot;authority-dead&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0000508" startTime="2026-10-15T04:35:07.8512496+04:00" endTime="2026-10-15T04:35:07.8512801+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a7562c35-f695-4aec-a1fb-7bf2eae080c7" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Buk.Tests.CorpusTests8.corpus case(path: &quot;run/borrow-fix-g4b2b2b/g4b2b2b-ownedarray-mustdrop&quot;···)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="0aed4d8d-3718-f892-ac56-d57dec26f211">
+      <Execution id="0372aa51-257b-4e6b-bfdc-21963f60db65" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests8" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests5.corpus case(path: &quot;run/borrow-fix-g4b2b2b/g4b2b2b-ownedarray-getmutch&quot;···)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="da593f63-0e02-6954-a992-c2dda69f51b7">
+      <Execution id="44943715-2b71-4631-9a5a-64394598cdc1" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests5" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests11.corpus case(path: &quot;run/borrow-solver/coincident-next-remainder.buk&quot;)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="a81d1521-f1b9-3769-c368-8520bd11b39f">
+      <Execution id="9f4f7ce9-deb6-47da-8f80-a23480d9939e" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests11" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests10.corpus case(path: &quot;run/borrow-solver/coincident-method-self-loop-unbo&quot;···)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="95ed163e-aca3-99e4-b24b-5f6153ccd3c1">
+      <Execution id="af0fd772-698b-49fe-9432-e715cdb48cf4" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests10" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests15.corpus case(path: &quot;run/memory-safety/partition-next-items-across-trip&quot;···)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="0a6ae944-f937-c0a1-4780-01b2c5dd18a2">
+      <Execution id="2d097a39-5db5-4428-b053-9bb7012bb093" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests15" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests7.corpus case(path: &quot;run/borrow-fix-g4b2b2b/g4b2b2b-ownedarray-intoiter&quot;···)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="c9dfe378-e3bd-06d5-6f5f-2d1b82158eb5">
+      <Execution id="f6f043a5-0f7e-461d-8d10-1aaece0a5a5c" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests7" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.a write through a disjoint sibling authority does not conflict with the live sibling(shape: &quot;other-carrier&quot;)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="fa4012c8-9c42-a0a3-798b-280481a28f21">
+      <Execution id="61d90701-b63e-405e-9810-8e85ac4789d6" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="a write through a disjoint sibling authority does not conflict with the live sibling" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests7.corpus case(path: &quot;fail/memory-safety/partition-next-alias-source-wri&quot;···)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="aad304cc-840c-2f81-208c-bd3f3d827742">
+      <Execution id="e2c4495c-78c8-4d85-b826-9149bd142a20" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests7" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.an issue at its own kill point precedes the kill(issueAtKill: True)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="f25d4e91-087e-0ec5-fb4b-e17229158025">
+      <Execution id="c39b8a25-39d9-4e86-bc13-700368b8739a" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="an issue at its own kill point precedes the kill" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests3.corpus case(path: &quot;fail/borrow-solver/coincident-method-self-loop.buk&quot;)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="88b0557f-4c12-effe-fe1b-287c63148121">
+      <Execution id="693e4994-32f5-4691-81f8-7fdee4740817" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests3" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.an issue at its own kill point precedes the kill(issueAtKill: False)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="b7d1f3bb-fbcc-98fa-dcf8-ecabbe1da22d">
+      <Execution id="6ea379bf-bf44-409b-94ca-d39a35940c46" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="an issue at its own kill point precedes the kill" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests6.corpus case(path: &quot;run/borrow-fix-g4b2b2b/g4b2b2b-ownedarray-intoiter&quot;···)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="5a13144b-8a74-390f-d725-b844986110e1">
+      <Execution id="7f56846f-84d9-4530-8f21-6203910d470f" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests6" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.a write through a disjoint sibling authority does not conflict with the live sibling(shape: &quot;disjoint&quot;)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="62c8748c-6525-8849-9d1b-37b5b6309dd1">
+      <Execution id="e8f16cf1-920e-4ea2-ae8f-8fbc56bde33a" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="a write through a disjoint sibling authority does not conflict with the live sibling" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests9.corpus case(path: &quot;run/borrow-solver/coincident-field-store-loop-unbo&quot;···)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="11c75512-9fe4-7aa1-cfdb-b5ec3350b339">
+      <Execution id="486da896-f4e2-4487-b0bc-41e4c7ddaed5" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests9" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests9.corpus case(path: &quot;run/borrow-fix-g4b2b2b/g4b2b2b-ownedarray-mut-loop&quot;···)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="48b27dfc-6c08-7d91-7c56-90b232709c19">
+      <Execution id="f6d3549d-5279-42ac-ab42-f36f66f2a34c" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests9" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.a write through a disjoint sibling authority does not conflict with the live sibling(shape: &quot;not-disjoint&quot;)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="87ac99b6-3eb9-f7d2-f140-8f71f52f56b8">
+      <Execution id="686280a4-a498-4150-8597-625f1e21843a" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="a write through a disjoint sibling authority does not conflict with the live sibling" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.a write through a disjoint sibling authority does not conflict with the live sibling(shape: &quot;forged&quot;)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="92970e35-86cf-883c-8682-f0709b314363">
+      <Execution id="abba6227-1824-4448-8759-3649dd6e8aae" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="a write through a disjoint sibling authority does not conflict with the live sibling" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests10.corpus case(path: &quot;run/borrow-fix-g4b2b2b/g4b2b2b-ownedarray-stablepo&quot;···)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="fcda008a-b8ab-f56d-f857-55ed6d9d5917">
+      <Execution id="ff93e1fb-a77b-4f11-ad79-8f7b01e3f877" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests10" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests1.corpus case(path: &quot;fail/borrow-solver/coincident-copy-carrier-loop.bu&quot;···)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="87794484-2bea-6f6d-b60b-6a461a0185a4">
+      <Execution id="08bda7fc-04b8-4d72-b8eb-f6dc3c902e94" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests1" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowRelationTests.a write through a disjoint sibling authority does not conflict with the live sibling(shape: &quot;authority-dead&quot;)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="d148e618-a6a9-252d-8dcf-1a7d63157c27">
+      <Execution id="a7562c35-f695-4aec-a1fb-7bf2eae080c7" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowRelationTests" name="a write through a disjoint sibling authority does not conflict with the live sibling" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests2.corpus case(path: &quot;fail/borrow-solver/coincident-field-store-loop.buk&quot;)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="64ed72e2-fcd5-a9a2-cfb2-e710ab9b10f3">
+      <Execution id="f2f13ea6-f7ba-4760-8d57-4cffa8a1ea83" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests2" name="corpus case" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CorpusTests8.corpus case(path: &quot;run/borrow-solver/coincident-copy-carrier-loop-reb&quot;···)" storage="f:\buk-worktrees\coincident-use-liveness-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="4b6f436f-38b4-1bb3-9641-de2fc2217ac2">
+      <Execution id="56453cd2-1c97-4133-ade3-61dac7c4c6d1" />
+      <TestMethod codeBase="F:\Buk-worktrees\coincident-use-liveness-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CorpusTests8" name="corpus case" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="aad304cc-840c-2f81-208c-bd3f3d827742" executionId="e2c4495c-78c8-4d85-b826-9149bd142a20" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0aed4d8d-3718-f892-ac56-d57dec26f211" executionId="0372aa51-257b-4e6b-bfdc-21963f60db65" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c9dfe378-e3bd-06d5-6f5f-2d1b82158eb5" executionId="f6f043a5-0f7e-461d-8d10-1aaece0a5a5c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4b6f436f-38b4-1bb3-9641-de2fc2217ac2" executionId="56453cd2-1c97-4133-ade3-61dac7c4c6d1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="95ed163e-aca3-99e4-b24b-5f6153ccd3c1" executionId="af0fd772-698b-49fe-9432-e715cdb48cf4" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="64ed72e2-fcd5-a9a2-cfb2-e710ab9b10f3" executionId="f2f13ea6-f7ba-4760-8d57-4cffa8a1ea83" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0a6ae944-f937-c0a1-4780-01b2c5dd18a2" executionId="2d097a39-5db5-4428-b053-9bb7012bb093" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="92970e35-86cf-883c-8682-f0709b314363" executionId="abba6227-1824-4448-8759-3649dd6e8aae" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a81d1521-f1b9-3769-c368-8520bd11b39f" executionId="9f4f7ce9-deb6-47da-8f80-a23480d9939e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="da593f63-0e02-6954-a992-c2dda69f51b7" executionId="44943715-2b71-4631-9a5a-64394598cdc1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="48b27dfc-6c08-7d91-7c56-90b232709c19" executionId="f6d3549d-5279-42ac-ab42-f36f66f2a34c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="fa4012c8-9c42-a0a3-798b-280481a28f21" executionId="61d90701-b63e-405e-9810-8e85ac4789d6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="62c8748c-6525-8849-9d1b-37b5b6309dd1" executionId="e8f16cf1-920e-4ea2-ae8f-8fbc56bde33a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b7d1f3bb-fbcc-98fa-dcf8-ecabbe1da22d" executionId="6ea379bf-bf44-409b-94ca-d39a35940c46" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="fcda008a-b8ab-f56d-f857-55ed6d9d5917" executionId="ff93e1fb-a77b-4f11-ad79-8f7b01e3f877" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="88b0557f-4c12-effe-fe1b-287c63148121" executionId="693e4994-32f5-4691-81f8-7fdee4740817" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="87794484-2bea-6f6d-b60b-6a461a0185a4" executionId="08bda7fc-04b8-4d72-b8eb-f6dc3c902e94" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="87ac99b6-3eb9-f7d2-f140-8f71f52f56b8" executionId="686280a4-a498-4150-8597-625f1e21843a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="11c75512-9fe4-7aa1-cfdb-b5ec3350b339" executionId="486da896-f4e2-4487-b0bc-41e4c7ddaed5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f25d4e91-087e-0ec5-fb4b-e17229158025" executionId="c39b8a25-39d9-4e86-bc13-700368b8739a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5a13144b-8a74-390f-d725-b844986110e1" executionId="7f56846f-84d9-4530-8f21-6203910d470f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d148e618-a6a9-252d-8dcf-1a7d63157c27" executionId="a7562c35-f695-4aec-a1fb-7bf2eae080c7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="22" executed="22" passed="16" failed="6" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.12)&#xD;
+[xUnit.net 00:00:00.17]   Discovering: Buk.Tests&#xD;
+[xUnit.net 00:00:02.73]   Discovered:  Buk.Tests&#xD;
+[xUnit.net 00:00:02.79]   Starting:    Buk.Tests&#xD;
+[xUnit.net 00:00:02.88]       Assert.Empty() Failure: Collection was not empty&#xD;
+[xUnit.net 00:00:02.88]       Collection: [ConflictingAccess (PointId 1, LoanId 1, WriteThroughAccess { Root = LocalId 8
+                                                             Projections = [] })]&#xD;
+[xUnit.net 00:00:02.88]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.88]         /_//tests/Buk.Tests/BorrowRelationTests.fs(4702,0): at Buk.Tests.BorrowRelationTests.a write through a disjoint sibling authority does not conflict with the live sibling(String shape)&#xD;
+[xUnit.net 00:00:02.88]            at InvokeStub_BorrowRelationTests.a write through a disjoint sibling authority does not conflict with the live sibling(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.88]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.89]       Assert.Equal() Failure: Collections differ&#xD;
+[xUnit.net 00:00:02.89]       Expected: [ConflictingAccess (PointId 1, LoanId 4, WriteAccess)]&#xD;
+[xUnit.net 00:00:02.89]       Actual:   []&#xD;
+[xUnit.net 00:00:02.89]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.89]         /_//tests/Buk.Tests/BorrowRelationTests.fs(4644,0): at Buk.Tests.BorrowRelationTests.an issue at its own kill point precedes the kill(Boolean issueAtKill)&#xD;
+[xUnit.net 00:00:02.89]            at InvokeStub_BorrowRelationTests.an issue at its own kill point precedes the kill(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.89]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:09.56]       System.Exception : run/borrow-solver/coincident-next-remainder.buk: expected compilation to succeed, got:
+  SEM202 @ src/main.buk:20:13: 'v' is changed here while 'it', which borrows from it, is still live&#xD;
+[xUnit.net 00:00:09.56]       Stack Trace:&#xD;
+[xUnit.net 00:00:09.56]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:09.56]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:09.56]         /_//tests/Buk.Tests/CorpusTests.fs(513,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:09.56]         /_//tests/Buk.Tests/CorpusTests.fs(715,0): at Buk.Tests.CorpusTests11.corpus case(String path)&#xD;
+[xUnit.net 00:00:09.56]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:09.56]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:10.71]       System.Exception : fail/borrow-solver/coincident-copy-carrier-loop.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:10.71]       Stack Trace:&#xD;
+[xUnit.net 00:00:10.71]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:10.71]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:10.71]         /_//tests/Buk.Tests/CorpusTests.fs(513,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:10.71]         /_//tests/Buk.Tests/CorpusTests.fs(635,0): at Buk.Tests.CorpusTests1.corpus case(String path)&#xD;
+[xUnit.net 00:00:10.71]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:10.71]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:10.71]       System.Exception : fail/borrow-solver/coincident-field-store-loop.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:10.71]       Stack Trace:&#xD;
+[xUnit.net 00:00:10.71]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:10.71]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:10.71]         /_//tests/Buk.Tests/CorpusTests.fs(513,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:10.71]         /_//tests/Buk.Tests/CorpusTests.fs(643,0): at Buk.Tests.CorpusTests2.corpus case(String path)&#xD;
+[xUnit.net 00:00:10.71]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:10.71]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:11.31]       System.Exception : fail/borrow-solver/coincident-method-self-loop.buk: expected compilation to fail, but it succeeded&#xD;
+[xUnit.net 00:00:11.31]       Stack Trace:&#xD;
+[xUnit.net 00:00:11.31]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:11.31]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:11.31]         /_//tests/Buk.Tests/CorpusTests.fs(513,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:11.31]         /_//tests/Buk.Tests/CorpusTests.fs(651,0): at Buk.Tests.CorpusTests3.corpus case(String path)&#xD;
+[xUnit.net 00:00:11.31]            at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)&#xD;
+[xUnit.net 00:00:11.31]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:11.31]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:12.28]   Finished:    Buk.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T04:35:07.8465283+04:00">
+        <Text>[xUnit.net 00:00:02.88]     Buk.Tests.BorrowRelationTests.a write through a disjoint sibling authority does not conflict with the live sibling(shape: "disjoint") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T04:35:07.8538855+04:00">
+        <Text>[xUnit.net 00:00:02.89]     Buk.Tests.BorrowRelationTests.an issue at its own kill point precedes the kill(issueAtKill: False) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T04:35:14.5202573+04:00">
+        <Text>[xUnit.net 00:00:09.56]     Buk.Tests.CorpusTests11.corpus case(path: "run/borrow-solver/coincident-next-remainder.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T04:35:15.6679460+04:00">
+        <Text>[xUnit.net 00:00:10.70]     Buk.Tests.CorpusTests1.corpus case(path: "fail/borrow-solver/coincident-copy-carrier-loop.bu"···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T04:35:15.6692720+04:00">
+        <Text>[xUnit.net 00:00:10.71]     Buk.Tests.CorpusTests2.corpus case(path: "fail/borrow-solver/coincident-field-store-loop.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-15T04:35:16.2773246+04:00">
+        <Text>[xUnit.net 00:00:11.31]     Buk.Tests.CorpusTests3.corpus case(path: "fail/borrow-solver/coincident-method-self-loop.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Warning" timestamp="2026-10-15T04:35:17.3224577+04:00">
+        <Text>Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

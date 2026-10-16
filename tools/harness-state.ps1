@@ -786,42 +786,59 @@ function Assert-TestRunIdentity($Before, [scriptblock] $Observe = { Get-TestRunI
     if ($Before.tracked -cne $after.tracked) { throw 'tracked content changed during test execution; no test evidence was issued (Release build stamp retained)' }
 }
 
-# Reads TRX files: every run must be complete, execute tests, pass them all and
-# have per-test outcomes that agree with the counters, and every test must come
-# from $Assembly (the storage path, compared ignoring case: the TRX logger
-# lowercases it), never another worktree's build.
-function Read-TestEvidence([string[]] $Files, [string] $TestFilter, [string] $Assembly) {
+# The single TRX reader: complete runs, exact counters/per-test outcomes and
+# assembly provenance. Measurements may retain failed runs; -RequirePassing is
+# the unchanged publication admission contract used by Read-TestEvidence.
+# A historical assembly path is metadata; reading its TRX never loads that image.
+function Read-TestRunEvidence([string[]] $Files, [string] $TestFilter, [string] $Assembly, [switch] $RequirePassing) {
     $files = @($Files | Where-Object { $_ })
     if (-not $Assembly) { throw 'test evidence needs the expected test assembly' }
     if ($files.Count -eq 0) { throw 'test run produced no fresh TRX results' }
-    $executed = 0L; $passed = 0L; $skipped = 0L
+    $executed = 0L; $passed = 0L; $failed = 0L; $skipped = 0L
     $reports = @(foreach ($file in $files) {
         try { [xml] $result = Get-Content -LiteralPath $file -Raw } catch { throw "malformed TRX result '$([IO.Path]::GetFileName($file))'" }
         $summary = $result.TestRun.ResultSummary
         $counters = $summary.Counters
-        if (-not $counters -or $summary.outcome -notin @('Completed', 'Passed')) { throw 'TRX result is incomplete or failed' }
+        $complete = if ($RequirePassing) { @('Completed', 'Passed') } else { @('Completed', 'Passed', 'Failed') }
+        if (-not $counters -or $summary.outcome -notin $complete) { throw 'TRX result is incomplete or failed' }
         foreach ($name in @('total', 'executed', 'passed', 'failed', 'error', 'aborted', 'timeout', 'notExecuted')) {
             if ($counters.$name -notmatch '^\d+$') { throw "TRX counter '$name' is missing or invalid" }
         }
-        if ([long]$counters.executed -eq 0 -or [long]$counters.passed -ne [long]$counters.executed -or
-            ([long]$counters.failed + [long]$counters.error + [long]$counters.aborted + [long]$counters.timeout) -ne 0) {
+        if ($RequirePassing -and ([long]$counters.executed -eq 0 -or [long]$counters.passed -ne [long]$counters.executed -or
+            ([long]$counters.failed + [long]$counters.error + [long]$counters.aborted + [long]$counters.timeout) -ne 0)) {
             throw 'TRX must contain executed passing tests and no failed/error/aborted/timed-out tests'
         }
         $results = @($result.TestRun.Results.UnitTestResult)
         if ($results.Count -ne [long]$counters.total -or [long]$counters.total -ne ([long]$counters.executed + [long]$counters.notExecuted) -or
             @($results | Where-Object outcome -EQ 'NotExecuted').Count -ne [long]$counters.notExecuted -or
             @($results | Where-Object outcome -EQ 'Passed').Count -ne [long]$counters.passed -or
-            @($results | Where-Object { $_.outcome -notin @('Passed', 'NotExecuted') }).Count -gt 0) { throw 'TRX test results disagree with counters' }
+            @($results | Where-Object { $_.outcome -notin @('Passed', 'Failed', 'Error', 'Aborted', 'Timeout', 'NotExecuted') }).Count -gt 0 -or
+            ($RequirePassing -and @($results | Where-Object { $_.outcome -notin @('Passed', 'NotExecuted') }).Count -gt 0)) { throw 'TRX test results disagree with counters' }
+        foreach ($outcome in @(@('Failed', 'failed'), @('Error', 'error'), @('Aborted', 'aborted'), @('Timeout', 'timeout'))) {
+            if (@($results | Where-Object outcome -EQ $outcome[0]).Count -ne [long]$counters.($outcome[1])) { throw 'TRX test results disagree with counters' }
+        }
+        $failures = [long]$counters.failed + [long]$counters.error + [long]$counters.aborted + [long]$counters.timeout
+        if ([long]$counters.executed -eq 0 -or [long]$counters.executed -ne ([long]$counters.passed + $failures) -or
+            ($summary.outcome -eq 'Passed' -and $failures -ne 0) -or
+            ($summary.outcome -eq 'Failed' -and $failures -eq 0)) { throw 'TRX test results disagree with counters' }
         $definitions = @($result.TestRun.TestDefinitions.UnitTest | Where-Object { $null -ne $_ })
         if ($definitions.Count -eq 0) { throw 'TRX names no test definitions, so the tested assembly is unknown' }
         $foreign = @($definitions | ForEach-Object { "$($_.storage)" } | Where-Object { -not [string]::Equals($_, $Assembly, [StringComparison]::OrdinalIgnoreCase) } | Select-Object -Unique)
         if ($foreign.Count) { throw "TRX tests come from $($foreign[0]), not this worktree's test assembly $Assembly" }
         $defined = New-OrdinalSet @($definitions | ForEach-Object { "$($_.id)" })
         if (@($results | Where-Object { -not $defined.Contains("$($_.testId)") }).Count) { throw 'TRX results name tests without a definition' }
-        $executed += [long]$counters.executed; $passed += [long]$counters.passed; $skipped += [long]$counters.notExecuted
+        $executed += [long]$counters.executed; $passed += [long]$counters.passed; $failed += $failures; $skipped += [long]$counters.notExecuted
         [ordered]@{ path = Get-RelativePath $file; sha256 = Get-FileSha256 $file; passedTests = @($results | Where-Object outcome -EQ 'Passed' | ForEach-Object testName) }
     })
-    return [ordered]@{ filter = $TestFilter; assembly = $Assembly; executed = $executed; passed = $passed; skipped = $skipped; reports = $reports }
+    return [ordered]@{ filter = $TestFilter; assembly = $Assembly; executed = $executed; passed = $passed; failed = $failed; skipped = $skipped; reports = $reports }
+}
+
+# Publication still requires executed passing tests, no failures and the same
+# report shape. Raw failed measurements never enter a receipt through this gate.
+function Read-TestEvidence([string[]] $Files, [string] $TestFilter, [string] $Assembly) {
+    $evidence = Read-TestRunEvidence $Files $TestFilter $Assembly -RequirePassing
+    $evidence.Remove('failed')
+    return $evidence
 }
 
 # Every test step carries evidence whose TRX files are unchanged and still read
@@ -2022,6 +2039,30 @@ function Test-TestEvidenceFixture {
     Assert-HarnessRejects 'no expected assembly' 'needs the expected test assembly' { Read-TestEvidence @($trx) '' '' }
     $passing = Get-FixtureTrx $assembly
     $mixed = Get-FixtureTrx $assembly 1
+    # Retained failed measurements use the same owner, while strict publication
+    # still refuses them. Actual counters cannot be replaced by a caller summary.
+    $failed = $passing.Replace('outcome="Completed"', 'outcome="Failed"').Replace('outcome="Passed"', 'outcome="Failed"').Replace('passed="1"', 'passed="0"').Replace('failed="0"', 'failed="1"')
+    $null = Set-FixtureFile '.buk/trx/test.trx' $failed
+    $retained = Read-TestRunEvidence @($trx) 'fixture' $assembly
+    if ($retained.executed -ne 1 -or $retained.passed -ne 0 -or $retained.failed -ne 1 -or $retained.skipped -ne 0) { throw 'retained failed TRX counts were changed' }
+    Assert-HarnessRejects 'failed retained run is not publication evidence' 'incomplete or failed' { Read-TestEvidence @($trx) '' $assembly }
+    foreach ($case in @(
+        @('<bad', 'malformed TRX'),
+        @($failed.Replace('outcome="Failed"', 'outcome="Aborted"'), 'incomplete or failed'),
+        @($failed.Replace('executed="1"', 'executed="0"'), 'disagree with counters'),
+        @($failed.Replace('failed="1"', 'failed="0"'), 'disagree with counters'),
+        @($failed.Replace('passed="0"', 'passed="1"'), 'disagree with counters'),
+        @($failed.Replace('testId="t0"', 'testId="missing"'), 'without a definition'),
+        @(($failed -replace '<TestDefinitions>.*</TestDefinitions>', ''), 'names no test definitions'),
+        @($failed.Replace($assembly.ToLowerInvariant(), $otherAssembly.ToLowerInvariant()), "not this worktree's test assembly")
+    )) {
+        $null = Set-FixtureFile '.buk/trx/test.trx' $case[0]
+        Assert-HarnessRejects "retained TRX $($case[1])" $case[1] { Read-TestRunEvidence @($trx) '' $assembly }
+    }
+    foreach ($counter in @('error', 'aborted', 'timeout')) {
+        $null = Set-FixtureFile '.buk/trx/test.trx' $passing.Replace(($counter + '="0"'), ($counter + '="1"'))
+        Assert-HarnessRejects "strict TRX $counter" 'executed passing tests' { Read-TestEvidence @($trx) '' $assembly }
+    }
     foreach ($case in @(
         @('<bad', 'malformed TRX'), @($passing.Replace('executed="1"', 'executed="0"').Replace('passed="1"', 'passed="0"'), 'executed passing tests'),
         @($passing.Replace('failed="0"', 'failed="1"'), 'executed passing tests'), @($passing.Replace('outcome="Passed"', 'outcome="Failed"'), 'disagree with counters'),
@@ -2038,6 +2079,7 @@ function Test-TestEvidenceFixture {
     if ((Read-TestEvidence @($trx) '' $assembly).skipped -ne 1) { throw 'passing plus skipped TRX rejected' }
     $null = Set-FixtureFile '.buk/trx/test.trx' $passing
     $step = [pscustomobject]@{ step = 'tests'; tests = @((Read-TestEvidence @($trx) 'fixture' $assembly)) }
+    if ($step.tests[0].Contains('failed')) { throw 'publication TRX evidence changed its published shape' }
     if ($step.tests[0].executed -ne 1 -or $step.tests[0].assembly -cne $assembly) { throw 'fresh passing TRX rejected' }
     Assert-ReceiptTestEvidence @($step)
     Assert-HarnessRejects 'missing receipt tests' 'missing test evidence' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'tests' }) }

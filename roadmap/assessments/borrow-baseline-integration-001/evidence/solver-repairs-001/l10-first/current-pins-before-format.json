@@ -1,0 +1,88 @@
+{
+  "phase": "compiler-free current source/method pins; unformatted/unexecuted",
+  "repairBaseCommit": "6a73883570f8940d000dc5e8a94ea34450456c9f",
+  "repairBaseTree": "efd8ff3ed377f53bf13232b4a642268f8c28d908",
+  "sourceChanges": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/consumer-records.json",
+      "oldSha256": "d4558f0c381b484af955a786e40569646f650922e5dad756219be119201110d8",
+      "currentSha256": "70f9d0ff6edaaa83b46e2b316b8b407e21568f3c5030f26ee0d1770290f4a500"
+    },
+    {
+      "path": "tests/Buk.Tests/DenseParityTests.fs",
+      "oldSha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
+      "currentSha256": "75f35d0f7d6e5ff24fbb603c7d4a62cd3c547fa6d53d1035b10d424223271031"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38"
+    }
+  ],
+  "methodChanges": [
+    {
+      "caseId": "solver-evidence/raw/dense-every-live-field",
+      "path": "tests/Buk.Tests/DenseParityTests.fs",
+      "oldSourceSha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
+      "oldInputSha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
+      "currentSha256": "75f35d0f7d6e5ff24fbb603c7d4a62cd3c547fa6d53d1035b10d424223271031"
+    },
+    {
+      "caseId": "solver-evidence/production/c05-live-self",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "oldInputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38"
+    },
+    {
+      "caseId": "solver-evidence/production/c05-kill-at-write",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "oldInputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38"
+    },
+    {
+      "caseId": "solver-evidence/production/c05-divergent-kill",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "oldInputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38"
+    },
+    {
+      "caseId": "solver-evidence/production/c05-overlap-control",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "oldInputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38"
+    },
+    {
+      "caseId": "solver-evidence/production/c20-static-field",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "oldInputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38"
+    },
+    {
+      "caseId": "solver-evidence/production/c20-whole-local",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "oldInputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38"
+    },
+    {
+      "caseId": "solver-evidence/production/c20-deferred-thunk",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "oldInputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38"
+    },
+    {
+      "caseId": "solver-evidence/production/c20-take-callable-field",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "oldInputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38"
+    }
+  ],
+  "meaning": "Only current catalogue source/file and method-input pins. SSR3 separately corrects four historical interpretations from genuine old bytes; all original embedded sourceRecords/resultPackets/source-image tuples remain unchanged. These pins provide no new execution. Refresh the same current owner after authorized formatter output."
+}

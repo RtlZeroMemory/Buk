@@ -1,0 +1,522 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="01428917-4f2b-4488-8d58-37f799cfb6b5" name="k3nig@NULLPTRXDE 2026-10-13 18:54:18" runUser="nullptrxde\k3nig" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-10-13T18:54:18.3058366+04:00" queuing="2026-10-13T18:54:18.3058367+04:00" start="2026-10-13T18:54:08.5395675+04:00" finish="2026-10-13T18:56:27.1470247+04:00" />
+  <TestSettings name="default" id="6de18e08-9e2e-4c9e-8df5-f5f585665c87">
+    <Deployment runDeploymentRoot="k3nig_NULLPTRXDE_2026-10-13_18_54_18" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="77367db3-2f8b-4e5b-b1b3-26eb5f5915b7" testId="0a437ae0-5cf5-a395-c94b-0c34badf5e93" testName="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;run/borrow-baseline/conditional-reborrow-disjoint.&quot;···)" computerName="NULLPTRXDE" duration="00:00:00.0639303" startTime="2026-10-13T18:54:18.5100087+04:00" endTime="2026-10-13T18:54:18.5714836+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="77367db3-2f8b-4e5b-b1b3-26eb5f5915b7">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : run/borrow-baseline/conditional-reborrow-disjoint.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:12:62: expected pattern
+  SYN019 @ src/main.buk:12:71: expected expression</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513&#xD;
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305&#xD;
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="8e7eaff7-4b9c-4c6c-a7ce-5583f0d930c1" testId="61165b7e-f6b3-e260-aa65-5379a514e37e" testName="Buk.Tests.CallableIdentityTests.an implied and explicit alias pair over a cycle has one identity in every order" computerName="NULLPTRXDE" duration="00:00:01.3393371" startTime="2026-10-13T18:54:19.7755683+04:00" endTime="2026-10-13T18:54:21.1130873+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8e7eaff7-4b9c-4c6c-a7ce-5583f0d930c1" />
+    <UnitTestResult executionId="b22a7acb-500e-414c-b543-5b1e7819194f" testId="a36bc6fb-b1cc-5139-5756-ef15feaf6f37" testName="Buk.Tests.CallableIdentityTests.a callable over a by-value cycle has one identity in every declaration order" computerName="NULLPTRXDE" duration="00:00:01.1174579" startTime="2026-10-13T18:54:21.1246800+04:00" endTime="2026-10-13T18:54:22.2403224+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b22a7acb-500e-414c-b543-5b1e7819194f" />
+    <UnitTestResult executionId="b485e0d1-41e2-403b-a785-bff67dbc438f" testId="47352dc9-e0fd-b6b1-d224-bb19d706dd73" testName="Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: &quot;run/edge-reclaim/aggregate-local-dropped.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:00.5269545" startTime="2026-10-13T18:56:25.9609565+04:00" endTime="2026-10-13T18:56:26.4867085+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b485e0d1-41e2-403b-a785-bff67dbc438f" />
+    <UnitTestResult executionId="35906f0c-b704-43f4-a4b1-243e2938478c" testId="191bed51-b534-cdfa-484b-dff37f50a7c7" testName="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;run/borrow-baseline/get-or-insert-found.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0516466" startTime="2026-10-13T18:54:18.6415216+04:00" endTime="2026-10-13T18:54:18.6910374+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="35906f0c-b704-43f4-a4b1-243e2938478c">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : run/borrow-baseline/get-or-insert-found.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:8:61: expected pattern
+  SYN019 @ src/main.buk:8:70: expected expression
+  SYN035 @ src/main.buk:10:48: expected pattern
+  SYN019 @ src/main.buk:10:57: expected expression
+  SYN035 @ src/main.buk:15:9: expected pattern
+  SYN019 @ src/main.buk:16:5: expected expression
+  SYN019 @ src/main.buk:16:14: expected expression</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513&#xD;
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305&#xD;
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="2bcee19e-52df-4dcf-bd7e-da857ec63665" testId="4cc12e0d-7753-ebf6-1b27-3ac00d1fdb84" testName="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem354&quot;, family: &quot;SEM354&quot;, relative: &quot;tests/corpus/fail/box-element-access/temporary-out&quot;···, sourceHash: &quot;3dff48d1887037bd0e82f5f215255326fc1a62ebc4ca6b5299&quot;···)" computerName="NULLPTRXDE" duration="00:00:18.5081268" startTime="2026-10-13T18:55:24.2851621+04:00" endTime="2026-10-13T18:55:42.7912346+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2bcee19e-52df-4dcf-bd7e-da857ec63665" />
+    <UnitTestResult executionId="ba1df109-d9f6-4ff9-8f75-d47db4cbe65a" testId="81493ebf-39fe-0fd5-1d8a-427711d0d0c1" testName="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem410&quot;, family: &quot;SEM410&quot;, relative: &quot;tests/corpus/fail/opaque-admission/mixed-explicit-&quot;···, sourceHash: &quot;24b4519dcc06b6b27ea93e13446a6bb84dbed6390c8c1a1bd1&quot;···)" computerName="NULLPTRXDE" duration="00:00:17.9192037" startTime="2026-10-13T18:54:18.7521199+04:00" endTime="2026-10-13T18:54:36.6675533+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ba1df109-d9f6-4ff9-8f75-d47db4cbe65a" />
+    <UnitTestResult executionId="0d933bfe-75d0-4974-a854-9d825b85e661" testId="749a617a-666b-8ce6-b290-2a3d5cede085" testName="Buk.Tests.CallableIdentityTests.a provisional callable identity is unsettled until reconciliation merges its spellings" computerName="NULLPTRXDE" duration="00:00:00.0095984" startTime="2026-10-13T18:54:21.1150109+04:00" endTime="2026-10-13T18:54:21.1227439+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0d933bfe-75d0-4974-a854-9d825b85e661" />
+    <UnitTestResult executionId="a33f42f3-f2a7-4c92-bf28-9857af9245df" testId="3df143a4-bb94-0203-fb52-d27a122982e0" testName="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;fail/borrow-baseline/conditional-reborrow-loop-car&quot;···)" computerName="NULLPTRXDE" duration="00:00:00.0793526" startTime="2026-10-13T18:54:18.2967446+04:00" endTime="2026-10-13T18:54:18.3408558+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a33f42f3-f2a7-4c92-bf28-9857af9245df">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-baseline/conditional-reborrow-loop-carried.buk: diagnostics differ from the header
+  SEM202: expected 1, found 0
+  SYN019: expected 0, found 1
+  SYN035: expected 0, found 1
+expected:
+  SEM202
+actual:
+  SYN035 @ src/main.buk:15:51: expected pattern
+  SYN019 @ src/main.buk:15:60: expected expression</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.CorpusCase.run@513.Invoke(String root) in /_//tests/Buk.Tests/CorpusTests.fs:line 580&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513&#xD;
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305&#xD;
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="6e47df94-37f3-425c-a41b-0ab8a8f2b2f6" testId="6c3cd406-3a42-3e62-55fc-958518daac46" testName="Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: &quot;fail/memory-safety/capture-demand-defer-element-wr&quot;···)" computerName="NULLPTRXDE" duration="00:00:00.0790537" startTime="2026-10-13T18:56:26.4879450+04:00" endTime="2026-10-13T18:56:26.5658468+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6e47df94-37f3-425c-a41b-0ab8a8f2b2f6" />
+    <UnitTestResult executionId="76427157-4231-4c3b-8c9e-7dea663a218d" testId="82fd1329-03d6-23cb-fd3f-340789777182" testName="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem356-multi-member&quot;, family: &quot;SEM356&quot;, relative: &quot;tests/corpus/fail/borrow-baseline/multi-member-wit&quot;···, sourceHash: &quot;59f73aec066f7bacc145c6e4548c3ba5217c104826862509d1&quot;···)" computerName="NULLPTRXDE" duration="00:00:04.2196398" startTime="2026-10-13T18:54:36.6692739+04:00" endTime="2026-10-13T18:54:40.8871601+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="76427157-4231-4c3b-8c9e-7dea663a218d" />
+    <UnitTestResult executionId="ba5d9b8e-fb9a-4e77-a821-37dfb539e0b9" testId="3d55e54d-78c6-3421-e7e8-f7a3ef03890e" testName="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem351&quot;, family: &quot;SEM351&quot;, relative: &quot;tests/corpus/fail/memory-safety/take-transfer-loca&quot;···, sourceHash: &quot;869fc9a44a0a9dc028d8db7239ee7bebf8cf401858bf96615c&quot;···)" computerName="NULLPTRXDE" duration="00:00:18.2792581" startTime="2026-10-13T18:56:07.1769613+04:00" endTime="2026-10-13T18:56:25.4540720+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ba5d9b8e-fb9a-4e77-a821-37dfb539e0b9" />
+    <UnitTestResult executionId="09c8f546-5119-45a7-9687-9190eaf5c16a" testId="e5607d4b-c2ef-9a2b-b650-7f818773a6cc" testName="Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: &quot;run/edge-reclaim/aggregate-temporary-argument.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:00.5054754" startTime="2026-10-13T18:56:25.4557401+04:00" endTime="2026-10-13T18:56:25.9596727+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="09c8f546-5119-45a7-9687-9190eaf5c16a" />
+    <UnitTestResult executionId="51711966-83b6-436b-bdb9-dfd1d2226664" testId="0cb05128-7b4e-689a-72aa-7034066b6b02" testName="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem356&quot;, family: &quot;SEM356&quot;, relative: &quot;tests/corpus/fail/relations/forwarded-relation-und&quot;···, sourceHash: &quot;5ecfbb8d345d0e6c69fe30c2447a1b4e49815793d555b1fabb&quot;···)" computerName="NULLPTRXDE" duration="00:00:04.0232193" startTime="2026-10-13T18:55:47.1221078+04:00" endTime="2026-10-13T18:55:51.1436214+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="51711966-83b6-436b-bdb9-dfd1d2226664" />
+    <UnitTestResult executionId="325d1ff3-2e74-4801-855e-2f634059153a" testId="8901a7d9-4d57-b248-7a65-92cc89dafe26" testName="Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: &quot;run/borrow-precision/constant-index-defer.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:00.4812334" startTime="2026-10-13T18:56:26.5669613+04:00" endTime="2026-10-13T18:56:27.0471762+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="325d1ff3-2e74-4801-855e-2f634059153a" />
+    <UnitTestResult executionId="54bc3454-103f-4775-bcb1-decd8c6cfa72" testId="5004040d-c85d-324b-2efc-e0916ddc3d62" testName="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;run/borrow-baseline/get-or-insert-missing.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0575482" startTime="2026-10-13T18:54:18.6949938+04:00" endTime="2026-10-13T18:54:18.7487559+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="54bc3454-103f-4775-bcb1-decd8c6cfa72">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : run/borrow-baseline/get-or-insert-missing.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:8:61: expected pattern
+  SYN019 @ src/main.buk:8:70: expected expression
+  SYN035 @ src/main.buk:10:48: expected pattern
+  SYN019 @ src/main.buk:10:57: expected expression
+  SYN035 @ src/main.buk:15:9: expected pattern
+  SYN019 @ src/main.buk:16:5: expected expression
+  SYN019 @ src/main.buk:16:14: expected expression</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513&#xD;
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305&#xD;
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="3ece025b-1ec7-4528-ae51-af8921806ebb" testId="02916ea6-d6e6-155e-d2ee-f8486030cee6" testName="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem349&quot;, family: &quot;SEM349&quot;, relative: &quot;tests/corpus/fail/memory-safety/await-nested-gener&quot;···, sourceHash: &quot;3b66ed7b13554a633a30e9a1169141e5e3964de5c437ae7709&quot;···)" computerName="NULLPTRXDE" duration="00:00:27.2765843" startTime="2026-10-13T18:54:57.0093330+04:00" endTime="2026-10-13T18:55:24.2835733+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3ece025b-1ec7-4528-ae51-af8921806ebb" />
+    <UnitTestResult executionId="46788715-9d48-4c55-889a-457c924e5218" testId="889849e3-3e8e-95e2-6713-556fc8315c83" testName="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem202&quot;, family: &quot;SEM202&quot;, relative: &quot;tests/corpus/fail/borrow-fix-g2b1/default-result-c&quot;···, sourceHash: &quot;e46315ea2eb23294ae8d901997947b9d7d1f2c3545600961fe&quot;···)" computerName="NULLPTRXDE" duration="00:00:16.1209374" startTime="2026-10-13T18:54:40.8887405+04:00" endTime="2026-10-13T18:54:57.0076977+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="46788715-9d48-4c55-889a-457c924e5218" />
+    <UnitTestResult executionId="22d9d988-b51b-4c5e-ad69-a7959f34eea7" testId="4783bb90-2b68-21cd-c4dd-4b3483e8d808" testName="Buk.Tests.CallableIdentityTests.a non-generic exported implied alias is the explicit alias in an invariant position on both paths" computerName="NULLPTRXDE" duration="00:00:00.7053498" startTime="2026-10-13T18:54:22.2426239+04:00" endTime="2026-10-13T18:54:22.9457758+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="22d9d988-b51b-4c5e-ad69-a7959f34eea7" />
+    <UnitTestResult executionId="a070953a-f537-4009-bb57-50cacc24df06" testId="365fd0ec-d460-6bbd-e856-31f075b7f47f" testName="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;fail/borrow-baseline/conditional-reborrow-live.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0509538" startTime="2026-10-13T18:54:18.3439629+04:00" endTime="2026-10-13T18:54:18.3919126+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a070953a-f537-4009-bb57-50cacc24df06">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-baseline/conditional-reborrow-live.buk: diagnostics differ from the header
+  SEM202: expected 1, found 0
+  SYN019: expected 0, found 1
+  SYN035: expected 0, found 1
+expected:
+  SEM202
+actual:
+  SYN035 @ src/main.buk:12:59: expected pattern
+  SYN019 @ src/main.buk:12:68: expected expression</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.CorpusCase.run@513.Invoke(String root) in /_//tests/Buk.Tests/CorpusTests.fs:line 580&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513&#xD;
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305&#xD;
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="19cae4ed-066a-481e-b8b1-ccd8a2ea925b" testId="7dfd1f9e-1a4c-74f9-4c31-e4d2e457d50e" testName="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem356-retains&quot;, family: &quot;SEM356&quot;, relative: &quot;tests/corpus/fail/memory-safety/carried-loan-confo&quot;···, sourceHash: &quot;2685e8c206fb636e76571baa1089efa3673e23fffcffa23630&quot;···)" computerName="NULLPTRXDE" duration="00:00:16.0320100" startTime="2026-10-13T18:55:51.1453662+04:00" endTime="2026-10-13T18:56:07.1752611+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="19cae4ed-066a-481e-b8b1-ccd8a2ea925b" />
+    <UnitTestResult executionId="6f3d037a-7122-4827-9d8a-cb429046b2f3" testId="91621c2b-70ab-83f2-9b1a-12ad6bcfbf0b" testName="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;run/borrow-baseline/conditional-reborrow-ended.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:05.7427929" startTime="2026-10-13T18:54:12.5588076+04:00" endTime="2026-10-13T18:54:18.2611685+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6f3d037a-7122-4827-9d8a-cb429046b2f3">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : run/borrow-baseline/conditional-reborrow-ended.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:12:59: expected pattern
+  SYN019 @ src/main.buk:12:68: expected expression</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513&#xD;
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="2714a0a6-1ebf-4988-acd3-b7ce2540f0f2" testId="fc765380-0cb9-9c2b-8575-c3e019d1e2e8" testName="Buk.Tests.CallableIdentityTests.a substituted generic callable is the concrete spelling from source and source-free" computerName="NULLPTRXDE" duration="00:00:01.0249241" startTime="2026-10-13T18:54:18.4635267+04:00" endTime="2026-10-13T18:54:19.4848035+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2714a0a6-1ebf-4988-acd3-b7ce2540f0f2" />
+    <UnitTestResult executionId="dfb5cf34-a8ee-41d6-9a6e-ca7df0fa9d0a" testId="fd234d0b-f63a-ee71-71fe-8dc20fcdb104" testName="Buk.Tests.CallableIdentityTests.a narrower stated callable reading keeps a distinct bki key" computerName="NULLPTRXDE" duration="00:00:00.2888330" startTime="2026-10-13T18:54:19.4870455+04:00" endTime="2026-10-13T18:54:19.7736547+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="dfb5cf34-a8ee-41d6-9a6e-ca7df0fa9d0a" />
+    <UnitTestResult executionId="4cae1089-c7eb-4442-8cf7-fe50b1e8c6c9" testId="284c8078-7879-8836-5695-6f2e575b22a5" testName="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;fail/borrow-baseline/get-or-insert-live-view-write&quot;···)" computerName="NULLPTRXDE" duration="00:00:00.0558101" startTime="2026-10-13T18:54:18.3952750+04:00" endTime="2026-10-13T18:54:18.4478776+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4cae1089-c7eb-4442-8cf7-fe50b1e8c6c9">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : fail/borrow-baseline/get-or-insert-live-view-write.buk: diagnostics differ from the header
+  SEM202: expected 1, found 0
+  SYN019: expected 0, found 1
+  SYN035: expected 0, found 1
+expected:
+  SEM202
+actual:
+  SYN035 @ src/main.buk:16:32: expected pattern
+  SYN019 @ src/main.buk:16:41: expected expression</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.CorpusCase.run@513.Invoke(String root) in /_//tests/Buk.Tests/CorpusTests.fs:line 580&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513&#xD;
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305&#xD;
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="bbccf8e0-bb21-47da-89dc-86217eeba6fc" testId="74e00e9d-1727-58de-a994-d44474e50cc4" testName="Buk.Tests.CallableIdentityTests.a callable over a cycle through Box has one identity in every declaration order" computerName="NULLPTRXDE" duration="00:00:05.9493288" startTime="2026-10-13T18:54:12.5576863+04:00" endTime="2026-10-13T18:54:18.4598931+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="bbccf8e0-bb21-47da-89dc-86217eeba6fc" />
+    <UnitTestResult executionId="93292adf-c7be-471c-ba29-ce69aa39ed71" testId="dd875cf1-c6dd-9c03-c51b-713dc8f34e2b" testName="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;run/borrow-baseline/conditional-reborrow-loop-ende&quot;···)" computerName="NULLPTRXDE" duration="00:00:00.0593208" startTime="2026-10-13T18:54:18.4503051+04:00" endTime="2026-10-13T18:54:18.5073958+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="93292adf-c7be-471c-ba29-ce69aa39ed71">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : run/borrow-baseline/conditional-reborrow-loop-ended.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:16:43: expected pattern
+  SYN019 @ src/main.buk:16:52: expected expression</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513&#xD;
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305&#xD;
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="57c5c900-c6c0-4de8-8f3d-9c321352a43c" testId="025e94d1-52e2-c3f6-f4d4-8ddb90983cf6" testName="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;run/borrow-baseline/get-or-insert-option-join.buk&quot;)" computerName="NULLPTRXDE" duration="00:00:00.0675422" startTime="2026-10-13T18:54:18.5741537+04:00" endTime="2026-10-13T18:54:18.6392219+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="57c5c900-c6c0-4de8-8f3d-9c321352a43c">
+      <Output>
+        <ErrorInfo>
+          <Message>System.Exception : run/borrow-baseline/get-or-insert-option-join.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:16:15: expected pattern
+  SYN019 @ src/main.buk:16:33: expected expression
+  SYN035 @ src/main.buk:20:56: expected pattern
+  SYN019 @ src/main.buk:20:65: expected expression
+  SYN035 @ src/main.buk:27:9: expected pattern
+  SYN019 @ src/main.buk:28:5: expected expression
+  SYN019 @ src/main.buk:28:14: expected expression</Message>
+          <StackTrace>   at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405&#xD;
+   at Buk.Tests.CorpusCase.run(String path) in /_//tests/Buk.Tests/CorpusTests.fs:line 513&#xD;
+   at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path) in /_//tests/Buk.Tests/BorrowBaselineContractTests.fs:line 305&#xD;
+   at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="5c3e41a0-cc48-4344-a69f-23e0cf133c6c" testId="37a234fe-9507-2cb2-d3e5-882c8a7e959d" testName="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem356-access&quot;, family: &quot;SEM356&quot;, relative: &quot;tests/corpus/fail/borrow-fix-g2b1/generic-member-e&quot;···, sourceHash: &quot;de6692cf910e85b4e8d5d769e66f0058d8f82f881f4254ce02&quot;···)" computerName="NULLPTRXDE" duration="00:00:04.3292830" startTime="2026-10-13T18:55:42.7927345+04:00" endTime="2026-10-13T18:55:47.1204673+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5c3e41a0-cc48-4344-a69f-23e0cf133c6c" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem356&quot;, family: &quot;SEM356&quot;, relative: &quot;tests/corpus/fail/relations/forwarded-relation-und&quot;···, sourceHash: &quot;5ecfbb8d345d0e6c69fe30c2447a1b4e49815793d555b1fabb&quot;···)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="0cb05128-7b4e-689a-72aa-7034066b6b02">
+      <Execution id="51711966-83b6-436b-bdb9-dfd1d2226664" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="explicit private capture regenerates deterministically" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem351&quot;, family: &quot;SEM351&quot;, relative: &quot;tests/corpus/fail/memory-safety/take-transfer-loca&quot;···, sourceHash: &quot;869fc9a44a0a9dc028d8db7239ee7bebf8cf401858bf96615c&quot;···)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="3d55e54d-78c6-3421-e7e8-f7a3ef03890e">
+      <Execution id="ba5d9b8e-fb9a-4e77-a821-37dfb539e0b9" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="explicit private capture regenerates deterministically" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem349&quot;, family: &quot;SEM349&quot;, relative: &quot;tests/corpus/fail/memory-safety/await-nested-gener&quot;···, sourceHash: &quot;3b66ed7b13554a633a30e9a1169141e5e3964de5c437ae7709&quot;···)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="02916ea6-d6e6-155e-d2ee-f8486030cee6">
+      <Execution id="3ece025b-1ec7-4528-ae51-af8921806ebb" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="explicit private capture regenerates deterministically" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: &quot;fail/memory-safety/capture-demand-defer-element-wr&quot;···)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="6c3cd406-3a42-3e62-55fc-958518daac46">
+      <Execution id="6e47df94-37f3-425c-a41b-0ab8a8f2b2f6" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="truth repair native shapes execute on this provisional source" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: &quot;run/borrow-precision/constant-index-defer.buk&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="8901a7d9-4d57-b248-7a65-92cc89dafe26">
+      <Execution id="325d1ff3-2e74-4801-855e-2f634059153a" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="truth repair native shapes execute on this provisional source" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem356-multi-member&quot;, family: &quot;SEM356&quot;, relative: &quot;tests/corpus/fail/borrow-baseline/multi-member-wit&quot;···, sourceHash: &quot;59f73aec066f7bacc145c6e4548c3ba5217c104826862509d1&quot;···)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="82fd1329-03d6-23cb-fd3f-340789777182">
+      <Execution id="76427157-4231-4c3b-8c9e-7dea663a218d" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="explicit private capture regenerates deterministically" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem356-retains&quot;, family: &quot;SEM356&quot;, relative: &quot;tests/corpus/fail/memory-safety/carried-loan-confo&quot;···, sourceHash: &quot;2685e8c206fb636e76571baa1089efa3673e23fffcffa23630&quot;···)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="7dfd1f9e-1a4c-74f9-4c31-e4d2e457d50e">
+      <Execution id="19cae4ed-066a-481e-b8b1-ccd8a2ea925b" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="explicit private capture regenerates deterministically" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;run/borrow-baseline/get-or-insert-option-join.buk&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="025e94d1-52e2-c3f6-f4d4-8ddb90983cf6">
+      <Execution id="57c5c900-c6c0-4de8-8f3d-9c321352a43c" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="C28 source probes retain today's corpus verdict" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CallableIdentityTests.a narrower stated callable reading keeps a distinct bki key" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="fd234d0b-f63a-ee71-71fe-8dc20fcdb104">
+      <Execution id="dfb5cf34-a8ee-41d6-9a6e-ca7df0fa9d0a" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CallableIdentityTests" name="a narrower stated callable reading keeps a distinct bki key" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;run/borrow-baseline/get-or-insert-found.buk&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="191bed51-b534-cdfa-484b-dff37f50a7c7">
+      <Execution id="35906f0c-b704-43f4-a4b1-243e2938478c" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="C28 source probes retain today's corpus verdict" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CallableIdentityTests.a non-generic exported implied alias is the explicit alias in an invariant position on both paths" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="4783bb90-2b68-21cd-c4dd-4b3483e8d808">
+      <Execution id="22d9d988-b51b-4c5e-ad69-a7959f34eea7" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CallableIdentityTests" name="a non-generic exported implied alias is the explicit alias in an invariant position on both paths" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CallableIdentityTests.a callable over a cycle through Box has one identity in every declaration order" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="74e00e9d-1727-58de-a994-d44474e50cc4">
+      <Execution id="bbccf8e0-bb21-47da-89dc-86217eeba6fc" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CallableIdentityTests" name="a callable over a cycle through Box has one identity in every declaration order" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem410&quot;, family: &quot;SEM410&quot;, relative: &quot;tests/corpus/fail/opaque-admission/mixed-explicit-&quot;···, sourceHash: &quot;24b4519dcc06b6b27ea93e13446a6bb84dbed6390c8c1a1bd1&quot;···)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="81493ebf-39fe-0fd5-1d8a-427711d0d0c1">
+      <Execution id="ba1df109-d9f6-4ff9-8f75-d47db4cbe65a" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="explicit private capture regenerates deterministically" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem356-access&quot;, family: &quot;SEM356&quot;, relative: &quot;tests/corpus/fail/borrow-fix-g2b1/generic-member-e&quot;···, sourceHash: &quot;de6692cf910e85b4e8d5d769e66f0058d8f82f881f4254ce02&quot;···)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="37a234fe-9507-2cb2-d3e5-882c8a7e959d">
+      <Execution id="5c3e41a0-cc48-4344-a69f-23e0cf133c6c" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="explicit private capture regenerates deterministically" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CallableIdentityTests.a substituted generic callable is the concrete spelling from source and source-free" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="fc765380-0cb9-9c2b-8575-c3e019d1e2e8">
+      <Execution id="2714a0a6-1ebf-4988-acd3-b7ce2540f0f2" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CallableIdentityTests" name="a substituted generic callable is the concrete spelling from source and source-free" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;fail/borrow-baseline/conditional-reborrow-live.buk&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="365fd0ec-d460-6bbd-e856-31f075b7f47f">
+      <Execution id="a070953a-f537-4009-bb57-50cacc24df06" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="C28 source probes retain today's corpus verdict" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;run/borrow-baseline/conditional-reborrow-disjoint.&quot;···)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="0a437ae0-5cf5-a395-c94b-0c34badf5e93">
+      <Execution id="77367db3-2f8b-4e5b-b1b3-26eb5f5915b7" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="C28 source probes retain today's corpus verdict" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;run/borrow-baseline/conditional-reborrow-ended.buk&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="91621c2b-70ab-83f2-9b1a-12ad6bcfbf0b">
+      <Execution id="6f3d037a-7122-4827-9d8a-cb429046b2f3" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="C28 source probes retain today's corpus verdict" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem354&quot;, family: &quot;SEM354&quot;, relative: &quot;tests/corpus/fail/box-element-access/temporary-out&quot;···, sourceHash: &quot;3dff48d1887037bd0e82f5f215255326fc1a62ebc4ca6b5299&quot;···)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="4cc12e0d-7753-ebf6-1b27-3ac00d1fdb84">
+      <Execution id="2bcee19e-52df-4dcf-bd7e-da857ec63665" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="explicit private capture regenerates deterministically" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;fail/borrow-baseline/conditional-reborrow-loop-car&quot;···)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="3df143a4-bb94-0203-fb52-d27a122982e0">
+      <Execution id="a33f42f3-f2a7-4c92-bf28-9857af9245df" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="C28 source probes retain today's corpus verdict" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: &quot;run/edge-reclaim/aggregate-local-dropped.buk&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="47352dc9-e0fd-b6b1-d224-bb19d706dd73">
+      <Execution id="b485e0d1-41e2-403b-a785-bff67dbc438f" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="truth repair native shapes execute on this provisional source" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;run/borrow-baseline/get-or-insert-missing.buk&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="5004040d-c85d-324b-2efc-e0916ddc3d62">
+      <Execution id="54bc3454-103f-4775-bcb1-decd8c6cfa72" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="C28 source probes retain today's corpus verdict" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CallableIdentityTests.a provisional callable identity is unsettled until reconciliation merges its spellings" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="749a617a-666b-8ce6-b290-2a3d5cede085">
+      <Execution id="0d933bfe-75d0-4974-a854-9d825b85e661" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CallableIdentityTests" name="a provisional callable identity is unsettled until reconciliation merges its spellings" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CallableIdentityTests.an implied and explicit alias pair over a cycle has one identity in every order" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="61165b7e-f6b3-e260-aa65-5379a514e37e">
+      <Execution id="8e7eaff7-4b9c-4c6c-a7ce-5583f0d930c1" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CallableIdentityTests" name="an implied and explicit alias pair over a cycle has one identity in every order" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.CallableIdentityTests.a callable over a by-value cycle has one identity in every declaration order" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="a36bc6fb-b1cc-5139-5756-ef15feaf6f37">
+      <Execution id="b22a7acb-500e-414c-b543-5b1e7819194f" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.CallableIdentityTests" name="a callable over a by-value cycle has one identity in every declaration order" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;fail/borrow-baseline/get-or-insert-live-view-write&quot;···)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="284c8078-7879-8836-5695-6f2e575b22a5">
+      <Execution id="4cae1089-c7eb-4442-8cf7-fe50b1e8c6c9" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="C28 source probes retain today's corpus verdict" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: &quot;sem202&quot;, family: &quot;SEM202&quot;, relative: &quot;tests/corpus/fail/borrow-fix-g2b1/default-result-c&quot;···, sourceHash: &quot;e46315ea2eb23294ae8d901997947b9d7d1f2c3545600961fe&quot;···)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="889849e3-3e8e-95e2-6713-556fc8315c83">
+      <Execution id="46788715-9d48-4c55-889a-457c924e5218" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="explicit private capture regenerates deterministically" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: &quot;run/edge-reclaim/aggregate-temporary-argument.buk&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="e5607d4b-c2ef-9a2b-b650-7f818773a6cc">
+      <Execution id="09c8f546-5119-45a7-9687-9190eaf5c16a" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="truth repair native shapes execute on this provisional source" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: &quot;run/borrow-baseline/conditional-reborrow-loop-ende&quot;···)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-contracts-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="dd875cf1-c6dd-9c03-c51b-713dc8f34e2b">
+      <Execution id="93292adf-c7be-471c-ba29-ce69aa39ed71" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineContractTests" name="C28 source probes retain today's corpus verdict" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="0a437ae0-5cf5-a395-c94b-0c34badf5e93" executionId="77367db3-2f8b-4e5b-b1b3-26eb5f5915b7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="61165b7e-f6b3-e260-aa65-5379a514e37e" executionId="8e7eaff7-4b9c-4c6c-a7ce-5583f0d930c1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a36bc6fb-b1cc-5139-5756-ef15feaf6f37" executionId="b22a7acb-500e-414c-b543-5b1e7819194f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="47352dc9-e0fd-b6b1-d224-bb19d706dd73" executionId="b485e0d1-41e2-403b-a785-bff67dbc438f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="191bed51-b534-cdfa-484b-dff37f50a7c7" executionId="35906f0c-b704-43f4-a4b1-243e2938478c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4cc12e0d-7753-ebf6-1b27-3ac00d1fdb84" executionId="2bcee19e-52df-4dcf-bd7e-da857ec63665" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="81493ebf-39fe-0fd5-1d8a-427711d0d0c1" executionId="ba1df109-d9f6-4ff9-8f75-d47db4cbe65a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="749a617a-666b-8ce6-b290-2a3d5cede085" executionId="0d933bfe-75d0-4974-a854-9d825b85e661" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3df143a4-bb94-0203-fb52-d27a122982e0" executionId="a33f42f3-f2a7-4c92-bf28-9857af9245df" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6c3cd406-3a42-3e62-55fc-958518daac46" executionId="6e47df94-37f3-425c-a41b-0ab8a8f2b2f6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="82fd1329-03d6-23cb-fd3f-340789777182" executionId="76427157-4231-4c3b-8c9e-7dea663a218d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3d55e54d-78c6-3421-e7e8-f7a3ef03890e" executionId="ba5d9b8e-fb9a-4e77-a821-37dfb539e0b9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e5607d4b-c2ef-9a2b-b650-7f818773a6cc" executionId="09c8f546-5119-45a7-9687-9190eaf5c16a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0cb05128-7b4e-689a-72aa-7034066b6b02" executionId="51711966-83b6-436b-bdb9-dfd1d2226664" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="8901a7d9-4d57-b248-7a65-92cc89dafe26" executionId="325d1ff3-2e74-4801-855e-2f634059153a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5004040d-c85d-324b-2efc-e0916ddc3d62" executionId="54bc3454-103f-4775-bcb1-decd8c6cfa72" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="02916ea6-d6e6-155e-d2ee-f8486030cee6" executionId="3ece025b-1ec7-4528-ae51-af8921806ebb" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="889849e3-3e8e-95e2-6713-556fc8315c83" executionId="46788715-9d48-4c55-889a-457c924e5218" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4783bb90-2b68-21cd-c4dd-4b3483e8d808" executionId="22d9d988-b51b-4c5e-ad69-a7959f34eea7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="365fd0ec-d460-6bbd-e856-31f075b7f47f" executionId="a070953a-f537-4009-bb57-50cacc24df06" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7dfd1f9e-1a4c-74f9-4c31-e4d2e457d50e" executionId="19cae4ed-066a-481e-b8b1-ccd8a2ea925b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="91621c2b-70ab-83f2-9b1a-12ad6bcfbf0b" executionId="6f3d037a-7122-4827-9d8a-cb429046b2f3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="fc765380-0cb9-9c2b-8575-c3e019d1e2e8" executionId="2714a0a6-1ebf-4988-acd3-b7ce2540f0f2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="fd234d0b-f63a-ee71-71fe-8dc20fcdb104" executionId="dfb5cf34-a8ee-41d6-9a6e-ca7df0fa9d0a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="284c8078-7879-8836-5695-6f2e575b22a5" executionId="4cae1089-c7eb-4442-8cf7-fe50b1e8c6c9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="74e00e9d-1727-58de-a994-d44474e50cc4" executionId="bbccf8e0-bb21-47da-89dc-86217eeba6fc" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="dd875cf1-c6dd-9c03-c51b-713dc8f34e2b" executionId="93292adf-c7be-471c-ba29-ce69aa39ed71" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="025e94d1-52e2-c3f6-f4d4-8ddb90983cf6" executionId="57c5c900-c6c0-4de8-8f3d-9c321352a43c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="37a234fe-9507-2cb2-d3e5-882c8a7e959d" executionId="5c3e41a0-cc48-4344-a69f-23e0cf133c6c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="29" executed="29" passed="20" failed="9" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.12)&#xD;
+[xUnit.net 00:00:00.17]   Discovering: Buk.Tests&#xD;
+[xUnit.net 00:00:03.38]   Discovered:  Buk.Tests&#xD;
+[xUnit.net 00:00:03.43]   Starting:    Buk.Tests&#xD;
+[xUnit.net 00:00:09.21]       System.Exception : run/borrow-baseline/conditional-reborrow-ended.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:12:59: expected pattern
+  SYN019 @ src/main.buk:12:68: expected expression&#xD;
+[xUnit.net 00:00:09.21]       Stack Trace:&#xD;
+[xUnit.net 00:00:09.21]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:09.21]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:09.21]         /_//tests/Buk.Tests/CorpusTests.fs(513,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:09.21]         /_//tests/Buk.Tests/BorrowBaselineContractTests.fs(305,0): at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path)&#xD;
+[xUnit.net 00:00:09.21]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:09.21]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:09.28]       System.Exception : fail/borrow-baseline/conditional-reborrow-loop-carried.buk: diagnostics differ from the header
+  SEM202: expected 1, found 0
+  SYN019: expected 0, found 1
+  SYN035: expected 0, found 1
+expected:
+  SEM202
+actual:
+  SYN035 @ src/main.buk:15:51: expected pattern
+  SYN019 @ src/main.buk:15:60: expected expression&#xD;
+[xUnit.net 00:00:09.28]       Stack Trace:&#xD;
+[xUnit.net 00:00:09.28]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:09.28]         /_//tests/Buk.Tests/CorpusTests.fs(580,0): at Buk.Tests.CorpusCase.run@513.Invoke(String root)&#xD;
+[xUnit.net 00:00:09.28]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:09.28]         /_//tests/Buk.Tests/CorpusTests.fs(513,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:09.28]         /_//tests/Buk.Tests/BorrowBaselineContractTests.fs(305,0): at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path)&#xD;
+[xUnit.net 00:00:09.28]            at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)&#xD;
+[xUnit.net 00:00:09.28]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:09.33]       System.Exception : fail/borrow-baseline/conditional-reborrow-live.buk: diagnostics differ from the header
+  SEM202: expected 1, found 0
+  SYN019: expected 0, found 1
+  SYN035: expected 0, found 1
+expected:
+  SEM202
+actual:
+  SYN035 @ src/main.buk:12:59: expected pattern
+  SYN019 @ src/main.buk:12:68: expected expression&#xD;
+[xUnit.net 00:00:09.33]       Stack Trace:&#xD;
+[xUnit.net 00:00:09.33]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:09.33]         /_//tests/Buk.Tests/CorpusTests.fs(580,0): at Buk.Tests.CorpusCase.run@513.Invoke(String root)&#xD;
+[xUnit.net 00:00:09.33]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:09.33]         /_//tests/Buk.Tests/CorpusTests.fs(513,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:09.33]         /_//tests/Buk.Tests/BorrowBaselineContractTests.fs(305,0): at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path)&#xD;
+[xUnit.net 00:00:09.33]            at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)&#xD;
+[xUnit.net 00:00:09.33]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:09.39]       System.Exception : fail/borrow-baseline/get-or-insert-live-view-write.buk: diagnostics differ from the header
+  SEM202: expected 1, found 0
+  SYN019: expected 0, found 1
+  SYN035: expected 0, found 1
+expected:
+  SEM202
+actual:
+  SYN035 @ src/main.buk:16:32: expected pattern
+  SYN019 @ src/main.buk:16:41: expected expression&#xD;
+[xUnit.net 00:00:09.39]       Stack Trace:&#xD;
+[xUnit.net 00:00:09.39]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:09.39]         /_//tests/Buk.Tests/CorpusTests.fs(580,0): at Buk.Tests.CorpusCase.run@513.Invoke(String root)&#xD;
+[xUnit.net 00:00:09.39]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:09.39]         /_//tests/Buk.Tests/CorpusTests.fs(513,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:09.39]         /_//tests/Buk.Tests/BorrowBaselineContractTests.fs(305,0): at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path)&#xD;
+[xUnit.net 00:00:09.39]            at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)&#xD;
+[xUnit.net 00:00:09.39]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:09.45]       System.Exception : run/borrow-baseline/conditional-reborrow-loop-ended.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:16:43: expected pattern
+  SYN019 @ src/main.buk:16:52: expected expression&#xD;
+[xUnit.net 00:00:09.45]       Stack Trace:&#xD;
+[xUnit.net 00:00:09.45]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:09.45]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:09.45]         /_//tests/Buk.Tests/CorpusTests.fs(513,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:09.45]         /_//tests/Buk.Tests/BorrowBaselineContractTests.fs(305,0): at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path)&#xD;
+[xUnit.net 00:00:09.45]            at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)&#xD;
+[xUnit.net 00:00:09.45]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:09.51]       System.Exception : run/borrow-baseline/conditional-reborrow-disjoint.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:12:62: expected pattern
+  SYN019 @ src/main.buk:12:71: expected expression&#xD;
+[xUnit.net 00:00:09.51]       Stack Trace:&#xD;
+[xUnit.net 00:00:09.51]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:09.51]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:09.51]         /_//tests/Buk.Tests/CorpusTests.fs(513,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:09.51]         /_//tests/Buk.Tests/BorrowBaselineContractTests.fs(305,0): at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path)&#xD;
+[xUnit.net 00:00:09.51]            at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)&#xD;
+[xUnit.net 00:00:09.51]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:09.58]       System.Exception : run/borrow-baseline/get-or-insert-option-join.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:16:15: expected pattern
+  SYN019 @ src/main.buk:16:33: expected expression
+  SYN035 @ src/main.buk:20:56: expected pattern
+  SYN019 @ src/main.buk:20:65: expected expression
+  SYN035 @ src/main.buk:27:9: expected pattern
+  SYN019 @ src/main.buk:28:5: expected expression
+  SYN019 @ src/main.buk:28:14: expected expression&#xD;
+[xUnit.net 00:00:09.58]       Stack Trace:&#xD;
+[xUnit.net 00:00:09.58]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:09.58]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:09.58]         /_//tests/Buk.Tests/CorpusTests.fs(513,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:09.58]         /_//tests/Buk.Tests/BorrowBaselineContractTests.fs(305,0): at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path)&#xD;
+[xUnit.net 00:00:09.58]            at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)&#xD;
+[xUnit.net 00:00:09.58]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:09.63]       System.Exception : run/borrow-baseline/get-or-insert-found.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:8:61: expected pattern
+  SYN019 @ src/main.buk:8:70: expected expression
+  SYN035 @ src/main.buk:10:48: expected pattern
+  SYN019 @ src/main.buk:10:57: expected expression
+  SYN035 @ src/main.buk:15:9: expected pattern
+  SYN019 @ src/main.buk:16:5: expected expression
+  SYN019 @ src/main.buk:16:14: expected expression&#xD;
+[xUnit.net 00:00:09.63]       Stack Trace:&#xD;
+[xUnit.net 00:00:09.63]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:09.63]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:09.63]         /_//tests/Buk.Tests/CorpusTests.fs(513,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:09.63]         /_//tests/Buk.Tests/BorrowBaselineContractTests.fs(305,0): at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path)&#xD;
+[xUnit.net 00:00:09.63]            at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)&#xD;
+[xUnit.net 00:00:09.63]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:09.69]       System.Exception : run/borrow-baseline/get-or-insert-missing.buk: expected compilation to succeed, got:
+  SYN035 @ src/main.buk:8:61: expected pattern
+  SYN019 @ src/main.buk:8:70: expected expression
+  SYN035 @ src/main.buk:10:48: expected pattern
+  SYN019 @ src/main.buk:10:57: expected expression
+  SYN035 @ src/main.buk:15:9: expected pattern
+  SYN019 @ src/main.buk:16:5: expected expression
+  SYN019 @ src/main.buk:16:14: expected expression&#xD;
+[xUnit.net 00:00:09.69]       Stack Trace:&#xD;
+[xUnit.net 00:00:09.69]            at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)&#xD;
+[xUnit.net 00:00:09.69]         /_//tests/Buk.Tests/TestHelpers.fs(405,0): at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body)&#xD;
+[xUnit.net 00:00:09.69]         /_//tests/Buk.Tests/CorpusTests.fs(513,0): at Buk.Tests.CorpusCase.run(String path)&#xD;
+[xUnit.net 00:00:09.69]         /_//tests/Buk.Tests/BorrowBaselineContractTests.fs(305,0): at Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(String path)&#xD;
+[xUnit.net 00:00:09.69]            at InvokeStub_BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(Object, Span`1)&#xD;
+[xUnit.net 00:00:09.69]            at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:02:18.00]   Finished:    Buk.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:54:18.2634169+04:00">
+        <Text>[xUnit.net 00:00:09.20]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/conditional-reborrow-ended.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:54:18.3412198+04:00">
+        <Text>[xUnit.net 00:00:09.28]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "fail/borrow-baseline/conditional-reborrow-loop-car"···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:54:18.3923056+04:00">
+        <Text>[xUnit.net 00:00:09.33]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "fail/borrow-baseline/conditional-reborrow-live.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:54:18.4482671+04:00">
+        <Text>[xUnit.net 00:00:09.39]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "fail/borrow-baseline/get-or-insert-live-view-write"···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:54:18.5079438+04:00">
+        <Text>[xUnit.net 00:00:09.45]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/conditional-reborrow-loop-ende"···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:54:18.5718422+04:00">
+        <Text>[xUnit.net 00:00:09.51]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/conditional-reborrow-disjoint."···) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:54:18.6395917+04:00">
+        <Text>[xUnit.net 00:00:09.58]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/get-or-insert-option-join.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:54:18.6913658+04:00">
+        <Text>[xUnit.net 00:00:09.63]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/get-or-insert-found.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Error" timestamp="2026-10-13T18:54:18.7491843+04:00">
+        <Text>[xUnit.net 00:00:09.69]     Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: "run/borrow-baseline/get-or-insert-missing.buk") [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="NULLPTRXDE" outcome="Warning" timestamp="2026-10-13T18:56:27.1207621+04:00">
+        <Text>Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

@@ -1,0 +1,11 @@
+{
+  "meaning": "Compiler-free current sole canonical discovery/header/library-input owner selection. Prior149 non-default canonical source cases plus actual current MEAS fixture source inputs; no historical observation repin or new classifier/parser.",
+  "priorCanonicalMetadata": ".buk/borrow-baseline-integration/i3b/inputs-before.json",
+  "priorCanonicalCount": 3225,
+  "priorNonDefaultPaths": 149,
+  "newMeasurementSourcePaths": 24,
+  "selectedPaths": 173,
+  "selectionPath": ".buk/borrow-baseline-integration/i4b/census-paths.json",
+  "selectionSha256": "7155fea61e656e3a1da214b5d70f2d4033cb693f7ee22b6cff6cd508dce59344",
+  "oldPrivatePathsAvailability": "Original .buk/census-join/paths.json unavailable; reselect exact actual paths from its retained canonical producer result plus genuine current member source fixtures."
+}

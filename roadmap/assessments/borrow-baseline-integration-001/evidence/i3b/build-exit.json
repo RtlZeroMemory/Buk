@@ -1,0 +1,7 @@
+{
+  "command": "pwsh ./tools/buk.ps1 build",
+  "exitCode": 0,
+  "endedUtc": "2026-10-13T19:55:26.4560981Z",
+  "sourceCommit": "4526a624452512c859a1be11720097ccf6ed2e4f",
+  "tree": "007a022135f3554133e6155bfe4fad3d27f3ddb0"
+}

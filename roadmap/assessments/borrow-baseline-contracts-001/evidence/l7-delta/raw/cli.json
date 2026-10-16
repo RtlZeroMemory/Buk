@@ -1,0 +1,1 @@
+{"schemaVersion":"buk.cli-diagnostics.v1","failure":"diagnostics","diagnostics":[{"id":"SEM123","category":"Semantic","stage":"binding","path":"src/main.buk","line":13,"column":5,"endLine":22,"endColumn":6,"start":354,"length":261,"message":"loop body cannot retire an outer binding","related":[],"notes":[]}]}

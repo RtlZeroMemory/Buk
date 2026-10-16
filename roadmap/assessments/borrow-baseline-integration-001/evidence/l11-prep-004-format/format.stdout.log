@@ -1,0 +1,12 @@
+Tool 'fantomas' (version '7.0.6') was restored. Available commands: fantomas
+
+Restore was successful.
+TIMING dotnet tool (tool restore): 0.5s, exit 0
+                                                               
+  Formatted │ 0 │ Ignored │ 0 │ Unchanged │ 241 │ Errored │ 0  
+                                                               
+TIMING dotnet tool (fantomas src): 2.7s, exit 0
+                                                               
+  Formatted │ 2 │ Ignored │ 0 │ Unchanged │ 160 │ Errored │ 0  
+                                                               
+TIMING dotnet tool (fantomas tests/Buk.Tests): 1.9s, exit 0

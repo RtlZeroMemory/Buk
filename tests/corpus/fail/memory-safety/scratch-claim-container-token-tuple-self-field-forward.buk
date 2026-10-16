@@ -1,0 +1,31 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 18:64
+// Soundness integration (BP-R90), x8: x11 with the destructured token and list forwarded to the
+// direct-token callee K2, so K's call retains the list into the token's referent. origin/main
+// 62e65c837 and the soundness bundle before this fix accept it (native exit 42, poison-quarantine
+// oracle exit 0xDDDDDDDE (poison read: use-after-free)). The callee fails closed on a store
+// through a write token held inside an aggregate parameter (or of a value read through one): only
+// the token's own referent is admitted. The sound outer-allocated twin is
+// scratch-claim-container-token-tuple-self-field-forward-outer (census
+// residual/token-inside-aggregate-callee-store).
+module Main;
+struct Holder { L: List[i32]; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(41); return xs; }
+func Clob(in storage: Allocator): i32 { var q = List[i32].Create(64) catch { _ => trap, }; var i = 0; while i < 64 { q.AddReserved(7); i = i + 1; } return i32.Truncate(q.Count()); }
+
+func K2(v: MutView[Holder], take l: List[i32]) { v.Set(take Holder { L: take l }); }
+func K(take t: (MutView[Holder], List[i32])) { let (v, l) = t; K2(v, take l); }
+export func Main(in storage: Allocator): i32
+{
+    var arr: [Holder; 1] = [Holder { L: Make() }];
+    scratch 512 as temp
+    {
+        var m = arr.AsMutableSpan();
+        let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let l2 = Make(in: temp); K(take (w, take l2));
+    }
+    let c = Clob();
+    let v = match arr[0].L.AsSpan().GetChecked(0) { .None => 9, .Some(x) => x, };
+    return v + 1 + c - 64;
+}

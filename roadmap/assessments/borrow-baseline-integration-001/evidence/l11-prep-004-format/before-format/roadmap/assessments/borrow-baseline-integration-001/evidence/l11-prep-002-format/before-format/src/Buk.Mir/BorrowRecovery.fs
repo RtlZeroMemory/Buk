@@ -1,0 +1,2898 @@
+// What this file is:
+// BorrowRecovery owns current-context loan-origin recovery, reaching stores and stable owners.
+// What it does:
+// Consumes MirFacts' immutable point/CFG products, derives current affine and captured-environment facts, finds the stores that reach a use, expands loan sources along forwarded relations and recovers stable owner paths and carried borrow values.
+// Why and how:
+// Loan issue, forwarding, exports and accesses all start from the values a local's reaching stores recover (D3 module 5). The work is bounded by the recovery problem, and caches live in the per-function fact records.
+// Each root owns fresh callee readings, affine/environment lazies and mutable recovery
+// state. Only the raw block-derived products are shared; callback demand order stays fixed.
+namespace Buk.Mir
+
+open System.Collections.Generic
+open Buk.Base
+open Buk.Semantics
+
+module internal BorrowRecovery =
+    open MirFacts
+    open BorrowModel
+    open BorrowPlaces
+    open BorrowCalls
+    open BorrowAffine
+
+    /// One forwarding pass's source expansion: the storage classification, the
+    /// imported loans it expands, and its bounded cache and loan counter.
+    type private SourceExpansion =
+        { BorrowsSlot: LoanKind -> Place -> bool
+          NamesPlace: Place -> bool
+          Reaches: LoanIssue -> Place -> PointId -> bool
+          Origins: BorrowCarrierOrigins
+          Imported: (LoanIssue * ResizeArray<Place>) list
+          // The capture loans of closures (carrier guards, which keep their own places).
+          // A shared loan that reads through a closure's place (a callable result
+          // `r = mk()` passed on to `IdS(r)`) inherits what the closure captured (BA1,
+          // BA2: a capture loan is a loan of the captured place; RR45). A loan that
+          // passes the closure itself on (Change, Take) keeps its own capture authority.
+          CaptureGuards: (LoanIssue * ResizeArray<Place>) list
+          // The descriptor place a loan had before it was re-sourced to stable storage
+          // (BorrowForwarding.resourceStableArrays): what carried its sources is still
+          // found through that place.
+          Descriptors: Map<LoanId, Place>
+          State: BorrowForwardingState }
+
+    // Whether an imported loan is one kind of the same borrow as `current`: issued at the
+    // same point, of the same place, into the same carriers (a call result's shared and
+    // backing loans, a carrier guard).
+    let private sameBorrow
+        (origins: BorrowCarrierOrigins)
+        (current: LoanIssue)
+        currentCarriers
+        (issue: LoanIssue, carriers: ResizeArray<Place>)
+        =
+        let issued loan fallback =
+            match origins.IssuedCarriers.TryGetValue loan with
+            | true, initial -> initial
+            | _ -> fallback
+
+        issue.Point = current.Point
+        && issue.Place = current.Place
+        && issued issue.Loan (List.ofSeq carriers) = issued current.Loan currentCarriers
+
+    // The sources a view-carrier loan keeps: its own place where a shared loan
+    // inherits an exclusive one, a lone backing inherits a lending loan, or a
+    // selected child lies within every matching carrier; otherwise what it inherits,
+    // with its own place unless a matching carrier is exactly that place.
+    let private reborrowedSources
+        (captureGuard: LoanIssue -> bool)
+        (current: LoanIssue)
+        siblingKinds
+        (matching: (LoanIssue * ResizeArray<Place>) list)
+        inherited
+        source
+        =
+        let exact =
+            matching
+            |> List.exists (fun (_, carriers) -> carriers |> Seq.exists ((=) source))
+
+        if
+            (current.Kind = SharedLoan
+             && (matching
+                 |> List.exists (fun (issue, _) -> issue.Kind = ExclusiveLoan && not (captureGuard issue))))
+            || (current.Kind = BackingLoan
+                && not (
+                    siblingKinds
+                    |> List.exists (fun kind -> kind = SharedLoan || kind = ExclusiveLoan)
+                )
+                && (matching
+                    |> List.exists (fun (issue, _) -> issue.Kind = SharedLoan || issue.Kind = ExclusiveLoan)))
+        then
+            [ source ]
+        elif
+            current.Kind = ExclusiveLoan
+            && (matching
+                |> List.forall (fun (_, carriers) -> carriers |> Seq.exists (fun carrier -> carries source carrier)))
+        then
+            // A selected child borrows through its parent's carrier.
+            // Parent liveness follows child uses; duplicating the child
+            // on inherited backing would compete with that same parent.
+            // Require full carrier containment, never mere overlap.
+            [ source ]
+        elif exact then
+            inherited
+        else
+            source :: inherited
+
+    // An exclusive closure capture loan a shared read through the closure's place
+    // inherits (BA1, BA2, K18): the read keeps the captured place borrowed shared, as a
+    // reborrow under the capture's authority (expandLoanSources pairs them).
+    let private isCaptureGuard (expansion: SourceExpansion) (issue: LoanIssue) =
+        expansion.CaptureGuards
+        |> List.exists (fun (guard, _) -> guard.Loan = issue.Loan)
+
+    // Recover original sources with a cache scoped to this forwarding pass. Cache hits
+    // are valid only when their dependencies avoid the caller's active loan path.
+    // Incomplete cycle answers are never cached; limits and error precedence match
+    // the original traversal. Reissued loans consume IDs only after each source resolves.
+    let rec private originalSources (expansion: SourceExpansion) visiting (current: LoanIssue) currentCarriers source =
+        let state = expansion.State
+        let key = current.Loan, source
+
+        match state.Cache.TryGetValue key with
+        | true, (sources, dependencies) when
+            Set.intersect dependencies (Set.remove current.Loan visiting) |> Set.isEmpty
+            ->
+            sources, dependencies, true
+        | _ ->
+            state.Work <- state.Work + int64 expansion.Imported.Length * 2L + 1L
+
+            if
+                state.Work > int64 QueryLimits.defaults.MaxMirWork
+                || Set.count visiting > QueryLimits.defaults.MaxDepth
+            then
+                state.Problem <- Some "MIR061 forwarded relation recovery exceeds the bounded work limit"
+                [ source ], Set.singleton current.Loan, false
+            else
+                let sources, dependencies, complete =
+                    originalSourcesCore expansion visiting current currentCarriers source
+
+                if complete then
+                    state.Cache[key] <- sources, dependencies
+
+                sources, dependencies, complete
+
+    and private originalSourcesCore (expansion: SourceExpansion) visiting (current: LoanIssue) currentCarriers source =
+        // A loan's sources are what its place carried before the borrow: the other kinds
+        // of the same borrow are never among them, even where the borrowed place is its
+        // own carrier (a self reslice stored back, `out = Slice(out)`, G2c4).
+        // A store issues its loans after the stored value replaced the carrier, but the
+        // value was read before that store: `v = Rest(v)` keeps what old `v` carried.
+        let readPoint =
+            match Map.tryFind current.Point expansion.Origins.StoreAt with
+            | Some((store, _) :: _) -> store
+            | _ -> current.Point
+
+        let sourcePlaces =
+            match Map.tryFind current.Loan expansion.Descriptors with
+            | Some descriptor when source = current.Place && descriptor <> source -> [ source; descriptor ]
+            | _ -> [ source ]
+
+        // Only a capture loan a shared loan can inherit is upstream of it: a capture's
+        // backing loan stays with the closure, whose own carrier liveness keeps it
+        // (a backing upstream would read as weakening the shared loan, MIR061).
+        let upstreamLoans =
+            if current.Kind = SharedLoan then
+                expansion.Imported
+                @ (expansion.CaptureGuards
+                   |> List.filter (fun (guard, _) -> preserves guard.Kind current.Kind))
+            else
+                expansion.Imported
+
+        let candidates =
+            upstreamLoans
+            |> List.filter (fun (issue, carriers) ->
+                not (sameBorrow expansion.Origins current currentCarriers (issue, carriers))
+                && carriers
+                   |> Seq.exists (fun carrier ->
+                       sourcePlaces
+                       |> List.exists (fun source -> carries source carrier || carries carrier source)
+                       && expansion.Reaches issue carrier readPoint))
+
+        let complete =
+            candidates
+            |> List.forall (fun (issue, _) -> not (Set.contains issue.Loan visiting))
+
+        let upstream =
+            candidates
+            |> List.filter (fun (issue, _) -> not (Set.contains issue.Loan visiting))
+
+        if upstream.IsEmpty then
+            [ source ], Set.singleton current.Loan, complete
+        elif expansion.BorrowsSlot current.Kind source then
+            // A loan of storage (or of a shared view's slot, borrowed exclusively to
+            // replace the view) keeps that place borrowed and inherits only the loans
+            // its own authority preserves; it weakens nothing.
+            // Observing storage that contains an exclusive carrier keeps that carrier's
+            // loan live through the child storage loan (useCarriers). It does not create
+            // another shared borrow of the exclusive carrier's original descriptor.
+            // Backing dependencies still expand, and exclusive storage borrows retain
+            // their authority as before.
+            let inherited, dependencies, complete =
+                upstream
+                |> List.filter (fun (issue, _) ->
+                    preserves issue.Kind current.Kind
+                    && not (
+                        current.Kind = SharedLoan
+                        && issue.Kind = ExclusiveLoan
+                        && not (isCaptureGuard expansion issue)
+                    ))
+                |> List.fold
+                    (fun (sources, dependencies, complete) (issue, carriers) ->
+                        let nested, nestedDependencies, nestedComplete =
+                            originalSources
+                                expansion
+                                (Set.add issue.Loan visiting)
+                                issue
+                                (carriers |> Seq.toList)
+                                issue.Place
+
+                        List.distinct (sources @ nested),
+                        Set.union dependencies nestedDependencies,
+                        complete && nestedComplete)
+                    ([], Set.singleton current.Loan, complete)
+
+            List.distinct (source :: inherited), dependencies, complete
+        else
+            forwardedSources expansion visiting current currentCarriers complete upstream source
+
+    // A loan of a view carrier reborrows only what the carrier holds: it inherits the
+    // upstream loans that preserve its kind, forwarded to the place it selects, and
+    // must not weaken any of them.
+    and private forwardedSources
+        (expansion: SourceExpansion)
+        visiting
+        (current: LoanIssue)
+        currentCarriers
+        complete
+        upstream
+        source
+        =
+        let state = expansion.State
+
+        let siblingKinds =
+            expansion.Imported
+            |> List.choose (fun (issue, carriers) ->
+                if sameBorrow expansion.Origins current currentCarriers (issue, carriers) then
+                    Some issue.Kind
+                else
+                    None)
+
+        // A capture loan inherited by a shared read (BP-CAPTURE-INHERIT) has no sibling
+        // kinds: the backing of what it captured stays with the closure, whose carrier
+        // liveness keeps it, so only the upstream loans it preserves are forwarded.
+        if
+            not (isCaptureGuard expansion current)
+            && upstream
+               |> List.exists (fun (issue: LoanIssue, _) -> siblingKinds |> List.exists (preserves issue.Kind) |> not)
+        then
+            state.Problem <- Some "MIR061 forwarded relation cannot weaken its source loan"
+
+        let matching =
+            upstream |> List.filter (fun (issue, _) -> preserves issue.Kind current.Kind)
+
+        if matching.IsEmpty then
+            state.Problem <- Some "MIR061 forwarded relation cannot weaken its source loan"
+            [ source ], Set.singleton current.Loan, complete
+        else
+            let inherited, dependencies, complete =
+                matching
+                |> List.fold
+                    (fun (sources, dependencies, complete) (issue, carriers: ResizeArray<Place>) ->
+                        // The carrier's selection forwarded onto the loan's place, where
+                        // that names a place (a List has no element places): otherwise the
+                        // loan's whole place, which contains it.
+                        let forwarded =
+                            carriers
+                            |> Seq.tryPick (fun carrier ->
+                                if carries source carrier then
+                                    Some
+                                        { issue.Place with
+                                            Projections =
+                                                issue.Place.Projections
+                                                @ List.skip carrier.Projections.Length source.Projections }
+                                else
+                                    None)
+                            |> Option.filter expansion.NamesPlace
+                            |> Option.defaultValue issue.Place
+
+                        let nested, nestedDependencies, nestedComplete =
+                            originalSources
+                                expansion
+                                (Set.add issue.Loan visiting)
+                                issue
+                                (carriers |> Seq.toList)
+                                forwarded
+
+                        List.distinct (sources @ nested),
+                        Set.union dependencies nestedDependencies,
+                        complete && nestedComplete)
+                    ([], Set.singleton current.Loan, complete)
+
+            List.distinct (reborrowedSources (isCaptureGuard expansion) current siblingKinds matching inherited source),
+            dependencies,
+            complete
+
+    // A loan of a place that owns storage (a collection, owner or claim that carries
+    // the loans of what it holds, CARRIED-LOAN-CONTAINERS-001) borrows that storage
+    // as well as inheriting what it carries; a loan of a view carrier only reborrows
+    // what the view carries (`borrowsSlot`, which also names a shared view's slot that
+    // an exclusive loan borrows to replace the view). `namesPlace` says whether a
+    // forwarded selection has a type at its place.
+    let internal expandLoanSources
+        (borrowsSlot: LoanKind -> Place -> bool)
+        (namesPlace: Place -> bool)
+        (reaches: LoanIssue -> Place -> PointId -> bool)
+        (origins: BorrowCarrierOrigins)
+        (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
+        (imported: (LoanIssue * ResizeArray<Place>) list)
+        (guards: (LoanIssue * ResizeArray<Place>) list)
+        (upstreamGuards: (LoanIssue * ResizeArray<Place>) list)
+        (descriptors: Map<LoanId, Place>)
+        (sameAuthority: ResizeArray<LoanId * LoanId>)
+        initialNextLoan
+        initialProblem
+        =
+        let state =
+            { Cache = Dictionary<LoanId * Place, Place list * Set<LoanId>>()
+              Work = 0L
+              NextLoan = initialNextLoan
+              Problem = initialProblem }
+
+        let expansion: SourceExpansion =
+            { BorrowsSlot = borrowsSlot
+              NamesPlace = namesPlace
+              Reaches = reaches
+              Origins = origins
+              Imported = imported
+              CaptureGuards = upstreamGuards
+              Descriptors = descriptors
+              State = state }
+
+        issues.Clear()
+
+        for issue, carriers in imported do
+            let carriers = carriers |> Seq.toList
+
+            let sources, dependencies, _ =
+                originalSources expansion (Set.singleton issue.Loan) issue carriers issue.Place
+
+            // A shared loan's source inherited from an exclusive capture loan is a reborrow
+            // under that capture's authority: the two never conflict with each other, and
+            // each still conflicts with every other loan and access (Relations).
+            let guardOf source =
+                if issue.Kind = SharedLoan then
+                    upstreamGuards
+                    |> List.filter (fun (guard: LoanIssue, _) ->
+                        guard.Kind = ExclusiveLoan
+                        && Set.contains guard.Loan dependencies
+                        && (carries guard.Place source || carries source guard.Place))
+                    |> List.map (fun (guard, _) -> guard.Loan)
+                else
+                    []
+
+            // An exclusive loan of a view carrier that reborrows an exclusive loan the carrier
+            // holds (a BA10 alias of a field payload that stores a write token, FR1 C9) acts
+            // under that loan's authority: both are the one exclusive borrow reached through
+            // the stored token, so they never conflict with each other, and each still
+            // conflicts with every other loan and access.
+            let parentsOf source =
+                if issue.Kind = ExclusiveLoan && source <> issue.Place then
+                    imported
+                    |> List.filter (fun (parent: LoanIssue, _) ->
+                        parent.Kind = ExclusiveLoan
+                        && parent.Loan <> issue.Loan
+                        && Set.contains parent.Loan dependencies
+                        && (carries parent.Place source || carries source parent.Place))
+                    |> List.map (fun (parent, _) -> parent.Loan)
+                else
+                    []
+
+            for index, source in sources |> List.indexed do
+                let parents = parentsOf source
+
+                let issue =
+                    if index = 0 then
+                        { issue with Place = source }
+                    else
+                        let loan = LoanId.create state.NextLoan
+                        state.NextLoan <- state.NextLoan + 1
+
+                        match origins.IssuedCarriers.TryGetValue issue.Loan with
+                        | true, initial -> origins.IssuedCarriers[loan] <- initial
+                        | _ -> ()
+                        // Expanded sources retain the same carrier occurrences.
+                        origins.ForwardedAt
+                        |> Seq.filter (fun entry -> fst entry.Key = issue.Loan)
+                        |> Seq.map (fun entry -> snd entry.Key, HashSet entry.Value)
+                        |> Seq.toList
+                        |> List.iter (fun (local, points) -> origins.ForwardedAt[(loan, local)] <- points)
+
+                        for edges in [ origins.EnteredEdges; origins.ForwardedEdges ] do
+                            edges
+                            |> Seq.filter (fun entry -> fst entry.Key = issue.Loan)
+                            |> Seq.map (fun entry -> snd entry.Key, HashSet entry.Value)
+                            |> Seq.toList
+                            |> List.iter (fun (local, points) -> edges[(loan, local)] <- points)
+
+                        { issue with
+                            Loan = loan
+                            Origin = OriginId.create (LoanId.value loan)
+                            Place = source }
+
+                for guard in guardOf source @ parents do
+                    sameAuthority.Add(guard, issue.Loan)
+
+                issues.Add(issue, ResizeArray carriers)
+
+        for issue, carriers in guards do
+            issues.Add(issue, ResizeArray carriers)
+
+        state.NextLoan, state.Problem
+
+    let private graphEnvironments
+        context
+        initializers
+        (entries: DenseMap<PointId, MirInstruction option * MirValue list>)
+        terminators
+        =
+        let terminatorCall = terminatorCall context
+
+        let capturedEnvironments root =
+            let pending = Stack<MirValue>()
+            let visited = HashSet<LocalId>()
+            let found = ResizeArray<FunctionId * MirValue list>()
+            pending.Push root
+
+            while pending.Count > 0 do
+                let value = pending.Pop()
+
+                match value.Kind with
+                | MirClosedThunk(target, captures, _, _, _) ->
+                    found.Add(target, List.map snd captures)
+                    captures |> List.iter (snd >> pending.Push)
+                | MirLoadLocal local when visited.Add local ->
+                    Map.tryFind local initializers |> Option.iter (List.iter pending.Push)
+                | _ -> MirValue.children value |> List.iter pending.Push
+
+            found |> Seq.toList
+
+        lazy
+            (entries
+             |> DenseMap.map (fun at (_, roots) ->
+                 let found = ResizeArray<FunctionId * MirValue list>()
+                 let pending = Stack<MirValue>(roots)
+
+                 while pending.Count > 0 do
+                     let value = pending.Pop()
+
+                     match value.Kind with
+                     | MirCall(_, arguments)
+                     | MirInterfaceCall(_, _, _, arguments, _) ->
+                         arguments |> List.collect capturedEnvironments |> found.AddRange
+                     | MirCallableCall(callable, arguments) ->
+                         callable :: arguments |> List.collect capturedEnvironments |> found.AddRange
+                     | _ -> ()
+
+                     MirValue.children value |> List.iter pending.Push
+
+                 match DenseMap.tryFind at terminators with
+                 | Some(Some(MirCallableInvoke(callable, arguments, _, _, _))) ->
+                     callable :: arguments |> List.collect capturedEnvironments |> found.AddRange
+                 | Some terminator ->
+                     terminatorCall terminator
+                     |> Option.iter (fun (_, _, _, _, arguments) ->
+                         arguments |> List.collect capturedEnvironments |> found.AddRange)
+                 | None -> ()
+
+                 found |> Seq.toList))
+
+    let internal graphShapeFor
+        (context: BorrowBoundaryFacts)
+        (recoveryGraphs: Dictionary<FunctionId, BorrowStoreGraph>)
+        (body: MirFunction)
+        =
+        // The first successful graph for this FunctionId owns all later callback
+        // accesses in this root. Check it before demanding another row's products.
+        match recoveryGraphs.TryGetValue body.FunctionId with
+        | true, graph -> graph
+        | _ ->
+            let structure = context.StructureFor body
+            let shape = structure.Cfg.Graph.Value
+
+            let environments =
+                graphEnvironments context structure.Initializers shape.Entries shape.Terminators
+
+            let graph =
+                { FunctionBody = body
+                  Structure = structure
+                  Shape = shape
+                  AffineFact = lazy (affineScope context.Calls structure.BlocksById body shape.PointIds)
+                  EnvironmentFact = environments
+                  PointChanges = Dictionary() }
+
+            recoveryGraphs.Add(body.FunctionId, graph)
+            graph
+
+    // Callback graphs preserve the old environments-before-affine evaluation order.
+    // The root requests the structural product early and forces affine at its old stage.
+    let internal graphFor context recoveryGraphs body =
+        let graph = graphShapeFor context recoveryGraphs body
+        graph.Environments |> ignore
+        graph.Affine |> ignore
+        graph
+
+    // Boundary sources are evaluated by the producing terminator. Its success
+    // descriptor can be read or stored later without moving that evaluation.
+    let internal valueProducerPoint (graph: BorrowStoreGraph) at (value: MirValue) =
+        match value.Kind with
+        | MirInvokeSuccess predecessor
+        | MirInvokeFailure predecessor ->
+            Map.tryFind predecessor graph.BlocksById
+            |> Option.map (fun block -> graph.PointIds[block.Id, block.Instructions.Length])
+            |> Option.orElse at
+        | _ -> at
+
+    // A value's effects enter after evaluation, separately on each completed
+    // edge. Terminal values complete at the authenticated synthetic exit; callback
+    // failure and Panic effects cannot feed the success edge.
+    let internal valueCompletions (graph: BorrowStoreGraph) at after =
+        match after with
+        | Some completed -> [ completed ]
+        | None ->
+            match DenseMap.tryFind at graph.FlowSuccessors with
+            | Some successors -> successors
+            | None ->
+                match graph.Shape.ExitsByPredecessor.Value.TryGetValue at with
+                | true, exits -> exits
+                | _ -> []
+
+    // P3 and P6 build the same current-contract recovery facts. Mutable caches
+    // belong to this function and contract snapshot; only raw CFG products share.
+    let internal createFacts
+        builtins
+        typeParameters
+        copyBound
+        copy
+        (catalog: RelationInferenceCatalog)
+        canHoldCallable
+        canonicalDisjoint
+        scopeBodyCaptures
+        boundary
+        mutableLocals
+        function'
+        problem
+        : BorrowRecoveryFacts =
+        let graphs = Dictionary<FunctionId, BorrowStoreGraph>()
+        let graph = graphShapeFor boundary graphs function'
+
+        { Builtins = builtins
+          TypeParameters = typeParameters
+          CopyBound = copyBound
+          Copy = copy
+          CanonicalDisjointFunctionId = canonicalDisjoint
+          Boundary = boundary
+          Function = function'
+          Graphs = graphs
+          ReachingStores = Dictionary()
+          BorrowTypes = catalog.RelationTypes
+          AllocationBackedTypes = catalog.AllocationBackedTypes
+          CallableTypes = catalog.CallableTypes
+          CanHoldCallable = canHoldCallable
+          Blocks = graph.BlocksById
+          StoreCounts = graph.StoreCounts
+          MutableLocals = mutableLocals
+          ScopeBodyCaptures = scopeBodyCaptures
+          PointIds = graph.PointIds
+          Problem = problem }
+
+    /// Whether a value of the type can carry a view loan: a view or what can hold one.
+    let internal canCarryView (context: BorrowRecoveryFacts) typeId =
+        typeId = context.Builtins.StringView || context.BorrowTypes.Contains typeId
+
+    /// Whether a value of the type can carry a loan: a view or what can hold one, or an
+    /// allocation-backed owner, whose carrier holds the backing loan of the allocator its
+    /// storage came from (G10B). The allocation-backing recovery, the changed captures
+    /// and retention read this gate; the borrow recovery, forwarding, the exports and a
+    /// raw pointer's loan read canCarryView.
+    let internal canCarryLoan (context: BorrowRecoveryFacts) (_: Set<TypeId>) typeId =
+        canCarryView context typeId || context.AllocationBackedTypes.Contains typeId
+
+    let internal changedCapturePlaces (context: BorrowRecoveryFacts) (_, captures: MirValue list) : Place list =
+        let canCarryBorrow = canCarryLoan context
+
+        let place = place context.Boundary.Calls.Definitions
+
+        captures
+        |> List.choose (fun capture ->
+            match capture.Kind with
+            | MirPass(_, Change, _, _, passed) when canCarryBorrow Set.empty passed.Type -> place [] passed
+            | _ -> None)
+
+
+    let private containsCallableCall root =
+        let pending = Stack<MirValue>()
+        pending.Push root
+        let mutable found = false
+
+        while pending.Count > 0 && not found do
+            let value = pending.Pop()
+
+            match value.Kind with
+            | MirCallableCall _ -> found <- true
+            | _ -> MirValue.children value |> List.iter pending.Push
+
+        found
+
+
+    // What a point changes: unknown captures (a callable call or invoke), and the roots
+    // its values, terminator and captured environments change.
+    let private pointChanges (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
+        let _, roots = graph.Entries[at]
+
+        let unknownCaptures =
+            List.exists containsCallableCall roots
+            || (DenseMap.tryFind at graph.Terminators
+                |> Option.flatten
+                |> Option.exists (function
+                    | MirCallableInvoke _ -> true
+                    // No other terminator invokes a callable value: direct and interface
+                    // invokes change what changedRootsAfterTerminator and the captured
+                    // environments name.
+                    | MirReturn _
+                    | MirFail _
+                    | MirInvoke _
+                    | MirInvokeNoPanic _
+                    | MirInvokePanic _
+                    | MirInvokeFailurePanic _
+                    | MirInterfaceInvokeNoPanic _
+                    | MirInterfaceInvoke _
+                    | MirInterfaceInvokePanic _
+                    | MirInterfaceInvokeFailurePanic _
+                    | MirBoxCreate _
+                    | MirSystemBoxAllocate _
+                    | MirListReserve _
+                    | MirSystemListReserve _
+                    | MirSmallListAdd _
+                    | MirSmallListSet _
+                    | MirCheckedBinary _
+                    | MirCheckedBinaryFailure _
+                    | MirCheckedRefCount _
+                    | MirTryResult _
+                    | MirPanic
+                    | MirTrap
+                    | MirGoto _
+                    | MirBranch _
+                    | MirUnreachable -> false))
+
+        let changed =
+            roots
+            |> List.collect (changedCallRootsInValue context.Boundary.Calls)
+            |> List.append (
+                DenseMap.tryFind at graph.Terminators
+                |> Option.map (changedRootsAfterTerminator context.Boundary.Calls)
+                |> Option.defaultValue []
+            )
+            |> List.append (
+                graph.Environments[at]
+                |> List.collect (changedCapturePlaces context)
+                |> List.map _.Root
+            )
+
+        struct (unknownCaptures, HashSet changed)
+
+    // Computed once per point of the graph (BorrowStoreGraph.PointChanges): reaching
+    // walks ask it for every point they visit.
+    let private storeChangedAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) local at =
+        let struct (unknownCaptures, changed) =
+            match graph.PointChanges.TryGetValue at with
+            | true, known -> known
+            | _ ->
+                let known = pointChanges context graph at
+                graph.PointChanges[at] <- known
+                known
+
+        unknownCaptures || changed.Contains local
+
+
+    let private invokedClosure (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
+        let isParameter (graph: BorrowStoreGraph) local =
+            graph.FunctionBody.Parameters
+            |> List.exists (fun parameter -> parameter.LocalId = local)
+
+        let rec literal depth at (value: MirValue) =
+            if depth > QueryLimits.defaults.MaxDepth then
+                None
+            else
+                match value.Kind with
+                | MirClosedThunk(target, captures, _, _, _) -> Some(target, List.map snd captures)
+                | MirPass(_, _, _, _, nested)
+                | MirTransfer(_, _, nested) -> literal (depth + 1) at nested
+                | MirLoadLocal source ->
+                    let definitions, unknown, incoming, _, exact =
+                        MirStoreRecovery.reaching
+                            graph.Shape
+                            (isParameter graph)
+                            (storeChangedAt context graph source)
+                            (fun _ _ -> false)
+                            at
+                            source
+                            []
+
+                    match definitions with
+                    | [ definedAt, stored, [] ] when exact && not unknown && not incoming ->
+                        literal (depth + 1) definedAt stored
+                    | _ -> None
+                | _ -> None
+
+        let callable =
+            match DenseMap.tryFind at graph.Terminators with
+            | Some(Some(MirCallableInvoke(callable, _, _, _, _))) -> Some callable
+            | _ ->
+                let _, roots = graph.Entries[at]
+
+                match roots with
+                | [ { Kind = MirCallableCall(callable, _) } ] -> Some callable
+                | _ -> None
+
+        callable |> Option.bind (literal 0 at)
+
+    // A directly invoked literal can replace a captured descriptor. Prove the
+    // selected store on every normal callee exit and apply it only after success;
+    // unknown callbacks, helpers, failure and Panic edges retain the old ceiling.
+    let private callbackReplaces (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) local selection at next =
+        let isParameter (graph: BorrowStoreGraph) local =
+            graph.FunctionBody.Parameters
+            |> List.exists (fun parameter -> parameter.LocalId = local)
+
+        let success =
+            match DenseMap.tryFind at graph.Terminators with
+            | Some(Some(MirCallableInvoke(_, _, success, _, _))) -> graph.PointIds[success, 0] = next
+            | _ -> true
+
+        success
+        && (invokedClosure context graph at
+            |> Option.exists (fun (target, captures) ->
+                match context.Boundary.Calls.BodyAt target with
+                | Some callee when captures.Length <= callee.Parameters.Length ->
+                    let calleeGraph = graphFor context.Boundary context.Graphs callee
+
+                    let normalExits =
+                        callee.Blocks
+                        |> List.choose (fun block ->
+                            match block.Terminator with
+                            | Some(MirReturn _) -> Some calleeGraph.PointIds[block.Id, block.Instructions.Length + 1]
+                            | _ -> None)
+
+                    not normalExits.IsEmpty
+                    && List.zip (List.take captures.Length callee.Parameters) captures
+                       |> List.exists (fun (parameter, capture) ->
+                           match capture.Kind, place context.Boundary.Calls.Definitions [] capture with
+                           | MirPass(_, Change, _, _, _), Some destination when
+                               destination.Root = local && startsWith destination.Projections selection
+                               ->
+                               let selected = List.skip destination.Projections.Length selection
+
+                               normalExits
+                               |> List.forall (fun exit ->
+                                   let definitions, unknown, incoming, mutations, exact =
+                                       MirStoreRecovery.reaching
+                                           calleeGraph.Shape
+                                           (isParameter calleeGraph)
+                                           (storeChangedAt context calleeGraph parameter.LocalId)
+                                           (fun _ _ -> false)
+                                           exit
+                                           parameter.LocalId
+                                           selected
+
+                                   exact
+                                   && not unknown
+                                   && not incoming
+                                   && mutations.IsEmpty
+                                   && not definitions.IsEmpty
+                                   && definitions |> List.forall (fun (_, _, path) -> startsWith path selected))
+                           | _ -> false)
+                | _ -> false))
+
+    // Completion classifies only the directly invoked environment. A helper
+    // may catch another supplied callback's Fail and still return normally.
+    let private callbackExits context (graph: BorrowStoreGraph) at completed (callee: BorrowStoreGraph) captures =
+        let direct =
+            invokedClosure context graph at
+            |> Option.exists (fun (target, actual) -> target = callee.FunctionBody.FunctionId && actual = captures)
+
+        let outcome =
+            if not direct then
+                None
+            else
+                match completed, DenseMap.tryFind at graph.Terminators with
+                | Some completed, Some(Some(MirCallableInvoke(_, _, success, failure, panic))) ->
+                    if graph.PointIds[success, 0] = completed then
+                        Some 0
+                    elif failure |> Option.exists (fun block -> graph.PointIds[block, 0] = completed) then
+                        Some 1
+                    elif panic |> Option.exists (fun block -> graph.PointIds[block, 0] = completed) then
+                        Some 2
+                    else
+                        None
+                | Some _, _ -> Some 0
+                | _ -> None
+
+        match outcome with
+        | None -> callee.Exits
+        | Some outcome ->
+            callee.FunctionBody.Blocks
+            |> List.choose (fun block ->
+                let matches =
+                    match block.Terminator with
+                    | Some(MirReturn _) -> outcome = 0
+                    | Some(MirFail _) -> outcome = 1
+                    | Some MirPanic -> outcome = 2
+                    | _ -> false
+
+                if matches then
+                    Some callee.PointIds[block.Id, block.Instructions.Length + 1]
+                else
+                    None)
+
+    let private isParameterOf (graph: BorrowStoreGraph) local =
+        graph.FunctionBody.Parameters
+        |> List.exists (fun parameter -> parameter.LocalId = local)
+
+    // A carrier's entries add mutation points (`supplemental`) to the local's own changes.
+    let private reachingChangedAt context graph (supplemental: Set<PointId>) local =
+        if supplemental.IsEmpty then
+            storeChangedAt context graph local
+        else
+            fun point -> supplemental.Contains point || storeChangedAt context graph local point
+
+    // One memo serves every reaching variant: the walk is a pure function of the graph,
+    // the point, the local, the selection, whether moves are followed and the extra
+    // mutation points (`supplemental`) a carrier's entries add.
+    let private reachingVariant
+        (context: BorrowRecoveryFacts)
+        (graph: BorrowStoreGraph)
+        followMoves
+        (supplemental: Set<PointId>)
+        at
+        local
+        selection
+        =
+        let reachingStores = context.ReachingStores
+
+        let key =
+            graph.FunctionBody.FunctionId, at, local, selection, followMoves, supplemental
+
+        match reachingStores.TryGetValue key with
+        | true, result -> result
+        | _ ->
+            let isParameter = isParameterOf graph
+            let changedAt = reachingChangedAt context graph supplemental local
+
+            let reaching =
+                if followMoves then
+                    MirStoreRecovery.reachingThroughMoves
+                else
+                    MirStoreRecovery.reaching
+
+            let result =
+                reaching
+                    graph.Shape
+                    isParameter
+                    changedAt
+                    (callbackReplaces context graph local selection)
+                    at
+                    local
+                    selection
+
+            reachingStores.Add(key, result)
+            result
+
+    let internal storesReaching (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at local selection =
+        reachingVariant context graph false Set.empty at local selection
+
+
+    // The reaching stores of a place read through the local's moves: the value its
+    // descriptor held before a retiring transfer (FR1 B3, an unknown reaching definition).
+    let internal storesReachingThroughMoves
+        (context: BorrowRecoveryFacts)
+        (graph: BorrowStoreGraph)
+        at
+        local
+        selection
+        =
+        reachingVariant context graph true Set.empty at local selection
+
+    // Retained calls and indirect writes are mutation occurrences of the same
+    // carrier, even when they have no physical definition of its descriptor.
+    let private entriesSupplemental (graph: BorrowStoreGraph) entered local =
+        entered
+        |> List.filter (fun point ->
+            let instruction, _ = graph.Entries[point]
+
+            match instruction |> Option.bind MirInstruction.wholeDefinition with
+            | Some(target, _) when target = local -> false
+            | _ ->
+                match instruction |> Option.bind MirInstruction.fieldStore with
+                | Some(target, path, _) when target = local && not path.IsEmpty -> false
+                | _ -> true)
+        |> Set.ofList
+
+    let internal storesReachingWithEntries recovery (graph: BorrowStoreGraph) entered at local selection =
+        let supplemental = entriesSupplemental graph entered local
+
+        reachingVariant recovery graph false supplemental at local selection
+
+    // The same reaching question asked at several points at once (PERF-IDENTITY-001
+    // T4.11(d)): one walk from every start, whose stores and mutations are the union of
+    // storesReachingWithEntries' at each start. Uncached: its caller asks once per store.
+    let internal storesReachingAnyWithEntries recovery (graph: BorrowStoreGraph) entered starts local selection =
+        let supplemental = entriesSupplemental graph entered local
+
+        MirStoreRecovery.reachingFrom
+            graph.Shape
+            (isParameterOf graph)
+            (reachingChangedAt recovery graph supplemental local)
+            (callbackReplaces recovery graph local selection)
+            starts
+            local
+            selection
+
+    // A carrier forwards only definitions that reach this use. Unknown mutations
+    // can rearrange its fields; a proven whole overwrite cuts its old provenance.
+    let internal carrierReaches
+        (recovery: BorrowRecoveryFacts)
+        (origins: BorrowCarrierOrigins)
+        (issue: LoanIssue)
+        (source: Place)
+        at
+        =
+        let key = issue.Loan, source.Root
+
+        let enteredEdges =
+            [ origins.EnteredEdges; origins.ForwardedEdges ]
+            |> List.collect (fun edges ->
+                match edges.TryGetValue key with
+                | true, points -> List.ofSeq points
+                | _ -> [])
+
+        let entered =
+            (Map.tryFind issue.Point origins.StoreAt
+             |> Option.defaultValue []
+             |> List.choose (fun (store, local) ->
+                 if local = source.Root && not (origins.EnteredEdges.ContainsKey key) then
+                     Some store
+                 else
+                     None))
+            @ (match origins.ForwardedAt.TryGetValue key with
+               | true, stores -> List.ofSeq stores
+               | _ -> [])
+
+        match entered with
+        | [] when enteredEdges.IsEmpty -> true
+        | _ ->
+            let graph = graphFor recovery.Boundary recovery.Graphs recovery.Function
+
+            let reaching at selection =
+                storesReachingWithEntries recovery graph entered at source.Root selection
+
+            MirStoreRecovery.originReaches
+                reaching
+                (fun point -> List.contains point entered)
+                (fun point completed -> List.contains (point, completed) enteredEdges)
+                at
+                source.Projections
+
+    let private chargeOwnerPaths (recoveryProblem: BorrowRecoveryProblem) (state: BorrowOwnerPathState) amount =
+        state.Work <- state.Work + amount
+
+        if state.Work > QueryLimits.defaults.MaxMirWork then
+            RecoveryProblem.set recoveryProblem
+            <| Some "MIR061 stable owner paths exceed the bounded work limit"
+
+            state.Cutoff <- true
+
+        not state.Cutoff
+
+
+    // The paths from a value of `typeId` to the owned arrays it holds (the stable owners an
+    // access of it reaches). A case payload that stays inside its own storage-recursive
+    // component is not followed (RS1, RECURSIVE-STORAGE-001 Step 5). A source below such a
+    // payload entered the structure in a value that held it on a path of fields and Box,
+    // Shared or opaque payloads: an array is moved into a field, and a holder reaches a case
+    // payload only by being moved into that case, which accesses its sources on that path
+    // (addStableOwnerAccesses), so a live loan of the source already met that move. What
+    // remains is acyclic (StableOwnerGraph), so each type's paths are computed once per body:
+    // a dense component costs its edges, not its simple paths. A cycle met anyway fails
+    // closed.
+    let internal stableOwnerPaths
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (owners: StableOwnerGraph)
+        (recoveryProblem: BorrowRecoveryProblem)
+        (state: BorrowOwnerPathState)
+        typeId
+        =
+        let chargeOwnerPaths = chargeOwnerPaths recoveryProblem state
+        let open' = HashSet<TypeId>()
+
+        let fail problem =
+            RecoveryProblem.set recoveryProblem <| Some problem
+            state.Cutoff <- true
+            []
+
+        let rec paths depth typeId =
+            match state.Paths.TryGetValue typeId with
+            | true, known -> known
+            | _ when not (chargeOwnerPaths 1) || depth > QueryLimits.defaults.MaxDepth ->
+                fail "MIR061 stable owner paths exceed the bounded work limit"
+            | _ when not (owners.Types.Contains typeId) -> []
+            | _ when not (open'.Add typeId) -> fail "MIR061 stable owner paths meet a cycle outside a case payload"
+            | _ ->
+                let found =
+                    match Map.tryFind typeId typeDefinitions with
+                    | Some { Kind = MirOwnedArray _ } -> [ [] ]
+                    | Some { Kind = MirOpaque payload }
+                    | Some { Kind = MirShared payload }
+                    | Some { Kind = MirBox payload } -> paths (depth + 1) payload
+                    | Some definition ->
+                        // A struct holds an owner in a field, a union in a case payload (WC-13).
+                        let found = ResizeArray<PlaceProjection list>()
+
+                        let mutable members =
+                            (definition.Fields
+                             |> List.map (fun field -> FieldProjection field.FieldId, field.Type))
+                            @ (definition.Cases
+                               |> List.collect (fun case ->
+                                   case.Fields
+                                   |> List.filter (fun field ->
+                                       not (StableOwnerGraph.onCycle owners typeId field.Type))
+                                   |> List.map (fun field ->
+                                       CaseFieldProjection(case.CaseId, field.FieldId), field.Type)))
+
+                        while not state.Cutoff && not members.IsEmpty do
+                            let projection, memberType = members.Head
+                            members <- members.Tail
+                            let mutable nested = paths (depth + 1) memberType
+
+                            while not state.Cutoff && not nested.IsEmpty do
+                                let path = nested.Head
+                                nested <- nested.Tail
+
+                                if chargeOwnerPaths (1 + path.Length) then
+                                    found.Add(projection :: path)
+
+                        found |> Seq.toList
+                    | None -> []
+
+                open'.Remove typeId |> ignore
+
+                if state.Cutoff then
+                    []
+                else
+                    state.Paths[typeId] <- found
+                    found
+
+        paths 0 typeId
+
+
+    // Whether this static evaluation point can execute again before its consumer.
+    // Allocation identity and callback descriptor stability share this CFG proof.
+    let private pointRepeats
+        (recoveryProblem: BorrowRecoveryProblem)
+        (repeatedAllocations: Dictionary<PointId, bool>)
+        (graph: BorrowStoreGraph)
+        producer
+        =
+        match repeatedAllocations.TryGetValue producer with
+        | true, repeated -> repeated
+        | _ ->
+            let pending =
+                Queue<PointId>(DenseMap.tryFind producer graph.Predecessors |> Option.defaultValue [])
+
+            let visited = HashSet<PointId>()
+            let mutable repeated = false
+            let mutable work = 0
+
+            while pending.Count > 0 && not repeated do
+                work <- work + 1
+
+                if work > QueryLimits.defaults.MaxMirWork then
+                    RecoveryProblem.set recoveryProblem
+                    <| Some "MIR061 stable backing cycle recovery exceeds the bounded work limit"
+
+                    repeated <- true
+                else
+                    let current = pending.Dequeue()
+
+                    if current = producer then
+                        repeated <- true
+                    elif visited.Add current then
+                        DenseMap.tryFind current graph.Predecessors
+                        |> Option.defaultValue []
+                        |> List.iter pending.Enqueue
+
+            repeatedAllocations[producer] <- repeated
+            repeated
+
+
+    // Whether every repetition of `producer` first passes the declaration or the lexical
+    // storage end (MirStorageDead) of `owner`, the stable owner local the allocation
+    // resolves to: a storage `let` or statement temporary in a loop body is a fresh local
+    // on each iteration, so its allocation has one stable identity per iteration. A loan of
+    // it reaching the next iteration conflicts with that local's re-initialization, as a
+    // nested `let` outside a loop does at its scope end (EDGE-RECLAIM-001, BP-NESTED-STORAGE).
+    let private retiredBeforeRepeat (recoveryProblem: BorrowRecoveryProblem) (graph: BorrowStoreGraph) producer owner =
+        let ends point =
+            match DenseMap.tryFind point graph.Entries with
+            | Some(Some instruction, _) ->
+                MirInstruction.storageEnd instruction = Some owner
+                || (MirInstruction.declaration instruction
+                    |> Option.exists (fun (local, _, _) -> local = owner))
+            | _ -> false
+
+        let pending =
+            Queue<PointId>(DenseMap.tryFind producer graph.Predecessors |> Option.defaultValue [])
+
+        let visited = HashSet<PointId>()
+        let mutable repeated = false
+        let mutable work = 0
+
+        while pending.Count > 0 && not repeated do
+            work <- work + 1
+
+            if work > QueryLimits.defaults.MaxMirWork then
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 stable backing cycle recovery exceeds the bounded work limit"
+
+                repeated <- true
+            else
+                let current = pending.Dequeue()
+
+                if current = producer then
+                    repeated <- true
+                elif not (ends current) && visited.Add current then
+                    DenseMap.tryFind current graph.Predecessors
+                    |> Option.defaultValue []
+                    |> List.iter pending.Enqueue
+
+        not repeated
+
+    // A type with its Box layers removed: selections do not project them.
+    let rec internal unboxedType (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
+        match Map.tryFind typeId typeDefinitions with
+        | Some { Kind = MirBox payload } -> unboxedType typeDefinitions payload
+        | _ -> typeId
+
+    // The type at a selection with Box payloads transparent, as the recovery's selections
+    // are (a Box adds no place projection).
+    let rec internal payloadTypeAt
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        (projections: PlaceProjection list)
+        =
+        match Map.tryFind typeId typeDefinitions, projections with
+        | Some { Kind = MirBox payload }, _ :: _ -> payloadTypeAt typeDefinitions fixedArrays payload projections
+        | _, [] -> Some typeId
+        | _, projection :: rest ->
+            typeAtPlace typeDefinitions fixedArrays typeId [ projection ]
+            |> Option.bind (fun next -> payloadTypeAt typeDefinitions fixedArrays next rest)
+
+    // A definition cycle through a recursive type (a loop that follows `cursor = node.Next`)
+    // comes back to a load already on the walk with its selection extended by the cycle's
+    // path, again on every turn, so the walk would not end. Such an extension leads from the
+    // local's type back to that type, which only storage recursion allows (RS1, the walker
+    // audit of RECURSIVE-STORAGE-001 Step 5); a non-recursive revisit with a longer selection
+    // ends by itself and is not one. At the cut, recoverLoadedLocal recovers the local's
+    // whole value once, so every loan it can carry stays (FR1 B2), and stableOwnerSources
+    // leaves the path unresolved, which its consumers (an owner access, an argument window)
+    // read as reaching every array a stable backing move put into an owner (fail-closed).
+    let private growthCycle
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (visiting: Set<PointId * LocalId * PlaceProjection list>)
+        at
+        local
+        localType
+        (selection: PlaceProjection list)
+        =
+        visiting
+        |> Set.exists (fun (point, root, visited) ->
+            point = at
+            && root = local
+            && selection.Length > visited.Length
+            && List.skip (selection.Length - visited.Length) selection = visited
+            && payloadTypeAt
+                typeDefinitions
+                fixedArrays
+                localType
+                (List.take (selection.Length - visited.Length) selection) = Some localType)
+
+    // The field value a product holds on a selected path, with the rest of the path.
+    let private selectedProductField (fields: (FieldId * MirValue) list) selection =
+        match selection with
+        | FieldProjection field :: rest ->
+            fields
+            |> List.tryFind (fun (candidate, _) -> candidate = field)
+            |> Option.map (fun (_, nested) -> rest, nested)
+        | _ -> None
+
+    // The payload a case value holds on a selected path: the nested value with the rest of
+    // the path when the value is the selected case (WC-13), no value when it is another
+    // case of the union (that case holds no owner on this path), and no answer for a path
+    // that does not select a case payload.
+    let private selectedCasePayload
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        typeId
+        caseId
+        (payload: MirValue list)
+        selection
+        =
+        match selection with
+        | CaseFieldProjection(selected, field) :: rest when selected = caseId ->
+            Map.tryFind typeId typeDefinitions
+            |> Option.bind (fun definition -> definition.Cases |> List.tryFind (fun case -> case.CaseId = caseId))
+            |> Option.filter (fun case -> case.Fields.Length = payload.Length)
+            |> Option.bind (fun case ->
+                List.zip case.Fields payload
+                |> List.tryFind (fun (candidate, _) -> candidate.FieldId = field))
+            |> Option.map (fun (_, nested) -> Some(rest, nested))
+            |> Option.orElseWith (fun () -> invalidOp "a case value does not match its case definition")
+        | CaseFieldProjection _ :: _ -> Some None
+        | _ -> None
+
+    let internal stableOwnerSources (context: BorrowRecoveryFacts) repeatedAllocations at root selection =
+        let function' = context.Function
+        let graphFor = graphFor context.Boundary context.Graphs
+        let recoveryProblem = context.Problem
+        // A stable owner's storage survives its moves; its reaching value is read
+        // through retiring transfers of the descriptor (the moved owner keeps it).
+        let storesReaching (graph: BorrowStoreGraph) at local selection =
+            MirStoreRecovery.reachingThroughMoves
+                graph.Shape
+                (fun local ->
+                    graph.FunctionBody.Parameters
+                    |> List.exists (fun parameter -> parameter.LocalId = local))
+                (storeChangedAt context graph local)
+                (callbackReplaces context graph local selection)
+                at
+                local
+                selection
+
+        let blocks = context.Blocks
+        let typeDefinitions = context.Boundary.Calls.Definitions
+        let point block index = context.PointIds[(block, index)]
+        let allocationRepeats = pointRepeats recoveryProblem repeatedAllocations
+        let mutableLocals = context.MutableLocals
+        let storeCounts = context.StoreCounts
+        let graph = graphFor function'
+        let mutable work = 0
+
+        let rec resolve visiting at fallback selection (value: MirValue) =
+            work <- work + 1
+
+            if
+                work > QueryLimits.defaults.MaxMirWork
+                || Set.count visiting > QueryLimits.defaults.MaxDepth
+            then
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 stable backing recovery exceeds the bounded work limit"
+
+                None
+            else
+                match value.Kind with
+                | MirTransfer(_, _, nested)
+                | MirPass(_, _, _, _, nested)
+                | MirOpaquePack(_, nested) -> resolve visiting at fallback selection nested
+                | MirField(nested, field) -> resolve visiting at fallback (FieldProjection field :: selection) nested
+                | MirProduct(_, fields) ->
+                    selectedProductField fields selection
+                    |> Option.bind (fun (rest, nested) -> resolve visiting at fallback rest nested)
+                | MirCasePayload(nested, case, field, _) ->
+                    resolve visiting at fallback (CaseFieldProjection(case, field) :: selection) nested
+                | MirSumCase(typeId, caseId, payload) ->
+                    match selectedCasePayload typeDefinitions typeId caseId payload selection with
+                    | Some(Some(rest, nested)) -> resolve visiting at fallback rest nested
+                    | Some None -> Some []
+                    | None -> None
+                | MirLoadLocal local when
+                    not (Set.contains (at, local, selection) visiting)
+                    && not (
+                        growthCycle typeDefinitions context.Boundary.FixedArrays visiting at local value.Type selection
+                    )
+                    ->
+                    resolveLoad visiting at selection local
+                | MirInvokeSuccess predecessor -> resolveAllocation visiting fallback selection value predecessor
+                | MirUnary(MirSharedRetain, operand) -> resolve visiting at fallback selection operand
+                // A value the body cannot see into (a call result, an operation) owns
+                // nothing this body moved in (such a move was an argument's own Take): the
+                // local it is stored in is its stable owner, as for an allocation (WC-13).
+                | MirLoadLocal _ -> None
+                | _ -> fallback |> Option.map List.singleton
+
+        // A load of `local` on `selection` at `at`: the union of what each reaching
+        // definition's initializer resolves to on the rest of the path, plus the load itself
+        // when the value the local holds at function entry reaches it (a parameter).
+        and resolveLoad visiting at selection local =
+            let source =
+                { Root = local
+                  Projections = selection }
+
+            let definitions, _, incoming, _, exact = storesReaching graph at local selection
+
+            if not exact then
+                None
+            else
+                definitions
+                |> List.map (fun (definedAt, initializer, path) ->
+                    if startsWith path selection then
+                        resolve
+                            (Set.add (at, local, selection) visiting)
+                            definedAt
+                            (Some source)
+                            (List.skip path.Length selection)
+                            initializer
+                    else
+                        None)
+                |> List.fold (Option.map2 (@)) (Some(if incoming then [ source ] else []))
+                |> Option.map List.distinct
+
+        // An allocation's result is stable backing when it is allocated once and stored
+        // into one immutable local; a boxed or retained value resolves its payload.
+        and resolveAllocation visiting fallback selection (value: MirValue) predecessor =
+            match Map.tryFind predecessor blocks with
+            | Some block ->
+                match Map.tryFind value.Type typeDefinitions, block.Terminator with
+                | Some { Kind = MirOwnedArray _ }, Some(MirBoxCreate _)
+                | Some { Kind = MirOwnedArray _ }, Some(MirSystemBoxAllocate _) when selection.IsEmpty ->
+                    let producer = point predecessor block.Instructions.Length
+
+                    if
+                        allocationRepeats graph producer
+                        && not (
+                            fallback
+                            |> Option.exists (fun source ->
+                                retiredBeforeRepeat recoveryProblem graph producer source.Root)
+                        )
+                    then
+                        if recoveryProblem.Problem.IsNone then
+                            RecoveryProblem.set recoveryProblem
+                            <| Some "MIR061 repeated allocation cannot establish stable backing identity"
+
+                        None
+                    else
+                        fallback
+                        |> Option.filter (fun source ->
+                            source.Projections.IsEmpty
+                            && not (mutableLocals.Contains source.Root)
+                            && Map.tryFind source.Root storeCounts = Some 1)
+                        |> Option.map List.singleton
+                | _, Some(MirBoxCreate(_, _, argument :: _, _, _, None))
+                | _, Some(MirSystemBoxAllocate(_, _, argument :: _, _, _, None)) ->
+                    resolve visiting (point predecessor block.Instructions.Length) fallback selection argument
+                | _, Some(MirCheckedRefCount(MirSharedRetain, operand, _, _, _)) ->
+                    resolve visiting (point predecessor block.Instructions.Length) fallback selection operand
+                | _ -> fallback |> Option.map List.singleton
+            | None -> None
+
+        resolve Set.empty at None selection root
+
+
+    /// One pending recovery step: the value, the carrier prefix and the selection it
+    /// stands for, the point it is read at, the store fallback that reached it, and
+    /// the reaching definitions on its path.
+    type private RecoveryStep =
+        MirValue *
+        PlaceProjection list *
+        PlaceProjection list *
+        PointId option *
+        (MirValue * PlaceProjection list * PlaceProjection list) option *
+        Set<PointId * LocalId * PlaceProjection list>
+
+    /// One recovery of the borrow values a root carries: its facts, graph and
+    /// read point, the pending steps and the recovered origins, and the bounded
+    /// pointer-payload storage cache.
+    type private BorrowValueRecovery =
+        { Facts: BorrowRecoveryFacts
+          ReportsCall: MirValue -> bool
+          // Whether this recovery follows allocation backing only (the scratch backing
+          // loans): an undescribed call result is then also followed into its
+          // allocation-backed arguments (undescribedBacking).
+          AllocationBackingOnly: bool
+          // Boundary interpretation needs the complete producer, rather than
+          // separately collecting that producer's loan and backing operands.
+          ProducersOnly: bool
+          ActiveFunctions: Set<FunctionId>
+          Work: int ref
+          Graph: BorrowStoreGraph
+          ReadPoint: PointId option
+          Pending: Stack<RecoveryStep>
+          Found: ResizeArray<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin>
+          ElementStorageCache: Dictionary<PointId option * MirValue, (MirValue * PointId option) list option>
+          mutable ElementDepth: int
+          // The loads whose whole value a growth-cycle cut already recovered (FR1 B2),
+          // shared with that nested recovery so a cycle it meets again stops.
+          Flattened: HashSet<FunctionId * PointId * LocalId> }
+
+    let private elementType
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        =
+        match Map.tryFind typeId typeDefinitions with
+        | Some { Kind = MirRawPointer(_, payload) }
+        | Some { Kind = MirView payload }
+        | Some { Kind = MirMutView payload }
+        | Some { Kind = MirSpan payload }
+        | Some { Kind = MirMutableSpan payload }
+        | Some { Kind = MirOwnedArray payload }
+        | Some { Kind = MirList payload } -> Some payload
+        | _ -> Map.tryFind typeId fixedArrays |> Option.map _.ElementTypeId
+
+    // The call a value's result comes from: an invocation's terminator or a direct call.
+    let private resultCall boundary (graph: BorrowStoreGraph) (value: MirValue) =
+        match value.Kind with
+        | MirInvokeSuccess predecessor ->
+            Map.tryFind predecessor graph.BlocksById
+            |> Option.bind (fun block -> terminatorCall boundary block.Terminator)
+        | _ -> directCall boundary value
+
+    // The arguments a borrowing call's result borrows, in the graph it is evaluated in;
+    // None for any other value (resultBorrowSources).
+    let private borrowedArguments boundary graph value =
+        resultCall boundary graph value
+        |> Option.map resultBorrowSources
+        |> Option.filter (List.isEmpty >> not)
+
+    let rec private elementStorage (recovery: BorrowValueRecovery) visiting at (value: MirValue) =
+        let recoveryProblem = recovery.Facts.Problem
+        let elementStorageCache = recovery.ElementStorageCache
+        let key = at, value
+
+        match elementStorageCache.TryGetValue key with
+        | true, result -> result
+        | _ when
+            recovery.ElementDepth >= QueryLimits.defaults.MaxDepth
+            || elementStorageCache.Count >= QueryLimits.defaults.MaxMirWork
+            ->
+            RecoveryProblem.set recoveryProblem
+            <| Some "MIR061 pointer payload recovery exceeds the bounded work limit"
+
+            None
+        | _ ->
+            elementStorageCache.Add(key, None)
+            recovery.ElementDepth <- recovery.ElementDepth + 1
+
+            try
+                let result =
+                    elementStorageCore recovery visiting at value |> Option.map List.distinct
+
+                elementStorageCache[key] <- result
+                result
+            finally
+                recovery.ElementDepth <- recovery.ElementDepth - 1
+
+    and private elementStorageCore (recovery: BorrowValueRecovery) visiting at (value: MirValue) =
+        let context = recovery.Facts
+        let graph = recovery.Graph
+        let typeDefinitions = context.Boundary.Calls.Definitions
+        let fixedArrays = context.Boundary.FixedArrays
+        let storesReaching = storesReaching context
+        let elementType = elementType typeDefinitions fixedArrays
+        let elementStorage = elementStorage recovery
+
+        match value.Kind with
+        | MirLoadLocal local ->
+            match at with
+            | Some point when not (Set.contains (point, local) visiting) ->
+                let definitions, unknown, incoming, mutations, _ =
+                    storesReaching graph point local []
+
+                if unknown || incoming || not mutations.IsEmpty then
+                    None
+                else
+                    definitions
+                    |> List.fold
+                        (fun state (definitionPoint, initializer, path) ->
+                            if not path.IsEmpty then
+                                None
+                            else
+                                Option.map2
+                                    (@)
+                                    state
+                                    (elementStorage
+                                        (Set.add (point, local) visiting)
+                                        (Some definitionPoint)
+                                        initializer))
+                        (Some [])
+            | _ -> None
+        | MirUnary(MirPointerReinterpret, nested) when elementType value.Type <> elementType nested.Type -> None
+        | MirPass(_, _, _, _, nested)
+        | MirTransfer(_, _, nested)
+        | MirCasePayload(nested, _, _, _)
+        | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirSpanAsPointer | MirMutableSpanAsPointer),
+                   nested) -> elementStorage visiting at nested
+        | MirBinary(nested, MirPointerOffset, _) -> elementStorage visiting at nested
+        | MirInvokeSuccess _ ->
+            checkedPredecessorValue graph.BlocksById value
+            |> Option.bind (elementStorage visiting at)
+        | MirBinary(storage, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), _) ->
+            if Map.containsKey storage.Type fixedArrays then
+                Some [ storage, at ]
+            else
+                elementStorage visiting at storage
+        | MirUnary((MirListAsSpan | MirListAsMutableSpan | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan), storage)
+        | MirUnary(MirOwnedArrayAsPointer, storage) -> Some [ storage, at ]
+        | _ ->
+            let call = resultCall recovery.Facts.Boundary recovery.Graph value
+
+            call
+            |> Option.bind (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
+                let sources =
+                    RelationDescriptor.relations relations
+                    |> List.collect (function
+                        | SharedBorrow({ Root = ResultRoot; Path = [] }, sources)
+                        | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, sources)
+                        | BackedBy({ Root = ResultRoot; Path = [] }, sources) -> sources
+                        | _ -> [])
+                    |> List.distinct
+
+                if sources.IsEmpty then
+                    None
+                else
+                    sources
+                    |> List.fold
+                        (fun state source ->
+                            let storage =
+                                (if source.Path.IsEmpty then
+                                     BoundarySignature.item signature.HasReceiver source arguments
+                                 else
+                                     None)
+                                |> Option.bind (fun argument ->
+                                    if elementType argument.Type <> elementType value.Type then
+                                        None
+                                    else
+                                        match Map.tryFind argument.Type typeDefinitions with
+                                        | Some { Kind = MirOwnedArray _ }
+                                        | Some { Kind = MirList _ } -> Some [ argument, at ]
+                                        | _ when Map.containsKey argument.Type fixedArrays -> Some [ argument, at ]
+                                        | _ -> elementStorage visiting at argument)
+
+                            Option.map2 (@) state storage)
+                        (Some []))
+
+    // BA1: the argument values whose dependencies a call's result carries, each
+    // with the result path it backs and the path of the argument it transfers
+    // (RelationDescriptor.transfers). No loan of the argument's storage is involved:
+    // recovery continues into the supplied value, as through an alias.
+    let private transferredArguments (recovery: BorrowValueRecovery) (value: MirValue) =
+        let appendProjections = appendProjections recovery.Facts.Boundary.Calls.Definitions
+        let call = resultCall recovery.Facts.Boundary recovery.Graph value
+
+        match call with
+        | Some((_, resultType, _, _, _) as call) ->
+            resultTransfers call
+            |> List.choose (fun (target, source, argument) ->
+                Option.map2
+                    (fun resultPath argumentPath -> resultPath, argument, argumentPath)
+                    (appendProjections resultType target.Path [])
+                    (appendProjections argument.Type source.Path []))
+        | None -> []
+
+    // G10B, the caller default: a call whose contract states no result fact but an owned
+    // one may return a value that lives in the allocation of any allocation-backed
+    // argument, a callable's captures included. Callable types and template applications
+    // admit allocation backing implicitly (RelationDescriptor.refines; their EL1 reading
+    // reads a result that holds no view as owned). An interface slot states its member's
+    // backing (CONFREF1, RelationDescriptor.refinesConformance) except a transfer from a
+    // Take input whose type holds no view, which is never compared, so the default stays
+    // load-bearing for slots too (corpus fail/relations/confref-exempt-transfer-escape). A
+    // body's inference states the backing it returns. The scratch backing recovery follows
+    // the result into each such argument's whole value; this lends no argument's storage.
+    // A value the recovery follows. The borrow recovery follows what can carry a view
+    // loan: an allocation-backed owner returned by a call does not borrow the call's
+    // arguments (a Shared claim retained from a Change receiver lends nothing of it).
+    // The backing recovery follows what can carry a loan, an allocation-backed owner
+    // included, and a callable, whose closure's captures can carry allocation backing.
+    let private carriesBacking (recovery: BorrowValueRecovery) typeId =
+        if recovery.AllocationBackingOnly then
+            canCarryLoan recovery.Facts Set.empty typeId
+            || recovery.Facts.CallableTypes.Contains typeId
+        else
+            canCarryView recovery.Facts typeId
+
+    let private undescribedBacking (recovery: BorrowValueRecovery) (value: MirValue) =
+        let facts = recovery.Facts
+
+        let describesResult relations =
+            RelationDescriptor.relations relations
+            |> List.exists (function
+                | SharedBorrow({ Root = ResultRoot }, _)
+                | ExclusiveBorrow({ Root = ResultRoot }, _)
+                | BackedBy({ Root = ResultRoot }, _)
+                | InvalidatedBy({ Root = ResultRoot }, _)
+                | RetainedUntil({ Root = ResultRoot }, _)
+                | GenerationBound({ Root = ResultRoot }, _) -> true
+                | Owned _
+                | SharedBorrow _
+                | ExclusiveBorrow _
+                | BackedBy _
+                | InvalidatedBy _
+                | RetainedUntil _
+                | GenerationBound _
+                | Disjoint _
+                | NoSuspendWhileLive _
+                | CrossingRequirement _ -> false)
+
+        // A callable call may also return a value in the allocation its closure captured
+        // (G10B2): the invoked callable is followed like an argument.
+        let invokedCallable =
+            match BorrowForms.call value with
+            | ValueCall.CallableCall(callee, _) -> [ callee ]
+            | ValueCall.InvokedCall predecessor ->
+                match Map.tryFind predecessor recovery.Graph.BlocksById |> Option.bind _.Terminator with
+                | Some(MirCallableInvoke(callee, _, _, _, _)) -> [ callee ]
+                | Some(MirInvoke _ | MirInvokeNoPanic _ | MirInvokePanic _ | MirInvokeFailurePanic _ | MirInterfaceInvoke _ | MirInterfaceInvokeNoPanic _ | MirInterfaceInvokePanic _ | MirInterfaceInvokeFailurePanic _ | MirReturn _ | MirFail _ | MirBoxCreate _ | MirSystemBoxAllocate _ | MirListReserve _ | MirSystemListReserve _ | MirSmallListAdd _ | MirSmallListSet _ | MirCheckedBinary _ | MirCheckedBinaryFailure _ | MirCheckedRefCount _ | MirTryResult _ | MirPanic | MirTrap | MirGoto _ | MirBranch _ | MirUnreachable)
+                | None -> []
+            | ValueCall.DirectCall _
+            | ValueCall.ScopeCall _
+            | ValueCall.InterfaceCall _
+            | ValueCall.NotACall -> []
+
+        if not recovery.AllocationBackingOnly then
+            []
+        else
+            match resultCall recovery.Facts.Boundary recovery.Graph value with
+            | Some(_, resultType, relations, _, arguments) when
+                facts.AllocationBackedTypes.Contains resultType
+                && not (describesResult relations)
+                ->
+                arguments @ invokedCallable
+                |> List.filter (fun argument -> carriesBacking recovery argument.Type)
+                |> List.map (fun argument -> [], argument, [])
+            | Some _
+            | None -> []
+
+    let private recoveredAt fallback at =
+        match fallback, at with
+        | Some _, Some at -> DefinedAt at
+        | _ -> RootOrigin
+
+    // A payload observation carries the loans of its reached storage, not the
+    // descriptor's address loan. Pointer reads require resolved storage; a safe view
+    // of an incoming parameter keeps its existing boundary-carried dependencies.
+    let private recoverPayloadRead
+        (recovery: BorrowValueRecovery)
+        strict
+        (prefix, selection, at, fallback, visiting)
+        operand
+        =
+        match elementStorage recovery Set.empty (Option.orElse recovery.ReadPoint at) operand with
+        | Some storages ->
+            for storage, storagePoint in storages do
+                recovery.Pending.Push(
+                    storage,
+                    prefix,
+                    RangeProjection(0UL, System.UInt64.MaxValue) :: selection,
+                    storagePoint,
+                    fallback,
+                    visiting
+                )
+        | None when strict ->
+            RecoveryProblem.set recovery.Facts.Problem
+            <| Some "MIR061 pointer payload backing is not resolved at this read"
+        | None -> recovery.Pending.Push(operand, prefix, selection, at, fallback, visiting)
+
+    // A borrow-capable aggregate or wrapper carries what its selected children carry.
+    let private recoverAggregate
+        (recovery: BorrowValueRecovery)
+        (value: MirValue)
+        (prefix, selection, at, fallback, visiting)
+        =
+        let context = recovery.Facts
+        let graph = recovery.Graph
+        let typeDefinitions = context.Boundary.Calls.Definitions
+        let function' = context.Function
+        let found = recovery.Found
+
+        let push (child, prefix, selection) =
+            recovery.Pending.Push(child, prefix, selection, at, fallback, visiting)
+
+        let nested projection child =
+            match selection with
+            | [] -> push (child, prefix @ [ projection ], [])
+            | selected :: rest when selectCarrierPath [ selected ] [ projection ] |> Option.isSome ->
+                push (child, prefix, rest)
+            | _ -> ()
+
+        match value.Kind with
+        | MirPass(_, _, _, _, child)
+        | MirTransfer(_, _, child)
+        | MirOpaquePack(_, child)
+        | MirErasedPack(_, _, child)
+        | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirViewRead), child)
+        | MirBinary(child, MirPointerOffset, _) -> push (child, prefix, selection)
+        | MirField(child, field) -> push (child, prefix, FieldProjection field :: selection)
+        | MirCasePayload(child, case, field, _) -> push (child, prefix, CaseFieldProjection(case, field) :: selection)
+        | MirProduct(_, fields) ->
+            for field, child in fields do
+                nested (FieldProjection field) child
+        | MirSumCase(typeId, caseId, children) ->
+            Map.tryFind typeId typeDefinitions
+            |> Option.bind (fun definition -> definition.Cases |> List.tryFind (fun case -> case.CaseId = caseId))
+            |> Option.iter (fun case ->
+                for field, child in List.zip case.Fields children do
+                    nested (CaseFieldProjection(caseId, field.FieldId)) child)
+        | MirBinary(child, MirFixedArrayIndex, index) ->
+            let projection =
+                // Symbolic affine identities belong to the function that produced them.
+                BorrowPlaces.elementProjection
+                    (fun index ->
+                        match affineValueFor graph.BlocksById graph.Affine index with
+                        | Some(AffineConstant _) as constant -> constant
+                        | affine when graph.FunctionBody.FunctionId = function'.FunctionId -> affine
+                        | _ -> None)
+                    index
+
+            push (child, prefix, projection :: selection)
+        | MirFixedArrayValue children ->
+            for index, child in List.indexed children do
+                nested (IndexProjection index) child
+        | MirFixedArrayRepeat(child, length) when not (ConstantExtent.isZero length) ->
+            // Symbolic repeats conservatively cover every possible index;
+            // specialization supplies the exact physical extent later.
+            let length =
+                ConstantExtent.tryValue length |> Option.defaultValue System.UInt64.MaxValue
+
+            match selection with
+            | [] -> push (child, prefix @ [ RangeProjection(0UL, length) ], [])
+            | selected :: rest when selectCarrierPath [ selected ] [ RangeProjection(0UL, length) ] |> Option.isSome ->
+                push (child, prefix, rest)
+            | _ -> ()
+        | MirClosedThunk(_, captures, _, _, _) ->
+            for _, child in captures do
+                push (child, prefix, selection)
+        | _ ->
+            fallback
+            |> Option.iter (fun (value, prefix, selection) ->
+                found.Add(value, prefix, selection, recoveredAt fallback at))
+
+    // Whether a callee value names nothing of the callee itself (a local, an invoke
+    // result, a scratch allocator), so that it means the same in the caller.
+    let rec private calleeFree (value: MirValue) =
+        match value.Kind with
+        | MirLoadLocal _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirScratchAllocator _ -> false
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirFloatConstant _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirFloatOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirAwait _ -> MirValue.children value |> List.forall calleeFree
+
+    // A compiler-known view the callee took of a capture it holds (`(change right)[0..1]`
+    // in a closure capturing `change right`) is, in the caller, the same view of the
+    // captured value. A view whose other operand names a callee value (a local, a call
+    // result) cannot move to the caller, and neither can a field view (its receiver is a
+    // callee place).
+    // `capturedValue` gives the caller's value of a callee local the view's operand
+    // loads, or None when that local is not a capture.
+    let private callerView
+        (compilerKnownLoan: MirValue -> 'loan option)
+        (calleeGraph: BorrowStoreGraph)
+        (capturedValue: LocalId -> MirValue option)
+        (origin: MirValue)
+        =
+        let rec captured (operand: MirValue) =
+            match checkedPredecessorValue calleeGraph.BlocksById operand, operand.Kind with
+            | Some checkedValue, _ -> captured checkedValue
+            | None, MirPass(_, _, _, _, nested)
+            | None, MirTransfer(_, _, nested) -> captured nested
+            | None, MirLoadLocal local -> capturedValue local
+            | None, _ -> None
+
+        match compilerKnownLoan origin with
+        | None -> None
+        | Some _ ->
+            match origin.Kind with
+            | MirUnary(operation, operand) ->
+                captured operand
+                |> Option.map (fun capture ->
+                    { origin with
+                        Kind = MirUnary(operation, capture) })
+            | MirBinary(operand, operation, other) when calleeFree other ->
+                captured operand
+                |> Option.map (fun capture ->
+                    { origin with
+                        Kind = MirBinary(capture, operation, other) })
+            | MirBinary _
+            | MirField _
+            | MirConstantParameter _
+            | MirScalarConstantRecipe _
+            | MirFloatConstant _
+            | MirInt32Constant _
+            | MirInt64Constant _
+            | MirUnsignedConstant _
+            | MirStringConstant _
+            | MirBooleanConstant _
+            | MirUnitConstant
+            | MirLoadLocal _
+            | MirFunctionAddress _
+            | MirInterfaceMethodAddress _
+            | MirTransfer _
+            | MirPass _
+            | MirCall _
+            | MirCallableCall _
+            | MirClosedThunk _
+            | MirInterfaceCall _
+            | MirOpaquePack _
+            | MirErasedPack _
+            | MirAtomicOperation _
+            | MirFloatOperation _
+            | MirIntegerNamed _
+            | MirStructuredCallbackScope _
+            | MirProduct _
+            | MirFixedArrayValue _
+            | MirFixedArrayRepeat _
+            | MirSumCase _
+            | MirCaseTest _
+            | MirCasePayload _
+            | MirInvokeSuccess _
+            | MirInvokeFailure _
+            | MirAwait _
+            | MirScratchAllocator _ -> None
+
+    /// Whether the creator of a closure names a compiler-known view the closure's body
+    /// (`context.Function`) takes: callerView finds it a view of one of the captures,
+    /// with no operand that names a body value. BorrowForwarding leaves such a view,
+    /// stored from one capture into another, to the creator, which issues its loan at
+    /// each invocation (callbackStoredViews, G2c). Only whether the view is named
+    /// matters here, so each capture stands for itself.
+    let internal creatorNamesView (context: BorrowRecoveryFacts) (captures: Set<LocalId>) (view: MirValue) =
+        let graph = graphFor context.Boundary context.Graphs context.Function
+
+        let capturedValue local =
+            if captures.Contains local then
+                Some
+                    { Kind = MirLoadLocal local
+                      Type = view.Type }
+            else
+                None
+
+        callerView (compilerKnownLoan context.Boundary.Calls.Definitions) graph capturedValue view
+        |> Option.isSome
+
+    // What an origin a closure leaves in one of its Change captures names in the body
+    // that invoked it (callbackStores): a capture's value with the origin's path in it,
+    // a compiler-known view of a capture (callerView), or nothing the caller can name.
+    // Provenance follows earlier callback stores. The issued view retains its
+    // immediate captured descriptor when that descriptor survives to this exit,
+    // so a reborrow guards its parent rather than competing with the parent loan.
+    type internal CallbackStoredView =
+        { View: MirValue; Provenance: MirValue }
+
+    type private CallbackOrigin =
+        | CapturedSource of MirValue * PlaceProjection list
+        | CallerView of CallbackStoredView
+        | UnnamedOrigin
+
+    // What a store into `path` of a local leaves for a selection of that local: the rest
+    // of the selection inside the stored value, or the stored value's selected carrier.
+    let private storedSelection prefix selection path =
+        if startsWith path selection then
+            Some(prefix, List.skip path.Length selection)
+        else
+            selectedCarrier prefix selection path |> Option.map (fun prefix -> prefix, [])
+
+    // What a callback origin recovery shares across its nested recoveries.
+    type private CallbackOriginQuery =
+        { Context: BorrowRecoveryFacts
+          AllocationBackingOnly: bool
+          ProducersOnly: bool
+          ReportsCall: MirValue -> bool
+          Work: int ref }
+
+    // Whether a transfer's result path holds the same shape as its source path, so a
+    // selection below the result path names the same part of the source (BA1; a Box adds
+    // no projection). A coarser contract names no such path: a template application's EL1
+    // reading backs a whole `Option[T]` or `W[T]` result by its whole `take` input (FR1 B4).
+    let private sameShape
+        (context: BorrowRecoveryFacts)
+        (value: MirValue)
+        resultPath
+        (argument: MirValue)
+        argumentPath
+        =
+        let typeDefinitions = context.Boundary.Calls.Definitions
+
+        let shapeAt typeId path =
+            payloadTypeAt typeDefinitions context.Boundary.FixedArrays typeId path
+            |> Option.map (unboxedType typeDefinitions)
+
+        match shapeAt value.Type resultPath, shapeAt argument.Type argumentPath with
+        | Some resultType, Some sourceType -> resultType = sourceType
+        | _ -> false
+
+    let rec private recoverValues
+        (context: BorrowRecoveryFacts)
+        allocationBackingOnly
+        producersOnly
+        (reportsCall: MirValue -> bool)
+        activeFunctions
+        (work: int ref)
+        (graph: BorrowStoreGraph)
+        at
+        readPoint
+        root
+        =
+        recoverValuesWith
+            (HashSet())
+            Set.empty
+            context
+            allocationBackingOnly
+            producersOnly
+            reportsCall
+            activeFunctions
+            work
+            graph
+            at
+            readPoint
+            root
+
+    // `visiting` is the walk's cycle guard on entry: a nested recovery inside a walk (a
+    // coarse transfer's source) inherits it, so a loop through that source stops.
+    and private recoverValuesWith
+        (flattened: HashSet<FunctionId * PointId * LocalId>)
+        (visiting: Set<PointId * LocalId * PlaceProjection list>)
+        (context: BorrowRecoveryFacts)
+        allocationBackingOnly
+        producersOnly
+        (reportsCall: MirValue -> bool)
+        activeFunctions
+        (work: int ref)
+        (graph: BorrowStoreGraph)
+        at
+        readPoint
+        root
+        =
+        let recovery: BorrowValueRecovery =
+            { Facts = context
+              ReportsCall = reportsCall
+              AllocationBackingOnly = allocationBackingOnly
+              ProducersOnly = producersOnly
+              ActiveFunctions = activeFunctions
+              Work = work
+              Graph = graph
+              ReadPoint = readPoint
+              Pending = Stack<RecoveryStep>()
+              Found = ResizeArray<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin>()
+              ElementStorageCache = Dictionary<PointId option * MirValue, (MirValue * PointId option) list option>()
+              ElementDepth = 0
+              Flattened = flattened }
+
+        let recoveryProblem = context.Problem
+        let pending = recovery.Pending
+        pending.Push(root, [], [], at, None, visiting)
+
+        // `visiting` stops a cycle of reaching definitions on one path; the work
+        // count bounds the paths, which may share definitions across joins.
+        while pending.Count > 0 && work.Value <= QueryLimits.defaults.MaxMirWork do
+            let value, prefix, selection, at, fallback, visiting = pending.Pop()
+            work.Value <- work.Value + 1
+
+            if work.Value > QueryLimits.defaults.MaxMirWork then
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 borrow origin recovery exceeds the bounded work limit"
+
+            // A terminator-produced value read its operands at that terminator, before a
+            // Take there moved them: boundary producers and the allocation backing
+            // (a scratch-allocated payload moved into a Shared owner) read them there.
+            // A point-free recovery stays point-free.
+            let at =
+                if producersOnly || (allocationBackingOnly && at.IsSome) then
+                    valueProducerPoint graph at value
+                else
+                    at
+
+            let value =
+                checkedPredecessorValue graph.BlocksById value |> Option.defaultValue value
+
+            recoverValue recovery value (prefix, selection, at, fallback, visiting)
+
+        if pending.Count > 0 then
+            RecoveryProblem.set recoveryProblem
+            <| Some "MIR061 borrow origin recovery exceeds the bounded work limit"
+
+        recovery.Found |> Seq.toList
+
+    // The origins one popped value records, and the values it continues into.
+    and private recoverValue
+        (recovery: BorrowValueRecovery)
+        (value: MirValue)
+        (prefix, selection, at, fallback, visiting)
+        =
+        let context = recovery.Facts
+        let compilerKnownLoan = compilerKnownLoan context.Boundary.Calls.Definitions
+        let appendProjections = appendProjections context.Boundary.Calls.Definitions
+        let canCarryBorrow _ typeId = carriesBacking recovery typeId
+        let reportsCall = recovery.ReportsCall
+
+        // An allocator is where an undescribed result may live (a closure's captured
+        // scratch allocator): the backing recovery reports it (G10B2).
+        let reportsAllocator (value: MirValue) =
+            recovery.AllocationBackingOnly && value.Type = context.Builtins.Allocator
+
+        let found = recovery.Found
+
+        // In a closure body's graph a borrowing call's result is reported: its creator
+        // names it through the arguments it borrows (callbackStores, G2c4).
+        let reportsCall value =
+            reportsCall value
+            || recovery.Graph.FunctionBody.FunctionId <> context.Function.FunctionId
+               && (borrowedArguments context.Boundary recovery.Graph value).IsSome
+
+        let operatorValue =
+            checkedPredecessorValue context.Blocks value |> Option.defaultValue value
+
+        let carriesOperationBacking =
+            match MirOperation.valueClassification context.Boundary.Calls.Definitions operatorValue with
+            | Some usage -> usage.Classification.Backing
+            | None -> None
+
+        let push (child, prefix, selection) =
+            recovery.Pending.Push(child, prefix, selection, at, fallback, visiting)
+
+        let transfers =
+            transferredArguments recovery value @ undescribedBacking recovery value
+
+        let constructedAggregate =
+            match value.Kind with
+            | MirProduct _
+            | MirSumCase _
+            | MirFixedArrayValue _
+            | MirFixedArrayRepeat _ -> true
+            | _ -> false
+
+        match compilerKnownLoan value, value.Kind with
+        | _, MirUnary((MirPointerRead | MirViewRead), operand)
+        | _, MirBinary(operand, MirViewReplace, _) when canCarryBorrow Set.empty value.Type ->
+            // Payload observations recover the old reached payload even when the
+            // caller requests producers only. The operation is not its payload's
+            // producer, and its descriptor address is not a carried dependency.
+            let strict = value.Kind = MirUnary(MirPointerRead, operand)
+            recoverPayloadRead recovery strict (prefix, selection, at, fallback, visiting) operand
+        // A shared partition of a span (`src[0..1]`) produces no borrow of its own: it
+        // keeps its operand's origin (below), also for a producers-only recovery.
+        | _ when
+            recovery.ProducersOnly
+            && not constructedAggregate
+            && not (isStoredPlace value)
+            && not (
+                match value.Kind with
+                | MirBinary(_, (MirSpanPrefix | MirSpanSuffix | MirSpanSlice), _) -> true
+                | _ -> false
+            )
+            ->
+            found.Add(value, prefix, selection, at |> Option.map DefinedAt |> Option.defaultValue RootOrigin)
+        | None, _ when carriesOperationBacking.IsSome ->
+            recoverOperationBacking
+                recovery
+                value
+                operatorValue
+                carriesOperationBacking.Value
+                push
+                (prefix, selection, at, fallback)
+        | _, MirBinary(operand, MirMutableSpanSlice, _) ->
+            // An exclusive subslice is an exclusive reborrow of its operand
+            // (BR-12): like every compiler-known view of a view it borrows the
+            // operand span itself, and it keeps the operand's own origin. An
+            // operand that is itself a compiler-known view evaluated here (the
+            // span of `(change array)[a..b]`) already is that one borrow of its
+            // source; recording the subslice beside it would lend the source
+            // twice from one evaluation. That operand may reach the subslice
+            // through a pass, a transfer or a checked predecessor (IE-19:
+            // `(change (change values)[0..3])[1..2]`).
+            let rec evaluated (operand: MirValue) =
+                match checkedPredecessorValue context.Blocks operand, operand.Kind with
+                | Some checkedValue, _ -> evaluated checkedValue
+                | None, MirPass(_, _, _, _, nested)
+                | None, MirTransfer(_, _, nested) -> evaluated nested
+                | None, _ -> operand
+
+            if (compilerKnownLoan (evaluated operand)).IsNone then
+                found.Add(value, prefix, selection, recoveredAt fallback at)
+
+            push (operand, prefix, selection)
+        | _, MirBinary(operand, (MirSpanPrefix | MirSpanSuffix | MirSpanSlice), _) ->
+            // Shared partitions preserve external backing, not the storage of
+            // the input descriptor. Recover its reaching origin at this point:
+            // same-input narrowing is legal, foreign/local origins still flow
+            // to the independent Change-store and escape checks.
+            push (operand, prefix, selection)
+        | _, MirBinary(_, MirMutableSpanGetDisjointMut, _) ->
+            found.Add(value, prefix, selection, recoveredAt fallback at)
+        | Some(_, _, path), _ ->
+            match appendProjections value.Type path [] with
+            | Some path when selectedCarrier prefix selection path |> Option.isNone -> ()
+            | _ -> found.Add(value, prefix, selection, recoveredAt fallback at)
+        | _, MirBinary(_, MirMutableSpanSplitAt, _) -> found.Add(value, prefix, selection, recoveredAt fallback at)
+        | _ when not transfers.IsEmpty ->
+            if reportsCall value then
+                found.Add(value, prefix, selection, recoveredAt fallback at)
+
+            recoverTransfers recovery value transfers (prefix, selection, at, fallback, visiting)
+        // An allocator source is a physical value too. Recover its reaching
+        // parameter/store before reporting a scalar leaf; replaying the same
+        // load as a root producer would lose its authentic entry authority.
+        | _ when reportsAllocator value && isStoredPlace value ->
+            match value.Kind with
+            | MirLoadLocal local -> recoverLoadedLocal recovery value local (prefix, selection, at, fallback, visiting)
+            | _ -> recoverAggregate recovery value (prefix, selection, at, fallback, visiting)
+        | _ when reportsCall value || reportsAllocator value ->
+            found.Add(value, prefix, selection, recoveredAt fallback at)
+        | _, MirLoadLocal local when canCarryBorrow Set.empty value.Type ->
+            recoverLoadedLocal recovery value local (prefix, selection, at, fallback, visiting)
+        | _ when canCarryBorrow Set.empty value.Type ->
+            recoverAggregate recovery value (prefix, selection, at, fallback, visiting)
+        | _ -> ()
+
+    // The arguments a transferring call's result carries (BA1), each followed at the result
+    // part's carrier: through the same path when the source part has the result part's
+    // shape (sameShape), and as a whole otherwise (recoverCoarseTransfer, FR1 B4).
+    and private recoverTransfers
+        (recovery: BorrowValueRecovery)
+        (value: MirValue)
+        transfers
+        (prefix, selection, at, fallback, visiting)
+        =
+        let context = recovery.Facts
+
+        // A transferring call read its arguments at its producing terminator, before a
+        // Take there moved them (FR1 B2: `Box.Create(Node { Next: .Some(take tail) })`
+        // read after the call found `tail` moved and lost what it carried). A point-free
+        // recovery stays point-free: forwarding reads the argument places themselves.
+        let producedAt =
+            if at.IsSome then
+                valueProducerPoint recovery.Graph at value
+            else
+                at
+
+        let push (argument, prefix, selection) =
+            recovery.Pending.Push(argument, prefix, selection, producedAt, fallback, visiting)
+
+        // The carrier the source part lands on: the selected part of the result, or the
+        // rest of the result path below a shorter selection.
+        let carrierOf resultPath =
+            if startsWith resultPath selection then
+                Some prefix
+            else
+                selectedCarrier prefix selection resultPath
+
+        for resultPath, argument, argumentPath in transfers do
+            if sameShape context value resultPath argument argumentPath then
+                if startsWith resultPath selection then
+                    push (argument, prefix, argumentPath @ List.skip resultPath.Length selection)
+                else
+                    carrierOf resultPath
+                    |> Option.iter (fun prefix -> push (argument, prefix, argumentPath))
+            else
+                carrierOf resultPath
+                |> Option.iter (fun carrier ->
+                    recoverCoarseTransfer recovery producedAt visiting carrier argument argumentPath)
+
+    // A transfer whose source part does not have the result part's shape (sameShape)
+    // carries that part's dependencies as a whole: each origin its own recovery finds lands
+    // on the carrier, never on a path of the source's type, which the result does not have
+    // (FR1 B4). The nested walk inherits `visiting`, so a loop through the source stops.
+    and private recoverCoarseTransfer
+        (recovery: BorrowValueRecovery)
+        at
+        visiting
+        carrier
+        (argument: MirValue)
+        argumentPath
+        =
+        let context = recovery.Facts
+
+        let source =
+            projectedValue context.Boundary.Calls.Definitions context.Boundary.FixedArrays argument argumentPath
+            |> Option.defaultValue argument
+
+        let whole =
+            recoverValuesWith
+                recovery.Flattened
+                visiting
+                context
+                recovery.AllocationBackingOnly
+                recovery.ProducersOnly
+                recovery.ReportsCall
+                recovery.ActiveFunctions
+                recovery.Work
+                recovery.Graph
+                at
+                recovery.ReadPoint
+                source
+
+        for nested, _, nestedSelection, origin in whole do
+            recovery.Found.Add(nested, carrier, nestedSelection, origin)
+
+    // An operation that backs its result (a retained claim, a weak reference, an
+    // upgraded claim, a list taken over by an array, a Box's moved-out payload) names
+    // its operand's allocation, and follows the operand when it preserves its payload.
+    and private recoverOperationBacking
+        (recovery: BorrowValueRecovery)
+        (value: MirValue)
+        operatorValue
+        (backing: MirOperationBacking)
+        push
+        (prefix, selection, at, fallback)
+        =
+        let context = recovery.Facts
+        let found = recovery.Found
+        let canCarryBorrow _ typeId = carriesBacking recovery typeId
+        let appendProjections = appendProjections context.Boundary.Calls.Definitions
+
+        let path =
+            match backing.ResultPath with
+            | DirectOperationResult -> []
+            | OptionPayloadOperationResult -> OptionSemanticRoles.payloadPath
+
+        match appendProjections value.Type path [] with
+        | Some path ->
+            if selectedCarrier prefix selection path |> Option.isSome then
+                found.Add(value, prefix, selection, recoveredAt fallback at)
+
+            // A retained claim, a weak reference and an upgraded claim name their
+            // source's allocation: the backing recovery follows them into it (G10B).
+            // An operation that preserves its operand's payload dependencies (a
+            // retained claim, an array taking over a list, a Box's moved-out payload)
+            // also carries what the operand carried, so the loan recovery follows it
+            // when the result can carry a loan (BOX-TAKE-PAYLOAD-001: a mutable
+            // carrier is issued its loans by this recovery at the store).
+            let followsOperand =
+                recovery.AllocationBackingOnly
+                || (backing.PreservePayloadDependencies && canCarryBorrow Set.empty value.Type)
+
+            if followsOperand then
+                MirOperation.valueClassification context.Boundary.Calls.Definitions operatorValue
+                |> Option.iter (fun usage ->
+                    if startsWith path selection then
+                        push (usage.Operand, prefix, List.skip path.Length selection)
+                    else
+                        selectedCarrier prefix selection path
+                        |> Option.iter (fun prefix -> push (usage.Operand, prefix, [])))
+        | None -> ()
+
+    // A loaded borrow-capable local carries what its stored view paths, its
+    // reaching definitions and the callback stores that mutate it carry.
+    and private recoverLoadedLocal
+        (recovery: BorrowValueRecovery)
+        (value: MirValue)
+        local
+        (prefix, selection, at, fallback, visiting)
+        =
+        let context = recovery.Facts
+        let typeDefinitions = context.Boundary.Calls.Definitions
+        let storesReaching = storesReaching context
+        let typeAtPlace = typeAtPlace typeDefinitions context.Boundary.FixedArrays
+
+        let storedViewPaths = storedViewPaths (carriesBacking recovery) typeDefinitions
+
+        let pending = recovery.Pending
+        let found = recovery.Found
+
+        let push (child, prefix, selection) =
+            pending.Push(child, prefix, selection, at, fallback, visiting)
+
+        // Backing recovery selects every carried field, including owners beside
+        // views. Keeping the remaining aggregate as one entry source would replay
+        // an overwritten view field through an unchanged sibling after a callback.
+        let paths =
+            typeAtPlace value.Type selection
+            |> Option.map (storedViewPaths Set.empty)
+            |> Option.defaultValue [ [] ]
+
+        match at, paths with
+        | Some _, paths when paths <> [ [] ] && not paths.IsEmpty ->
+            for path in paths do
+                push (value, prefix @ path, selection @ path)
+        // A growing cycle through a recursive type is cut where it returns (RS1 Step 5),
+        // keeping every loan the local can carry (FR1 B2): the local's whole value is
+        // recovered once per load, without the cycle's selection, and each origin found
+        // there lands on this value's carrier path. A list popped in a loop can hand any
+        // node's view to the value, so no node's loan may be lost; making the load its own
+        // origin issued none. The same growth met again inside that recovery stops.
+        | Some at, _ when
+            growthCycle typeDefinitions context.Boundary.FixedArrays visiting at local value.Type selection
+            ->
+            if recovery.Flattened.Add(recovery.Graph.FunctionBody.FunctionId, at, local) then
+                let whole =
+                    recoverValuesWith
+                        recovery.Flattened
+                        Set.empty
+                        context
+                        recovery.AllocationBackingOnly
+                        recovery.ProducersOnly
+                        recovery.ReportsCall
+                        recovery.ActiveFunctions
+                        recovery.Work
+                        recovery.Graph
+                        (Some at)
+                        recovery.ReadPoint
+                        value
+
+                for nested, _, nestedSelection, origin in whole do
+                    found.Add(nested, prefix, nestedSelection, origin)
+        | Some at, _ when not (Set.contains (at, local, selection) visiting) ->
+            let definitions, unknown, incoming, mutations, _ =
+                storesReaching recovery.Graph at local selection
+
+            // An unknown reaching definition keeps every loan that reaches the loaded place
+            // (FR1 B3). A path that meets a move of the local before any definition (a
+            // container's rejected value, read on the rejection edge after the terminator
+            // that took it) also follows the definitions the local held before that move, so
+            // their loans stay. Every other producer of `unknown` (MirStoreRecovery.reaching)
+            // leaves no loan unnamed: an unknown mutation keeps walking to the previous
+            // definitions and reports its own stores (the mutations below, and the carriers a
+            // retention puts into the local); a point without predecessors starts no
+            // execution; and a path that reaches the local's declaration, storage end or
+            // retirement, or the entry of a non-parameter, holds no value of it there, so it
+            // carries no loan (verified MIR never loads a local on such a path: MIR032
+            // availability and definite assignment are must-facts). The load stays an origin.
+            let definitions =
+                if unknown then
+                    let moved, _, _, _, _ =
+                        storesReachingThroughMoves context recovery.Graph at local selection
+
+                    definitions
+                    @ (moved
+                       |> List.filter (fun definition -> not (List.contains definition definitions)))
+                else
+                    definitions
+
+            if unknown then
+                found.Add(value, prefix, selection, recoveredAt fallback (Some at))
+
+            if incoming then
+                found.Add(value, prefix, selection, EntryOrigin)
+
+            for definitionPoint, initializer, path in definitions do
+                let selected =
+                    if startsWith path selection then
+                        Some(prefix, List.skip path.Length selection)
+                    else
+                        selectedCarrier prefix selection path |> Option.map (fun prefix -> prefix, [])
+
+                match selected with
+                | Some(prefix, selection) ->
+                    pending.Push(
+                        initializer,
+                        prefix,
+                        selection,
+                        Some definitionPoint,
+                        Some(value, prefix, selection),
+                        Set.add (at, local, selection) visiting
+                    )
+                | None -> ()
+
+            for mutationPoint, completed, _ in mutations do
+                recoverCallbackStores recovery local (prefix, selection, at, fallback, visiting) mutationPoint completed
+
+                if recovery.Graph.FunctionBody.FunctionId <> context.Function.FunctionId then
+                    recoverCallRetentions recovery local (prefix, selection, at, fallback, visiting) mutationPoint
+        // A revisit of the same load along a definition cycle (a loop that narrows the
+        // local) adds no origin: the first visit already follows every reaching
+        // definition (FR-14).
+        | Some _, _ -> ()
+        | None, _ -> found.Add(value, prefix, selection, recoveredAt fallback at)
+
+    // A closure invoked at a mutation point that stores into the local through a
+    // Change capture carries, into the local, what the callee's parameter holds at
+    // each of its exits, resolved back to the captured values.
+    and private recoverCallbackStores
+        (recovery: BorrowValueRecovery)
+        local
+        (prefix, selection, at: PointId, fallback, visiting)
+        mutationPoint
+        completed
+        =
+        let context = recovery.Facts
+        let recoveryProblem = context.Problem
+        let pending = recovery.Pending
+
+        let stores =
+            callbackStores
+                context
+                recovery.AllocationBackingOnly
+                recovery.ProducersOnly
+                recovery.ReportsCall
+                recovery.ActiveFunctions
+                recovery.Work
+                recovery.Graph
+                mutationPoint
+                (Some completed)
+
+        for target, (destination: Place), origins in stores do
+            if destination.Root = local then
+                if Set.contains target recovery.ActiveFunctions then
+                    RecoveryProblem.set recoveryProblem
+                    <| Some "MIR061 recursive callback store origin is not admitted"
+                else
+                    match storedSelection prefix selection destination.Projections with
+                    | Some(storePrefix, storeSelection) ->
+                        for named, originPrefix, originSelection in origins () do
+                            match storedSelection storePrefix storeSelection originPrefix, named with
+                            | None, _ -> ()
+                            | Some(prefix, suffix), CapturedSource(capture, projections) ->
+                                pending.Push(
+                                    capture,
+                                    prefix,
+                                    projections @ originSelection @ suffix,
+                                    Some mutationPoint,
+                                    fallback,
+                                    Set.add (at, local, selection) visiting
+                                )
+                            | Some(prefix, suffix), CallerView view ->
+                                pending.Push(
+                                    view.Provenance,
+                                    prefix,
+                                    originSelection @ suffix,
+                                    Some mutationPoint,
+                                    fallback,
+                                    Set.add (at, local, selection) visiting
+                                )
+                            // An origin the caller cannot name (a view of a callee-local
+                            // value, or of a capture through a computed operand) fails
+                            // closed as the escape it may be.
+                            | Some _, UnnamedOrigin ->
+                                RecoveryProblem.setRule
+                                    recoveryProblem
+                                    (BorrowRecoveryFacts.violation
+                                        context
+                                        BorrowedResultEscape
+                                        (BorrowRecoveryFacts.locationOf context mutationPoint))
+                                    "MIR061 callback store origin is not admitted"
+                    | None -> ()
+
+    // A call at a mutation point of a closure's body that retains an argument into the
+    // local through a Change argument (BorrowCalls.retainingCalls) leaves that argument's
+    // value in it (G2c3). Only a closure's recovery (callbackStores) follows retentions:
+    // in a recovered body's own graph, a retention's loans are issued into the target's
+    // carriers (BorrowIssue.callRetentions) and checked there (BorrowForwarding).
+    and private recoverCallRetentions
+        (recovery: BorrowValueRecovery)
+        local
+        (prefix, selection, at: PointId, fallback, visiting)
+        mutationPoint
+        =
+        let context = recovery.Facts
+        let graph = recovery.Graph
+        let instruction, roots = graph.Entries[mutationPoint]
+        let terminator = DenseMap.tryFind mutationPoint graph.Terminators |> Option.flatten
+
+        let argumentPlace =
+            retentionTargetPlace graph.BlocksById (place context.Boundary.Calls.Definitions [])
+
+        for signature, pairs, arguments in retainingCalls context.Boundary instruction roots terminator do
+            for target, source in pairs do
+                let item boundary =
+                    BoundarySignature.item signature.HasReceiver boundary arguments
+
+                match item target |> Option.bind argumentPlace, item source with
+                | Some(destination: Place), Some value when destination.Root = local ->
+                    match storedSelection prefix selection destination.Projections with
+                    | Some(storePrefix, storeSelection) ->
+                        // A retention between parts of the arguments keeps the source's
+                        // whole value in the selected carrier.
+                        let storeSelection =
+                            if target.Path.IsEmpty && source.Path.IsEmpty then
+                                storeSelection
+                            else
+                                []
+
+                        recovery.Pending.Push(
+                            value,
+                            storePrefix,
+                            storeSelection,
+                            Some mutationPoint,
+                            fallback,
+                            Set.add (at, local, selection) visiting
+                        )
+                    | None -> ()
+                | _ -> ()
+
+    // The Change captures of each closure invoked at a mutation point: the callee, the
+    // invoking body's destination place, and the origins the callee's parameter holds
+    // at each of its exits, named in the invoking body (CallbackOrigin). `origins` runs
+    // the callee's recovery, so a consumer checks recursion before calling it.
+    and private callbackStores
+        (context: BorrowRecoveryFacts)
+        allocationBackingOnly
+        producersOnly
+        reportsCall
+        activeFunctions
+        (work: int ref)
+        (graph: BorrowStoreGraph)
+        mutationPoint
+        completed
+        =
+        let place = place context.Boundary.Calls.Definitions
+        let graphFor = graphFor context.Boundary context.Graphs
+
+        let query =
+            { Context = context
+              AllocationBackingOnly = allocationBackingOnly
+              ProducersOnly = producersOnly
+              ReportsCall = reportsCall
+              Work = work }
+
+        let namedOrigins = callbackNamedOrigins query
+
+        [ for target, captures in DenseMap.tryFind mutationPoint graph.Environments |> Option.defaultValue [] do
+              match context.Boundary.Calls.BodyAt target with
+              | Some callee when captures.Length <= callee.Parameters.Length ->
+                  let parameters = List.take captures.Length callee.Parameters
+
+                  let captureMap =
+                      List.zip parameters captures
+                      |> List.map (fun (parameter, capture) -> parameter.LocalId, capture)
+                      |> Map.ofList
+
+                  let calleeGraph = graphFor callee
+
+                  for parameter in parameters do
+                      let destination =
+                          match captureMap[parameter.LocalId].Kind with
+                          | MirPass(_, Change, _, _, _) -> place [] captureMap[parameter.LocalId]
+                          | _ -> None
+
+                      match destination with
+                      | Some destination ->
+                          let origins () =
+                              let repeated = Dictionary<PointId, bool>()
+
+                              [ for exitPoint in
+                                    callbackExits context graph mutationPoint completed calleeGraph captures do
+                                    let value =
+                                        { Kind = MirLoadLocal parameter.LocalId
+                                          Type = parameter.Type }
+
+                                    let activeFunctions = Set.add target activeFunctions
+
+                                    for found in
+                                        recoverValues
+                                            context
+                                            allocationBackingOnly
+                                            producersOnly
+                                            reportsCall
+                                            activeFunctions
+                                            work
+                                            calleeGraph
+                                            (Some exitPoint)
+                                            (Some exitPoint)
+                                            value do
+                                        yield!
+                                            namedOrigins
+                                                calleeGraph
+                                                captureMap
+                                                activeFunctions
+                                                repeated
+                                                Set.empty
+                                                (Some exitPoint)
+                                                (Some exitPoint)
+                                                found ]
+
+                          yield target, destination, origins
+                      | None -> ()
+              | _ -> () ]
+
+
+    // How a creator names what a closure body stored: a capture's own place, a view of
+    // a capture the creator can rebuild, or nothing it can name.
+    and private callbackNamed (query: CallbackOriginQuery) calleeGraph (captureMap: Map<LocalId, MirValue>) origin =
+        let context = query.Context
+        let place = place context.Boundary.Calls.Definitions
+        let callerView = callerView (compilerKnownLoan context.Boundary.Calls.Definitions)
+
+        match place [] origin with
+        | Some source when captureMap.ContainsKey source.Root ->
+            CapturedSource(captureMap[source.Root], source.Projections)
+        | _ ->
+            match callerView calleeGraph (fun local -> Map.tryFind local captureMap) origin with
+            | Some view -> CallerView { View = view; Provenance = view }
+            | None -> UnnamedOrigin
+
+    // A borrowing call's result names what it borrows, as a direct store of it does
+    // (BorrowForwarding.storesBorrowedResult): a view argument's own origins at the
+    // call; an owner argument's storage is unnamed (G2c4). `visited` stops a call that
+    // reaches itself through its argument (a loop's `t = Slice(t)`): its other
+    // reaching definitions are already recovered.
+    and private callbackNamedOrigins
+        (query: CallbackOriginQuery)
+        calleeGraph
+        (captureMap: Map<LocalId, MirValue>)
+        activeFunctions
+        repeated
+        visited
+        point
+        completedAt
+        (origin, prefix, selection, recovered)
+        =
+        let context = query.Context
+        let work = query.Work
+        let reportsCall = query.ReportsCall
+        let allocationBackingOnly = query.AllocationBackingOnly
+        let producersOnly = query.ProducersOnly
+        let named = callbackNamed query
+        let namedOrigins = callbackNamedOrigins query
+
+        let point =
+            match recovered with
+            | DefinedAt at -> Some at
+            | RootOrigin
+            | EntryOrigin -> point
+
+        // Nested producer recovery shares this query's work charge. Acyclic
+        // view chains also have a depth ceiling, rather than resetting the
+        // recovery budget every time another callback-local view is followed.
+        work.Value <- work.Value + 1
+
+        match borrowedArguments context.Boundary calleeGraph origin, point with
+        | _ when
+            work.Value > QueryLimits.defaults.MaxMirWork
+            || Set.count visited >= QueryLimits.defaults.MaxDepth
+            ->
+            RecoveryProblem.set context.Problem
+            <| Some "MIR061 callback origin recovery exceeds the bounded work or depth limit"
+
+            [ UnnamedOrigin, prefix, selection ]
+        | None, Some at when (compilerKnownLoan context.Boundary.Calls.Definitions origin).IsSome ->
+            callbackViewOrigins
+                query
+                calleeGraph
+                captureMap
+                activeFunctions
+                repeated
+                visited
+                at
+                completedAt
+                origin
+                prefix
+                selection
+        | None, _ -> [ named calleeGraph captureMap origin, prefix, selection ]
+        | Some _, Some at when Set.contains (at, origin) visited -> []
+        | Some arguments, Some at ->
+            let visited = Set.add (at, origin) visited
+
+            [ for (argument: MirValue) in arguments do
+                  if canCarryView context argument.Type then
+                      for nested in
+                          recoverValues
+                              context
+                              allocationBackingOnly
+                              producersOnly
+                              reportsCall
+                              activeFunctions
+                              work
+                              calleeGraph
+                              (Some at)
+                              (Some at)
+                              argument do
+                          for named, _, nestedSelection in
+                              namedOrigins
+                                  calleeGraph
+                                  captureMap
+                                  activeFunctions
+                                  repeated
+                                  visited
+                                  (Some at)
+                                  completedAt
+                                  nested do
+                              yield named, prefix, nestedSelection
+                  else
+                      // A view of an owner's storage (the closure's own or a captured
+                      // one) has no loan this body can issue: the closure's own check
+                      // rejects it (BorrowForwarding.storesBorrowedResult); fail closed.
+                      yield UnnamedOrigin, prefix, [] ]
+        | Some _, None -> [ UnnamedOrigin, prefix, selection ]
+
+    // A compiler-known view a closure body produced: its operand is read where the view
+    // was produced, and the creator names the view rebuilt over that operand's origins.
+    and private callbackViewOrigins
+        (query: CallbackOriginQuery)
+        calleeGraph
+        (captureMap: Map<LocalId, MirValue>)
+        activeFunctions
+        repeated
+        visited
+        at
+        completedAt
+        (origin: MirValue)
+        prefix
+        selection
+        =
+        let context = query.Context
+        let place = place context.Boundary.Calls.Definitions
+        let callerView = callerView (compilerKnownLoan context.Boundary.Calls.Definitions)
+        let work = query.Work
+        let reportsCall = query.ReportsCall
+        let named = callbackNamed query
+        let namedOrigins = callbackNamedOrigins query
+
+        // The operand is read where this view was produced. A capture may
+        // already have been replaced earlier in this callback; mapping its
+        // entry value directly would resurrect that previous referent.
+        let view =
+            match origin.Kind with
+            | MirUnary(operation, operand) ->
+                Some(
+                    operand,
+                    fun value ->
+                        { origin with
+                            Kind = MirUnary(operation, value) }
+                )
+            | MirBinary(operand, operation, other) when calleeFree other ->
+                Some(
+                    operand,
+                    fun value ->
+                        { origin with
+                            Kind = MirBinary(value, operation, other) }
+                )
+            | _ -> None
+
+        match view with
+        | Some _ when Set.contains (at, origin) visited -> []
+        | Some(operand, rebuild) ->
+            let visited = Set.add (at, origin) visited
+
+            let physicalView =
+                match place [] operand, completedAt with
+                | Some source, Some completed when captureMap.ContainsKey source.Root ->
+                    let reaching = storesReaching context calleeGraph at source.Root source.Projections
+                    let definitions, unknown, _, mutations, _ = reaching
+
+                    let repeatable =
+                        (definitions
+                         |> List.exists (fun (point, _, _) -> pointRepeats context.Problem repeated calleeGraph point))
+                        || (mutations
+                            |> List.exists (fun (point, _, _) ->
+                                pointRepeats context.Problem repeated calleeGraph point))
+
+                    if
+                        not unknown
+                        && not repeatable
+                        && reaching = storesReaching context calleeGraph completed source.Root source.Projections
+                    then
+                        callerView calleeGraph (fun local -> Map.tryFind local captureMap) origin
+                    else
+                        None
+                | _ -> None
+
+            let operands =
+                recoverValues context true true reportsCall activeFunctions work calleeGraph (Some at) (Some at) operand
+
+            match physicalView with
+            // A view of a captured owner (an array captured by reference) borrows
+            // that owner's storage, which carries no origin of its own: the creator
+            // names it as the same view of its captured place, so it issues that
+            // place's loan into the destination (callbackStoredViews), exactly the
+            // view BorrowForwarding admits through creatorNamesView.
+            | Some view when operands.IsEmpty && not (canCarryLoan context Set.empty operand.Type) ->
+                [ CallerView { View = view; Provenance = view }, prefix, selection ]
+            | _ when operands.IsEmpty -> [ UnnamedOrigin, prefix, selection ]
+            | _ ->
+                [ for nested in operands do
+                      for named, nestedPrefix, nestedSelection in
+                          namedOrigins
+                              calleeGraph
+                              captureMap
+                              activeFunctions
+                              repeated
+                              visited
+                              (Some at)
+                              completedAt
+                              nested do
+                          let value =
+                              if not nestedPrefix.IsEmpty then
+                                  None
+                              else
+                                  match named with
+                                  | CapturedSource(capture, path) ->
+                                      projectedValue
+                                          context.Boundary.Calls.Definitions
+                                          context.Boundary.FixedArrays
+                                          capture
+                                          (path @ nestedSelection)
+                                  | CallerView value ->
+                                      projectedValue
+                                          context.Boundary.Calls.Definitions
+                                          context.Boundary.FixedArrays
+                                          value.Provenance
+                                          nestedSelection
+                                  | UnnamedOrigin -> None
+
+                          yield
+                              value
+                              |> Option.map (fun operand ->
+                                  let provenance = rebuild operand
+
+                                  CallerView
+                                      { View = physicalView |> Option.defaultValue provenance
+                                        Provenance = provenance })
+                              |> Option.defaultValue UnnamedOrigin,
+                              prefix,
+                              selection ]
+        | None -> [ named calleeGraph captureMap origin, prefix, selection ]
+
+    /// The borrow values a root carries at one point (recoverValues).
+    let internal recoverBorrowValues context reportsCall activeFunctions graph at readPoint root =
+        recoverValues context false false reportsCall activeFunctions (ref 0) graph at readPoint root
+
+    /// Reaching value producers, using the same stores, callback edges and path
+    /// recovery as loan collection. Boundary rules interpret the whole producer.
+    let internal recoverBoundaryValues context reportsCall activeFunctions graph at readPoint root =
+        recoverValues context true true reportsCall activeFunctions (ref 0) graph at readPoint root
+
+    /// The compiler-known views each closure invoked at a point stores from a capture
+    /// into one of its Change captures (`chosen = (change right)[0..1]`), named in the
+    /// invoking body: the destination place, the view, and its prefix and selection in
+    /// the stored value (callbackStores). BorrowIssue issues their loans there (G2c).
+    let internal callbackStoredViews context reportsCall (graph: BorrowStoreGraph) point completed =
+        let activeFunctions = Set.singleton context.Function.FunctionId
+
+        // Issue the stored view's producer once. Its operand may itself hold a
+        // previously produced view, whose loan is supported through the immediate
+        // descriptor rather than issued again into this destination.
+        [ for target, destination, origins in
+              callbackStores context false true reportsCall activeFunctions (ref 0) graph point completed do
+              if not (Set.contains target activeFunctions) then
+                  for named, prefix, selection in origins () do
+                      match named with
+                      | CallerView view -> yield destination, view, prefix, selection
+                      // A captured value the closure stores keeps the loans it carries
+                      // (BorrowForwarding.forwardInvokedCaptures); an origin the invoking
+                      // body cannot name is rejected where the destination is read
+                      // (recoverCallbackStores).
+                      | CapturedSource _
+                      | UnnamedOrigin -> () ]
+
+    /// The captured values each closure invoked at a point stores into one of its Change
+    /// captures whose invoking-body place `outlives` names (callbackStores): the
+    /// destination and the capture's value, or None for an origin the invoking body
+    /// cannot name. A compiler-known view of a capture is callbackStoredViews' (G2c2).
+    let internal callbackStoredCaptures context (graph: BorrowStoreGraph) (outlives: Place -> bool) point completed =
+        let activeFunctions = Set.singleton context.Function.FunctionId
+
+        // The backing recovery follows callables and owners as well as views.
+        [ for target, destination, origins in
+              callbackStores context true false (fun _ -> false) activeFunctions (ref 0) graph point completed do
+              // A recursive invocation's stores have no origin this body can follow.
+              if outlives destination && Set.contains target activeFunctions then
+                  yield destination, None
+              elif outlives destination then
+                  for named, prefix, selection in origins () do
+                      match named with
+                      | CapturedSource(capture, path) -> yield destination, Some(capture, prefix, path @ selection)
+                      | UnnamedOrigin -> yield destination, None
+                      | CallerView _ -> () ]
+
+    /// The allocation backing a root carries: as recoverBorrowValues, and an undescribed
+    /// call's result is also followed into its allocation-backed arguments (G10B).
+    let internal recoverAllocationBacking context reportsCall activeFunctions graph at readPoint root =
+        recoverValues context true false reportsCall activeFunctions (ref 0) graph at readPoint root

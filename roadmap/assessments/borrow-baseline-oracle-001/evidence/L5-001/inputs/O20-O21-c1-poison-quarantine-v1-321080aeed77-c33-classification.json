@@ -1,0 +1,9 @@
+{
+  "caseId": "c1",
+  "classification": "oracle-violation",
+  "contractStatus": "C33 remains contract-unsound independently of detection",
+  "exitCode": 125,
+  "instrumentation": "poison-quarantine-v1",
+  "stderr": "BUK_RUNTIME_ORACLE_VIOLATION_V1\n",
+  "stdout": ""
+}

@@ -452,16 +452,22 @@ module internal MirSourceDiagnostics =
     let private ruleDiagnosticsWith tokens (source: SourceText) (violations: SourcedRuleViolation list) =
         violations
         |> List.map (fun sourced ->
+            // A function with no source name of its own is a dependency's generic body
+            // (named by its declaration key, TemplateName) or a closure.
             let functionName =
                 quoted
-                    (if sourced.InstantiationOrigin.IsSome then
-                         "the generic body instantiated by this call"
-                     else
-                         "a closure")
+                    "a closure"
                     (functionNameIn tokens sourced.EnclosingFunctionOrigin
                      |> Option.orElse sourced.TemplateName)
 
             let backing = quoted "what it borrows from" (nameIn tokens sourced.SourceOrigin)
+            // A write token's referent is the caller's storage: the token names it.
+            let targetInput =
+                match sourced.Violation.Rule with
+                | AllocationBackingEscape(RetainedPastScratchRegion _) ->
+                    quoted "the write token" (nameIn tokens sourced.TargetOrigin)
+                | _ -> quoted "the Change input" (nameIn tokens sourced.TargetOrigin)
+
             let lentArgument = quoted "an argument" (nameIn tokens sourced.SourceOrigin)
             let holder = quoted "an owner" (nameIn tokens sourced.SourceOrigin)
 
@@ -483,6 +489,83 @@ module internal MirSourceDiagnostics =
                     "SEM351",
                     $"a borrowed value in {functionName} escapes into storage, a result or a failure that outlives {backing}",
                     "return or store an owned value instead of the borrowed one"
+                | AllocationBackingEscape(IntoChangeInput(_, sourceMode)) ->
+                    let mode =
+                        match sourceMode with
+                        | Look -> "Look"
+                        | Change -> "Change"
+                        | Take -> "Take"
+
+                    let inputName = nameIn tokens sourced.SourceOrigin
+                    let targetName = nameIn tokens sourced.TargetOrigin
+
+                    // A dependency's body has no source names: the inputs are then named by mode.
+                    let input =
+                        match inputName with
+                        | Some name -> $"{mode} input '{name}'"
+                        | None -> $"one {mode} input"
+
+                    let into =
+                        match targetName with
+                        | Some name -> $"Change input '{name}'"
+                        | None -> "another Change input"
+
+                    let stated =
+                        $"""`backed_by({targetName |> Option.defaultValue "target"}, {inputName |> Option.defaultValue "source"})`"""
+
+                    "SEM351",
+                    $"{functionName} stores a value that keeps the allocation backing of {input} into {into}",
+                    (match sourceMode with
+                     | Change ->
+                         "pass the source by look or take, so the contract can retain it, or store the value in the caller (decision CB1, a Change input as a retention source of allocation backing, is open)"
+                     | Look
+                     | Take -> $"state the retention in the contract ({stated}), or store the value in the caller")
+                // Through a write token whose referent no retention reaches (BP-R89 to BP-R92):
+                // no contract can name that referent, so the advice names no `backed_by`.
+                | AllocationBackingEscape(ThroughWriteToken(_, tokenPath, nested, sourceMode, holderMode)) ->
+                    let modeName mode =
+                        match mode with
+                        | Look -> "Look"
+                        | Change -> "Change"
+                        | Take -> "Take"
+
+                    let input =
+                        match nameIn tokens sourced.SourceOrigin with
+                        | Some name -> $"{modeName sourceMode} input '{name}'"
+                        | None -> $"one {modeName sourceMode} input"
+
+                    let holder = nameIn tokens sourced.TargetOrigin
+
+                    let token =
+                        match holder, tokenPath with
+                        | Some holder, "" -> $"'{holder}'"
+                        | Some holder, path -> $"'{holder}.{path}'"
+                        | None, "" -> "a write token"
+                        | None, path -> $"'{path}'"
+
+                    let owner =
+                        match holder with
+                        | Some holder -> $"{modeName holderMode} input '{holder}'"
+                        | None -> $"one {modeName holderMode} input"
+
+                    let through =
+                        match nested, tokenPath with
+                        | true, "" -> $"through a write token inside the referent of write token {token}, {owner}"
+                        | true, _ ->
+                            $"through a write token inside the referent of write token {token}, which {owner} holds"
+                        | false, "" -> $"through write token {token}, {owner}"
+                        | false, _ -> $"through write token {token}, which {owner} holds"
+
+                    "SEM351",
+                    $"{functionName} stores a value that keeps the allocation backing of {input} {through}; the caller cannot retain into that token's referent",
+                    "pass each write token as its own parameter, or store the value in the caller"
+                | AllocationBackingEscape PastScratchRegion
+                | AllocationBackingEscape(RetainedPastScratchRegion _) ->
+                    let region = quoted "a scratch region" (nameIn tokens sourced.SourceOrigin)
+
+                    "SEM351",
+                    $"a value in {functionName} keeps the allocation backing of scratch region {region} and leaves the region",
+                    "keep the value and what it holds inside the scratch block, or allocate what it keeps outside the scratch region"
                 | ScratchRegionExitHolder ->
                     "SEM329",
                     $"this exit from a scratch block in {functionName} ends its scratch region while {holder} still holds storage allocated in it; dropping that owner later would use the freed scratch allocator",
@@ -585,15 +668,29 @@ module internal MirSourceDiagnostics =
               Related =
                 related
                     [ sourced.SourceOrigin, $"{backing} is declared here"
+                      sourced.TargetOrigin, $"{targetInput} is declared here"
+                      sourced.RetentionOrigin,
+                      $"""the value is retained through write token {quoted "a write token" (nameIn tokens sourced.TargetOrigin)} here"""
                       sourced.InstantiationOrigin, "this call instantiates the generic body"
                       sourced.ContractOrigin, "the interface contract is declared here"
                       sourced.SuppliedContractOrigin, "the supplied implementation's contract is declared here"
                       sourced.EnclosingFunctionOrigin, $"{functionName} is declared here" ]
               Notes =
+                // A rule broken inside a dependency's generic body is located at the
+                // consumer call that instantiates it; the note names that body.
+                let instantiatedBody =
+                    match sourced.InstantiationOrigin, sourced.EnclosingFunctionOrigin with
+                    | Some _, None ->
+                        [ match sourced.TemplateName with
+                          | Some name -> $"the operation is in the body of '{name}', instantiated by this call"
+                          | None -> "the operation is in a dependency's generic body, instantiated by this call" ]
+                    | _ -> []
+
                 if (ruleOrigin sourced).IsSome then
-                    [ advice ]
+                    instantiatedBody @ [ advice ]
                 else
-                    [ advice; "bukc does not yet report the exact spans for this rule" ] })
+                    instantiatedBody
+                    @ [ advice; "bukc does not yet report the exact spans for this rule" ] })
 
     /// SEM202 per source conflict (conflict point and borrowed place), naming its live view.
     /// The primary span is the activation; the borrow, the later use and the places are labelled.

@@ -127,6 +127,48 @@ module internal BorrowForms =
         | MirAwait _
         | MirScratchAllocator _ -> ValuePassing.NoPassingForm
 
+    /// The block whose invoke terminator's typed-failure payload a value is (`MirInvokeFailure`),
+    /// or None for every other form.
+    let invokeFailure (value: MirValue) =
+        match value.Kind with
+        | MirInvokeFailure predecessor -> Some predecessor
+        | MirPass _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirFloatConstant _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirFloatOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
+
     /// The passing mode of an argument; a value without a passing form is read (Look).
     let passingMode (value: MirValue) =
         match passing value with
