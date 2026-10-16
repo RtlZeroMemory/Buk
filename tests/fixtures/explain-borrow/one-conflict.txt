@@ -1,0 +1,14 @@
+borrow: snapshot 79fbdf0bffb734aed099e40b1748e5093e0b0c6a45ebd06ed486048959d1e786
+file: <case>\src\main.buk
+locations: zero-based UTF-16 offsets, start:length
+SEM202 (79fbdf0bffb734aed099e40b1748e5093e0b0c6a45ebd06ed486048959d1e786:SEM202:42:9)
+  source-rejection.diagnostic: SEM202
+  source-rejection.owner: binding
+  source-rejection.category: Semantic
+  cause: indexed mutation requires MutableSpan rather than Span[u8]
+  primary: 42:9
+  consequence: The source is rejected by the named compiler stage.
+  unknown: The diagnostic owner did not supply a verified public contract or an equivalent repair.
+SEM202: indexed mutation requires MutableSpan rather than Span[u8]
+  primary: 42:9
+unknown: Source rejection prevented a verified public contract; no repair equivalence was proven.

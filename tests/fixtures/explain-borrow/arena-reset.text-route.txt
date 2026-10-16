@@ -1,0 +1,5 @@
+SEM202 [borrow] file1:379+19: 'cell' is reset here while 'borrowed', which borrows from it, is still live
+  related: 350+28: 'cell' is borrowed here
+  related: 399+22: 'borrowed' is used later here
+  related: 320+29: 'cell' is declared here
+  note: 'borrowed' borrows from 'cell' until 'cell' is reset; end that use of 'borrowed' before 'cell' is reset

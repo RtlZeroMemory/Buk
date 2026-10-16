@@ -1,0 +1,2 @@
+failure: InfrastructureFailure
+  "SVC007 source dependency explanation is not yet connected; use the authenticated source-free contract service"

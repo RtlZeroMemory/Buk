@@ -1,0 +1,25 @@
+borrow: snapshot 949df8bb62d714ddefa213df131bd93f1d754a0688eb5c93058040ebc090d168
+file: <case>\src\main.buk
+locations: zero-based UTF-16 offsets, start:length
+Main (test/Main/function/Main)
+  cause: verified public declaration contract
+  consequence: Consumers must satisfy this normalized public contract.
+  unknown: The public contract does not retain the private operation that introduced an inferred fact.
+conflicting borrow activation (949df8bb62d714ddefa213df131bd93f1d754a0688eb5c93058040ebc090d168:borrow:activation:379:19,borrow-issued:350:28,later-use:399:22,source-place:320:29,borrowed-item:350:28)
+  borrow-conflict.relations: ResetInvalidationLoan
+  borrow-conflict.witness-use: reachable after activation
+  cause: Conflicting reset while the borrowed item remains live.
+  activation: 379:19
+  borrow-issued: 350:28
+  later-use: 399:22
+  source-place: 320:29
+  borrowed-item: 350:28
+  consequence: The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.
+  unknown: No semantics-preserving repair has been proven for this conflict.
+SEM202: 'cell' is reset here while 'borrowed', which borrows from it, is still live
+  primary: 379:19
+  related: 350:28
+  related: 399:22
+  related: 320:29
+  note: 'borrowed' borrows from 'cell' until 'cell' is reset; end that use of 'borrowed' before 'cell' is reset
+unknown: Private operation history is unavailable except for reported borrow and execution witnesses; repairs are limited to authenticated canonical candidates.

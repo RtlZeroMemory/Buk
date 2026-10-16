@@ -1,0 +1,19 @@
+failure: UserDiagnostics
+  [{ Id = "SEM202"
+     Category = Semantic
+     Stage = "binding"
+     FileId = Some SourceFileId 1
+     Range = Some { Start = 44
+                    Length = 9 }
+     Message = "indexed mutation requires MutableSpan rather than Span[u8]"
+     Related = []
+     Notes = [] };
+   { Id = "SEM202"
+     Category = Semantic
+     Stage = "binding"
+     FileId = Some SourceFileId 1
+     Range = Some { Start = 93
+                    Length = 9 }
+     Message = "indexed mutation requires MutableSpan rather than Span[u8]"
+     Related = []
+     Notes = [] }]

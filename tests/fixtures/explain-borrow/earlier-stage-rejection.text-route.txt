@@ -1,0 +1,10 @@
+failure: UserDiagnostics
+  [{ Id = "SEM019"
+     Category = Semantic
+     Stage = "binding"
+     FileId = Some SourceFileId 1
+     Range = Some { Start = 46
+                    Length = 4 }
+     Message = "stored value has the wrong type: expected 'i32', found 'bool'"
+     Related = []
+     Notes = [] }]

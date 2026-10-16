@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "subject": "borrow",
+  "snapshotIdentity": "79fbdf0bffb734aed099e40b1748e5093e0b0c6a45ebd06ed486048959d1e786",
+  "fileIdentity": "<case>\\src\\main.buk",
+  "publicContractHash": null,
+  "explanations": [
+    {
+      "subjectIdentity": "79fbdf0bffb734aed099e40b1748e5093e0b0c6a45ebd06ed486048959d1e786:SEM202:42:9",
+      "name": "SEM202",
+      "truth": [
+        {
+          "kind": "source-rejection",
+          "subject": "79fbdf0bffb734aed099e40b1748e5093e0b0c6a45ebd06ed486048959d1e786:SEM202:42:9",
+          "properties": [
+            {
+              "item1": "diagnostic",
+              "item2": "SEM202"
+            },
+            {
+              "item1": "owner",
+              "item2": "binding"
+            },
+            {
+              "item1": "category",
+              "item2": "Semantic"
+            }
+          ]
+        }
+      ],
+      "cause": "indexed mutation requires MutableSpan rather than Span[u8]",
+      "witnesses": [
+        {
+          "role": "primary",
+          "range": {
+            "start": 42,
+            "length": 9
+          }
+        }
+      ],
+      "consequence": "The source is rejected by the named compiler stage.",
+      "unsupportedReason": "The diagnostic owner did not supply a verified public contract or an equivalent repair."
+    }
+  ],
+  "diagnostics": [
+    {
+      "id": "SEM202",
+      "file": null,
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "binding",
+      "range": {
+        "start": 42,
+        "length": 9
+      },
+      "message": "indexed mutation requires MutableSpan rather than Span[u8]",
+      "related": [],
+      "notes": []
+    }
+  ],
+  "repairs": [],
+  "unsupportedReason": "Source rejection prevented a verified public contract; no repair equivalence was proven."
+}

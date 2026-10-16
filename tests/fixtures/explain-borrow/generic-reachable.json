@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "subject": "borrow",
+  "snapshotIdentity": "568f81e8991f223b9b06f3403cafcee13a21260015e76523ba92fef91f77c367",
+  "fileIdentity": "<case>\\src\\main.buk",
+  "publicContractHash": "097cfdb982ec14c1fa852f1c2b26d09c46c8b5e024aa93ef39cd29406e580e72",
+  "explanations": [
+    {
+      "subjectIdentity": "test/Main/function/Main",
+      "name": "Main",
+      "truth": [
+        {
+          "kind": "access",
+          "subject": "test/Main/function/Main",
+          "properties": []
+        }
+      ],
+      "cause": "verified public declaration contract",
+      "witnesses": [],
+      "consequence": "Consumers must satisfy this normalized public contract.",
+      "unsupportedReason": "The public contract does not retain the private operation that introduced an inferred fact."
+    },
+    {
+      "subjectIdentity": "568f81e8991f223b9b06f3403cafcee13a21260015e76523ba92fef91f77c367:borrow:activation:428:22,borrow-issued:396:31,later-use:451:22,source-place:351:44,borrowed-item:396:31",
+      "name": "conflicting borrow activation",
+      "truth": [
+        {
+          "kind": "borrow-conflict",
+          "subject": "568f81e8991f223b9b06f3403cafcee13a21260015e76523ba92fef91f77c367:borrow:activation:428:22,borrow-issued:396:31,later-use:451:22,source-place:351:44,borrowed-item:396:31",
+          "properties": [
+            {
+              "item1": "relations",
+              "item2": "ResetInvalidationLoan"
+            },
+            {
+              "item1": "witness-use",
+              "item2": "reachable after activation"
+            }
+          ]
+        }
+      ],
+      "cause": "Conflicting reset while the borrowed item remains live.",
+      "witnesses": [
+        {
+          "role": "activation",
+          "range": {
+            "start": 428,
+            "length": 22
+          }
+        },
+        {
+          "role": "borrow-issued",
+          "range": {
+            "start": 396,
+            "length": 31
+          }
+        },
+        {
+          "role": "later-use",
+          "range": {
+            "start": 451,
+            "length": 22
+          }
+        },
+        {
+          "role": "source-place",
+          "range": {
+            "start": 351,
+            "length": 44
+          }
+        },
+        {
+          "role": "borrowed-item",
+          "range": {
+            "start": 396,
+            "length": 31
+          }
+        }
+      ],
+      "consequence": "The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.",
+      "unsupportedReason": "No semantics-preserving repair has been proven for this conflict."
+    },
+    {
+      "subjectIdentity": "568f81e8991f223b9b06f3403cafcee13a21260015e76523ba92fef91f77c367:borrow:activation:428:22,borrow-issued:396:31,later-use:451:22,source-place:351:44,borrowed-item:396:31",
+      "name": "conflicting borrow activation",
+      "truth": [
+        {
+          "kind": "borrow-conflict",
+          "subject": "568f81e8991f223b9b06f3403cafcee13a21260015e76523ba92fef91f77c367:borrow:activation:428:22,borrow-issued:396:31,later-use:451:22,source-place:351:44,borrowed-item:396:31",
+          "properties": [
+            {
+              "item1": "relations",
+              "item2": "ResetInvalidationLoan"
+            },
+            {
+              "item1": "witness-use",
+              "item2": "reachable after activation"
+            }
+          ]
+        }
+      ],
+      "cause": "Conflicting reset while the borrowed item remains live.",
+      "witnesses": [
+        {
+          "role": "activation",
+          "range": {
+            "start": 428,
+            "length": 22
+          }
+        },
+        {
+          "role": "borrow-issued",
+          "range": {
+            "start": 396,
+            "length": 31
+          }
+        },
+        {
+          "role": "later-use",
+          "range": {
+            "start": 451,
+            "length": 22
+          }
+        },
+        {
+          "role": "source-place",
+          "range": {
+            "start": 351,
+            "length": 44
+          }
+        },
+        {
+          "role": "borrowed-item",
+          "range": {
+            "start": 396,
+            "length": 31
+          }
+        }
+      ],
+      "consequence": "The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.",
+      "unsupportedReason": "No semantics-preserving repair has been proven for this conflict."
+    }
+  ],
+  "diagnostics": [
+    {
+      "id": "SEM202",
+      "file": null,
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "borrow",
+      "range": {
+        "start": 428,
+        "length": 22
+      },
+      "message": "\u0027cell\u0027 is reset here while \u0027borrowed\u0027, which borrows from it, is still live",
+      "related": [
+        {
+          "start": 396,
+          "length": 31
+        },
+        {
+          "start": 451,
+          "length": 22
+        },
+        {
+          "start": 351,
+          "length": 44
+        }
+      ],
+      "notes": [
+        "\u0027borrowed\u0027 borrows from \u0027cell\u0027 until \u0027cell\u0027 is reset; end that use of \u0027borrowed\u0027 before \u0027cell\u0027 is reset"
+      ]
+    }
+  ],
+  "repairs": [],
+  "unsupportedReason": "Private operation history is unavailable except for reported borrow and execution witnesses; repairs are limited to authenticated canonical candidates."
+}

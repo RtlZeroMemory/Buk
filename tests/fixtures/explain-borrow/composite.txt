@@ -1,0 +1,2 @@
+failure: InfrastructureFailure
+  "SVC017 semantic explanation currently requires a single-module package"
