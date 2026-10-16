@@ -188,7 +188,7 @@ Git Bash truncates 32-bit codes. Base is origin/main `62e65c837`; candidate is t
 | n4 | aggregate destination, a Span source | accepted; oracle 125, violation | SEM351 | `aggregate-claim-span-input` |
 | n5 | top-level destination, the source token inside a taken aggregate | accepted; oracle 125, violation | SEM351 | `held-token-claim-source` |
 | each `-outer` twin (storage outside the region) | sound | 42 native and oracle | SEM351 (false rejection, residual row) | `<name>-outer` |
-| n2 | an aggregate token storing back a value from its own referent | 42 / 42 | 42 / 42 | `run/memory-safety/…-aggregate-own-referent-valid` |
+| n2 | an aggregate token storing back a value from its own referent | 42 / 42 | 42 / 42 at BP-R91; moved by BP-R92 (below) | `run/memory-safety/…-aggregate-own-referent-valid` (now its allocation-free form) |
 
 Every pin is mirrored in `tests/borrow-matrix/g10b`.
 
@@ -219,6 +219,130 @@ kept for the owner's cleanup), counted from the TRX:
 - Production: the corpus with BorrowBaselineLedger, FfiTests, NativeConcurrencyTests and
   RuntimeOracle, 5,381/5,381, TRX
   `.buk/test-results/8cce0cc9a2da4dbebba4a5f25bd5a9a6/k3nig_NULLPTRXDE_2026-10-15_22_56_13_net10.0.trx`.
+
+### Nested write tokens and the whole held-token family (BP-R92, anchors R2-1)
+
+**What was still accepted.** The bundle final review round 2 (rev-c33-sound, F1) found z1 and z2, a
+store through a token whose referent itself holds write tokens. In `view struct VW { B: MutView[Holder];
+D: MutView[Holder] }`, a holder replaced out of `a.D` (its Box in scratch) is stored through `a.B`
+into outer storage. Both are accepted on origin/main and on `792691a08`; z2 is also accepted
+source-free in published-artifact mode. The oracle reads poison.
+
+SOUND-INT-2 found two more members of the family, also wrong code on origin/main:
+- z4: another input stored through `a.B`, a token inside a top-level token's referent;
+- z6: a list allocated in the callee's allocator parameter, which the caller passes as the scratch
+  allocator, stored through a token inside a taken aggregate.
+
+**Fix (fail closed for the whole family, ruling BP-R92, same owner).**
+`BorrowForwarding.tokenStore` classifies every store through a write token:
+- `CallerRetained`: the only token on the written path is a top-level token parameter, and its
+  referent can hold no write token. The caller retains its other arguments there (BP-R46 B).
+- `HeldToken`: every other store, held inside an aggregate or reached through another token's
+  referent. Its token is the **longest** token-typed prefix of the written place. The type walk
+  `referentTypeAt` reads through view payloads, so `a.B` and `g.A.B` are typed.
+
+A `HeldToken` store admits only a source under that same token, with no nested token on the
+destination path or the source path. A nested token is any token whose referent type is in
+`MirFacts.typesHoldingAny` over the write-token types and type parameters, or whose referent is
+unknown. The store's allocator-parameter backing is a dependency too (z6). The caller's
+`writeTokenRetentions` is unchanged.
+
+**Every admission condition left in `incomingDependencies`, and why it is sound with held and
+nested tokens:**
+1. **A value that is neither callable nor allocation-backed is not a dependency.** It carries no
+   allocation backing or capture loans. Its view loans are checked by `storesIncomingBorrow` and
+   `storesCarriedLoan`, independently of token nesting. A held token's allocator argument is the one
+   exception, and it is now a dependency (z6).
+2. **Own referent (`HeldToken`).** A source under the longest token prefix of the written place,
+   with no nested token on either path, stays in the same caller storage. That referent can hold no
+   token, so it reaches no other storage.
+3. **The same-root skip (`CallerRetained`).** The source lies inside the one top-level token's
+   referent, which holds no token. This is the same argument as condition 2.
+4. **`capturedTogether` (`CallerRetained` and Change targets only).** The closure's creator retains
+   its captures into each other (BP-R49) for a top-level token or a Change input. It is never
+   consulted for a held or nested token.
+5. **`retainedSource` (`CallerRetained` and Change targets only).** The caller enforces a stated or
+   inferred retention into the target argument. For a top-level token that argument's carrier is
+   its referent (`writeTokenRetentions`). It is never consulted for a held or nested token.
+6. **The top-level-token filter (`not tokenReferent || tokenCallable || uncoveredSource`).** The
+   caller retains each other argument into the referent, type-directed (BP-R46 B, BP-R74). A
+   callable from a token escapes (BP-R75). A source read through a token held inside an aggregate,
+   or through a nested token, escapes too, because the caller keeps only a top-level token's own
+   referent backing.
+7. **`tokenInput` (`CallerRetained`, values derived in the body).** A non-callable read through a
+   top-level token with no held or nested token on its path is the caller's `ReferentBacking`
+   retention (BP-R75). Every other read escapes (n5 and the nested source path).
+8. **A derived value with no input found by `inputRead` (`HeldToken`).** It is the body's own value.
+   Its allocation backing is either a local scratch region, checked by `storesLocalAllocation`, or a
+   parameter allocator, which is a dependency under condition 1 since z6.
+
+There is no Copy-type admission in `incomingDependencies`.
+
+**Diagnostic (anchors R2-1).** A store through a write token reports its own kind,
+`AllocationBackingEscape(ThroughWriteToken(holder, tokenPath, nested, sourceMode, holderMode))`.
+The text names the token path and the holder's real mode. It gives no `backed_by` advice, because no
+contract can name a token's referent:
+- "'Keep4' stores a value that keeps the allocation backing of Take input 'vh' through write token
+  'vh.V', which Take input 'vh' holds; the caller cannot retain into that token's referent";
+- "'Mv' … of Look input 'a' through a write token inside the referent of write token 'a', Look
+  input 'a'; …";
+- "'Move' … of Take input 'ss' through write token 'slot', Look input 'slot'; …".
+
+The advice is "pass each write token as its own parameter, or store the value in the caller".
+BorrowDiagnosticTests pins all three texts and asserts that no note contains `backed_by`.
+`IntoChangeInput` keeps only true Change-input targets. j2's first diagnostic moves from 17:144 to
+17:108: its `Replace` of an allocator-backed holder through `vw.W` is now rejected first.
+
+**Probes on both compilers** (base origin/main `62e65c837`; candidate this fix; exits read through
+pwsh):
+
+| Probe | origin/main | Candidate | Pinned as (`…-token-`) |
+| --- | --- | --- | --- |
+| z1 | accepted; oracle `0xDDDDDDDE` | SEM351 | `aggregate-nested-token` |
+| z2 | accepted; oracle `0xDDDDDDDE` | SEM351 | `nested-token-referent`; source-free `g10b/sf-scratch-claim-nested-token` (producer SEM351 in both library modes) |
+| z4 | accepted; oracle `0xDDDDDDDE` | SEM351 | `nested-token-other-input` |
+| z6 | accepted; oracle `0xDDDDDDDE` | SEM351 | `aggregate-token-allocator` |
+| each valid twin (outer storage) | 42 native and oracle | SEM351 (false rejection, residual row) | `<name>-outer`, and `sf-…-nested-token-valid` |
+| z3 (`take VW` by value) | SEM125 | SEM351 | not pinned (reviewer probe) |
+| z5 (a source token whose referent holds tokens) | SEM117 | SEM117 | not pinned (rejected earlier) |
+| z7 (a top-level token, allocator parameter) | accepted; oracle `0xDDDDDDDE` | SEM329 (caller) | not pinned |
+| k1 to k7 (tuple, Option, generic, nested, closure) | accepted, poison read (k3b SEM351) | SEM351, twins SEM351 | reviewer probes |
+
+**BP-R91's own-referent run pin.** It moves: it allocated its replacement in the allocator
+parameter, which is the z6 class. With a scratch allocator passed, it would leak scratch storage
+into the outer array, so it is now a false rejection of that class. The run pin
+`run/memory-safety/scratch-claim-container-token-aggregate-own-referent-valid` now holds the
+allocation-free form, which replaces with an empty holder: 42 native and oracle on both compilers.
+
+**BP-R38 against `792691a08`.** These ran on the temporary worktree's fix commit `f17949cfb`. The
+base used the INT compiler (code `b3c64207d`).
+- Matrix store: 3,182 cases on each side, all in common. The 10 verdict moves are all new BP-R92
+  mirrors:
+  - 5 unsafe z cases, including the source-free z2: accepted with a poison read, now SEM351.
+  - 5 outer twins: 42, now SEM351. These are the residual row.
+- The remaining changes are diagnostic only: 19 cases, all held-token pins of BP-R85 to BP-R91. 17
+  change text only (the new ThroughWriteToken wording). The two j2 pins (`aggregate-two-tokens`
+  and `-outer`) change position.
+- No other case moves.
+- Reviewer probe store: 234 cases, 0 verdict moves, 1 text change (`join/mutviewstruct`, the new
+  wording).
+- Source-free z2 in both library modes: `source-path` and `published-artifact`, both cases `ok`
+  (producer SEM351, `// expect-stage: producer`).
+
+**Focused runs on the fix commit**, counted from the TRX, with the filter: corpus,
+BorrowBaselineLedger, BorrowBaselineReplay, RuntimeOracle, BorrowRelationTests,
+BorrowRelationNativeTests, FfiTests, NativeConcurrencyTests, MirVerifierTests, BorrowDiagnosticTests
+and FactProducerGateTests.
+- **Shadow-assert:** 5,947 of 5,947 passed. TRX
+  `.buk/test-results/bdbfd3dd02b44f68b6d38f669ebea517/k3nig_NULLPTRXDE_2026-10-16_09_21_14_net10.0.trx`.
+- **Production:** 5,946 of 5,947 passed. TRX
+  `.buk/test-results/a5c3604a020849ff957ec63d2344ae22/k3nig_NULLPTRXDE_2026-10-16_09_46_26_net10.0.trx`.
+  - The one failure: "oracle scratch exits over a growing quarantine grow linearly", 169 ms then
+    923 ms. The machine was loaded, and the run took 25 minutes instead of about 7. That test
+    measures runtime-oracle timing, which this compiler change does not touch.
+  - Rerun once by itself: RuntimeOracleTests 80 of 80. TRX
+    `.buk/test-results/d5dbeeafb68b4ba490cfb273ce553f06/k3nig_NULLPTRXDE_2026-10-16_10_12_33_net10.0.trx`.
+    Recorded as infrastructure.
 
 ### LOOP (merge `745542c97`)
 
