@@ -1721,7 +1721,7 @@ function Invoke-FuzzTarget([string] $Target, [string] $Directory, [int] $RunSeed
         BUK_FUZZ_TARGET = $Target; BUK_FUZZ_SEED = "$RunSeed"; BUK_FUZZ_CASES = "$RunCases"; BUK_FUZZ_SECONDS = "$RunSeconds"
         BUK_FUZZ_OUTPUT = $Directory; BUK_FUZZ_CONTROL = $ControlName; BUK_FUZZ_DETECT = ($Detect -join ',')
     }
-    Invoke-FuzzTests 'FullyQualifiedName~FuzzTests.soak' $environment $Image (Join-Path $Directory 'results')
+    Invoke-FuzzTests 'FullyQualifiedName~FuzzSoakTests.soak' $environment $Image (Join-Path $Directory 'results')
     $record = Join-Path $Directory 'fuzz-run.json'
     if (-not (Test-Path -LiteralPath $record -PathType Leaf)) { throw "fuzz target $Target wrote no run record ($record)" }
     $run = Read-Json $record

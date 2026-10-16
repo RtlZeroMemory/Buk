@@ -6,8 +6,8 @@
 // `FuzzTests` pins FuzzReference on hand-written inputs (each conflict rule, kills, joins,
 // duplicates, the C05 dead alias and the reserved-but-not-active write), checks it against the
 // seeded DenseParity inputs inside its fragment, and runs each target for a small fixed budget.
-// The `soak` facts run only in a process `buk.ps1 fuzz` started (BUK_FUZZ_TARGET names the
-// target); elsewhere SoakFact reports them as skipped. The genuine twin checks the bki-relation
+// The `soak` facts do work only in a process `buk.ps1 fuzz` started (BUK_FUZZ_TARGET names the
+// target) and sit in the separate FuzzSoak class. The genuine twin checks the bki-relation
 // target end to end: the section seal (damaged copies) and structural descriptor admission
 // (re-sealed descriptor variants), each admitted variant run natively and in an oracle build.
 // Why and how:
@@ -22,16 +22,6 @@ open Buk.Base
 open Buk.Mir
 open Buk.Semantics
 open Xunit
-
-// A soak runs only inside `pwsh ./tools/buk.ps1 fuzz -Target <target>`, which sets
-// BUK_FUZZ_TARGET for the test process; everywhere else it is reported as skipped, so a suite run
-// never counts a soak that did nothing as a pass (P3-3 of the FUZZ member review).
-type SoakFactAttribute(target: string) as this =
-    inherit FactAttribute()
-
-    do
-        if Environment.GetEnvironmentVariable "BUK_FUZZ_TARGET" <> target then
-            this.Skip <- $"soak: runs only under pwsh ./tools/buk.ps1 fuzz -Target {target}"
 
 [<Trait("Slice", "borrow"); Trait("Category", "Fuzz")>]
 type FuzzTests() =
@@ -349,12 +339,6 @@ type FuzzTests() =
         Assert.Equal(3000, summary.Completed)
         Assert.True(summary.Findings.IsEmpty, FuzzCore.describe summary)
 
-    [<SoakFact("relation")>]
-    member _.``soak relation (buk.ps1 fuzz only)``() =
-        match FuzzCore.soakOptions FuzzRelation.target with
-        | None -> ()
-        | Some options -> FuzzRelation.run options |> ignore
-
     [<Fact>]
     member _.``bki-relation invariants name each hostile structure and pass genuine descriptors``() =
         let p index =
@@ -583,33 +567,6 @@ type FuzzTests() =
         let _, problems = FuzzTests.GenuineTwin(12, 12, 1)
         Assert.True(problems.IsEmpty, String.concat Environment.NewLine problems)
 
-    [<SoakFact("bki-relation")>]
-    member _.``soak bki-relation (buk.ps1 fuzz only)``() =
-        match FuzzCore.soakOptions FuzzBki.target with
-        | None -> ()
-        | Some options ->
-            FuzzBki.run options |> ignore
-            let budget = max 12 (options.Cases / 100)
-            let counts, problems = FuzzTests.GenuineTwin(budget, budget, options.Seed)
-
-            options.Output
-            |> Option.iter (fun directory ->
-                File.WriteAllText(
-                    Path.Combine(directory, "genuine-twin.json"),
-                    Text.Json.JsonSerializer.Serialize(
-                        {| schemaVersion = "buk.fuzz-genuine-twin.v1"
-                           seed = options.Seed
-                           damagedCopies = budget
-                           resealedVariants = budget
-                           counts = counts
-                           problems = problems |},
-                        Text.Json.JsonSerializerOptions(WriteIndented = true)
-                    )
-                    + "\n"
-                ))
-
-            Assert.True(problems.IsEmpty, String.concat Environment.NewLine problems)
-
     // F7g: BKI117 (canonical bytes) is not a fail-closed control. Every noncanonical spelling it
     // refuses (reordered or repeated sources, split source facts) normalizes to the descriptor of
     // the canonical rows, so removing it would admit identical facts, which no fail-closed oracle
@@ -637,3 +594,44 @@ type FuzzTests() =
                 |> Helpers.get
                 |> RelationDescriptor.relations
             )
+
+// The soak entries that `pwsh ./tools/buk.ps1 fuzz -Target <target>` drives (it sets
+// BUK_FUZZ_TARGET for the test process). They live in their own class and category, FuzzSoak,
+// so the counted Category=Fuzz selection never includes an entry that soaked nothing (P3-3 of
+// the FUZZ member review). xUnit skips are not used: the harness's TRX evidence check refuses a
+// run whose skipped results vstest leaves out of its notExecuted counter.
+[<Trait("Slice", "borrow"); Trait("Category", "FuzzSoak")>]
+type FuzzSoakTests() =
+
+    [<Fact>]
+    member _.``soak relation (buk.ps1 fuzz only)``() =
+        match FuzzCore.soakOptions FuzzRelation.target with
+        | None -> ()
+        | Some options -> FuzzRelation.run options |> ignore
+
+    [<Fact>]
+    member _.``soak bki-relation (buk.ps1 fuzz only)``() =
+        match FuzzCore.soakOptions FuzzBki.target with
+        | None -> ()
+        | Some options ->
+            FuzzBki.run options |> ignore
+            let budget = max 12 (options.Cases / 100)
+            let counts, problems = FuzzTests.GenuineTwin(budget, budget, options.Seed)
+
+            options.Output
+            |> Option.iter (fun directory ->
+                File.WriteAllText(
+                    Path.Combine(directory, "genuine-twin.json"),
+                    Text.Json.JsonSerializer.Serialize(
+                        {| schemaVersion = "buk.fuzz-genuine-twin.v1"
+                           seed = options.Seed
+                           damagedCopies = budget
+                           resealedVariants = budget
+                           counts = counts
+                           problems = problems |},
+                        Text.Json.JsonSerializerOptions(WriteIndented = true)
+                    )
+                    + "\n"
+                ))
+
+            Assert.True(problems.IsEmpty, String.concat Environment.NewLine problems)
