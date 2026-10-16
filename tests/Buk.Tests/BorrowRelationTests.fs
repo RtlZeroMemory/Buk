@@ -532,7 +532,9 @@ type BorrowRelationTests() =
                   Imports = Map.empty
                   InterfaceMethods = Map.empty
                   Definitions = Map.empty
-                  CallableRelations = fun _ -> RelationDescriptor.independent }
+                  CallableRelations = fun _ -> RelationDescriptor.independent
+                  AllocationBacked = (fun _ -> false)
+                  CarriesBacking = (fun _ -> false) }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -854,7 +856,9 @@ type BorrowRelationTests() =
                   Imports = Map.empty
                   InterfaceMethods = Map.empty
                   Definitions = Map.empty
-                  CallableRelations = fun _ -> RelationDescriptor.independent }
+                  CallableRelations = fun _ -> RelationDescriptor.independent
+                  AllocationBacked = (fun _ -> false)
+                  CarriesBacking = (fun _ -> false) }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -1446,7 +1450,9 @@ type BorrowRelationTests() =
                   Imports = Map.empty
                   InterfaceMethods = Map.empty
                   Definitions = Map.empty
-                  CallableRelations = fun _ -> RelationDescriptor.independent }
+                  CallableRelations = fun _ -> RelationDescriptor.independent
+                  AllocationBacked = (fun _ -> false)
+                  CarriesBacking = (fun _ -> false) }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -1546,7 +1552,9 @@ type BorrowRelationTests() =
                   Imports = Map.empty
                   InterfaceMethods = Map.empty
                   Definitions = Map.ofList [ mutView, definition ]
-                  CallableRelations = fun _ -> RelationDescriptor.independent }
+                  CallableRelations = fun _ -> RelationDescriptor.independent
+                  AllocationBacked = (fun _ -> false)
+                  CarriesBacking = (fun _ -> false) }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -1632,7 +1640,9 @@ type BorrowRelationTests() =
               Imports = Map.empty
               InterfaceMethods = Map.empty
               Definitions = Map.empty
-              CallableRelations = fun _ -> Unchecked.defaultof<_> }
+              CallableRelations = fun _ -> Unchecked.defaultof<_>
+              AllocationBacked = (fun _ -> false)
+              CarriesBacking = (fun _ -> false) }
 
         let boundary: BorrowModel.BorrowBoundaryFacts =
             { Calls = calls
@@ -2613,6 +2623,99 @@ type BorrowRelationTests() =
 
         Assert.Contains(UnsatisfiedSuspensionContext(at, local, NoSendRequired), migrating.Errors)
         Assert.Contains(UnsatisfiedSuspensionContext(at, local, ThreadLocalRequired), migrating.Errors)
+
+    // T2.8 (C21) tripwire. The production resume policy keeps every resume on the suspending
+    // native thread, which is sound only while Std.Runtime admits one worker. The check parses
+    // the runtime source with the compiler's own parser: the bound must be the literal 1 and
+    // RuntimeConfig.Create must reject `workers > MaximumSupportedWorkers`. Raising the bound or
+    // dropping the guard fails this test until the policy is derived from runtime facts (the
+    // multi-worker async sprint), so the dormant assumption cannot change silently.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Async")>]
+    member _.``production resume policy is pinned to the one-worker runtime bound``() =
+        let tripwire (text: string) : string list =
+            let tree = Parser.parse (Helpers.source text)
+
+            let bound =
+                tree.Constants
+                |> List.filter (fun constant ->
+                    constant.Name
+                    |> Option.exists (fun name -> name.Text = "MaximumSupportedWorkers"))
+
+            let boundProblems =
+                match bound with
+                | [ { Value = IntegerExpression token } ] when token.Text = "1" -> []
+                | [ _ ] -> [ "MaximumSupportedWorkers is not the literal 1" ]
+                | _ -> [ "MaximumSupportedWorkers is not declared exactly once" ]
+
+            let rec statements (body: StatementSyntax list) =
+                body
+                |> List.collect (fun statement ->
+                    statement
+                    :: (SyntaxParts.statement statement
+                        |> List.collect (function
+                            | SyntaxPart.Statement nested -> statements [ nested ]
+                            | SyntaxPart.Expression _ -> [])))
+
+            let rejectsUnsupportedWorkers =
+                function
+                | ExpressionStatement(FailExpression(MemberExpression(_, Some error, _), _), _) ->
+                    error.Text = "UnsupportedWorkerCount"
+                | _ -> false
+
+            let guarded (statement: StatementSyntax) =
+                match statement with
+                | IfStatement(BinaryExpression(NameExpression workers, GreaterThan, NameExpression limit, _),
+                              yes,
+                              _,
+                              _,
+                              _) ->
+                    workers.Text = "workers"
+                    && limit.Text = "MaximumSupportedWorkers"
+                    && List.exists rejectsUnsupportedWorkers yes
+                | _ -> false
+
+            let create =
+                tree.Types
+                |> List.collect _.Methods
+                |> List.filter (fun method -> method.Name |> Option.exists (fun name -> name.Text = "Create"))
+
+            let guardProblems =
+                if
+                    create
+                    |> List.exists (fun method -> statements method.Body |> List.exists guarded)
+                then
+                    []
+                else
+                    [ "no Create rejects workers > MaximumSupportedWorkers with UnsupportedWorkerCount" ]
+
+            List.map (fun (diagnostic: SyntaxDiagnostic) -> diagnostic.Message) tree.Diagnostics
+            @ boundProblems
+            @ guardProblems
+
+        Assert.Equal(SameExecutionContextSameNativeThread, BorrowSolve.productionResumePolicy)
+
+        let runtime =
+            Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, "lib", "Std.Runtime", "src", "runtime.buk")
+
+        let text = File.ReadAllText runtime
+        Assert.Empty(tripwire text)
+
+        // Sensitivity: the same check fails on a raised bound and on a removed guard.
+        let raised =
+            text.Replace("const MaximumSupportedWorkers: usize = 1;", "const MaximumSupportedWorkers: usize = 2;")
+
+        Assert.NotEqual<string>(text, raised)
+        Assert.Equal<string list>([ "MaximumSupportedWorkers is not the literal 1" ], tripwire raised)
+
+        let unguarded =
+            text.Replace("if workers > MaximumSupportedWorkers", "if workers > MaximumSupportedCapacity")
+
+        Assert.NotEqual<string>(text, unguarded)
+
+        Assert.Equal<string list>(
+            [ "no Create rejects workers > MaximumSupportedWorkers with UnsupportedWorkerCount" ],
+            tripwire unguarded
+        )
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Async")>]
     member _.``Shared Get view crosses suspension while its strong claim remains live``() =
@@ -5506,7 +5609,9 @@ export func Main(): i32 {{
               Imports = Map.empty
               InterfaceMethods = Map.empty
               Definitions = allocationDefinitions
-              CallableRelations = fun _ -> RelationDescriptor.independent }
+              CallableRelations = fun _ -> RelationDescriptor.independent
+              AllocationBacked = (fun _ -> false)
+              CarriesBacking = (fun _ -> false) }
 
         let boundary: BorrowModel.BorrowBoundaryFacts =
             { Calls = calls

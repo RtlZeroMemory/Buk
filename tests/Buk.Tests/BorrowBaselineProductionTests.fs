@@ -517,6 +517,118 @@ type BorrowBaselineProductionTests() =
                                 | _ -> false))
                 ))
 
+    // BORROW-CORE-001 T2.10 (C20) cannot-target pin. Place cleanups have one producer, the
+    // canonical rollback origins of a suspending invoke (MirTransforms): the place a retiring Take
+    // pass of that invoke moves. Over every await plan of each accepted case, every place cleanup
+    // is rooted in a body local or a Take parameter (never a Look or Change parameter place, whose
+    // moves at a suspension are rejected first), equals a place its own invoke moves with a
+    // retiring Take pass, and a Take parameter root is taken by the function's access summary, so
+    // the registration (summary-invisible in MirSummaryScheduler) adds no unsummarized access.
+    [<Theory;
+      InlineData("fixture:c20-static-field");
+      InlineData("fixture:c20-whole-local");
+      InlineData("check/borrow-core-exits/c20-take-field-pending-take.buk");
+      Trait("Category", "BorrowCore");
+      Trait("Category", "BorrowBaselineExperiment")>]
+    member _.``cancellation place cleanups target only places their invoke moves``(case: string) =
+        let root = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let path =
+            if case.StartsWith("fixture:", StringComparison.Ordinal) then
+                Path.Combine(root, "tests", "fixtures", "borrow-baseline", case.Substring 8 + ".buk")
+            else
+                case
+
+        PrimitiveParity.caseSession "borrow-core-exits" path (fun session ->
+            let ready = session.Mir() |> Helpers.get |> Pipeline.value
+
+            let rec transferred (value: MirValue) : MirRollbackPlace option =
+                match value.Kind with
+                | MirLoadLocal local ->
+                    Some
+                        { Root = local
+                          FieldPath = []
+                          Type = value.Type }
+                | MirField(receiver, field) ->
+                    transferred receiver
+                    |> Option.map (fun place ->
+                        { place with
+                            FieldPath = place.FieldPath @ [ receiver.Type, field ]
+                            Type = value.Type })
+                | MirTransfer(true, _, inner) -> transferred inner
+                | MirPass(_, Take, true, _, passed) -> transferred passed
+                | _ -> None
+
+            let rec retiringTakes (value: MirValue) =
+                match value.Kind with
+                | MirPass(_, Take, true, _, passed) -> Option.toList (transferred passed)
+                | _ -> []
+
+            let cleanups =
+                [ for function' in ready.Functions do
+                      for point in function'.AwaitPlan do
+                          for plan in point.Cancellation :: Option.toList point.InvokeCancellation do
+                              for action in plan.Actions do
+                                  match action with
+                                  | MirStaticPlaceCleanup(place, _)
+                                  | MirIntrinsicPlaceCleanup(place, _)
+                                  | MirCallablePlaceCleanup place -> yield function', point, place
+                                  | _ -> () ]
+
+            let wholeCleanups =
+                ready.Functions
+                |> List.exists (fun function' ->
+                    function'.AwaitPlan
+                    |> List.exists (fun point ->
+                        point.Cancellation :: Option.toList point.InvokeCancellation
+                        |> List.exists (fun plan ->
+                            plan.Actions
+                            |> List.exists (function
+                                | MirStaticCleanup _
+                                | MirIntrinsicCleanup _
+                                | MirCallableCleanup _ -> true
+                                | _ -> false))))
+
+            if case = "fixture:c20-whole-local" then
+                Assert.Empty cleanups
+                Assert.True(wholeCleanups, "the whole-local control has no whole-local cancellation cleanup")
+            else
+                Assert.NotEmpty cleanups
+
+            for function', point, place in cleanups do
+                Assert.NotEmpty place.FieldPath
+
+                let moved =
+                    point.InvokeBlockId
+                    |> Option.bind (fun invoke -> function'.Blocks |> List.tryFind (fun block -> block.Id = invoke))
+                    |> Option.bind _.Terminator
+                    |> Option.map (MirTerminator.values >> List.collect retiringTakes)
+                    |> Option.defaultValue []
+
+                Assert.Contains(place, moved)
+
+                match
+                    function'.Parameters
+                    |> List.tryFindIndex (fun parameter -> parameter.LocalId = place.Root)
+                with
+                | None -> ()
+                | Some index ->
+                    let parameter = function'.Parameters[index]
+                    Assert.Equal(Take, parameter.Mode)
+
+                    let taken =
+                        AccessSummary.accesses function'.AccessSummary
+                        |> List.filter (fun access -> access.AccessKind = AccessTake && access.Target.Path.IsEmpty)
+                        |> List.map _.Target.Root
+
+                    Assert.True(
+                        List.contains (ParameterRoot index) taken,
+                        sprintf
+                            "summary %A does not take parameter %d"
+                            (AccessSummary.accesses function'.AccessSummary)
+                            index
+                    ))
+
     [<Theory;
       InlineData("wrong-id");
       InlineData("wrong-stage");

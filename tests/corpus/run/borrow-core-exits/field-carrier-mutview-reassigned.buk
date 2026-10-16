@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CORE-001 T2.11 valid twin of field-carrier-mutview-branch-reassigned: `w` is
+// reassigned to a view of `b` on every path, so no definition carrying the loan of `a` reaches
+// the write through `w.V`; reading `a` directly is accepted and the write lands in `b`.
+module Main;
+struct Cell { Value: i32; }
+view struct Wrap { V: MutView[Cell]; }
+export func Main(): i32
+{
+    var a: [Cell; 1] = [Cell { Value: 1 }];
+    var b: [Cell; 1] = [Cell { Value: 2 }];
+    var sa = a.AsMutableSpan();
+    var sb = b.AsMutableSpan();
+    let ma = match sa.GetMutChecked(0) { .Some(v) => v, .None => trap, };
+    let mb = match sb.GetMutChecked(0) { .Some(v) => v, .None => trap, };
+    var w = Wrap { V: ma };
+    w = Wrap { V: mb };
+    let seen = a[0].Value;
+    w.V.Value = 41;
+    return seen + b[0].Value;
+}

@@ -131,6 +131,75 @@ module internal BorrowCalls =
                     callee.AccessSummary,
                 arguments)
 
+    /// BP-R105 (T2.12b): whether a call reads a required contract, a callable type's or an
+    /// interface slot's, rather than a body's: an implementation refines such a contract
+    /// without stating its allocation backing, because refinement drops unlent backing and
+    /// view-free Take transfers (BoundaryRelations.refinesWith; callers assume it of every
+    /// allocation-backed argument). `blockAt` resolves an invoke result's predecessor.
+    let internal readsContract (blockAt: BlockId -> MirBlock option) (value: MirValue) =
+        match BorrowForms.call value with
+        | ValueCall.CallableCall _
+        | ValueCall.InterfaceCall _ -> true
+        | ValueCall.InvokedCall predecessor ->
+            blockAt predecessor
+            |> Option.bind _.Terminator
+            |> Option.exists (function
+                | MirCallableInvoke _
+                | MirInterfaceInvoke _
+                | MirInterfaceInvokeNoPanic _
+                | MirInterfaceInvokePanic _
+                | MirInterfaceInvokeFailurePanic _ -> true
+                | _ -> false)
+        | ValueCall.DirectCall _
+        | ValueCall.ScopeCall _
+        | ValueCall.NotACall -> false
+
+    // BP-R105 (T2.12b): the inference reading of a call through a required contract
+    // (readsContract). A contract that states no result fact leaves the result to the
+    // caller default (BorrowRecovery.undescribedBacking), and inference reads it as
+    // independent so the inferring body's own callers apply that default in turn. A
+    // contract that describes the result would read as exact, so an allocation-backed
+    // result is also backed by every argument whose value can hold unstated allocation
+    // backing (an allocation-backed value or a callable, the callable's environment
+    // included): the caller default, stated in the inferring body's summary. A view
+    // argument needs none, since refinement compares what is lent; a Take source reads
+    // as a transfer (BoundarySignature.isTransferSource).
+    let private contractBacking
+        (context: BorrowCallFacts)
+        (signature: BoundarySignature)
+        resultType
+        relations
+        arguments
+        =
+        let atoms = RelationDescriptor.relations relations
+
+        let describes =
+            atoms
+            |> List.exists (function
+                | Owned { Root = ResultRoot }
+                | SharedBorrow({ Root = ResultRoot }, _)
+                | ExclusiveBorrow({ Root = ResultRoot }, _)
+                | BackedBy({ Root = ResultRoot }, _)
+                | InvalidatedBy({ Root = ResultRoot }, _)
+                | RetainedUntil({ Root = ResultRoot }, _)
+                | GenerationBound({ Root = ResultRoot }, _) -> true
+                | _ -> false)
+
+        let sources =
+            arguments
+            |> List.indexed
+            |> List.filter (fun (_, (argument: MirValue)) -> context.CarriesBacking argument.Type)
+            |> List.map (fun (index, _) ->
+                { Root = BoundarySignature.indexRoot signature.HasReceiver index
+                  Path = [] })
+
+        if not describes || not (context.AllocationBacked resultType) || sources.IsEmpty then
+            relations
+        else
+            atoms @ [ BackedBy({ Root = ResultRoot; Path = [] }, sources) ]
+            |> RelationDescriptor.create
+            |> Result.defaultWith (fun _ -> invalidOp "contract backing relations are not canonical")
+
     let private callableValue (context: BorrowCallFacts) (value: MirValue) arguments =
         Map.tryFind value.Type context.Definitions
         |> Option.bind (fun definition ->
@@ -916,8 +985,16 @@ module internal BorrowCalls =
             | ValueCall.CallableCall _
             | ValueCall.NotACall -> false
 
+        let contract = readsContract (fun block -> Map.tryFind block context.Blocks) value
+
         resolvedCall context value
         |> Option.map (fun ((signature: BoundarySignature), resultType, relations, _, arguments) ->
+            let relations =
+                if contract then
+                    contractBacking context.Boundary.Calls signature resultType relations arguments
+                else
+                    relations
+
             signature, resultType, relations, arguments, isForeign)
 
     let borrowsResult ((signature: BoundarySignature), _, relations, _, _) =

@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207 @ 18:63
+// expect-error: SEM207 @ 18:70
+// BORROW-CORE-001 T2.10 (C20) cannot-target pin: a field of a Change parameter moved into a
+// pending suspending call would make the call's cancellation cleanup target a Change parameter
+// place. The move out leaves the caller's place moved out at the suspension, so it is rejected at
+// the suspension (and at the exit) before any place cleanup exists.
+module Main;
+struct Cell { Value: i32; }
+@must_drop struct Resource
+{
+    Target: MutView[Cell];
+    @cleanup func Close(take self) { self.Target.Value = 7; }
+}
+struct Holder { Value: Resource; }
+interface Waiter { func Wait(self, take value: Resource): i32 suspends always [pure, noalloc, no_panic, no_trap]; }
+func Run(waiter: erased Waiter, change holder: Holder): i32 { return await waiter.Wait(take holder.Value); }
+export func Main(): i32 { return 42; }

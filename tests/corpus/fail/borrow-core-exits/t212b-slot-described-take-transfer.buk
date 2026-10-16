@@ -1,0 +1,30 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 27:9
+// BORROW-CORE-001 T2.12b (BP-R105, JOINS gate F1) a12: an interface slot describing its result
+// (.SharedFrom(a)), called through a generic; the member's view-free Take transfer is dropped by refinement,
+// so the slot call reads the result as backed by the taken List and the generic's summary states it. Before
+// the fix: build 0, native 7, oracle poison.
+module Main;
+struct Pair[T] { A: Span[T]; L: List[T]; }
+interface Passer { func Pass(self, take l: List[u32], a: Span[u32]): Pair[u32] [relation result = .SharedFrom(a)]; }
+struct Plain { Value: i32; }
+conform Plain to Passer
+{
+    func Pass(self, take l: List[u32], a: Span[u32]): Pair[u32] { return Pair[u32] { A: a, L: take l }; }
+}
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(): u32 { var z: [u32; 64] = [7; 64]; var i: usize = 0; var s: u32 = 0; while i < 64 { z[i] = 7; s = s + z[i]; i = i + 1; } return s; }
+func PassThrough[S](source: S, take l: List[u32], a: Span[u32]): Pair[u32] requires S: Passer { return source.Pass(take l, a); }
+func Make(x: Span[u32], in storage: Allocator): Pair[u32]
+{
+    scratch 128 as temp
+    {
+        var l = List[u32].Create(4, in: temp) catch { _ => panic, };
+        let plain = Plain { Value: 1 };
+        var p = PassThrough(plain, take l, x);
+        p.L.AddReserved(42);
+        return take p;
+    }
+}
+export func Main(in storage: Allocator): i32 { let x: [u32; 1] = [1]; let p = Make(x.AsSpan()); let c = Clobber(); return i32.Truncate(Head(p.L.AsSpan())); }
