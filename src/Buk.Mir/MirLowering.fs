@@ -726,7 +726,9 @@ module internal MirLowering =
                       Type = builtins.Bool })
                 |> negate
 
-        let projectedType subjectType fieldType =
+        // A field below a View or MutView subject is lent: its projection has the view of the
+        // field type, or None when that application is missing.
+        let tryProjectedType subjectType fieldType =
             let template =
                 match Map.tryFind subjectType typeDefinitions |> Option.map _.Kind with
                 | Some(HirView _) -> Some builtins.View
@@ -735,10 +737,24 @@ module internal MirLowering =
 
             match template with
             | Some template when template = builtins.View || template = builtins.MutView ->
-                Map.tryFind (template, [ fieldType ]) typeApplicationsByKey
-                |> Option.map _.TypeId
-                |> Option.defaultValue fieldType
-            | _ -> fieldType
+                Map.tryFind (template, [ fieldType ]) typeApplicationsByKey |> Option.map _.TypeId
+            | _ -> Some fieldType
+
+        // Shape queries (pattern space, Copy and cleanup questions) also ask about fields no
+        // pattern names; those keep the field type when no lent view was requested.
+        let projectedType subjectType fieldType =
+            tryProjectedType subjectType fieldType |> Option.defaultValue fieldType
+
+        // The type of a projection a pattern reads (a binding, a nested test). The
+        // binder lends it and declaration completion demands it for every instantiation
+        // (ExecutionBodyDependencies.PatternProjections), so a miss is a lowering invariant
+        // failure, never a fallback to the unlent field type (MIR022, TV-18).
+        // A wildcard reads nothing, so its (unused) projection keeps the shape-query type.
+        let patternProjectionType pattern subjectType fieldType =
+            match pattern, tryProjectedType subjectType fieldType with
+            | _, Some typeId -> typeId
+            | HirWildcard, None -> fieldType
+            | _, None -> invalidOp "pattern projection below a view has no lent view application"
 
         let isBorrowingView typeId =
             match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
@@ -772,14 +788,14 @@ module internal MirLowering =
                 |> List.collect (fun (field, pattern) ->
                     patternBindings
                         { Kind = MirCasePayload(subject, caseId, field.FieldId, false)
-                          Type = projectedType subject.Type field.Type }
+                          Type = patternProjectionType pattern subject.Type field.Type }
                         pattern)
             | HirProductPattern(_, patternFields) ->
                 patternFields
                 |> List.collect (fun (fieldId, pattern) ->
                     patternBindings
                         { Kind = MirField(subject, fieldId)
-                          Type = projectedType subject.Type fieldDefinitions[fieldId].Type }
+                          Type = patternProjectionType pattern subject.Type fieldDefinitions[fieldId].Type }
                         pattern)
 
         // The locals each enclosing scope declares: a nested statement list, a
@@ -1317,14 +1333,14 @@ module internal MirLowering =
                 List.zip definition.Fields payload
                 |> List.map (fun (field, pattern) ->
                     { Kind = MirCasePayload(subject, caseId, field.FieldId, false)
-                      Type = projectedType subject.Type field.Type },
+                      Type = patternProjectionType pattern subject.Type field.Type },
                     pattern)
                 |> branchPatterns payloadBlock success failure
             | HirProductPattern(_, patternFields) ->
                 patternFields
                 |> List.map (fun (fieldId, pattern) ->
                     { Kind = MirField(subject, fieldId)
-                      Type = projectedType subject.Type fieldDefinitions[fieldId].Type },
+                      Type = patternProjectionType pattern subject.Type fieldDefinitions[fieldId].Type },
                     pattern)
                 |> branchPatterns block success failure
 

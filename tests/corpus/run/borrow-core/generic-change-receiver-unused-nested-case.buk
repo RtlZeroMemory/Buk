@@ -1,0 +1,22 @@
+// TV-19: a nested case pattern through a generic `change self` receiver tests the lent MutView[Option[T]] payload
+// and binds an unused MutView[T]; completion demands every lent level of the path, not only the binding's.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+struct Bag[T] {
+    Item: Option[Option[T]];
+    func F(change self, take t: T): i32
+    {
+        if self.Item is .Some(.Some(x)) { Drop[T](take t); return 2; }
+        Drop[T](take t);
+        return 1;
+    }
+}
+func Drop[T](take t: T) { return; }
+export func Main(): i32
+{
+    var b = Bag[i32] { Item: .Some(.Some(5)) };
+    var c = Bag[i32] { Item: .Some(.None) };
+    return b.F(1) + c.F(2) + 39;
+}

@@ -7513,7 +7513,63 @@ module internal DeclarationCompletion =
                   RecordsRequests = false }
                 (fun () ->
                     dependencies.Types
-                    |> List.iter (fun typeId -> substituteType substitution typeId |> ignore)))
+                    |> List.iter (fun typeId -> substituteType substitution typeId |> ignore)
+
+                    // A pattern node below a View or MutView subject is projected as the lent
+                    // view of its field type (BodyBinding.bindPattern, MirLowering
+                    // projectedPatternType); demand it here even when no expression reads
+                    // the binding (TV-18).
+                    dependencies.PatternProjections
+                    |> List.iter (fun (subjectType, steps) ->
+                        let viewOf typeId =
+                            match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
+                            | true, { Template = BuiltinTemplate(BuiltinView | BuiltinMutView as template)
+                                      Arguments = [ payload ] } -> Some(template, payload)
+                            | _ -> None
+
+                        // The binder's definition query (BodyBinding.tryDefinition) for case
+                        // and field types.
+                        let fieldType owner step =
+                            findDefinition state bindInitializer owner
+                            |> Result.toOption
+                            |> Option.flatten
+                            |> Option.bind (fun definition ->
+                                match step with
+                                | ExecutionPatternStep.CasePayload(caseId, index) ->
+                                    definition.Cases
+                                    |> List.tryFind (fun case -> case.CaseId = caseId)
+                                    |> Option.bind (fun case -> List.tryItem index case.Fields)
+                                    |> Option.map _.Type
+                                | ExecutionPatternStep.ProductField fieldId ->
+                                    definition.Fields
+                                    |> List.tryFind (fun field -> field.FieldId = fieldId)
+                                    |> Option.map _.Type)
+
+                        // The walk stays on template types; a lent level is the pair (view
+                        // template, payload) so no template view application is requested.
+                        let rec walk lent typeId steps =
+                            match steps with
+                            | [] -> Some(lent, typeId)
+                            | step :: rest ->
+                                let template, owner =
+                                    match lent with
+                                    | Some template -> Some template, typeId
+                                    | None ->
+                                        match viewOf typeId with
+                                        | Some(template, payload) -> Some template, payload
+                                        | None -> None, typeId
+
+                                fieldType owner step |> Option.bind (fun field -> walk template field rest)
+
+                        match walk None subjectType steps with
+                        | Some(Some template, payload) ->
+                            requestApplicationCore
+                                state
+                                (BuiltinTemplate template)
+                                [ substituteType substitution payload ]
+                            |> ignore
+                        | Some(None, typeId) -> substituteType substitution typeId |> ignore
+                        | None -> ())))
 
         // Two explicit type-ascribed arms that this instantiation normalizes to one
         // member make the later one a now-duplicate (ERROR-COMPOSE-001). Generated
