@@ -2375,7 +2375,10 @@ type MustDropUseTests() =
         let prototypeId = (functionNamed prototypeName).FunctionId
 
         let reclaimedType (prototype: MirFunction) =
-            if shape = "other" then builtins.I32 else prototype.Parameters[1].Type
+            if shape = "other" then
+                builtins.I32
+            else
+                prototype.Parameters[1].Type
 
         let erased = Helpers.codegenReadySource source |> Pipeline.value
 
@@ -2484,11 +2487,21 @@ type MustDropUseTests() =
         let compiled = compile consumer |> Helpers.get
 
         let executable =
-            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] (Path.Combine(root, "source-free"))
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
 
         Assert.Equal(42, Helpers.run executable)
 
-        match compile (prelude + "export func Main(): i32 { use cell = Pass(Cell { Value: 42 }); return cell.Value; }") with
-        | Error(ConsumerDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+        match
+            compile (
+                prelude
+                + "export func Main(): i32 { use cell = Pass(Cell { Value: 42 }); return cell.Value; }"
+            )
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
         | Error failure -> failwithf "unexpected source-free failure: %A" failure
         | Ok _ -> failwith "a source-free unbounded generic admitted a MustDrop argument"

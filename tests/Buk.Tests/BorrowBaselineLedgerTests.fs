@@ -1824,6 +1824,13 @@ type BorrowBaselineLedgerTests() =
             Assert.Fail($"the h27 HIR027 probe now reports user diagnostics: %A{diagnostics}")
         | Error failure -> Assert.Contains("HIR027 loop body retires outer local", $"%A{failure}")
 
+        // BP-R112: an unused generic payload binding through `change self` (OWNERSHIP trace).
+        match build "roadmap/assessments/borrow-precision-001/members/probes/mir022-is-binding.buk" with
+        | Ok _ -> Assert.Fail "the MIR022 probe compiled; re-adjudicate its census row"
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Fail($"the MIR022 probe now reports user diagnostics: %A{diagnostics}")
+        | Error failure -> Assert.Contains("MIR022 invalid case payload projection", $"%A{failure}")
+
     [<Fact>]
     member _.``retained sources live marks stubs and pins reconcile``() =
         let failures =

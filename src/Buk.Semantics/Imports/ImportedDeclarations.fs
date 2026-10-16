@@ -203,7 +203,9 @@ module ImportedDeclarations =
                                                     | InvokedContract _ ->
                                                         Some(Invoked(resolveType method'.Parameters[index].TypeKey))
                                                     | ReclaimedContract _ ->
-                                                        Some(Reclaimed(resolveType method'.Parameters[index].TypeKey)))
+                                                        Some(
+                                                            Reclaimed(resolveType method'.Parameters[index].TypeKey)
+                                                        ))
 
                                             if values |> List.forall Option.isSome then
                                                 Some(index, values |> List.choose id)

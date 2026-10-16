@@ -774,7 +774,9 @@ module internal BoundFlow =
         let problems = ResizeArray<TextRange * TypeId>()
         let place = emptyCasePlace
 
-        let loops = OwnershipObligations.EmptyCaseLoopFrames<(LocalId * FieldId list) * CaseId>()
+        let loops =
+            OwnershipObligations.EmptyCaseLoopFrames<(LocalId * FieldId list) * CaseId>()
+
         let join = OwnershipObligations.emptyCaseJoin
 
         let invalidate local facts =

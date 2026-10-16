@@ -1595,7 +1595,9 @@ module internal HirCallContracts =
                                               | Reclaimed typeId ->
                                                   typeId <> method'.ParameterTypes[index]
                                                   || not (validType typeId)
-                                                  || HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions) typeId)))
+                                                  || HirTypes.isMustDropWithFacts
+                                                      (builtins, fixedArrays, typeDefinitions)
+                                                      typeId)))
                             || method'.RelationApplications.Length
                                <> (method'.RelationApplications |> List.map _.Name |> Set.ofList |> Set.count)
                             || (RelationDescriptor.validateSignature

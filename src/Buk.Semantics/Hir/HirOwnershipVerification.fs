@@ -155,7 +155,10 @@ module internal HirOwnershipVerification =
 
         if not (canImplicitlyRetire storedType) && not oldEmpty then
             Error "HIR044 field update discarding an obligation requires a proven empty active case"
-        elif not (dispositionCopy storedType) && context.ExactCleanupOwners.Contains storedType then
+        elif
+            not (dispositionCopy storedType)
+            && context.ExactCleanupOwners.Contains storedType
+        then
             Error "HIR044 field update cannot discard an independent cleanup owner"
         else
             let updated =
@@ -189,7 +192,8 @@ module internal HirOwnershipVerification =
             if blockProblem.IsNone then
                 blockProblem <- Some problem
 
-        let loops = OwnershipObligations.EmptyCaseLoopFrames<(LocalId * FieldId list) * CaseId>()
+        let loops =
+            OwnershipObligations.EmptyCaseLoopFrames<(LocalId * FieldId list) * CaseId>()
 
         let rec effects facts (value: HirExpression) =
             match value.Kind with

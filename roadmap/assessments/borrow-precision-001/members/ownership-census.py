@@ -10,7 +10,7 @@ Run from the worktree root:
    file must be in `git diff --name-only <base>`.
 3. Adjudicates the rows this member's tasks own (mechanism verdict, reason, trigger, flipped pins).
    contractRepair (with the member review evidence) is added after the member review.
-4. Adds the open row internal/generic-payload-projection-change-receiver-MIR022 (BP-R112, owner
+4. Adds the open row internal-error/generic-payload-projection-change-receiver-MIR022 (BP-R112, owner
    Sprint 2 TOTAL-VERIFY).
 5. Recomputes the accounting counters.
 Idempotent: a second run changes nothing.
@@ -40,6 +40,7 @@ changed = set(git('diff', '--name-only', base).split())
 with open(CENSUS, encoding='utf-8') as handle:
     census = json.load(handle)
 rows = {row['id']: row for row in census['rows']}
+base_rows = {row['id']: row for row in json.loads(git('show', base + ':' + CENSUS))['rows']}
 cases = {case['id']: case for case in census['cases']}
 report = []
 
@@ -94,10 +95,12 @@ for case in census['cases']:
 
 # 2c. File and package cases through the borrow-matrix census projection.
 renamed_new = set(MOVED.values())
+PROBES = 'roadmap/assessments/borrow-precision-001/members/probes/'
+PROBE_CASES = [PROBES + 'mir022-' + name + '.buk' for name in ['is-binding', 'match-binding', 'nested-branch']]
 projected_paths = sorted({case['path'] for case in census['cases']
                           if case['kind'] != 'test-method' and (case['path'] in changed or case['path'] in renamed_new
                                                                 or any(path.startswith(case['path'].rstrip('/') + '/')
-                                                                       for path in changed))})
+                                                                       for path in changed))} | set(PROBE_CASES))
 os.makedirs('.buk/ownership-census', exist_ok=True)
 with open('.buk/ownership-census/census-paths.json', 'w', encoding='utf-8') as handle:
     json.dump(projected_paths, handle)
@@ -127,6 +130,19 @@ for case in census['cases']:
                     report.append('  observations to history ' + row['id'] + ' (' + str(len(moved)) + ')')
 
 
+# 2d. The MIR022 probes are new retained file cases of the new row (BP-R112).
+for probe in PROBE_CASES:
+    if probe not in cases:
+        fresh = projected[probe]
+        case = {'id': probe, 'kind': 'file', 'path': probe, 'variant': 'retained',
+                'inputSha256': fresh['inputSha256'], 'sourceSha256': fresh['sourceSha256'], 'header': fresh['header'],
+                'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~BorrowBaselineLedgerTests"',
+                'route': 'source', 'execution': None}
+        census['cases'].append(case)
+        cases[probe] = case
+        report.append('new case ' + probe)
+
+
 # 3. Adjudications.
 def adjudicate(key, verdict, reason, flipped, gaps=None):
     row = rows[key]
@@ -135,7 +151,10 @@ def adjudicate(key, verdict, reason, flipped, gaps=None):
     row['mechanism'] = {'verdict': verdict, 'reason': text + ' Earlier reason: ' + earlier,
                         'trigger': TRIGGER, 'stdImpact': 'none'}
     if gaps is not None:
-        row['openGaps'] = gaps
+        # The base row's gaps stay (a gap closes only with its own evidence, at re-census); this
+        # member adds its own.
+        kept = base_rows[key]['openGaps'] if key in base_rows else row['openGaps']
+        row['openGaps'] = kept + [gap for gap in gaps if gap not in kept]
     report.append('adjudicated ' + key)
 
 
@@ -202,7 +221,9 @@ adjudicate('internal/GENERIC-PANIC-EDGE-001', 'REPAIR',
            ['contract-repair-review-pending'])
 
 
-# 4. New row.
+# 4. New row (an `internal/` key is reserved for member stubs with required variants).
+if 'internal/generic-payload-projection-change-receiver-MIR022' in rows:
+    census['rows'].remove(rows.pop('internal/generic-payload-projection-change-receiver-MIR022'))
 def new_row(key, kind, partition, owner, verdict, reason, trigger, refs, gaps, description):
     if key in rows:
         return
@@ -224,8 +245,7 @@ def new_row(key, kind, partition, owner, verdict, reason, trigger, refs, gaps, d
     report.append('new row ' + key)
 
 
-PROBES = 'roadmap/assessments/borrow-precision-001/members/probes/'
-new_row('internal/generic-payload-projection-change-receiver-MIR022', 'internal-error', 'programme-owned',
+new_row('internal-error/generic-payload-projection-change-receiver-MIR022', 'internal-error', 'programme-owned',
         'BORROW-CORE-001 TOTAL-VERIFY (Sprint 2)', 'REPAIR',
         'An unused payload binding of a case pattern through a generic `change self` receiver (`if self.Item is '
         '.Some(x)` with Item: Option[T]) is the internal error MIR022 on ffe430cce and on the OWNERSHIP branch; a '
@@ -233,7 +253,8 @@ new_row('internal/generic-payload-projection-change-receiver-MIR022', 'internal-
         'the projection through projectedType, which falls back to the bare payload type when the (MutView, [payload]) '
         'application is absent from the HIR type applications (absent only for an unused binding), and '
         'MirValueVerification rightly refuses it. Owner: the binder application discovery for bindings through a '
-        'borrowed receiver, with the lowering fallback made fail-closed (cross-phase, BP-R112).',
+        'borrowed receiver, with the lowering fallback made fail-closed (cross-phase, BP-R112). Pinned by '
+        'tests/Buk.Tests/BorrowBaselineLedgerTests.fs#soundness integration census probes retain today' "'" 's outcome.',
         'BORROW-CORE-001 TOTAL-VERIFY (Sprint 2)',
         [PROBES + 'mir022-is-binding.buk', PROBES + 'mir022-match-binding.buk', PROBES + 'mir022-nested-branch.buk'],
         ['owning-repair-TOTAL-VERIFY'], 'OWNERSHIP member trace (BP-R112).')

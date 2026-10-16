@@ -71,11 +71,11 @@
     },
     {
       "path": "roadmap/slices/EMPTY-CASE-EVIDENCE-001.md",
-      "sha256": "00cc92e816d5eb6b8b2afac55f66e6005e30c4d4fdf9ea0c82401ca60aa83358"
+      "sha256": "f1c2c6b0c2c1d52cb10d23ea14f90db1f2366b767ecce4c51f815497a16af151"
     },
     {
       "path": "roadmap/slices/FALLIBLE-TAKE-RECLAIM-001.md",
-      "sha256": "66a6232c3b6bfd642231668b488ba8e818597ec98a8b1636ca8a7d6dcf107b02"
+      "sha256": "2d144b75b0caa81edad196a6d04b30265ba6ee63350a1b71fe00ee52e01d2869"
     },
     {
       "path": "roadmap/slices/FIELD-STORE-LOAN-001.md",
@@ -87,7 +87,7 @@
     },
     {
       "path": "roadmap/slices/GENERIC-PANIC-EDGE-001.md",
-      "sha256": "50aa8d8becdc8766fd2ae46337d703f9bacff200de33f81ea58a6a6c104a5631"
+      "sha256": "e53e279abf0bc3dd7340c0bea6dcc3806641c037ad20fc6934017d3c20f0b51a"
     },
     {
       "path": "roadmap/slices/MATCH-TAKE-TRANSFER-PLACEMENT-001.md",
@@ -187,7 +187,7 @@
     },
     {
       "path": "language/ownership.md",
-      "sha256": "77429dcd73a8509ce035216ee989ed96d9a296011231af2d3ac5abb7d99085be"
+      "sha256": "39e5391cbddc5e80fc5a137b4e14c97bc35c72732d7c4fc0e5f373dcf0328bd5"
     },
     {
       "path": "language/memory-allocation.md",
@@ -6409,12 +6409,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/control/discard-take-parameter-before-failure.buk",
+      "id": "tests/corpus/run/control/discard-take-parameter-before-failure.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/control/discard-take-parameter-before-failure.buk",
+      "path": "tests/corpus/run/control/discard-take-parameter-before-failure.buk",
       "variant": "retained",
-      "inputSha256": "15ccb32443adb20d85d0752ebf1a290a24b383ed532f32714a155440af4d9c67",
-      "sourceSha256": "c8dd3844bebdb3c2ab45430d34bd90bba8b7fc6e2b6641ca1927b1e45ce8ab8b",
+      "inputSha256": "685d0e61d4b6dba78bb25b7d59099c7fbf5e63f43c14ea9869dfd4ce9d404975",
+      "sourceSha256": "2196291edfa51133ac3e30c221f725e82eb50786cbb9d5fc9250ee4d998241ad",
       "header": {
         "stage": null,
         "deps": [
@@ -6433,12 +6433,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/control/discard-take-parameter-mixed-paths.buk",
+      "id": "tests/corpus/run/control/discard-take-parameter-mixed-paths.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/control/discard-take-parameter-mixed-paths.buk",
+      "path": "tests/corpus/run/control/discard-take-parameter-mixed-paths.buk",
       "variant": "retained",
-      "inputSha256": "f8328355a67e21882b3e6165ea212c31362060185f5b71dd04ea4e25619289d3",
-      "sourceSha256": "5573fa8e774a818b4d34d4cd7a605bc5341c056432945d740e50382fd86d60b0",
+      "inputSha256": "2ef325f7951c4ea120672ef09ac707f992112deae4a73d26bcc2d451794cd200",
+      "sourceSha256": "99b54bff5b2508206dc5db053e15818e52fee2efed5484d38a33054d70af392b",
       "header": {
         "stage": null,
         "deps": [
@@ -6505,12 +6505,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/c10-evidence-limit-complement.buk",
+      "id": "tests/corpus/run/memory-safety/c10-evidence-limit-complement.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/c10-evidence-limit-complement.buk",
+      "path": "tests/corpus/run/memory-safety/c10-evidence-limit-complement.buk",
       "variant": "retained",
-      "inputSha256": "3cf382300ee6f703c9c7a00c398a9d41e0ca3d4bbdbaaf5e2e3fba7aa09cfd64",
-      "sourceSha256": "6a33a7af00daf487ea683618280fa7fa2a9bcab90063b6d74f19a8faeaf11e2a",
+      "inputSha256": "63b6a611df29b820415f62cc705b72bf44c8e58ee1a1d931d8766f8c7bccdbf6",
+      "sourceSha256": "c72c52f338fb50e85c24b42432c4f2ee5f67f757a52b84c27775d704f683f670",
       "header": {
         "stage": null,
         "deps": [
@@ -6529,12 +6529,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/c10-evidence-limit-intervening-block.buk",
+      "id": "tests/corpus/run/memory-safety/c10-evidence-limit-intervening-block.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/c10-evidence-limit-intervening-block.buk",
+      "path": "tests/corpus/run/memory-safety/c10-evidence-limit-intervening-block.buk",
       "variant": "retained",
-      "inputSha256": "d0da269dbc746e9cdcdf3a62547f5654cdc4824dd4537d0aa96bc26bf879cf97",
-      "sourceSha256": "1b45857f13f791f9c53937d819355c314586f7b909f9b0d5c7247ce11ef28afa",
+      "inputSha256": "9c4ce5edb323ad14bfbe80ad370801ace0e7cd5fac5796ff816c2cac8a7f1414",
+      "sourceSha256": "a875221e45767ccc0019e480479a55a4b05a60ab64ce9960bf0de24483de25c7",
       "header": {
         "stage": null,
         "deps": [
@@ -6553,12 +6553,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/c10-evidence-limit-intervening-loop.buk",
+      "id": "tests/corpus/run/memory-safety/c10-evidence-limit-intervening-loop.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/c10-evidence-limit-intervening-loop.buk",
+      "path": "tests/corpus/run/memory-safety/c10-evidence-limit-intervening-loop.buk",
       "variant": "retained",
-      "inputSha256": "dd632538710a060f2c2d31dece2bc217a2ec743c8ee2bd44f58d3b6956c736e6",
-      "sourceSha256": "e4f3a73643be8d3b49393ec969f1d3e1e73fec47e91e85ff4096fddaab95fc4b",
+      "inputSha256": "0d97a25ee21cdb9a3d5002b4bccd219589d10c6cb23c30b4a31059b5d6f0e5ce",
+      "sourceSha256": "2d94d97f1d82074cd30a8f6d3e90a300acf489d23a23045236e54eb8a656458c",
       "header": {
         "stage": null,
         "deps": [
@@ -6577,12 +6577,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/c10-evidence-limit-match-guard.buk",
+      "id": "tests/corpus/run/memory-safety/c10-evidence-limit-match-guard.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/c10-evidence-limit-match-guard.buk",
+      "path": "tests/corpus/run/memory-safety/c10-evidence-limit-match-guard.buk",
       "variant": "retained",
-      "inputSha256": "cd450b60bf12ae8fd29cd7f0e281d588a7e41f74d1d8c7e6d6fc6c4a5b23243b",
-      "sourceSha256": "0f43e5877a05f553ed7822d3884a119caa37506db2c4c701b677d2229a187ad5",
+      "inputSha256": "7f1f4e3de898eb532ce2afb8e9cc66c545b0c1ad95c06e0165622b3f194d9bd8",
+      "sourceSha256": "b8f1ba92e2de38dbb7c8dd51da97a94cae6b43bc1e8ec0e246d0a0d7ef21049e",
       "header": {
         "stage": null,
         "deps": [
@@ -9239,12 +9239,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk",
+      "id": "tests/corpus/run/control/fallible-take-use-handed-back-owner.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk",
+      "path": "tests/corpus/run/control/fallible-take-use-handed-back-owner.buk",
       "variant": "retained",
-      "inputSha256": "18a08105329f316bd811ce982a7161ada756aed7b9b9e1fb7b947235ab92acb8",
-      "sourceSha256": "b30a6887fbca36d18e6c21a8f1b0dae8dec9fe47da87c00f56869275e8c7af06",
+      "inputSha256": "392a894a6aebc17dd517abb84c29dfab01ea21943259203613027897efab2f48",
+      "sourceSha256": "777dcce3a018c3c75d8058c2492855827871bc612f18c715ceefa845d58cf52f",
       "header": {
         "stage": null,
         "deps": [
@@ -9315,12 +9315,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/control/fallible-take-use-handed-back-owner-mutex.buk",
+      "id": "tests/corpus/run/control/fallible-take-use-handed-back-owner-mutex.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/control/fallible-take-use-handed-back-owner-mutex.buk",
+      "path": "tests/corpus/run/control/fallible-take-use-handed-back-owner-mutex.buk",
       "variant": "retained",
-      "inputSha256": "b0a37a58a554f2c4cebf67d7bc794b467465ade827017d2f907451a12ae35c5e",
-      "sourceSha256": "04be49b6d3b336f934c534049f87e1550c453dda839c61b9460c2ad530bcd384",
+      "inputSha256": "d940307589d0ddd518b2d24ef47c7ddd589e726110ec4503979cef10ce6aade6",
+      "sourceSha256": "cc6ce291a61ce4a97c3c6e16e0030d99a55e5f67ab0e83df2f756e0562776fc6",
       "header": {
         "stage": null,
         "deps": [
@@ -9340,12 +9340,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/control/fallible-take-use-constructor-result-owner.buk",
+      "id": "tests/corpus/run/control/fallible-take-use-constructor-result-owner.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/control/fallible-take-use-constructor-result-owner.buk",
+      "path": "tests/corpus/run/control/fallible-take-use-constructor-result-owner.buk",
       "variant": "retained",
-      "inputSha256": "c81efb753a27db4a357f71ef87b2ce394940c9bd6b622f57a2472e08fa6c0b2d",
-      "sourceSha256": "3170bc18d71bbfab78a6adb37f43d3b8440b76ae419c0195b31cae09b9e120c4",
+      "inputSha256": "b6a214635723d92b3f2ede2ab7c3ef93fb4ae1d7f8ddc3a0c8740b80fce122de",
+      "sourceSha256": "9099ff719f602f12c66a73d145f1bf59529a295cae1c1a30f31847bde0d3ac09",
       "header": {
         "stage": null,
         "deps": [
@@ -10033,6 +10033,93 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-precision-001/members/probes/mir022-is-binding.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-precision-001/members/probes/mir022-is-binding.buk",
+      "variant": "retained",
+      "inputSha256": "073064745e6539e9728080483d75de2b6dad872809c9f5a0a2d84ae80f8a0817",
+      "sourceSha256": "cb6f813f0f319b877a90a16590b285cdb1883ec41587f9afbeb069b3c32c2388",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error MIR022 (invalid case payload projection), census row internal-error/generic-payload-projection-change-receiver-MIR022"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowBaselineLedgerTests\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-precision-001/members/probes/mir022-match-binding.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-precision-001/members/probes/mir022-match-binding.buk",
+      "variant": "retained",
+      "inputSha256": "ba83c22a6188f148274b70632c647a828edca3d51d14f8fd3bbdaf61cb673fa1",
+      "sourceSha256": "def75dbc9aeb95caaea8f360ad5d5ffe6069b8107cc960652a348d1d0849c561",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error MIR022 (invalid case payload projection), census row internal-error/generic-payload-projection-change-receiver-MIR022"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowBaselineLedgerTests\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-precision-001/members/probes/mir022-nested-branch.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-precision-001/members/probes/mir022-nested-branch.buk",
+      "variant": "retained",
+      "inputSha256": "34ebd79c3c8a1b5962efb36f8a3582f31dfd148d95b1e3d5ad048ea26113d57d",
+      "sourceSha256": "50260dfd6da6688fb2b41adbf63fb2e34486c7ed6e11817341830583ad0470b6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error MIR022 (invalid case payload projection), census row internal-error/generic-payload-projection-change-receiver-MIR022"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowBaselineLedgerTests\"",
       "route": "source",
       "execution": null
     }
@@ -23814,9 +23901,9 @@
       "owner": "FunctionSummaries.analyzeParameter / existing-contract Join repair",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Historical path is unavailable; reconstruction is independently identified. Join(a) stays suspected until every failure edge is adjudicated.",
-        "trigger": "Any confirmed existing-contract inexact publication pre-empts the programme; new Reclaimed vocabulary is separately owner-gated.",
-        "stdImpact": "not yet adjudicated"
+        "reason": "FALLIBLE-TAKE-RECLAIM-001 join row: runs 42 natively and under poison-quarantine-v1. Flipped pins: tests/corpus/run/control/fallible-take-join-c-discard-without-failure-edge.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Historical path is unavailable; reconstruction is independently identified. Join(a) stays suspected until every failure edge is adjudicated.",
+        "trigger": "BORROW-PRECISION-001 OWNERSHIP (Sprint 4)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
@@ -23824,7 +23911,8 @@
         "missing-pin:.buk/product-workers/final-s1-r3/variants/r4.buk",
         "historical-body-not-retained",
         "failure-edge-publication-adjudication",
-        "source-free-disposition-twin"
+        "source-free-disposition-twin",
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -23880,9 +23968,9 @@
       "owner": "FunctionSummaries.analyzeParameter / existing-contract Join repair",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Historical path is unavailable; reconstruction is independently identified. Join(a) stays suspected until every failure edge is adjudicated.",
-        "trigger": "Any confirmed existing-contract inexact publication pre-empts the programme; new Reclaimed vocabulary is separately owner-gated.",
-        "stdImpact": "not yet adjudicated"
+        "reason": "FALLIBLE-TAKE-RECLAIM-001 join row: runs 42 natively and under poison-quarantine-v1. Flipped pins: tests/corpus/run/control/fallible-take-join-d-commit-in-expression.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Historical path is unavailable; reconstruction is independently identified. Join(a) stays suspected until every failure edge is adjudicated.",
+        "trigger": "BORROW-PRECISION-001 OWNERSHIP (Sprint 4)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
@@ -23890,7 +23978,8 @@
         "missing-pin:.buk/product-workers/final-s1-r4/variants/r6.buk",
         "historical-body-not-retained",
         "failure-edge-publication-adjudication",
-        "source-free-disposition-twin"
+        "source-free-disposition-twin",
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -24294,9 +24383,9 @@
       "censusKind": "internal-error",
       "rowKind": "internal-error",
       "caseRefs": [
-        "tests/corpus/fail/control/discard-take-parameter-before-failure.buk",
+        "tests/corpus/run/control/discard-take-parameter-before-failure.buk",
         "tests/corpus/fail/control/fallible-take-let-move-unreclaimed.buk",
-        "tests/corpus/fail/control/discard-take-parameter-mixed-paths.buk",
+        "tests/corpus/run/control/discard-take-parameter-mixed-paths.buk",
         "tests/corpus/run/control/take-parameter-committed-all-paths.buk"
       ],
       "historicalPins": [],
@@ -24305,10 +24394,10 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "FALLIBLE-TAKE-RECLAIM-001 under BB1 (ratified BP-R94): Reclaimed of TypeId for the explicit `_ = owner;` discard, derived independently by the binder, HIR (HIR049) and MIR (MIR057), projected as `k:` (cohort projection-21) and preserved source-free. Join rows: (a) and (b) stay SEM174 (FALLIBLE-JOIN-DISPOSITION-001); (c) r4 runs 42; (d) r6 was the internal error MIR057 and now re-derives Committed(Count) because MIR reads the operands of a checked operation; a forged HIR Reclaimed is HIR049 and a forged imported Reclaimed (another type, a MustDrop owner) is MIR057. Flipped pins: tests/corpus/run/control/discard-take-parameter-before-failure.buk, tests/corpus/run/control/discard-take-parameter-mixed-paths.buk, tests/corpus/run/control/fallible-take-join-c-discard-without-failure-edge.buk, tests/corpus/run/control/fallible-take-join-d-commit-in-expression.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
+        "trigger": "BORROW-PRECISION-001 OWNERSHIP (Sprint 4)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
@@ -24320,7 +24409,8 @@
         "variant:join-c-no-failure-path",
         "variant:join-d-expression-commit",
         "variant:source-free-disposition",
-        "variant:forged-HIR-disposition"
+        "variant:forged-HIR-disposition",
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -24486,10 +24576,10 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "GENERIC-PANIC-EDGE-001 under BB3 (ratified BP-R94): on ffe430cce and on this branch gp01 and gp02 are the signature-level SEM095 at the call (never MIR055), a permitted `requires T: MustDrop` root held across a Panic edge is SEM170 at the definition, the panic-free permitted transfer runs 42, the generic Set, span and place overwrites keep SEM203/SEM149, and a source-free consumer keeps SEM095 (MustDropUseTests). Flipped pins: tests/corpus/fail/generics/generic-panic-edge-unbounded-pass.buk, tests/corpus/fail/generics/generic-panic-edge-unbounded-drop.buk, tests/corpus/fail/generics/generic-panic-edge-permitted-panic.buk, tests/corpus/run/generics/generic-panic-edge-permitted-transfer.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
+        "trigger": "BORROW-PRECISION-001 OWNERSHIP (Sprint 4)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
@@ -24499,7 +24589,8 @@
         "variant:gp01",
         "variant:gp02",
         "variant:Set-span-place-write-disposition",
-        "variant:source-free"
+        "variant:source-free",
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -28091,7 +28182,7 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/memory-safety/c10-evidence-limit-complement.buk"
+        "tests/corpus/run/memory-safety/c10-evidence-limit-complement.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -28104,15 +28195,16 @@
       "owner": "EMPTY-CASE-EVIDENCE-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by EMPTY-CASE-EVIDENCE-001 (ERA1 R2-10): the false edge of an irrefutable test of a two-case union proves the other case, in the binder, HIR and the MIR case-test edge (BP-R103); the cell uses `.Some(_)` because an unused generic payload binding through `change self` is the open MIR022 row (BP-R112); run 42 natively and under poison-quarantine-v1, with its unsafe twins SEM203. Flipped pins: tests/corpus/run/memory-safety/c10-evidence-limit-complement.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "trigger": "BORROW-PRECISION-001 OWNERSHIP (Sprint 4)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
         "current-execution",
         "row-specific-safety-review",
-        "unsafe-twin"
+        "unsafe-twin",
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -28148,7 +28240,7 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/memory-safety/c10-evidence-limit-intervening-block.buk"
+        "tests/corpus/run/memory-safety/c10-evidence-limit-intervening-block.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -28161,15 +28253,16 @@
       "owner": "EMPTY-CASE-EVIDENCE-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by EMPTY-CASE-EVIDENCE-001 (ERA1 R2-10): a block keeps its exit facts; run 42 natively and under poison-quarantine-v1, with its unsafe twins SEM203. Flipped pins: tests/corpus/run/memory-safety/c10-evidence-limit-intervening-block.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "trigger": "BORROW-PRECISION-001 OWNERSHIP (Sprint 4)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
         "current-execution",
         "row-specific-safety-review",
-        "unsafe-twin"
+        "unsafe-twin",
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -28205,7 +28298,7 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/memory-safety/c10-evidence-limit-intervening-loop.buk"
+        "tests/corpus/run/memory-safety/c10-evidence-limit-intervening-loop.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -28218,15 +28311,16 @@
       "owner": "EMPTY-CASE-EVIDENCE-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by EMPTY-CASE-EVIDENCE-001 (ERA1 R2-10): a loop keeps the facts every back edge keeps (a fixpoint) and joins every exit after it; run 42 natively and under poison-quarantine-v1, with its unsafe twins SEM203. Flipped pins: tests/corpus/run/memory-safety/c10-evidence-limit-intervening-loop.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "trigger": "BORROW-PRECISION-001 OWNERSHIP (Sprint 4)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
         "current-execution",
         "row-specific-safety-review",
-        "unsafe-twin"
+        "unsafe-twin",
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -28262,7 +28356,7 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/memory-safety/c10-evidence-limit-match-guard.buk"
+        "tests/corpus/run/memory-safety/c10-evidence-limit-match-guard.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -28275,15 +28369,16 @@
       "owner": "EMPTY-CASE-EVIDENCE-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by EMPTY-CASE-EVIDENCE-001 (ERA1 R2-10): a match guard refines its arm on its true edge (binder SEM203, HIR044 and MIR agree); run 42 natively and under poison-quarantine-v1, with its unsafe twins SEM203. Flipped pins: tests/corpus/run/memory-safety/c10-evidence-limit-match-guard.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication.",
+        "trigger": "BORROW-PRECISION-001 OWNERSHIP (Sprint 4)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
         "current-execution",
         "row-specific-safety-review",
-        "unsafe-twin"
+        "unsafe-twin",
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -46506,7 +46601,7 @@
       "owner": "FALLIBLE-TAKE-RECLAIM-001 / BB1 (Sprint 4)",
       "mechanism": {
         "verdict": "unresolved",
-        "reason": "Join(a) family, mutable-alias retention: a MutView or MutableSpan to a caller-local place, passed by look, by take or inside a taken aggregate, lets the callee keep the Take owner in caller-local storage while Save publishes Committed(<callee>) (\"parameter[1]=Committed(Eat)|Committed(Keep)\"). Accepted, exit 42; the owner is reclaimed once, so the published fact is false but the code is not wrong. Soundness integration (BP-R85): the Keep3 shape (a MutView inside a taken aggregate) is now rejected by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (SEM351, fail-closed) and pinned in fail/control/fallible-take-mutable-alias-aggregate-token with census row residual/token-inside-aggregate-callee-store; this row keeps the Keep, Keep2 and StashSp shapes.",
+        "reason": "Join(a) family, mutable-alias retention: a MutView or MutableSpan to a caller-local place, passed by look, by take or inside a taken aggregate, lets the callee keep the Take owner in caller-local storage while Save publishes Committed(<callee>) (\"parameter[1]=Committed(Eat)|Committed(Keep)\"). Accepted, exit 42; the owner is reclaimed once, so the published fact is false but the code is not wrong. Soundness integration (BP-R85): the Keep3 shape (a MutView inside a taken aggregate) is now rejected by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (SEM351, fail-closed) and pinned in fail/control/fallible-take-mutable-alias-aggregate-token with census row residual/token-inside-aggregate-callee-store; this row keeps the Keep, Keep2 and StashSp shapes. OWNERSHIP (Sprint 4): BB1 adds no Committed precision; the Keep, Keep2 and StashSp shapes keep the existing call-site retention rule and stay open for the owner-location analysis.",
         "trigger": "FALLIBLE-TAKE-RECLAIM-001 with the BB1 owner decision (Sprint 4).",
         "stdImpact": "not yet adjudicated"
       },
@@ -47328,7 +47423,7 @@
       "owner": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "FALLIBLE-JOIN-DISPOSITION-001 makes the Join(a) rule total: any move of the Take parameter outside a recognised disposition site is an incomplete path (SEM174). Ten sound shapes are rejected with it (ThenCommit, FailViaLocal, ChangeParam, UseCleanup, StoreThenReturn, ClosureInvoke, FailWrap, WrapThenCommit, ChangeLocalConsume, ThunkIntoResultCallee); re-admitting them needs the general \"where does the owner end up\" analysis and a call-result identity fact (BP-R43, BP-R51, BP-R58).",
+        "reason": "FALLIBLE-JOIN-DISPOSITION-001 makes the Join(a) rule total: any move of the Take parameter outside a recognised disposition site is an incomplete path (SEM174). Ten sound shapes are rejected with it (ThenCommit, FailViaLocal, ChangeParam, UseCleanup, StoreThenReturn, ClosureInvoke, FailWrap, WrapThenCommit, ChangeLocalConsume, ThunkIntoResultCallee); re-admitting them needs the general \"where does the owner end up\" analysis and a call-result identity fact (BP-R43, BP-R51, BP-R58). OWNERSHIP (Sprint 4): BB1 as ratified covers Reclaimed and the hand-back use; these ten shapes still need the general owner-location analysis (where the owner ends up through a local or aggregate) and stay SEM174; recommended verdict NEW with a new owner, for the coordinator.",
         "trigger": "BB1 (Sprint 4)",
         "stdImpact": "none"
       },
@@ -47370,9 +47465,9 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk",
-        "tests/corpus/fail/control/fallible-take-use-handed-back-owner-mutex.buk",
-        "tests/corpus/fail/control/fallible-take-use-constructor-result-owner.buk"
+        "tests/corpus/run/control/fallible-take-use-handed-back-owner.buk",
+        "tests/corpus/run/control/fallible-take-use-handed-back-owner-mutex.buk",
+        "tests/corpus/run/control/fallible-take-use-constructor-result-owner.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -47387,14 +47482,15 @@
       "partition": "programme-owned",
       "owner": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
       "mechanism": {
-        "verdict": "NEW",
-        "reason": "`use lock = Keep(take incoming)`, where Keep hands its Take parameter back, is sound but SEM174: recognising a handed-back owner needs a call-result identity fact (BP-R51). Soundness integration (BP-R87): the constructor-result form `use x = T.Create(take owner)` inside a fallible Take function is the same class and a common async/Std idiom; BB1 must treat it as a priority shape.",
-        "trigger": "BB1 (Sprint 4)",
+        "verdict": "REPAIR",
+        "reason": "BB1 priority shape (BP-R87, BP-R94): `use x = Keep(take owner)` and `use x = T.Create(take owner)` with an infallible hand-back callee publish Discharged(cleanup of the registered value), derived identically by the binder, HIR and MIR; a fallible callee, a caller-local `change` argument, a `let` binding and a registration after the failure point stay SEM174. Flipped pins: tests/corpus/run/control/fallible-take-use-handed-back-owner.buk, tests/corpus/run/control/fallible-take-use-handed-back-owner-mutex.buk, tests/corpus/run/control/fallible-take-use-constructor-result-owner.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: `use lock = Keep(take incoming)`, where Keep hands its Take parameter back, is sound but SEM174: recognising a handed-back owner needs a call-result identity fact (BP-R51). Soundness integration (BP-R87): the constructor-result form `use x = T.Create(take owner)` inside a fallible Take function is the same class and a common async/Std idiom; BB1 must treat it as a priority shape.",
+        "trigger": "BORROW-PRECISION-001 OWNERSHIP (Sprint 4)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owner-decision-BB1"
+        "owner-decision-BB1",
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -47519,6 +47615,59 @@
           "internal-error/c06-review-h27-loop-pattern-binding-HIR027"
         ],
         "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "internal-error/generic-payload-projection-change-receiver-MIR022",
+      "sourceKey": "internal-error/generic-payload-projection-change-receiver-MIR022",
+      "sourceRecord": {
+        "sourceKey": "internal-error/generic-payload-projection-change-receiver-MIR022",
+        "sourcePath": "roadmap/assessments/borrow-precision-001/members/ownership.md",
+        "historicalDescription": "OWNERSHIP member trace (BP-R112).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "internal-error",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-precision-001/members/probes/mir022-is-binding.buk",
+        "roadmap/assessments/borrow-precision-001/members/probes/mir022-match-binding.buk",
+        "roadmap/assessments/borrow-precision-001/members/probes/mir022-nested-branch.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-VERIFY (Sprint 2)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "An unused payload binding of a case pattern through a generic `change self` receiver (`if self.Item is .Some(x)` with Item: Option[T]) is the internal error MIR022 on ffe430cce and on the OWNERSHIP branch; a match arm and a nested branch are the same, a used binding (control) runs. MirLowering.patternBindings types the projection through projectedType, which falls back to the bare payload type when the (MutView, [payload]) application is absent from the HIR type applications (absent only for an unused binding), and MirValueVerification rightly refuses it. Owner: the binder application discovery for bindings through a borrowed receiver, with the lowering fallback made fail-closed (cross-phase, BP-R112). Pinned by tests/Buk.Tests/BorrowBaselineLedgerTests.fs#soundness integration census probes retain today's outcome.",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY (Sprint 2)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-repair-TOTAL-VERIFY"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal-error/generic-payload-projection-change-receiver-MIR022"
+        ],
+        "reason": "Found by the OWNERSHIP member (BP-R112).",
         "reviewEvidence": null
       },
       "historicalObservations": []
@@ -48224,10 +48373,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 581,
-    "canonicalCases": 363,
-    "applicableOpenSourceRows": 417,
-    "linkedOpenObligationIds": 417,
+    "sourceRows": 582,
+    "canonicalCases": 366,
+    "applicableOpenSourceRows": 418,
+    "linkedOpenObligationIds": 418,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -48235,12 +48384,12 @@
       "experiment": 1,
       "false-rejection": 126,
       "historical": 164,
-      "internal-error": 66,
+      "internal-error": 67,
       "soundness": 45,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 138,
+      "programme-owned": 139,
       "residual": 8,
       "shrinkage": 0,
       "unassigned": 435
