@@ -947,17 +947,7 @@ module FfiBindgen =
                 |> List.tryFind (fun request -> request.ManifestPath = snapshot.ManifestPath && not request.Covered)
             with
             | Some missing when diagnostics |> List.exists authorityDependent ->
-                // A package whose only request is owned canonical identities binds every
-                // declaration it does not own as ordinary source, so its located binder
-                // diagnostics (SEM022, say) are genuine and stay beside PRJ032; only its
-                // package-level ones are the cascade.
-                let canonicalOnly = missing.Reasons = [ "canonical semantics" ]
-
-                let cascade, retained =
-                    diagnostics
-                    |> List.partition (fun diagnostic ->
-                        authorityDependent diagnostic
-                        && not (canonicalOnly && diagnostic.Range.IsSome))
+                let cascade, retained = diagnostics |> List.partition authorityDependent
 
                 // A grant replaces the previous one, so the command names every package with an
                 // intrinsic request plus those the current valid grant already covers.

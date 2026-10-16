@@ -748,7 +748,7 @@ module internal BorrowIssue =
                           recovery.Problem
                           (BorrowRecoveryFacts.violation
                               recovery
-                              BorrowedResultEscape
+                              (BorrowedResultEscape BorrowEscapeWitness.unnamed)
                               (BorrowRecoveryFacts.locationOf recovery point))
                           "MIR061 a store through an unnamed write token is not admitted"
                   | None -> ()
@@ -2968,7 +2968,7 @@ module internal BorrowIssue =
                         recovery.Problem
                         (BorrowRecoveryFacts.violation
                             recovery
-                            BorrowedResultEscape
+                            (BorrowedResultEscape BorrowEscapeWitness.unnamed)
                             (BorrowRecoveryFacts.locationOf recovery pointId))
                         "MIR061 callback store of a captured view is not admitted"
                 else

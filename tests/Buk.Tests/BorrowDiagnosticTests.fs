@@ -400,6 +400,84 @@ type BorrowDiagnosticTests() =
             Assert.DoesNotContain("does not yet report", String.concat " " value.Notes)
         | other -> failwithf "expected consumer conformance rejection: %A" other
 
+    // DIAG-003 items 9-11: SEM350, SEM351 and SEM352 name the value, the destination and the
+    // owner from their producers' locals. SEM352 is no longer reachable from source (the binder's
+    // SEM173 rejects first), so its rendering is pinned on a located violation.
+    [<Theory;
+      InlineData("crossing");
+      InlineData("escape-into");
+      InlineData("escape-return");
+      InlineData("take-owner")>]
+    member _.``rule diagnostics name their value, destination and owner``(shape: string) =
+        let source =
+            "module Main;
+func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
+"
+
+        let at (marker: string) =
+            Some(TextRange.create (source.IndexOf(marker, StringComparison.Ordinal)) marker.Length)
+
+        let rule, sourceLocal, target, valueOrigin =
+            match shape with
+            | "crossing" -> UnprovenCrossingRequirement SendRequired, at "value: Span[u8]", None, None
+            | "escape-into" ->
+                BorrowedResultEscape
+                    { Value = Some(LocalId.create 2)
+                      Destination = EscapesIntoPlace(LocalId.create 1) },
+                at "value: Span[u8]",
+                at "holder: Holder",
+                at "value: Span[u8]"
+            | "escape-return" ->
+                BorrowedResultEscape
+                    { Value = None
+                      Destination = EscapesByReturn },
+                at "value: Span[u8]",
+                None,
+                None
+            | _ -> FallibleTakeOwnerEscape, at "owner: Cell", None, None
+
+        let violation: SourcedRuleViolation =
+            { Violation =
+                { Rule = rule
+                  FunctionId = FunctionId.create 1
+                  Location = None
+                  SourceLocal = None }
+              PointOrigin = at "return;"
+              SourceOrigin = sourceLocal
+              SourceIsStatementTemporary = false
+              TargetOrigin = target
+              RetentionOrigin = None
+              ValueOrigin = valueOrigin
+              EnclosingFunctionOrigin = at "func Work"
+              InstantiationOrigin = None
+              TemplateName = None
+              ContractOrigin = None
+              SuppliedContractOrigin = None
+              ContractInputs = [] }
+
+        let value =
+            MirSourceDiagnostics.violationDiagnostics
+                (Helpers.source source)
+                { LocatedBorrows = []
+                  LocatedSuspensions = []
+                  LocatedRules = [ violation ] }
+            |> List.exactlyOne
+
+        match shape with
+        | "crossing" ->
+            Assert.Equal("SEM350", value.Id)
+            Assert.StartsWith("'value' in 'Work' crosses a thread or task boundary", value.Message)
+            Assert.Contains("`send`", value.Message)
+        | "escape-into" ->
+            Assert.Equal("SEM351", value.Id)
+            Assert.Equal("'value' in 'Work' escapes into 'holder', which outlives 'value'", value.Message)
+        | "escape-return" ->
+            Assert.Equal("SEM351", value.Id)
+            Assert.Equal("a borrowed value in 'Work' escapes through this return, which outlives 'value'", value.Message)
+        | _ ->
+            Assert.Equal("SEM352", value.Id)
+            Assert.StartsWith("'owner', taken by a fallible call in 'Work',", value.Message)
+
     [<Fact>]
     member _.``a current operation is not another later borrower``() =
         let source =

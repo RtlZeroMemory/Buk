@@ -77,7 +77,7 @@ type DiagnosticExplanationTests() =
             Assert.True(DiagnosticExplanations.isCode code, code)
 
         // No explain subject takes a code's shape, so a code is never ambiguous with one.
-        for subject in SemanticExplanations.subjects @ [ "ffi"; "concurrency" ] do
+        for subject in Set.toList SemanticExplanations.subjects @ [ "ffi"; "concurrency" ] do
             Assert.False(DiagnosticExplanations.isCode subject, subject)
 
     [<Fact; Trait("Category", "DiagnosticExplanations")>]

@@ -766,7 +766,7 @@ module internal BorrowAccesses =
                 recovery.Problem
                 (BorrowRecoveryFacts.violation
                     recovery
-                    BorrowedResultEscape
+                    (BorrowedResultEscape BorrowEscapeWitness.unnamed)
                     (BorrowRecoveryFacts.locationOf recovery pointId))
                 "MIR061 a structured child borrows a place that does not outlive the scope's join"
 

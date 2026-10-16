@@ -144,6 +144,28 @@ user diagnostic (exit code 1), whether or not its producer has witness spans.
 | A write token lent by Look (to a callee or a closure capture) that the function reaches through a Look parameter that is not itself a token (a shared downgrade, OD2b); only a generic instance reaches MIR with one, since the binder rejects it in concrete code | Boundary call checks (`BorrowAccesses`) | User | `SEM202` at the call or closure, in the generic body |
 | Structural relation errors, work-limit cutoffs, unrecognized imported places, relation-inference failure and every other verifier, transform and authority check | All MIR owners | Invariant | none: internal compiler error |
 
+#### MIR061 and MIR062 recovery problems (DIAG-003 items 14 and 15)
+
+Every `RecoveryProblem.set` site of the borrow recovery (`BorrowAccesses`, `BorrowArguments`,
+`BorrowExports`, `BorrowForwarding`, `BorrowIssue`, `BorrowRecovery`, `BorrowSolve`, `MirBorrow`)
+is classified here. A user-caused site records a rule (`RecoveryProblem.setRule`) and is a user
+diagnostic above; the sites below record only a problem text and stay compiler invariants, each
+for the reason given. A valid program that reaches one is a compiler bug (a census internal-error
+row), never a user error.
+
+| Problem text (MIR061 unless noted) | Classification and reason |
+| --- | --- |
+| `... exceeds the bounded work limit` (borrow origin, stable backing, stable backing cycle, stable owner paths, indexed reservation, pointer payload, local escape, scratch exit, contract inference, callback origin) | Invariant: a capacity cutoff, not a property of the program; a located capacity failure is BORROW-CORE-001 T2.6's |
+| `SplitAtMut affine range exceeds the bounded proof domain`, `GetDisjointMut result exceeds the bounded proof domain` | Invariant: proof-domain capacity, as above |
+| `invalid MutableSpan.SplitAtMut source`, `invalid MutableSpan.GetDisjointMut source`, `invalid MutableSpan partition source`, `partition Next source is not a mutable local`, `partition result alias does not reach its partition`, `GetDisjointMut result carrier is not retained` | Invariant: lowering produces these operations only on a mutable local; a source that is not one is rejected by the binder first (SEM202/SEM207 on the receiver) |
+| `invalid compiler-known view source`, `an argument window reserves a value that names no place`, `cyclic argument sequencing temporary`, `initializer result requires immediate immutable storage` | Invariant: shapes of lowering's own temporaries |
+| `scratch backing source is not resolved at this result`, `pointer payload backing is not resolved at this read`, `repeated allocation cannot establish stable backing identity` | Invariant: recovery could not resolve a backing the lowering created |
+| `boundary relation requires dedicated import`, `invalid imported boundary place` | Invariant: an imported contract the importer did not authenticate; a source-free consumer must get the with-source diagnostic (DIAG-003 item 13) |
+| `forwarded relation cannot weaken its source loan`, `borrowed argument forwarding is not yet admitted` | Invariant: an inference limitation; a valid program that reaches it (the loop-carried `SplitAtMut` over a `List` span, census row `internal/splitatmut-list-cursor-forwarded-weaken`, TOTAL-MIR TM-35) is an internal-error repair, not a diagnostic |
+| `declared Disjoint is not produced by distinct exclusive loans`, `Disjoint targets must name authenticated exclusive results` | Invariant: a stated `disjoint(...)` is checked at the declaration (SEM201, `ContradictoryBoundaryDisjoint`); the body check authenticates it |
+| MIR062 `relation contract of function#... was not produced`, `invalid inferred relation summary ...: inference failed`, `overlapping exclusive results lack Disjoint` | Invariant: summary production; a stated contract a body breaks is SEM358 (`statedWitness`) instead |
+| MIR062 `invalid inferred relation summary ...: inferred=...; declared=...` | Invariant for a Verified or materialized contract; a stated contract's violation is SEM358 |
+
 When one function's check records both a user-caused rule and an invariant
 problem, in either order, the user-caused rule is reported: the invariant is
 often its consequence (relation inference fails on the escaping result), and an

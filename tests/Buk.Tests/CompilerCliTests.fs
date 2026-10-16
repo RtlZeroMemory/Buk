@@ -1449,32 +1449,6 @@ type CompilerCliTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "NativeSpine")>]
-    member _.``a canonical-ownership-only request keeps a located binder error beside the grant command``() =
-        // Declaring a builtin protocol name is the package's only (canonical) request, so the
-        // located SEM022 is a genuine binder error, not an authority cascade (DIAG-003 item 6).
-        let text =
-            "module Main; interface Iterator { } export func Main(): i32 { let x: i32 = true; return 42; }"
-
-        let package = Helpers.tempSourcePackage text
-
-        match Service.emitHir (Path.Combine(package, "buk.toml")) with
-        | Error(UserDiagnostics diagnostics) ->
-            let typed =
-                diagnostics |> List.filter (fun diagnostic -> diagnostic.Id = "SEM022")
-
-            match typed with
-            | [ diagnostic ] ->
-                Assert.True(diagnostic.FileId.IsSome)
-                Assert.Equal(Some(text.IndexOf("x: i32", StringComparison.Ordinal)), diagnostic.Range |> Option.map _.Start)
-            | other -> failwithf "expected the located SEM022, got %A" other
-
-            Assert.All(
-                diagnostics,
-                fun diagnostic -> Assert.True(diagnostic.Id = "SEM022" || diagnostic.Id = "PRJ032", diagnostic.Id)
-            )
-        | result -> failwithf "expected the located SEM022, got %A" result
-
-    [<Fact; Trait("Category", "NativeSpine")>]
     member _.``an ungranted package with only syntax errors reports them without a grant command``() =
         let text =
             "module Main; export trusted func Boundary(value: i32): i32 { return value; } export func Main(): i32 { let x: i32 = ; return Boundary(x); }"

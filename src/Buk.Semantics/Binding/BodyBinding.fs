@@ -401,14 +401,20 @@ module internal BodyBinding =
             // declaration names, so an unshadowed qualifier with a builtin spelling resolves
             // to exactly that builtin type. Static intrinsic arms dispatch on this resolved
             // identity; a lexical value of the same name keeps ordinary receiver binding.
+            // A generic parameter shadows a builtin qualifier like a local does (decision D11):
+            // `C.Size.From(x)` with a parameter `C` names C's associated `Size`.
+            let unshadowedQualifier (name: Token) =
+                BodyState.unshadowedName bodyState name
+                && not (substitution.ContainsKey name.Text)
+
             let tryBuiltinQualifier (name: Token) =
-                if BodyState.unshadowedName bodyState name then
+                if unshadowedQualifier name then
                     BuiltinTypeIdentity.tryParse name.Text
                 else
                     None
 
             let tryBuiltinQualifiedName (qualifier: Token) (name: Token) =
-                if BodyState.unshadowedName bodyState qualifier then
+                if unshadowedQualifier qualifier then
                     BuiltinTypeIdentity.tryParse $"{qualifier.Text}.{name.Text}"
                 else
                     None

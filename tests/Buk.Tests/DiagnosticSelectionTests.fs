@@ -217,7 +217,7 @@ type DiagnosticSelectionTests() =
             RecoveryProblem.setRule state second "second"
             state.Rule
 
-        let early = violation BorrowedResultEscape 2
+        let early = violation (BorrowedResultEscape BorrowEscapeWitness.unnamed) 2
         let late = violation (SharedTokenWrite SharedTokenSource.LookParameter) 5
         Assert.Equal(Some early, kept early late)
         Assert.Equal(Some early, kept late early)

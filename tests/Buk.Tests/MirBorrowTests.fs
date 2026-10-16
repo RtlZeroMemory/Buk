@@ -20,7 +20,7 @@ type MirBorrowTests() =
     [<Fact; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
     member _.``recovery problems let a user rule dominate an invariant in either order``() =
         let rule =
-            { Rule = BorrowedResultEscape
+            { Rule = BorrowedResultEscape BorrowEscapeWitness.unnamed
               FunctionId = FunctionId.create 1
               Location = None
               SourceLocal = None }

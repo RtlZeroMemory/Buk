@@ -155,7 +155,7 @@ module MirDiagnosticOrder =
         | AccessOutsideStatedSummary -> 4
         | UnprovenCrossingRequirement _ -> 5
         | UninferredBoundaryEvent -> 6
-        | BorrowedResultEscape -> 7
+        | BorrowedResultEscape _ -> 7
         | AllocationBackingEscape _ -> 8
         | BorrowedTemporaryResult -> 9
         | FrameEnvironmentEscape -> 10

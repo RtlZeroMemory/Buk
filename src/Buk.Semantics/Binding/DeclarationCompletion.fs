@@ -4964,6 +4964,34 @@ module internal DeclarationCompletion =
                             constraint'.InterfaceId
 
 
+                    // The requirement with the call's type arguments substituted, and the
+                    // arguments themselves (DIAG-003 item 18): `requires u64: From[T]` with
+                    // T = i32 reads `u64: From[i32]`.
+                    let display = typeDisplay state
+
+                    let requirement =
+                        let interfaceArguments =
+                            constraint'.Arguments
+                            |> List.map ((substituteType state) substitution >> display)
+
+                        let name =
+                            InterfaceBinding.tryName state.InterfaceCompletions constraint'.InterfaceId
+                            |> Option.defaultValue "an interface"
+
+                        let applied =
+                            if interfaceArguments.IsEmpty then
+                                name
+                            else
+                                name + "[" + String.concat ", " interfaceArguments + "]"
+
+                        let chosen =
+                            List.zip template.GenericParameters arguments
+                            |> List.map (fun (parameter, argument) -> $"{parameter.Name} = {display argument}")
+                            |> String.concat ", "
+
+                        $"'{display subject}: {applied}'"
+                        + (if chosen = "" then "" else $" with {chosen}")
+
                     Error(
                         FunctionApplications.constraintProblem
                             state.Tree
@@ -4972,6 +5000,7 @@ module internal DeclarationCompletion =
                             state.InterfaceCompletions
                             constraint'.InterfaceId
                             defaultNoopMissing
+                            requirement
                     )
                 | None ->
                     match

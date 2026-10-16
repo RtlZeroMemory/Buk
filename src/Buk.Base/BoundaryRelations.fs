@@ -154,6 +154,22 @@ type RelationDescriptorError =
     | ConflictingBoundaryBorrow of BoundaryPlace
     | ContradictoryBoundaryDisjoint of BoundaryPlace * BoundaryPlace
 
+[<RequireQualifiedAccess>]
+module RelationDescriptorError =
+    /// User text for a descriptor error, naming places through `place` (joins-gate O1: never the
+    /// internal record).
+    let describe (place: BoundaryPlace -> string) =
+        function
+        | InvalidBoundaryParameter index -> $"the relation names parameter {index}, which the function does not have"
+        | InvalidBoundaryReceiver -> "the relation names 'self', but the function has no receiver"
+        | BoundaryAuthorityMismatch target ->
+            $"'{place target}' is not passed with the authority the relation needs"
+        | EmptyBoundarySources target -> $"the relation for '{place target}' names no source"
+        | ConflictingBoundaryBorrow target ->
+            $"'{place target}' is stated as two different borrows (shared and exclusive, or exclusive from different sources); one path can carry only one borrow"
+        | ContradictoryBoundaryDisjoint(left, right) ->
+            $"'{place left}' and '{place right}' overlap, so they cannot be stated disjoint"
+
 /// The passing modes of one boundary's inputs, as its callers pass them.
 /// ParameterModes follows the argument order, with a method receiver first; a
 /// callable's invocation environment has its own mode. Every consumer that must know

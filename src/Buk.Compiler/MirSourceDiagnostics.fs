@@ -54,6 +54,8 @@ module internal MirSourceDiagnostics =
                 (match first.Kind with
                  | FuncKeyword
                  | ExportKeyword
+                 // An `internal` function (package-wide) is named like an exported one (joins-gate O6).
+                 | InternalKeyword
                  | UnsafeKeyword
                  | TrustedKeyword
                  | ExternKeyword
@@ -496,16 +498,29 @@ module internal MirSourceDiagnostics =
                     let value = quoted "a value" (nameIn tokens sourced.SourceOrigin)
 
                     "SEM350",
-                    $"{value} in {functionName} crosses a thread or task boundary without proof that it {crossingText fact} ({crossingFactName fact})",
+                    $"{value} in {functionName} crosses a thread or task boundary, but its type does not prove the crossing requirement `{crossingFactName fact}`: the value {crossingText fact}",
                     $"cross only a value whose type proves `{crossingFactName fact}`, or keep {value} on this side"
                 // A view of a statement temporary (a hidden local with no source
                 // declaration) returned or stored past its statement.
-                | BorrowedResultEscape when sourced.SourceIsStatementTemporary ->
+                | BorrowedResultEscape _ when sourced.SourceIsStatementTemporary ->
                     "SEM354", temporaryResultMessage functionName, temporaryResultAdvice
-                | BorrowedResultEscape ->
-                    "SEM351",
-                    $"a borrowed value in {functionName} escapes into storage, a result or a failure that outlives {backing}",
-                    "return or store an owned value instead of the borrowed one"
+                // The escaping value, where it goes and what it borrows from (DIAG-003 item 10).
+                | BorrowedResultEscape escape ->
+                    let value = quoted "a borrowed value" (nameIn tokens sourced.ValueOrigin)
+                    let destination = quoted "storage" (nameIn tokens sourced.TargetOrigin)
+
+                    let into, advice =
+                        match escape.Destination with
+                        | EscapesIntoPlace _ ->
+                            $"into {destination}",
+                            "store an owned value instead: a Change input keeps only what an input already holds (retention), never a new borrow of that input"
+                        | EscapesByReturn -> "through this return", "return an owned value instead of the borrowed one"
+                        | EscapesByFailure -> "through this failure", "fail with an owned value instead of the borrowed one"
+                        | EscapesUnnamed ->
+                            "into storage, a result or a failure",
+                            "return or store an owned value instead of the borrowed one"
+
+                    "SEM351", $"{value} in {functionName} escapes {into}, which outlives {backing}", advice
                 | AllocationBackingEscape(IntoChangeInput(_, sourceMode)) ->
                     let mode =
                         match sourceMode with
@@ -690,6 +705,7 @@ module internal MirSourceDiagnostics =
                 related
                     [ sourced.SourceOrigin, $"{backing} is declared here"
                       sourced.TargetOrigin, $"{targetInput} is declared here"
+                      sourced.ValueOrigin, $"{quoted "the borrowed value" (nameIn tokens sourced.ValueOrigin)} is declared here"
                       sourced.RetentionOrigin,
                       $"""the value is retained through write token {quoted "a write token" (nameIn tokens sourced.TargetOrigin)} here"""
                       sourced.InstantiationOrigin, "this call instantiates the generic body"

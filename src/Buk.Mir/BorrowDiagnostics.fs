@@ -253,11 +253,16 @@ module internal BorrowDiagnostics =
             match violation.Rule with
             | AllocationBackingEscape(IntoChangeInput(target, _))
             | AllocationBackingEscape(ThroughWriteToken(target, _, _, _, _))
-            | AllocationBackingEscape(RetainedPastScratchRegion(target, _)) -> localOrigin target
+            | AllocationBackingEscape(RetainedPastScratchRegion(target, _))
+            | BorrowedResultEscape { Destination = EscapesIntoPlace target } -> localOrigin target
             | _ -> None
           RetentionOrigin =
             match violation.Rule with
             | AllocationBackingEscape(RetainedPastScratchRegion(_, at)) -> sourcePoint true at
+            | _ -> None
+          ValueOrigin =
+            match violation.Rule with
+            | BorrowedResultEscape { Value = Some value } -> localOrigin value
             | _ -> None
           EnclosingFunctionOrigin =
             body.FunctionOrigins

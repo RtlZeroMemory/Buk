@@ -2079,6 +2079,26 @@ type AllocationBackingEscapeKind =
     /// call's location, named in a related note.
     | RetainedPastScratchRegion of writeToken: LocalId * retainedAt: (BlockId * int)
 
+/// Where a borrowed value escapes to (BorrowedResultEscape, DIAG-003 item 10).
+type BorrowEscapeDestination =
+    /// A store into the place rooted at this local (a Change input's field, say).
+    | EscapesIntoPlace of LocalId
+    | EscapesByReturn
+    | EscapesByFailure
+    /// A producer that does not know the destination (a callback store, a structured child).
+    | EscapesUnnamed
+
+/// What a borrowed-value escape names: the escaping value's local, when known, and its
+/// destination.
+type BorrowEscapeWitness =
+    { Value: LocalId option
+      Destination: BorrowEscapeDestination }
+
+[<RequireQualifiedAccess>]
+module BorrowEscapeWitness =
+    /// A producer that knows neither the value nor the destination.
+    let unnamed = { Value = None; Destination = EscapesUnnamed }
+
 type MirSourceRule =
     /// The relation solver found a conflicting loan, access or invalidated backing but no
     /// witness pair for it.
@@ -2087,8 +2107,9 @@ type MirSourceRule =
     /// (the fact it lacks; the violation's SourceLocal is the crossing value).
     | UnprovenCrossingRequirement of CrossingFact
     /// A borrowed value escapes into storage, a result or a failure without an authenticated
-    /// relation to what it borrows from.
-    | BorrowedResultEscape
+    /// relation to what it borrows from. The violation's SourceLocal, when known, is what it
+    /// borrows from (DIAG-003 item 10).
+    | BorrowedResultEscape of BorrowEscapeWitness
     /// A value that keeps an allocation's backing (not a borrow: it lends nothing) is stored
     /// or taken where that backing cannot follow (C33, BA8; decision CB1 is open).
     | AllocationBackingEscape of AllocationBackingEscapeKind
@@ -2151,11 +2172,14 @@ type SourcedRuleViolation =
         /// The violation's source local is a statement temporary (see BorrowConflictOrigins).
         SourceIsStatementTemporary: bool
         /// The Change input an allocation-backing escape stores into (IntoChangeInput), the parameter
-        /// holding the write token it stores through (ThroughWriteToken), or the write token
-        /// a retained scratch escape went through (RetainedPastScratchRegion).
+        /// holding the write token it stores through (ThroughWriteToken), the write token
+        /// a retained scratch escape went through (RetainedPastScratchRegion), or the place a
+        /// borrowed value is stored into (BorrowedResultEscape).
         TargetOrigin: TextRange option
         /// The call that retained the value through that write token (RetainedPastScratchRegion).
         RetentionOrigin: TextRange option
+        /// The escaping value's declaration (BorrowedResultEscape, DIAG-003 item 10).
+        ValueOrigin: TextRange option
         EnclosingFunctionOrigin: TextRange option
         InstantiationOrigin: TextRange option
         TemplateName: string option

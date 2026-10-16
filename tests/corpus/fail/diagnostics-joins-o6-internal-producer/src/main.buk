@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM410 @ src/api.buk:8:54
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1), class B cross-module specimen: the
+// consumer module sees only P and the producer's admitted relations (the public-prefix rule). The
+// producer is SEM410 today. Under class B the consumer runs 42 and keeps x shared and i exclusive
+// for p's life; the source-free cross-package form is BorrowRelationNativeTests
+// "artifact-only opaque shared result preserves both sources and mixed producer rejects before
+// publication".
+module Main;
+
+import Parts.Api.{P, Impl, Make, Fresh, Head, Poke};
+
+export func Main(): i32
+{
+    var x: [u8; 2] = [40; 2];
+    var i = Fresh();
+    var p = Make(change i, x.AsSpan());
+    Poke(change p);
+    return Head(p) + 2;
+}

@@ -1782,6 +1782,23 @@ module internal BorrowForwarding =
                         else
                             None)
 
+            // The place a plainly borrowed stored value borrows from: the first issued loan
+            // (in issue order) whose carrier reaches the stored value (DIAG-003 item 10).
+            let borrowedSource () =
+                check.Context.State.Issues
+                |> Seq.tryPick (fun (issue, carriers) ->
+                    if
+                        carriers
+                        |> Seq.exists (fun carrier ->
+                            stored
+                            |> List.exists (fun source ->
+                                carries carrier source
+                                && carrierReaches recovery check.Context.State.CarrierOrigins issue source pointId))
+                    then
+                        Some issue.Place.Root
+                    else
+                        None)
+
             RecoveryProblem.setRule
                 recoveryProblem
                 { Rule =
@@ -1810,13 +1827,20 @@ module internal BorrowForwarding =
                         else
                             AllocationBackingEscape(IntoChangeInput(target, parameter.Mode))
                     | None, Some _ -> AllocationBackingEscape PastScratchRegion
-                    | None, None -> BorrowedResultEscape
+                    | None, None ->
+                        BorrowedResultEscape
+                            { Value = stored |> List.tryHead |> Option.map _.Root
+                              Destination = EscapesIntoPlace target }
                   FunctionId = function'.FunctionId
                   Location =
                     recovery.PointIds
                     |> Seq.tryFind (fun pair -> pair.Value = pointId)
                     |> Option.map _.Key
-                  SourceLocal = allocationBacking |> Option.map _.LocalId |> Option.orElse localRegion }
+                  SourceLocal =
+                    allocationBacking
+                    |> Option.map _.LocalId
+                    |> Option.orElse localRegion
+                    |> Option.orElse (if frameEnvironment then None else borrowedSource ()) }
                 $"MIR061 borrowed result cannot escape into {destination}"
 
     // A call result whose only dependency is the storage of this body's own allocator
@@ -2231,7 +2255,7 @@ module internal BorrowForwarding =
         then
             RecoveryProblem.setRule
                 recoveryProblem
-                { Rule = BorrowedResultEscape
+                { Rule = BorrowedResultEscape BorrowEscapeWitness.unnamed
                   FunctionId = function'.FunctionId
                   Location =
                     recovery.PointIds
@@ -2382,7 +2406,7 @@ module internal BorrowForwarding =
                         recovery.Problem
                         (BorrowRecoveryFacts.violation
                             recovery
-                            BorrowedResultEscape
+                            (BorrowedResultEscape BorrowEscapeWitness.unnamed)
                             (BorrowRecoveryFacts.locationOf recovery pointId))
                         "MIR061 callback store origin is not admitted"
 

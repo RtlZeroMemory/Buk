@@ -2599,7 +2599,7 @@ module internal BorrowRecovery =
                                     recoveryProblem
                                     (BorrowRecoveryFacts.violation
                                         context
-                                        BorrowedResultEscape
+                                        (BorrowedResultEscape BorrowEscapeWitness.unnamed)
                                         (BorrowRecoveryFacts.locationOf context mutationPoint))
                                     "MIR061 callback store origin is not admitted"
                     | None -> ()

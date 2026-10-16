@@ -774,7 +774,11 @@ module internal BorrowExports =
             | Some sourceLocal ->
                 RecoveryProblem.setRule
                     recoveryProblem
-                    { violation BorrowedResultEscape (Some(block.Id, block.Instructions.Length)) with
+                    { violation
+                          (BorrowedResultEscape
+                              { Value = valuePlaces value |> List.tryHead |> Option.map _.Root
+                                Destination = EscapesByReturn })
+                          (Some(block.Id, block.Instructions.Length)) with
                         SourceLocal = sourceLocal }
                     "MIR061 returned borrow is backed by a callee local"
             | None -> ()
@@ -892,7 +896,10 @@ module internal BorrowExports =
                 match scratchBacking, retainedThrough with
                 | Some _, Some(token, at) -> AllocationBackingEscape(RetainedPastScratchRegion(token, at))
                 | Some _, None -> AllocationBackingEscape PastScratchRegion
-                | None, _ -> BorrowedResultEscape
+                | None, _ ->
+                    BorrowedResultEscape
+                        { Value = Some carrier.Root
+                          Destination = EscapesByReturn }
 
             RecoveryProblem.setRule
                 recoveryProblem
@@ -948,7 +955,14 @@ module internal BorrowExports =
         if escape.IsSome || retainsBacking || carriesImportedLoan value then
             RecoveryProblem.setRule
                 recoveryProblem
-                { violation BorrowedResultEscape (Some(block.Id, block.Instructions.Length)) with
+                { violation
+                      (BorrowedResultEscape
+                          { Value =
+                              valuePlaces context.Origins.Boundary.Calls.Definitions value
+                              |> List.tryHead
+                              |> Option.map _.Root
+                            Destination = EscapesByFailure })
+                      (Some(block.Id, block.Instructions.Length)) with
                     SourceLocal = Option.flatten escape }
                 "MIR061 borrowed failure cannot escape without an authenticated relation"
 
