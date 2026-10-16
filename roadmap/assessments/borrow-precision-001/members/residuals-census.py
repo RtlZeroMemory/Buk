@@ -196,14 +196,95 @@ adjudicate('precision/v11-call-result-backing-loan', 'REPAIR',
            "v11 (CRS1's required narrowing, inside today's contract): the caller-side backing loan of a non-transfer "
            'BackedBy result source that holds no view is the backing the source carries (each carrier loan, and a '
            'backing loan of each parameter its allocation backing recovers to), not a loan of the source place '
-           '(BorrowIssue, sourceBacking). Held until EXITS T2.12b is merged (BP-R101, BP-R111): the Take-transfer '
-           'reading relies on the export check that T2.12b repairs.',
-           [RS + 'v11-call-result-backing-valid.buk'],
-           ['held-until-T2.12b-merge-base', 'contract-repair-review-pending'],
-           refs=[RS + 'v11-call-result-backing-valid.buk'],
+           '(BorrowIssue, sourceBacking), including a local allocation-backed owner (and a claim retained from one), '
+           'whose carried backing the result keeps. Landed after EXITS T2.12b (MERGE-BASE 728524c42; BP-R111 a13 is '
+           'SEM358).',
+           [RS + 'v11-call-result-backing-valid.buk', RS + 'v11-call-result-backing-local-valid.buk'],
+           ['contract-repair-review-pending'],
+           refs=[RS + 'v11-call-result-backing-valid.buk', RS + 'v11-call-result-backing-local-valid.buk'],
            twins=[{'caseId': FM + 'v11-call-result-backing-scratch.buk', 'mechanism': 'v11',
                    'distinction': "the caller's outer List keeps a result backed by a scratch-backed Shared past "
                                   'the region (SEM329)', 'reviewed': False}])
+
+# T4.2 verdicts (BP-R133): every row reproduced on ffe430cce and on this branch with
+# .buk/res/probe-run.sh (summarized in RECORD).
+def rows_for(tail):
+    return [key for key in rows if key.endswith(tail) and (key.startswith('live-matrix-mark/')
+                                                          or key.startswith('qualification-residual/')
+                                                          or key.startswith('qualification-historical/'))]
+
+
+REPAIRS = 'BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)'
+for tail, why in [
+        ('g2b2/rr15b-generic-iterator-pull.buk', 'RR-15b'), ('g2b2/rr15d-generic-iterator-first-item.buk', 'RR-15d')]:
+    for key in rows_for(tail):
+        adjudicate(key, 'REPAIR',
+                   why + ": SEM202 on base and branch. Inside the existing associated-relation contract: the "
+                   "specialization's materialized relation reads the Change iterator's field as an exclusive item "
+                   'source instead of the stated or forwarded ItemRelation. Repair in progress: '
+                   'BORROW-PRECISION-REPAIRS-001 (BP-R133).', [], ['repair-in-progress-BORROW-PRECISION-REPAIRS-001'],
+                   owner=REPAIRS, partition='programme-owned',
+                   impact='generic iterator adapters over borrowed items; high for the Std rewrite')
+for key in rows_for('g10b2/g10b2-overwritten-in-block-valid.buk'):
+    adjudicate(key, 'REPAIR',
+               'SEM351 on base and branch: storesLocalAllocation is flow-insensitive; the overwrite inside the scratch '
+               'block kills the scratch-backed store (body-local, no contract change). Unsafe twin '
+               'g10b2-overwritten-after-block-escapes. Repair in progress: BORROW-PRECISION-REPAIRS-001 (BP-R133).',
+               [], ['repair-in-progress-BORROW-PRECISION-REPAIRS-001'], owner=REPAIRS, partition='programme-owned',
+               impact='scratch reuse in loops')
+FAILURE = 'FN3 stage 2: a caller-side failure relation atom (design-gated decision row)'
+for tail in ['g2b3/fr03-failure-payload-take.buk', 'g2b3/fr03-c04-p51-stringmap-failure-payload.buk',
+             'g1c/ie40-scope-fail-span-read-after.buk']:
+    for key in rows_for(tail):
+        adjudicate(key, 'NEW',
+                   'SEM351 on base and branch: a failure value carrying a borrow of an argument has no relation slot '
+                   '(BorrowExports.authenticateFailure rejects every borrowed failure payload); admitting it needs a '
+                   'new public relation atom in the boundary algebra and the .bki (plan section 5 default NEW; the ie40 '
+                   "escape cell is RESIDUALS' under BP-R115).", [], ['new-mechanism-failure-relation'],
+                   owner=FAILURE, partition='residual',
+                   impact='failure payloads that carry a borrow of an argument, for example a parse error holding an '
+                          'input view')
+QUEUE = 'plan-disposition/Precision queue: '
+adjudicate(QUEUE + 'scalar nested-argument over-retention (f09/FR08)', 'REPAIR',
+           'Already repaired before this sprint: the f09 probe (roadmap/assessments/borrow-qualification-001/reconciled/'
+           'f09-carried-loan-consumed-by-nested-call.buk) builds and runs 42 natively and under poison-quarantine-v1 '
+           'on ffe430cce and on this branch; its reconciled reject header is stale.', [], ['closure-at-integration'])
+adjudicate(QUEUE + 'indexed element/token alias (i13/FR25)', 'REPAIR',
+           'Already repaired (BORROW-PRECISION-CLOSEOUT-001 group 4): run/relations/g2a-bl-i13-field-of-elem-asspan '
+           'and the reconciled i13 probe run 42 natively and under the oracle.',
+           ['tests/corpus/run/relations/g2a-bl-i13-field-of-elem-asspan.buk'], ['closure-at-integration'])
+adjudicate(QUEUE + 'overwritten-carrier/reassignment survivors (rr23/PP-04)', 'NEW',
+           'rr23 (reconciled/rr23-token-var-reassigned-old-reborrow.buk) is SEM202 on base and branch: BA16 keeps the '
+           'conservative token-move rule; precision needs a ratified change with full dependency transfer.', [],
+           ['new-mechanism-BA16-follow-up'], owner='BA16 follow-up decision row (design-gated)', partition='residual')
+adjudicate('integration-observation/BP-R22/plus-chain-view-recursion-SEM351', 'REPAIR',
+           'SEM351 on base and branch while the split form runs 42: temporary liveness inside one expression. Repair in '
+           'progress: BORROW-PRECISION-REPAIRS-001 (BP-R133).', [], ['repair-in-progress-BORROW-PRECISION-REPAIRS-001'],
+           owner=REPAIRS)
+adjudicate('integration-observation/BP-R22/owned-method-result-return-SEM351', 'REPAIR',
+           'v11 local form: the backing-only result of source.One() keeps the backing the local owners carry (and of '
+           'a claim retained from one), not a loan of the local place; the probe runs 42 natively and under '
+           'poison-quarantine-v1; the scratch twin stays SEM351.',
+           [RS + 'v11-call-result-backing-local-valid.buk'], ['contract-repair-review-pending'],
+           refs=[RS + 'v11-call-result-backing-local-valid.buk'],
+           twins=[{'caseId': FM + 'v11-call-result-backing-local-scratch.buk', 'mechanism': 'v11',
+                   'distinction': 'the local Shared lives in a scratch region; the result leaves it (SEM351)',
+                   'reviewed': False}])
+adjudicate('integration-observation/BP-R53/x-field-loop-view-SEM351', 'REPAIR',
+           'Same class as the BP-R115 x-field cell (rejectEscapingStores before the solve); re-owned to PLACES '
+           '(FIELD-STORE-LOAN-001) by BP-R133.', [], ['owning-repair-PLACES'],
+           owner='BORROW-PRECISION-001 PLACES (FIELD-STORE-LOAN-001)')
+TOKEN_OWNER = 'OD2b follow-up decision row (design-gated NEW mechanism)'
+for key, extra in [('residual/token-inside-aggregate-callee-store',
+                    ' BP-R117: the n1 valid twin is this HeldToken precision limit.'),
+                   ('residual/token-referent-buffer-backing', ''),
+                   ('residual/token-allocator-or-look-claim-retained', '')]:
+    row = rows[key]
+    if extra and extra not in row['mechanism']['reason']:
+        row['mechanism']['reason'] += extra
+    if row['owner'] != TOKEN_OWNER:
+        row['owner'] = TOKEN_OWNER
+        report.append('owner ' + key)
 
 # 5. Accounting.
 accounting = census['provisionalAccounting']
