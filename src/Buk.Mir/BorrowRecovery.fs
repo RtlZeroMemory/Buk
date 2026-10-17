@@ -2314,19 +2314,7 @@ module internal BorrowRecovery =
             if reportsCall value then
                 found.Add(value, prefix, selection, recoveredAt fallback at)
 
-            if not transfers.IsEmpty then
-                recoverTransfers recovery value transfers (prefix, selection, at, fallback, visiting)
-
-            // FN2: each token's payload is read where the call read it, before the call
-            // exchanged it.
-            let producedAt =
-                if at.IsSome then
-                    valueProducerPoint recovery.Graph at value
-                else
-                    at
-
-            for operand in priorPayloads do
-                recoverPayloadRead recovery false (prefix, selection, producedAt, fallback, visiting) operand
+            recoverCallSources recovery value transfers priorPayloads (prefix, selection, at, fallback, visiting)
         // An allocator source is a physical value too. Recover its reaching
         // parameter/store before reporting a scalar leaf; replaying the same
         // load as a root producer would lose its authentic entry authority.
@@ -2341,6 +2329,28 @@ module internal BorrowRecovery =
         | _ when canCarryBorrow Set.empty value.Type ->
             recoverAggregate recovery value (prefix, selection, at, fallback, visiting)
         | _ -> ()
+
+    // A call's sources: the arguments its result carries (BA1 transfers, backing, the T2.12b
+    // undescribed backing and failure backing) and, under FN2, the payload each Change token's
+    // referent held before the call exchanged it, read where the call read it.
+    and private recoverCallSources
+        (recovery: BorrowValueRecovery)
+        (value: MirValue)
+        transfers
+        priorPayloads
+        (prefix, selection, at, fallback, visiting)
+        =
+        if not (List.isEmpty transfers) then
+            recoverTransfers recovery value transfers (prefix, selection, at, fallback, visiting)
+
+        let producedAt =
+            if Option.isSome at then
+                valueProducerPoint recovery.Graph at value
+            else
+                at
+
+        for operand in priorPayloads do
+            recoverPayloadRead recovery false (prefix, selection, producedAt, fallback, visiting) operand
 
     // The arguments a transferring call's result carries (BA1), each followed at the result
     // part's carrier: through the same path when the source part has the result part's
