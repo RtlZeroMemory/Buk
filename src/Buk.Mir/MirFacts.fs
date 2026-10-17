@@ -1611,6 +1611,19 @@ module internal MirFacts =
             MirParameterPassing.borrowClassifier builtins.StringView isParameter definitions fixedArrays
         )
 
+    /// A slot's relations at one conformance, read over its member's types (BA11,
+    /// BorrowClassifier.instantiatedSlotReading): conformance admission and every caller
+    /// through the slot read this one function.
+    let slotCallRelationsFor
+        (builtins: BuiltinTypes)
+        (isParameter: TypeId -> bool)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        =
+        BorrowClassifier.instantiatedSlotReading (
+            MirParameterPassing.borrowClassifier builtins.StringView isParameter definitions fixedArrays
+        )
+
     // How callers pass one MIR boundary's inputs, in argument order; BA1's transfer
     // sources (BoundarySignature.isTransferSource) are read from these.
     let functionSignature (function': MirFunction) =

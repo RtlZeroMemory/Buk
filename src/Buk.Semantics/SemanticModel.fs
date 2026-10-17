@@ -39,6 +39,11 @@ type InferredBorrowOrigin =
     /// The value supplied for a Take input (BA1): the result carries what it depends
     /// on, never a borrow of the input's storage.
     | TransferOrigin
+    /// FN2: the payload a Change token parameter's referent held at entry, moved out by
+    /// a Replace with proven entry lineage: the result carries what that payload carried
+    /// and borrows nothing of the token (`prior_backed_by`). Any derivation or mix reads
+    /// as the token's exclusive borrow, its sound upper bound.
+    | PriorPayloadOrigin
 
 /// Fully resolved origins that cannot normalize on one public result path.
 /// Unresolved provenance and other inference failures do not establish this fact.
@@ -56,7 +61,8 @@ module InferredBorrowOrigin =
         // from it is its supplied value's transfer or a callee-local escape, which the
         // MIR loan check tells apart (BA1).
         | AccessOrigin Take -> AccessOrigin Take
-        | AccessOrigin _ -> AccessOrigin mode
+        | AccessOrigin _
+        | PriorPayloadOrigin -> AccessOrigin mode
         | BackingOrigin -> BackingOrigin
         | TransferOrigin -> TransferOrigin
 
@@ -65,6 +71,7 @@ module InferredBorrowOrigin =
         | BackingOrigin -> BackingOrigin
         | TransferOrigin -> origin
         | AccessOrigin mode -> withAccess mode origin
+        | PriorPayloadOrigin -> withAccess Change origin
 
     // BackedBy sources already represented by an access relation are not emitted
     // twice. Owned results use None; pure backing dependencies retain BackingOrigin
@@ -86,6 +93,11 @@ module InferredBorrowOrigin =
             | SharedBorrow(({ Root = ResultRoot } as target), sources) -> [ target, Some(sources, AccessOrigin Look) ]
             | ExclusiveBorrow(({ Root = ResultRoot } as target), sources) ->
                 [ target, Some(sources, AccessOrigin Change) ]
+            // FN2: through a call, a prior payload reads as an exclusive borrow of the
+            // token, its sound upper bound; the entry lineage of the callee's token is
+            // not the caller's, so the atom is never composed.
+            | PriorBackedBy(({ Root = ResultRoot } as target), source) ->
+                [ target, Some([ source ], AccessOrigin Change) ]
             | BackedBy(({ Root = ResultRoot } as target), sources) ->
                 let transfers, backing =
                     sources
@@ -137,7 +149,7 @@ module InferredBorrowOrigin =
     /// `addressBacked` says whether the path's type holds an address, which then
     /// backs a borrow too. A known Look/Change mix is irreducible; other missing
     /// normalizations remain unavailable, rather than becoming a source proof.
-    let relationsOf addressBacked target (sources: (BoundaryPlace * InferredBorrowOrigin) list) =
+    let private accessRelationsOf addressBacked target (sources: (BoundaryPlace * InferredBorrowOrigin) list) =
         let transferred, others =
             sources |> List.distinct |> List.partition (snd >> (=) TransferOrigin)
 
@@ -209,6 +221,19 @@ module InferredBorrowOrigin =
                     else
                         Some(access @ backing))
         )
+
+    /// FN2: a path whose only origin is one entry payload is that payload
+    /// (`prior_backed_by`); mixed with any other origin, the payload reads as its token's
+    /// exclusive borrow, as the token's reading was before FN2.
+    let relationsOf addressBacked target (sources: (BoundaryPlace * InferredBorrowOrigin) list) =
+        match List.distinct sources with
+        | [ source, PriorPayloadOrigin ] -> Ok(Some [ PriorBackedBy(target, source) ])
+        | sources ->
+            sources
+            |> List.map (function
+                | source, PriorPayloadOrigin -> source, AccessOrigin Change
+                | origin -> origin)
+            |> accessRelationsOf addressBacked target
 
     /// The relations a MIR body's inferred result facts give: an
     /// owned result without facts; otherwise each target's `relationsOf` over its
@@ -1993,6 +2018,74 @@ module BorrowClassifier =
             let sources = sources |> Option.defaultValue []
             added @ (problems |> List.collect (BodylessReading.conservative sources))
         | ReadingUndetermined -> []
+
+    /// BA11 (T4.1): the contract of a slot whose published descriptor describes no
+    /// result path because its completion could not read it, at one conformance. A slot
+    /// over Self or an interface parameter (`From[T]`'s `From(take value: T): Self`) is
+    /// read only where its signature is concrete: the member's signature (`modes`, `types`,
+    /// receiver first). Only BA11's reading is added: a borrowed result path whose EL1
+    /// reading is a transfer alone (a lone Take input whose value carries borrows, or Take
+    /// inputs backing a read-only path), `backed_by(result, input)`. A transfer lends
+    /// nothing, so the result only keeps what the supplied values carry. Every other path
+    /// stays undescribed: one with a lending source, and one without a reading (EL1 rule 3
+    /// with several exclusive-capable sources, a transfer included, or no source). A slot
+    /// that states or was completed with any result fact is unchanged. Conformance
+    /// admission (MirSummaryScheduler) and every caller through the slot (BorrowCalls)
+    /// read this one function, so source and source-free consumers agree.
+    let instantiatedSlotReading
+        (classifier: BorrowClassifierOf<'Type>)
+        hasReceiver
+        (modes: PassingMode list)
+        (types: 'Type list)
+        (resultType: 'Type)
+        (stated: RelationDescriptor)
+        =
+        let statedRelations = RelationDescriptor.relations stated
+
+        let describesResult =
+            statedRelations
+            |> List.exists (fun relation ->
+                RelationDescriptor.places relation
+                |> List.exists (fun place -> place.Root = ResultRoot))
+
+        let sources = parameterSources classifier hasReceiver modes types
+
+        let transfer place =
+            sources
+            |> Option.defaultValue []
+            |> List.exists (fun source ->
+                source.Place = place
+                && (match source.Authority with
+                    | TransferSource _ -> true
+                    | SharedSource
+                    | ExclusiveSource
+                    | WriteTokenSource -> false))
+
+        // A path's reading is BA11's when it is one backing by transfer sources alone.
+        let transferOnly (added: BoundaryRelation list) =
+            added
+            |> List.groupBy (function
+                | SharedBorrow(target, _)
+                | ExclusiveBorrow(target, _)
+                | BackedBy(target, _) -> Some target
+                | _ -> None)
+            |> List.collect (fun (_, relations) ->
+                match relations with
+                | [ BackedBy(_, backing) as relation ] when List.forall transfer backing -> [ relation ]
+                | _ -> [])
+
+        if RelationDescriptor.isUnspecified stated || describesResult then
+            stated
+        else
+            match BodylessReading.read classifier.BorrowShape sources statedRelations resultType with
+            | ReadingAdds added
+            | ReadingMissing(_, added) ->
+                match transferOnly added with
+                | [] -> stated
+                | added ->
+                    RelationDescriptor.create (statedRelations @ added)
+                    |> Result.defaultValue stated
+            | ReadingUndetermined -> stated
 
 [<RequireQualifiedAccess>]
 module CallableContract =

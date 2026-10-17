@@ -331,6 +331,10 @@ module internal ProjectionCodec =
                 parsePlace place
                 |> Result.bind (fun place ->
                     parsePlace source |> Result.map (fun source -> GenerationBound(place, source)))
+            | [| "prior"; place; source |] ->
+                parsePlace place
+                |> Result.bind (fun place ->
+                    parsePlace source |> Result.map (fun source -> PriorBackedBy(place, source)))
             | [| "disjoint"; left; right |] ->
                 parsePlace left
                 |> Result.bind (fun left -> parsePlace right |> Result.map (fun right -> Disjoint(left, right)))

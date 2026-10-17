@@ -533,6 +533,7 @@ type BorrowRelationTests() =
                   InterfaceMethods = Map.empty
                   Definitions = Map.empty
                   CallableRelations = fun _ -> RelationDescriptor.independent
+                  SlotRelations = fun _ _ _ _ relations -> relations
                   AllocationBacked = (fun _ -> false)
                   CarriesBacking = (fun _ -> false) }
               StructureFor = MirFacts.functionStructures ()
@@ -857,6 +858,7 @@ type BorrowRelationTests() =
                   InterfaceMethods = Map.empty
                   Definitions = Map.empty
                   CallableRelations = fun _ -> RelationDescriptor.independent
+                  SlotRelations = fun _ _ _ _ relations -> relations
                   AllocationBacked = (fun _ -> false)
                   CarriesBacking = (fun _ -> false) }
               StructureFor = MirFacts.functionStructures ()
@@ -1451,6 +1453,7 @@ type BorrowRelationTests() =
                   InterfaceMethods = Map.empty
                   Definitions = Map.empty
                   CallableRelations = fun _ -> RelationDescriptor.independent
+                  SlotRelations = fun _ _ _ _ relations -> relations
                   AllocationBacked = (fun _ -> false)
                   CarriesBacking = (fun _ -> false) }
               StructureFor = MirFacts.functionStructures ()
@@ -1553,6 +1556,7 @@ type BorrowRelationTests() =
                   InterfaceMethods = Map.empty
                   Definitions = Map.ofList [ mutView, definition ]
                   CallableRelations = fun _ -> RelationDescriptor.independent
+                  SlotRelations = fun _ _ _ _ relations -> relations
                   AllocationBacked = (fun _ -> false)
                   CarriesBacking = (fun _ -> false) }
               StructureFor = MirFacts.functionStructures ()
@@ -1641,6 +1645,7 @@ type BorrowRelationTests() =
               InterfaceMethods = Map.empty
               Definitions = Map.empty
               CallableRelations = fun _ -> Unchecked.defaultof<_>
+              SlotRelations = fun _ _ _ _ relations -> relations
               AllocationBacked = (fun _ -> false)
               CarriesBacking = (fun _ -> false) }
 
@@ -5649,6 +5654,7 @@ export func Main(): i32 {{
               InterfaceMethods = Map.empty
               Definitions = allocationDefinitions
               CallableRelations = fun _ -> RelationDescriptor.independent
+              SlotRelations = fun _ _ _ _ relations -> relations
               AllocationBacked = (fun _ -> false)
               CarriesBacking = (fun _ -> false) }
 
@@ -6824,6 +6830,120 @@ export func Main(): i32 {{
         let borrowOnly = descriptor [ SharedBorrow(result, [ receiver ]) ]
         Assert.False(RelationDescriptor.refines signature noView borrowOnly lent)
         Assert.False(RelationDescriptor.refinesConformance signature noView borrowOnly lent)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``a source covered by another source of the same atom folds into one identity``() =
+        // RELATION-ANY-SOURCE-002 (ra06): `.SharedFrom(other, other.Bytes)` is `.SharedFrom(other)`;
+        // a loan or backing of `other` covers `other.Bytes`. Siblings and other roots stay.
+        let result = { Root = ResultRoot; Path = [] }
+        let other = { Root = ParameterRoot 0; Path = [] }
+        let bytes = { other with Path = [ "Bytes" ] }
+        let count = { other with Path = [ "Count" ] }
+        let second = { Root = ParameterRoot 1; Path = [] }
+
+        let descriptor relations =
+            RelationDescriptor.create relations |> Helpers.get
+
+        let folded =
+            descriptor [ SharedBorrow(result, [ other; bytes ]); BackedBy(result, [ bytes; other ]) ]
+
+        let whole =
+            descriptor [ SharedBorrow(result, [ other ]); BackedBy(result, [ other ]) ]
+
+        Assert.Equal(whole, folded)
+
+        Assert.Equal(
+            descriptor [ ExclusiveBorrow(result, [ other ]) ],
+            descriptor [ ExclusiveBorrow(result, [ bytes; other ]) ]
+        )
+
+        let siblings = descriptor [ SharedBorrow(result, [ bytes; count; second ]) ]
+
+        Assert.Equal<BoundaryRelation list>(
+            [ SharedBorrow(result, [ bytes; count; second ] |> List.sort) ],
+            RelationDescriptor.relations siblings
+        )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``prior payload atoms name one Change write token and refine only themselves``() =
+        // FN2 (REPLACE-RESULT-BACKING-001): `prior_backed_by(result, slot)` names one whole Change
+        // or Look input that is a directly held write token (a Look write token lends exclusive
+        // authority over its referent, BP-R134). It refines only an identical atom, is never
+        // read by EL1, lends nothing, and states the path it names.
+        let result = { Root = ResultRoot; Path = [] }
+        let slot = { Root = ParameterRoot 0; Path = [] }
+
+        let descriptor relations =
+            RelationDescriptor.create relations |> Helpers.get
+
+        let prior = descriptor [ PriorBackedBy(result, slot) ]
+        Assert.Empty(RelationDescriptor.validateSignature false [ Change; Look ] [ true; false ] prior)
+        Assert.Empty(RelationDescriptor.validateSignature false [ Look; Look ] [ true; false ] prior)
+
+        for modes, tokens, expected in
+            [ [ Look; Look ], [ false; false ], slot
+              [ Take; Look ], [ true; false ], slot
+              [ Change; Look ], [ false; false ], slot ] do
+            Assert.Equal<RelationDescriptorError list>(
+                [ BoundaryAuthorityMismatch expected ],
+                RelationDescriptor.validateSignature false modes tokens prior
+            )
+
+        let partial = descriptor [ PriorBackedBy(result, { slot with Path = [ "Inner" ] }) ]
+
+        Assert.NotEmpty(RelationDescriptor.validateSignature false [ Change; Look ] [ true; false ] partial)
+
+        Assert.NotEmpty(
+            RelationDescriptor.validateSignature
+                false
+                [ Change; Look ]
+                [ true; false ]
+                (descriptor [ PriorBackedBy(slot, slot) ])
+        )
+
+        let signature = BoundarySignature.create false None [ Change; Look ]
+        let noView _ = false
+
+        let exclusive =
+            descriptor [ ExclusiveBorrow(result, [ slot ]); BackedBy(result, [ slot ]) ]
+
+        Assert.True(RelationDescriptor.refinesConformance signature noView prior prior)
+        Assert.True(RelationDescriptor.refines signature noView prior prior)
+        Assert.False(RelationDescriptor.refinesConformance signature noView exclusive prior)
+        Assert.False(RelationDescriptor.refinesConformance signature noView prior exclusive)
+        Assert.False(RelationDescriptor.refinesConformance signature noView RelationDescriptor.independent prior)
+
+        Assert.Empty(RelationDescriptor.relations (RelationDescriptor.lending signature prior))
+        Assert.Equal<(BoundaryPlace * BoundaryPlace) list>([ result, slot ], RelationDescriptor.priorPayloads prior)
+        Assert.Empty(RelationDescriptor.transfers signature prior)
+
+        let classifier =
+            BorrowClassifier.createOver (fun _ -> false) (fun _ -> false) (fun _ -> None) (fun (typeId: int) ->
+                match typeId with
+                | 1 -> Some(BorrowLeaf true)
+                | 2 -> Some(BorrowLeaf false)
+                | _ -> None)
+
+        // EL1 reads the token as an exclusive source and never as a prior payload; a stated
+        // prior payload states the path, so nothing is added beside it.
+        let sources =
+            BorrowClassifier.parameterSources classifier false [ Change; Look ] [ 1; 2 ]
+
+        match BodylessReading.read classifier.BorrowShape sources [] 2 with
+        | ReadingAdds added ->
+            Assert.DoesNotContain(
+                added,
+                fun relation ->
+                    match relation with
+                    | PriorBackedBy _ -> true
+                    | _ -> false
+            )
+        | outcome -> failwithf "unexpected EL1 outcome %A" outcome
+
+        Assert.Equal(
+            ReadingAdds [],
+            BodylessReading.read classifier.BorrowShape sources (RelationDescriptor.relations prior) 2
+        )
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``one conformance member rule reads an empty slot with only the Owned carve-out``() =

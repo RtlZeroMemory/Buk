@@ -154,6 +154,9 @@ module internal MirSummaryScheduler =
         let callableRelations =
             MirFacts.callableCallRelationsFor builtins parameters.Contains typeDefinitions fixedArrays
 
+        let slotRelations =
+            MirFacts.slotCallRelationsFor builtins parameters.Contains typeDefinitions fixedArrays
+
         let catalog =
             MirRelationCatalog.catalogWithWork ignore builtins typeDefinitions fixedArrays
 
@@ -194,6 +197,7 @@ module internal MirSummaryScheduler =
                   InterfaceMethods = interfaceMethods
                   Definitions = typeDefinitions
                   CallableRelations = callableRelations
+                  SlotRelations = slotRelations
                   AllocationBacked = catalog.AllocationBackedTypes.Contains
                   CarriesBacking =
                     fun typeId ->
@@ -756,17 +760,43 @@ module internal MirSummaryScheduler =
 
     /// Whether a conformance member's relations refine its slot's `expected` contract in
     /// the member's coordinates: CONFREF1's one member rule
-    /// (RelationDescriptor.refinesConformanceMember), with the MIR verifier's classification
+    /// (RelationDescriptor.refinesConformanceSlot), with the MIR verifier's classification
     /// (MirParameterPassing.holdsNoViewType). A generic parameter's type is not known to
-    /// `classifier`, so its transfer is compared.
-    let private refinesContract (classifier: BorrowClassifier) (function': MirFunction) expected =
-        RelationDescriptor.refinesConformanceMember
+    /// `classifier`, so its transfer is compared. `completed` is the slot's BA11 completion
+    /// (memberSlotContract); the published reading alone is `refinesContract`.
+    let private refinesCompleted (classifier: BorrowClassifier) (function': MirFunction) expected completed =
+        RelationDescriptor.refinesConformanceSlot
             (MirFacts.functionSignature function')
             function'.HasReceiver
             (function'.Parameters |> List.map _.Type)
             classifier.HoldsNoView
             expected
+            completed
             function'.Relations
+
+    let private refinesContract (classifier: BorrowClassifier) (function': MirFunction) expected =
+        refinesCompleted classifier function' expected expected
+
+    /// A member's slot contract completed at the conformance (BA11, T4.1): a slot whose
+    /// published descriptor describes no result path takes BA11's transfer reading over the
+    /// member's concrete types, in the slot's coordinates, as every caller through the slot
+    /// reads it (BorrowClassifier.instantiatedSlotReading). Refinement is exact
+    /// (RelationDescriptor.refinesConformance), so a member refines its slot when it
+    /// refines either the published or the completed contract: both are within what a
+    /// caller through the undescribed slot assumes.
+    let private memberSlotContract
+        (classifier: BorrowClassifier)
+        (method': MirInterfaceMethod)
+        (member': MirFunction)
+        published
+        =
+        BorrowClassifier.instantiatedSlotReading
+            classifier
+            method'.HasReceiver
+            method'.ParameterModes
+            (member'.Parameters |> List.map _.Type)
+            member'.ResultType
+            published
 
     // An application's function: its template's body under the application's identity and
     // relation contract (P3b's members, the verifier's and P6's binding targets read it).
@@ -2616,14 +2646,22 @@ module internal MirSummaryScheduler =
                         interfaceId = conformance.InterfaceId
                         && method'.DefaultImplementation <> Some located
                         ->
-                        MirContracts.effectiveMethodRelations conformance.AssociatedRelations method'
-                        |> Option.bind (fun expected ->
+                        let inMemberForm expected =
                             if method'.HasReceiver && not member'.HasReceiver then
                                 RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
                             else
-                                Some expected)
-                        |> Option.filter (fun expected -> not (refinesContract program.Classifier member' expected))
-                        |> Option.map (memberMismatch program.Classifier member')
+                                Some expected
+
+                        MirContracts.effectiveMethodRelations conformance.AssociatedRelations method'
+                        |> Option.bind (fun published ->
+                            Option.map2
+                                (fun expected completed -> expected, completed)
+                                (inMemberForm published)
+                                (inMemberForm (memberSlotContract program.Classifier method' member' published)))
+                        |> Option.filter (fun (expected, completed) ->
+                            not (refinesContract program.Classifier member' expected)
+                            && not (refinesCompleted program.Classifier member' expected completed))
+                        |> Option.map (fst >> memberMismatch program.Classifier member')
                         |> Option.orElseWith (fun () ->
                             if
                                 not (AccessSummary.accesses method'.AccessSummary).IsEmpty

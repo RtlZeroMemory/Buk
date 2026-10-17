@@ -550,26 +550,8 @@ module internal MirFlowVerification =
             | MirTransfer(false, None, { Kind = MirLoadLocal local }) -> retireOwnedLocal context nextAvailable local
             | _ -> Ok nextAvailable)
 
-    // A value no producer can build: a missing nested value or a string constant without its
-    // payload (Unchecked.defaultof, forged MIR). Every later pass hashes and compares values
-    // structurally (the borrow recovery's walk memo among them), which would throw on it, so
-    // the body is rejected with the value verifier's MIR006 before any of them runs (ruling
-    // BP-R93).
-    let private malformedValues (function': MirFunction) =
-        let rec malformed (value: MirValue) =
-            obj.ReferenceEquals(value, null)
-            || obj.ReferenceEquals(value.Kind, null)
-            || not (MirValue.payloadPresent value)
-            || (MirValue.children value |> List.exists malformed)
-
-        function'.Blocks
-        |> List.exists (fun block ->
-            (block.Instructions
-             |> List.exists (MirInstruction.values >> List.exists malformed))
-            || (block.Terminator
-                |> Option.exists (MirTerminator.values >> List.exists malformed)))
-
-    let verifyFunction checkWork (context: MirFunctionVerificationFacts) (function': MirFunction) =
+    // The verification of a body whose values are all present (MirValueVerification.malformedFunction).
+    let private verifyWellFormed checkWork (context: MirFunctionVerificationFacts) (function': MirFunction) =
         let typeFacts = context.Types
         let callFacts = context.Calls
         let builtins = typeFacts.Builtins
@@ -962,9 +944,7 @@ module internal MirFlowVerification =
                 (fst (context.StructureFor function').SourceObservations.Value)
                 function'
 
-        if malformedValues function' then
-            Error(InvariantViolation "MIR006 malformed value: a missing value or a string constant without its payload")
-        elif not validAsyncPhase then
+        if not validAsyncPhase then
             Error(InvariantViolation "MIR051 invalid async phase metadata")
         elif rawProvenance |> Result.isError then
             rawProvenance
@@ -3661,6 +3641,15 @@ module internal MirFlowVerification =
                               Rules = Option.toList flowState.Rule }
                     )
                 | None, None -> Ok()
+
+    /// One body's verification. A body with a malformed value is rejected first, before any
+    /// binding of the verification reads a value's kind (MirValueVerification.malformedFunction,
+    /// ruling BP-R93).
+    let verifyFunction checkWork (context: MirFunctionVerificationFacts) (function': MirFunction) =
+        if MirValueVerification.malformedFunction function' then
+            Error(InvariantViolation MirValueVerification.malformedValueMessage)
+        else
+            verifyWellFormed checkWork context function'
 
     /// The fingerprint of the catalogs every SemanticGeneric function's verification reads besides its
     /// own slice: the body-free FlowEnvironment and the borrow environment. It forces the shared

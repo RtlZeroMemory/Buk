@@ -12,6 +12,30 @@ open Buk.Semantics
 
 
 module internal MirValueVerification =
+    /// MIR006 for a value without its payload (MirValue.payloadPresent): the early gates
+    /// (malformedFunction) and this verifier's fallback report it with one message.
+    let malformedValueMessage =
+        "MIR006 malformed value: a missing value or a string constant without its payload"
+
+    /// A body holding a value no producer can build: a missing nested value or kind, or a
+    /// string constant without its payload (Unchecked.defaultof, forged MIR). Every later
+    /// pass hashes, compares or matches values structurally, which would throw on it, so the
+    /// program verification (MirVerification) and each body's (MirFlowVerification) reject it
+    /// with MIR006 before any of them reads a value (ruling BP-R93).
+    let malformedFunction (function': MirFunction) =
+        let rec malformed (value: MirValue) =
+            obj.ReferenceEquals(value, null)
+            || obj.ReferenceEquals(value.Kind, null)
+            || not (MirValue.payloadPresent value)
+            || (MirValue.children value |> List.exists malformed)
+
+        function'.Blocks
+        |> List.exists (fun block ->
+            (block.Instructions
+             |> List.exists (MirInstruction.values >> List.exists malformed))
+            || (block.Terminator
+                |> Option.exists (MirTerminator.values >> List.exists malformed)))
+
     open MirFacts
 
     let validDisjointResult
@@ -513,7 +537,7 @@ module internal MirValueVerification =
                 | MirConstantParameter identity when Map.tryFind identity constantParameters = Some value.Type -> Ok()
                 | MirUnsignedConstant number when IntegerConversion.unsignedConstantFits builtins value.Type number ->
                     Ok()
-                | MirStringConstant bytes when value.Type = builtins.StringView && ImmutableBytes.isValid bytes -> Ok()
+                | MirStringConstant _ when value.Type = builtins.StringView && MirValue.payloadPresent value -> Ok()
                 | MirBooleanConstant _ when value.Type = builtins.Bool -> Ok()
                 | MirUnitConstant when value.Type = builtins.Unit -> Ok()
                 | MirScratchAllocator(_, KnownExtent _) when value.Type = builtins.Allocator -> Ok()
@@ -2671,7 +2695,13 @@ module internal MirValueVerification =
                         ->
                         verify operand
                     | _ -> Error "MIR080 invalid range operation"
-                | _ -> Error $"MIR006 malformed value %A{value.Kind}"
+                | _ ->
+                    Error(
+                        if MirValue.payloadPresent value then
+                            $"MIR006 malformed value %A{value.Kind}"
+                        else
+                            malformedValueMessage
+                    )
 
         // A storage owner behind the MutView of a BA10 exclusive field alias is observed
         // in place, as one behind a shared View is: its read-only queries and span
