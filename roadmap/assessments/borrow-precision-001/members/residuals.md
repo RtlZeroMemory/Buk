@@ -56,13 +56,25 @@ cache, native and `poison-quarantine-v1` runs when accepted). Base is the soundn
 | E5 | `stated-contract-omits-parameter-invalidation` SEM353 | done |
 | E6 | DG2, DIAG-003 item 12, `compiler/diagnostics.md`, `compiler/borrow-solver.md` | done |
 
+## v11 local form and source-free pair
+
+| Item | Evidence | State |
+| --- | --- | --- |
+| Local allocation-backed leaf (BP-R22 `owned-method-result-return`, BP-R133) | `BorrowIssue` `BackingLeaf.BackingLocal` (2fad78def); `run/memory-safety/v11-call-result-backing-local-valid` 42 native and oracle build; BorrowBaselineLedgerTests asserts the BP-R22 probe runs 42 | done |
+| Unsafe twins | `fail/memory-safety/v11-call-result-backing-local-scratch` SEM351, `v11-call-result-backing-scratch` SEM329 | done |
+| a13 / `v11-forged-stated` after T2.12b | SEM358 (forged-transfer-stated-backing too) | done |
+| Source-free pair | `tests/borrow-matrix/g10b/sf-v11-call-result-backing{,-valid}`: SEM351 / 42 in source-path and published-artifact | done |
+| BKI201 found by the source-free probe (BP-R147) | census row `internal-error/cleanup-export-without-must-drop-BKI201` (REPAIR, open, owner BKI-CLEANUP-CONTRACT-001); probe `probes/bki201-cleanup-export-without-must-drop` (exit 2 on 6383be76b and this branch; never a pin, BP-R129) | carried |
+
 ## Evidence (member level)
 
 | Line | State |
 | --- | --- |
-| focused selections, Production and `BUK_VERIFY=shadow-assert` (TRX counted) | in progress (rerun after MERGE-BASE) |
-| corpus (whole) and the borrow-matrix sample, shadow-assert (heavy) | open |
-| every flip: unsafe twin rejected; 42 native and oracle; source-free | done for CRS1 and v11 |
-| C33 / BP-R89-R92 unsafe probes still rejected | in the corpus run |
-| census re-pin (BP-R77) by script, `BorrowBaselineLedgerTests` | open |
-| `Slice=architecture`, `check` | open |
+| Focused selection (claim, collect, crs1, confref, carried-loan, T4.5, v11, t212b corpus; BorrowDiagnostic, ModeParity, NativeConcurrency, BorrowRelation, BorrowRelationNative, the importer forgery test, BorrowBaselineLedger, `Slice=architecture`), Production: 927/927, `.buk/test-results/572990fb583c422aa073b2dea6d66643/k3nig_NULLPTRXDE_2026-10-17_01_17_28_net10.0.trx` | done |
+| Same selection, `BUK_VERIFY=shadow-assert`: 927/927, `.buk/test-results/db59bfb00bab419bbdb2e36c7259e722/k3nig_NULLPTRXDE_2026-10-17_01_40_43_net10.0.trx` | done |
+| Oracle corpus subset (`BUK_RUNTIME_ORACLE=poison-quarantine-v1` in the in-process build): 258/258, `.buk/test-results/8bf91a36b2eb446c96a8b620a4516465/k3nig_NULLPTRXDE_2026-10-17_03_58_22_net10.0.trx` | done |
+| Heavy, shadow-assert, `Category=Corpus\|Category=BorrowMatrixSample` (BP-R142): 5047/5060, `.buk/test-results/71c03049289b4183a88d35c4959f18bc/k3nig_NULLPTRXDE_2026-10-17_05_14_01_net10.0.trx`. All 13 failures are infrastructure: 8 corpus cases and CompileHostTests lost their `.buk/test-artifacts` directories to the BP-R161 disk prune in their first 17 s, and the 4 sample shards failed only on compile timeouts under machine load (an earlier attempt died on a full disk). The 9 tests rerun by name under shadow-assert: 9/9, `.buk/test-results/63ea71b5b87e4a2ba360a2c9d0ac6b92/k3nig_NULLPTRXDE_2026-10-17_06_48_57_net10.0.trx`; the sample is superseded by the full snapshot below (coordinator ruling) | done |
+| BP-R157 full `tests/borrow-matrix` snapshot (3188 cases) against `ffe430cce` (places `snap-base`, 3182): the tool's compare reports input drift on every case because each input hashes the library (CRS1 changed `kernel.buk`), so outcomes were compared per case id (outcome, run exit, class, diagnostic ids). One in-place move, `g10b/collect-claim-retaining-resources-discharge` SEM351 to 42 (CRS1); renamed CRS1 flips `g10b/claim-change-to-change-store(-valid)`, `g10b/g10b-collect-shared-claim-(change-helper→valid)`, `g10b/g10b-loop-shared-claim-(change-helper→valid)` SEM351 to 42 and `g3c/default-collect-(claim-change-helper→fail-path-closes)` SEM351 to 41; new pairs `g10b/sf-crs1-change-retention{,-valid}`, `g10b/sf-v11-call-result-backing{,-valid}`, `diagnostics/sf-inferred-invalidation{,-valid}` (unsafe rejected, valid 42). The 2 internal outcomes (gi02 MIR032, dg01b HIR055) are unchanged from the base. No other move | done |
+| Corpus verdict moves against `ffe430cce` (BP-R38): CRS1 fail→run `collect-claim-retaining-resources-discharge`, `g10b-collect-shared-claim-valid`, `g10b-loop-shared-claim-valid`, `g3c-default-collect-fail-path-closes` (41), `confref-collect-forwarded-item-field`; T4.5 `undeclared-parameter-invalidation` → `run/memory-safety/inferred-parameter-invalidation`; the CRS1 unsafe twins keep SEM351 (positions re-pinned to the caller's region exit) | done |
+| Census by script (BP-R77, BP-R149): `python roadmap/assessments/borrow-precision-001/members/residuals-census.py ffe430cce` (idempotent): library identity re-pinned, every file and package case re-projected through `tools/borrow-matrix.ps1 census`, 19 observations moved to history by the tool's own step, no row lacked a required current observation; BorrowBaselineLedger in the focused runs | done |
+| `check` | see READY |
