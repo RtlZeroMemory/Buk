@@ -2429,6 +2429,10 @@ module internal MirRelationInference =
             | Some source when at.IsSome && BorrowPlaces.isStoredPlace value ->
                 // Store recovery follows whole and field stores and invoked closures; what
                 // retention calls, mutators and deferred captures wrote stays an upper bound.
+                // The recovery of a view-free owner follows a view it reaches into that view's
+                // backing (a Replace result moved out through a token parameter, T2.12c): such
+                // an owner borrows nothing, so an access it reaches is backing, as the direct
+                // Replace reading above states it (BP-R202).
                 let current =
                     pointRead (readEntry true) factsAt at.Value target value
                     |> Option.map (fun facts ->
