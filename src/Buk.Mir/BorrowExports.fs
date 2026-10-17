@@ -603,8 +603,8 @@ module internal BorrowExports =
 
     // The result paths of a returned call into which a loan can flow: each result relation
     // of the call whose source argument holds one of the loan's carriers, lies within one,
-    // or names no place. The call is the returned value, seen through a move or pass and
-    // through a single-store local's initializer (`let q = P(take l, a); return q;`). Empty
+    // or names no place. The call is the returned value, or the initializer of a single-store
+    // local the return moves out (`let q = P(take l, a); return q;`). Empty
     // when the returned value is no such call or no source argument holds the loan; the
     // caller then reads it as unauthenticated (fail closed).
     let private returnedCallPaths (context: ExportContext) (returnedValue: MirValue) (issue: LoanIssue) =
@@ -613,16 +613,13 @@ module internal BorrowExports =
         let resolvedCall = resolvedCall origins
 
         let rec returnedCall visited (value: MirValue) =
-            match resolvedCall value with
-            | Some call -> Some call
-            | None ->
-                match value.Kind with
-                | MirTransfer(_, _, nested)
-                | MirPass(_, _, _, _, nested) -> returnedCall visited nested
-                | MirLoadLocal local when not (Set.contains local visited) ->
+            resolvedCall value
+            |> Option.orElseWith (fun () ->
+                BorrowForms.movedLocal value
+                |> Option.filter (fun local -> not (Set.contains local visited))
+                |> Option.bind (fun local ->
                     Map.tryFind local origins.Initializers
-                    |> Option.bind (returnedCall (Set.add local visited))
-                | _ -> None
+                    |> Option.bind (returnedCall (Set.add local visited))))
 
         let issueCarriers =
             context.State.Issues
