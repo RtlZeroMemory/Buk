@@ -125,6 +125,8 @@ module internal BorrowSolve =
         |> Option.orElseWith (fun () ->
             Map.tryFind loan reservations
             |> Option.map (fun reservation ->
+                // A reservation has no origin of its own; the loan id stands in for it. No
+                // consumer of the witness reads Origin (it names the conflict by its place).
                 ({ Loan = loan
                    Origin = OriginId.create (LoanId.value loan)
                    Place = reservation.Place
