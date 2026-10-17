@@ -2509,7 +2509,9 @@ export func Total(p: Pair): u32 { return Head(p.L.AsSpan()) + Head(p.A); }
         | Error problem -> failwith $"wrong renamed-effect firewall: {problem}"
         | Ok _ -> failwith "renamed reset effect crossed MIR identity authority"
 
-        let unexportedReset =
+        // DG2 (DIAG-003 item 12, BORROW-PRECISION-001 T4.5): an unstated wrapper's reset of its
+        // Change parameter is inferred into its contract, so callers see the event.
+        let resetWrapper =
             Helpers.parse
                 "module Main; struct Cell { Value: i32; } func Reset(change source: Cell) [invalidated_by(source, reset(source))] { } func Forward(change source: Cell) { Reset(change source); } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
@@ -2518,23 +2520,46 @@ export func Total(p: Pair): u32 { return Head(p.L.AsSpan()) + Head(p.A); }
             |> Hir.lower
             |> Hir.verify builtins
             |> Helpers.get
-            |> Pipeline.lower builtins
-            |> Pipeline.tryAdmitSemanticGenericUnchecked id
 
-        match unexportedReset with
-        | Error problem when problem.StartsWith("MIR064") -> ()
-        | Error problem -> failwith $"wrong unexported-event firewall: {problem}"
-        | Ok _ -> failwith "unexported reset wrapper reached callers"
+        resetWrapper
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        let source = { Root = ParameterRoot 0; Path = [] }
+
+        Assert.Contains(
+            InvalidatedBy(source, Reset source),
+            Helpers.admittedRelations builtins resetWrapper "Forward"
+            |> RelationDescriptor.relations
+        )
 
         let transferredRelease export =
             $"module Main; @move_only struct Cell {{ Value: i32; }} func Release(take source: Cell) [invalidated_by(source, release(source))] {{ }} func Forward(take source: Cell) {export} {{ let owned = source; Release(take owned); }} export func Main(): i32 {{ return 42; }}"
             |> lower
             |> Pipeline.tryAdmitSemanticGenericUnchecked id
 
+        // DG2 (T4.5): an unstated contract infers the release of the Take parameter it transfers
+        // through a local, so the release reaches callers through the contract.
         match transferredRelease "" with
-        | Error problem when problem.StartsWith("MIR064") -> ()
-        | Error problem -> failwith $"wrong transferred-release firewall: {problem}"
-        | Ok _ -> failwith "unexported transferred release reached callers"
+        | Ok _ ->
+            let inferred =
+                "module Main; @move_only struct Cell { Value: i32; } func Release(take source: Cell) [invalidated_by(source, release(source))] { } func Forward(take source: Cell) { let owned = source; Release(take owned); } export func Main(): i32 { return 42; }"
+                |> Helpers.parse
+                |> Binding.bindModule context
+                |> Result.bind (EntryPoint.validateExecutable builtins)
+                |> Helpers.get
+                |> Hir.lower
+                |> Hir.verify builtins
+                |> Helpers.get
+
+            Assert.Contains(
+                InvalidatedBy(source, Release source),
+                Helpers.admittedRelations builtins inferred "Forward"
+                |> RelationDescriptor.relations
+            )
+        | Error problem -> failwith $"inferred transferred release was rejected: {problem}"
 
         match transferredRelease "[invalidated_by(source, release(source))]" with
         | Ok _ -> ()

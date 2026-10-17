@@ -2132,7 +2132,7 @@ type MirSourceRule =
     /// borrows from (DIAG-003 item 10).
     | BorrowedResultEscape of BorrowEscapeWitness
     /// A value that keeps an allocation's backing (not a borrow: it lends nothing) is stored
-    /// or taken where that backing cannot follow (C33, BA8; decision CB1 is open).
+    /// or taken where that backing cannot follow (C33, BA8; decision CRS1 retains a Change input's allocation backing only).
     | AllocationBackingEscape of AllocationBackingEscapeKind
     /// A return, failure or Panic exit leaves a scratch block while an owner declared
     /// outside it still holds storage allocated in the region (SEM329 on that exit).

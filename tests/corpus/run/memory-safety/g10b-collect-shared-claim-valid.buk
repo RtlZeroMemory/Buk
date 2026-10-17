@@ -1,10 +1,11 @@
+// corpus: run
 // deps: Std.Kernel
-// expect-verdict: reject SEM351
-// Iterator Collect over an iterator whose Next retains a Shared claim from its Change receiver.
-// Flipped by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (ruling BP-R21; was an accepted -valid case):
-// Std.Kernel's CollectStep, specialized to this iterator, stores the claim Next retains from its
-// Change iterator into its Change list: a callee escape (BA8). The helper contract is unsound in
-// general; C33 probes c1/c3 reproduce it with a scratch-backed claim. Census residual: proposed decision CB1.
+// expect-exit: 42
+// Collect over an iterator whose items retain a claim of its Shared state (restored by CRS1).
+// Decision CRS1: a Change input is a retention source for its allocation backing only, so the
+// claim the item keeps of a Change input's Shared may be retained in another Change input; the
+// caller's container then carries that input's backing. Unsafe twins (scratch-backed claim) stay
+// SEM351: scratch-claim-container-collect (c1), -loop (c3), -change-shared-helper.
 module Main;
 import Std.Kernel.{Discharge, Iterator};
 

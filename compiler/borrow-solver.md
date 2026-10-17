@@ -115,7 +115,14 @@ runtime-link imports: every Change input retains every Take and Look input.
 
 - **Publisher (BA6, implemented).** `MirSummaryScheduler` completes body-derived
   relations through `MirRelationInference`, including retention into a Change
-  input's reachable storage through retained locals and retaining calls.
+  input's reachable storage through retained locals and retaining calls, and
+  each parameter invalidation event its calls cause (`InvalidatedBy(p, e(p))`,
+  DG2, read through the one call-event reading `BorrowExports` authenticates,
+  BORROW-PRECISION-001 T4.5). A Change input that is not a write token is a
+  retention source for its allocation backing only (decision CRS1): the callee
+  admits a stored value carrying that backing (`BorrowForwarding.retainedBacking`)
+  and the caller retains `RetainedDependencies.AllocationBacking` of the
+  argument, never its storage, views or captures.
   `HirRelations.inferRetentions` is not a production publisher. A stated
   relation is a ceiling checked against the completed MIR body; callers consume
   the admitted contract, including source-unavailable imported contracts.

@@ -802,11 +802,8 @@ module internal MirSourceDiagnostics =
 
                     "SEM351",
                     $"{functionName} stores a value that keeps the allocation backing of {input} into {into}",
-                    (match sourceMode with
-                     | Change ->
-                         "pass the source by look or take, so the contract can retain it, or store the value in the caller (decision CB1, a Change input as a retention source of allocation backing, is open)"
-                     | Look
-                     | Take -> $"state the retention in the contract ({stated}), or store the value in the caller")
+                    // A Change source is retained for its allocation backing only (CRS1).
+                    $"state the retention in the contract ({stated}), or store the value in the caller"
                 // Through a write token whose referent no retention reaches (BP-R89 to BP-R92):
                 // no contract can name that referent, so the advice names no `backed_by`.
                 | AllocationBackingEscape(ThroughWriteToken(_, tokenPath, nested, sourceMode, holderMode)) ->
@@ -882,8 +879,8 @@ module internal MirSourceDiagnostics =
                     $"on this failure path, return, transfer, discharge or commit {owner} before the failure leaves {functionName}"
                 | UninferredBoundaryEvent ->
                     "SEM353",
-                    $"bukc cannot yet infer that {functionName} invalidates a borrowed parameter through this call",
-                    $"pin the invalidation with `invalidated_by(...)` on {functionName}"
+                    $"{functionName} invalidates a borrowed parameter through this call, but its contract does not state that invalidation",
+                    $"state the invalidation with `invalidated_by(...)` on {functionName}, or leave its contract to inference"
                 | ArgumentBorrowConflict advice ->
                     "SEM125",
                     $"conflicting call authority in {functionName}: the arguments of this call use {lentArgument} at the same time, and one of them changes, moves or exclusively borrows it",

@@ -950,6 +950,20 @@ module internal BorrowForwarding =
                 parameter.LocalId = source.Root
                 && (parameter.Mode = Take || isLookRetainable parameter)))
 
+    // CRS1: a Change parameter a retention into `target` names keeps there only its
+    // allocation backing (an allocation-backed owner retained or moved out of it), which
+    // the caller then carries in the target's container. Its storage, views and captures
+    // stay escapes: the view, capture and callable rules never read this admission.
+    let private retainedBacking (check: RetentionCheck) target (source: Place) =
+        let typeDefinitions = check.Context.Origins.Boundary.Calls.Definitions
+
+        check.RetainedFrom.Contains(target, source.Root)
+        && (check.Context.Recovery.Function.Parameters
+            |> List.exists (fun parameter ->
+                parameter.LocalId = source.Root
+                && parameter.Mode = Change
+                && not (MirParameterPassing.writeToken typeDefinitions parameter.Type)))
+
     // Whether a place names a parameter's carried value rather than its storage: its
     // type is a view (or StringView), so a loan of it borrows the referent.
     let private viewPlace (context: ForwardingContext) (source: Place) =
@@ -1435,6 +1449,7 @@ module internal BorrowForwarding =
                         source.Root <> target
                         && (tokenCallable || not (capturedTogether source))
                         && not (retainedSource check target source)
+                        && not (not callable && not tokenReferent && retainedBacking check target source)
                     then
                         parameter
                         |> Option.filter (fun _ -> not tokenReferent || tokenCallable || uncoveredSource source)

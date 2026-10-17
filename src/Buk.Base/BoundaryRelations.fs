@@ -245,15 +245,21 @@ module BoundarySignature =
         place.Root <> ResultRoot && modeOf signature place = Some Change
 
     /// A retention source: a Take input, whose supplied value's dependencies transfer
-    /// into the target (BA1's composition), or a Look input, whose value the callee
-    /// may copy or whose referent it may view again. A Change input is never one: a
-    /// value moved between two Change inputs is a callee escape (SEM351). Retention
-    /// creates no loan of the source argument's storage and no exclusive authority.
+    /// into the target (BA1's composition), a Look input, whose value the callee
+    /// may copy or whose referent it may view again, or a Change input for its
+    /// allocation backing only (decision CRS1: an allocation-backed owner such as a
+    /// Shared claim retained or moved out of it, never a loan of its storage, its views
+    /// or its captures, which stay a callee escape, SEM351). Retention creates no loan
+    /// of the source argument's storage and no exclusive authority.
     let isRetentionSource signature place =
         match modeOf signature place with
         | Some Take
-        | Some Look -> true
+        | Some Look
+        | Some Change -> true
         | _ -> false
+
+    /// CRS1: a Change retention source keeps only its allocation backing in the target.
+    let isBackingOnlyRetentionSource signature place = modeOf signature place = Some Change
 
     /// The retention of a boundary no verification covers (a foreign or runtime-link
     /// import): every Change input keeps every Take and Look input, since unknown
@@ -769,9 +775,10 @@ module RelationDescriptor =
                   yield! rootErrors place
 
               match relation with
-              // Retention names whole inputs: a Change input and the Take inputs and
-              // Look inputs (not write tokens, whose referent is lent for the call
-              // only, OD2b) whose values it keeps.
+              // Retention names whole inputs: a Change input and the Take inputs, Look
+              // inputs and other Change inputs (CRS1, allocation backing only) whose
+              // values it keeps; not write tokens passed by Look or Change, whose referent
+              // is lent for the call only (OD2b).
               | BackedBy(target, sources) when target.Root <> ResultRoot ->
                   if
                       not (BoundarySignature.isRetentionTarget signature target)
@@ -781,7 +788,7 @@ module RelationDescriptor =
 
                   for source in sources do
                       let writeToken =
-                          mode source = Some Look
+                          (mode source = Some Look || mode source = Some Change)
                           && (BoundarySignature.argumentIndex signature source
                               |> Option.bind (fun index -> List.tryItem index writeTokens)
                               |> Option.defaultValue false)
@@ -789,6 +796,7 @@ module RelationDescriptor =
                       if
                           not (BoundarySignature.isRetentionSource signature source)
                           || not source.Path.IsEmpty
+                          || source.Root = target.Root
                           || writeToken
                       then
                           yield BoundaryAuthorityMismatch source

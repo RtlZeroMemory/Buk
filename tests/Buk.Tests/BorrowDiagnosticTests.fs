@@ -599,9 +599,9 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
     // generic body is named by its declaration key at the instantiating call, with the body
     // note.
     [<Theory;
-      InlineData("tests/corpus/fail/memory-safety/claim-change-to-change-store.buk",
+      InlineData("tests/corpus/fail/memory-safety/claim-change-stated-without-retention.buk",
                  "'Move' stores a value that keeps the allocation backing of Change input 'source' into Change input 'items'",
-                 "decision CB1",
+                 "`backed_by(items, source)`",
                  "");
       InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-stated-look.buk",
                  "'Step' stores a value that keeps the allocation backing of Look input 's' into Change input 'items'",
@@ -616,9 +616,9 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
                  "inside the scratch block",
                  "");
       InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-collect.buk",
-                 "'Std.Kernel.CollectStep' stores a value that keeps the allocation backing of one Change input into another Change input",
-                 "decision CB1",
-                 "the operation is in the body of 'Std.Kernel.CollectStep', instantiated by this call")>]
+                 "a value in 'Run' keeps the allocation backing of scratch region 'temp' and leaves the region",
+                 "inside the scratch block",
+                 "")>]
     member _.``allocation-backing escapes name their inputs or region``
         (path: string, message: string, advice: string, note: string)
         =

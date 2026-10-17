@@ -41,6 +41,13 @@ module internal BorrowIssue =
         | CopiedCallablePlace of Place
         | FrameEnvironment
 
+    // Where a backing-only call result's backing recovers to (v11): a parameter, whose
+    // backing loan the export check authenticates, or a local allocation-backed owner,
+    // whose carried loans the result keeps instead of a loan of its place.
+    type private BackingLeaf =
+        | BackingParameter of Place
+        | BackingLocal of Place
+
     // The place a frame environment loan names (G12). No instruction accesses it and
     // no parameter is rooted there, so its loan conflicts with nothing and no result
     // relation authenticates it: a carrier that outlives the frame escapes.
@@ -758,6 +765,14 @@ module internal BorrowIssue =
               | Some _
               | None -> () ]
 
+    // A Change source is retained for its allocation backing only (CRS1): its storage,
+    // views and captures are not kept.
+    let private retentionKeeps signature source =
+        if BoundarySignature.isBackingOnlyRetentionSource signature source then
+            RetainedDependencies.AllocationBacking
+        else
+            RetainedDependencies.Everything
+
     // Every retention of one body's calls (CARRIED-LOAN-CONTAINERS-001): a target
     // argument whose type can hold a borrow or a callable keeps each source argument
     // that can hold one, or an allocator argument, whose scratch block's storage the
@@ -845,7 +860,7 @@ module internal BorrowIssue =
                              IssuePoint = issuePoint
                              Target = alias
                              Value = value
-                             Keeps = RetainedDependencies.Everything
+                             Keeps = retentionKeeps signature source
                              WriteToken = None })
                    | _ -> []))
 
@@ -2255,6 +2270,131 @@ module internal BorrowIssue =
             LoanCarrier.kill storedIn
             |> Option.iter (fun kill -> state.LoanKills.Add(guard, kill))
 
+    // A claim retained from an owner (`state.Retain()`) keeps that owner's allocation
+    // backing: the owner is the value whose place the backing walk reads.
+    let private retainedOwner (value: MirValue) =
+        match value.Kind with
+        | MirUnary(MirSharedRetain, owner) -> owner
+        | _ -> value
+
+    // Whether a call result path holds no view (v11): its type cannot carry one.
+    let private holdsNoView (context: LoanIssueContext) targetType (target: BoundaryPlace) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        targetType
+        |> Option.bind (fun targetType ->
+            appendProjections typeDefinitions targetType target.Path []
+            |> Option.bind (typeAtPlace typeDefinitions context.Origins.Boundary.FixedArrays targetType))
+        |> Option.exists (canCarryView context.Recovery >> not)
+
+    // CRS1's required narrowing (precision/v11-call-result-backing-loan): a result path
+    // that holds no view, backed by a non-transfer source that is a local of this body and
+    // no allocator, lives in the source's allocations, not in its storage. Its backing
+    // loans are the backing the source carries instead of a loan of the source place: each
+    // loan a carrier of the source holds (the result's carrier holds it too), a backing
+    // loan of each parameter the source's allocation backing recovers to, which the export
+    // check authenticates as a loan of that parameter, and the carried backing of each local
+    // allocation-backed owner it recovers to. A source whose backing does not recover to
+    // these and issued call results keeps its place loan (None).
+    let private resultSourceBacking (context: LoanIssueContext) pointId (argument: MirValue) (source: Place) =
+        let recovery = context.Recovery
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+        let parameters = recovery.Function.Parameters |> List.map _.LocalId |> Set.ofList
+
+        let takeParameters =
+            recovery.Function.Parameters
+            |> List.filter (fun parameter -> parameter.Mode = Take)
+            |> List.map _.LocalId
+            |> Set.ofList
+
+        let graph = graphFor recovery.Boundary recovery.Graphs recovery.Function
+
+        if parameters.Contains source.Root then
+            None
+        else
+            recoverAllocationBacking
+                recovery
+                (fun _ -> false)
+                (Set.singleton recovery.Function.FunctionId)
+                graph
+                (Some pointId)
+                (Some pointId)
+                argument
+            |> List.fold
+                (fun found (value: MirValue, _, _, origin) ->
+                    found
+                    |> Option.bind (fun places ->
+                        let leafValue = retainedOwner value
+
+                        match place typeDefinitions [] leafValue with
+                        // The source itself, the walk's root.
+                        | Some leaf when leaf.Root = source.Root && origin = RootOrigin -> Some places
+                        // A Take input's value transferred into the source: the body's
+                        // contract states that transfer (BA1), which the export check
+                        // compares with the inferred one.
+                        | Some leaf when takeParameters.Contains leaf.Root -> Some places
+                        | Some leaf when parameters.Contains leaf.Root ->
+                            Some(BackingParameter { leaf with Projections = [] } :: places)
+                        // A local allocation-backed owner of this body (a Shared the source
+                        // retained a claim of): the result keeps the backing that local
+                        // carries (its carriers' loans), not a loan of its place, which dies
+                        // at its scope end while the claim does not.
+                        | Some leaf when recovery.AllocationBackedTypes.Contains leafValue.Type ->
+                            Some(BackingLocal { leaf with Projections = [] } :: places)
+                        | _ when (resolvedCall context.Origins value).IsSome -> Some places
+                        | _ when not (canCarryLoan recovery Set.empty value.Type) -> Some places
+                        | _ -> None))
+                (Some [])
+            |> Option.map List.distinct
+
+    // v11 (precision/v11-call-result-backing-loan): the backing leaves a backing loan of a
+    // result path that holds no view recovers to from a source that is no storage
+    // destination (resultSourceBacking), or None: the loan of the source place.
+    let private resultBackingLeaves
+        (context: LoanIssueContext)
+        pointId
+        (signature: BoundarySignature)
+        arguments
+        targetType
+        isAllocationSource
+        kind
+        target
+        sourceBoundary
+        (source: Place)
+        =
+        if
+            kind = BackingLoan
+            && not (isAllocationSource sourceBoundary)
+            && holdsNoView context targetType target
+        then
+            BoundarySignature.item signature.HasReceiver sourceBoundary arguments
+            |> Option.bind (fun argument -> resultSourceBacking context pointId argument source)
+        else
+            None
+
+    // Every issue a carrier of `source` holds is held by `carrier` too.
+    let private retainSourceBacking (state: BorrowCollectedLoans) (source: Place) carrier =
+        for _, carriers in state.Issues |> Seq.toList do
+            if carriers |> Seq.exists (carries source) && not (carriers.Contains carrier) then
+                carriers.Add carrier
+
+    // A v11 result's backing (resultSourceBacking): the source's carried loans, a backing
+    // loan of each parameter leaf (an allocation backing loan for an allocator parameter)
+    // and the carried loans of each local leaf.
+    let private issueBackingLeaves (context: LoanIssueContext) issueAs (source: Place) carrier leaves =
+        let isAllocator (leaf: Place) =
+            context.Recovery.Function.Parameters
+            |> List.exists (fun parameter ->
+                parameter.LocalId = leaf.Root
+                && parameter.Type = context.Recovery.Builtins.Allocator)
+
+        retainSourceBacking context.State source carrier
+
+        for leaf in leaves do
+            match leaf with
+            | BackingParameter leaf -> issueAs (isAllocator leaf) leaf carrier
+            | BackingLocal leaf -> retainSourceBacking context.State leaf carrier
+
     let private issueCallResultLoans
         (context: LoanIssueContext)
         pointId
@@ -2315,8 +2455,12 @@ module internal BorrowIssue =
 
                     selectedCarrier prefix selection path |> Option.map (LoanCarrier.at storedIn))
 
+            // v11: the backing leaves of a backing-only result source (resultBackingLeaves).
+            let backingLeaves =
+                resultBackingLeaves context pointId signature arguments targetType isAllocationBackingSource
+
             let add kind target sourceBoundary =
-                let issue source carrier =
+                let issueAs allocation source carrier =
                     retainCarriedLoans context source carrier
 
                     let loan = LoanId.create state.NextLoan
@@ -2330,7 +2474,7 @@ module internal BorrowIssue =
                         ResizeArray [ carrier ]
                     )
 
-                    if kind = BackingLoan && isAllocationBackingSource sourceBoundary then
+                    if kind = BackingLoan && allocation then
                         state.AllocationBackingLoans.Add loan |> ignore
 
                     addAuthority context pointId origin recovered loan afterPoint.Value
@@ -2347,6 +2491,8 @@ module internal BorrowIssue =
 
                     issueResultCarrierGuard context storedIn carrier afterPoint.Value
 
+                let issue = issueAs (kind = BackingLoan && isAllocationBackingSource sourceBoundary)
+
                 match boundaryPlaces signature arguments sourceBoundary, carrierFor target with
                 | _, Some None -> unselectedTargets.Add target |> ignore
                 | Some sources, Some(Some carrier) when afterPoint.IsSome ->
@@ -2361,7 +2507,9 @@ module internal BorrowIssue =
                                   Source = source
                                   Carrier = carrier }
                         else
-                            issue source carrier)
+                            match backingLeaves kind target sourceBoundary source with
+                            | Some leaves -> issueBackingLeaves context issueAs source carrier leaves
+                            | None -> issue source carrier)
                 | None, _ when staticBoundary signature arguments sourceBoundary -> ()
                 | None, Some _ -> rejectTemporary context pointId
                 | _ ->

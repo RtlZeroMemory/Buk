@@ -1734,12 +1734,6 @@ type BorrowBaselineLedgerTests() =
             Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the HIR054 two-token probe: expected the C33 rejection SEM351, got %A{other}")
 
-        for name in [ "bp-r22-owned-method-result-return" ] do
-            match build name with
-            | Error(Helpers.Diagnosed diagnostics) ->
-                Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
-            | other -> Assert.Fail($"{name}: expected today's SEM351 false rejection, got %A{other}")
-
         // BP-R53, BP-R115: FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES) keeps a field store's loans on the
         // holder's field place. The read-first loop runs (5 + 42 + 42); its unsafe twin is SEM202 at the
         // reallocating Add, where it was SEM351 at the field store.
@@ -1758,9 +1752,13 @@ type BorrowBaselineLedgerTests() =
             Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"bp-r53-x-field: expected SEM202 at the reallocating Add, got %A{other}")
 
-        // BP-R22 plus-chain: BORROW-PRECISION-REPAIRS-001 R3 accepts the chain; it and its split
-        // neighbour run 42.
-        for name in [ "bp-r22-plus-chain-view-recursion"; "bp-r22-plus-chain-view-recursion-split" ] do
+        // BP-R22 plus-chain: BORROW-PRECISION-REPAIRS-001 R3 accepts the chain; it and its split neighbour run
+        // 42. The owned method result that v11's local form accepts (BORROW-PRECISION-001 RESIDUALS: the
+        // backing-only result keeps the local owner's carried backing, not a loan of its place) runs 42 too.
+        for name in
+            [ "bp-r22-plus-chain-view-recursion"
+              "bp-r22-plus-chain-view-recursion-split"
+              "bp-r22-owned-method-result-return" ] do
             match build name with
             | Ok artifact ->
                 let start =

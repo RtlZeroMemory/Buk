@@ -564,9 +564,11 @@ module internal MirRelationInference =
                 match value.Kind with
                 | MirLoadLocal local ->
                     match Map.tryFind local parameters with
+                    // A Change input is a source for its allocation backing only (CRS1);
+                    // the loan check rejects any of its loans, views or captures stored.
                     | Some(root, parameter) when
                         parameter.Mode = Take
-                        || (parameter.Mode = Look
+                        || ((parameter.Mode = Look || parameter.Mode = Change)
                             && not (MirParameterPassing.writeToken typeDefinitions parameter.Type))
                         ->
                         Set.singleton root
@@ -774,8 +776,9 @@ module internal MirRelationInference =
 
     /// A body's retention (BA8), inferred for its contract: a Change parameter keeps
     /// the Take and Look inputs (not write tokens) whose values, or values derived from
-    /// them, the body stores into its storage. A value moved between Change parameters
-    /// is never a source, and a view of a parameter's own storage derives from no input
+    /// them, the body stores into its storage, and the other Change inputs whose
+    /// allocation backing it may store there (CRS1). A view of a parameter's own storage
+    /// derives from no input
     /// (an allocator input is one: the stored owner may live in its storage):
     /// the loan check verifies every store against the contract (SEM351).
     /// `canHold` says whether a type's values can carry a borrow or a callable.

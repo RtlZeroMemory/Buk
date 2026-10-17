@@ -231,8 +231,20 @@ module internal MirSummaryScheduler =
           TypeDefinitions = typeDefinitions
           FixedArrays = fixedArrays
           Catalog = catalog
+          // A template's symbolic types (an associated item `I.Item` and the applications
+          // over it, `Option[I.Item]`) hold whatever their substitution holds, as its type
+          // parameters do: a stored item may keep an input's backing (CRS1's Collect over
+          // claim-retaining iterators). They have no definition to read.
           RetentionHolders =
-            MirFacts.retentionHolderTypes ignore typeDefinitions fixedArrays parameters
+            body.TypeApplications
+            |> List.filter (fun application -> not application.Concrete)
+            |> List.collect (fun application ->
+                application.TypeId
+                :: (application.Arguments
+                    |> List.filter (fun argument -> not (Map.containsKey argument typeDefinitions))))
+            |> Set.ofList
+            |> Set.union parameters
+            |> MirFacts.retentionHolderTypes ignore typeDefinitions fixedArrays
             |> Set.union catalog.RelationTypes
             |> Set.union catalog.AllocationBackedTypes
             |> Set.add builtins.StringView
@@ -351,7 +363,8 @@ module internal MirSummaryScheduler =
     // the type arguments) states no result fact, where a described independent result is
     // an owned one: each application completes it by the EL1 reading of its substituted
     // signature (P3c, compiler/borrow-solver.md "Generic templates"). None when inference
-    // cannot describe any other body's result. Every callee row it reads passes `observe`;
+    // cannot describe any other body's result. Its contract also states the parameter
+    // invalidation events its calls cause. Every callee row it reads passes `observe`;
     // it reads no relation of `function'` itself except through that row, which keeps a
     // recorded read the only way an iterate reaches it (ContractReads).
     let private inferContract
@@ -399,9 +412,18 @@ module internal MirSummaryScheduler =
                 resolve
                 function'
 
+        // The parameter invalidation events its calls cause (DG2, DIAG-003 item 12), read
+        // as the export check reads them, which authenticates each one.
+        let events =
+            BorrowExports.inferredEvents
+                program.Catalog
+                (callOrigins boundary function')
+                (mutableLocals function').Contains
+                function'
+
         result
         |> Option.bind (fun atoms ->
-            adoptSlot program slots function' atoms @ retained
+            adoptSlot program slots function' atoms @ retained @ events
             |> RelationDescriptor.create
             |> Result.toOption)
 

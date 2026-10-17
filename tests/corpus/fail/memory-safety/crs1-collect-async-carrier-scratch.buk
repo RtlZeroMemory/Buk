@@ -1,0 +1,76 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory, Std.Runtime
+// expect-error: SEM351 @ 68:9
+// Decision CRS1 unsafe twin, async carrier: as crs1-collect-async-carrier-valid (an async function
+// whose frame holds the iterator across an await), but the Shared lives in a scratch region (no
+// region may stay active across a suspension, SEM330) and the collected List leaves it: the List
+// carries the iterator's scratch backing, so returning it is an escape.
+module Main;
+import Std.Kernel.{Discharge, Iterator};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Resources to Iterator;
+
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+
+func Serve[C](runtime: Runtime[C], using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    await runtime.Yield();
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use source = Resources.Create(take state.Retain());
+        use items = try source.Collect(in: storage);
+        return take items;
+    }
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return RuntimeHost.Run(Config(), |runtime| { use items = await Serve(runtime, policy: policy) catch { _ => trap, }; return 42; }, in: storage) catch { _ => 0, };
+}

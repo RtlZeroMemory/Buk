@@ -1,14 +1,13 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel
-// expect-error: SEM351 @ 63:27
-// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-collect-shared-claim-change-helper.buk.
-// Iterator Collect over an iterator whose Next retains a Shared claim from its Change receiver.
-// Flipped by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (ruling BP-R21; was an accepted -valid case):
-// Std.Kernel's CollectStep, specialized to this iterator, stores the claim Next retains from its
-// Change iterator into its Change list: a callee escape (BA8). The helper contract is unsound in
-// general; C33 probes c1/c3 reproduce it with a scratch-backed claim. Census residual: proposed decision CB1.
+// expect-exit: 42
+// A hand-written collect loop whose helper retains a claim of one Change input in another (restored by CRS1).
+// Decision CRS1: a Change input is a retention source for its allocation backing only, so the
+// claim the item keeps of a Change input's Shared may be retained in another Change input; the
+// caller's container then carries that input's backing. Unsafe twins (scratch-backed claim) stay
+// SEM351: scratch-claim-container-collect (c1), -loop (c3), -change-shared-helper.
 module Main;
-import Std.Kernel.{Discharge, Iterator};
+import Std.Kernel.{Discharge};
 
 struct State { Value: i32; }
 
@@ -54,13 +53,33 @@ struct Resources
         return .Some(Resource { State: self.State.Retain() });
     }
 }
-conform Resources to Iterator;
+
+func AddItem(change items: List[Resource], take item: Resource): bool
+{
+    items.AddReserved(take item);
+    return true;
+}
+
+func Step(change source: Resources, change items: List[Resource]): bool
+{
+    return match source.Next()
+    {
+        .None => false,
+        .Some(item) => AddItem(change items, take item),
+    };
+}
 
 func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
 {
     use state = try Shared[State].Create(State { Value: 40 });
     use source = Resources.Create(take state.Retain());
-    use items = try await source.Collect(in: storage);
+    use items = try List[Resource].Create(0, discharge: policy);
+    var more = true;
+    while more
+    {
+        try items.Reserve(1);
+        more = Step(change source, change items);
+    }
     if items.Count() == 2 { return state.Get().Value + 2; }
     return 0;
 }
@@ -68,5 +87,5 @@ func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocEr
 export func Main(in storage: Allocator): i32
 {
     let policy = ResourcePolicy.Active;
-    return await Run(policy: policy) catch { _ => 0, };
+    return Run(policy: policy) catch { _ => 0, };
 }
