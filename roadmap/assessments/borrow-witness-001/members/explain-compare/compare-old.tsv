@@ -2,19 +2,19 @@ t3-7	fail/borrow-aliases/alias-write-live-closure.buk	3627e64523da4ee16862d976f4
 t3-7	fail/borrow-aliases/two-live-closures.buk	54fa7c483dbd7aae476c82e82e756eff41daf5d553550384e9a96cfbe454fc59	True	SEM202,SEM202
 t3-7	fail/borrow-cleanup/t1-token-take-out-depth1.buk	ccc6fd09fbd5f06e972b9a2d9b623c9df0d8be0738e45e5da7562c0124098e08	True	ab4396e0e3cf0632bb4cd2d0301573aebd519a281c2bba24c5725c12be738396
 t3-7	fail/borrow-diagnostics/argument-transient-retiring-hoisted.buk	449e0ee8c90a68e5afe3486c38b299bb3598b0aa33068287336446d8f45f13c5	True	cd44793d491271ee2ba744bb253edeeb734444fa14eb3263cac7b7df7af2a94a
-t3-7	fail/borrow-diagnostics/contract-generic-retention.buk	e026bcaa285ccdc71f7f57838d6e157be490dd4285e8f8347c62bd179edf4a62	False	
+t3-7	fail/borrow-diagnostics/contract-generic-retention.buk	e026bcaa285ccdc71f7f57838d6e157be490dd4285e8f8347c62bd179edf4a62	False	-
 t3-7	fail/borrow-fix-defer-alias/defer-alias-holder-read-while-pending.buk	a75511f15954103c39631120472acf2e438688c3c10083c6837e62e1e798fe50	True	SEM202
 t3-7	fail/borrow-fix-g10b2/g10b2-helper-store-outer-local-escapes.buk	de24b0dcac036dd65b8f80e62defd66850f9c582b31051ef79355663a29ae28f	True	SEM329
 t3-7	fail/borrow-fix-g10b2/g10b2-temp-direct-escapes.buk	4c5e579c2b7953f5aab9a98fd04acce6894852c757c26ec70486cf5490112185	True	SEM329
 t3-7	fail/borrow-fix-g10b2b/g10b2b-readline-scratch-outer-reader-escapes.buk	03a4633a0786f262a7d490ac6f59f208a49791bef2eeff24175c2510198af4f6	True	SEM329
-t3-7	fail/borrow-fix-g12/return-generic-take-capture.buk	2be2d18737f75ad7a7551667e119a06818485e1d47c4d8de7d84c7b936c48ba2	False	
-t3-7	fail/borrow-fix-g12/store-into-list-parameter.buk	ef6c94889321f7060bc6099ecdc73a1e9612fbdc31bd4d611596ee0d6a4783cb	False	
+t3-7	fail/borrow-fix-g12/return-generic-take-capture.buk	2be2d18737f75ad7a7551667e119a06818485e1d47c4d8de7d84c7b936c48ba2	False	-
+t3-7	fail/borrow-fix-g12/store-into-list-parameter.buk	ef6c94889321f7060bc6099ecdc73a1e9612fbdc31bd4d611596ee0d6a4783cb	False	-
 t3-7	fail/borrow-fix-g1c2/generic-helper-n-parent-backed.buk	ae63b8810533621d640a32812ef6b1f460a109bdd493869bbf7f6735aeb2a626	True	06810699d82b6ec79eb6ce713dc1898961b9c98a70bb884507b234f2ff823fc8
-t3-7	fail/borrow-fix-g2b1/default-body-forwards-independent-slot.buk	2ab8e83f4e8549b755667f1a5f2ca41b9df2f7dffa2e580b807207004804f3bb	False	
-t3-7	fail/borrow-fix-g2b1/default-result-return-local.buk	2ecb658c7d120d0158ae9b1a131c2a61cd2fc8fae59931c67803ee2321422a2d	False	
-t3-7	fail/borrow-fix-g2b1/wc07-nongeneric-control.buk	ea2d7416d0eea774c9d9e4aac418a6852d50c47ecd61e0f28b51e7e25185ee22	False	
+t3-7	fail/borrow-fix-g2b1/default-body-forwards-independent-slot.buk	2ab8e83f4e8549b755667f1a5f2ca41b9df2f7dffa2e580b807207004804f3bb	False	-
+t3-7	fail/borrow-fix-g2b1/default-result-return-local.buk	2ecb658c7d120d0158ae9b1a131c2a61cd2fc8fae59931c67803ee2321422a2d	False	-
+t3-7	fail/borrow-fix-g2b1/wc07-nongeneric-control.buk	ea2d7416d0eea774c9d9e4aac418a6852d50c47ecd61e0f28b51e7e25185ee22	False	-
 t3-7	fail/borrow-fix-g2b2/shared-get-change-owner-passed-on.buk	e9be77ba23a346308fb831beac15884cba8cedc701d32c8ab0cbab05885ca795	True	SEM202
-t3-7	fail/borrow-fix-g2b3/getter-result-case-payload-local-escape.buk	486f7b467fe1603cf5d9c904de9c96356a68c177aed1e4521efef0b2406b683f	False	
+t3-7	fail/borrow-fix-g2b3/getter-result-case-payload-local-escape.buk	486f7b467fe1603cf5d9c904de9c96356a68c177aed1e4521efef0b2406b683f	False	-
 t3-7	fail/borrow-fix-g4a/field-store-retires-owner.buk	59f84a5fbfe1a7b983c27768c39f000bffede862a8723fdd3c039ee47900409b	True	65c90959e5c9504d8ae56a8fbe81848693e1404ff49c172cf739410300a742a4
 t3-7	fail/borrow-fix-g4a/opaque-custom-cleanup-other-use-in-cleanup.buk	881e20d0e50b6f5168c8dfc69c65bb7ab45b039ce30e7e24fd0380a8e69bae2e	True	e86f6446c3c78d635fe90dfbab46cd712e39985397d1cf3ecb78cef0c86307e5
 t3-7	fail/borrow-fix-g4a/rr18b-hir004-element-field-store.buk	a9c4aa323613c27bba71a8b7eccffe886598bd36e3f7fdd159ff6b6e00b44351	True	ff5f3abfa221be663e7b6f267f2f002a58f3fc495ab5a0a94ae4b4f2aca32607
@@ -27,197 +27,197 @@ t3-7	fail/borrow-fix-g4b2b4/g4b2b4-keep-span-let-holder-live.buk	a75f3785af628f6
 t3-7	fail/borrow-fix-g4b2b4/g4b2b4-struct-field-let-nested.buk	c9133019a35915ed42e4c0757685120aa034ed3a1d43c8635d38b35a1179aead	True	d1dc4940cce8080ebbdf29c54bbef96ab2d2f517f3290ce21e5e244bbea9da67
 t3-7	fail/borrow-fix-g4b2b4/g4b2b4-whole-struct-let-then-source-used.buk	0b6307fc5f1e821db7214c9e5074783034cfd43525fa78445e9084aa068914a2	True	600cd3bf3695a1f4d97f82e153736185326da13bbd36126ef1029dab31d60eb6
 t3-7	fail/borrow-fix-g4b2b5/g4b2b5-ba10-alias-aggregate.buk	7383990756b03bb9a422c56118890a91cb9a8564d8db8d6de90c628468183dba	True	fba46a307019f9cfde4da8a4e6163cbb2b62b9d65322da06aad201729fd4ee2f
-t3-7	fail/borrow-fix-g4b2b5/g4b2b5-ba10-alias-match-binding-alias-look.buk	166866d5fa9b4e34fb7b013bf9d756c97564be79eea4de85d08dac42f109a88e	False	
+t3-7	fail/borrow-fix-g4b2b5/g4b2b5-ba10-alias-match-binding-alias-look.buk	166866d5fa9b4e34fb7b013bf9d756c97564be79eea4de85d08dac42f109a88e	False	-
 t3-7	fail/borrow-fix-g4b2b5/g4b2b5-fresh-span-aggregate-source-live.buk	ae273db72660fa7a6ac681e6e25908913a9484a8b78225ff06a91c275803f203	True	SEM202
-t3-7	fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-change-param-two-tokens.buk	1e4aa56d655ce887d242f612c5ffb2cf197f69f2d6a90df36f49fc8c6279861e	False	
+t3-7	fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-change-param-two-tokens.buk	1e4aa56d655ce887d242f612c5ffb2cf197f69f2d6a90df36f49fc8c6279861e	False	-
 t3-7	fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-union-holder.buk	9645e10c1dd37cdf5914fe85d55d616e1413b3d534749ee2068b0cedef58b442	True	SEM202,SEM202,SEM202,SEM202
 t3-7	fail/borrow-fix-g5c/ie04-take-failure-copy-bound-box-rejected.buk	5399b5e282cd6b987d7088bc83c820f0b392f4aea5aaf1e5e03a725427993716	True	0f2df41ef18a71341cd4a1944aae569b44c8b7213f1fa4179aca4955edfbb341
 t3-7	fail/borrow-fix-g6a/ie11-closure-noalloc-calls-allocating.buk	4110c14b8033409ff1ffbee442f726d9b584b8145a2f6553e2d0e7c5a39a3b98	True	89a504bbbf18c91dcfb1d46fd41113aac0120f7f1980c97e7b09a67e246f2501
-t3-7	fail/borrow-fix-g6a/rr17-match-arm-method-view.buk	76fb06aa6b90eb5422c7ce8944499251df06ba1f80ed1bff92906217427d83e7	False	
+t3-7	fail/borrow-fix-g6a/rr17-match-arm-method-view.buk	76fb06aa6b90eb5422c7ce8944499251df06ba1f80ed1bff92906217427d83e7	False	-
 t3-7	fail/borrow-fix-g6b/rr20-take-self-caller-backing-rejected.buk	553bf30ba32f3e225e6edc610bcc704988cb8924f0744cd3e5003cb85f1ac2b6	True	SEM202
 t3-7	fail/borrow-fix-g6b/vt04-view-item-smalllist-add-rejected.buk	3b2d9514356944c8007a12e80f162f5d7c0225909f353d8bddeaf69d730b56cd	True	ee6a18ea57156568d257292a2267f9bba4a1d2a28657dc5ee4d8cab9dda8ed8b
 t3-7	fail/borrow-fix-g6c/use-owner-some-without-take.buk	3fd063b200be1ab2c642631d5d56c0671890f003e2228ec2d37a07eafb7ef7e1	True	82dd714f70516c2de2b3001544780311f2e551e48623accee45a759214de11e3
-t3-7	fail/borrow-fix-w05/w05-fixed-array-element-alias-of-alias.buk	0ae150cfbb454c8810e75142c293fc9105bf4c6f795c51e6b656b9c0b0b8f487	False	
+t3-7	fail/borrow-fix-w05/w05-fixed-array-element-alias-of-alias.buk	0ae150cfbb454c8810e75142c293fc9105bf4c6f795c51e6b656b9c0b0b8f487	False	-
 t3-7	fail/borrow-precision/a16-borrowed-payload-take.buk	0447bcd9165bf60e3dd69830857153597ba84dda3257fe636404e3c89caec102	True	f40b729ab56e8a7f46deec160f8754694a3e6fcbe2428fd271a656d0fd2bcdfd
-t3-7	fail/borrow-precision/call-result-span-of-indexed-element-field.buk	db150d50043cac7570cc27effdd3a1adc6ce11445ad40d5454ccd3f55388fd05	False	
+t3-7	fail/borrow-precision/call-result-span-of-indexed-element-field.buk	db150d50043cac7570cc27effdd3a1adc6ce11445ad40d5454ccd3f55388fd05	False	-
 t3-7	fail/borrow-precision/callback-stored-view-source-write.buk	16d15de22907002f5f3bea0ca169f8e6b57932746ccb3187037c2030150cc969	True	SEM202
-t3-7	fail/borrow-precision/copied-descriptor-local-array-escape.buk	b5351b5d7bec60b17b3895516f8e3ed86ac1dcaa37d4e07b21b541171e983526	False	
+t3-7	fail/borrow-precision/copied-descriptor-local-array-escape.buk	b5351b5d7bec60b17b3895516f8e3ed86ac1dcaa37d4e07b21b541171e983526	False	-
 t3-7	fail/borrow-precision/fr25-checked-element-immutable.buk	d4f8017f8fbce8b54c87b79e687e5f1155746d39c41735ad7b1ab4d517bae272	True	4017224023b6565d986001d2e19e368ae7a7345815959515935b852e5ce8db1d
 t3-7	fail/borrow-precision/g2c-capture-view-store-owner-conflict.buk	df74defbe4b13eb6d93aacecd78624cfb18a664e46948ad9badf3a83d2d41b7b	True	SEM202
-t3-7	fail/borrow-precision/i3v2-change-param-field-other-token.buk	b96cd881168b02dd0b311ed86cd4e59fb2c7ab564043e38b27e786a259d3e345	False	
+t3-7	fail/borrow-precision/i3v2-change-param-field-other-token.buk	b96cd881168b02dd0b311ed86cd4e59fb2c7ab564043e38b27e786a259d3e345	False	-
 t3-7	fail/borrow-precision/overwritten-param-mutable-view-read.buk	5f0270be1a6c35d26477f23c0a939bdf61d68d60826ef524d556cc15017b14d4	True	SEM202
-t3-7	fail/borrow-precision/scratch-exit-ordinary-allocator-let-result.buk	6a49c9342eed3fca75cfcdc4ba246a66682900854fd18316102a3b2546c04be3	False	
+t3-7	fail/borrow-precision/scratch-exit-ordinary-allocator-let-result.buk	6a49c9342eed3fca75cfcdc4ba246a66682900854fd18316102a3b2546c04be3	False	-
 t3-7	fail/borrow-precision/variable-index-change-list-field-live-span.buk	15ce1bf7aae5f828ba627056fb90980ebe8b3da227468bdffe6f696a63acefca	True	SEM202
-t3-7	run/borrow-aliases/arm-change-mutview-field-return.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-cleanup/c01-var-holder-is-token-look-pass.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-cleanup/z1-look-holder-is-owner-unused.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-diagnostics/change-block-restores.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-defer-alias/defer-alias-closure-write-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-defer-alias/defer-alias-write-change-holder-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g10b2/g10b2-temp-outer-allocation-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g10r2/array-1.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g10r2/invoked-ownedarray.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g12/callable-parameter-pass-through.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g1c/structured-child-two-handles-look.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g1c2/field-look-coerced.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g2b1/c01-unannotated-default-forwards-borrow.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g2b1/generic-inherent-member-within-access-ceiling.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g2b2/generic-copy-get-slot-reassigned.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g2b3/fr16-ra03-union-payload-callable.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g4a/external-completer-terminal-disposition.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g4a/look-mutablespan-destination-copy-field-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g4a/rr01d-field-store-block-local-holder.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g4a/whole-owner-field-let-generic-copy-sibling-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g4b2a/g4b2a-n3-change-pass-drop-after-last-use.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g4b2b1/g4b2b1-intoiter-read-then-reassign-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g4b2b2b/g4b2b2b-generic-asspan-count-inside.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g4b2b2b/g4b2b2b-list-intoiter-getchecked-after-next.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g4b2b3/g4b2b3-arg-aggregate-beside-change-other-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g4b2b3/g4b2b3-s6-product-then-holder-after.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g4b2b4/g4b2b4-keep-span-assign-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g4b2b4/g4b2b4-whole-struct-let-reassigned-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g4b2b5/g4b2b5-arg-result-holder-field-other-source-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g4b2b5/g4b2b5-ba10-alias-match-change-param-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g4b2b5/g4b2b5-ba10-alias-tuple-write-after-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g4b2b5/g4b2b5-whole-alias-look-root-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g5/ie04-generic-copy-span-field-retained.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g5b/ie38-guard-closure-for-span-values.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g5c/ie04-take-failure-copy-bound.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g6a/rr16-box-look-interface-slot.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g6b/rr20-take-self-slot-backed-by.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g6c/call-reads-owner-after-if-return.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g6c/match-use-owner-copy-result.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-fix-g6c/some-copies-owner-field.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-precision/a16-borrowed-union-storage-payload-arms.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-precision/box-take-argument-keep-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-precision/callback-transitive-local-replacement.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-precision/element-token-retention-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-precision/fr25-span-of-element-field.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-precision/g4b2b4-addreserved-view-temporary-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-precision/loop-temporary-array.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-precision/pattern-nested-arm-binding.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-precision/variable-index-change-box-field.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t3-7	run/borrow-typed-edges/maperror-handles.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	fail/borrow-diagnostics/argument-carried.buk	2baf85d6f595ba0b45c625152aaceb18774dab21f823c84bf8da1eb9c4fcdbbc	False	
-t4-11d	fail/borrow-diagnostics/argument-transient-created.buk	0b83d9a2fb298c30b3def15b80127b10ab66d3b12a5cf9a1d94696720da8224e	False	
-t4-11d	fail/borrow-fix-g2b1/default-result-call-argument.buk	10394a5002f7d3556a2e31464a7928172e7913e1ea779a29f29dc78c05af7f57	False	
-t4-11d	fail/borrow-fix-g4b2b4/g4b2b4-two-call-result-nested-component-change.buk	b2fca00c0ca85af30afb6b7cb20b422a99d60643c022e47a67d2aa3890c806b0	False	
-t4-11d	fail/borrow-fix-g4b2b5/g4b2b5-arg-result-field-tuple-change.buk	05cc8db985247c0397a790cf0c3ffc36aa45da32f45ab2fe21f4407c507c097a	False	
-t4-11d	fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-change-param-two-tokens.buk	1e4aa56d655ce887d242f612c5ffb2cf197f69f2d6a90df36f49fc8c6279861e	False	
-t4-11d	fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-of-alias-root.buk	6c672f4a7ed3eac1384bdaa38992e4e8a44072948f25475f1e575e7b8b391cec	False	
-t4-11d	fail/borrow-fix-g7/c03-carried-view-argument.buk	43c628cde74cd73d6724de39c511d8cbcd595bbb325f18e286758246cf626510	False	
-t4-11d	fail/borrow-fix-w05/w05-fixed-array-element-field-alias.buk	6719e0d25713704389228eaa8793a9975815bafdf048cefd5877365caac2e481	False	
-t4-11d	fail/borrow-fix-w05/w05-fixed-array-element-tuple-holder.buk	8bacc71cfa3f91513c7e04a0b6f6ff305b9f67641c26031c4a43fd36719bacf6	False	
-t4-11d	fail/borrow-precision/view-result-nested-argument.buk	777905bdf4fa92b54eca19e32f0158ff0f0cbbaf8b89c0e090e010ef331ec50a	False	
-t4-11d	fail/memory-safety-003/api-replace-receiver-window-change.buk	f45280029b18eff896b8b4f4e08336e531f7cc1c9600c725a10e8a2c89f3fb9d	False	
-t4-11d	fail/memory-safety/argument-authority-change-then-erased-look.buk	a957504a8a90f9cd0fa13307480c5af3b0f9f19e6ec94362b93ddd77d93b4c3e	False	
-t4-11d	fail/memory-safety/argument-authority-erased-look-beside-exclusive-view.buk	647a666ccd75f889a2c6779915081c131fc9135a3b0f8bb71508506cf101cec2	False	
-t4-11d	fail/memory-safety/argument-authority-token-beside-copy-take.buk	d8f43ff85f535c150f05f348d5097ed5f515f8ab39d2e6cc6b81efa9b26c3a62	False	
-t4-11d	fail/memory-safety/argument-carried-view-and-change.buk	f36a92aad496e5212990b31c5c84a776272515c1adc4ca29f37208a7fca3b0fa	False	
-t4-11d	fail/memory-safety/argument-closure-change-capture-shared-view.buk	0a04e62dba213ed902f128c5729e5cd21ca3af26ec963c59ea39473846c4ed45	False	
-t4-11d	fail/memory-safety/argument-closure-field-capture-change-parent.buk	1be41dfa690287313af52f20ea5fbf2d04ed7c16cb7b9de6fc904ed35b63b99e	False	
-t4-11d	fail/memory-safety/argument-closure-inferred-capture-before-change.buk	a6e3492d483a177733ac4bd1a7b2bfeff66902f10f0022f12ea0c0f296364cca	False	
-t4-11d	fail/memory-safety/argument-closure-look-capture-change-argument.buk	b50d491e98b1a2034f725f9024ef9ccaee1aeb196df0d9eb5a37bf9bdd8ce9ec	False	
-t4-11d	fail/memory-safety/argument-literal-loan-array.buk	bb568036645b6967b7839b565959636ae57c85b8f504f53aba5b5e144f2c8e7a	False	
-t4-11d	fail/memory-safety/argument-literal-loan-change-and-view.buk	667189ddf1202ca09af6ac13507d34ff3be0cd5751fcb83ac56de7cd0c429764	False	
-t4-11d	fail/memory-safety/argument-literal-loan-generic.buk	5b27a35083bf28cb22b9c9d6e1bc7886f709caef9afccd4956ec8b5ea4a2be61	False	
-t4-11d	fail/memory-safety/argument-literal-loan-token-and-view.buk	dd95884a02c5ec5df7f70bd07ecf472eb590aabb3a358de088896e60d0ebbd87	False	
-t4-11d	fail/memory-safety/change-argument-beside-closure-look-capture-of-view.buk	5b70b2c412c97273a992cb4a4101462e659bd96df651a11607ad1606682d26f3	False	
-t4-11d	fail/memory-safety/event-invalidation-same-call-let-bound.buk	a85d29084eca3eaff68be9a036220e137458ddd81dbe3327766e512b4d405314	False	
-t4-11d	fail/memory-safety/g11-rr07-change-argument-created-token-write-last.buk	79c832c04b524d893e15189c6a7a6404e8da8a42d318254c96893cf29fa7b6aa	False	
-t4-11d	fail/memory-safety/g11b/callable-final.buk	d4c7f6b45b91249fe15d4313b69963ab2d970897209128f70f3f9912ec41ca6c	False	
-t4-11d	fail/memory-safety/g11b/element-span-later-change.buk	2bb8d6b672cf794aa182a4f94cd9d85427a3ff89c4828012ad783a383c9d0aaf	False	
-t4-11d	fail/memory-safety/g11b/interface-direct.buk	9d9a2817e1e4ec5cab42298015caf87a381ec25cd7c3bbb1a659f784f02be5f4	False	
-t4-11d	fail/memory-safety/g11b/local-later-change.buk	ca740b903efb466c5c4f4e4272613da717766d7b47efbc8d41d6ba1f6524c906	False	
-t4-11d	fail/memory-safety/g11b/nested-checked-final.buk	04c5d6f33f6dc601da2309955223d810e933087d6f97d8d9946aa3740a4abca6	False	
-t4-11d	fail/memory-safety/g11c/excl-interface-generic-result-change.buk	6be91ddb1150cad36466554d0c7d56da89a73e2a53600733f60071f29e244b0a	False	
-t4-11d	fail/memory-safety/g4b2b3-arg-aggregate-beside-change-holder.buk	d36acead46adeae95a8fcc93599c7464f0eb10030e232a65c0aa47c3ecba37e8	False	
-t4-11d	fail/memory-safety/generic-callable-param-change-view.buk	88fcfc8248ef22731be4a7e2e066ff1edfd9fdafabd8f5ef16899d630bb37614	False	
-t4-11d	fail/memory-safety/scope-spawn-captured-view-body-write.buk	55ef7d0b2e62059bf72e8252e2553615076b2b2077b9a7a58e56f2fce728dff5	False	
-t4-11d	fail/memory-safety/sequenced-lend-nested-change.buk	fcbeca395a9340d1f84b75f8cc6c36fea80f8cb99c24d25708067dae686ea24a	False	
-t4-11d	fail/memory-safety/structured-callback-scope-view-and-change-source.buk	160d93301a227a3d65ff569eb57783a03664056700fda646495308b0cded5e96	False	
-t4-11d	fail/memory-safety/take-transfer-argument-conflict.buk	555ea9fe3353e93f43ec9a09f29569abdec247781edaf835a38e294d012329ed	False	
-t4-11d	fail/memory-safety/view-write-same-token-twice.buk	65bdb0650df2ac80b2ad65519eb4aa910e112c4d8aaee7687ffae09c1779729c	False	
-t4-11d	fail/borrow-fix-g10b2/g10b2-claim-retain-scratch-payload-escapes.buk	ef4bebea9f1115156f3e87df4d293db7325b892d339652014fa938dd1a20c12f	False	
-t4-11d	fail/borrow-fix-g10b2/g10b2-shared-scratch-owner-escapes.buk	419b973d3dd2516e9b0326618f24fbb28d29fa08cdd28257ebcbaa5f53297cbb	False	
-t4-11d	fail/borrow-fix-g12/return-from-async-function.buk	ec0618c34b43e5e5bd330626898c55c63632426510fae4012b55e0cd14dd5684	False	
-t4-11d	fail/borrow-fix-g12/return-take-list-capture.buk	84f0d9230d8766128b30f34709b4a199d4411f6340bab347cf3978160f8c7092	False	
-t4-11d	fail/borrow-fix-g2b3/fr16-ra03-union-direct-local-escape.buk	e38a1377cf062294ef39a4d1ca816e1e42e59c2f7c076242eff9c8d6be5b0856	False	
-t4-11d	fail/borrow-fix-g4b2b4/g4b2b4-field-store-product-holder-live.buk	c79a000f9cae598484dd5404ff81fb0faa06d02581477c80dfa92e9d8ed0313f	False	
-t4-11d	fail/borrow-fix-g6a/rr17-match-arm-method-view.buk	76fb06aa6b90eb5422c7ce8944499251df06ba1f80ed1bff92906217427d83e7	False	
-t4-11d	fail/borrow-precision/call-result-span-of-indexed-element-field.buk	db150d50043cac7570cc27effdd3a1adc6ce11445ad40d5454ccd3f55388fd05	False	
-t4-11d	fail/borrow-precision/g2c-capture-view-store-transitive-valid.buk	26ea7728438652bb50c4a2206c01826c4ca7d09c8e1f1a2325ef8df2d7a0f1e8	False	
-t4-11d	fail/borrow-precision/scratch-exit-ordinary-allocator-aggregate.buk	9829738d99334cc7487b5b5db66980db1ae3e1f368deef9fc68fab24d9b96e9b	False	
-t4-11d	fail/callable-env-drop/escape-mutview-set.buk	659dc31484595e38164592aec6326a911e9ce94a3d7a612b42d2efb6ea163ef2	False	
-t4-11d	fail/control/fallible-take-mutable-alias-aggregate-token.buk	66eef17396cbf87c5e7df62d2d06e0cd159b429a9450941547f5b35df4473eb5	False	
+t3-7	run/borrow-aliases/arm-change-mutview-field-return.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-cleanup/c01-var-holder-is-token-look-pass.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-cleanup/z1-look-holder-is-owner-unused.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-diagnostics/change-block-restores.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-defer-alias/defer-alias-closure-write-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-defer-alias/defer-alias-write-change-holder-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g10b2/g10b2-temp-outer-allocation-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g10r2/array-1.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g10r2/invoked-ownedarray.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g12/callable-parameter-pass-through.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g1c/structured-child-two-handles-look.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g1c2/field-look-coerced.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g2b1/c01-unannotated-default-forwards-borrow.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g2b1/generic-inherent-member-within-access-ceiling.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g2b2/generic-copy-get-slot-reassigned.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g2b3/fr16-ra03-union-payload-callable.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g4a/external-completer-terminal-disposition.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g4a/look-mutablespan-destination-copy-field-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g4a/rr01d-field-store-block-local-holder.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g4a/whole-owner-field-let-generic-copy-sibling-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g4b2a/g4b2a-n3-change-pass-drop-after-last-use.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g4b2b1/g4b2b1-intoiter-read-then-reassign-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g4b2b2b/g4b2b2b-generic-asspan-count-inside.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g4b2b2b/g4b2b2b-list-intoiter-getchecked-after-next.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g4b2b3/g4b2b3-arg-aggregate-beside-change-other-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g4b2b3/g4b2b3-s6-product-then-holder-after.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g4b2b4/g4b2b4-keep-span-assign-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g4b2b4/g4b2b4-whole-struct-let-reassigned-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g4b2b5/g4b2b5-arg-result-holder-field-other-source-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g4b2b5/g4b2b5-ba10-alias-match-change-param-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g4b2b5/g4b2b5-ba10-alias-tuple-write-after-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g4b2b5/g4b2b5-whole-alias-look-root-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g5/ie04-generic-copy-span-field-retained.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g5b/ie38-guard-closure-for-span-values.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g5c/ie04-take-failure-copy-bound.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g6a/rr16-box-look-interface-slot.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g6b/rr20-take-self-slot-backed-by.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g6c/call-reads-owner-after-if-return.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g6c/match-use-owner-copy-result.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-fix-g6c/some-copies-owner-field.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-precision/a16-borrowed-union-storage-payload-arms.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-precision/box-take-argument-keep-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-precision/callback-transitive-local-replacement.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-precision/element-token-retention-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-precision/fr25-span-of-element-field.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-precision/g4b2b4-addreserved-view-temporary-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-precision/loop-temporary-array.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-precision/pattern-nested-arm-binding.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-precision/variable-index-change-box-field.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t3-7	run/borrow-typed-edges/maperror-handles.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	fail/borrow-diagnostics/argument-carried.buk	2baf85d6f595ba0b45c625152aaceb18774dab21f823c84bf8da1eb9c4fcdbbc	False	-
+t4-11d	fail/borrow-diagnostics/argument-transient-created.buk	0b83d9a2fb298c30b3def15b80127b10ab66d3b12a5cf9a1d94696720da8224e	False	-
+t4-11d	fail/borrow-fix-g2b1/default-result-call-argument.buk	10394a5002f7d3556a2e31464a7928172e7913e1ea779a29f29dc78c05af7f57	False	-
+t4-11d	fail/borrow-fix-g4b2b4/g4b2b4-two-call-result-nested-component-change.buk	b2fca00c0ca85af30afb6b7cb20b422a99d60643c022e47a67d2aa3890c806b0	False	-
+t4-11d	fail/borrow-fix-g4b2b5/g4b2b5-arg-result-field-tuple-change.buk	05cc8db985247c0397a790cf0c3ffc36aa45da32f45ab2fe21f4407c507c097a	False	-
+t4-11d	fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-change-param-two-tokens.buk	1e4aa56d655ce887d242f612c5ffb2cf197f69f2d6a90df36f49fc8c6279861e	False	-
+t4-11d	fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-of-alias-root.buk	6c672f4a7ed3eac1384bdaa38992e4e8a44072948f25475f1e575e7b8b391cec	False	-
+t4-11d	fail/borrow-fix-g7/c03-carried-view-argument.buk	43c628cde74cd73d6724de39c511d8cbcd595bbb325f18e286758246cf626510	False	-
+t4-11d	fail/borrow-fix-w05/w05-fixed-array-element-field-alias.buk	6719e0d25713704389228eaa8793a9975815bafdf048cefd5877365caac2e481	False	-
+t4-11d	fail/borrow-fix-w05/w05-fixed-array-element-tuple-holder.buk	8bacc71cfa3f91513c7e04a0b6f6ff305b9f67641c26031c4a43fd36719bacf6	False	-
+t4-11d	fail/borrow-precision/view-result-nested-argument.buk	777905bdf4fa92b54eca19e32f0158ff0f0cbbaf8b89c0e090e010ef331ec50a	False	-
+t4-11d	fail/memory-safety-003/api-replace-receiver-window-change.buk	f45280029b18eff896b8b4f4e08336e531f7cc1c9600c725a10e8a2c89f3fb9d	False	-
+t4-11d	fail/memory-safety/argument-authority-change-then-erased-look.buk	a957504a8a90f9cd0fa13307480c5af3b0f9f19e6ec94362b93ddd77d93b4c3e	False	-
+t4-11d	fail/memory-safety/argument-authority-erased-look-beside-exclusive-view.buk	647a666ccd75f889a2c6779915081c131fc9135a3b0f8bb71508506cf101cec2	False	-
+t4-11d	fail/memory-safety/argument-authority-token-beside-copy-take.buk	d8f43ff85f535c150f05f348d5097ed5f515f8ab39d2e6cc6b81efa9b26c3a62	False	-
+t4-11d	fail/memory-safety/argument-carried-view-and-change.buk	f36a92aad496e5212990b31c5c84a776272515c1adc4ca29f37208a7fca3b0fa	False	-
+t4-11d	fail/memory-safety/argument-closure-change-capture-shared-view.buk	0a04e62dba213ed902f128c5729e5cd21ca3af26ec963c59ea39473846c4ed45	False	-
+t4-11d	fail/memory-safety/argument-closure-field-capture-change-parent.buk	1be41dfa690287313af52f20ea5fbf2d04ed7c16cb7b9de6fc904ed35b63b99e	False	-
+t4-11d	fail/memory-safety/argument-closure-inferred-capture-before-change.buk	a6e3492d483a177733ac4bd1a7b2bfeff66902f10f0022f12ea0c0f296364cca	False	-
+t4-11d	fail/memory-safety/argument-closure-look-capture-change-argument.buk	b50d491e98b1a2034f725f9024ef9ccaee1aeb196df0d9eb5a37bf9bdd8ce9ec	False	-
+t4-11d	fail/memory-safety/argument-literal-loan-array.buk	bb568036645b6967b7839b565959636ae57c85b8f504f53aba5b5e144f2c8e7a	False	-
+t4-11d	fail/memory-safety/argument-literal-loan-change-and-view.buk	667189ddf1202ca09af6ac13507d34ff3be0cd5751fcb83ac56de7cd0c429764	False	-
+t4-11d	fail/memory-safety/argument-literal-loan-generic.buk	5b27a35083bf28cb22b9c9d6e1bc7886f709caef9afccd4956ec8b5ea4a2be61	False	-
+t4-11d	fail/memory-safety/argument-literal-loan-token-and-view.buk	dd95884a02c5ec5df7f70bd07ecf472eb590aabb3a358de088896e60d0ebbd87	False	-
+t4-11d	fail/memory-safety/change-argument-beside-closure-look-capture-of-view.buk	5b70b2c412c97273a992cb4a4101462e659bd96df651a11607ad1606682d26f3	False	-
+t4-11d	fail/memory-safety/event-invalidation-same-call-let-bound.buk	a85d29084eca3eaff68be9a036220e137458ddd81dbe3327766e512b4d405314	False	-
+t4-11d	fail/memory-safety/g11-rr07-change-argument-created-token-write-last.buk	79c832c04b524d893e15189c6a7a6404e8da8a42d318254c96893cf29fa7b6aa	False	-
+t4-11d	fail/memory-safety/g11b/callable-final.buk	d4c7f6b45b91249fe15d4313b69963ab2d970897209128f70f3f9912ec41ca6c	False	-
+t4-11d	fail/memory-safety/g11b/element-span-later-change.buk	2bb8d6b672cf794aa182a4f94cd9d85427a3ff89c4828012ad783a383c9d0aaf	False	-
+t4-11d	fail/memory-safety/g11b/interface-direct.buk	9d9a2817e1e4ec5cab42298015caf87a381ec25cd7c3bbb1a659f784f02be5f4	False	-
+t4-11d	fail/memory-safety/g11b/local-later-change.buk	ca740b903efb466c5c4f4e4272613da717766d7b47efbc8d41d6ba1f6524c906	False	-
+t4-11d	fail/memory-safety/g11b/nested-checked-final.buk	04c5d6f33f6dc601da2309955223d810e933087d6f97d8d9946aa3740a4abca6	False	-
+t4-11d	fail/memory-safety/g11c/excl-interface-generic-result-change.buk	6be91ddb1150cad36466554d0c7d56da89a73e2a53600733f60071f29e244b0a	False	-
+t4-11d	fail/memory-safety/g4b2b3-arg-aggregate-beside-change-holder.buk	d36acead46adeae95a8fcc93599c7464f0eb10030e232a65c0aa47c3ecba37e8	False	-
+t4-11d	fail/memory-safety/generic-callable-param-change-view.buk	88fcfc8248ef22731be4a7e2e066ff1edfd9fdafabd8f5ef16899d630bb37614	False	-
+t4-11d	fail/memory-safety/scope-spawn-captured-view-body-write.buk	55ef7d0b2e62059bf72e8252e2553615076b2b2077b9a7a58e56f2fce728dff5	False	-
+t4-11d	fail/memory-safety/sequenced-lend-nested-change.buk	fcbeca395a9340d1f84b75f8cc6c36fea80f8cb99c24d25708067dae686ea24a	False	-
+t4-11d	fail/memory-safety/structured-callback-scope-view-and-change-source.buk	160d93301a227a3d65ff569eb57783a03664056700fda646495308b0cded5e96	False	-
+t4-11d	fail/memory-safety/take-transfer-argument-conflict.buk	555ea9fe3353e93f43ec9a09f29569abdec247781edaf835a38e294d012329ed	False	-
+t4-11d	fail/memory-safety/view-write-same-token-twice.buk	65bdb0650df2ac80b2ad65519eb4aa910e112c4d8aaee7687ffae09c1779729c	False	-
+t4-11d	fail/borrow-fix-g10b2/g10b2-claim-retain-scratch-payload-escapes.buk	ef4bebea9f1115156f3e87df4d293db7325b892d339652014fa938dd1a20c12f	False	-
+t4-11d	fail/borrow-fix-g10b2/g10b2-shared-scratch-owner-escapes.buk	419b973d3dd2516e9b0326618f24fbb28d29fa08cdd28257ebcbaa5f53297cbb	False	-
+t4-11d	fail/borrow-fix-g12/return-from-async-function.buk	ec0618c34b43e5e5bd330626898c55c63632426510fae4012b55e0cd14dd5684	False	-
+t4-11d	fail/borrow-fix-g12/return-take-list-capture.buk	84f0d9230d8766128b30f34709b4a199d4411f6340bab347cf3978160f8c7092	False	-
+t4-11d	fail/borrow-fix-g2b3/fr16-ra03-union-direct-local-escape.buk	e38a1377cf062294ef39a4d1ca816e1e42e59c2f7c076242eff9c8d6be5b0856	False	-
+t4-11d	fail/borrow-fix-g4b2b4/g4b2b4-field-store-product-holder-live.buk	c79a000f9cae598484dd5404ff81fb0faa06d02581477c80dfa92e9d8ed0313f	False	-
+t4-11d	fail/borrow-fix-g6a/rr17-match-arm-method-view.buk	76fb06aa6b90eb5422c7ce8944499251df06ba1f80ed1bff92906217427d83e7	False	-
+t4-11d	fail/borrow-precision/call-result-span-of-indexed-element-field.buk	db150d50043cac7570cc27effdd3a1adc6ce11445ad40d5454ccd3f55388fd05	False	-
+t4-11d	fail/borrow-precision/g2c-capture-view-store-transitive-valid.buk	26ea7728438652bb50c4a2206c01826c4ca7d09c8e1f1a2325ef8df2d7a0f1e8	False	-
+t4-11d	fail/borrow-precision/scratch-exit-ordinary-allocator-aggregate.buk	9829738d99334cc7487b5b5db66980db1ae3e1f368deef9fc68fab24d9b96e9b	False	-
+t4-11d	fail/callable-env-drop/escape-mutview-set.buk	659dc31484595e38164592aec6326a911e9ce94a3d7a612b42d2efb6ea163ef2	False	-
+t4-11d	fail/control/fallible-take-mutable-alias-aggregate-token.buk	66eef17396cbf87c5e7df62d2d06e0cd159b429a9450941547f5b35df4473eb5	False	-
 t4-11d	fail/memory-safety/carried-loan-callee-mutview-target.buk	1786a362d88abb1ff077fb195ced31a9e222e12c16e9235b69d32b91c10955e3	True	SEM202
-t4-11d	fail/memory-safety/carried-loan-owned-array-field-local-escape.buk	a6fd8030749fb75b61a89eab36437b7ee516e1c4af2756df16584cf2550ab899	False	
-t4-11d	fail/memory-safety/g10-scratch-claim-direct-escape.buk	171ec253bc5e2a3fb785da20c307af0e57d47394b9303f38fef0a9ea825cb287	False	
-t4-11d	fail/memory-safety/g10b-interface-scratch-claim-escapes.buk	b92f3a28f005a6081b111c3f3b33656c67a27cfb2d24b927d0d59d481316bcc9	False	
-t4-11d	fail/memory-safety/g1b-fx02-body-local-change-capture.buk	a8d7d7e5d078775c04a174d758ccf254a7c13a4ea22f2661d958ba482f561ed4	False	
-t4-11d	fail/memory-safety/g1b-rr09a-helper-local-look-capture.buk	788ac81854f5bf0023b08f14c49ab73d6191937805bc86ba452b22e073c932e6	False	
-t4-11d	fail/memory-safety/g1b-rv-body-local-field.buk	f968a14f42ae855fcf562fe5fd0e9e2bb0780d2c027c98de025dcd81faef57ae	False	
-t4-11d	fail/memory-safety/g1b-rv-lost-apply-closure-run-local.buk	c2fbcf6a2729ed968c15346968e2fd80b453cf9df66d2c8d163553fcd4231e81	False	
-t4-11d	fail/memory-safety/g2c-capture-view-store-escape-param.buk	2ad81a5a30b8ab412efd25046b0bb2911c46649a9816cad1f95d77458a7524d0	False	
-t4-11d	fail/memory-safety/g2c2-callable-change-swap.buk	e5dc9eacfb08248166ff5648df06ca2364ed534498150e5454f71d42dcd93f5d	False	
-t4-11d	fail/memory-safety/g2c2-capture-look-local-store.buk	47da6e008ac612a0c69876cb370b5f5c831566ff09d36e7c28197b0c824ca5ce	False	
-t4-11d	fail/memory-safety/g2c3-capture-helper-store-local-view.buk	8b5de8b5b63cc5ff7d376d3d9cb72fd132f4b7cdd4fb9c79e9a8011ec78362ed	False	
-t4-11d	fail/memory-safety/g2c4-closure-local-destination-owner.buk	85a8918b846ae5ea3e5c8be4b64a5086bc5ed26eb3d5e255ce3f3bcfef0ee237	False	
-t4-11d	fail/memory-safety/g2c4-self-and-capture.buk	d5809cd11a535c05c64aa5275efd46a8b72563a52405049b3fff71435325f3cf	False	
-t4-11d	fail/memory-safety/g9b-esc-change-mutview-store-field-direct.buk	a8b55f4243080bec2eceab0eba1b2f65f5c5334a0c961506055e21dbaac752f4	False	
-t4-11d	fail/memory-safety/generic-callable-result-wrapper-escape.buk	42865069ac94839d64dff24ea1eb74b296c88182535e39bd5a49723158882202	False	
-t4-11d	fail/memory-safety/local-escape-view-alias.buk	d46cc9790eea90e16b9f707527ba40260fe0d425d02053f06374481dece41ae9	False	
-t4-11d	fail/memory-safety/scratch-claim-container-closure-store.buk	35381312f2f776f4a2a5efb4e48520e381785692ec0547eda7f7159ca77e9777	False	
-t4-11d	fail/memory-safety/scratch-claim-container-interface-stated.buk	79bc5f483eb7f4d68991ed73a02275afe5c13e5d4ef1f264f2108d54ca0289e8	False	
-t4-11d	fail/memory-safety/scratch-claim-container-token-aggregate-claim-span-input.buk	e25353bbae92484eb60dda3ede0c4b0541a34b7be07f4dc09f9fa71767478853	False	
-t4-11d	fail/memory-safety/scratch-claim-container-token-aggregate-self-field-outer.buk	ea2d24195aabe830078eb68622697db389601f2ef445cc98786cfd2575293dfa	False	
-t4-11d	fail/memory-safety/scratch-claim-container-token-claim-call.buk	d1b7a9a344d17bbe0cd095f27e1338eaef8d92c4b56f75c4b3c60ef9866edf07	False	
-t4-11d	fail/memory-safety/scratch-claim-container-token-look.buk	a89cd57d904c074964ced6b70740716794ff89b3e18590cbac38c98d03191eaa	False	
-t4-11d	fail/memory-safety/scratch-claim-container-token-tuple-self-field-forward-outer.buk	3cb97de0dc7c9789fcd70f540b0aa67ef7bc8a903d7c7b4d18bbdcaaeb5b4706	False	
-t4-11d	fail/memory-safety/take-transfer-local-escape-failure.buk	30d480780cd6db80b6e8263c368e1a69d3ad72260cda31d29d8e3b0340ffa8d8	False	
-t4-11d	fail/relations/confref-exempt-transfer-escape.buk	2a3990c636befaf2a68528cde0543a7c33a31a1ec86ab2b6c87c1bad7a5b5902	False	
+t4-11d	fail/memory-safety/carried-loan-owned-array-field-local-escape.buk	a6fd8030749fb75b61a89eab36437b7ee516e1c4af2756df16584cf2550ab899	False	-
+t4-11d	fail/memory-safety/g10-scratch-claim-direct-escape.buk	171ec253bc5e2a3fb785da20c307af0e57d47394b9303f38fef0a9ea825cb287	False	-
+t4-11d	fail/memory-safety/g10b-interface-scratch-claim-escapes.buk	b92f3a28f005a6081b111c3f3b33656c67a27cfb2d24b927d0d59d481316bcc9	False	-
+t4-11d	fail/memory-safety/g1b-fx02-body-local-change-capture.buk	a8d7d7e5d078775c04a174d758ccf254a7c13a4ea22f2661d958ba482f561ed4	False	-
+t4-11d	fail/memory-safety/g1b-rr09a-helper-local-look-capture.buk	788ac81854f5bf0023b08f14c49ab73d6191937805bc86ba452b22e073c932e6	False	-
+t4-11d	fail/memory-safety/g1b-rv-body-local-field.buk	f968a14f42ae855fcf562fe5fd0e9e2bb0780d2c027c98de025dcd81faef57ae	False	-
+t4-11d	fail/memory-safety/g1b-rv-lost-apply-closure-run-local.buk	c2fbcf6a2729ed968c15346968e2fd80b453cf9df66d2c8d163553fcd4231e81	False	-
+t4-11d	fail/memory-safety/g2c-capture-view-store-escape-param.buk	2ad81a5a30b8ab412efd25046b0bb2911c46649a9816cad1f95d77458a7524d0	False	-
+t4-11d	fail/memory-safety/g2c2-callable-change-swap.buk	e5dc9eacfb08248166ff5648df06ca2364ed534498150e5454f71d42dcd93f5d	False	-
+t4-11d	fail/memory-safety/g2c2-capture-look-local-store.buk	47da6e008ac612a0c69876cb370b5f5c831566ff09d36e7c28197b0c824ca5ce	False	-
+t4-11d	fail/memory-safety/g2c3-capture-helper-store-local-view.buk	8b5de8b5b63cc5ff7d376d3d9cb72fd132f4b7cdd4fb9c79e9a8011ec78362ed	False	-
+t4-11d	fail/memory-safety/g2c4-closure-local-destination-owner.buk	85a8918b846ae5ea3e5c8be4b64a5086bc5ed26eb3d5e255ce3f3bcfef0ee237	False	-
+t4-11d	fail/memory-safety/g2c4-self-and-capture.buk	d5809cd11a535c05c64aa5275efd46a8b72563a52405049b3fff71435325f3cf	False	-
+t4-11d	fail/memory-safety/g9b-esc-change-mutview-store-field-direct.buk	a8b55f4243080bec2eceab0eba1b2f65f5c5334a0c961506055e21dbaac752f4	False	-
+t4-11d	fail/memory-safety/generic-callable-result-wrapper-escape.buk	42865069ac94839d64dff24ea1eb74b296c88182535e39bd5a49723158882202	False	-
+t4-11d	fail/memory-safety/local-escape-view-alias.buk	d46cc9790eea90e16b9f707527ba40260fe0d425d02053f06374481dece41ae9	False	-
+t4-11d	fail/memory-safety/scratch-claim-container-closure-store.buk	35381312f2f776f4a2a5efb4e48520e381785692ec0547eda7f7159ca77e9777	False	-
+t4-11d	fail/memory-safety/scratch-claim-container-interface-stated.buk	79bc5f483eb7f4d68991ed73a02275afe5c13e5d4ef1f264f2108d54ca0289e8	False	-
+t4-11d	fail/memory-safety/scratch-claim-container-token-aggregate-claim-span-input.buk	e25353bbae92484eb60dda3ede0c4b0541a34b7be07f4dc09f9fa71767478853	False	-
+t4-11d	fail/memory-safety/scratch-claim-container-token-aggregate-self-field-outer.buk	ea2d24195aabe830078eb68622697db389601f2ef445cc98786cfd2575293dfa	False	-
+t4-11d	fail/memory-safety/scratch-claim-container-token-claim-call.buk	d1b7a9a344d17bbe0cd095f27e1338eaef8d92c4b56f75c4b3c60ef9866edf07	False	-
+t4-11d	fail/memory-safety/scratch-claim-container-token-look.buk	a89cd57d904c074964ced6b70740716794ff89b3e18590cbac38c98d03191eaa	False	-
+t4-11d	fail/memory-safety/scratch-claim-container-token-tuple-self-field-forward-outer.buk	3cb97de0dc7c9789fcd70f540b0aa67ef7bc8a903d7c7b4d18bbdcaaeb5b4706	False	-
+t4-11d	fail/memory-safety/take-transfer-local-escape-failure.buk	30d480780cd6db80b6e8263c368e1a69d3ad72260cda31d29d8e3b0340ffa8d8	False	-
+t4-11d	fail/relations/confref-exempt-transfer-escape.buk	2a3990c636befaf2a68528cde0543a7c33a31a1ec86ab2b6c87c1bad7a5b5902	False	-
 t4-11d	fail/relations/g2a-rr10f-closure-in-struct-returned.buk	6ca0b5ebf87b43b55d4d212950b5ebe4ee9fadb7e9634ae44b14be2188c981dd	True	SEM202
-t4-11d	fail/view-write-landing/take-aggregate-token-write-parameter-escapes.buk	f603aa6ac1cdc7fa55c5b76086d1ca56e7b70aff4359f51b7ea2fdb4ec93ea92	False	
-t4-11d	run/borrow-aliases/arm-change-mutview-field-return.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-baseline/get-or-insert-missing.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-cleanup/z3-look-holder-is-owner-asspan.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-diagnostics/rr30b-valid-neighbor.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-defer-alias/defer-alias-read-var-holder-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g10b2b/g10b2b-downgrade-local-forwarded-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g10r2/default-shared.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g10r2/ordinary-view.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g1c2/call-result-coerced-loop.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g1c2/runtime-spawn-direct-view-parent-write.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g2b1/generic-forwarded-shared-next.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g2b2/rr14-viewstruct-identity-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g2b3/return-array-element-view-field.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g4a/look-mutablespan-destination-copy-field-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g4a/rr18a-mutview-element-set-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g4b2a/g4b2a-n13-swap-after-last-use.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g4b2b2/g4b2b2-generic-for-take-view-before-loop-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g4b2b2b/g4b2b2b-list-intoiter-asspan-after-next.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g4b2b3/g4b2b3-arg-aggregate-beside-change-other-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g4b2b3/g4b2b3-vt-mutview-let-product.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g4b2b4/g4b2b4-union-field-let-reassigned-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g4b2b5/g4b2b5-ba10-alias-case-two-payloads-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g4b2b5/g4b2b5-ba10-alias-match-write-after-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g4b2b5/g4b2b5-whole-alias-field-path-sequential-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g5/ie38-guard-closure-captures-payload.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g5c/ie04-take-failure-copy-bound-forward.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g6a/rr16-box-look-interface-slot.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g6b/rr27-copy-field-take-parameter.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g6c/match-use-owner-binding-moves.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-fix-g6c/take-use-owner-returned.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-loop-call-result/closure-reads-result-read-first.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-loop-call-result/nested-call-read-first.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-precision/a26-recursive-node-pop-once.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-precision/callback-transitive-local-replacement.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-precision/f18-take-range-slice-temporary.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-precision/g2c-capture-view-store-shared-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-precision/mutview-retention-call-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-precision/scalar-evaluation-order.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-solver/coincident-method-self-loop-unborrowed.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	run/borrow-typed-edges/never-last.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	generated/chained-generic-300	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	generated/chained-generic-600	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
-t4-11d	generated/chained-600	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	
+t4-11d	fail/view-write-landing/take-aggregate-token-write-parameter-escapes.buk	f603aa6ac1cdc7fa55c5b76086d1ca56e7b70aff4359f51b7ea2fdb4ec93ea92	False	-
+t4-11d	run/borrow-aliases/arm-change-mutview-field-return.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-baseline/get-or-insert-missing.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-cleanup/z3-look-holder-is-owner-asspan.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-diagnostics/rr30b-valid-neighbor.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-defer-alias/defer-alias-read-var-holder-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g10b2b/g10b2b-downgrade-local-forwarded-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g10r2/default-shared.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g10r2/ordinary-view.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g1c2/call-result-coerced-loop.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g1c2/runtime-spawn-direct-view-parent-write.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g2b1/generic-forwarded-shared-next.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g2b2/rr14-viewstruct-identity-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g2b3/return-array-element-view-field.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g4a/look-mutablespan-destination-copy-field-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g4a/rr18a-mutview-element-set-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g4b2a/g4b2a-n13-swap-after-last-use.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g4b2b2/g4b2b2-generic-for-take-view-before-loop-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g4b2b2b/g4b2b2b-list-intoiter-asspan-after-next.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g4b2b3/g4b2b3-arg-aggregate-beside-change-other-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g4b2b3/g4b2b3-vt-mutview-let-product.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g4b2b4/g4b2b4-union-field-let-reassigned-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g4b2b5/g4b2b5-ba10-alias-case-two-payloads-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g4b2b5/g4b2b5-ba10-alias-match-write-after-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g4b2b5/g4b2b5-whole-alias-field-path-sequential-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g5/ie38-guard-closure-captures-payload.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g5c/ie04-take-failure-copy-bound-forward.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g6a/rr16-box-look-interface-slot.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g6b/rr27-copy-field-take-parameter.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g6c/match-use-owner-binding-moves.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-fix-g6c/take-use-owner-returned.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-loop-call-result/closure-reads-result-read-first.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-loop-call-result/nested-call-read-first.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-precision/a26-recursive-node-pop-once.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-precision/callback-transitive-local-replacement.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-precision/f18-take-range-slice-temporary.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-precision/g2c-capture-view-store-shared-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-precision/mutview-retention-call-valid.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-precision/scalar-evaluation-order.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-solver/coincident-method-self-loop-unborrowed.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	run/borrow-typed-edges/never-last.buk	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	generated/chained-generic-300	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	generated/chained-generic-600	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-
+t4-11d	generated/chained-600	2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df	False	-

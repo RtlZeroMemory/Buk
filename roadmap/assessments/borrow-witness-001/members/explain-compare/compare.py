@@ -8,7 +8,7 @@ corpus = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '.
 def load(p):
     d = {}
     for l in open(p, encoding='utf-8'):
-        g, k, a, r, c = l.rstrip('\n').split('\t'); d[(g, k)] = (a, r, c)
+        g, k, a, r, c = l.rstrip('\n').split('\t'); d[(g, k)] = (a, r, '' if c == '-' else c)  # an empty code list is recorded as '-'
     return d
 o, n = load('compare-old.tsv'), load('compare-new.tsv')
 assert o.keys() == n.keys()

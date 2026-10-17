@@ -22,7 +22,7 @@ Branch `slice/borrow-witness-explain-001`, base `ffe430cce`. Design note: [expla
 | E14 | Determinism: identical documents across BUK_JOBS 1, 2, 8 and fresh versus incremental; both verification modes | member brief | E8 test at jobs 1/2/8 (fresh vs retained); goldens pass in Production and shadow-assert | done |
 | E15 | Census: rows `plan-disposition/DIAG-003, EXPLAIN-BORROW-QUERY-001, ...` (EXPLAIN part) and `plan-disposition/VERIFY-CONSOLIDATE-001` (item 5) adjudicated; `backlog/OOS-10` explain-nominal observation adjudicated against E11; re-pin of edited census-pinned files by script | BP-R77 | `explain-census-repin.py` (3 files, pinned methods byte-identical). The two plan-disposition rows are non-census documentary rows (their own `applicability.state`); their EXPLAIN part is this matrix. OOS-10's explain half: SVC007 no longer answers `explain borrow` for dependency packages (E11), so the matrix explain comparison is no longer nominal; the row's other halves (run-directory normalization, snapshot fields) are tools/borrow-matrix.ps1 work outside EXPLAIN | done (OOS-10 stays open for its matrix-tool halves) |
 | E16 | Docs: `compiler/diagnostics.md` and the explain docs, `status/compiler-architecture.json` if files change, member spec marked landed | spec docs list | `compiler/services-tooling.md` (one producer, one renderer, file-relative labels, dependencies). No file added or removed in src. Spec status changes at landing (integration) | done |
-| E17 | Evidence at READY: focused selections in both modes, `Slice=architecture`, corpus slices, borrow-matrix sample (BP-R38 verdict moves), full matrix snapshot vs base (BP-R157), `check` | fast-track brief | See "Evidence" below | open |
+| E17 | Evidence at READY: focused selections in both modes, `Slice=architecture`, corpus slices, borrow-matrix sample (BP-R38 verdict moves), full matrix snapshot vs base (BP-R157), `check` | fast-track brief | See "Evidence" below | done |
 
 ## Golden delta (E1 to E2, BP-R97)
 
@@ -50,3 +50,18 @@ Every `tests/fixtures/explain-borrow` delta from the `ffe430cce` capture to the 
   ExplainBorrowGolden, DenseParity, PathologyParity, MirRenumbering, BorrowBaselineLedger):
   Production 234/234 `.buk/test-results/e6a8eee293aa47f8b7a237e3ba283a47`, shadow-assert 234/234
   `.buk/test-results/69c6a5337d914f64af383abbe9358e22`.
+
+At `cc0487f1b` plus this record (WITNESS fc6462628 merged):
+- Corpus and borrow-matrix sample, once under `BUK_VERIFY=shadow-assert` (BP-R142): 5024/5024
+  `.buk/test-results/d694172081d148a284af80de5ec27439` (an earlier run failed only on a full F: drive,
+  infrastructure).
+- Focused selection (the 862-test selection plus SemanticExplanationTests, 964 tests): Production
+  964/964 `.buk/test-results/23fdc5feb8f346a8bac5f435c2513907`, shadow-assert 964/964
+  `.buk/test-results/65eacb75fb3049c9b601633d92f7ca07`.
+- Full `tests/borrow-matrix` snapshot (BP-R157, 3182 cases, Production) against
+  `borrow-precision-places-001/.buk/places/snap-base` (`ffe430cce`): **0 verdict, stage or class
+  moves**. Diagnostics differ in 896 cases, all WITNESS T3.1 to T3.3 rendering (EXPLAIN changes no
+  build diagnostic): 445 message texts name the changed place (`'h'` to `'h.Span'`), 416 notes only,
+  31 related labels, and 4 SEM202 multiplicities (audit b7 ms01b, b8 ms04, b8 ms05: one per live
+  holder; g9 rr02b: holder at the witness use), the moves WITNESS records. Explanations are equal.
+- `check` on the final head (below in the READY event).
