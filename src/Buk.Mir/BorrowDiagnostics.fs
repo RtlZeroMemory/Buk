@@ -174,7 +174,8 @@ module internal BorrowDiagnostics =
                     match projection with
                     | FieldProjection field -> Map.tryFind field names.Value |> Option.map (fun name -> "." + name)
                     | IndexProjection index -> Some $"[{index}]"
-                    | RangeProjection(start, finish) when finish <> System.UInt64.MaxValue -> Some $"[{start}..{finish}]"
+                    | RangeProjection(start, finish) when finish <> System.UInt64.MaxValue ->
+                        Some $"[{start}..{finish}]"
                     | RangeProjection _
                     | CaseFieldProjection _
                     | AffineIndexProjection _

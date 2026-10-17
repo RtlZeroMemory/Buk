@@ -230,7 +230,10 @@ type WitnessDiagnosticTests() =
             $"'{place}' is changed here while '{item}', which borrows from it, is still live"
 
         Assert.Equal<string list>(
-            List.sort (List.replicate 6 (changed "a" "arr") @ [ changed "a" "arr[1]"; changed "s" "arr[1]" ]),
+            List.sort (
+                List.replicate 6 (changed "a" "arr")
+                @ [ changed "a" "arr[1]"; changed "s" "arr[1]" ]
+            ),
             messages
         )
 

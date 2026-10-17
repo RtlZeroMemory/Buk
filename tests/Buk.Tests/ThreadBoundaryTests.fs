@@ -70,10 +70,14 @@ type ThreadBoundaryTests() =
                 "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Set(change value: i32) { value = 42; }  func Consume(must_drop func take work() fails i32) { work() catch { _ => {}, }; } func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Run(in storage: Allocator): i32 fails AllocError { var value = 0; return ConsumeOutcome(take try Scope[i32](1, |scope| { match scope.Spawn(|| Set(change value)) { .Started => {}, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); }, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
         with
         // The scope body itself spawns: a helper receiving the scope and `change value` is
-        // SEM351 since G1b (fail-closed; tests/corpus/fail/memory-safety/g1b-rr09b-*). Inside
-        // the body the diagnostic names the scope body closure.
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            RuntimeSupport.expectUserRule "SEM202" "a closure" diagnostics
+        // SEM351 since G1b (fail-closed; tests/corpus/fail/memory-safety/g1b-rr09b-*). The child's
+        // Change reservation of the capture is a witnessed conflict (BORROW-WITNESS-001 T3.1,
+        // BP-R98). A capture parameter has no declaration of its own, so the place is not named
+        // yet (naming the captured `value` is DIAG-003 item 16).
+        | Error(Buk.Compiler.UserDiagnostics [ diagnostic ]) ->
+            Assert.Equal("SEM202", diagnostic.Id)
+            Assert.True(diagnostic.Range.IsSome)
+            Assert.Equal("the borrowed place is changed here while a structured child's reservation of it is still live", diagnostic.Message)
         | result -> failwithf "expected live scoped mutation rejection, got %A" result
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "BorrowCore")>]
@@ -83,9 +87,13 @@ type ThreadBoundaryTests() =
                 "thread-scope-overlapping-siblings"
                 "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Set(change value: i32) { value = 42; }  func Consume(must_drop func take work() fails i32) { work() catch { _ => {}, }; } func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Run(in storage: Allocator): i32 fails AllocError { var value = 0; return ConsumeOutcome(take try Scope[i32](2, |scope| { match scope.Spawn(|| Set(change value)) { .Started => {}, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; match scope.Spawn(|| Set(change value)) { .Started => {}, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; }, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
         with
-        // The scope body itself spawns (a helper receiving the scope is SEM351 since G1b).
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            RuntimeSupport.expectUserRule "SEM202" "a closure" diagnostics
+        // The scope body itself spawns (a helper receiving the scope is SEM351 since G1b). The
+        // second sibling's change meets the first child's reservation (T3.1, BP-R98); the capture
+        // is not named yet (DIAG-003 item 16).
+        | Error(Buk.Compiler.UserDiagnostics [ diagnostic ]) ->
+            Assert.Equal("SEM202", diagnostic.Id)
+            Assert.True(diagnostic.Range.IsSome)
+            Assert.Equal("the borrowed place is changed here while a structured child's reservation of it is still live", diagnostic.Message)
         | result -> failwithf "expected overlapping scoped siblings rejection, got %A" result
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "BorrowCore")>]
@@ -98,8 +106,10 @@ type ThreadBoundaryTests() =
         | Error(Buk.Compiler.UserDiagnostics [ diagnostic ]) ->
             Assert.Equal("SEM202", diagnostic.Id)
 
-            // Inside the scope body the message names the closure environment ('scope').
-            Assert.Equal("'scope' is changed here while a borrow of it is still live", diagnostic.Message)
+            // The capture parameter has no declaration of its own: the place is no longer misnamed
+            // after the scope parameter ('scope'), and naming the captured `value` is DIAG-003
+            // item 16 (BORROW-WITNESS-001 T3.2).
+            Assert.Equal("the borrowed place is changed here while a borrow of it is still live", diagnostic.Message)
         | result -> failwithf "expected shared scoped mutation rejection, got %A" result
 
     [<Fact; Trait("Category", "Backend")>]
