@@ -167,7 +167,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
-      "sha256": "aed0075be49c8a2967b5ae18feb27f4b7a874000b40ed91499dcd7aa1ca50c2a"
+      "sha256": "a69a7fdee9a35a92ca9d5129dbdf300da33d2b42df2e6d089da3c0a99a356e95"
     },
     {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
@@ -183,7 +183,7 @@
     },
     {
       "path": "language/borrowing.md",
-      "sha256": "18b2733cf0a9f737927512fba0aaef199605a3c79693ad07c3b4e54111928ce0"
+      "sha256": "28687d416355442841207d5fc991263aabb7a5a1b8e5b8f73fcdaed21b6a6a94"
     },
     {
       "path": "language/ownership.md",
@@ -195,7 +195,7 @@
     },
     {
       "path": "compiler/borrow-solver.md",
-      "sha256": "efde0888848c46a993fc2942b0d4e96bda87d65a77eba40f6ad9f8124e7f1b22"
+      "sha256": "16876e459355cb9f5e7949b04aca765121057cf5017de9c51139ff9593ca5e01"
     },
     {
       "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/consumer-records.json",
@@ -3182,8 +3182,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
       "variant": "concrete view exchange returns old backing separately from incoming retention (mutateOld=false)",
-      "inputSha256": "aed0075be49c8a2967b5ae18feb27f4b7a874000b40ed91499dcd7aa1ca50c2a",
-      "sourceSha256": "aed0075be49c8a2967b5ae18feb27f4b7a874000b40ed91499dcd7aa1ca50c2a",
+      "inputSha256": "a69a7fdee9a35a92ca9d5129dbdf300da33d2b42df2e6d089da3c0a99a356e95",
+      "sourceSha256": "a69a7fdee9a35a92ca9d5129dbdf300da33d2b42df2e6d089da3c0a99a356e95",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowRelationNativeTests.concrete view exchange returns old backing separately from incoming retention\"",
       "route": "native",
@@ -13654,78 +13654,6 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-precision/fn2-look-token-two-token-bound-scratch\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/run/borrow-precision/fn2-change-token-allocation-backed-exchange.buk",
-      "kind": "file",
-      "path": "tests/corpus/run/borrow-precision/fn2-change-token-allocation-backed-exchange.buk",
-      "variant": "retained",
-      "inputSha256": "84662ca652c7cb681bd721045d772f9a37c0d4cc91154c9e0c0c81f1c5c5d230",
-      "sourceSha256": "89ae2f4df8d2f0b026a1c895ad80797c3e4b40ebb42e863221a1dbc0a1482d24",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-precision/fn2-change-token-allocation-backed-exchange\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/run/borrow-precision/fn2-look-token-allocation-backed-exchange.buk",
-      "kind": "file",
-      "path": "tests/corpus/run/borrow-precision/fn2-look-token-allocation-backed-exchange.buk",
-      "variant": "retained",
-      "inputSha256": "212ac5d8bd888446b5d9d7649d034c4cf01fcd4c5a813d29d2be65908539d487",
-      "sourceSha256": "679d8366f6cf4fbe4b844e22096fbd7bc6c0a1bc9e6957bd1836103c255e5417",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-precision/fn2-look-token-allocation-backed-exchange\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/run/borrow-precision/fn2-look-token-two-token-bound-exchange.buk",
-      "kind": "file",
-      "path": "tests/corpus/run/borrow-precision/fn2-look-token-two-token-bound-exchange.buk",
-      "variant": "retained",
-      "inputSha256": "4c6dc67d6a17c20a0d8a52cceb44324b4d96667d1eca7e0b20c282bdf12cb28a",
-      "sourceSha256": "992715a56e99623604bb73d45db621a37bf53dcae7f17709b8b2b598ebe6d7c7",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-precision/fn2-look-token-two-token-bound-exchange\"",
       "route": "source",
       "execution": null
     },
@@ -24682,6 +24610,199 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~v11-call-result-backing-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-precision-001/members/probes/tv20-fn2-change-token-allocation-backed-exchange.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-precision-001/members/probes/tv20-fn2-change-token-allocation-backed-exchange.buk",
+      "variant": "retained",
+      "inputSha256": "600fef417f27261aa4ea4c065ec5e2dac7e26605a118d7c5ebf3caaf8474f783",
+      "sourceSha256": "c101a44ecae0c31d6ea6da73cfdc6fa340e75890b34e6243cc1dac5504d2538f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error MIR062 (relation contract not produced) on the RELATIONS member branch; census row internal/view-replace-allocation-backed-holder-MIR062"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-precision-001/members/probes/tv20-fn2-change-token-allocation-backed-exchange.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-precision-001/members/probes/tv20-fn2-look-token-allocation-backed-exchange.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-precision-001/members/probes/tv20-fn2-look-token-allocation-backed-exchange.buk",
+      "variant": "retained",
+      "inputSha256": "d4e9af5054f4d1d76365b64f5fa27bbe640a121969c576bf7d93a5d89f17ec32",
+      "sourceSha256": "63f397338392273673c4d22e2e30fa4f87faf20fdb8c52eab23fe9d98b7a0e54",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error MIR062 (relation contract not produced) on the RELATIONS member branch; census row internal/view-replace-allocation-backed-holder-MIR062"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-precision-001/members/probes/tv20-fn2-look-token-allocation-backed-exchange.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-precision-001/members/probes/tv20-fn2-look-token-two-token-bound-exchange.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-precision-001/members/probes/tv20-fn2-look-token-two-token-bound-exchange.buk",
+      "variant": "retained",
+      "inputSha256": "caae7cad520bb4ba4d5e864796c2f4a9f46b44d175108256de30e80ce4675b80",
+      "sourceSha256": "cff92c2fd720dbadcff0b88c55fadf18bcb8d3bd4186e4d4476362a1a74f64e0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error MIR062 (relation contract not produced) on the RELATIONS member branch; census row internal/view-replace-allocation-backed-holder-MIR062"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-precision-001/members/probes/tv20-fn2-look-token-two-token-bound-exchange.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-precision-001/members/probes/fn2-a1-change-token.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-precision-001/members/probes/fn2-a1-change-token.buk",
+      "variant": "retained",
+      "inputSha256": "f860d3ef7ef0047c2d7711889a2422bea083527d74705759749c9c3946f309f7",
+      "sourceSha256": "c65786b535cf702491b5a10931dc9303649fad3ddf25db2e7f3058d2d1c03d93",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error MIR061 on the RELATIONS member branch (fail-closed, as on ffe430cce); FINAL-INT f83a3cedd rejects it with SEM329 at the scratch statement. Before BP-R178 FN2 accepted it: native 42, oracle 127 (wrong code)."
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~roadmap/assessments/borrow-precision-001/members/probes/fn2-a1-change-token\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-precision-001/members/probes/fn2-bp-r117b-rev-a1-scratch-old-into-outer.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-precision-001/members/probes/fn2-bp-r117b-rev-a1-scratch-old-into-outer.buk",
+      "variant": "retained",
+      "inputSha256": "232067e520eca10bd76bdc463f0a80447f9c18e58cdb6f48c372249591df4f04",
+      "sourceSha256": "a3a7adaccde3b47004d269b71dfc1c6873027d365444e5bd735a850d0cf2d8c6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error MIR061 on the RELATIONS member branch (fail-closed, as on ffe430cce); FINAL-INT f83a3cedd rejects it with SEM329 at the scratch statement. Before BP-R178 FN2 accepted it: native 42, oracle 127 (wrong code)."
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~roadmap/assessments/borrow-precision-001/members/probes/fn2-bp-r117b-rev-a1-scratch-old-into-outer\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/fn2-forward-old-payload-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/fn2-forward-old-payload-write.buk",
+      "variant": "retained",
+      "inputSha256": "582bb97ea5d461f28edf3facc0de42cf468d2c36c518a975c71eeacf390af4ae",
+      "sourceSha256": "679a8ee0c111fb5a0132cf981750984f310a21a789bc90c3d2300a9d86512d2a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-precision/fn2-forward-old-payload-write\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/fn2-forward-change-token.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/fn2-forward-change-token.buk",
+      "variant": "retained",
+      "inputSha256": "7e5e825235afad472dd3b65b9ab464023c1c5e95b485bb01e5acad0be4a28be2",
+      "sourceSha256": "167cfabc6c88490722dfcd9c84e8472ab27b9b2af8d0ad641a7c29ec22949001",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-precision/fn2-forward-change-token\"",
       "route": "source",
       "execution": null
     }
@@ -65530,7 +65651,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 607,
-    "canonicalCases": 949,
+    "canonicalCases": 953,
     "applicableOpenSourceRows": 443,
     "linkedOpenObligationIds": 443,
     "nonCensusSourceRows": 164,

@@ -1,6 +1,6 @@
-// corpus: run
+// expect-verdict: unsupported current internal error MIR062 (relation contract not produced) on the RELATIONS member branch; census row internal/view-replace-allocation-backed-holder-MIR062
+// BP-R178: FN2 no longer infers prior_backed_by for an allocation-backed payload (the caller payload recovery does not follow an owner element's allocation backing, probe a1); the integrated tree reads T2.12c's replacedBacking upper bound (CORE-INT, BP-R158).
 // deps: Std.Kernel
-// expect-exit: 42
 // FN2 / BP-R134: the Change-token form of fn2-look-token-allocation-backed-exchange (was MIR062 on ffe430cce).
 module Main;
 struct Holder { O: Option[Box[i32]]; }

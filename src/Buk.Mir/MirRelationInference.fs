@@ -1904,16 +1904,43 @@ module internal MirRelationInference =
         let joinedAt (at: PointId option) value =
             if at.IsNone then joinedOrigin value else None
 
-        // FN2 (REPLACE-RESULT-BACKING-001): the token parameter whose entry payload a Replace
-        // moves out, a Change token or a directly held Look token (which lends exclusive
+        // The local a token argument loads, through its pass.
+        let rec tokenLocal (value: MirValue) =
+            match value.Kind with
+            | MirLoadLocal local -> Some local
+            | MirPass(_, _, _, _, passed) -> tokenLocal passed
+            | _ -> None
+
+        // FN2 through a call (rev-relations-r1 P2-2): the token argument of a call whose result
+        // is only a callee's prior payload, `prior_backed_by(result, slot)`. The call returns
+        // the payload the argument's referent held at the call.
+        let forwardedTokenArgument (value: MirValue) =
+            resolveCall value
+            |> Option.bind (fun ((signature: BoundarySignature), _, relations, (arguments: MirValue list), _) ->
+                let resultRelations =
+                    RelationDescriptor.relations relations
+                    |> List.filter (RelationDescriptor.places >> List.exists (fun place -> place.Root = ResultRoot))
+
+                RelationDescriptor.priorPayloads relations
+                |> List.tryExactlyOne
+                |> Option.filter (fun (target, _) -> target = { Root = ResultRoot; Path = [] })
+                |> Option.filter (fun _ -> resultRelations.Length = 1)
+                |> Option.bind (fun (_, source) -> BoundarySignature.argumentIndex signature source)
+                |> Option.bind (fun index -> List.tryItem index arguments))
+
+        // FN2 (REPLACE-RESULT-BACKING-001): the token parameter whose entry payload (of a
+        // relation-carrying, not allocation-backed type, BP-R178) a Replace moves out, a
+        // Change token or a directly held Look token (which lends exclusive
         // authority over its referent, language/ownership.md; BP-R134), when its entry
-        // lineage is proven: the parameter's local is
-        // never stored, its one use in the body is this Replace's operand, and that use
+        // lineage is proven: the parameter's local is never stored, its one load in the body
+        // is a Replace's operand or the token argument of a call whose result is only that
+        // callee's prior payload (`replaced`, rev-relations-r1 P3-1 and P2-2), and that use
         // lies in no block on a cycle. Then no store, Replace or write-through reaches the
         // referent between entry and the move-out on any path, and the token still names
         // its entry referent. Every other shape keeps the token's exclusive reading.
         let priorPayloadTokens =
             let loads = Dictionary<LocalId, int>()
+            let replaced = HashSet<LocalId>()
 
             let rec count (value: MirValue) =
                 match value.Kind with
@@ -1922,6 +1949,7 @@ module internal MirRelationInference =
                         (match loads.TryGetValue local with
                          | true, seen -> seen + 1
                          | false, _ -> 1)
+                | MirBinary({ Kind = MirLoadLocal local }, MirViewReplace, _) -> replaced.Add local |> ignore
                 | _ -> ()
 
                 MirValue.children value |> List.iter count
@@ -1932,6 +1960,18 @@ module internal MirRelationInference =
 
             for block in function'.Blocks do
                 blockValues block |> List.iter count
+
+            // A token forwarded as a callee's prior-payload token is exchanged like a Replace
+            // operand: the call moves its referent's payload out.
+            let rec forwarded (value: MirValue) =
+                forwardedTokenArgument value
+                |> Option.bind tokenLocal
+                |> Option.iter (replaced.Add >> ignore)
+
+                MirValue.children value |> List.iter forwarded
+
+            for block in function'.Blocks do
+                blockValues block |> List.iter forwarded
 
             let stored =
                 function'.Blocks
@@ -1978,9 +2018,17 @@ module internal MirRelationInference =
                 |> List.indexed
                 |> List.choose (fun (index, parameter) ->
                     match Map.tryFind parameter.Type typeDefinitions with
-                    | Some { Kind = MirMutView _ } when
+                    | Some { Kind = MirMutView payload } when
                         (parameter.Mode = Change || parameter.Mode = Look)
+                        // BP-R178: only a payload whose dependencies the caller's payload
+                        // recovery follows (a relation-carrying, not allocation-backed type);
+                        // an owner's allocation backing behind a container element is not
+                        // followed there (a1), so an allocation-backed payload keeps the
+                        // token's reading.
+                        && relationTypes.Contains payload
+                        && not (catalog.AllocationBackedTypes.Contains payload)
                         && not (stored.Contains parameter.LocalId)
+                        && replaced.Contains parameter.LocalId
                         && (match loads.TryGetValue parameter.LocalId with
                             | true, 1 -> true
                             | _ -> false)
@@ -2002,14 +2050,15 @@ module internal MirRelationInference =
 
         // The proven-lineage token a load of a token parameter names.
         let loadedPriorToken (value: MirValue) =
-            match value.Kind with
-            | MirLoadLocal local -> Map.tryFind local priorPayloadTokens
-            | _ -> None
+            tokenLocal value
+            |> Option.bind (fun local -> Map.tryFind local priorPayloadTokens)
 
+        // A Replace's moved-out payload, or a call forwarding the token to a callee's prior
+        // payload, of a proven-lineage token: its entry payload.
         let priorPayloadToken (value: MirValue) =
             match value.Kind with
             | MirBinary(token, MirViewReplace, _) -> loadedPriorToken token
-            | _ -> None
+            | _ -> forwardedTokenArgument value |> Option.bind loadedPriorToken
 
         let entryFacts =
             parameterEntryOrigins

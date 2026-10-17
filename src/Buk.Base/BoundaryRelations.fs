@@ -927,7 +927,7 @@ module RelationDescriptor =
                 |> List.map (fun source -> target, source)
             | _ -> [])
 
-    /// FN2: the (result path, Change input) pairs through which a boundary's result is the
+    /// FN2: the (result path, write-token input) pairs through which a boundary's result is the
     /// payload the input's referent held at the call: the result carries what that payload
     /// carried, and no loan of the token place. Every consumer reads them here.
     let priorPayloads descriptor =

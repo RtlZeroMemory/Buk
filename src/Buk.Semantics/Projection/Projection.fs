@@ -307,7 +307,7 @@ module Projection =
     /// Whether an imported function or interface method publishes relations its signature's
     /// authority does not admit (RelationDescriptor.validateSignature): a source that cannot
     /// lend with the stated authority, a transfer or retention from the wrong mode, or a
-    /// prior payload (FN2) of anything but one whole Change write token. `descriptors` reads
+    /// prior payload (FN2) of anything but one whole Change or Look write token. `descriptors` reads
     /// a relation companion; a directly held write token (MutView, MutableSpan) lends
     /// exclusive referent authority by Look. The importer refuses such a bundle (BKI223).
     let relationSignatureMismatch

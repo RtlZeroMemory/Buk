@@ -356,7 +356,8 @@ module internal SignatureBinding =
                         exact 2
                         |> Result.bind (fun () ->
                             map2 (fun target source -> GenerationBound(target, source)) (place 0) (place 1))
-                    // FN2: `prior_backed_by(result, slot)`, the payload a Change token's referent
+                    // FN2: `prior_backed_by(result, slot)`, the payload a write token's referent (a
+                    // Change input or a directly held Look write token, BP-R134)
                     // held at entry; its admission is the signature check's and the body's.
                     | "prior_backed_by" ->
                         exact 2

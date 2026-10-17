@@ -39,7 +39,8 @@ type InferredBorrowOrigin =
     /// The value supplied for a Take input (BA1): the result carries what it depends
     /// on, never a borrow of the input's storage.
     | TransferOrigin
-    /// FN2: the payload a Change token parameter's referent held at entry, moved out by
+    /// FN2: the payload a token parameter's referent held at entry (a Change token or a
+    /// directly held Look write token, BP-R134), moved out by
     /// a Replace with proven entry lineage: the result carries what that payload carried
     /// and borrows nothing of the token (`prior_backed_by`). Any derivation or mix reads
     /// as the token's exclusive borrow, its sound upper bound.
