@@ -181,6 +181,17 @@ kinds = {}
 for row in census['rows']:
     kinds[row['censusKind']] = kinds.get(row['censusKind'], 0) + 1
 census['provisionalAccounting']['candidateSourceRowsByKind'] = dict(sorted(kinds.items()))
+# The row counters, by the ledger test's own definitions (BorrowBaselineLedgerTests accounting).
+accounting = census['provisionalAccounting']
+accounting['sourceRows'] = len(census['rows'])
+applicable_open = [row for row in census['rows']
+                   if row['applicability']['state'] != 'non-census' and row['status'] == 'open']
+accounting['applicableOpenSourceRows'] = len(applicable_open)
+accounting['linkedOpenObligationIds'] = len({link for row in applicable_open
+                                              for link in row['applicability']['censusRefs']})
+accounting['nonCensusSourceRows'] = sum(1 for row in census['rows'] if row['applicability']['state'] == 'non-census')
+for partition in accounting['partitionCounts']:
+    accounting['partitionCounts'][partition] = sum(1 for row in census['rows'] if row['partition'] == partition)
 
 with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
     json.dump(census, handle, indent=2, ensure_ascii=False)

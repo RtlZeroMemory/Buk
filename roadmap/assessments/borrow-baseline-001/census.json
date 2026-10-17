@@ -51137,10 +51137,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 598,
+    "sourceRows": 599,
     "canonicalCases": 438,
-    "applicableOpenSourceRows": 434,
-    "linkedOpenObligationIds": 434,
+    "applicableOpenSourceRows": 435,
+    "linkedOpenObligationIds": 435,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -51153,7 +51153,7 @@
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 155,
+      "programme-owned": 156,
       "residual": 8,
       "shrinkage": 0,
       "unassigned": 435
