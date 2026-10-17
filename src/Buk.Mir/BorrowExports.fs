@@ -430,7 +430,8 @@ module internal BorrowExports =
             (canCarryBorrow Set.empty function'.ResultType
              || recovery.CallableTypes.Contains function'.ResultType
              || (contractState = Some Explicit
-                 && recovery.AllocationBackedTypes.Contains function'.ResultType))
+                 && recovery.AllocationBackedTypes.Contains function'.ResultType
+                 && statesResultFact function'.Relations))
             && not returned.IsEmpty
         then
             // Retention is checked store by store (rejectUnretainedStore in forwardLoans);
@@ -438,8 +439,11 @@ module internal BorrowExports =
             // A callable result carries its closure's environment (RR-10). A stated contract
             // of an allocation-backed result that holds no view is compared too (BP-R111): a
             // direct caller reads it as exact, so one that omits a Take transfer or a backing
-            // would hide that backing from it (SEM358). An inferred contract is the inference
-            // this check repeats.
+            // would hide that backing from it (SEM358). One that states no result fact but an
+            // owned one (an imported capsule's application of a template whose result depends
+            // on its type arguments, TV-11) is not read as exact: its callers follow the result
+            // into every allocation-backed argument (BorrowRecovery.undescribedBacking, the
+            // G10B caller default). An inferred contract is the inference this check repeats.
             let declared =
                 RelationDescriptor.relations function'.Relations
                 |> List.filter (RelationDescriptor.isRetention >> not)
