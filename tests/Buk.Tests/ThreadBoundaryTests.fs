@@ -77,7 +77,11 @@ type ThreadBoundaryTests() =
         | Error(Buk.Compiler.UserDiagnostics [ diagnostic ]) ->
             Assert.Equal("SEM202", diagnostic.Id)
             Assert.True(diagnostic.Range.IsSome)
-            Assert.Equal("the borrowed place is changed here while a structured child's reservation of it is still live", diagnostic.Message)
+
+            Assert.Equal(
+                "the borrowed place is changed here while a structured child's reservation of it is still live",
+                diagnostic.Message
+            )
         | result -> failwithf "expected live scoped mutation rejection, got %A" result
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "BorrowCore")>]
@@ -93,7 +97,11 @@ type ThreadBoundaryTests() =
         | Error(Buk.Compiler.UserDiagnostics [ diagnostic ]) ->
             Assert.Equal("SEM202", diagnostic.Id)
             Assert.True(diagnostic.Range.IsSome)
-            Assert.Equal("the borrowed place is changed here while a structured child's reservation of it is still live", diagnostic.Message)
+
+            Assert.Equal(
+                "the borrowed place is changed here while a structured child's reservation of it is still live",
+                diagnostic.Message
+            )
         | result -> failwithf "expected overlapping scoped siblings rejection, got %A" result
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "BorrowCore")>]
