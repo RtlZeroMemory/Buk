@@ -27169,6 +27169,234 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x4-nested-arith-twin\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g10b/sf-nongeneric-replace-leak-escape",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g10b/sf-nongeneric-replace-leak-escape",
+      "variant": "retained",
+      "inputSha256": "b9bc485e492247c00c512e499e8c634313666dafe45b2b1c6e288e6c574c0a3d",
+      "sourceSha256": "63effb30c3b9e337f4811d230bfc30269eb5c990ff1be52aa6318d67f62b3f8f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM329"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix/g10b/sf-nongeneric-replace-leak-escape",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g10b/sf-nongeneric-replace-leak-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g10b/sf-nongeneric-replace-leak-valid",
+      "variant": "retained",
+      "inputSha256": "a649feb2f14f5250cf24411b871ca95ae1223b4cee4b902223ee1f8ee2d22903",
+      "sourceSha256": "1c8fe74df9a475509874bd89aa1457b6e0389b3ec06d10a40a77c0519765d448",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix/g10b/sf-nongeneric-replace-leak-valid",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r202-n05-nongeneric-replace-leak.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r202-n05-nongeneric-replace-leak.buk",
+      "variant": "retained",
+      "inputSha256": "c9a2769b52f9c8fa8e21b20d0ca96f723f6ef9d548346af8e7161060f8669fe0",
+      "sourceSha256": "1922c1fd4633db335df2299e46075049b54e1036dcbe77e9276d19ca11a36e6c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r202-n05-nongeneric-replace\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r202-n05b-let-bound-replace-leak.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r202-n05b-let-bound-replace-leak.buk",
+      "variant": "retained",
+      "inputSha256": "62584661db4133a1c2d6355b837eee12db22bfe71b5c18794ae9a3c6cd096d33",
+      "sourceSha256": "09d6edfd966d023629796e141dd26381f3c59853bce7a38b86b193210093ba40",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r202-n05b-let-bound-replace\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r202-n05t-tuple-replace-leak.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r202-n05t-tuple-replace-leak.buk",
+      "variant": "retained",
+      "inputSha256": "198b863a6423391d0ef406e2033637e5660b78b9604e6ead512bbb7aed8287d6",
+      "sourceSha256": "76276758eaed0ddd8504cfe7ef60df864950e81824ccab663451bb8655edfcf1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r202-n05t-tuple-replace-lea\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r202-n05x-no-noalloc-replace-leak.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r202-n05x-no-noalloc-replace-leak.buk",
+      "variant": "retained",
+      "inputSha256": "7e10b4561e373d7cd3624c40d79f34260a832f5bab10a539eef1a8efcd4cea65",
+      "sourceSha256": "35a3ed051e3c826d38153eccf74c8583d904f308f0f7f4d2f40d67c3daf672ea",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r202-n05x-no-noalloc-replac\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r202-n05y-let-call-result-leak.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r202-n05y-let-call-result-leak.buk",
+      "variant": "retained",
+      "inputSha256": "f7b25c2015a98fe8a77b554629b0f25db2e96c7df4f6bb9c8e2297eeba096a5e",
+      "sourceSha256": "1353a9e102e4174a0fd6d73f73e0f23522eccbad9f234b658b2d68630e575e45",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r202-n05y-let-call-result-l\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r202-n05-nongeneric-replace-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r202-n05-nongeneric-replace-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "1239a005c3b20893bc144e0e18091bc3c3ab2a47432468b5b256fdd596043eb8",
+      "sourceSha256": "5aa779085bc9db3c75bc79a2fcfb544a25b2810a5c762a604956395efdb27fa3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r202-n05-nongeneric-replace\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r202-n05b-let-bound-replace-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r202-n05b-let-bound-replace-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "3ec68bab6ff6b7ec214d2bda5b94711e0ca0015169e5a11faae3034b6fe04aab",
+      "sourceSha256": "7c441e0071334f77fad5ad9e12f728ec0e9cd69cb5efe1938440fe29b835d06c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r202-n05b-let-bound-replace\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -68167,6 +68395,69 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/view-parameter-replace-result-backing",
+      "sourceKey": "soundness/view-parameter-replace-result-backing",
+      "sourceRecord": {
+        "sourceKey": "soundness/view-parameter-replace-result-backing",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BP-R202 (core-soundness r2 P2-1): a non-generic function returning `a.Replace(take e)` through a MutView parameter, called as `keep.AddReserved(Leak(a, take e))` with `a` from a temp list, was accepted on main 6383be76b and ffe430cce in both modes and both library modes (oracle reads 0xDDDDDDDA); n05t (a returned tuple) was MIR061 internal on main.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/bp-r202-n05-nongeneric-replace-leak.buk",
+        "tests/corpus/fail/borrow-core/bp-r202-n05b-let-bound-replace-leak.buk",
+        "tests/corpus/fail/borrow-core/bp-r202-n05x-no-noalloc-replace-leak.buk",
+        "tests/corpus/fail/borrow-core/bp-r202-n05y-let-call-result-leak.buk",
+        "tests/corpus/fail/borrow-core/bp-r202-n05t-tuple-replace-leak.buk",
+        "tests/corpus/run/borrow-core/bp-r202-n05-nongeneric-replace-storage-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r202-n05b-let-bound-replace-storage-valid.buk",
+        "tests/borrow-matrix/g10b/sf-nongeneric-replace-leak-escape",
+        "tests/borrow-matrix/g10b/sf-nongeneric-replace-leak-valid"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A Replace result through a view parameter is backed by that view's referent backing (T2.12c): the inferred contract states backed_by(result, view parameter), and the caller follows the view argument into its referent's allocation backing (BP-R179, BP-R202)."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 EXITS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "MirRelationInference read a Replace result held in a local through the canonical point recovery, which follows the token into its parameter entry; the entry was read with the token's access, so the contract stated ExclusiveBorrow(result, a), which the caller backing recovery does not follow for a view-free owner. Repair (MirRelationInference.factsAt, stored-place reading): the recovery of a view-free owner reads every access it reaches as backing, as the direct Replace reading (replacedBacking) does, so the contract states backed_by(result, a).",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R160)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/view-parameter-replace-result-backing"
+        ],
+        "reason": "Member record row (BP-R160), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -68869,10 +69160,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 618,
-    "canonicalCases": 1049,
-    "applicableOpenSourceRows": 454,
-    "linkedOpenObligationIds": 453,
+    "sourceRows": 619,
+    "canonicalCases": 1058,
+    "applicableOpenSourceRows": 455,
+    "linkedOpenObligationIds": 454,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -68881,11 +69172,11 @@
       "false-rejection": 131,
       "historical": 164,
       "internal-error": 85,
-      "soundness": 57,
+      "soundness": 58,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 181,
+      "programme-owned": 182,
       "residual": 10,
       "shrinkage": 0,
       "unassigned": 427
