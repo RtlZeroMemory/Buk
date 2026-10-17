@@ -183,7 +183,7 @@
     },
     {
       "path": "language/borrowing.md",
-      "sha256": "28687d416355442841207d5fc991263aabb7a5a1b8e5b8f73fcdaed21b6a6a94"
+      "sha256": "40b83983519fd13e7be6a9bd34f3cdf884b354ac5def49c6d670ae1bed37f48c"
     },
     {
       "path": "language/ownership.md",
@@ -195,7 +195,7 @@
     },
     {
       "path": "compiler/borrow-solver.md",
-      "sha256": "5b29b259985343ee87668e32783dbbdce23e9775b90a1a397bec89f07aa9fbac"
+      "sha256": "7c4b5432fe3d789ce20a9d49ed12fa90dde21ea4e26595ca935235b6a3c87846"
     },
     {
       "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/consumer-records.json",
@@ -12127,18 +12127,6 @@
         "problems": []
       },
       "reproductionCommand": "BUK_VERIFY=shadow-assert pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-core-001/probes/p17-map-collect-captured-claim.buk",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "test/tests/Buk.Tests/MirVerifierTests.fs#VerifierGap allocator-role-relabel is accepted at SemanticGeneric",
-      "kind": "test-method",
-      "path": "tests/Buk.Tests/MirVerifierTests.fs",
-      "variant": "VerifierGap allocator-role-relabel is accepted at SemanticGeneric",
-      "inputSha256": "5a04767c677504e12d4e2fa6edbf6d4c7b99b3b02e5f4a7c177ef81d59c831eb",
-      "sourceSha256": "5a04767c677504e12d4e2fa6edbf6d4c7b99b3b02e5f4a7c177ef81d59c831eb",
-      "header": null,
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~MirVerifierTests.VerifierGap allocator-role-relabel is accepted at SemanticGeneric\"",
       "route": "source",
       "execution": null
     },
@@ -24803,6 +24791,18 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-precision/fn2-forward-change-token\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/MirVerifierTests.fs#an allocator parameter relabelled Ordinary is refused by the authority seal",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/MirVerifierTests.fs",
+      "variant": "an allocator parameter relabelled Ordinary is refused by the authority seal",
+      "inputSha256": "2ad23c9973dbf79f1fea641622406393cf54f5042e2b80186400f447a15ea255",
+      "sourceSha256": "2ad23c9973dbf79f1fea641622406393cf54f5042e2b80186400f447a15ea255",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~MirVerifierTests.an allocator parameter relabelled Ordinary is refused by the authority seal\"",
       "route": "source",
       "execution": null
     }
@@ -64001,22 +64001,22 @@
       "censusKind": "internal-error",
       "rowKind": "verifier-tripwire",
       "caseRefs": [
-        "test/tests/Buk.Tests/MirVerifierTests.fs#VerifierGap allocator-role-relabel is accepted at SemanticGeneric"
+        "test/tests/Buk.Tests/MirVerifierTests.fs#an allocator parameter relabelled Ordinary is refused by the authority seal"
       ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "MirContracts (BORROW-QUALIFY-001 FORGERY carry)",
+      "owner": "MirAuthority (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "BP-R130 (c): SemanticGeneric admits an `in storage: Allocator` parameter of a local function relabelled Role=Ordinary (forged MIR through Pipeline.tryAdmitSemanticGenericUnchecked; MirLowering copies the HIR Role). HIR ties Role to a declaration only for Main and the entry failure reporter, and no authenticated MIR fact records a local function's declared roles, so there is no rule to mirror. Reachable only through forged input: lowering takes roles from verified HIR. REPAIR in MirContracts: authenticate each function's parameter roles against its HIR declaration. Pinned by the named gap pin test/tests/Buk.Tests/MirVerifierTests.fs#VerifierGap allocator-role-relabel is accepted at SemanticGeneric (asserts today's acceptance; it fails when the gap closes).",
-        "trigger": "MirContracts parameter-role authentication",
+        "reason": "BP-R130 (c), closed under BP-R170 (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST): the phase authority now seals each function's and template's parameter roles as trusted lowering copied them from verified HIR (MirAuthority, EventEffectAuthority.ParameterRoles, extended by afterInstantiation). A local function's `in storage: Allocator` parameter relabelled Ordinary is refused at SemanticGeneric with \"MIR063 boundary event effect authority mismatch\", and the unforged body is admitted. Executed: test/tests/Buk.Tests/MirVerifierTests.fs#an allocator parameter relabelled Ordinary is refused by the authority seal passed in Production and under BUK_VERIFY=shadow-assert (TRX .buk/test-results/4b0f328cb2ee43bcafbf49e76541d460/ (Production) and .buk/test-results/6cb49819c851448b9bd50fc007f90f13/ (shadow-assert), worktree borrow-closeout-trust-001 at 04c5b38fc).",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-TRUST",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-mechanism-repair"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,

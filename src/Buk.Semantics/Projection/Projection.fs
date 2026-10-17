@@ -353,6 +353,61 @@ module Projection =
                 |> List.exists (fun method' -> mismatch method'.HasReceiver method'.Parameters method'.Relations)
             | _ -> false)
 
+    /// The first function declaration whose published `Disjoint` names a place that is not one of
+    /// its own exclusive result paths (row F3s, BP-R170): each place is result-rooted, has a
+    /// non-empty path of non-empty field names that exists in the declared result type, and is
+    /// the target of an exclusive borrow in the same contract, which is what a consumer's loans
+    /// read it against. The importer refuses such a bundle (BKI255).
+    let disjointPlaceMismatch
+        (descriptors: ContentHash -> RelationDescriptor option)
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        (contracts: DeclarationContract list)
+        =
+        contracts
+        |> List.tryPick (fun contract ->
+            match contract.Shape with
+            | FunctionDeclaration callable ->
+                let atoms =
+                    contract.Relations
+                    |> List.collect (fun hash ->
+                        descriptors hash
+                        |> Option.map RelationDescriptor.relations
+                        |> Option.defaultValue [])
+
+                let exclusiveTargets =
+                    atoms
+                    |> List.choose (function
+                        | ExclusiveBorrow(target, _) -> Some target
+                        | _ -> None)
+                    |> Set.ofList
+
+                let places =
+                    atoms
+                    |> List.collect (function
+                        | Disjoint(left, right) -> [ left; right ]
+                        | _ -> [])
+
+                let validPlace (place: BoundaryPlace) =
+                    place.Root = ResultRoot
+                    && not place.Path.IsEmpty
+                    && place.Path |> List.forall (String.IsNullOrEmpty >> not)
+                    && exclusiveTargets.Contains place
+
+                if
+                    places |> List.forall validPlace
+                    && (places.IsEmpty
+                        || ProjectionIndexVerify.validResultPlacePaths
+                            declarations
+                            typeApplications
+                            callable.ResultType
+                            places)
+                then
+                    None
+                else
+                    Some contract.DeclarationKey
+            | _ -> None)
+
     let rehashGenericCapsule = ProjectionCompanions.rehashGenericCapsule
     let executableGenericCapsule = ProjectionCompanions.executableGenericCapsule
 

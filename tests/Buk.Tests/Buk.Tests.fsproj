@@ -201,5 +201,6 @@
     <Compile Include="FuzzRelation.fs" />
     <Compile Include="FuzzBki.fs" />
     <Compile Include="FuzzTests.fs" />
+    <Compile Include="TrustBoundaryTests.fs" />
   </ItemGroup>
 </Project>

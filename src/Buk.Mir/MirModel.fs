@@ -2359,6 +2359,9 @@ type internal EventEffectAuthority =
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
       FfiImports: Map<FunctionId, MirFfiAuthority>
       FunctionMetadata: Map<FunctionId, AccessSummary * (int * TakeFailureDisposition list) list>
+      // Each body-bearing function's and template's parameter roles as trusted lowering copied
+      // them from verified HIR (an `in storage: Allocator` destination is StorageDestination).
+      ParameterRoles: Map<FunctionId, ParameterRole list>
       InterfaceDefaults: Map<FunctionId, FunctionId option>
       ConformanceApplications: Map<FunctionId, FunctionId * TypeId list>
       ConformanceBindings: Map<ConformanceId, ConformanceMemberBinding<FunctionId> list>

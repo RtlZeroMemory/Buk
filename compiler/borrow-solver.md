@@ -1396,7 +1396,7 @@ none through aliases, generics, callables or `.bki`.
 | 6 | `.bki` and the states | Verified and Explicit are published alike, so uncorrected contracts keep their identity; a body-bearing export is never Unavailable; the Unavailable encoding for access summaries follows CALL-ACCESS-001 |
 | 7 | SEM125 locations once MIR is the only producer | the call's source point; binder cases located on an argument token move and are listed. A per-argument origin mechanism can follow if the moved locations read badly |
 | 8 | Differences from today's four checks under the one rule | accept, each with a corpus case: a nested non-retiring Take of a Copy place after a Change (the binder rejects today), a lent Look beside a non-retiring Copy Take (MIR066 rejects today), and an earlier nested Change followed by a later lent Look, `f(g(change x), x)` (MIR066 rejects today, ignoring order); all three are sound under the two rules |
-| 9 | A capsule whose body does not refine its published contract | fail closed as an invalid imported fact, not a located user diagnostic, since the source is the producer's |
+| 9 | A capsule whose body does not refine its published contract | fail closed as an invalid imported fact, not a located user diagnostic, since the source is the producer's (relations: BKI253 from P6's capsule check before the borrow verifier, BP-R170) |
 | 10 | Dependence on BA1 | template contracts, the budget ceiling and specialization substitution rely on BA1's symbolic transfer dependencies; ratify BA1 before BORROW-OWNERS-001 starts |
 
 ## Phase-8 layer C: finite disjointness/partition solving

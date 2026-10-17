@@ -267,26 +267,20 @@ module internal FuzzBki =
 
     // ---- The genuine twin ----
 
-    /// A real library with an any-source exclusive result and a shared view, built from source;
-    /// its source-free consumer admits and runs 42, and a consumer that reads a listed source while
-    /// the result is live is rejected (SEM202). Returns the library's .bki and a compiler of
-    /// source-free consumers against it.
-    let genuineTwinWith (request: BuildRequest option) =
-        let consumer =
-            "module Main; import Picks.Pick.{Buffer, Make, Pick, PickView}; export func Main(): i32 { var left = Make(1); var right = Make(2); let first = Pick(change left, change right, true); let firstCount = i32.Truncate(first.Count()); left.Set(10); right.Set(20); let seen = PickView(left, right, true); let seenCount = i32.Truncate(seen.Count()); return i32.From(left.First()) + i32.From(right.First()) + firstCount + seenCount + 4; }"
-
-        let violation =
-            "module Main; import Picks.Pick.{Make, Pick}; export func Main(): i32 { var left = Make(1); var right = Make(2); let picked = Pick(change left, change right, true); let peek = right.First(); if picked.Count() == 4 { return 42; } return i32.From(peek); }"
-
+    // A `picks` library built from `librarySourceText` with its consumer, which must run 42.
+    // Deletes both sources and returns the library's .bki and a compiler of source-free consumers.
+    let private twinOf
+        (librarySourceText: string)
+        (consumer: string)
+        (violation: string)
+        (request: BuildRequest option)
+        =
         let root = Helpers.tempSourcePackage consumer
         let library = Path.Combine(root, "picks")
         Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
         let librarySource = Path.Combine(library, "src", "pick.buk")
 
-        File.WriteAllText(
-            librarySource,
-            "module Picks.Pick; export struct Buffer { Bytes: [u8; 4]; export func First(self): u8 { return self.Bytes[0]; } export func Set(change self, value: u8) { self.Bytes[0] = value; } } export func Make(seed: u8): Buffer { return Buffer { Bytes: [seed; 4] }; } export func Pick(change left: Buffer, change right: Buffer, first: bool): MutableSpan[u8] { if first { return left.Bytes.AsMutableSpan(); } return right.Bytes.AsMutableSpan(); } export func PickView(left: Buffer, right: Buffer, first: bool): Span[u8] [relation result = .SharedFrom(left, right)] { if first { return left.Bytes.AsSpan(); } return right.Bytes.AsSpan(); }"
-        )
+        File.WriteAllText(librarySource, librarySourceText)
 
         File.WriteAllText(
             Path.Combine(library, "buk.toml"),
@@ -339,6 +333,28 @@ module internal FuzzBki =
            Violation = violation
            Compile = compile |}
 
+    /// A real library with an any-source exclusive result and a shared view, built from source;
+    /// its source-free consumer admits and runs 42, and a consumer that reads a listed source while
+    /// the result is live is rejected (SEM202). Returns the library's .bki and a compiler of
+    /// source-free consumers against it.
+    let genuineTwinWith (request: BuildRequest option) =
+        twinOf
+            "module Picks.Pick; export struct Buffer { Bytes: [u8; 4]; export func First(self): u8 { return self.Bytes[0]; } export func Set(change self, value: u8) { self.Bytes[0] = value; } } export func Make(seed: u8): Buffer { return Buffer { Bytes: [seed; 4] }; } export func Pick(change left: Buffer, change right: Buffer, first: bool): MutableSpan[u8] { if first { return left.Bytes.AsMutableSpan(); } return right.Bytes.AsMutableSpan(); } export func PickView(left: Buffer, right: Buffer, first: bool): Span[u8] [relation result = .SharedFrom(left, right)] { if first { return left.Bytes.AsSpan(); } return right.Bytes.AsSpan(); }"
+            "module Main; import Picks.Pick.{Buffer, Make, Pick, PickView}; export func Main(): i32 { var left = Make(1); var right = Make(2); let first = Pick(change left, change right, true); let firstCount = i32.Truncate(first.Count()); left.Set(10); right.Set(20); let seen = PickView(left, right, true); let seenCount = i32.Truncate(seen.Count()); return i32.From(left.First()) + i32.From(right.First()) + firstCount + seenCount + 4; }"
+            "module Main; import Picks.Pick.{Make, Pick}; export func Main(): i32 { var left = Make(1); var right = Make(2); let picked = Pick(change left, change right, true); let peek = right.First(); if picked.Count() == 4 { return 42; } return i32.From(peek); }"
+            request
+
+    /// The generic twin of BP-R170 (FN7 capsule cross-check): `Pick[T]` ships an executable
+    /// capsule whose body returns an exclusive span of `left.Bytes` or `right.Bytes`, so its
+    /// published contract (an exclusive and a backing fact over both) is re-derivable from the
+    /// capsule. Its consumer runs 42; its violation reads `right` while the result is live.
+    let genericTwin () =
+        twinOf
+            "module Picks.Pick; export struct Buffer { Bytes: [u8; 4]; export func First(self): u8 { return self.Bytes[0]; } export func Set(change self, value: u8) { self.Bytes[0] = value; } } export func Make(seed: u8): Buffer { return Buffer { Bytes: [seed; 4] }; } export func Pick[T](change left: Buffer, change right: Buffer, first: bool, marker: T): MutableSpan[u8] { if first { return left.Bytes.AsMutableSpan(); } return right.Bytes.AsMutableSpan(); }"
+            "module Main; import Picks.Pick.{Make, Pick}; export func Main(): i32 { var left = Make(1); var right = Make(2); let picked = Pick[i32](change left, change right, true, 0); let count = i32.Truncate(picked.Count()); left.Set(10); right.Set(20); return i32.From(left.First()) + i32.From(right.First()) + count + 8; }"
+            "module Main; import Picks.Pick.{Make, Pick}; export func Main(): i32 { var left = Make(1); var right = Make(2); let picked = Pick[i32](change left, change right, true, 0); let peek = right.First(); if picked.Count() == 4 { return 42; } return i32.From(peek); }"
+            None
+
     let genuineTwin () = genuineTwinWith None
 
     // ---- The re-sealed descriptor route (P2-1 of the FUZZ member review) ----
@@ -384,31 +400,18 @@ module internal FuzzBki =
         else
             None
 
-    /// `image` with relation section `relationName` replaced by `replacement` and re-sealed by
-    /// `signer`. Error names a step the route cannot re-seal (never a consumer verdict).
-    let reseal (signer: ProjectionSigner) (image: byte array) (relationName: string) (replacement: byte array) =
-        let sections = archiveSections image
-        let oldHash = relationName.Substring relationPrefix.Length
-        let newHash = ContentHash.value (ContentHash.ofBytes replacement)
-        let newName = relationPrefix + newHash
+    // The content address a section name ends in (`relations/<hash>`, `generics/<hash>`,
+    // `targets/<triple>/<hash>`), or None for a named section (`declarations`, ...).
+    let private addressOf (name: string) =
+        match name.LastIndexOf '/' with
+        | index when index >= 0 -> Some(name.Substring(index + 1))
+        | _ -> None
 
-        let others =
-            sections
-            |> List.filter (fun (name, _) -> name <> "manifest" && name <> relationName)
-
-        let rewritten =
-            others
-            |> List.map (fun (name, bytes) ->
-                match replaceText bytes oldHash newHash with
-                | Some changed -> name, changed, true
-                | None -> name, bytes, false)
-
+    // The archive of `body` (every section but the manifest) sealed by `signer` as its producer
+    // would: the public contract recomputed from the sections and every reference re-hashed.
+    let private sealSections (signer: ProjectionSigner) (image: byte array) (body: (string * byte array) list) =
         let body =
-            (if others |> List.exists (fst >> (=) newName) then
-                 []
-             else
-                 [ newName, replacement ])
-            @ (rewritten |> List.map (fun (name, bytes, _) -> name, bytes))
+            body
             |> List.sortWith (fun (left, _) (right, _) -> StringComparer.Ordinal.Compare(left, right))
 
         let section name =
@@ -466,20 +469,103 @@ module internal FuzzBki =
 
                                     ProjectionCodec.encodeArchive (("manifest", manifestBytes) :: body)))))))
 
-        // Only a section whose name is not its own content address may be rewritten in place.
-        match
-            rewritten
-            |> List.tryFind (fun (name, _, changed) -> changed && name.Contains '/')
-        with
-        | Some(name, _, _) -> Error $"the relation identity also appears in addressed section '{name}'"
-        | None when oldHash = newHash -> Error "the replacement is the genuine section"
-        | None ->
+        archiveSections image
+        |> List.find (fst >> (=) "manifest")
+        |> snd
+        |> ProjectionCodec.decodeManifest
+        |> Result.bind sealWith
+        |> Result.mapError (sprintf "%A")
+
+    /// `image` with relation section `relationName` replaced by `replacement` and re-sealed by
+    /// `signer`, as its producer would emit it: every section that names the old relation
+    /// identity is rewritten, and a rewritten content-addressed section (a generic capsule whose
+    /// definition lists the relation) is renamed by its new content hash, which cascades into
+    /// the sections that name it (the declaration's capsule reference). Error names a step the
+    /// route cannot re-seal (never a consumer verdict).
+    let reseal (signer: ProjectionSigner) (image: byte array) (relationName: string) (replacement: byte array) =
+        let sections = archiveSections image
+        let oldHash = relationName.Substring relationPrefix.Length
+        let newHash = ContentHash.value (ContentHash.ofBytes replacement)
+        let newName = relationPrefix + newHash
+
+        let others =
             sections
-            |> List.find (fst >> (=) "manifest")
-            |> snd
-            |> ProjectionCodec.decodeManifest
-            |> Result.bind sealWith
-            |> Result.mapError (sprintf "%A")
+            |> List.filter (fun (name, _) -> name <> "manifest" && name <> relationName)
+
+        // A generic capsule nests its definitions' relation lists in encoded text, so it is
+        // rewritten structurally: decoded, its relation identities renamed, and re-encoded.
+        let renameCapsule (name: string) (bytes: byte array) (renames: (string * string) list) =
+            let rename hash =
+                renames
+                |> List.tryFind (fst >> (=) (ContentHash.value hash))
+                |> Option.bind (snd >> ContentHash.tryParse)
+                |> Option.defaultValue hash
+
+            match addressOf name |> Option.bind ContentHash.tryParse with
+            | Some hash when name.StartsWith("generics/", StringComparison.Ordinal) ->
+                match ProjectionCodec.decodeGeneric hash bytes with
+                | Ok capsule ->
+                    { capsule with
+                        RelationInputs = capsule.RelationInputs |> List.map rename
+                        Definitions =
+                            capsule.Definitions
+                            |> List.map (fun definition ->
+                                { definition with
+                                    Relations = definition.Relations |> List.map rename }) }
+                    |> ProjectionCodec.encodeGeneric
+                | Error problem -> failwithf "genuine capsule %s refused: %A" name problem
+            | _ -> bytes
+
+        // Applies identity renames until no section changes: a renamed address is itself a rename.
+        let rec settle (renames: (string * string) list) (current: (string * byte array) list) =
+            let step =
+                current
+                |> List.map (fun (name, bytes) ->
+                    let rewritten =
+                        renames
+                        |> List.fold
+                            (fun bytes (before, after) -> replaceText bytes before after |> Option.defaultValue bytes)
+                            (renameCapsule name bytes renames)
+
+                    if rewritten = bytes then
+                        (name, bytes), None
+                    else
+                        match addressOf name with
+                        | Some address ->
+                            let renamed = ContentHash.value (ContentHash.ofBytes rewritten)
+
+                            (name.Substring(0, name.Length - address.Length) + renamed, rewritten),
+                            Some(address, renamed)
+                        | None -> (name, rewritten), None)
+
+            let next = step |> List.map fst
+            let cascaded = step |> List.choose snd
+
+            if cascaded.IsEmpty then next else settle cascaded next
+
+        let body =
+            (if others |> List.exists (fst >> (=) newName) then
+                 []
+             else
+                 [ newName, replacement ])
+            @ settle [ oldHash, newHash ] others
+
+        if oldHash = newHash then
+            Error "the replacement is the genuine section"
+        else
+            sealSections signer image body
+
+    /// `image` with its named (not content-addressed) section `name` rewritten by `edit` and
+    /// re-sealed by `signer`.
+    let resealNamed (signer: ProjectionSigner) (image: byte array) (name: string) (edit: byte array -> byte array) =
+        archiveSections image
+        |> List.filter (fst >> (<>) "manifest")
+        |> List.map (fun (section, bytes) ->
+            if section = name then
+                section, edit bytes
+            else
+                section, bytes)
+        |> sealSections signer image
 
     /// One re-sealed variant: the family that made it, the relation section it replaces and the
     /// replacement bytes (the same for the production and the oracle twin: a relation section is

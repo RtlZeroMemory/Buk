@@ -402,8 +402,14 @@ library's source: "Disjoint positive: a source-deleted SplitBoth library is
 accepted source-free and runs" (42 natively and in a
 `poison-quarantine-v1` build, and the consumer that reads the holder while the
 split views live stays SEM202). A well-formed change of a published conclusion
-under the trusted signer is not detectable by the consumer; that is the
-producer-trust boundary, not a consumer check.
+of a native-only body under the trusted signer is not detectable by the
+consumer; that is the producer-trust boundary, not a consumer check: a party
+holding the producer signing key can ship arbitrary native code, and borrow
+contracts are as trusted as that code. The consumer still refuses a `Disjoint`
+place that is not one of the function's own exclusive result paths (BKI255), and
+a generic template's published contract weaker than the facts its shipped
+executable capsule produces (BKI253); `TrustBoundaryTests` pins both under the
+trusted signer.
 
 ## Discriminant-sensitive places and strong updates
 

@@ -1,0 +1,90 @@
+"""CLOSEOUT-TRUST census re-pin and row closure (BORROW-CLOSEOUT-001, BP-R170; BP-R77, BP-R168).
+
+Run from the worktree root:
+
+    python roadmap/assessments/borrow-closeout-001/members/trust-census.py <base> <evidence>
+
+Re-pins the sha256 of every census sourceFiles entry and test-method case whose file this branch
+changed since <base> (a test-method file must differ from <base> by pure insertion unless its only
+other edits are this member's own pin), never touching an observation or a compiler, assembly or
+driver identity. Then closes the BP-R130 (c) row verifier-gap/allocator-role-relabel by the member
+closure convention (TOTAL-MIR, RELATIONS, PLACES, CENSUS-TRIAGE): its gap pin is renamed to the
+refusal test that replaced it, the mechanism stays REPAIR with the executed outcome and <evidence>
+(the TRX that ran it) in its reason, and openGaps become `current-execution-in-ledger`; status stays
+`open` until S3 records the ledger observation anchor. Idempotent.
+"""
+import hashlib
+import json
+import subprocess
+import sys
+
+CENSUS = 'roadmap/assessments/borrow-baseline-001/census.json'
+base, evidence = sys.argv[1], sys.argv[2]
+
+GAP = 'verifier-gap/allocator-role-relabel'
+PIN_PATH = 'tests/Buk.Tests/MirVerifierTests.fs'
+OLD_NAME = 'VerifierGap allocator-role-relabel is accepted at SemanticGeneric'
+NEW_NAME = 'an allocator parameter relabelled Ordinary is refused by the authority seal'
+OLD_PIN = 'test/' + PIN_PATH + '#' + OLD_NAME
+NEW_PIN = 'test/' + PIN_PATH + '#' + NEW_NAME
+# Files whose non-insertion edits are this member's own (the pin it replaced).
+OWN_FILES = {PIN_PATH}
+
+
+def sha(path):
+    with open(path, 'rb') as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
+
+
+def pure_insertion(path):
+    diff = subprocess.run(['git', 'diff', '-U0', base, '--', path], capture_output=True, text=True, check=True).stdout
+    return all(line.split(' ')[1].endswith(',0') for line in diff.splitlines() if line.startswith('@@'))
+
+
+changed = set(subprocess.run(['git', 'diff', '--name-only', base], capture_output=True, text=True,
+                             check=True).stdout.split())
+with open(CENSUS, encoding='utf-8') as handle:
+    census = json.load(handle)
+
+report = []
+for source in census['sourceFiles']:
+    if source['path'] in changed and source['sha256'] != sha(source['path']):
+        source['sha256'] = sha(source['path'])
+        report.append('source ' + source['path'])
+
+for case in census['cases']:
+    if case['id'] == OLD_PIN:
+        case.update({'id': NEW_PIN, 'variant': NEW_NAME,
+                     'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~'
+                                            'MirVerifierTests.' + NEW_NAME + '"'})
+        report.append('case ' + OLD_PIN + ' -> ' + NEW_PIN)
+
+for case in census['cases']:
+    if case['kind'] == 'test-method' and case['path'] in changed and case['sourceSha256'] != sha(case['path']):
+        assert case['path'] in OWN_FILES or pure_insertion(case['path']), case['id']
+        case['sourceSha256'] = case['inputSha256'] = sha(case['path'])
+        report.append('method ' + case['id'])
+
+for row in census['rows']:
+    if row['id'] != GAP:
+        continue
+    row['caseRefs'] = [NEW_PIN if ref == OLD_PIN else ref for ref in row['caseRefs']]
+    reason = ('BP-R130 (c), closed under BP-R170 (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST): the phase authority now '
+              'seals each function\'s and template\'s parameter roles as trusted lowering copied them from verified '
+              'HIR (MirAuthority, EventEffectAuthority.ParameterRoles, extended by afterInstantiation). A local '
+              'function\'s `in storage: Allocator` parameter relabelled Ordinary is refused at SemanticGeneric with '
+              '"MIR063 boundary event effect authority mismatch", and the unforged body is admitted. Executed: '
+              + NEW_PIN + ' passed in Production and under BUK_VERIFY=shadow-assert (' + evidence + ').')
+    if row['mechanism']['reason'] != reason:
+        row['mechanism'] = {'verdict': 'REPAIR', 'reason': reason,
+                            'trigger': 'BORROW-CLOSEOUT-001 CLOSEOUT-TRUST', 'stdImpact': 'none'}
+        row['owner'] = 'MirAuthority (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST)'
+        row['openGaps'] = ['current-execution-in-ledger']
+        report.append('row ' + GAP)
+
+census['provisionalAccounting']['canonicalCases'] = len(census['cases'])
+
+with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
+    json.dump(census, handle, indent=2, ensure_ascii=False)
+    handle.write('\n')
+print('\n'.join(report))
