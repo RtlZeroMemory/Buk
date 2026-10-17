@@ -532,6 +532,7 @@ module internal MirBorrow =
             (Map.tryFind function'.FunctionId program.ContractStates
              |> Option.map _.RelationState)
             (program.Templates.Contains function'.FunctionId)
+            (program.ClosureCaptures.ContainsKey function'.FunctionId)
             originFacts
             recoveryFacts
             collectedLoans

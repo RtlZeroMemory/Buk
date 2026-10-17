@@ -758,6 +758,29 @@ module internal BorrowIssue =
               | Some _
               | None -> () ]
 
+    // A closure invoked at a point that stores a captured value into one of its Change
+    // captures keeps that value's allocation backing in the destination, as a call's
+    // retention does (BP-R160 (b)): a `take` capture left its local when the closure
+    // was made, so the loans that local carries no longer reach the invocation.
+    let private capturedStoreRetentions (recovery: BorrowRecoveryFacts) point issuePoint =
+        let storeGraph = graphFor recovery.Boundary recovery.Graphs recovery.Function
+
+        [ for destination, stored in callbackStoredCaptures recovery storeGraph (fun _ -> true) point (Some issuePoint) do
+              match stored with
+              | Some(capture, _, _) when
+                  recovery.AllocationBackedTypes.Contains capture.Type
+                  || recovery.CallableTypes.Contains capture.Type
+                  ->
+                  yield
+                      { Point = point
+                        IssuePoint = issuePoint
+                        Target = destination
+                        Value = capture
+                        Keeps = RetainedDependencies.AllocationBacking
+                        WriteToken = None }
+              | Some _
+              | None -> () ]
+
     // Every retention of one body's calls (CARRIED-LOAN-CONTAINERS-001): a target
     // argument whose type can hold a borrow or a callable keeps each source argument
     // that can hold one, or an allocator argument, whose scratch block's storage the
@@ -907,6 +930,7 @@ module internal BorrowIssue =
                       for issuePoint in valueCompletions graph pointId None do
                           yield! payloadRetained pointId issuePoint roots
                           yield! environmentRetained pointId issuePoint
+                          yield! capturedStoreRetentions recovery pointId issuePoint
 
                           for call in retainingCalls origins.Boundary None roots block.Terminator do
                               yield! retained pointId issuePoint call
