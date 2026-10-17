@@ -1,10 +1,10 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM329
-// Mirror of the corpus case tests/corpus/fail/memory-safety/scratch-claim-container-token-allocator-unstored.buk.
-// C33 round 3, q4: census row residual/token-allocator-or-look-claim-retained. Sound (exit 42 on
-// 6d694f7a4): Count(slot, in: temp) never stores what it allocates. Rejected fail-closed: the
-// token referent can hold allocation backing, and no contract can state that the callee stores
-// nothing there (OD2b); the unsafe twin is fail/memory-safety/scratch-claim-container-token-scratch-allocator.
+// expect-verdict: accept 42
+// Mirror of the corpus case tests/corpus/run/memory-safety/scratch-claim-container-token-allocator-unstored-valid.buk.
+// C33 round 3, q4: census row residual/token-allocator-or-look-claim-retained. Sound: Count(slot, in:
+// temp) never writes its token, so its access summary has no Change of slot and the caller keeps
+// nothing in the referent (BORROW-CLOSEOUT-001 CLOSEOUT-C, the callee write fact). Native 42 and
+// oracle-build 42; the unsafe twin is fail/memory-safety/scratch-claim-container-token-scratch-allocator.
 module Main;
 import Std.Kernel.{Discharge};
 struct State { Value: i32; }

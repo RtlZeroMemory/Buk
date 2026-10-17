@@ -1,11 +1,11 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM329
-// Mirror of the corpus case tests/corpus/fail/memory-safety/scratch-claim-container-token-buffer-unstored.buk.
+// expect-verdict: accept 42
+// Mirror of the corpus case tests/corpus/run/memory-safety/scratch-claim-container-token-buffer-unstored-valid.buk.
 // C33 round 4, r3b: census row residual/token-referent-buffer-backing (BP-R82). Sound: the span's list
-// buffer is in `temp`, its elements' Shared values live in outer storage, and Peek2 only counts.
-// A loan names the scratch region, not the allocation, so the buffer's own backing is retained
-// with the contents' (a per-allocation fact is BORROW-PRECISION-001's); the unsafe twin is
-// fail/memory-safety/scratch-claim-container-token-two-token-swap.
+// buffer is in `temp`, its elements' Shared values live in outer storage, and Peek2 never writes a,
+// so a keeps nothing (CLOSEOUT-C callee write fact); a callee that does move contents into a still
+// retains the whole referent backing (a loan names the region, not the allocation, BP-R82). Native 42
+// and oracle-build 42; the unsafe twin is fail/memory-safety/scratch-claim-container-token-two-token-swap.
 module Main;
 import Std.Kernel.{Discharge};
 struct State { Value: i32; }

@@ -2703,7 +2703,7 @@ module internal BorrowRecovery =
         let argumentPlace =
             retentionTargetPlace graph.BlocksById (place context.Boundary.Calls.Definitions [])
 
-        for signature, pairs, arguments in retainingCalls context.Boundary instruction roots terminator do
+        for signature, pairs, _, arguments in retainingCalls context.Boundary instruction roots terminator do
             for target, source in pairs do
                 let item boundary =
                     BoundarySignature.item signature.HasReceiver boundary arguments

@@ -1104,8 +1104,9 @@ module internal BorrowCalls =
         || not (resultPriorPayloads call).IsEmpty
 
 
-    /// The calls one program point makes and the (target, source) retention pairs each
-    /// one's contract states (CARRIED-LOAN-CONTAINERS-001): an instruction's direct calls,
+    /// The calls one program point makes, the (target, source) retention pairs each
+    /// one's contract states (CARRIED-LOAN-CONTAINERS-001) and the access summary the call
+    /// applies (appliedAccessSummary; None for a container mutator): an instruction's direct calls,
     /// or a terminator's call or container mutator (MirFacts.mutatorRetention). The pairs
     /// are RelationDescriptor.retentions (stated, inferred, or a mutator's); a foreign or
     /// runtime-link import, which no verification covers, keeps every Take and Look
@@ -1126,20 +1127,23 @@ module internal BorrowCalls =
             | ValueCall.InvokedCall _
             | ValueCall.NotACall -> false
 
-        let retained unverifiedCall (signature: BoundarySignature, relations, arguments: MirValue list) =
+        let retained
+            unverifiedCall
+            (signature: BoundarySignature, relations, summary: AccessSummary option, arguments: MirValue list)
+            =
             let pairs =
                 match RelationDescriptor.retentions signature relations with
                 | [] when unverifiedCall -> BoundarySignature.conservativeRetentions signature
                 | pairs -> pairs
 
-            signature, pairs, arguments
+            signature, pairs, summary, arguments
 
         match instruction with
         | Some _ ->
             [ for value in roots |> List.collect values do
                   match directCall boundary value with
-                  | Some(signature, _, relations, _, arguments) ->
-                      yield retained (unverifiedValue value) (signature, relations, arguments)
+                  | Some(signature, _, relations, summary, arguments) ->
+                      yield retained (unverifiedValue value) (signature, relations, summary, arguments)
                   | None -> () ]
         | None ->
             let unverifiedCall =
@@ -1151,8 +1155,12 @@ module internal BorrowCalls =
                 | _ -> false
 
             terminatorCall boundary terminator
-            |> Option.map (fun (signature, _, relations, _, arguments) -> signature, relations, arguments)
-            |> Option.orElse (MirFacts.mutatorRetention terminator)
+            |> Option.map (fun (signature, _, relations, summary, arguments) ->
+                signature, relations, summary, arguments)
+            |> Option.orElse (
+                MirFacts.mutatorRetention terminator
+                |> Option.map (fun (signature, relations, arguments) -> signature, relations, None, arguments)
+            )
             |> Option.map (retained unverifiedCall)
             |> Option.toList
 

@@ -1,10 +1,10 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel
-// expect-error: SEM329 @ 34:5
-// C33 round 3, q4: census row residual/token-allocator-or-look-claim-retained. Sound (exit 42 on
-// 6d694f7a4): Count(slot, in: temp) never stores what it allocates. Rejected fail-closed: the
-// token referent can hold allocation backing, and no contract can state that the callee stores
-// nothing there (OD2b); the unsafe twin is fail/memory-safety/scratch-claim-container-token-scratch-allocator.
+// expect-exit: 42
+// C33 round 3, q5: census row residual/token-allocator-or-look-claim-retained. Sound: Peek(slot, r)
+// only reads the scratch-backed Look Resource r and never writes its token (CLOSEOUT-C callee write
+// fact). Native 42 and oracle-build 42; the unsafe twin is
+// fail/memory-safety/scratch-claim-container-token-look-claim.
 module Main;
 import Std.Kernel.{Discharge};
 struct State { Value: i32; }
@@ -18,12 +18,9 @@ conform ResourcePolicy to Discharge[Resource]
 {
     func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
 }
-func Count(slot: MutView[Resource], in storage: Allocator): i32 fails AllocError
+func Peek(slot: MutView[Resource], other: Resource): i32
 {
-    var tmp = try List[i32].Create(2);
-    tmp.AddReserved(1);
-    tmp.AddReserved(1);
-    return i32.Truncate(tmp.Count());
+    return other.State.Get().Value;
 }
 func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
 {
@@ -33,8 +30,10 @@ func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocEr
     var n = 0;
     scratch 256 as temp
     {
+        use local = try Shared[State].Create(State { Value: 2 }, in: temp);
+        use r = Resource { State: local.Retain() };
         let span = xs.AsMutableSpan();
-        match span.GetMutChecked(0) { .None => {}, .Some(slot) => { n = try Count(slot, in: temp); }, };
+        match span.GetMutChecked(0) { .None => {}, .Some(slot) => { n = Peek(slot, r); }, };
     }
     return s.Get().Value + n;
 }

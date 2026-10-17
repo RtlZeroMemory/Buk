@@ -218,7 +218,7 @@ module internal BorrowIssue =
                     (affineValueFor origins.Blocks origins.Affine)
                     [])
 
-        let retained (signature: BoundarySignature, pairs, arguments: MirValue list) =
+        let retained (signature: BoundarySignature, pairs, _: AccessSummary option, arguments: MirValue list) =
             pairs
             |> List.choose (fun (target, source) ->
                 match
@@ -665,12 +665,21 @@ module internal BorrowIssue =
     // or claim through it, is retained when both referents can hold backing (rulings BP-R75,
     // BP-R79; a loan does not tell the container's own buffer from its contents, BP-R82). A token this body cannot name as a place
     // keeps that dependency unseen, so the call is rejected (fail closed).
+    // A token the call cannot write through keeps nothing (`writes`, BORROW-CLOSEOUT-001
+    // CLOSEOUT-C): the callee's applied access summary (BorrowCalls.appliedAccessSummary:
+    // a body's inferred summary, or a stated ceiling its body or every implementation
+    // refines) records every write, Take or invalidation through a Look token parameter
+    // as a Change of it (OD2b), including a Look pass of it to any call or capture, so a
+    // summary with no such access of the token's root proves no store reaches its
+    // referent. The access check relies on the same fact (BorrowAccesses). A call without
+    // a summary, and a closure's captured token, write it.
     let private writeTokenRetentions
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
         (unknownHolders: Lazy<Set<TypeId>>)
         (allocatorHolders: Lazy<Set<TypeId>>)
         argumentPlace
+        (writes: int -> bool)
         point
         issuePoint
         (inputs: MirValue list)
@@ -732,7 +741,7 @@ module internal BorrowIssue =
 
         [ for index, token in List.indexed inputs do
               match capacity token with
-              | Some held when held <> (false, false) ->
+              | Some held when held <> (false, false) && writes index ->
                   let sources =
                       inputs
                       |> List.indexed
@@ -807,15 +816,29 @@ module internal BorrowIssue =
                 (typeHolders (Set.singleton recovery.Builtins.Allocator))
                 argumentPlace
 
+        // Whether the call may write through its argument at `index` (writeTokenRetentions).
+        let callWrites (signature: BoundarySignature) summary index =
+            match summary with
+            | None -> true
+            | Some summary ->
+                let root = BoundarySignature.indexRoot signature.HasReceiver index
+
+                AccessSummary.accesses summary
+                |> List.exists (fun access -> access.Target.Root = root && access.AccessKind <> AccessLook)
+
         let environmentRetained point issuePoint =
             [ for _, captures in DenseMap.tryFind point graph.Environments |> Option.defaultValue [] do
-                  yield! tokenRetained point issuePoint captures ]
+                  yield! tokenRetained (fun _ -> true) point issuePoint captures ]
 
         // A retention through an exclusive view local (`SetU(change slot, b.AsSpan())` with
         // `slot` a MutView) writes the referent every alias of that view shares, as a
         // payload write does: each alias carries the retained value.
-        let retained point issuePoint (signature: BoundarySignature, pairs, arguments: MirValue list) =
-            tokenRetained point issuePoint (List.truncate signature.ParameterModes.Length arguments)
+        let retained point issuePoint (signature: BoundarySignature, pairs, summary, arguments: MirValue list) =
+            tokenRetained
+                (callWrites signature summary)
+                point
+                issuePoint
+                (List.truncate signature.ParameterModes.Length arguments)
             @ (pairs
                |> List.collect (fun (target, source) ->
                    match

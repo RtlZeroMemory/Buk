@@ -1,10 +1,11 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel
-// expect-error: SEM329 @ 28:5
-// C33 round 4, r4: census row residual/token-allocator-or-look-claim-retained (P3-2). Sound: Peek2
-// only counts the other token's referent, whose elements' Shared values live in `temp`. Retained
-// fail-closed (OD2b, BP-R75); the unsafe twin is
-// fail/memory-safety/scratch-claim-container-token-two-token-swap.
+// expect-exit: 42
+// C33 round 4, r3b: census row residual/token-referent-buffer-backing (BP-R82). Sound: the span's list
+// buffer is in `temp`, its elements' Shared values live in outer storage, and Peek2 never writes a,
+// so a keeps nothing (CLOSEOUT-C callee write fact); a callee that does move contents into a still
+// retains the whole referent backing (a loan names the region, not the allocation, BP-R82). Native 42
+// and oracle-build 42; the unsafe twin is fail/memory-safety/scratch-claim-container-token-two-token-swap.
 module Main;
 import Std.Kernel.{Discharge};
 struct State { Value: i32; }
@@ -27,8 +28,8 @@ func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocEr
     var n = 0;
     scratch 256 as temp
     {
-        use local = try Shared[State].Create(State { Value: 2 }, in: temp);
-        use xs = try List[Resource].Create(1, discharge: policy);
+        use local = try Shared[State].Create(State { Value: 2 });
+        use xs = try List[Resource].Create(1, discharge: policy, in: temp);
         xs.AddReserved(Resource { State: local.Retain() });
         let xspan = xs.AsMutableSpan();
         let yspan = ys.AsMutableSpan();

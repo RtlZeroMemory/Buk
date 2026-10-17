@@ -8628,12 +8628,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-allocator-unstored.buk",
+      "id": "tests/corpus/run/memory-safety/scratch-claim-container-token-allocator-unstored-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-allocator-unstored.buk",
+      "path": "tests/corpus/run/memory-safety/scratch-claim-container-token-allocator-unstored-valid.buk",
       "variant": "retained",
-      "inputSha256": "db537863d17c78497654596061d21f136f12bb2ecc12d9c3f0191ff2d935c5cd",
-      "sourceSha256": "7d831ec5320f35d0a2b7abab6e522941d773b6c5fd3dd8ff83a377bbe45e916b",
+      "inputSha256": "7c729fb9ea452cc00790de43108ca5dc37e650f0f2b3b63a49806b3e38360042",
+      "sourceSha256": "3ccc36b910d5c034cdf55526db3df502e8d205eee2659c40bb44e18b49f6bd67",
       "header": {
         "stage": null,
         "deps": [
@@ -8652,12 +8652,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-look-unstored.buk",
+      "id": "tests/corpus/run/memory-safety/scratch-claim-container-token-look-unstored-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-look-unstored.buk",
+      "path": "tests/corpus/run/memory-safety/scratch-claim-container-token-look-unstored-valid.buk",
       "variant": "retained",
-      "inputSha256": "3eb7eef83514d731a9e69fa8c71ded769757438f5347e0b873069f821419068c",
-      "sourceSha256": "4663aa344e71d858357934a6e6e5ca14d95be18861815c1dca542b7a40de3414",
+      "inputSha256": "63f80e18523b192fef5249acba47eea01e4cd9bd9a5d44a0c1f88bf7c91fd74d",
+      "sourceSha256": "6c308b8b33ed6729b33930b5cd2eaf96e274c3d48ed67006ca4142c99a3b02ff",
       "header": {
         "stage": null,
         "deps": [
@@ -8676,12 +8676,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-referent-unstored.buk",
+      "id": "tests/corpus/run/memory-safety/scratch-claim-container-token-referent-unstored-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-referent-unstored.buk",
+      "path": "tests/corpus/run/memory-safety/scratch-claim-container-token-referent-unstored-valid.buk",
       "variant": "retained",
-      "inputSha256": "50d7ca5b7a63a96c3052060355696b57533994c11dc8929f672bd09e42f6a5a8",
-      "sourceSha256": "f3eea7b521058a68bb0c0918f0a9df408fc27fd0edc37d565cdb285d66a2cb03",
+      "inputSha256": "26eabca666675e066bd22ee4ac9675f93f1af5fc275b7ce334168b0e418e2a5b",
+      "sourceSha256": "e744bba557f9b4513cc3aa9a63059fd82192b8d053e5e647836787f0b721912b",
       "header": {
         "stage": null,
         "deps": [
@@ -8772,12 +8772,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-buffer-unstored.buk",
+      "id": "tests/corpus/run/memory-safety/scratch-claim-container-token-buffer-unstored-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-buffer-unstored.buk",
+      "path": "tests/corpus/run/memory-safety/scratch-claim-container-token-buffer-unstored-valid.buk",
       "variant": "retained",
-      "inputSha256": "caa400857a0604fadd7628e4bcb9ee46c243d5053a994af68f4a237367a6280c",
-      "sourceSha256": "e9c580a73cb1bbccacdb4c7db5804178305c6322bd5a4659c482e7555bc45174",
+      "inputSha256": "ff63125f18e1172c2a170551f0e7d8aa60e7ad0219e5f56263a710ab4f9eb8cf",
+      "sourceSha256": "ff1f4eeb475ec21a8588c216c0f9ae89605a7faa52ea6220a0276fc7ff53f262",
       "header": {
         "stage": null,
         "deps": [
@@ -14201,6 +14201,54 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-precision-001/members/probes/box-get-noncopy-payload-MIR061.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-copy-written.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-copy-written.buk",
+      "variant": "retained",
+      "inputSha256": "dea8b86877fcdcbebb9156b56fa206a461e106416f3c533a002f6721b31d6fc4",
+      "sourceSha256": "bd289cdf382954ee9bbe0cdafc1f1e96a23c2ebe80ee60562d9e150dc10690e7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/memory-safety/scratch-claim-container-token-copy-written.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-forwarded-written.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-forwarded-written.buk",
+      "variant": "retained",
+      "inputSha256": "8adc31fe2d07c9ed973aa8630d2c931fde8e25f512481ebd82e3635ab85190a8",
+      "sourceSha256": "2d1b873108faed9272655d98773a1aa66c0d00af45b741cd8f4ab47d2f1fd098",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/memory-safety/scratch-claim-container-token-forwarded-written.buk -Output .buk/borrow-baseline-001/replay",
       "route": "source",
       "execution": null
     }
@@ -52163,9 +52211,9 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/memory-safety/scratch-claim-container-token-allocator-unstored.buk",
-        "tests/corpus/fail/memory-safety/scratch-claim-container-token-look-unstored.buk",
-        "tests/corpus/fail/memory-safety/scratch-claim-container-token-referent-unstored.buk"
+        "tests/corpus/run/memory-safety/scratch-claim-container-token-allocator-unstored-valid.buk",
+        "tests/corpus/run/memory-safety/scratch-claim-container-token-look-unstored-valid.buk",
+        "tests/corpus/run/memory-safety/scratch-claim-container-token-referent-unstored-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -52187,19 +52235,31 @@
           "mechanism": "OD2b follow-up, BORROW-PRECISION-001",
           "distinction": "u1: the callee moves the other token's referent contents (oracle 125)",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-copy-written.buk",
+          "mechanism": "OD2b follow-up, BORROW-PRECISION-001",
+          "distinction": "the callee writes its token through a let copy (SEM329)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-forwarded-written.buk",
+          "mechanism": "OD2b follow-up, BORROW-PRECISION-001",
+          "distinction": "the callee forwards its token by Look to a writer (SEM329)",
+          "reviewed": false
         }
       ],
       "partition": "residual",
       "owner": "OD2b follow-up, BORROW-PRECISION-001",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "A token referent that can hold allocation backing retains a scratch allocator, a scratch-backed Look argument or another token's referent, read only, that the callee never stores (q4, q5, r4). Needs a callee store fact for token referents, which OD2b leaves unstatable.",
-        "trigger": "OD2b follow-up",
+        "reason": "Executed by CLOSEOUT-C (closeout-c-record.md): q4, q5 and r4 run 42 natively and in a poison-quarantine oracle build, in source-path and published-artifact library modes (tests/borrow-matrix/closeout-c sf pairs); the caller keeps nothing in the referent of a token its callee cannot write (the applied access summary has no Change of it). Unsafe twins u4b, u5b, u1 and the copy and forwarded writers stay SEM329. Earlier reason: A token referent that can hold allocation backing retains a scratch allocator, a scratch-backed Look argument or another token's referent, read only, that the callee never stores (q4, q5, r4). Needs a callee store fact for token referents, which OD2b leaves unstatable.",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-C",
         "stdImpact": "none (user helpers)"
       },
       "status": "open",
       "openGaps": [
-        "owner-decision-OD2b-follow-up"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -52235,7 +52295,7 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/memory-safety/scratch-claim-container-token-buffer-unstored.buk"
+        "tests/corpus/run/memory-safety/scratch-claim-container-token-buffer-unstored-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -52251,13 +52311,13 @@
       "owner": "BORROW-PRECISION-001",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "Another token's referent place retains its container's own buffer backing with its contents' (r3b): a backing loan names the scratch region, not the allocation, so the split needs a per-allocation \"own buffer only\" backing fact issued from the producer's stated contract (BP-R82; no special case for builtin constructors).",
-        "trigger": "BORROW-PRECISION-001 (Sprint 4)",
+        "reason": "Executed by CLOSEOUT-C (closeout-c-record.md): r3b runs 42 natively and in a poison-quarantine oracle build, both library modes: Peek2 never writes a, so a keeps nothing. A callee that moves contents into a still keeps the whole referent backing (BP-R82); u1 stays SEM329. Earlier reason: Another token's referent place retains its container's own buffer backing with its contents' (r3b): a backing loan names the scratch region, not the allocation, so the split needs a per-allocation \"own buffer only\" backing fact issued from the producer's stated contract (BP-R82; no special case for builtin constructors).",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-C",
         "stdImpact": "none (user helpers)"
       },
       "status": "open",
       "openGaps": [
-        "new-mechanism-own-buffer-backing"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -54444,7 +54504,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 598,
-    "canonicalCases": 539,
+    "canonicalCases": 541,
     "applicableOpenSourceRows": 434,
     "linkedOpenObligationIds": 434,
     "nonCensusSourceRows": 164,

@@ -1,10 +1,9 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM329
-// Mirror of the corpus case tests/corpus/fail/memory-safety/scratch-claim-container-token-referent-unstored.buk.
+// expect-verdict: accept 42
+// Mirror of the corpus case tests/corpus/run/memory-safety/scratch-claim-container-token-referent-unstored-valid.buk.
 // C33 round 4, r4: census row residual/token-allocator-or-look-claim-retained (P3-2). Sound: Peek2
-// only counts the other token's referent, whose elements' Shared values live in `temp`. Retained
-// fail-closed (OD2b, BP-R75); the unsafe twin is
-// fail/memory-safety/scratch-claim-container-token-two-token-swap.
+// only counts the other token's referent and never writes a (CLOSEOUT-C callee write fact). Native
+// 42 and oracle-build 42; the unsafe twin is fail/memory-safety/scratch-claim-container-token-two-token-swap.
 module Main;
 import Std.Kernel.{Discharge};
 struct State { Value: i32; }
