@@ -25,13 +25,14 @@ type BorrowBaselineProductionTests() =
 
     let overlapSessionMatches =
         function
-        | Error(Helpers.Diagnosed diagnostics) ->
-            diagnostics.Length = 8
-            && (diagnostics
-                |> List.forall (fun diagnostic ->
-                    diagnostic.Id = "SEM202"
-                    && diagnostic.Category = Semantic
-                    && diagnostic.Stage = "borrow"))
+        // One SEM202 for the one borrow of 'cells' (DIAG-003 item 23, BP-R135): its later
+        // conflicts are related spans of that report, not reports of their own.
+        | Error(Helpers.Diagnosed [ diagnostic ]) ->
+            diagnostic.Id = "SEM202"
+            && diagnostic.Category = Semantic
+            && diagnostic.Stage = "borrow"
+            && (diagnostic.Related
+                |> List.exists (fun related -> related.Label = "the same borrow also conflicts here"))
         | _ -> false
 
     let overlapRawMatches (input: RelationInput) (solution: RelationSolution) =
@@ -410,9 +411,18 @@ type BorrowBaselineProductionTests() =
                     "independent Paranoid admission must reject MIR061 at its own boundary"
                 )
 
+                let actual =
+                    match ready with
+                    | Error(Helpers.Diagnosed diagnostics) ->
+                        diagnostics
+                        |> List.map (fun diagnostic -> $"{diagnostic.Id}/{diagnostic.Category}/{diagnostic.Stage}")
+                        |> String.concat ", "
+                    | Error failure -> $"%A{failure}"
+                    | Ok _ -> "accepted"
+
                 Assert.True(
                     overlapSessionMatches ready,
-                    "actual session must reject eight Semantic/borrow SEM202 diagnostics"
+                    $"actual session must reject with one Semantic/borrow SEM202 for the borrow, got {actual}"
                 )
 
                 match ready with
