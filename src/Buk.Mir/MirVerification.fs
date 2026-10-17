@@ -202,20 +202,19 @@ module internal MirVerification =
             not malformed && MirContracts.invalidSnapshots expectedPhase body
 
         if malformed then
-            Error(InvariantViolation MirValueVerification.malformedValueMessage)
+            Error [ InvariantViolation MirValueVerification.malformedValueMessage ]
         elif invalidSnapshots then
-            Error(InvariantViolation "MIR015 invalid deferred Copy snapshot")
+            Error [ InvariantViolation "MIR015 invalid deferred Copy snapshot" ]
         elif body.Phase <> expectedPhase then
-            Error(InvariantViolation $"MIR007 phase mismatch: expected {expectedPhase}, found {body.Phase}")
+            Error [ InvariantViolation $"MIR007 phase mismatch: expected {expectedPhase}, found {body.Phase}" ]
         elif body.ModuleName = "" then
-            Error(InvariantViolation "MIR008 module has no name")
+            Error [ InvariantViolation "MIR008 module has no name" ]
         elif builtinDefinition.IsSome then
             let definition, identity = builtinDefinition.Value
 
-            Error(
-                InvariantViolation
-                    $"MIR019 type definition {definition.Name} (type#{TypeId.value definition.TypeId}) carries the builtin type identity {BuiltinTypeIdentity.name identity}"
-            )
+            Error
+                [ InvariantViolation
+                      $"MIR019 type definition {definition.Name} (type#{TypeId.value definition.TypeId}) carries the builtin type identity {BuiltinTypeIdentity.name identity}" ]
         else
             let materialized =
                 if expectedPhase = SemanticGeneric then
@@ -1087,7 +1086,7 @@ module internal MirVerification =
                         bodyIds.Count
                         localIds)
             with
-            | Error problem -> Error(InvariantViolation problem)
+            | Error problem -> Error [ InvariantViolation problem ]
             | Ok() ->
                 let cleanupFlowResults =
                     effectiveFunctions
@@ -1390,7 +1389,7 @@ module internal MirVerification =
                             MirFlowVerification.verifyFunction checkWork functionFacts function'
 
                 cleanupFlowProblem
-                |> Option.map (InvariantViolation >> Error)
+                |> Option.map (fun problem -> Error [ InvariantViolation problem ])
                 |> Option.defaultWith (fun () ->
                     let scopedFunctions =
                         effectiveFunctions
@@ -1481,18 +1480,23 @@ module internal MirVerification =
                     // the user's located diagnostic is reported before another function's
                     // invariant failure. The program is rejected either way. Within a class
                     // the first failing function in canonical source order is reported
-                    // (decision DS1), never the first in list or ID order.
+                    // (decision DS1), never the first in list or ID order. Every rejection of
+                    // the reported class is returned in that order: the build reports the head,
+                    // and `explain borrow` explains the whole verified set
+                    // (EXPLAIN-BORROW-QUERY-001, ruling BP-R97).
                     let source, invariant =
                         problems
                         |> List.partition (function
                             | _, SourceViolation _ -> true
                             | _, InvariantViolation _ -> false)
 
-                    (if source.IsEmpty then invariant else source)
-                    |> MirDiagnosticOrder.sortFunctions body fst
-                    |> List.tryHead
-                    |> Option.map (snd >> Error)
-                    |> Option.defaultValue (Ok()))
+                    match
+                        (if source.IsEmpty then invariant else source)
+                        |> MirDiagnosticOrder.sortFunctions body fst
+                        |> List.map snd
+                    with
+                    | [] -> Ok()
+                    | rejections -> Error rejections)
                 |> Result.bind (fun () ->
                     if constantFailures.Count = 0 then
                         Ok body
@@ -1501,6 +1505,7 @@ module internal MirVerification =
                         |> Seq.map (fun problem -> $"{problem.Id} {problem.Message}")
                         |> String.concat "\n"
                         |> InvariantViolation
+                        |> List.singleton
                         |> Error)
 
     let internal verifyUncheckedWithStructures
@@ -1546,6 +1551,7 @@ module internal MirVerification =
             sealedOwnedTypes
             contractStates
             body
+        |> Result.mapError List.head
 
     // Raw entry points derive fresh observations; only the admission owner can carry
     // exact immutable function products through its opaque phase lineage.

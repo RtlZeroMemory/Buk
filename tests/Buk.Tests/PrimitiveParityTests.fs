@@ -45,6 +45,32 @@ module internal PrimitiveParity =
         |> Seq.map (fun entry -> entry.Key, entry.Value)
         |> Map.ofSeq
 
+    /// Writes a re-captured golden (`BUK_PERF_PARITY_CAPTURE=1`) and keeps the file's `#` notes,
+    /// first and in file order. With `replace`, only `rows` change and every other row keeps its
+    /// value and place (a capture of one group of the file); otherwise `rows` are all its rows.
+    let writeGolden task replace (rows: (string * string) list) =
+        let path = goldenFile task
+
+        let current =
+            JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText path)
+            |> Seq.filter (fun entry -> replace || entry.Key.StartsWith '#')
+            |> Seq.map (fun entry -> entry.Key, entry.Value)
+            |> Seq.toList
+
+        let output = Dictionary<string, string>()
+
+        for key, value in current @ rows do
+            output[key] <- value
+
+        let options =
+            JsonSerializerOptions(
+                WriteIndented = true,
+                NewLine = "\n",
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+            )
+
+        File.WriteAllText(path, JsonSerializer.Serialize(output, options) + "\n")
+
     /// Runs `body` over the retained session of corpus case `path`, built as the corpus runner
     /// builds it (same package, dependencies and authority grant), under a fresh artifact root.
     let caseSession (prefix: string) (path: string) (body: CompilerSession -> 'T) =

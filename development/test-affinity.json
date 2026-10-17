@@ -117,6 +117,7 @@
     { "pattern": "^tests/(Buk\\.Tests/CorpusTests\\.fs$|corpus/)", "filters": ["Category=Corpus"] },
     { "pattern": "^(tests/Buk\\.Tests/BorrowMatrix(ToolTests|Artifact)\\.fs|tools/(generate-borrow-matrix|borrow-matrix)\\.ps1|tests/borrow-matrix/)", "filters": ["Category=BorrowMatrix", "Category=BorrowMatrixSample"] },
     { "pattern": "^(tests/Buk\\.Tests/(BorrowParityTests|BorrowMatrixArtifact)\\.fs|tools/(generate-borrow-matrix|borrow-matrix)\\.ps1|tests/borrow-matrix/|tests/fixtures/borrow-parity/)", "filters": ["Category=BorrowParity", "Category=BorrowParitySample"] },
+    { "pattern": "^(tests/Buk\\.Tests/ExplainBorrowGoldenTests\\.fs|tests/fixtures/explain-borrow/)", "filters": ["Category=ExplainBorrowGolden"] },
     { "pattern": "^tests/fixtures/ffi/", "filters": ["Slice=ffi"] },
     { "pattern": "^tests/fixtures/native-spine/", "filters": ["Category=NativeSpine"] },
     { "pattern": "^tests/fixtures/perf-parity/", "filters": ["Category=PerfParity"] },

@@ -298,8 +298,12 @@ type SemanticDocumentSnapshotV1 =
       SourceFingerprint: string
       Source: byte array }
 
+/// One witness of an explanation: its role and its range, which is local to the member file
+/// `File` names when the producer localizes it (`explain borrow`, ruling BP-R97 Q2).
 type SemanticWitnessV1 =
-    { Role: string; Range: SemanticRangeV1 }
+    { Role: string
+      File: string option
+      Range: SemanticRangeV1 }
 
 type SemanticExplanationV1 =
     { SubjectIdentity: string

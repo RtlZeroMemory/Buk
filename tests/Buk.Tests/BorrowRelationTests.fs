@@ -3312,8 +3312,12 @@ type BorrowRelationTests() =
             Helpers.tempSourcePackage
                 "module Main; struct Cell { Value: i32; } func Lend(values: Span[Cell]): Span[Cell] { return values.Prefix(1); } export func Main(): i32 { return 42; }"
 
+        // The relation facts of the semantic `borrow` operation (the deleted text route printed the
+        // same normalized relations, EXPLAIN-BORROW-QUERY-001).
         let explanation =
-            Service.explainBorrow (Path.Combine(root, "buk.toml")) |> Helpers.get
+            (Service.semanticReport "borrow" (Path.Combine(root, "buk.toml")) |> Helpers.get).Facts
+            |> List.collect (fun fact -> fact.Properties |> List.map snd)
+            |> String.concat "\n"
 
         Assert.Contains("inferred presentation:", explanation)
         Assert.Contains("result = .SharedFrom(parameter[0])", explanation)

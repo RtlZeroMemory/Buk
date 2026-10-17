@@ -78,8 +78,7 @@ type SharedWeakTests() =
         )
 
         let conflicts =
-            Pipeline.borrowConflictsWithWork ignore generic
-            |> List.filter (fun conflict -> conflict.Borrow.FunctionId = functionId)
+            Pipeline.semanticGenericRejectionsWithWork Production (MirWork.unmetered ignore ignore) generic
 
         let contract = (Pipeline.contracts generic).Functions[functionId]
         let result = { Root = ResultRoot; Path = [] }

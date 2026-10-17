@@ -743,7 +743,9 @@ export func Main(in storage: Allocator): i32 {
         | Ok _ -> failwith "generic exclusive ItemRelation allowed a conflicting Next"
 
         let explanation =
-            Service.explainBorrow (Path.Combine(rejectedRoot, "buk.toml")) |> Helpers.get
+            Service.semanticExplanation "borrow" (Path.Combine(rejectedRoot, "buk.toml"))
+            |> Helpers.get
+            |> Service.renderSemanticExplanation false
 
         Assert.Contains("'value' is changed here while 'first', which borrows from it, is still live", explanation)
         Assert.Contains(": 'value' is borrowed here", explanation)
@@ -752,10 +754,12 @@ export func Main(in storage: Allocator): i32 {
         Assert.DoesNotContain("related source span", explanation)
         Assert.DoesNotContain("solver point", explanation)
 
+        // The relation facts of the semantic `borrow` operation (EXPLAIN-BORROW-QUERY-001).
         let acceptedExplanation =
-            Service.explainBorrow (Path.Combine(root, "buk.toml")) |> Helpers.get
+            (Service.semanticReport "borrow" (Path.Combine(root, "buk.toml")) |> Helpers.get).Facts
+            |> List.collect (fun fact -> fact.Properties |> List.map snd)
+            |> String.concat "\n"
 
-        Assert.Contains("normalized associated relations", acceptedExplanation)
         Assert.Contains("ItemRelation =", acceptedExplanation)
         // The expansion is RelationAtom's explicit text (PERF-IDENTITY-001 R68, DIAG r1 F4).
         Assert.Contains("ItemRelation = .ExclusiveLend; expansion = exclusive|", acceptedExplanation)
