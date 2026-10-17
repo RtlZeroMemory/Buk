@@ -1378,10 +1378,11 @@ none through aliases, generics, callables or `.bki`.
 - **Capsules.** `HirOwnershipVerification.verifySharedDowngrade` runs
   `HirTokenReach.firstSharedWrite` on imported executable-capsule bodies
   (`importedGenericBodyWithFacts`, S2's gate): HIR086 fails closed
-  (`SharedDowngradeTests` checks HIR086 and MIR agree on the same bodies). A write
-  through a local stored whole more than once is deferred to MIR by name
-  (`HirTokenReach.deferredToMir`, decision TOKEN-REACH-DEFER1): only MIR has the
-  reaching definitions it is read through, and `SharedDowngradeTests` pins the split.
+  (`SharedDowngradeTests` checks HIR086 and MIR agree on the same bodies). Each leaf
+  of a written value that reads a local stored whole more than once is left to MIR by
+  name (`TokenReach.reachOmitting`, decision TOKEN-REACH-DEFER1): only MIR has the
+  reaching definitions it is read through. The value's other leaves are still decided
+  by HIR, and `SharedDowngradeTests` pins the split.
 
 ## Owner decisions for BA6 and story 2
 
@@ -1721,10 +1722,12 @@ Source HIR is left to MIR, since HIR verification runs first and would turn the
 located SEM202 into an infrastructure failure. One class is deferred to MIR on
 capsules too (decision TOKEN-REACH-DEFER1): a write through a local stored whole
 more than once is read through the definitions that reach it
-(BORROW-PRECISION-SURVIVORS-001), and HIR has no flow facts. HIR skips that write
-by name, never deciding it Direct; MIR checks every materialized instance of the
-capsule template at the consumer and rejects it with SEM202 (`SharedDowngradeTests`,
-the reassigned-local rows and the consumer capsule test).
+(BORROW-PRECISION-SURVIVORS-001), and HIR has no flow facts. HIR leaves each leaf of
+the written value that reads such a local out by name, never deciding it Direct, and
+decides the value's other leaves (a downgraded sibling arm stays HIR086); MIR checks
+every materialized instance of the capsule template at the consumer and rejects a
+downgraded definition with SEM202 (`SharedDowngradeTests`, the reassigned-local rows
+and the consumer capsule test).
 
 ## Meta boundary
 
