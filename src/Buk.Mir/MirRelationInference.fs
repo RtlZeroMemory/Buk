@@ -514,9 +514,25 @@ module internal MirRelationInference =
               let flows =
                   [ yield! payloadFlows (MirTerminator.blockValues block.Terminator)
 
-                    if not hiddenOnly then
-                        for value in MirTerminator.blockValues block.Terminator |> List.collect callValues do
+                    for value in MirTerminator.blockValues block.Terminator |> List.collect callValues do
+                        if not hiddenOnly then
                             yield! closureFlows value
+
+                        // A call sequenced inside a terminator operand (`return Swap(change slot,
+                        // next)`) retains as it does in an instruction (BP-R199, BP-R207). An
+                        // invoke's result names its predecessor's call, whose flows that
+                        // terminator already gave.
+                        match BorrowForms.call value with
+                        | ValueCall.InvokedCall _
+                        | ValueCall.NotACall -> ()
+                        | ValueCall.DirectCall _
+                        | ValueCall.ScopeCall _
+                        | ValueCall.InterfaceCall _
+                        | ValueCall.CallableCall _ ->
+                            match resolveCall value with
+                            | Some(signature, _, relations, arguments, _) ->
+                                yield! callFlows (signature, relations, arguments)
+                            | None -> ()
 
                     match MirFacts.mutatorRetention block.Terminator with
                     | Some call -> yield! callFlows call
@@ -1026,6 +1042,21 @@ module internal MirRelationInference =
             catalog.AllocationBackedTypes.Contains typeId
             && not (relationTypes.Contains typeId)
             && not (catalog.CallableTypes.Contains typeId)
+
+        // The recovery of a view-free owner follows a view it reaches into that view's
+        // backing (a Replace result moved out through a token parameter, T2.12c): such an
+        // owner borrows nothing, so an access it reaches is backing, as the direct Replace
+        // reading (replacedBacking) states it (BP-R202).
+        let viewFreeBacking (value: MirValue) facts =
+            if viewFreeOwner value.Type then
+                facts
+                |> List.map (function
+                    | target, (source, AccessOrigin(Look | Change)) -> target, (source, BackingOrigin)
+                    | fact -> fact)
+                |> List.distinct
+                |> List.sort
+            else
+                facts
 
         let replacedBacking (value: MirValue) =
             if typeParameter value.Type || viewFreeOwner value.Type then
@@ -2403,22 +2434,9 @@ module internal MirRelationInference =
             | Some source when at.IsSome && BorrowPlaces.isStoredPlace value ->
                 // Store recovery follows whole and field stores and invoked closures; what
                 // retention calls, mutators and deferred captures wrote stays an upper bound.
-                // The recovery of a view-free owner follows a view it reaches into that view's
-                // backing (a Replace result moved out through a token parameter, T2.12c): such
-                // an owner borrows nothing, so an access it reaches is backing, as the direct
-                // Replace reading above states it (BP-R202).
                 let current =
                     pointRead (readEntry true) factsAt at.Value target value
-                    |> Option.map (fun facts ->
-                        if viewFreeOwner value.Type then
-                            facts
-                            |> List.map (function
-                                | target, (source, AccessOrigin(Look | Change)) -> target, (source, BackingOrigin)
-                                | fact -> fact)
-                            |> List.distinct
-                            |> List.sort
-                        else
-                            facts)
+                    |> Option.map (viewFreeBacking value)
 
                 match localRead target value source Map.empty retainedHiddenFacts with
                 | Some(Some retained) ->
