@@ -7093,8 +7093,8 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                         else
                             candidate) }
 
-        // The Role relabel of an allocator parameter is a carried verifier gap, pinned by
-        // ``VerifierGap allocator-role-relabel is accepted at SemanticGeneric`` (BP-R130 (c)).
+        // The Role relabel of an allocator parameter is refused by the authority seal:
+        // ``an allocator parameter relabelled Ordinary is refused by the authority seal``.
 
         let invalidAllocatorFailure =
             replaceInspect
@@ -8077,14 +8077,12 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
         | Error error -> Assert.Contains("MIR061 borrowed result cannot escape into Change storage", error)
         | Ok _ -> failwith "a terminal exchange retained local backing in caller storage"
 
-    // A carried verifier gap, not evidence of refusal (census row
-    // verifier-gap/allocator-role-relabel, REPAIR, owner MirContracts; BP-R130 (c)). HIR has no
-    // rule tying a parameter's Role to its declaration, and no authenticated MIR fact records a
-    // local function's declared roles, so SemanticGeneric admits an `in storage: Allocator`
-    // parameter relabelled Ordinary. This pin fails when the gap is closed: then delete it with
-    // the census row and assert the new refusal instead.
+    // Census row verifier-gap/allocator-role-relabel (BP-R130 (c), closed under BP-R170): the
+    // phase authority seals each function's and template's parameter roles as trusted lowering
+    // copied them from verified HIR, so an `in storage: Allocator` parameter of a local function
+    // relabelled Ordinary is MIR063 at SemanticGeneric, while the unforged body is admitted.
     [<Fact; Trait("Category", "MIR")>]
-    member _.``VerifierGap allocator-role-relabel is accepted at SemanticGeneric``() =
+    member _.``an allocator parameter relabelled Ordinary is refused by the authority seal``() =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
 
@@ -8134,5 +8132,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
             forged
 
         Assert.Equal(Ok(), Pipeline.tryAdmitSemanticGenericUnchecked id generic)
-        Assert.Equal(Ok(), Pipeline.tryAdmitSemanticGenericUnchecked counted generic)
+
+        Assert.Equal(
+            Error "MIR063 boundary event effect authority mismatch",
+            Pipeline.tryAdmitSemanticGenericUnchecked counted generic
+        )
+
         Assert.Equal(1, relabelled)

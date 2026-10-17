@@ -84,6 +84,8 @@ module internal BorrowExports =
         { Catalog: RelationInferenceCatalog
           ContractState: ContractState option
           Template: bool
+          // A dependency's capsule template: its stated contract is the producer's.
+          ImportedTemplate: bool
           Origins: BorrowOriginFacts
           Recovery: BorrowRecoveryFacts
           State: BorrowCollectedLoans
@@ -505,6 +507,13 @@ module internal BorrowExports =
                      else
                          None)
                 with
+                // A capsule's published contract that omits a fact its shipped body produces is
+                // an invalid imported fact that fails closed, located at the template's
+                // declaration (BP-R170, owner decision 9): the source is the producer's.
+                | Some _ when context.ImportedTemplate ->
+                    RecoveryProblem.set recoveryProblem
+                    <| Some
+                        $"BKI253 published relation contract of capsule template {StableKey.value function'.StableKey.Declaration} omits a fact its body produces: inferred={inferred}; declared={declared}"
                 | Some(location, missingBacking) ->
                     RecoveryProblem.setRule
                         recoveryProblem
@@ -1081,6 +1090,7 @@ module internal BorrowExports =
         (catalog: RelationInferenceCatalog)
         (contractState: ContractState option)
         (template: bool)
+        (importedTemplate: bool)
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
         (state: BorrowCollectedLoans)
@@ -1094,6 +1104,7 @@ module internal BorrowExports =
             { Catalog = catalog
               ContractState = contractState
               Template = template
+              ImportedTemplate = importedTemplate
               Origins = origins
               Recovery = recovery
               State = state

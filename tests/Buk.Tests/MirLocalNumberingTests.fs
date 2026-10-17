@@ -798,6 +798,7 @@ type MirLocalNumberingTests() =
                 (Set.ofList body.SourcePatternLocals)
                 applications
                 (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+                body.ImportedFunctionTemplateIds
                 (MirFacts.genericParameterTypes body)
                 (MirFacts.copyBoundTypes body)
                 Map.empty

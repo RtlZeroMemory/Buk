@@ -136,6 +136,7 @@ type BorrowRelationTests() =
             (Set.ofList body.SourcePatternLocals)
             body.ApplicationLocals
             (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+            body.ImportedFunctionTemplateIds
             (MirFacts.genericParameterTypes body)
             (MirFacts.copyBoundTypes body)
             Map.empty
@@ -5185,6 +5186,7 @@ export func Main(): i32 {{
                 (Set.ofList body.SourcePatternLocals)
                 body.ApplicationLocals
                 (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+                body.ImportedFunctionTemplateIds
                 (MirFacts.genericParameterTypes body)
                 (MirFacts.copyBoundTypes body)
                 Map.empty
