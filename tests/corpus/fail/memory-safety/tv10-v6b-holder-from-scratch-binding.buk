@@ -1,0 +1,51 @@
+// TV-10 v6b (BP-R22/BP-R66): the bound form of the v6 holder (`use one = source.One(); Holder { Value: take one }`)
+// built from a scratch-backed Shared and returned out of the scratch block. Before C33 it failed closed with MIR062;
+// on the tree holding C33 exit authentication reports SEM351. Valid twin: tests/borrow-matrix/total-verify/tv10-v6b-valid.buk.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 43:9
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func Create(take state: Shared[State]): Resources { return Resources { Remaining: 2, State: take state }; }
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+    func One(change self): Resource { return Resource { State: self.State.Retain() }; }
+}
+@must_drop struct Holder { Value: Resource; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.Value.Close(); return; } }
+func Run(using policy: ResourcePolicy, in storage: Allocator): Holder fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use source = Resources.Create(take state.Retain());
+        use one = source.One();
+        use holder = Holder { Value: take one };
+        return take holder;
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

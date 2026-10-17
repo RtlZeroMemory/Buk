@@ -1,0 +1,20 @@
+{
+ "commit": "9d4f8c57fd0f7235328b55afe42f81fe37bc3426",
+ "compilerImage": "src/Buk.Compiler/bin/Release/net10.0/win-x64/bukc-host.dll",
+ "compilerSha256": "8483d587c6bdbb1aa712b1ed030b548b4f84339ff7601ae5c59839629c1224cf",
+ "rawInputs": {
+  ".buk/test-results/0ff52d296e0d4c1384503e6da77b3468/k3nig_NULLPTRXDE_2026-10-17_08_12_35_net10.0.trx": "376c75b5992e2a4aac08f8b373d383e65761d3b93473b8dc2b8ef67e449a368b",
+  ".buk/test-results/3e2de513a24a44efa8e7edbb9343efdc/k3nig_NULLPTRXDE_2026-10-17_08_50_07_net10.0.trx": "9385b8a8facb7d4a180445e4bf981eb3fbd08a6dc6fcc1155b8ebb3b285d180e",
+  ".buk/test-results/ef7fbafbe8e64923b2069baf0dd036e6/k3nig_NULLPTRXDE_2026-10-17_08_44_03_net10.0.trx": "9e7a9e404ac438e9859914ca7ad3b9cfa3727e41b15611aa98ee76e58a935730",
+  ".buk/triage/native.json": "c9cc123ac0ba8016bae69bdf889309528ed857e95105884150a77a6aca2f4f06",
+  ".buk/triage/native2.json": "f4a2fb5b707c8bbdff4955acc69233326b90498c4d5c46068a5a541b97543899",
+  ".buk/triage/snap/snapshot.json": "72ef57f83c7cf61259ff9b2ef1d4ec3e74cf32908e0714c90ae659953cb5ae31",
+  ".buk/triage/snap2/snapshot.json": "d417fd166c33569c6c94953803350d6c366cffb7f5aa9c5a84c7a186f58fe848",
+  ".buk/triage/snap2pa/snapshot.json": "000d791efbe4efc4025a900a150f887ea8a92f53449c8bbed83ba3f6a677ea5b",
+  "F:/Buk-worktrees/borrow-closeout-census-triage-001/.buk/test-results/1474d23fbceb4c0996d39656484bf38d/k3nig_NULLPTRXDE_2026-10-17_09_45_30_net10.0.trx": "5b112a55f9cdd81af00803409826812be130725bb63937b585529b13ba1bd777"
+ },
+ "runtimeOracle": "poison-quarantine-v1 (the matrix engine builds every case with it, BP-R139)",
+ "sourceUnchangedSince": true,
+ "tree": "a7763b7dc4d8acfb6ae102af1319f46a0ca2617a",
+ "verification": "shadow-assert (BP-R142)"
+}

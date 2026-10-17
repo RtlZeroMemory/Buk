@@ -538,14 +538,64 @@ module internal MirCallContracts =
                 | MirSumCase(_, _, values) -> many values
                 | _ -> Set.empty, Set.empty
 
-            let instruction failurePayloadLocal =
+            // Whether a local's storage ends right after the instruction at `index` (only its own
+            // whole reclaim between): the hidden local of an explicit `_ = owner;` discard, which
+            // ends at its statement (Reclaimed, BB1, as FunctionSummaries and HirCallContracts read
+            // the discard).
+            let endsAfter (instructions: MirInstruction list) index local =
+                let ownReclaim =
+                    MirStorageReclaim
+                        { Root = local
+                          FieldPath = []
+                          Type = parameter.Type }
+
+                instructions
+                |> List.skip (index + 1)
+                |> List.skipWhile ((=) ownReclaim)
+                |> List.tryHead = Some(MirStorageDead local)
+
+            // `use x = Keep(take owner)` (BB1 priority shape, BP-R87): an infallible callee that may
+            // hand the owner back, whose result the `use` cleanup discharges on every later edge, as
+            // FunctionSummaries.ownerUse reads it.
+            let handBackDischarge local (value: MirValue) =
+                let registered =
+                    Map.tryFind local cleanupDispositionsByLocal
+                    |> Option.filter (function
+                        | Discharged _ -> true
+                        | Returned
+                        | Transferred _
+                        | EnvironmentDischarged _
+                        | Committed _
+                        | Invoked _
+                        | Reclaimed _ -> false)
+
+                match BorrowForms.call value with
+                | ValueCall.DirectCall(target, values) when
+                    takeHandsBack target
+                    && (directTakeDisposition target).IsSome
+                    && (values
+                        |> List.exists (dispositionTakenLocal >> Option.exists (snd >> (=) parameterLocal)))
+                    && not (retainedLocally values)
+                    ->
+                    registered
+                | ValueCall.DirectCall _
+                | ValueCall.InterfaceCall _
+                | ValueCall.CallableCall _
+                | ValueCall.ScopeCall _
+                | ValueCall.InvokedCall _
+                | ValueCall.NotACall -> None
+
+            let instruction failurePayloadLocal endsHere =
                 function
+                | MirInitializeLocal(local, value) when (handBackDischarge local value).IsSome ->
+                    Set.singleton (handBackDischarge local value).Value, Set.empty
                 | MirSnapshotLocal(local, value)
                 | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                     match value.Kind with
                     | MirTransfer(true, _, { Kind = MirLoadLocal source }) when source = parameterLocal ->
                         match Map.tryFind local cleanupDispositionsByLocal with
                         | Some disposition -> Set.singleton disposition, Set.empty
+                        | None when endsHere local -> Set.singleton (Reclaimed parameter.Type), Set.empty
                         | None -> analyzeValue (failurePayloadLocal = Some local) value
                     | MirUnary(MirOwnedArrayFromList,
                                { Kind = MirPass(_, Take, true, _, { Kind = MirLoadLocal source }) })
@@ -662,7 +712,18 @@ module internal MirCallContracts =
                             Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
                         (Set.empty, Set.empty)
                 | Some(MirTryResult(value, _, _, _, _))
-                | Some(MirBranch(value, _, _)) -> analyzeValue false value
+                | Some(MirBranch(value, _, _))
+                | Some(MirCheckedRefCount(_, value, _, _, _)) -> analyzeValue false value
+                // A checked operation's operands are evaluated before its own edges, so a
+                // commit inside them (`try FA(v + Count(take l))`) is the owner's disposition
+                // as the binder records it (FALLIBLE-TAKE-RECLAIM-001 join row d).
+                | Some(MirCheckedBinary(left, _, right, _, _, _))
+                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, _, _)) ->
+                    [ analyzeValue false left; analyzeValue false right ]
+                    |> List.fold
+                        (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
+                            Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
+                        (Set.empty, Set.empty)
                 | _ -> Set.empty, Set.empty
 
             function'.Blocks
@@ -689,7 +750,8 @@ module internal MirCallContracts =
                         Set.singleton Returned, Set.empty
                     | _ -> Set.empty, Set.empty
 
-                (block.Instructions |> List.map (instruction failurePayloadLocal))
+                (block.Instructions
+                 |> List.mapi (fun index -> instruction failurePayloadLocal (endsAfter block.Instructions index)))
                 @ [ terminator block.Terminator; tryDisposition ])
             |> List.fold
                 (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
@@ -767,7 +829,11 @@ module internal MirCallContracts =
                                             match Map.tryFind typeId typeDefinitions with
                                             | Some { Kind = MirCallable contract } ->
                                                 typeId <> import.ParameterTypes[index] || contract.Invocation <> Take
-                                            | _ -> true))))
+                                            | _ -> true
+                                        | Reclaimed typeId ->
+                                            typeId <> import.ParameterTypes[index]
+                                            || not (validTypes.Contains typeId)
+                                            || input.RequiresCleanup typeId))))
 
                     invalid)
 
@@ -826,7 +892,11 @@ module internal MirCallContracts =
                                                 | Some { Kind = MirCallable contract } ->
                                                     typeId <> function'.Parameters[index].Type
                                                     || contract.Invocation <> Take
-                                                | _ -> true))))
+                                                | _ -> true
+                                            | Reclaimed typeId ->
+                                                typeId <> function'.Parameters[index].Type
+                                                || not (validTypes.Contains typeId)
+                                                || input.RequiresCleanup typeId))))
 
                         invalid
                     else

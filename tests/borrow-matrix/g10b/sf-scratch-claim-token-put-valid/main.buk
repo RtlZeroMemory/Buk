@@ -1,6 +1,12 @@
 // deps: Std.Kernel
-// expect-verdict: accept 42
+// expect-verdict: reject SEM358
 // C33 BP-R46 (B), source-free valid twin: the Shared lives in outer storage.
+// Flipped by BORROW-CORE-001 EXITS (rulings BP-R158, BP-R159; was accept 42): the generic SwapG's template
+// projects an empty result contract, although its Replace result is backed by the token's referent. Main
+// accepted this case only through that unsound contract (the escape twin sf-generic-replace-result-escape
+// ran oracle 125 on ffe430cce). The application's comparison now fails closed with SEM358 at the SwapG
+// call. Census row residual/generic-replace-template-empty-contract (REPAIR, EXITS): once SwapG projects
+// backed_by(result, slot) this case accepts 42 again.
 module Main;
 import Lib.{State, Resource, ResourcePolicy, Put, SwapG};
 func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError

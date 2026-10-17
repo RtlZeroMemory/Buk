@@ -118,6 +118,7 @@ module Program =
                 for diagnostic in Diagnostics.order diagnostics do
                     writer.WriteStartObject()
                     writer.WriteString("id", diagnostic.Id)
+                    writer.WriteString("severity", Diagnostics.severity diagnostic)
                     writer.WriteString("category", $"{diagnostic.Category}")
                     writer.WriteString("stage", diagnostic.Stage)
                     writeLocation writer (Diagnostics.tryLocation sources diagnostic) diagnostic.Range
@@ -138,6 +139,22 @@ module Program =
                         writer.WriteStringValue note
 
                     writer.WriteEndArray()
+                    // The repairs the stage proved (T3.4), in the diagnostic's own file.
+                    writer.WriteStartArray "fixes"
+
+                    for fix in diagnostic.Fixes do
+                        writer.WriteStartObject()
+                        writer.WriteString("id", fix.Id)
+
+                        writer.WriteString("applicability", FixApplicability.text fix.Applicability)
+
+                        writer.WriteNumber("start", fix.Range.Start)
+                        writer.WriteNumber("length", fix.Range.Length)
+                        writer.WriteString("replacement", fix.Replacement)
+                        writer.WriteString("message", fix.Message)
+                        writer.WriteEndObject()
+
+                    writer.WriteEndArray()
                     writer.WriteEndObject()
 
                 writer.WriteEndArray()
@@ -153,7 +170,14 @@ module Program =
                 writer.WriteString("key", capacity.Key)
                 writer.WriteString("limit", capacity.Limit)
                 writer.WriteNumber("maximum", capacity.Maximum)
-                writer.WriteNumber("observed", capacity.Observed))
+                writer.WriteNumber("observed", capacity.Observed)
+
+                capacity.Location
+                |> Option.iter (fun location ->
+                    writer.WriteString("function", location.Function)
+
+                    location.SourceOffset
+                    |> Option.iter (fun offset -> writer.WriteNumber("sourceOffset", offset))))
 
     /// The buk.cli-diagnostics.v1 object for a malformed invocation (`failure` is usage).
     let usageJson (message: string) =
@@ -172,8 +196,7 @@ module Program =
         | InfrastructureFailure message -> [ $"infrastructure: {message}" ]
         | CompilerInvariantFailure message -> [ $"internal compiler error: {message}"; InternalErrorHint ]
         | CompilationCancelled -> [ "compilation cancelled" ]
-        | CompilationCapacity capacity ->
-            [ $"capacity: {capacity.Limit} limit {capacity.Maximum} exceeded at {capacity.Key}" ]
+        | CompilationCapacity capacity -> [ $"capacity: {QueryCapacity.describe capacity}" ]
 
     // `rootSource` is consulted only for root UserDiagnostics that name a file, so successful
     // runs and project-level failures never reload the workspace.

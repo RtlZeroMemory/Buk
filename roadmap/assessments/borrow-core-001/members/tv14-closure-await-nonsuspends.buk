@@ -1,0 +1,27 @@
+// TV-14 (BP-R83) repro: a closure containing await passed as a non-suspends func(): i32 fails
+// ConsumerVerification "HIR079 invalid callable closure" (pre-existing, also on main); the expected
+// outcome is a located user diagnostic (callable contract mismatch), never acceptance.
+// deps: Std.Kernel, Std.Runtime
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+
+func Later[C](runtime: Runtime[C], n: i32): i32 { await runtime.Yield(); return n; }
+
+func Call(get: func(): i32): i32
+{
+    let marker = await get();
+    return 42 + marker;
+}
+
+func Serve[C](runtime: Runtime[C]): i32
+{
+    return await Call(|| await Later(runtime, 0));
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let config = Config();
+    return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

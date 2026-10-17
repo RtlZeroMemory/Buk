@@ -1,7 +1,7 @@
 // deps: Std.Kernel
-// expect-verdict: unsupported current internal error MIR062 (relation contract not produced), pinned by BP-R22
+// expect-verdict: reject SEM351
 // Minimal reduction of SCRATCH-CLAIM-CONTAINER-ESCAPE-001 probe v6: a @must_drop Holder of a Resource from a
-// change-self method, returned out of a scratch block. Owner: Sprint 2 TOTAL-VERIFY (relation inference).
+// change-self method, returned out of a scratch block. Before C33 it failed closed with MIR062; with C33 it is SEM351 (TV-10, BP-R66).
 module Main;
 struct State { Value: i32; }
 @must_drop struct Resource

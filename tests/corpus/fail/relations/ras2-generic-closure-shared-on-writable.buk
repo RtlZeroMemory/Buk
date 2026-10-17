@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM359 @ 11:90
+// RELATION-ANY-SOURCE-002 (IE-20): a closure literal coerced inside a generic body, whose
+// result shape the binder does not know, into a callable type stating a shared borrow of
+// the change source is a located SEM359 at the coercion, never an internal error.
+module Main;
+struct Buffer { Bytes: [u8; 4]; }
+func Make[T](make: func(change left: Buffer): T): i32
+{
+    let pick: func(change left: Buffer): (T, u8) [relation result = .SharedFrom(left)] = |change left: Buffer| (make(change left), 1);
+    var b = Buffer { Bytes: [1; 4] };
+    let got = pick(change b);
+    return 41 + i32.From(got.1);
+}
+func Mut(change left: Buffer): MutableSpan[u8] { return left.Bytes.AsMutableSpan(); }
+export func Main(): i32 { return Make[MutableSpan[u8]](Mut); }

@@ -1,0 +1,25 @@
+// TV-14 sibling (EXITS probe hir079-await-in-thread-scope-body): a Std.Thread Scope body is a Direct callable, so an await inside it is SEM229, not HIR079.
+// corpus: fail
+// deps: Std.Kernel, Std.Thread, Std.Runtime
+// expect-error: SEM229 @ 15:36
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+import Std.Runtime.{Runtime};
+func Read(value: i32): i32 { return value; }
+func Consume[E](take outcome: ThreadScopeOutcome[E]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
+func Run[C](runtime: Runtime[C], in storage: Allocator): i32 fails AllocError
+{
+    var value = 41;
+    Consume(take try Scope[i32](1, |scope| {
+        match scope.Spawn(|| { let seen = Read(value); }) {
+            .Started => {},
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+        await runtime.Yield();
+    }, in: storage));
+    return value + 1;
+}
+export func Main(in storage: Allocator): i32 { return 42; }

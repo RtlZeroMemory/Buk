@@ -1,5 +1,6 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: reject SEM356
+// expect-verdict: reject SEM202
+// BA11 (BORROW-PRECISION-001 T4.1): the Take input reads as a transfer, so the member refines its slot and the caller write while the result lives is SEM202 (was SEM356); corpus mirror fail/memory-safety/g10r-iface-take-list-of-span.
 // Neighbour of the holdsNoView rule: a List of views taken into the result of an interface
 // member holds a view, so the transfer is compared (review G10R-a F1: an internal MIR061).
 module Main;

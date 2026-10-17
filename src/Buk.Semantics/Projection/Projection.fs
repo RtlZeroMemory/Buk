@@ -303,6 +303,56 @@ module Projection =
         ProjectionConformanceVerify.verifyConformanceInContext
 
     let relationSummary = ProjectionCompanions.relationSummary
+
+    /// Whether an imported function or interface method publishes relations its signature's
+    /// authority does not admit (RelationDescriptor.validateSignature): a source that cannot
+    /// lend with the stated authority, a transfer or retention from the wrong mode, or a
+    /// prior payload (FN2) of anything but one whole Change write token. `descriptors` reads
+    /// a relation companion; a directly held write token (MutView, MutableSpan) lends
+    /// exclusive referent authority by Look. The importer refuses such a bundle (BKI223).
+    let relationSignatureMismatch
+        (descriptors: ContentHash -> RelationDescriptor option)
+        (typeApplications: TypeApplicationContract list)
+        (contracts: DeclarationContract list)
+        =
+        let writeToken key =
+            typeApplications
+            |> List.tryFind (fun application -> application.TypeKey = key)
+            |> Option.bind (fun application ->
+                BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey))
+            |> Option.exists (function
+                | BuiltinTypeIdentity.MutView
+                | BuiltinTypeIdentity.MutableSpan -> true
+                | _ -> false)
+
+        let mismatch hasReceiver (parameters: ParameterContract list) (hashes: ContentHash list) =
+            let atoms =
+                hashes
+                |> List.collect (fun hash ->
+                    descriptors hash
+                    |> Option.map RelationDescriptor.relations
+                    |> Option.defaultValue [])
+
+            match RelationDescriptor.create atoms with
+            | Error _ -> true
+            | Ok descriptor ->
+                RelationDescriptor.validateSignature
+                    hasReceiver
+                    (parameters |> List.map _.Mode)
+                    (parameters |> List.map (_.TypeKey >> writeToken))
+                    descriptor
+                |> List.isEmpty
+                |> not
+
+        contracts
+        |> List.exists (fun contract ->
+            match contract.Shape with
+            | FunctionDeclaration callable -> mismatch callable.HasReceiver callable.Parameters contract.Relations
+            | InterfaceDeclaration interface' ->
+                interface'.Methods
+                |> List.exists (fun method' -> mismatch method'.HasReceiver method'.Parameters method'.Relations)
+            | _ -> false)
+
     let rehashGenericCapsule = ProjectionCompanions.rehashGenericCapsule
     let executableGenericCapsule = ProjectionCompanions.executableGenericCapsule
 

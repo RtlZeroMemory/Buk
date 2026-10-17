@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM203 @ 10:47
+// GENERIC-PANIC-EDGE-001 (BB3, MS-VW1): an assignment over a field of an unproven type parameter
+// would discard an old value whose cleanup cannot be proven for `T`, so it keeps the located SEM203
+// for every instantiation (BB3 chooses rejection; the old owner leaves through a replacement that
+// returns it). Siblings: generic-panic-edge-overwrite-{mutview,span,place}.
+module Main;
+struct Holder[T] { Item: T; }
+func Put[T](change h: Holder[T], take v: T) { h.Item = take v; }
+export func Main(): i32 { var h = Holder[i32] { Item: 1 }; Put(change h, 42); return h.Item; }

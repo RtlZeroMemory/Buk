@@ -82,6 +82,7 @@ module internal CanonicalFixes =
                 fixes.Add
                     { Id = "CAN019"
                       Range = TextRange.create (awaiting |> Option.defaultValue range.Start) 0
+                      Applicability = MachineApplicable
                       Replacement = "try "
                       Message = "mark the selected native failure propagation with try"
                       Facts = [ "proof", "SEM416-selected-inhabited-failure-contract" ] }
@@ -106,6 +107,7 @@ module internal CanonicalFixes =
                 fixes.Add
                     { Id = "CAN019"
                       Range = TextRange.create range.Start 0
+                      Applicability = MachineApplicable
                       Replacement = "try "
                       Message = "mark the loop's failing iterator advancement with try for"
                       Facts = [ "proof", "SEM416-selected-inhabited-failure-contract" ] }
@@ -148,6 +150,7 @@ module internal CanonicalFixes =
                     fixes.Add
                         { Id = "CAN022"
                           Range = TextRange.create start 0
+                          Applicability = MachineApplicable
                           Replacement = ", " + case'
                           Message = "add a derived From case for the missing failure-set member"
                           Facts = [ "proof", "missing-failure-set-member-conversion"; "case", case' ] }

@@ -289,22 +289,12 @@ adjudicate('integration-observation/BP-R53/x-field-loop-view-SEM351', 'REPAIR',
            'Same class as the BP-R115 x-field cell (rejectEscapingStores before the solve); re-owned to PLACES '
            '(FIELD-STORE-LOAN-001) by BP-R133.', [], ['owning-repair-PLACES'],
            owner='BORROW-PRECISION-001 PLACES (FIELD-STORE-LOAN-001)')
-TOKEN_OWNER = 'OD2b follow-up decision row (design-gated NEW mechanism)'
-for key, extra in [('residual/token-inside-aggregate-callee-store',
-                    ' BP-R117: the n1 valid twin is this HeldToken precision limit.'),
-                   ('residual/token-referent-buffer-backing', ''),
-                   ('residual/token-allocator-or-look-claim-retained', '')]:
-    row = rows[key]
-    if extra and extra not in row['mechanism']['reason']:
-        row['mechanism']['reason'] += extra
-    if row['owner'] != TOKEN_OWNER:
-        row['owner'] = TOKEN_OWNER
-        report.append('owner ' + key)
+# The token residual rows (j1/j2/x11/x8/n1/n3-n5, r3b, q4/q5/r4) belong to CLOSEOUT-C (BP-R173); not touched here.
 
 # BP-R147: the fail-closed BKI201 internal error a source-free v11 probe found (base and branch).
 BKI201 = 'internal-error/cleanup-export-without-must-drop-BKI201'
 BKI201_PROBE = 'roadmap/assessments/borrow-precision-001/members/probes/bki201-cleanup-export-without-must-drop'
-BKI201_OWNER = 'BKI-CLEANUP-CONTRACT-001 (follow-up slice)'
+BKI201_OWNER = 'CLOSEOUT-TRUST (BP-R184; same defect as integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201)'
 if BKI201 not in rows:
     row = {
         'id': BKI201, 'sourceKey': BKI201,
@@ -323,7 +313,7 @@ if BKI201 not in rows:
                                 "the cleanup contract projection, inside today's contract (BP-R147, BP-R141). Not "
                                 'pinned as a fail case (BP-R129). Record: ' + RECORD + '.',
                       'trigger': 'BP-R147', 'stdImpact': 'exported cleanup methods of non-must_drop library types'},
-        'status': 'open', 'openGaps': ['repair-owner-BKI-CLEANUP-CONTRACT-001'], 'observations': [],
+        'status': 'open', 'openGaps': ['repair-owner-CLOSEOUT-TRUST'], 'observations': [],
         'shrinkage': None,
         'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
                              'baseCommit': git('rev-parse', base).strip(), 'sourceChanges': True,
@@ -335,6 +325,10 @@ if BKI201 not in rows:
     census['rows'].append(row)
     rows[BKI201] = row
     report.append('added row ' + BKI201)
+if rows[BKI201]['owner'] != BKI201_OWNER:
+    rows[BKI201]['owner'] = BKI201_OWNER
+    rows[BKI201]['openGaps'] = ['repair-owner-CLOSEOUT-TRUST']
+    report.append('owner ' + BKI201)
 
 # A twin's mechanism names its row's owner (the ledger's twin rule); the owners above changed.
 # A renamed row's source record keeps its historical description under the new key (source identity).

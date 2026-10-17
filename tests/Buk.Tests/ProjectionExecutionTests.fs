@@ -2091,7 +2091,9 @@ export func Snapshot[T](ignored: T): i32
                 // The source-free consumer presents the MIR borrow witness itself.
                 Assert.Equal("SEM202", diagnostic.Id)
                 Assert.Contains("while 'borrowed', which borrows from it, is still live", diagnostic.Message)
-                Assert.StartsWith("'state' is changed here", diagnostic.Message)
+                // The witness names the borrowed place (WITNESS T3.2 over PLACES's field loan): the
+                // loan is of state.Config, which the Change of `state` writes.
+                Assert.StartsWith("'state.Config' is changed here", diagnostic.Message)
                 Assert.True(diagnostic.Range.IsSome)
             | result -> failwithf "expected conservative primitive access rejection, got %A" result
 

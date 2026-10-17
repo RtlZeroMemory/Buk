@@ -11,9 +11,14 @@ This is a design freeze, not an implementation receipt.
 
 Buk already has substantially more than lexical borrowing: one typed
 least-fixed-point relation solver owns NLL last-use liveness, place-sensitive
-loans, two-phase `Change`, backing/generation invalidation, resources,
+loans, two-phase `Change`, shared-claim backing releases, resources,
 fallible-Take disposition, pending operations, suspension crossing, FFI
 retention, scoped children, guards, channels, and synchronization facts.
+Region/generation backing invalidation, arena marks and rewinds and raw
+place-disjointness inputs had no production producer; BORROW-CORE-001 T2.5
+(decision FN4) deleted them from `Relations.solve`. Generation-bound loans and
+the reset and rewind access kinds remain (`compiler/borrow-solver.md`,
+"Implemented solver input").
 
 The finishing goal is therefore **not "add Polonius"** and not a second borrow
 checker. It is to finish the same solver along the remaining precision axes that

@@ -1,0 +1,55 @@
+// corpus: run
+// expect-exit: 42
+// SEQUENCE-END (BP-R107, CLEANUP-JOIN-TAKE-001 owner): the match arm form, second arm (Consume(take b, take
+// a)): log 1234 (was MIR049).
+module Main;
+
+enum Bad { Broken }
+
+@must_drop struct Token
+{
+    Value: i32;
+    Log: MutPtr[i32];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        unsafe "Log points at Main's log, which outlives every Token"
+        {
+            self.Log.Write(self.Log.Read().WrappingMul(10).WrappingAdd(self.Value));
+        }
+        return;
+    }
+}
+
+func Consume(take first: Token, take second: Token)
+{
+    use x = take first;
+    use y = take second;
+}
+
+func Flag(): bool { return true; }
+func Other(): bool { return false; }
+func Pick(): i32 { return 1; }
+func Fail(now: bool) fails Bad { if now { fail Bad.Broken; } }
+
+func Run(log: MutPtr[i32])
+{
+    use a = Token { Value: 1, Log: log };
+    use b = Token { Value: 2, Log: log };
+    match Pick() { 0 => { Consume(take a, take b); use c = Token { Value: 3, Log: log }; }, _ => { Consume(take b, take a); use c = Token { Value: 3, Log: log }; }, };
+    use d = Token { Value: 4, Log: log };
+}
+
+func Logged(log: MutableSpan[i32])
+{
+    unsafe "the log outlives every Token Run creates; Run returns before Logged does"
+    {
+        Run(log.AsPointer());
+    }
+}
+
+export func Main(): i32
+{
+    var log: [i32; 1] = [0];
+    Logged((change log)[..]);
+    return if log[0] == 1234 { 42 } else { log[0] };
+}

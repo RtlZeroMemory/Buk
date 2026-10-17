@@ -1015,6 +1015,7 @@ module TypeNormalization =
                                       Range = None
                                       Message = "array extent substitution is not an exact usize constant"
                                       Related = []
+                                      Fixes = []
                                       Notes = [] }
                                 )
                             )
@@ -1085,6 +1086,7 @@ module TypeNormalization =
               Range = None
               Message = message
               Related = []
+              Fixes = []
               Notes = [] }
 
         let dependencies = constantParameters term

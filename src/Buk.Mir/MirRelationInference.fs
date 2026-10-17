@@ -903,7 +903,8 @@ module internal MirRelationInference =
             | AccessOrigin(Look | Change) when allocators.Contains source.Root -> target, (source, BackingOrigin)
             | AccessOrigin _
             | BackingOrigin
-            | TransferOrigin -> target, (source, origin))
+            | TransferOrigin
+            | PriorPayloadOrigin -> target, (source, origin))
         |> List.distinct
 
     // Shared Copy descriptors retain the precise carried paths of their source.
@@ -952,6 +953,22 @@ module internal MirRelationInference =
                 | MirUnary((MirPointerRead | MirViewRead), _)
                 | MirBinary(_, MirViewReplace, _) -> true
                 | _ -> false)
+
+        // A Replace result that holds no view is the owner moved out of the token's referent:
+        // it is backed by what backs that referent, read as the token's sources at the Replace
+        // (T2.12c, BP-R158). Those include the replacing value, an upper bound. Recovery reads
+        // such a payload only for allocation backing, so inference names it here. FN2's proven
+        // prior-payload lineage (priorPayloadToken) takes precedence in factsAt; this upper
+        // bound is the fallback for a Replace whose lineage is unproven (BP-R174).
+        let replacedBacking (value: MirValue) =
+            match value.Kind with
+            | MirBinary(token, MirViewReplace, _) when
+                catalog.AllocationBackedTypes.Contains value.Type
+                && not (relationTypes.Contains value.Type)
+                && not (catalog.CallableTypes.Contains value.Type)
+                ->
+                Some token
+            | _ -> None
 
         // A type that carries relations only through a callable it can hold: an input's
         // value of it carries no facts (only a closure literal carries its captures,
@@ -1894,6 +1911,113 @@ module internal MirRelationInference =
         let joinedAt (at: PointId option) value =
             if at.IsNone then joinedOrigin value else None
 
+        // FN2 (REPLACE-RESULT-BACKING-001): the token parameter whose entry payload a Replace
+        // moves out, a Change token or a directly held Look token (which lends exclusive
+        // authority over its referent, language/ownership.md; BP-R134), when its entry
+        // lineage is proven: the parameter's local is
+        // never stored, its one use in the body is this Replace's operand, and that use
+        // lies in no block on a cycle. Then no store, Replace or write-through reaches the
+        // referent between entry and the move-out on any path, and the token still names
+        // its entry referent. Every other shape keeps the token's exclusive reading.
+        let priorPayloadTokens =
+            let loads = Dictionary<LocalId, int>()
+
+            let rec count (value: MirValue) =
+                match value.Kind with
+                | MirLoadLocal local ->
+                    loads[local] <-
+                        (match loads.TryGetValue local with
+                         | true, seen -> seen + 1
+                         | false, _ -> 1)
+                | _ -> ()
+
+                MirValue.children value |> List.iter count
+
+            let blockValues (block: MirBlock) =
+                (block.Instructions |> List.collect MirInstruction.values)
+                @ (block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [])
+
+            for block in function'.Blocks do
+                blockValues block |> List.iter count
+
+            let stored =
+                function'.Blocks
+                |> List.collect (fun block ->
+                    block.Instructions
+                    |> List.choose (function
+                        | MirStoreLocal(local, _)
+                        | MirInitializeLocal(local, _)
+                        | MirSnapshotLocal(local, _) -> Some local
+                        | _ -> None))
+                |> Set.ofList
+
+            let successors (block: MirBlock) =
+                block.Terminator
+                |> Option.map MirTerminator.successors
+                |> Option.defaultValue []
+
+            let blocksById =
+                function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+            // A block on a cycle reaches itself.
+            let cyclic (start: MirBlock) =
+                let seen = HashSet<BlockId>()
+                let pending = Stack<BlockId>(successors start)
+                let mutable found = false
+
+                while not found && pending.Count > 0 do
+                    let current = pending.Pop()
+
+                    if current = start.Id then
+                        found <- true
+                    elif seen.Add current then
+                        Map.tryFind current blocksById
+                        |> Option.iter (successors >> List.iter pending.Push)
+
+                found
+
+            let rec loadsLocal local (value: MirValue) =
+                value.Kind = MirLoadLocal local
+                || (MirValue.children value |> List.exists (loadsLocal local))
+
+            let tokens =
+                function'.Parameters
+                |> List.indexed
+                |> List.choose (fun (index, parameter) ->
+                    match Map.tryFind parameter.Type typeDefinitions with
+                    | Some { Kind = MirMutView _ } when
+                        (parameter.Mode = Change || parameter.Mode = Look)
+                        && not (stored.Contains parameter.LocalId)
+                        && (match loads.TryGetValue parameter.LocalId with
+                            | true, 1 -> true
+                            | _ -> false)
+                        && not (
+                            function'.Blocks
+                            |> List.exists (fun block ->
+                                blockValues block |> List.exists (loadsLocal parameter.LocalId) && cyclic block)
+                        )
+                        ->
+                        Some(
+                            parameter.LocalId,
+                            { Root = BoundarySignature.indexRoot function'.HasReceiver index
+                              Path = [] }
+                        )
+                    | _ -> None)
+                |> Map.ofList
+
+            tokens
+
+        // The proven-lineage token a load of a token parameter names.
+        let loadedPriorToken (value: MirValue) =
+            match value.Kind with
+            | MirLoadLocal local -> Map.tryFind local priorPayloadTokens
+            | _ -> None
+
+        let priorPayloadToken (value: MirValue) =
+            match value.Kind with
+            | MirBinary(token, MirViewReplace, _) -> loadedPriorToken token
+            | _ -> None
+
         let entryFacts =
             parameterEntryOrigins
             |> Map.map (fun _ origin -> [ { Root = ResultRoot; Path = [] }, origin ])
@@ -2048,6 +2172,11 @@ module internal MirRelationInference =
                             (fun accumulated (origin, prefix, selection, kind) ->
                                 let producer, remainingSelection =
                                     match kind with
+                                    // FN2: a proven-lineage token is reached only through its one
+                                    // Replace, so its entry value here is that Replace's moved-out
+                                    // payload: what the referent held at entry (priorPayloadTokens).
+                                    | BorrowModel.EntryOrigin when (loadedPriorToken origin).IsSome ->
+                                        Some [ resultRoot, ((loadedPriorToken origin).Value, PriorPayloadOrigin) ], []
                                     | BorrowModel.EntryOrigin ->
                                         // Recovery has selected each carried entry field.
                                         // Interpret that typed value once: expanding the
@@ -2086,6 +2215,15 @@ module internal MirRelationInference =
             let at = producerPoint at value
 
             match place [] value with
+            | _ when mayCarryRelation Set.empty value.Type && (priorPayloadToken value).IsSome ->
+                Some [ target, ((priorPayloadToken value).Value, PriorPayloadOrigin) ]
+            | _ when (replacedBacking value).IsSome ->
+                factsAt at target (replacedBacking value).Value
+                |> Option.map (
+                    List.map (fun (target, (source, _)) -> target, (source, BackingOrigin))
+                    >> List.distinct
+                    >> List.sort
+                )
             | _ when at.IsSome && payloadObservation value ->
                 pointRead (readEntry true) factsAt at.Value target value |> deriveOrigins value
             | Some source when at.IsSome && BorrowPlaces.isStoredPlace value ->
@@ -2362,6 +2500,8 @@ module internal MirRelationInference =
             let at = producerPoint at value
 
             match place [] value with
+            | _ when mayCarryRelation Set.empty value.Type && (priorPayloadToken value).IsSome ->
+                Some [ target, ((priorPayloadToken value).Value, PriorPayloadOrigin) ]
             | _ when at.IsSome && payloadObservation value ->
                 pointRead (readEntry false) sourceFactsAt at.Value target value
                 |> deriveOrigins value
@@ -2700,10 +2840,30 @@ module internal MirRelationInference =
                         result
                         inferredFacts
 
+                // A path read as a borrow with authority its source does not hold (a write
+                // token reached through a Look holder's field, composed through a call that
+                // lends exclusive authority) describes a body that needs a write it cannot
+                // have, which its own source rule rejects (SEM202). Such a reading is no
+                // contract: it stays unavailable, which the export check rejects after the
+                // body's own rules, never a signature-invalid fact for the verifier
+                // (MIR027, review P3-2).
+                let authorized relations =
+                    match RelationDescriptor.create relations with
+                    | Ok descriptor ->
+                        RelationDescriptor.validateSignature
+                            function'.HasReceiver
+                            (function'.Parameters |> List.map _.Mode)
+                            writeTokens
+                            descriptor
+                        |> List.forall (function
+                            | BoundaryAuthorityMismatch _ -> false
+                            | _ -> true)
+                    | Error _ -> true
+
                 if inferredFacts.IsEmpty && callableOnly function'.ResultType then
                     Ok(Some [])
                 else
-                    inferred
+                    inferred |> Result.map (Option.filter authorized)
 
     let inferWithWork
         (checkWork: unit -> unit)

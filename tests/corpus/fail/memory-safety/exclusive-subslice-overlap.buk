@@ -1,18 +1,22 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 21:1
-// expect-error: SEM202 @ 21:1
-// expect-error: SEM202 @ 21:1
-// expect-error: SEM202 @ 21:1
-// expect-error: SEM202 @ 26:5
-// expect-error: SEM202 @ 26:13
-// expect-error: SEM202 @ 27:5
-// expect-error: SEM202 @ 27:14
-// expect-error: SEM202 @ 27:41
-// expect-error: SEM202 @ 28:5
-// expect-error: SEM202 @ 28:14
-// expect-error: SEM202 @ 28:41
-// expect-error: SEM202 @ 29:5
+// expect-error: SEM202 @ 25:1
+// expect-error: SEM202 @ 25:1
+// expect-error: SEM202 @ 25:1
+// expect-error: SEM202 @ 25:1
+// expect-error: SEM202 @ 25:1
+// expect-error: SEM202 @ 25:1
+// expect-error: SEM202 @ 30:5
+// expect-error: SEM202 @ 30:13
+// expect-error: SEM202 @ 31:5
+// expect-error: SEM202 @ 31:14
+// expect-error: SEM202 @ 31:41
+// expect-error: SEM202 @ 32:5
+// expect-error: SEM202 @ 32:14
+// expect-error: SEM202 @ 32:41
+// expect-error: SEM202 @ 33:5
+// BORROW-WITNESS-001 T3.1: each report names the holder live at its witness use; the
+// function-start reports are one per holder ('s' of each arm, 'sx', 'x', 'y').
 // An exclusive subslice is an exclusive reborrow of its span: two live
 // overlapping exclusive subslices are rejected (H-11; it exited 7).
 module Main;

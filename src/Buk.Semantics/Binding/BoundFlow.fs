@@ -218,6 +218,32 @@ module internal BoundFlow =
         | BoundPart.Expression expression -> expressionParts expression |> List.collect partDeferredTargets
         | BoundPart.Statement statement -> statementDeferredTargets statement
 
+    // Each non-wildcard node of a pattern as its subject type and path
+    // (ExecutionBodyDependencies.PatternProjections).
+    let patternProjectionPaths subjectType pattern =
+        let rec paths reversedSteps pattern =
+            let here = [ subjectType, List.rev reversedSteps ]
+
+            match pattern with
+            | BoundWildcard -> []
+            | BoundBinding _
+            | BoundScalarPattern _
+            | BoundBooleanPattern _ -> here
+            | BoundCasePattern(_, caseId, payload) ->
+                here
+                @ (payload
+                   |> List.indexed
+                   |> List.collect (fun (index, child) ->
+                       paths (ExecutionPatternStep.CasePayload(caseId, index) :: reversedSteps) child))
+            | BoundProductPattern(_, fields) ->
+                here
+                @ (fields
+                   |> List.collect (fun (fieldId, child) ->
+                       paths (ExecutionPatternStep.ProductField fieldId :: reversedSteps) child))
+            | BoundAlternativePattern members -> members |> List.collect (paths reversedSteps)
+
+        paths [] pattern
+
     let executionDependencies (function': BoundFunction) =
         let rec expressions value =
             value :: (expressionChildren value |> List.collect expressions)
@@ -227,15 +253,21 @@ module internal BoundFlow =
             |> List.collect statementExpressions
             |> List.collect expressions
 
-        // The execution sites among the visited values: a direct or interface call, or a
-        // callable call (its type). Every other form is no site of its own; `expressions`
-        // already visits its operands (BA3).
+        // The execution sites among the visited values: a direct or interface call, a
+        // callable call (its type), or the pattern projections of an `is` or `match`. Every
+        // other form is no site of its own; `expressions` already visits its operands (BA3).
         let site (value: BoundExpression) =
             match value.Kind with
-            | BoundCall(target, _, _, _) -> Some(ExecutionCall.Ordinary target), None
+            | BoundCall(target, _, _, _) -> Some(ExecutionCall.Ordinary target), None, []
             | BoundInterfaceCall(subject, interfaceId, slot, _, _, _, arguments) ->
-                Some(ExecutionCall.Interface(subject, interfaceId, arguments, slot)), None
-            | BoundCallableCall(callable, _, _, _) -> None, Some callable.Type
+                Some(ExecutionCall.Interface(subject, interfaceId, arguments, slot)), None, []
+            | BoundCallableCall(callable, _, _, _) -> None, Some callable.Type, []
+            | BoundIs(subject, _, pattern, _, _) -> None, None, patternProjectionPaths subject.Type pattern
+            | BoundMatch(subject, _, arms, _) ->
+                None,
+                None,
+                arms
+                |> List.collect (fun arm -> patternProjectionPaths subject.Type arm.Pattern)
             | BoundConstantParameter _
             | BoundAssociatedConstant _
             | BoundInt32Constant _
@@ -269,9 +301,7 @@ module internal BoundFlow =
             | BoundFloatOperation _
             | BoundField _
             | BoundSumCase _
-            | BoundMatch _
             | BoundBlockValue _
-            | BoundIs _
             | BoundFail _
             | BoundCatch _
             | BoundAttempt _
@@ -279,9 +309,10 @@ module internal BoundFlow =
             | BoundAwait _
             | BoundScratchAllocator _
             | BoundPanic
-            | BoundTrap -> None, None
+            | BoundTrap -> None, None, []
 
-        let calls = values |> List.choose (site >> fst)
+        let sites = values |> List.map site
+        let calls = sites |> List.choose (fun (call, _, _) -> call)
 
         let hostEntry = function'.ConcurrencyPrimitive = Some RuntimeHostEntry
 
@@ -298,8 +329,9 @@ module internal BoundFlow =
             if hostEntry then
                 []
             else
-                values |> List.choose (site >> snd) |> List.distinct
+                sites |> List.choose (fun (_, callable, _) -> callable) |> List.distinct
           Types = values |> List.map _.Type |> List.distinct
+          PatternProjections = sites |> List.collect (fun (_, _, projections) -> projections) |> List.distinct
           Intrinsic =
             if hostEntry then
                 Direct
@@ -738,31 +770,56 @@ module internal BoundFlow =
         | BoundTransfer(_, _, nested) -> constructedCase nested
         | _ -> None
 
+    // Whether a pattern matches every value of its type, so the false edge of an `is` test
+    // of a case pattern with such payloads excludes that case.
+    let rec private irrefutable (pattern: BoundPattern) =
+        match pattern with
+        | BoundWildcard
+        | BoundBinding _ -> true
+        | BoundProductPattern(_, fields) -> fields |> List.forall (snd >> irrefutable)
+        | BoundScalarPattern _
+        | BoundBooleanPattern _
+        | BoundCasePattern _
+        | BoundAlternativePattern _ -> false
+
     /// The field updates whose old value needs current empty-case evidence that the body
     /// does not give (a non-Copy union field replacement, language/ownership.md and
-    /// compiler/hir.md), with their ranges. A fact names a place's known case: an `is`
-    /// test adds one on its true edge and an update to a constructed case adds one; a
-    /// store or move of the place's root and every authority-changing effect (a Change
-    /// pass, an environment-changing callable call, an await) removes them; branches and
-    /// match arms each start from the facts before them and a join keeps what every path
-    /// that continues knows; a loop body starts with none. The HIR verifier re-derives the
-    /// same facts (HirOwnershipVerification.verifyEmptyCaseUpdatesWithFacts, HIR044).
+    /// compiler/hir.md), with their ranges. A fact names a place's known case: an `is` test
+    /// adds one on its true edge (an `if` condition or a match guard) and, on its false edge,
+    /// the other case of a two-case union when its payload patterns are irrefutable
+    /// (OwnershipObligations.emptyCaseComplement); an update to a constructed case adds one.
+    /// A store or move of the place's root and every
+    /// authority-changing effect (a Change pass, an environment-changing callable call, an
+    /// await) removes them. Branches and match arms start from the facts before them (an arm
+    /// after a guarded arm also from that guard's false edge), and a join keeps what every
+    /// path that continues knows. A block keeps its facts; a loop's head keeps what every back
+    /// edge keeps (OwnershipObligations.emptyCaseLoop), and after it the facts are those of
+    /// the condition's false edge and of every `break` (EMPTY-CASE-EVIDENCE-001). The HIR
+    /// verifier re-derives the same facts (HirOwnershipVerification.verifyEmptyCaseUpdatesWithFacts,
+    /// HIR044).
     let unprovenEmptyCaseUpdates
         (needsEvidence: TypeId -> bool)
-        (emptyCase: TypeId -> CaseId -> bool)
+        (caseShapes: TypeId -> (CaseId * bool) list)
         (changesEnvironment: TypeId -> bool)
         statements
         =
         let problems = ResizeArray<TextRange * TypeId>()
         let place = emptyCasePlace
 
+        let loops =
+            OwnershipObligations.EmptyCaseLoopFrames<(LocalId * FieldId list) * CaseId>()
+
+        let join = OwnershipObligations.emptyCaseJoin
+
         let invalidate local facts =
             facts |> Set.filter (fun ((root, _), _) -> root <> local)
 
-        let join (paths: Set<(LocalId * FieldId list) * CaseId> option list) =
-            match List.choose id paths with
-            | [] -> None
-            | first :: rest -> Some(List.fold Set.intersect first rest)
+        // Whether the facts prove that a place holds a fieldless case of its union type.
+        let provesEmpty (facts: Set<(LocalId * FieldId list) * CaseId>) destination typeId =
+            destination
+            |> Option.exists (fun destination ->
+                caseShapes typeId
+                |> List.exists (fun (caseId, fieldless) -> fieldless && facts.Contains(destination, caseId)))
 
         let rec effects facts (value: BoundExpression) =
             match value.Kind with
@@ -781,16 +838,9 @@ module internal BoundFlow =
                 else
                     Set.intersect after handled
             | BoundMatch(subject, _, arms, _) ->
-                let after = effects facts subject
-
                 arms
-                |> List.map (fun arm ->
-                    let guarded = arm.Condition |> Option.fold effects after
-                    let reached = effects guarded arm.Value
-
-                    if expressionDiverges arm.Value then None else Some reached)
-                |> join
-                |> Option.defaultValue Set.empty
+                |> List.map (fun arm -> arm.Condition, arm.Value)
+                |> OwnershipObligations.emptyCaseArms refine effects expressionDiverges (effects facts subject)
             | BoundPass(_, Change, _, _, _) -> Set.empty
             | BoundPass(_, Take, true, _, changed)
             | BoundTransfer(true, _, changed) ->
@@ -811,13 +861,34 @@ module internal BoundFlow =
             | false, BoundBinary(left, BoundOr, right) -> refine false (refine false facts left) right
             | true, BoundBinary(left, BoundOr, right) ->
                 Set.intersect (refine true facts left) (refine true (refine false facts left) right)
-            | truth, BoundIs(subject, _, BoundCasePattern(_, caseId, _), _, negated) when truth <> negated ->
+            | truth, BoundIs(subject, _, BoundCasePattern(union, caseId, payload), _, negated) ->
                 let facts = effects facts condition
 
-                place subject
-                |> Option.map (fun path -> Set.add (path, caseId) facts)
+                let known =
+                    if truth <> negated then
+                        Some caseId
+                    elif List.forall irrefutable payload then
+                        OwnershipObligations.emptyCaseComplement (caseShapes union |> List.map fst) caseId
+                    else
+                        None
+
+                Option.map2 (fun path caseId -> Set.add (path, caseId) facts) (place subject) known
                 |> Option.defaultValue facts
             | _ -> effects facts condition
+
+        // A loop's facts after it; a pass's problems replace the previous pass's, so the last
+        // pass, from the loop head, reports (OwnershipObligations.emptyCaseLoop).
+        and loopFacts (condition: BoundExpression option) body facts =
+            let mark = problems.Count
+
+            OwnershipObligations.emptyCaseLoop
+                loops
+                (fun () -> problems.RemoveRange(mark, problems.Count - mark))
+                (fun head -> condition |> Option.map (refine true head) |> Option.defaultValue head)
+                (fun head -> condition |> Option.map (refine false head))
+                (fun start -> sequence start body)
+                facts
+            |> Some
 
         and sequence facts statements =
             match statements with
@@ -829,14 +900,7 @@ module internal BoundFlow =
                         let after = effects (effects facts target) value
                         let destination = place target
 
-                        let oldEmpty =
-                            destination
-                            |> Option.exists (fun destination ->
-                                after
-                                |> Set.exists (fun (known, caseId) ->
-                                    known = destination && emptyCase target.Type caseId))
-
-                        if needsEvidence target.Type && not oldEmpty then
+                        if needsEvidence target.Type && not (provesEmpty after destination target.Type) then
                             problems.Add(range, target.Type)
 
                         let updated =
@@ -851,14 +915,12 @@ module internal BoundFlow =
                         join
                             [ sequence (refine true facts condition) yes
                               sequence (refine false facts condition) no ]
-                    | BoundBlock(body, _) -> sequence facts body |> Option.map (fun _ -> Set.empty)
-                    | BoundWhile(condition, body, _) ->
-                        effects Set.empty condition |> ignore
-                        sequence Set.empty body |> ignore
-                        Some Set.empty
-                    | BoundAwaitFor(body, _)
-                    | BoundLoop(body, _) ->
-                        sequence Set.empty body |> ignore
+                    | BoundBlock(body, _) -> sequence facts body
+                    | BoundWhile(condition, body, _) -> loopFacts (Some condition) body facts
+                    | BoundLoop(body, _) -> loopFacts None body facts
+                    | BoundAwaitFor(body, _) ->
+                        // Each iteration awaits, which removes every fact.
+                        loops.Pass (fun start -> sequence start body) Set.empty |> ignore
                         Some Set.empty
                     | BoundLocalDeclaration(local, _, value, _)
                     | BoundAssignment(local, value, _)
@@ -871,8 +933,12 @@ module internal BoundFlow =
                     | BoundReturn(_, value, _) ->
                         effects facts value |> ignore
                         None
-                    | BoundBreak _
-                    | BoundContinue _ -> None
+                    | BoundBreak _ ->
+                        loops.Break facts
+                        None
+                    | BoundContinue _ ->
+                        loops.Continue facts
+                        None
                     | BoundDefer _ -> Some facts
 
                 next |> Option.bind (fun facts -> sequence facts rest)

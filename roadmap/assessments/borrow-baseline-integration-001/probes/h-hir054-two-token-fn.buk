@@ -1,6 +1,7 @@
 // deps: Std.Kernel
-// expect-verdict: unsupported current internal error HIR054 (invalid Copy read through View), pinned by H
-// C33 writer probe wt9/wt-two-token-fn, copied; its author expects reject SEM351. Owner: Sprint 2 TOTAL-VERIFY (TV-1).
+// expect-verdict: reject SEM351
+// C33 writer probe wt9/wt-two-token-fn, copied. TV-1 removed the HIR054 that masked it; on the tree holding C33 and
+// TOTAL-VERIFY it is SEM351 (BP-R73/BP-R75). Owner: Sprint 2 TOTAL-VERIFY.
 module Main;
 import Std.Kernel.{Discharge};
 

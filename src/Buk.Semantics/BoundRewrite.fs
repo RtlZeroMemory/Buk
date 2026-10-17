@@ -275,6 +275,7 @@ module BoundRewrite =
         | EnvironmentDischarged value -> EnvironmentDischarged(mapping.Type value)
         | Committed value -> Committed(mapping.Function value)
         | Invoked value -> Invoked(mapping.Type value)
+        | Reclaimed value -> Reclaimed(mapping.Type value)
 
     let takeFailures mapping values =
         values

@@ -66,6 +66,13 @@ module internal BorrowExports =
                         covered (coversPlace target inferredTarget) inferredSources sources
                     | BackedBy(target, sources), BackedBy(inferredTarget, inferredSources) ->
                         covered (coversPlace target inferredTarget) inferredSources sources
+                    // FN2: a prior payload is covered by the identical atom, or by an
+                    // exclusive borrow of its token, whose callers keep everything the
+                    // token carries live, its payload's dependencies included.
+                    | PriorBackedBy(target, source), PriorBackedBy(inferredTarget, inferredSource) ->
+                        target = inferredTarget && source = inferredSource
+                    | ExclusiveBorrow(target, sources), PriorBackedBy(inferredTarget, inferredSource) ->
+                        covered (coversPlace target inferredTarget) [ inferredSource ] sources
                     | _ -> false))
 
     /// One function's export verification: the relation catalog and contract state it
@@ -77,6 +84,10 @@ module internal BorrowExports =
         { Catalog: RelationInferenceCatalog
           ContractState: ContractState option
           Template: bool
+          // A body reached only as a closure (MirFacts.closureCaptureParameters): every caller
+          // reads its callable type's contract through the caller default (BP-R105), never as
+          // exact, so the BP-R111 comparison of a stated allocation-backed result skips it.
+          ClosureOnly: bool
           Origins: BorrowOriginFacts
           Recovery: BorrowRecoveryFacts
           State: BorrowCollectedLoans
@@ -451,6 +462,7 @@ module internal BorrowExports =
             (canCarryBorrow Set.empty function'.ResultType
              || recovery.CallableTypes.Contains function'.ResultType
              || (contractState = Some Explicit
+                 && not context.ClosureOnly
                  && recovery.AllocationBackedTypes.Contains function'.ResultType))
             && not returned.IsEmpty
         then
@@ -460,7 +472,7 @@ module internal BorrowExports =
             // of an allocation-backed result that holds no view is compared too (BP-R111): a
             // direct caller reads it as exact, so one that omits a Take transfer or a backing
             // would hide that backing from it (SEM358). An inferred contract is the inference
-            // this check repeats.
+            // this check repeats. A closure body has no direct caller (BP-R158).
             let declared =
                 RelationDescriptor.relations function'.Relations
                 |> List.filter (RelationDescriptor.isRetention >> not)
@@ -484,19 +496,43 @@ module internal BorrowExports =
                             |> Option.map (fun facts -> (block.Id, block.Instructions.Length), facts)
                         | _ -> None)
 
-                returns
-                |> List.tryFind (snd >> outsideSources declared)
-                |> Option.orElse (List.tryHead returns)
-                |> Option.map fst
+                // Every source the first uncovered return reaches is listed, but a backing it
+                // depends on is not stated: a listed borrow source without its `backed_by`
+                // (review O2), which the diagnostic names instead of an outside source.
+                let missingBacking facts =
+                    facts
+                    |> List.exists (function
+                        | BackedBy(target, sources) ->
+                            sources
+                            |> List.exists (fun source ->
+                                declared
+                                |> List.exists (function
+                                    | BackedBy(stated, candidates) ->
+                                        coversPlace stated target
+                                        && candidates |> List.exists (fun candidate -> coversPlace candidate source)
+                                    | _ -> false)
+                                |> not)
+                        | _ -> false)
+
+                match returns |> List.tryFind (snd >> outsideSources declared) with
+                | Some(location, _) -> Some(location, false)
+                | None ->
+                    returns
+                    |> List.tryHead
+                    |> Option.map (fun (location, facts) -> location, missingBacking facts)
 
             match inferred.Value |> Result.toOption |> Option.flatten with
             // A template whose result depends on its type arguments leaves it undescribed
             // (MirSummaryScheduler): each application's body is checked against the
-            // contract its application completes (P3c).
+            // contract its application completes (P3c). So does a template that states a
+            // contract but returns through a slot whose relation an unselected associated
+            // relation fixes (`Self.R`): only an application's conformance gives that call
+            // relations (FORWARDED-LENDING-DEFAULT-ICE-001).
             | None when
                 context.Template
-                && RelationDescriptor.relations function'.Relations
-                   |> List.forall RelationDescriptor.isRetention
+                && (RelationDescriptor.relations function'.Relations
+                    |> List.forall RelationDescriptor.isRetention
+                    || BorrowCalls.callsUnselectedAssociatedRelation context.Origins.Boundary function')
                 ->
                 ()
             | None ->
@@ -516,10 +552,10 @@ module internal BorrowExports =
                      else
                          None)
                 with
-                | Some location ->
+                | Some(location, missingBacking) ->
                     RecoveryProblem.setRule
                         recoveryProblem
-                        (violation ReturnOutsideStatedRelation (Some location))
+                        (violation (ReturnOutsideStatedRelation missingBacking) (Some location))
                         "MIR062 a return lies outside its function's stated result relation"
                 | None ->
                     RecoveryProblem.set recoveryProblem
@@ -682,6 +718,15 @@ module internal BorrowExports =
              | GenerationBound(({ Root = ResultRoot } as target), source) when issue.Kind = GenerationBoundLoan ->
                  targetCovered target && sourceCovered source
              | _ -> false))
+        // FN2: the moved-out entry payload carries what the token's referent held, which
+        // the callee sees as the token parameter's incoming dependencies. The stated atom
+        // is admitted only where inference proves it (statedCovers), so these loans are the
+        // payload's, not a view of the token.
+        || (issue.Kind = ExclusiveLoan
+            || issue.Kind = SharedLoan
+            || issue.Kind = BackingLoan)
+           && (RelationDescriptor.priorPayloads function'.Relations
+               |> List.exists (fun (target, source) -> targetCovered target && sourceCovered source))
 
     // A Take parameter's storage dies with the callee: a result backed by it
     // escapes, although its supplied value's dependencies may transfer (BA1).
@@ -1083,6 +1128,7 @@ module internal BorrowExports =
         (catalog: RelationInferenceCatalog)
         (contractState: ContractState option)
         (template: bool)
+        (closureOnly: bool)
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
         (state: BorrowCollectedLoans)
@@ -1096,6 +1142,7 @@ module internal BorrowExports =
             { Catalog = catalog
               ContractState = contractState
               Template = template
+              ClosureOnly = closureOnly
               Origins = origins
               Recovery = recovery
               State = state

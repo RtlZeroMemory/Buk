@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// BA11 census neighbour twin (T4.1): the result keeps the transferred span's loan.
+module Main;
+struct Held { S: Span[u8]; }
+interface Wrapper { func Wrap(self, take s: Span[u8]): Held { return Held { S: s }; } }
+struct Plain { Tag: u8; }
+conform Plain to Wrapper { }
+func Through[W](wrapper: W, take s: Span[u8]): Held requires W: Wrapper { return wrapper.Wrap(take s); }
+export func Main(): i32
+{
+    var a: [u8; 2] = [42; 2];
+    let p = Plain { Tag: 1 };
+    let r = Through(p, take a.AsSpan());
+    a[0] = 7;
+    return i32.From(r.S[0]);
+}

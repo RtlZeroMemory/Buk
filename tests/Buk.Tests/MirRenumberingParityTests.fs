@@ -9,14 +9,15 @@
 // types' ID1 keys omitted, generated names erased to their kind. Every sealed-MIR parity golden
 // row (t1-4, t3-2, t3-3 Primitive, t1-6 Specialized, t1-5 SemanticGeneric and Instantiated, which
 // are also t3-fp1's rows), the sealed-phase program of StructuralFingerprintTests and
-// SealedShapeParityTests, and DenseParityTests' pinned borrow cases (t3-7: admission and conflicts
-// with their work) are compared with the same form of the parent commit 68061041
-// (tests/fixtures/perf-parity/t4-5.json, computed by this code from the parent's rank texts).
+// SealedShapeParityTests, and DenseParityTests' pinned borrow cases (t3-7: admission and the build's
+// SemanticGeneric rejections with their work, re-captured by EXPLAIN-BORROW-QUERY-001, BP-R128) are
+// compared with the same form of the parent commit 68061041 (tests/fixtures/perf-parity/t4-5.json,
+// computed by this code from the parent's rank texts).
 // Why and how:
 // The sprint's sealed-MIR goldens were re-captured once in place (FP1, R90, R91). This form is
 // invariant under exactly the decided changes that moved them (T4.5's function-local numbering,
 // T4.6's MIR stable keys, ID1's generated names and keys), so equal forms prove that nothing else
-// moved; the rows that differ are listed with their decision (DS1's conflict order; C5's
+// moved; the rows that differ are listed with their decision (C5's
 // capsule positions, compared in a position-free form). A local outside every function scope is
 // rendered raw, so an unscoped table would make the forms differ instead of hiding a change.
 namespace Buk.Tests
@@ -338,7 +339,13 @@ module internal MirRenumbering =
                         match session.MirGeneric() with
                         | Ok body ->
                             let mutable work = 0L
-                            let conflicts = Pipeline.borrowConflictsWithWork (fun () -> work <- work + 1L) body
+                            // The build's SemanticGeneric rejections (EXPLAIN-BORROW-QUERY-001).
+                            let conflicts =
+                                Pipeline.semanticGenericRejectionsWithWork
+                                    Production
+                                    (MirWork.unmetered (fun () -> work <- work + 1L) ignore)
+                                    body
+
                             box (box conflicts, box work)
                         | Error problems -> box (sprintf "%A" problems)
 
@@ -355,28 +362,28 @@ module internal MirRenumbering =
         | _ -> invalidArg (nameof group) "unknown sealed MIR parity group"
 
 module internal MirRenumberingParity =
-    // DS1 (T4.4, R87 amended, R88): the canonical conflict order changes the conflict list (and
-    // g4b2b2's single SEM202 message) of these pinned borrow cases; a DIAG-alone dump at 529caafa
-    // reproduces each, admission is unchanged otherwise.
-    let ds1Rows =
-        [ "t3-7/fail/borrow-fix-g10b2b/g10b2b-readline-scratch-outer-reader-escapes.buk"
-          "t3-7/fail/borrow-fix-g4b2b2/g4b2b2-mustdrop-for-take-view-after-next.buk"
-          "t3-7/fail/borrow-fix-g4b2b5/g4b2b5-fresh-span-aggregate-source-live.buk"
-          "t3-7/fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-union-holder.buk"
-          "t3-7/fail/borrow-fix-g6b/rr20-take-self-caller-backing-rejected.buk"
-          "t3-7/fail/borrow-precision/callback-stored-view-source-write.buk"
-          "t3-7/fail/borrow-precision/g2c-capture-view-store-owner-conflict.buk" ]
-
     // C5 (ID1, SYNTAX): capsule positions are file-relative, which reorders the instances this
     // case materializes from Std capsules (their FunctionIds); its position-free form, with
     // FunctionIds, origin offsets and order erased, equals the parent's (`c5/<row>` in t4-5).
     let c5Rows = [ "t1-6/run/memory-safety/carried-loan-channel-create.buk" ]
 
     let check group partition partitions =
-        let parent = PrimitiveParity.golden "t4-5"
 
         let actual =
             MirRenumbering.rows group partition partitions MaterializationParityTests.Sources
+
+        // The t3-7 rows hash the build's SemanticGeneric rejections, explain borrow's one producer
+        // (EXPLAIN-BORROW-QUERY-001, ruling BP-R128); they alone are re-captured, by
+        // `BUK_PERF_PARITY_CAPTURE=1` over this group (the `#explain-borrow` note).
+        if
+            group = "t3-7"
+            && Environment.GetEnvironmentVariable "BUK_PERF_PARITY_CAPTURE" = "1"
+        then
+            actual
+            |> List.map (fun (row, form: MirRenumbering.Form) -> row, form.Decided)
+            |> PrimitiveParity.writeGolden "t4-5" true
+
+        let parent = PrimitiveParity.golden "t4-5"
 
         let expected =
             parent.Keys
@@ -406,7 +413,9 @@ module internal MirRenumberingParity =
             |> Set.ofList
 
         // Exactly the listed rows differ in the decided form: anything else is an undecided change.
-        Assert.Equal<Set<string>>(Set.intersect expected (Set.ofList (ds1Rows @ c5Rows)), differing)
+        // The t3-7 rows were re-captured for explain borrow's producer (BP-R128), so DS1's rows
+        // no longer differ from the file.
+        Assert.Equal<Set<string>>(Set.intersect expected (Set.ofList c5Rows), differing)
 
         for row, form in actual do
             if List.contains row c5Rows then

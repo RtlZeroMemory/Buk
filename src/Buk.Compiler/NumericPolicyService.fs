@@ -138,7 +138,13 @@ module internal NumericPolicyService =
             && text value.Stage
             && text value.Message
             && Option.forall range value.Range
-            && values range value.Related
+            && values
+                (fun (related: SemanticRelatedV1) ->
+                    present related
+                    && related.Start >= 0
+                    && related.Length >= 0
+                    && text related.Label)
+                value.Related
             && values (fun _ -> true) value.Notes
 
         let file (value: NumericPolicyFileV1) =
@@ -355,7 +361,8 @@ module internal NumericPolicyService =
                                     { Key = path
                                       Limit = "syntax-characters"
                                       Maximum = limits.MaxSyntaxCharacters
-                                      Observed = int64 characters }
+                                      Observed = int64 characters
+                                      Location = None }
                             )
                         else
                             let tree = Parser.parseWithCancellation cancellation source
@@ -370,6 +377,7 @@ module internal NumericPolicyService =
                                       Range = Some problem.Range
                                       Message = problem.Message
                                       Related = []
+                                      Fixes = []
                                       Notes = [] })
 
                             Ok
@@ -693,7 +701,8 @@ module internal NumericPolicyService =
                                 { Key = path
                                   Limit = "numeric-report-bytes"
                                   Maximum = maximum
-                                  Observed = int64 bytes.Length }
+                                  Observed = int64 bytes.Length
+                                  Location = None }
                         )
                     else
                         Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
@@ -724,7 +733,8 @@ module internal NumericPolicyService =
                         { Key = path
                           Limit = "numeric-report-bytes"
                           Maximum = maximum
-                          Observed = stream.Length }
+                          Observed = stream.Length
+                          Location = None }
                 )
             else
                 let bytes = Array.zeroCreate<byte> (int stream.Length)

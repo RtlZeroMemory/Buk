@@ -69,9 +69,7 @@ module internal ProjectionCodec =
         | :? FormatException -> Error(Malformed "BKI103 invalid base64 string")
         | :? DecoderFallbackException -> Error(Malformed "BKI104 invalid UTF-8")
 
-    let decodeRows (bytes: byte array) =
-        let value = utf8.GetString bytes
-
+    let private splitRows (value: string) =
         if value = "\n" then
             Ok []
         elif not (value.EndsWith('\n')) || value.Contains('\r') || value.Length = 0 then
@@ -85,6 +83,17 @@ module internal ProjectionCodec =
                 Error(Malformed "BKI139 oversized or empty row set")
             else
                 Ok rows
+
+    // Every row-based section is read here, during verify and lazy loads alike, outside the
+    // archive reader's own handler: invalid UTF-8 is a located BKI104, never an exception.
+    let decodeRows (bytes: byte array) =
+        let decoded =
+            try
+                Ok(utf8.GetString bytes)
+            with :? DecoderFallbackException ->
+                Error(Malformed "BKI104 invalid UTF-8")
+
+        decoded |> Result.bind splitRows
 
     let hashText (value: string) =
         ContentHash.ofBytes (utf8.GetBytes value)
@@ -322,6 +331,10 @@ module internal ProjectionCodec =
                 parsePlace place
                 |> Result.bind (fun place ->
                     parsePlace source |> Result.map (fun source -> GenerationBound(place, source)))
+            | [| "prior"; place; source |] ->
+                parsePlace place
+                |> Result.bind (fun place ->
+                    parsePlace source |> Result.map (fun source -> PriorBackedBy(place, source)))
             | [| "disjoint"; left; right |] ->
                 parsePlace left
                 |> Result.bind (fun left -> parsePlace right |> Result.map (fun right -> Disjoint(left, right)))
@@ -411,6 +424,7 @@ module internal ProjectionCodec =
         | EnvironmentDischargedContract key -> "e:" + StableKey.value key
         | CommittedContract key -> "c:" + StableKey.value key
         | InvokedContract key -> "i:" + StableKey.value key
+        | ReclaimedContract key -> "k:" + StableKey.value key
 
     /// The canonical order of take-failure dispositions (decision ID1b): parameters by index and
     /// each parameter's dispositions by their stable-key spelling, never by a dense semantic ID.
@@ -423,6 +437,18 @@ module internal ProjectionCodec =
             dispositions
             |> List.sortWith (fun left right ->
                 String.CompareOrdinal(encodeTakeFailureDisposition left, encodeTakeFailureDisposition right)))
+
+    /// Whether take-failure rows are in their one canonical form (canonicalTakeFailures): each
+    /// parameter once, each parameter's dispositions distinct and in canonical order. The index
+    /// and capsule verifiers check this form, never a structural sort of the contract cases,
+    /// which orders a Returned before a Committed disposition the other way (TV-12b).
+    let isCanonicalTakeFailures (rows: (int * TakeFailureDispositionContract list) list) =
+        let indexes = rows |> List.map fst
+
+        indexes = List.distinct indexes
+        && (rows
+            |> List.forall (fun (_, dispositions) -> dispositions = List.distinct dispositions))
+        && rows = canonicalTakeFailures rows
 
     /// Decoded take-failure rows in canonical parameter order: indexes increasing, each at most
     /// once (canonicalTakeFailures, decision ID1b); any other order is refused (BKI154).
@@ -1302,6 +1328,7 @@ module internal ProjectionCodec =
                                         | 'e' -> Ok(EnvironmentDischargedContract key)
                                         | 'c' -> Ok(CommittedContract key)
                                         | 'i' -> Ok(InvokedContract key)
+                                        | 'k' -> Ok(ReclaimedContract key)
                                         | _ -> invalid ())
                                 | _ -> invalid ())
                             >> collect
@@ -2609,6 +2636,7 @@ module internal ProjectionCodec =
                                         | 'e' -> Ok(EnvironmentDischargedContract key)
                                         | 'c' -> Ok(CommittedContract key)
                                         | 'i' -> Ok(InvokedContract key)
+                                        | 'k' -> Ok(ReclaimedContract key)
                                         | _ -> Error(Malformed "BKI154 invalid take-failure disposition"))
                                 | _ -> Error(Malformed "BKI154 invalid take-failure disposition"))
                             >> collect

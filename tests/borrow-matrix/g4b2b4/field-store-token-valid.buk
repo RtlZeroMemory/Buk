@@ -1,5 +1,4 @@
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM351 a held token stored into a local's field is read as an escape (G4B2B3 backlog; open after G4B2B4)
 // G4B2B4 consumer: a held token stored into a local's field moves it out of the holder (SEM117 if the holder's field is read again); the field is read.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

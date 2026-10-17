@@ -70,7 +70,9 @@ MutableSpan[T] and similar values are MoveOnly write tokens. Passing a directly
 held token by Look lends exclusive referent authority, while Change can also
 replace its descriptor; assignment moves the token. Look access through a
 containing value yields a shared downgrade that cannot write, even after
-forwarding; a value that stores such a downgrade, or a copy of a token stored
+forwarding. A write through a reassigned local reads the values that reach the write: a
+directly held token stored there keeps its authority for the uses it reaches, and a path that
+may hold the downgrade keeps the write rejected. A value that stores such a downgrade, or a copy of a token stored
 out of a Change parameter, cannot leave the function as a
 result, a failure value or a Take or Change argument. Overlapping backing determines conflicts across aliases; proven
 disjoint subviews may write independently. A returned subview keeps the loan of
@@ -90,6 +92,8 @@ paths:
 - `SharedBorrow(place, finite sources)`;
 - `ExclusiveBorrow(place, finite sources)`;
 - `BackedBy(place, finite sources)`;
+- `PriorBackedBy(place, Change input)`, spelled `prior_backed_by(result, slot)`
+  (decision FN2);
 - `InvalidatedBy(place, boundary event)`;
 - `RetainedUntil(place, owner or operation)`;
 - `GenerationBound(place, binder or owner)`;
@@ -104,6 +108,17 @@ loans; it neither copies the referent nor erases a dependency. Nested product/su
 paths inside an opaque collection normalize at its valid public prefix while
 preserving every distinct backing origin. Internal initializer field names do
 not become public collection members.
+
+`PriorBackedBy(result, slot)` (decision FN2) says the result is the payload the
+Change input `slot`, a directly held write token, held at entry: the result
+carries what that payload carried and borrows nothing of the token place, so a
+caller may write through the token while the result lives. It is inferred only
+for the moved-out payload of a `Replace` whose token provably still names its
+entry referent, with no store, `Replace` or write through it on any path before;
+a rebinding, alias, second `Replace`, loop or unknown lineage refuses it and the
+result reads as the token's exclusive borrow, its sound upper bound. EL1 never
+reads it by default, it refines only an identical atom, and through a further
+call it reads as the token's exclusive borrow.
 
 `Disjoint` means the two named public places cannot overlap under the published
 contract. It exists so independently returned exclusive views remain usable
@@ -137,11 +152,16 @@ it states, so a default body that borrows into such a result needs them stated.
 The reading:
 
 - the sources are the parameters that can lend, plus a callable's environment
-  by invocation mode (shared for Look, exclusive for Change, none for `take`);
-  `change` parameters, directly held write tokens passed by Look, and a Change
-  invocation's environment are exclusive-capable;
+  by invocation mode (shared for Look, exclusive for Change, none for `take`),
+  plus every Take input whose type can carry a borrow (a `take self` receiver
+  included), which is a transfer source (decision BA11): it lends nothing of
+  its own storage, and the result keeps what the supplied value carries
+  (`backed_by(result, input)`, BA1); `change` parameters, directly held write
+  tokens passed by Look, a Change invocation's environment and a Take input
+  that can carry a writable borrow are exclusive-capable;
 - a writable path with exactly one exclusive-capable source is exclusive from
-  it, and read-only sources don't count for that path;
+  it, and read-only sources don't count for that path; when that source is a
+  transfer, the path is only backed by it;
 - a read-only path is shared from every source, `change` sources included
   (EL1a);
 - a writable path with two or more exclusive-capable sources, or a path with no
@@ -152,7 +172,13 @@ The reading:
 Stated facts keep their paths; only undescribed paths are read, and missing
 facts are never read as independence. An interface slot stores its reading in
 its descriptor, so an implied slot and its equivalent annotation are one
-contract. Callable-type identity carries the completed EL1 reading
+contract. A slot whose types are not known at its declaration (one over `Self`
+or an interface parameter, such as `From[T]`'s `From(take value: T): Self`)
+describes nothing there; at each conformance, where the member's types are
+concrete, its transfer paths read as BA11 states (a path backed by Take inputs
+alone), and conformance admission and every call through the slot read that
+one completion. Its other paths stay undescribed: a member that borrows into
+them does not refine the slot. Callable-type identity carries the completed EL1 reading
 ([CALLABLE-IDENTITY-EL1-001](../roadmap/slices/CALLABLE-IDENTITY-EL1-001.md)):
 an implied reading and its equivalent annotation have one type and `.bki` key,
 including invariant positions, declaration-order cycles and generic
@@ -336,6 +362,19 @@ Use(change right); // accepted through authenticated Disjoint(left, right)
 
 Partition IDs, range-analysis state, and proof traces are local compiler facts;
 only stable `Disjoint` conclusions cross package boundaries.
+
+A published `Disjoint` conclusion is producer-trusted (FN7). The producer must
+prove it when the library is built: a declared `disjoint(result.Left,
+result.Right)` that is not produced by distinct exclusive loans is MIR061
+(`BorrowExports.disjointAuthenticated`), pinned by `DisjointTrustBoundaryTests`
+"Disjoint negative: an overlapping-result producer is refused when the library
+is built". A source-free consumer then relies on the published fact without the
+library's source: "Disjoint positive: a source-deleted SplitBoth library is
+accepted source-free and runs" (42 natively and in a
+`poison-quarantine-v1` build, and the consumer that reads the holder while the
+split views live stays SEM202). A well-formed change of a published conclusion
+under the trusted signer is not detectable by the consumer; that is the
+producer-trust boundary, not a consumer check.
 
 ## Discriminant-sensitive places and strong updates
 

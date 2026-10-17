@@ -9,7 +9,7 @@ param(
     [Parameter(Position = 0)]
     [ValidateSet('help', 'context', 'slice-start', 'slice-pr', 'identity', 'build', 'test', 'format', 'check',
         'validate', 'land', 'publish', 'slot', 'grants', 'locks', 'scalars', 'truth', 'doctor', 'clean', 'restore', 'harness-test',
-        'measure', 'scale', 'trx-summary', 'numeric-policy', 'linux-test', 'profile-step', 'train-enqueue', 'train-leave', 'train-status', 'train')]
+        'measure', 'scale', 'trx-summary', 'numeric-policy', 'linux-test', 'profile-step', 'train-enqueue', 'train-leave', 'train-status', 'train', 'fuzz')]
     [string] $Command = 'help',
     [switch] $Check,            # format/numeric-policy: verify only
     [switch] $Locked,           # restore: lock-file mode
@@ -53,6 +53,10 @@ param(
     [ValidateRange(1, 1000000)] [int[]] $PathologyStatements,   # scale pathology: let statements per function and shape (default 8000)
     [switch] $PathologyGrowth,  # scale pathology: counts 1000/2000/4000/8000 and growth exponents
     [string] $Trx,              # trx-summary: the xUnit TRX to summarize
+    [string] $Target,           # fuzz: relation, borrow-program or bki-relation
+    [string] $Control,          # fuzz: a control of tests/fuzz/controls/controls.json
+    [ValidateRange(0, 100000000)] [int] $Cases = 0,      # fuzz: case budget
+    [ValidateRange(0, 604800)] [int] $Seconds = 0,       # fuzz: time budget
     [string] $Step,             # profile-step (internal)
     [string] $Profile,          # validate/profile-step: a profile of development/agent-workflow-profiles.json
     [string] $Output,
@@ -111,6 +115,7 @@ $script:CommandHelp = @(
     @{ group = 'maintenance'; command = 'harness-test'; text = 'Harness self-tests (-WithCompiler adds real-compiler fixtures).'; example = 'harness-test [-WithCompiler]' }
     @{ group = 'tools'; command = 'measure'; text = 'Time one compiler invocation; -Mode session -Requests also records fresh-request operation latency in a retained session.'; example = 'measure -Mode native -Manifest <buk.toml> -Output <sample.json> [-Optimization o2] [-BuildOut <dir>] | measure -Mode session -Requests -Manifest <buk.toml> -Output <sample.json>' }
     @{ group = 'tools'; command = 'scale'; text = 'Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; private Std.Kernel edit and prepared Std (std); chained/independent/generic statement growth (pathology); shared-view loan widths and genuine summary rings with controls (borrow). Borrow/pathology are cold one-shot only; measure -Trace supplies separate diagnostic traces. Supplementary generated Buk/Rust scaling and retained sessions; private caches and optional historical compiler.'; example = 'scale [-Workloads scale,bsum,rift,weave,std,pathology,borrow] [-ViaHost] [-Sizes 1000,5000] [-PathologyStatements 1000,8000 | -PathologyGrowth] [-LoanCounts 8,32,64] [-SummaryMembers 2,8,32] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]' }
+    @{ group = 'tools'; command = 'fuzz'; text = 'Borrow fuzz (BORROW-CORE-001 T2.14): a recorded soak of one target on the verified build, or one negative control (a tracked patch built into a private image) that must be detected within the case budget.'; example = 'fuzz -Target relation|borrow-program|bki-relation -Cases <n> -Seconds <s> [-Seed 1] [-Output <dir>] | fuzz -Control <name> -Cases <n> -Seconds <s>' }
     @{ group = 'tools'; command = 'trx-summary'; text = 'Summarize an xUnit TRX: wall, test-seconds, concurrency per minute, classes, corpus by mode (plan §6 M4).'; example = 'trx-summary -Trx <run.trx> -Output <summary.json>' }
     @{ group = 'tools'; command = 'numeric-policy'; text = 'Numeric-policy report for lib (-Strict), or -Check an existing report.'; example = 'numeric-policy [-Strict] [-Output <report.json>] | numeric-policy -Check -Output <report.json>' }
     @{ group = 'tools'; command = 'linux-test'; text = 'Build and test a committed copy of the candidate in the pinned Linux container.'; example = 'linux-test -Slice native' }
@@ -1609,6 +1614,262 @@ function Invoke-Measure {
     Write-Host "PASS measure: $measureMode wall=$([math]::Round($timer.Elapsed.TotalMilliseconds, 1))ms"
 }
 
+# ---- Fuzz (BORROW-CORE-001 T2.14) ----
+
+# The borrow fuzz targets. FUZZ-001's general targets (parser, bki, mir) extend this list.
+$script:FuzzTargets = @('relation', 'borrow-program', 'bki-relation')
+$script:FuzzControlSchema = 'buk.fuzz-controls.v1'
+$script:FuzzRecordSchema = 'buk.fuzz-record.v1'
+
+function Get-FuzzControls([string] $Root = $script:RepositoryRoot) {
+    $path = Join-Path $Root 'tests/fuzz/controls/controls.json'
+    $manifest = Read-Json $path
+    if ($manifest.schemaVersion -cne $script:FuzzControlSchema) { throw "unsupported fuzz control manifest: $path" }
+    foreach ($control in @($manifest.controls)) {
+        if ($control.name -cnotmatch '\A[a-z0-9][a-z0-9-]*\z' -or $control.kind -cnotin @('fuzz', 'test') -or -not $control.patch) { throw "invalid fuzz control: $($control | ConvertTo-Json -Compress)" }
+        if ($control.kind -ceq 'fuzz' -and ($script:FuzzTargets -cnotcontains $control.target -or -not @($control.detect).Count)) { throw "fuzz control $($control.name) names no target or detection kind" }
+        if ($control.kind -ceq 'test' -and -not $control.filter) { throw "test control $($control.name) names no filter" }
+    }
+    return @($manifest.controls)
+}
+
+function Get-FuzzControl([string] $Name) {
+    $controls = @(Get-FuzzControls)
+    $control = @($controls | Where-Object { $_.name -ceq $Name })
+    if ($control.Count -ne 1) { throw "unknown fuzz control '$Name'; tests/fuzz/controls/controls.json lists: $(@($controls.name) -join ', ')" }
+    return $control[0]
+}
+
+# Runs git outside every repository: the ceiling stops discovery at the image's parent,
+# so `git apply` patches the export instead of this worktree.
+function Invoke-GitOutsideRepository([string] $Directory, [string[]] $Arguments) {
+    $prior = $env:GIT_CEILING_DIRECTORIES
+    try {
+        $env:GIT_CEILING_DIRECTORIES = Split-Path -Parent $Directory
+        $output = & git -C $Directory @Arguments 2>&1
+        return [pscustomobject]@{ exitCode = $LASTEXITCODE; output = ($output | Out-String) }
+    } finally { $env:GIT_CEILING_DIRECTORIES = $prior }
+}
+
+# The private Release image of one control: HEAD's tree (roadmap/ excluded) exported with
+# `git archive`, the control's tracked patch applied and the solution built into the export's
+# own outputs. The image is cached by (patch hash, tree); a patch that no longer applies fails.
+function Get-FuzzControlImage($Control) {
+    if ((Invoke-HarnessGit @('status', '--porcelain', '--untracked-files=no')).Trim()) { throw 'fuzz -Control needs a committed candidate: its image is HEAD plus the control patch' }
+    $tree = (Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim()
+    $patch = Join-Path $script:RepositoryRoot "tests/fuzz/controls/$($Control.patch)"
+    if (-not (Test-Path -LiteralPath $patch -PathType Leaf)) { throw "control patch is missing: $patch" }
+    $patchSha256 = Get-FileSha256 $patch
+    $key = (Get-JsonIdentity ([ordered]@{ tree = $tree; patch = $patchSha256 })).Substring(0, 16)
+    $directory = Join-Path $script:RepositoryRoot ".buk/fuzz/images/$([IO.Path]::GetFileNameWithoutExtension($Control.patch))-$key"
+    $marker = Join-Path $directory 'fuzz-control-image.json'
+    if (Test-Path -LiteralPath $marker -PathType Leaf) { Write-Host "FUZZ control image reused: $directory"; return Read-Json $marker }
+    if (Test-Path -LiteralPath $directory) { Remove-Item -LiteralPath $directory -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $directory | Out-Null
+    $archive = "$directory.tar"
+    try {
+        $null = Invoke-HarnessGit @('archive', '--format=tar', '-o', $archive, 'HEAD', '--', '.', ':(exclude)roadmap')
+        & tar -xf $archive -C $directory
+        if ($LASTEXITCODE -ne 0) { throw "could not extract the control export $archive" }
+    } finally { if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force } }
+    $check = Invoke-GitOutsideRepository $directory @('apply', '--check', $patch)
+    if ($check.exitCode -ne 0) { throw "control patch $($Control.patch) no longer applies to HEAD; refresh it against the current owner:`n$($check.output)" }
+    $apply = Invoke-GitOutsideRepository $directory @('apply', $patch)
+    if ($apply.exitCode -ne 0) { throw "control patch $($Control.patch) failed to apply:`n$($apply.output)" }
+    $solution = Join-Path $directory 'Buk.sln'
+    if ((Invoke-Dotnet @('restore', $solution, '--locked-mode') "control image $($Control.name) restore") -ne 0) { throw "control image $($Control.name) failed to restore" }
+    if ((Invoke-Dotnet @('build', $solution, '--configuration', 'Release', '--no-restore') "control image $($Control.name)") -ne 0) { throw "control image $($Control.name) failed to build" }
+    $suffix = Get-ReleaseTargetSuffix
+    $compiler = [IO.Path]::Combine($directory, 'src', 'Buk.Compiler', 'bin', 'Release', $suffix, (Get-CompilerHostName))
+    $assembly = [IO.Path]::Combine($directory, 'tests', 'Buk.Tests', 'bin', 'Release', $suffix, 'Buk.Tests.dll')
+    $image = [ordered]@{
+        patch = "tests/fuzz/controls/$($Control.patch)"
+        patchSha256 = $patchSha256
+        sourceTree = $tree
+        directory = $directory
+        compiler = $compiler
+        compilerSha256 = Get-FileSha256 $compiler
+        testAssemblySha256 = Get-FileSha256 $assembly
+    }
+    Write-HarnessJson $marker $image
+    return Read-Json $marker
+}
+
+# Runs one test selection with extra environment variables, against the checkout's verified
+# build (evidence recorded like `test`) or against a control image (its own outputs).
+function Invoke-FuzzTests([string] $Filter, [hashtable] $Environment, $Image, [string] $ResultsDirectory) {
+    $prior = @{}
+    foreach ($name in $Environment.Keys) { $prior[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $Environment[$name]) }
+    try {
+        if (-not $Image) { Invoke-Tests $Filter; return }
+        $priorCompiler = $env:BUK_COMPILER_PATH
+        try {
+            $env:BUK_COMPILER_PATH = $Image.compiler
+            $project = Join-Path $Image.directory 'tests/Buk.Tests/Buk.Tests.fsproj'
+            $exit = Invoke-Dotnet @('test', $project, '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $ResultsDirectory, '--blame-hang-timeout', $script:TestHangTimeout, '--blame-hang-dump-type', 'none', '--filter', $Filter) "control image $($Image.patch) tests"
+        } finally { $env:BUK_COMPILER_PATH = $priorCompiler }
+        if ($exit -ne 0) { throw "control image $($Image.patch): the selection failed" }
+        if ((Get-FileSha256 $Image.compiler) -cne $Image.compilerSha256) { throw "control image $($Image.patch) changed during its run" }
+    } finally { foreach ($name in $Environment.Keys) { [Environment]::SetEnvironmentVariable($name, $prior[$name]) } }
+}
+
+# One run of a fuzz target; returns its fuzz-run.json.
+function Invoke-FuzzTarget([string] $Target, [string] $Directory, [int] $RunSeed, [int] $RunCases, [int] $RunSeconds, [string] $ControlName, $Image, [string[]] $Detect = @()) {
+    New-Item -ItemType Directory -Force -Path $Directory | Out-Null
+    if ($Target -ceq 'borrow-program') { return Invoke-BorrowProgramFuzz $Directory $RunSeed $RunCases $RunSeconds $ControlName $Image }
+    $environment = @{
+        BUK_FUZZ_TARGET = $Target; BUK_FUZZ_SEED = "$RunSeed"; BUK_FUZZ_CASES = "$RunCases"; BUK_FUZZ_SECONDS = "$RunSeconds"
+        BUK_FUZZ_OUTPUT = $Directory; BUK_FUZZ_CONTROL = $ControlName; BUK_FUZZ_DETECT = ($Detect -join ',')
+    }
+    Invoke-FuzzTests 'FullyQualifiedName~FuzzSoakTests.soak' $environment $Image (Join-Path $Directory 'results')
+    $record = Join-Path $Directory 'fuzz-run.json'
+    if (-not (Test-Path -LiteralPath $record -PathType Leaf)) { throw "fuzz target $Target wrote no run record ($record)" }
+    $run = Read-Json $record
+    # The bki-relation soak's genuine twin writes its admitted and refused counts beside the run.
+    $twin = Join-Path $Directory 'genuine-twin.json'
+    if (Test-Path -LiteralPath $twin -PathType Leaf) { $run | Add-Member -NotePropertyName genuineTwin -NotePropertyValue (Read-Json $twin) }
+    return $run
+}
+
+# The finding kind of one borrow-program case of the first (4-worker) run against its 1-worker
+# twin, or $null. Soundness and crash classes, an unlocated family rejection, a twin that
+# disagrees with its base (including a source-free twin), a case without a verdict and any
+# disagreement between the two runs are findings; other precision classes are observations.
+function Get-BorrowProgramFindingKind($Record, $Other, [string] $Shape, [string] $OtherShape) {
+    $family = $Record.id -match '(^|/)f-[^/]+$'
+    if ($Record.class -cin @('wrong-code', 'internal-error', 'tool-error', 'twin-mismatch', 'no-verdict')) { return $Record.class }
+    if ($family -and $Record.class -ceq 'wrong-diagnostic') { return 'unlocated-rejection' }
+    if (-not $Other -or $Shape -cne $OtherShape) { return 'nondeterministic' }
+    return $null
+}
+
+# The verdict of one fuzz run. A soak is clean only when it completed its whole case budget with
+# no finding. A control is detected only when it showed a detection kind and its production
+# replay completed every replayed case with no finding of any kind.
+function Get-FuzzVerdict($Run, [int] $RunCases, $Control, $Production, [int] $ReplayCases) {
+    if (-not $Control) {
+        if (@($Run.findings).Count) { return 'findings' }
+        if ([int] $Run.completed -lt $RunCases) { return 'incomplete' }
+        return 'clean'
+    }
+    if (-not @($Run.findings | Where-Object { @($Control.detect) -ccontains $_.kind }).Count) { return 'not-detected' }
+    if (@($Production.findings | Where-Object { @($Control.detect) -ccontains $_.kind }).Count) { return 'production-shows-detection-kind' }
+    if (@($Production.findings).Count) { return 'production-findings' }
+    if ([int] $Production.completed -lt $ReplayCases) { return 'production-incomplete' }
+    return 'detected'
+}
+
+# The borrow-program target: tools/borrow-matrix.ps1 generates `fuzz:<cases>` (half model rows
+# with their metamorphic and source-free twins, half notCovered family cases), builds each case
+# in-process and runs every accepted case natively under the T1.4 oracle. A second run with one
+# worker must agree case by case (determinism). Findings are the soundness and crash classes
+# (wrong-code, internal-error, tool-error), an unlocated rejection of a family case and any
+# disagreement between the two runs; precision classes of model rows are recorded as observations.
+function Invoke-BorrowProgramFuzz([string] $Directory, [int] $RunSeed, [int] $RunCases, [int] $RunSeconds, [string] $ControlName, $Image) {
+    $root = if ($Image) { $Image.directory } else { $script:RepositoryRoot }
+    $exits = [ordered]@{}
+    $runs = foreach ($jobs in @(4, 1)) {
+        $output = Join-Path $Directory "matrix-jobs$jobs"
+        $prior = $env:GIT_CEILING_DIRECTORIES
+        try {
+            if ($Image) { $env:GIT_CEILING_DIRECTORIES = Split-Path -Parent $root }
+            Push-Location $root
+            try {
+                & pwsh -NoProfile -File (Join-Path $root 'tools/borrow-matrix.ps1') run -Selection "fuzz:$RunCases" -Seed $RunSeed -Twins -Jobs $jobs -Output $output -FailOn 'stale-known-failure' | Out-Host
+                $exits["jobs$jobs"] = $LASTEXITCODE
+            }
+            finally { Pop-Location }
+        } finally { $env:GIT_CEILING_DIRECTORIES = $prior }
+        $results = Join-Path $output 'results.json'
+        if (-not (Test-Path -LiteralPath $results -PathType Leaf)) { throw "borrow-program fuzz: the matrix run wrote no results ($output)" }
+        , @((Read-Json $results).cases)
+    }
+    $first, $second = $runs
+    $byId = @{}
+    foreach ($record in $second) { $byId[$record.id] = $record }
+    $shape = { param($Record) "$($Record.class)|$($Record.outcome.kind)|$($Record.outcome.runExit)|$(@($Record.outcome.diagnostics | ForEach-Object { $_.id }) -join ',')" }
+    $findings = [Collections.Generic.List[object]]::new()
+    $observations = [Collections.Generic.SortedDictionary[string, int]]::new([StringComparer]::Ordinal)
+    for ($index = 0; $index -lt $first.Count; $index++) {
+        $record = $first[$index]
+        $other = if ($byId.ContainsKey($record.id)) { $byId[$record.id] } else { $null }
+        $kind = Get-BorrowProgramFindingKind $record $other (& $shape $record) $(if ($other) { & $shape $other } else { '' })
+        if ($kind) { $findings.Add([ordered]@{ case = $index; kind = $kind; detail = "$($record.id): $(& $shape $record) $($record.outcome.failure)" }) }
+        elseif ($record.class -cnotin @('ok', 'known-failure')) { $observations[$record.class] = 1 + $(if ($observations.ContainsKey($record.class)) { $observations[$record.class] } else { 0 }) }
+    }
+    $run = [ordered]@{
+        schemaVersion = 'buk.fuzz-run.v1'; target = 'borrow-program'; seed = $RunSeed; casesBudget = $RunCases; secondsBudget = $RunSeconds
+        control = $ControlName; completed = $first.Count; matrixExits = $exits; findings = @($findings); firstFinding = $(if ($findings.Count) { $findings[0].case } else { $null })
+        observations = $observations; coverage = [ordered]@{ families = @($first | Where-Object { $_.id -match '(^|/)f-[^/]+$' }).Count; modelRows = @($first | Where-Object { $_.id -notmatch '(^|/)f-[^/]+$' }).Count }
+    }
+    Write-HarnessJson (Join-Path $Directory 'fuzz-run.json') $run
+    return Read-Json (Join-Path $Directory 'fuzz-run.json')
+}
+
+# `fuzz`: a recorded soak of one target on the verified build, or one control on its image.
+function Invoke-Fuzz([string] $Target, [string] $ControlName, [int] $RunSeed, [int] $RunCases, [int] $RunSeconds, [string] $OutputDirectory) {
+    if ([bool] $Target -eq [bool] $ControlName) { throw 'fuzz takes exactly one of -Target <relation|borrow-program|bki-relation> or -Control <name>' }
+    if ($Target -and $script:FuzzTargets -cnotcontains $Target) { throw "unknown fuzz target '$Target'; use $($script:FuzzTargets -join ', ')" }
+    $control = if ($ControlName) { Get-FuzzControl $ControlName } else { $null }
+    if ($RunCases -lt 1 -or $RunSeconds -lt 1) { throw 'fuzz needs a positive -Cases and -Seconds budget (the gate table names them)' }
+    $label = if ($control) { "control-$($control.name)" } else { $Target }
+    $directory = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory, $script:RepositoryRoot) } else { Join-Path $script:RepositoryRoot ('.buk/fuzz/runs/' + $label + '-' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')) }
+    if ((Test-Path -LiteralPath $directory) -and @(Get-ChildItem -LiteralPath $directory -Force).Count) { throw "fuzz output directory is not empty: $directory" }
+    New-Item -ItemType Directory -Force -Path $directory | Out-Null
+    $record = [ordered]@{
+        schemaVersion = $script:FuzzRecordSchema
+        command = "pwsh ./tools/buk.ps1 fuzz $(if ($control) { "-Control $($control.name)" } else { "-Target $Target" }) -Seed $RunSeed -Cases $RunCases -Seconds $RunSeconds"
+        head = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+        tree = (Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim()
+        trackedContentDigest = Get-TrackedContentDigest
+        startedUtc = [DateTime]::UtcNow.ToString('o')
+        budgets = [ordered]@{ seed = $RunSeed; cases = $RunCases; seconds = $RunSeconds }
+    }
+    $verdict = $null
+    if (-not $control) {
+        Ensure-ReleaseBuild
+        $run = Invoke-FuzzTarget $Target (Join-Path $directory 'run') $RunSeed $RunCases $RunSeconds $null $null
+        $record.target = $Target
+        $record.run = $run
+        $verdict = Get-FuzzVerdict $run $RunCases $null $null 0
+    } else {
+        $image = Get-FuzzControlImage $control
+        $record.control = [ordered]@{ name = $control.name; kind = $control.kind; removes = $control.removes; image = $image }
+        if ($control.kind -ceq 'test') {
+            $environment = @{}
+            foreach ($property in $control.environment.PSObject.Properties) { $environment[$property.Name] = [string] $property.Value }
+            Invoke-FuzzTests $control.filter $environment $image (Join-Path $directory 'results')
+            # The production sibling: the same selection on the verified build, without the
+            # control's environment, must pass too (production rejects what the image accepts).
+            Ensure-ReleaseBuild
+            Invoke-FuzzTests $control.filter @{} $null $null
+            $record.production = [ordered]@{ filter = $control.filter; passed = $true }
+            $verdict = 'detected'
+        } else {
+            $run = Invoke-FuzzTarget $control.target (Join-Path $directory 'control') $RunSeed $RunCases $RunSeconds $control.name $image @($control.detect)
+            $record.target = $control.target
+            $record.run = $run
+            $detection = @($run.findings | Where-Object { @($control.detect) -ccontains $_.kind } | Select-Object -First 1)
+            if (-not $detection.Count) { $verdict = Get-FuzzVerdict $run $RunCases $control $null 0 }
+            else {
+                # The production image on the same seed and cases must not show the detected kind.
+                Ensure-ReleaseBuild
+                # A raw case stream is a prefix of the run; a generated program selection is drawn whole, so it replays whole.
+                $replayCases = if ($control.target -ceq 'borrow-program') { $RunCases } else { [int] $detection[0].case + 1 }
+                $production = Invoke-FuzzTarget $control.target (Join-Path $directory 'production') $RunSeed $replayCases $RunSeconds $null $null
+                $record.production = $production
+                $verdict = Get-FuzzVerdict $run $RunCases $control $production $replayCases
+                $record.detection = [ordered]@{ case = [int] $detection[0].case; kind = $detection[0].kind; detail = $detection[0].detail; casesBudget = $RunCases }
+            }
+        }
+    }
+    $record.verdict = $verdict
+    $record.finishedUtc = [DateTime]::UtcNow.ToString('o')
+    Write-HarnessJson (Join-Path $directory 'fuzz-record.json') $record
+    Write-Host "FUZZ $label $verdict -> $(Join-Path $directory 'fuzz-record.json')"
+    if ($verdict -cnotin @('clean', 'detected')) { throw "fuzz $label`: $verdict (see $directory)" }
+}
+
 # Runs the compile-time scaling measurement (tools/compile-scale.ps1) on the
 # verified build. Results go to -Output (default .buk/scale/<timestamp>).
 function Invoke-Scale([Collections.Generic.IDictionary[string,object]] $CommandParameters) {
@@ -2732,20 +2993,21 @@ $captured = [ordered]@{ loanBound = $PSBoundParameters.ContainsKey('LoanCounts')
 '@
     [IO.File]::WriteAllText((Join-Path $fixture 'compile-scale.ps1'), ("[CmdletBinding()]`n" + $scale.ParamBlock.Extent.Text + "`n" + ($definitions -join "`n") + "`n" + $generation), [Text.UTF8Encoding]::new($false))
     $cases = @(
-        @{ name = 'custom'; arguments = @{ LoanCounts = @(0, 1); SummaryMembers = @(3, 5) }; loans = @(0, 1); summaries = @(3, 5) },
-        @{ name = 'zero'; arguments = @{ LoanCounts = @(0); SummaryMembers = @(1) }; loans = @(0); summaries = @(1) },
+        @{ name = 'custom'; arguments = [ordered]@{ LoanCounts = @(0, 1); SummaryMembers = @(3, 5) }; loans = @(0, 1); summaries = @(3, 5) },
+        @{ name = 'zero'; arguments = [ordered]@{ LoanCounts = @(0); SummaryMembers = @(1) }; loans = @(0); summaries = @(1) },
         @{ name = 'omitted'; arguments = @{}; loans = @(8, 32, 64); summaries = @(2, 8, 32) },
-        @{ name = 'empty'; arguments = @{ LoanCounts = @(); SummaryMembers = @() }; loans = @(); summaries = @() },
-        @{ name = 'null'; arguments = @{ LoanCounts = $null; SummaryMembers = $null }; loans = $null; summaries = $null }
+        @{ name = 'empty'; arguments = [ordered]@{ LoanCounts = @(); SummaryMembers = @() }; loans = @(); summaries = @() },
+        @{ name = 'null'; arguments = [ordered]@{ LoanCounts = $null; SummaryMembers = $null }; loans = $null; summaries = $null }
     )
     foreach ($case in $cases) {
         $output = Join-Path $fixture $case.name
         $null = New-Item -ItemType Directory -Force $output
-        $arguments = @{ Command = 'scale'; Workloads = @('borrow'); Output = $output; SkipRust = $true; Repeat = 1 }
+        # Ordered splats: a binder failure names the first invalid argument in splat order.
+        $arguments = [ordered]@{ Command = 'scale'; Workloads = @('borrow'); Output = $output; SkipRust = $true; Repeat = 1 }
         foreach ($key in $case.arguments.Keys) { $arguments[$key] = $case.arguments[$key] }
         $referenceOutput = Join-Path $fixture ($case.name + '-reference')
         $null = New-Item -ItemType Directory -Force $referenceOutput
-        $referenceArguments = @{ OutputDirectory = $referenceOutput; Workloads = @('borrow') }
+        $referenceArguments = [ordered]@{ OutputDirectory = $referenceOutput; Workloads = @('borrow') }
         foreach ($key in $case.arguments.Keys) { $referenceArguments[$key] = $case.arguments[$key] }
         $referenceFailure = $null; $wrapperFailure = $null
         try { & (Join-Path $fixture 'compile-scale.ps1') @referenceArguments } catch {
@@ -2757,7 +3019,7 @@ $captured = [ordered]@{ loanBound = $PSBoundParameters.ContainsKey('LoanCounts')
             $wrapperFailure = $_.FullyQualifiedErrorId.Split(',')[0] + ':' + $_.Exception.ParameterName
         }
         if ($referenceFailure -or $wrapperFailure) {
-            if ($case.name -cin @('custom', 'zero', 'omitted') -or $referenceFailure -cne $wrapperFailure) { throw "scale wrapper changed binder admission: $($case.name)" }
+            if ($case.name -cin @('custom', 'zero', 'omitted') -or $referenceFailure -cne $wrapperFailure) { throw "scale wrapper changed binder admission: $($case.name) [$referenceFailure] [$wrapperFailure]" }
             continue
         }
         $captured = Get-Content -LiteralPath (Join-Path $output 'forwarded.json') -Raw | ConvertFrom-Json
@@ -2766,7 +3028,7 @@ $captured = [ordered]@{ loanBound = $PSBoundParameters.ContainsKey('LoanCounts')
             if (($captured.($pair[0]) | ConvertTo-Json -Compress) -cne ($case.($pair[0]) | ConvertTo-Json -Compress)) { throw "scale wrapper changed $($pair[1]): $($case.name)" }
             if (($captured.($pair[0]) | ConvertTo-Json -Compress) -cne ($reference.($pair[0]) | ConvertTo-Json -Compress)) { throw "scale wrapper changed existing empty/null values: $($case.name)" }
             $bound = if ($pair[0] -ceq 'loans') { $captured.loanBound } else { $captured.summaryBound }
-            if ($bound -ne $case.arguments.ContainsKey($pair[1])) { throw "scale wrapper changed omission: $($case.name) $($pair[1])" }
+            if ($bound -ne $case.arguments.Contains($pair[1])) { throw "scale wrapper changed omission: $($case.name) $($pair[1])" }
         }
         $expected = @(foreach ($shape in @('loans-live', 'loans-sequential', 'loans-disjoint', 'summary-ring', 'summary-chain')) {
             $counts = if ($shape.StartsWith('loans-', [StringComparison]::Ordinal)) { $case.loans } else { $case.summaries }
@@ -4026,6 +4288,45 @@ function Test-UserCompilerImages {
     Write-Host 'PASS user compiler: exact bytes/file set, schema, path, host, client, manifest copy and linked-parent refusal'
 }
 
+# The fuzz command refuses ambiguous or unbudgeted runs before building anything, and the
+# tracked control manifest parses with every patch present.
+function Test-FuzzCommand {
+    foreach ($control in Get-FuzzControls) {
+        if (-not (Test-Path -LiteralPath (Join-Path $script:RepositoryRoot "tests/fuzz/controls/$($control.patch)") -PathType Leaf)) { throw "fuzz control $($control.name) has no patch" }
+    }
+    Assert-HarnessRejects 'fuzz target and control' 'exactly one of' { Invoke-Fuzz 'relation' 'relation-exclusive-write' 1 10 10 $null }
+    Assert-HarnessRejects 'fuzz without target' 'exactly one of' { Invoke-Fuzz $null $null 1 10 10 $null }
+    Assert-HarnessRejects 'fuzz unknown target' 'unknown fuzz target' { Invoke-Fuzz 'parser' $null 1 10 10 $null }
+    Assert-HarnessRejects 'fuzz unknown control' 'unknown fuzz control' { Invoke-Fuzz $null 'no-such-control' 1 10 10 $null }
+    Assert-HarnessRejects 'fuzz without case budget' 'positive -Cases' { Invoke-Fuzz 'relation' $null 1 0 10 $null }
+    Assert-HarnessRejects 'fuzz without time budget' 'positive -Cases' { Invoke-Fuzz 'relation' $null 1 10 0 $null }
+    # Verdicts (P3-2 of the FUZZ member review): an incomplete soak, any production-replay finding
+    # and an incomplete replay fail; twin-mismatch and no-verdict borrow-program cases are findings.
+    $control = [pscustomobject]@{ detect = @('verdict') }
+    $hit = [pscustomobject]@{ case = 3; kind = 'verdict' }
+    $run = { param([int] $Completed, $Findings) [pscustomobject]@{ completed = $Completed; findings = @($Findings) } }
+    $cases = @(
+        @('clean soak', 'clean', { Get-FuzzVerdict (& $run 10 @()) 10 $null $null 0 }),
+        @('incomplete soak', 'incomplete', { Get-FuzzVerdict (& $run 9 @()) 10 $null $null 0 }),
+        @('soak finding', 'findings', { Get-FuzzVerdict (& $run 10 @($hit)) 10 $null $null 0 }),
+        @('control missed', 'not-detected', { Get-FuzzVerdict (& $run 10 @()) 10 $control $null 0 }),
+        @('control detected', 'detected', { Get-FuzzVerdict (& $run 4 @($hit)) 10 $control (& $run 4 @()) 4 }),
+        @('replay shows kind', 'production-shows-detection-kind', { Get-FuzzVerdict (& $run 4 @($hit)) 10 $control (& $run 4 @($hit)) 4 }),
+        @('replay other finding', 'production-findings', { Get-FuzzVerdict (& $run 4 @($hit)) 10 $control (& $run 4 @([pscustomobject]@{ case = 1; kind = 'exception' })) 4 }),
+        @('replay incomplete', 'production-incomplete', { Get-FuzzVerdict (& $run 4 @($hit)) 10 $control (& $run 2 @()) 4 }),
+        @('twin mismatch', 'twin-mismatch', { Get-BorrowProgramFindingKind ([pscustomobject]@{ id = 'm/x'; class = 'twin-mismatch' }) $null 'a' 'a' }),
+        @('no verdict', 'no-verdict', { Get-BorrowProgramFindingKind ([pscustomobject]@{ id = 'm/x'; class = 'no-verdict' }) ([pscustomobject]@{ id = 'm/x' }) 'a' 'a' }),
+        @('family wrong diagnostic', 'unlocated-rejection', { Get-BorrowProgramFindingKind ([pscustomobject]@{ id = 'fuzz/f-3'; class = 'wrong-diagnostic' }) ([pscustomobject]@{ id = 'fuzz/f-3' }) 'a' 'a' }),
+        @('runs disagree', 'nondeterministic', { Get-BorrowProgramFindingKind ([pscustomobject]@{ id = 'm/x'; class = 'ok' }) ([pscustomobject]@{ id = 'm/x' }) 'a' 'b' }),
+        @('model precision row', '', { Get-BorrowProgramFindingKind ([pscustomobject]@{ id = 'm/x'; class = 'false-rejection' }) ([pscustomobject]@{ id = 'm/x' }) 'a' 'a' })
+    )
+    foreach ($case in $cases) {
+        $actual = [string] (& $case[2])
+        if ($actual -cne $case[1]) { throw "fuzz verdict '$($case[0])': expected '$($case[1])', got '$actual'" }
+    }
+    Write-Host 'PASS fuzz command: refusals, verdicts and borrow-program finding kinds'
+}
+
 function Test-Harness([switch] $WithCompiler) {
     Test-CommandHelp
     Test-HarnessFunctionOwners
@@ -4053,6 +4354,7 @@ function Test-Harness([switch] $WithCompiler) {
     Test-LockCheck
     Test-DiffCheckFixture
     Test-ConcurrentProfileStep
+    Test-FuzzCommand
     & git -C $script:RepositoryRoot check-ignore -q '.buk/receipts/foundation/test.json'
     if ($LASTEXITCODE -ne 0) { throw '.buk receipt directory is not ignored' }
     Test-HarnessState -WithCompiler:$WithCompiler
@@ -4126,6 +4428,7 @@ try {
         }
         'measure' { Invoke-Measure }
         'scale' { Invoke-Scale $PSBoundParameters }
+        'fuzz' { Invoke-Fuzz $Target $Control $Seed $Cases $Seconds $Output }
         'trx-summary' {
             if (-not $Trx -or -not $Output) { throw 'trx-summary requires -Trx <run.trx> -Output <summary.json>' }
             & (Join-Path $PSScriptRoot 'perf/trx-summary.ps1') -Trx ([IO.Path]::GetFullPath($Trx, $script:RepositoryRoot)) -Output ([IO.Path]::GetFullPath($Output, $script:RepositoryRoot))

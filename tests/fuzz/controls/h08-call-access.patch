@@ -1,0 +1,23 @@
+diff --git a/src/Buk.Mir/BorrowAccesses.fs b/src/Buk.Mir/BorrowAccesses.fs
+index 73ef9303c..d7fa20379 100644
+--- a/src/Buk.Mir/BorrowAccesses.fs
++++ b/src/Buk.Mir/BorrowAccesses.fs
+@@ -1063,13 +1063,17 @@ module internal BorrowAccesses =
+ 
+     let private addCallAccesses rules pointId call arguments =
+         addArgumentAccesses rules pointId call arguments
+         addCallBoundaryAccesses rules pointId call
+ 
+     let private addCallableAccesses rules pointId call arguments =
+-        addCallAccesses rules pointId call arguments
++        // FUZZ CONTROL h08-call-access: the H-08 control omits only the callable call's
++        // summary/mode application. Operand reads/moves, loans, boundary events and crossing
++        // remain ordinary.
++        ignore arguments
++        addCallBoundaryAccesses rules pointId call
+ 
+     let private addThreadCaptureDemands
+         (accessPass: AccessPass)
+         pointId
+         factForMode
+         (captures: (FieldId * MirValue) list)

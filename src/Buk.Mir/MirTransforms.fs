@@ -1232,6 +1232,11 @@ module internal MirTransforms =
         // export check verifies its body refines it.
         Ok functions
         |> Result.bind (fun functions ->
+            // Every symbolic head a body or signature can mention: template and conformance
+            // parameters, and each interface's Self, parameters, associated-type slots and
+            // associated constructors. An interface member's signature (an imported default's
+            // `Self.Error | AllocError`) depends on Self even when no template of this package
+            // binds it, so the type stays out of the concrete set (TV-11).
             let functionParameters =
                 [ yield!
                       generic.FunctionTemplates
@@ -1245,9 +1250,12 @@ module internal MirTransforms =
                   yield!
                       generic.Interfaces
                       |> List.collect (fun interface' ->
-                          (interface'.Parameters |> List.map _.TypeId)
-                          @ (interface'.Methods
-                             |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId))) ]
+                          interface'.SelfTypeId
+                          :: ((interface'.Parameters |> List.map _.TypeId)
+                              @ (interface'.AssociatedTypes |> List.map fst)
+                              @ (interface'.AssociatedConstructors |> List.map (fst >> _.TypeId))
+                              @ (interface'.Methods
+                                 |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId)))) ]
                 |> Set.ofList
 
             let interfaceSlots =
@@ -1473,6 +1481,11 @@ module internal MirTransforms =
                 let functions = (generic.Functions |> List.filter concreteFunction) @ functions
                 let noCode = functions.IsEmpty
 
+                // A body-free package keeps no interfaces (below); the metadata its interfaces
+                // would root is dropped with them, so no kept type names a slot or an
+                // application that left with its interface (TV-11).
+                let keptInterfaces = if noCode then [] else generic.Interfaces
+
                 let typeDefinitions =
                     types
                     |> List.map (fun definition -> definition.TypeId, definition)
@@ -1592,7 +1605,7 @@ module internal MirTransforms =
                                   @ (conformance.AssociatedConsts |> List.map _.Type)
                                   @ (conformance.Parameters |> List.map _.TypeId)))
                       yield!
-                          generic.Interfaces
+                          keptInterfaces
                           |> List.collect (fun interface' ->
                               interface'.SelfTypeId
                               :: ((interface'.Parameters |> List.map _.TypeId)
@@ -1661,6 +1674,7 @@ module internal MirTransforms =
                         | Returned
                         | Transferred _
                         | EnvironmentDischarged _
+                        | Reclaimed _
                         | Invoked _ -> None)
 
                 let referencedFunctions =
@@ -1924,7 +1938,7 @@ module internal MirTransforms =
                     ImportedFunctions =
                         generic.ImportedFunctions
                         |> List.filter (fun imported -> referencedFunctions.Contains imported.FunctionId)
-                    Interfaces = if noCode then [] else generic.Interfaces
+                    Interfaces = keptInterfaces
                     Conformances = conformances
                     OpaqueInterfaces = if noCode then [] else generic.OpaqueInterfaces
                     TypeApplications =
@@ -1987,19 +2001,21 @@ module internal MirTransforms =
                 None)
         |> Set.ofList
 
-    // The planned uses the Specialized await plan reads (R23, R68), computed over the body as it
-    // enters the Specialized phase (instantiated types, functions before the residual interface
-    // rewrites, defers still registered). The Specialized verifier's frame check computes them
-    // over the specialized body's effective definitions; both agree because planned uses depend
-    // only on runtime types and on cleanup owners keyed by ID, which the residual rewrites and the
-    // removal of interface-dependent types do not change (FINAL-FACTS r2 N1).
-    let private specializedPlannedUses checkWork builtins (instantiated: UncheckedMir) =
+    // The planned uses the Specialized await plan reads (R23, R68): MirVerification's
+    // semanticPlannedUses over the functions the planner receives, those after the residual
+    // interface rewrites (`resolved`), the same bodies whose effective definitions the
+    // Specialized frame check reads (FINAL-FACTS r2 N1, TEMPLATE-SUSPENSION-FACTS-001). The
+    // instantiated types are read by identity: the interface-dependent types specialization
+    // removes are those no resolved function names any more, so every planned use reads the
+    // definition the checker reads.
+    let private specializedPlannedUses checkWork builtins (instantiated: UncheckedMir) (resolved: MirFunction list) =
         lazy
             (MirVerification.semanticPlannedUses
                 checkWork
                 builtins
                 (instantiated.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
                 { instantiated with
+                    Functions = resolved
                     Phase = Specialized })
 
     /// Specializes an Instantiated body: the specialized body with the async planner's
@@ -2027,7 +2043,7 @@ module internal MirTransforms =
                 (Map.tryFind DischargeProtocol instantiated.AuthenticatedProtocols)
                 selections
                 (instantiated.CExports |> List.map fst |> Set.ofList)
-                (specializedPlannedUses checkWork builtins instantiated)
+                (specializedPlannedUses checkWork builtins instantiated functions)
                 functions
             |> Result.bind (fun (types, functions, suspensionConflicts) ->
                 let erasedInterfaceIds =

@@ -1228,7 +1228,8 @@ module internal ProjectionIndexVerify =
                         | DischargedContract _
                         | EnvironmentDischargedContract _
                         | CommittedContract _
-                        | InvokedContract _ -> true
+                        | InvokedContract _
+                        | ReclaimedContract _ -> true
                         | ReturnedContract
                         | TransferredContract _ -> false))
 
@@ -1292,6 +1293,7 @@ module internal ProjectionIndexVerify =
         | CommittedContract key -> isInfallibleFunction key || allowUnknown
         | InvokedContract key
         | EnvironmentDischargedContract key -> key = parameterType && (isTakeCallable key || allowUnknown)
+        | ReclaimedContract key -> key = parameterType && (isType key || allowUnknown)
 
     let conformanceMatchChildren (applicationsByKey: Map<StableKey, TypeApplicationContract>) expected found =
         match Map.tryFind expected applicationsByKey, Map.tryFind found applicationsByKey with
@@ -1478,6 +1480,9 @@ module internal ProjectionIndexVerify =
         // function and of the conformances that bind it as a member (IE-04, BF-G5C).
         let dispositionCopyUnder =
             projectedDispositionCopyIndexed byKey applicationsByKey fixedArraysByKey
+
+        let projectedMustDrop =
+            projectedMustDropIndexed byKey applicationsByKey fixedArraysByKey
 
         let declarationCopyBound = declarationCopyBound conformances
 
@@ -1878,12 +1883,11 @@ module internal ProjectionIndexVerify =
                     parameterType
 
             rows |> List.map fst = takeIndices
-            && rows = (rows |> List.distinct |> List.sort)
+            && ProjectionCodec.isCanonicalTakeFailures rows
             && (rows
                 |> List.forall (fun (index, dispositions) ->
                     List.contains index takeIndices
                     && not dispositions.IsEmpty
-                    && dispositions = (dispositions |> List.distinct |> List.sort)
                     && (dispositions |> List.forall (validDisposition parameters[index].TypeKey))))
 
         let validAuthenticatedTypeShape (declaration: DeclarationContract) (type': TypeDeclarationContract) =
@@ -2310,14 +2314,16 @@ module internal ProjectionIndexVerify =
                 else
                     None
             | FunctionDeclaration function' ->
+                // A `@cleanup` owner is MustDrop, as the binder requires of a source owner
+                // (SEM162): a declared root or a type storing one (TV-12).
                 let cleanupOwner =
                     tryExactProjectedOwner typeOwnerKeys declaration
                     |> Option.bind (fun owner ->
                         match Map.tryFind owner byKey, Map.tryFind owner applicationsByKey with
-                        | Some { Shape = TypeDeclaration { MustDropRoot = true } }, _ -> Some owner
+                        | Some { Shape = TypeDeclaration _ }, _ when projectedMustDrop owner -> Some owner
                         | _, Some application ->
                             match Map.tryFind application.TemplateKey byKey with
-                            | Some { Shape = TypeDeclaration { MustDropRoot = true } } -> Some owner
+                            | Some { Shape = TypeDeclaration _ } when projectedMustDrop owner -> Some owner
                             | _ when
                                 match
                                     BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey)

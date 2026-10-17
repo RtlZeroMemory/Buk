@@ -1092,6 +1092,7 @@ type BorrowMatrixToolTests() =
               Range = None
               Message = message
               Related = []
+              Fixes = []
               Notes = notes }
 
         let borrowed = diagnostic "SEM202" DiagnosticCategory.Semantic "b is borrowed" []
@@ -1142,6 +1143,7 @@ type BorrowMatrixToolTests() =
                             Message =
                               "resolved authority is not granted; run: bukc authority grant x Buk.Std.Kernel Buk.Std.Memory"
                             Related = []
+                            Fixes = []
                             Notes = [] } ])
 
             let rejection =
@@ -1155,6 +1157,7 @@ type BorrowMatrixToolTests() =
                             Range = None
                             Message = "b is borrowed"
                             Related = []
+                            Fixes = []
                             Notes = [] } ])
 
             let run name (builds: BorrowMatrixEngine.Invocation list) =
@@ -1217,6 +1220,7 @@ type BorrowMatrixToolTests() =
                                 Range = None
                                 Message = message
                                 Related = []
+                                Fixes = []
                                 Notes = [] } ])
 
                 let compiler: BorrowMatrixEngine.Compiler =
@@ -1406,6 +1410,7 @@ type BorrowMatrixToolTests() =
                             Range = None
                             Message = $"rejection {index}"
                             Related = []
+                            Fixes = []
                             Notes = [] } ]
 
             let compiler: BorrowMatrixEngine.Compiler =
@@ -1494,6 +1499,7 @@ type BorrowMatrixToolTests() =
                             Range = None
                             Message = "a rejection"
                             Related = []
+                            Fixes = []
                             Notes = [] } ])
 
             let compiler build : BorrowMatrixEngine.Compiler =

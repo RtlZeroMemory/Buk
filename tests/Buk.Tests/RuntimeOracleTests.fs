@@ -1920,6 +1920,8 @@ type RuntimeOracleTests() =
     // inherits only s's entry-value loans, so the reallocating Add before v's use is missed. BP-R49
     // adds the C33 closure-captured write-token escape (SCRATCH-CLAIM-CONTAINER-ESCAPE-001). BP-R61
     // adds Join(a)-family mutable-alias retention (a false published fact, not wrong code).
+    // BP-R73 adds the C33 scratch escape that TOTAL-VERIFY's TV-11 fix unmasked: the ABI002 two-package
+    // generic step (n1; its directory holds lib.buk and main.buk).
     // The soundness integration (BORROW-SOUNDNESS-INTEGRATION-001) lands the four repairs and flips
     // every case except BP-R61 to its rejection; BP-R61 stays an open contract row (BB1).
     // Each case writes one bp-r32-observation.json that the census anchors.
@@ -1932,6 +1934,7 @@ type RuntimeOracleTests() =
     [<InlineData("bp-r45-loop-call-result-f9b")>]
     [<InlineData("bp-r45-loop-call-result-f9c")>]
     [<InlineData("bp-r49-closure-token-scratch-escape")>]
+    [<InlineData("bp-r28-consumer-generic-step-abi002")>]
     [<InlineData("bp-r61-mutview-retention")>]
     [<InlineData("join-a-p-assign")>]
     [<InlineData("join-a-p-let")>]
@@ -1942,8 +1945,14 @@ type RuntimeOracleTests() =
     [<InlineData("join-a-p-tuple")>]
     [<InlineData("join-a-p-var")>]
     member _.``BP-R32 confirmed soundness probes retain today's outcome``(case: string) =
+        let library = case = "bp-r28-consumer-generic-step-abi002"
+
         let caseId =
-            if case.StartsWith("bp-r", StringComparison.Ordinal) then
+            if library then
+                "roadmap/assessments/borrow-baseline-integration-001/probes/"
+                + case
+                + "/main.buk"
+            elif case.StartsWith("bp-r", StringComparison.Ordinal) then
                 "roadmap/assessments/borrow-baseline-integration-001/probes/" + case + ".buk"
             else
                 "roadmap/assessments/borrow-baseline-001/fallible-probes/" + case + ".buk"
@@ -1951,9 +1960,36 @@ type RuntimeOracleTests() =
         let source = File.ReadAllText(Path.Combine(repository, caseId))
         let before = executionImages ()
 
+        // A library case builds as a real two-package graph (source-path mode): the probe's lib.buk is
+        // the library, main.buk its consumer.
+        let package () =
+            let root = Helpers.tempKernelSourcePackage source
+
+            if library then
+                let lib = Path.Combine(Path.GetDirectoryName root, "Lib")
+                Directory.CreateDirectory(Path.Combine(lib, "src")) |> ignore
+
+                File.WriteAllText(
+                    Path.Combine(lib, "buk.toml"),
+                    "[package]\nname = \"lib\"\nkind = \"library\"\nroot = \"src\"\nversion = \"0.1.0\"\n[dependencies]\nkernel = { path = \"../Std.Kernel\" }\n"
+                )
+
+                File.Copy(
+                    Path.Combine(repository, Path.GetDirectoryName caseId, "lib.buk"),
+                    Path.Combine(lib, "src", "lib.buk")
+                )
+
+                File.AppendAllText(Path.Combine(root, "buk.toml"), "lib = { path = \"../Lib\", version = \"0.1.0\" }\n")
+
+                Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+                |> Helpers.get
+                |> ignore
+
+            root
+
         let runs =
             [ for mode in [ "none"; "poison-quarantine-v1" ] do
-                  let root = Helpers.tempKernelSourcePackage source
+                  let root = package ()
                   let output = Path.Combine(root, "out")
 
                   let result =
@@ -2052,10 +2088,11 @@ type RuntimeOracleTests() =
                 Assert.Equal("accepted", run.outcome)
                 Assert.Equal(System.Nullable<int> 42, run.exitCode)
                 Assert.False(NativeSupport.hasRuntimeOracleViolation run.stderr, run.stderr)
-        elif case = "bp-r49-closure-token-scratch-escape" then
-            // BP-R49 C33 cohort, repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness integration):
-            // the creator retains the scratch claim's allocation backing in the captured token's
-            // referent, so the escape is SEM351 in both modes and never builds.
+        elif case = "bp-r49-closure-token-scratch-escape" || library then
+            // BP-R49 and BP-R73 C33 cohort, repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness
+            // integration): the creator retains the scratch claim's allocation backing in the captured
+            // token's referent (BP-R49) or the stored element (BP-R73 n1), so the escape is SEM351 in both
+            // modes and never builds.
             for run in runs do
                 Assert.Equal("rejected", run.outcome)
                 Assert.Contains("SEM351", run.diagnosticIds)

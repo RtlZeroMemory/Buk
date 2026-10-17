@@ -203,7 +203,10 @@ module internal MirAdmission =
             | Ok verified -> Ok(verified, [])
             | Error rejection -> Ok(unverified, [ check, rejection ])
 
-    let private verifyScopedCore
+    // Every rejection of one phase's verification in report order (decision DS1): a body-wide
+    // rejection alone, or each rejected function's of the reported class. Its head is the
+    // build's rejection (verifyScopedCore); `explain borrow` reads all of them.
+    let private verifyScopedRejections
         (scope: Set<FunctionId> option)
         structureFor
         sourceMetadataFor
@@ -225,6 +228,7 @@ module internal MirAdmission =
                 verifyRefinement builtins authority authenticated
             else
                 Ok authenticated)
+        |> Result.mapError List.singleton
         |> Result.bind (
             MirVerification.verifyScopedWithStructures
                 scope
@@ -251,8 +255,36 @@ module internal MirAdmission =
         |> Result.bind (fun verified ->
             if phase = SemanticGeneric then
                 verifyContractStates checkWork builtins authority verified
+                |> Result.mapError List.singleton
             else
                 Ok verified)
+
+    let private verifyScopedCore
+        scope
+        structureFor
+        sourceMetadataFor
+        families
+        dispatchWork
+        checkWork
+        segment
+        phase
+        builtins
+        authority
+        body
+        =
+        verifyScopedRejections
+            scope
+            structureFor
+            sourceMetadataFor
+            families
+            dispatchWork
+            checkWork
+            segment
+            phase
+            builtins
+            authority
+            body
+        |> Result.mapError List.head
 
     let private verifyCore
         structureFor
@@ -593,6 +625,7 @@ module internal MirAdmission =
 
                                         { conflict with
                                             IssuedLocation = relocate conflict.IssuedLocation
+                                            ActivatedLocation = conflict.ActivatedLocation |> Option.map relocate
                                             WitnessUseLocation = conflict.WitnessUseLocation |> Option.map relocate
                                             ConflictLocation = relocate conflict.ConflictLocation })
                                 Suspensions =
@@ -768,9 +801,42 @@ module internal MirAdmission =
             functions
             aggregateProjectionStores
 
-    let borrowConflictsWithWork checkWork (MirBody(builtins, authority, body, _, _): MirBody<SemanticGenericState>) =
-        boundaryConflicts checkWork _.Borrows builtins authority.ContractStates body
-        |> List.map (BorrowDiagnostics.sourcedBorrowConflict body)
+    /// Every rejection of the build's SemanticGeneric admission (instantiateWithWork's
+    /// verification and its policy's derivation check) in report order, decision DS1; the build
+    /// reports the head. This is the one producer of `explain borrow`'s witnesses
+    /// (EXPLAIN-BORROW-QUERY-001, ruling BP-R97): the same reachable function set, the same
+    /// canonical-disjoint fact and the same Verified(function) products as the build, so an
+    /// explanation after a build recomputes no accepted function. Empty when admission accepts.
+    let semanticGenericRejectionsWithWork
+        policy
+        (work: MirWork)
+        (MirBody(builtins, authority, body, facts, _): MirBody<SemanticGenericState>)
+        : MirRejection list =
+        let outcome, _ =
+            MirWork.phase work (fun recorder ->
+                verifyScopedRejections
+                    None
+                    facts.Structures
+                    facts.SourceMetadata
+                    (verifiedFamily policy work)
+                    (Some work)
+                    work.Check
+                    (functionSegment recorder)
+                    SemanticGeneric
+                    builtins
+                    authority
+                    body
+                |> Result.bind (fun _ ->
+                    skippedCheck
+                        policy
+                        "SemanticGeneric-derivation"
+                        (fun () -> verifyRederivation work.CheckVerify builtins authority body)
+                        body
+                    |> Result.mapError List.singleton))
+
+        match outcome with
+        | Ok _ -> []
+        | Error rejections -> rejections
 
     let borrowRelationExplanations (MirBody(_, _, body, _, _): MirBody<SemanticGenericState>) =
         BorrowDiagnostics.borrowRelationExplanations body

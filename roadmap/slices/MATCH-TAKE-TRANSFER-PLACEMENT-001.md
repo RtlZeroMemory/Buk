@@ -8,7 +8,7 @@
 | Unblocks | returning a match whose arm takes its binding |
 | Decisions | none yet |
 | Profile | foundation |
-| Status | queued (bug stub) |
+| Status | closed as not reproducible at ffe430cce, with executed regressions on the TOTAL-MIR member branch of [BORROW-CORE-001](BORROW-CORE-001.md); lands with that sprint ([member matrix](../assessments/borrow-core-001/members/total-mir.md)) |
 
 > **Final Borrow Checker plan (accepted 13 October 2026):** member TOTAL of [BORROW-CORE-001](BORROW-CORE-001.md) (Sprint 2, task T2.13). Its internal-error census row (claim C34) closes with an executed regression; the acceptance below is unchanged.
 

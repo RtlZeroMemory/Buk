@@ -984,6 +984,7 @@ module SemanticTypeCatalog =
                   Range = origin |> Option.map snd
                   Message = "constant argument exceeds its budget or references an invalid constant parameter"
                   Related = []
+                  Fixes = []
                   Notes = [] }
         else
             (match origin with

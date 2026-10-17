@@ -728,9 +728,13 @@ export func Main(in storage: Allocator): i32 {
             Assert.Contains("'value' is declared here", labels)
             Assert.Equal(labels.Length, (diagnostic.Related |> List.distinctBy _.Span).Length)
 
-            Assert.Equal(
-                "'first' holds an exclusive borrow of 'value'; end that use of 'first' before 'value' is changed",
-                Assert.Single diagnostic.Notes
+            // The fact, then the advice (BORROW-WITNESS-001 T3.2/T3.3): a change has two repairs
+            // that observe different values, so both are named and no fix is offered (C26).
+            Assert.Equal<string list>(
+                [ "'first' holds an exclusive borrow of 'value'"
+                  "help: end that use of 'first' before 'value' is changed, or borrow from 'value' again after it"
+                  "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)" ],
+                diagnostic.Notes
             )
 
             Assert.DoesNotContain(diagnostic.Notes, fun note -> note.Contains("related source span"))
@@ -739,7 +743,9 @@ export func Main(in storage: Allocator): i32 {
         | Ok _ -> failwith "generic exclusive ItemRelation allowed a conflicting Next"
 
         let explanation =
-            Service.explainBorrow (Path.Combine(rejectedRoot, "buk.toml")) |> Helpers.get
+            Service.semanticExplanation "borrow" (Path.Combine(rejectedRoot, "buk.toml"))
+            |> Helpers.get
+            |> Service.renderSemanticExplanation false
 
         Assert.Contains("'value' is changed here while 'first', which borrows from it, is still live", explanation)
         Assert.Contains(": 'value' is borrowed here", explanation)
@@ -748,10 +754,12 @@ export func Main(in storage: Allocator): i32 {
         Assert.DoesNotContain("related source span", explanation)
         Assert.DoesNotContain("solver point", explanation)
 
+        // The relation facts of the semantic `borrow` operation (EXPLAIN-BORROW-QUERY-001).
         let acceptedExplanation =
-            Service.explainBorrow (Path.Combine(root, "buk.toml")) |> Helpers.get
+            (Service.semanticReport "borrow" (Path.Combine(root, "buk.toml")) |> Helpers.get).Facts
+            |> List.collect (fun fact -> fact.Properties |> List.map snd)
+            |> String.concat "\n"
 
-        Assert.Contains("normalized associated relations", acceptedExplanation)
         Assert.Contains("ItemRelation =", acceptedExplanation)
         // The expansion is RelationAtom's explicit text (PERF-IDENTITY-001 R68, DIAG r1 F4).
         Assert.Contains("ItemRelation = .ExclusiveLend; expansion = exclusive|", acceptedExplanation)
@@ -781,7 +789,8 @@ export func Main(in storage: Allocator): i32 {
         let rejectedRoot = Helpers.tempSourcePackage rejected
 
         match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Error(UserDiagnostics diagnostics) ->
+            Assert.True(diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = "SEM202"))
         | Error problem -> failwith $"shared lending conflict was not source-linked: {problem}"
         | Ok _ -> failwith $"{selection} allowed a live item across the next Change"
 
@@ -803,9 +812,11 @@ export func Main(in storage: Allocator): i32 {
 
             Assert.Contains("'cell' is declared here", diagnostic.Related |> List.map _.Label)
 
-            Assert.Equal(
-                "'borrowed' borrows from 'cell' until 'cell' is reset; end that use of 'borrowed' before 'cell' is reset",
-                Assert.Single diagnostic.Notes
+            Assert.Equal<string list>(
+                [ "'borrowed' borrows from 'cell' until 'cell' is reset"
+                  "help: end that use of 'borrowed' before 'cell' is reset, or borrow from 'cell' again after it"
+                  "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)" ],
+                diagnostic.Notes
             )
         | result -> failwithf "expected one SEM202 naming the use binding, got %A" result
 
@@ -3781,6 +3792,227 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         | Error failure -> Assert.Contains("SEM202", $"%A{failure}")
         | Ok _ -> failwith "a source-free consumer released the read path's second source"
 
+    // FN2 (REPLACE-RESULT-BACKING-001): an exported exchange, inferred (`Swap`) and stated
+    // (`Stated`), publishes `prior_backed_by(result, slot)`. A source-free consumer keeps
+    // exactly the loans a source consumer keeps: the old payload's (`first`) while the
+    // result is live, and no loan of the token, so writing the incoming source (`second`)
+    // after the call runs 42, and writing `first` while `old` is live is SEM202.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free consumers read prior payload exchanges like source consumers``() =
+        let program call write =
+            "module Main; import Exchange.Api.{Stated, Swap}; export func Main(): i32 { var first: [u8; 1] = [42]; var second: [u8; 1] = [7]; var holders: [Span[u8]; 1] = [first.AsSpan()]; var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, }; let old = "
+            + call
+            + "(change slot, second.AsSpan()); "
+            + write
+            + " return i32.From(old[0]); }"
+
+        let valid call = program call "second[0] = 1;"
+        let conflict call = program call "first[0] = 1;"
+
+        let root = Helpers.tempKernelSourcePackage (valid "Swap")
+        let library = Path.Combine(root, "exchange")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "api.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Exchange.Api; export func Swap(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] { return slot.Replace(next); } export func Stated(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] [prior_backed_by(result, slot), backed_by(slot, next)] { return slot.Replace(next); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"exchange\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "exchange = { path = \"exchange\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        for index, call in [ "Swap"; "Stated" ] |> List.indexed do
+            File.WriteAllText(Path.Combine(root, "src", "main.buk"), valid call)
+
+            let built =
+                Service.build manifest (Path.Combine(root, $"out-valid-{index}")) |> Helpers.get
+
+            Assert.Equal(42, Helpers.run built.ExecutablePath)
+            File.WriteAllText(Path.Combine(root, "src", "main.buk"), conflict call)
+
+            match Service.build manifest (Path.Combine(root, $"out-conflict-{index}")) with
+            | Error(UserDiagnostics diagnostics) ->
+                Assert.True(diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = "SEM202"))
+            | result -> failwithf "a source consumer released the old payload's loan: %A" result
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        let compile id (source: string) =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create id)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "exchange" |> Helpers.get, Path.Combine(output, "exchange.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        for index, call in [ "Swap"; "Stated" ] |> List.indexed do
+            let compiled = compile (2 * index + 1) (valid call) |> Helpers.get
+
+            let executable =
+                NativeSupport.linkPublishedConsumer
+                    artifact
+                    compiled.Artifact.Objects
+                    []
+                    (Path.Combine(root, $"source-free-{index}"))
+
+            Assert.Equal(42, Helpers.run executable)
+
+            match compile (2 * index + 2) (conflict call) with
+            | Error failure -> Assert.Contains("SEM202", $"%A{failure}")
+            | Ok _ -> failwith "a source-free consumer released the old payload's loan"
+
+    // FN2 / BP-R134 (TV-20): an exported exchange of an allocation-backed Holder through a
+    // Look write token publishes `prior_backed_by(result, a)` (was MIR062, the contract not
+    // produced). The valid consumer runs 42 from source and source-free; the twin whose
+    // exchanged Box lives in a scratch region is SEM329 from both.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free consumers read a Look token exchange of an allocation-backed payload``() =
+        let program region =
+            "module Main; import Holders.Api.{Holder, Mv}; export func Main(in storage: Allocator): i32 { var arr: [Holder; 1] = [Holder { O: .None }]; scratch 512 as temp { let b = Box[i32].Create(41, in: "
+            + region
+            + ") catch { _ => trap, }; var m = arr.AsMutableSpan(); let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; let o = Mv(w, Holder { O: .Some(take b) }); } let v = match arr[0].O { .None => 9, .Some(x) => x.Get() + 0, }; return v + 1; }"
+
+        let valid = program "storage"
+        let escape = program "temp"
+        let root = Helpers.tempKernelSourcePackage valid
+        let library = Path.Combine(root, "holders")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "api.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Holders.Api; export struct Holder { O: Option[Box[i32]]; } export func Mv(a: MutView[Holder], take e: Holder): Holder { return a.Replace(take e); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"holders\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "holders = { path = \"holders\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), escape)
+
+        match Service.build manifest (Path.Combine(root, "out-escape")) with
+        | Error(UserDiagnostics diagnostics) ->
+            Assert.True(diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = "SEM329"))
+        | result -> failwithf "a source consumer let the exchanged scratch Box escape: %A" result
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        let compile id (source: string) =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create id)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "holders" |> Helpers.get, Path.Combine(output, "holders.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled = compile 1 valid |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        match compile 2 escape with
+        | Error failure -> Assert.Contains("SEM329", $"%A{failure}")
+        | Ok _ -> failwith "a source-free consumer let the exchanged scratch Box escape"
+
+    // BA11 (BORROW-PRECISION-001 T4.1): a `take self` slot over Self describes nothing at
+    // its declaration and reads its transfer at the conformance. A source-free consumer
+    // calling it through the library's generic forwarder keeps the transferred view's
+    // loan exactly as a source consumer does: a later write runs, a write while the
+    // result is live is SEM202 from both.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free consumers read BA11 transfers of slots over Self``() =
+        let consumer =
+            "module Main; import Rewraps.Api.{Go, Holder}; export func Main(): i32 { var a: [u8; 2] = [42; 2]; let h = Go(take Holder { S: a.AsSpan() }); let v = i32.From(h.S[0]); a[0] = 7; return v; }"
+
+        let conflict =
+            "module Main; import Rewraps.Api.{Go, Holder}; export func Main(): i32 { var a: [u8; 2] = [42; 2]; let h = Go(take Holder { S: a.AsSpan() }); a[0] = 7; return i32.From(h.S[0]); }"
+
+        let root = Helpers.tempSourcePackage consumer
+        let library = Path.Combine(root, "rewraps")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "api.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Rewraps.Api; export interface Rewrap { func Again(take self): Self; } export struct Holder { S: Span[u8]; } conform Holder to Rewrap { func Again(take self): Holder { return self; } } export func Go[H](take h: H): H requires H: Rewrap { return h.Again(); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"rewraps\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nrewraps = { path = \"rewraps\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), conflict)
+
+        match Service.build manifest (Path.Combine(root, "out-conflict")) with
+        | Error(UserDiagnostics diagnostics) ->
+            Assert.True(diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = "SEM202"))
+        | result -> failwithf "a source consumer released the transferred view's loan: %A" result
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        let compile (source: string) =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "rewraps" |> Helpers.get, Path.Combine(output, "rewraps.bki"), true ]
+
+        let compiled = compile consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        match compile conflict with
+        | Error failure -> Assert.Contains("SEM202", $"%A{failure}")
+        | Ok _ -> failwith "a source-free consumer released the transferred view's loan"
+
     // Implied equals explicit for slots (RE3): the stored slot descriptor of an
     // unannotated slot and of its equivalent annotation have one relation identity.
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Projection")>]
@@ -3957,21 +4189,19 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
         let root = Helpers.tempKernelSourcePackage source
 
-        // Both cells are SEM202 at the write. The old-backing mutation is a real conflict.
-        // The incoming-source write (mutateOld = false) is a precision regression accepted
-        // for soundness (coordinator ruling, 8 October 2026): the retained view now lands
-        // on every alias of the token, and Swap's result is inferred to borrow the token,
-        // so `old` keeps it live. REPLACE-RESULT-BACKING-001 reopens it; PR66 accepted it
-        // only because the retained loan sat on a dead carrier.
+        // FN2 (REPLACE-RESULT-BACKING-001): Swap's result is inferred as the payload the token's
+        // referent held at entry, `prior_backed_by(result, slot)`, so `old` keeps `first`'s
+        // loan and no loan of the token: writing `second`, which only the retired holders
+        // keep, runs 42 natively; writing `first` while `old` is live stays SEM202 at the
+        // write (the PR69 retention fix stays in force for the holders).
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
-            let written = if mutateOld then "first" else "second"
-
+        | Ok artifact when not mutateOld -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | Error(UserDiagnostics diagnostics) when mutateOld ->
             let conflict =
                 diagnostics
                 |> List.find (fun diagnostic ->
                     diagnostic.Id = "SEM202"
-                    && diagnostic.Message.StartsWith($"'{written}' is changed here"))
+                    && diagnostic.Message.StartsWith("'first' is changed here"))
 
             Assert.Equal(Some write.Length, conflict.Range |> Option.map _.Length)
         | result -> failwithf "view exchange changed the old-payload contract: %A" result

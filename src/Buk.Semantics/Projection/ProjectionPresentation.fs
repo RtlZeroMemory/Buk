@@ -177,7 +177,8 @@ module internal ProjectionPresentation =
                        | DischargedContract key -> "Discharged(" + typeName key + ")"
                        | EnvironmentDischargedContract key -> "EnvironmentDischarged(" + typeName key + ")"
                        | CommittedContract key -> "Committed(" + typeName key + ")"
-                       | InvokedContract key -> "Invoked(" + typeName key + ")")
+                       | InvokedContract key -> "Invoked(" + typeName key + ")"
+                       | ReclaimedContract key -> "Reclaimed(" + typeName key + ")")
                    |> String.concat "|"))
             |> function
                 | [] -> ""

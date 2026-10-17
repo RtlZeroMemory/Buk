@@ -13,19 +13,27 @@
         "start": 407,
         "length": 47
       },
-      "message": "the borrowed place is moved here while \u0027payload\u0027, which borrows from it, is still live",
+      "message": "the temporary value of \u0060Make(a.AsSpan())\u0060 is moved here while \u0027payload\u0027, which borrows from it, is still live",
       "related": [
         {
           "start": 407,
-          "length": 47
+          "length": 47,
+          "label": "the temporary value of \u0060Make(a.AsSpan())\u0060 is borrowed here"
         },
         {
           "start": 471,
-          "length": 13
+          "length": 13,
+          "label": "\u0027payload\u0027 is used later here"
+        },
+        {
+          "start": 431,
+          "length": 16,
+          "label": "the temporary value is created here"
         }
       ],
       "notes": [
-        "\u0027payload\u0027 holds a shared borrow of the borrowed place; end that use of \u0027payload\u0027 before the borrowed place is moved"
+        "\u0027payload\u0027 holds a shared borrow of the temporary value of \u0060Make(a.AsSpan())\u0060",
+        "help: bind \u0060Make(a.AsSpan())\u0060 to a local before this statement, then borrow from that local"
       ]
     },
     {
@@ -38,23 +46,58 @@
         "start": 407,
         "length": 47
       },
-      "message": "a borrowed result in \u0027Main\u0027 outlives its computed argument",
+      "message": "a borrowed result in \u0027Main\u0027 outlives the temporary value of \u0060Make(a.AsSpan())\u0060, which is dropped at the end of its statement",
       "related": [
         {
+          "start": 431,
+          "length": 16,
+          "label": "the temporary value is created here"
+        },
+        {
           "start": 471,
-          "length": 13
+          "length": 13,
+          "label": "the borrowed result is used here, after the statement"
         },
         {
           "start": 407,
-          "length": 47
+          "length": 47,
+          "label": "the temporary value is dropped here, at the end of its statement"
         }
       ],
       "notes": [
-        "bind the argument to a local first, then borrow from that local"
+        "the result borrows from the temporary value of \u0060Make(a.AsSpan())\u0060",
+        "help: bind \u0060Make(a.AsSpan())\u0060 to a local before this statement, then borrow from that local"
       ]
     }
   ],
   "facts": [],
-  "fixes": [],
+  "fixes": [
+    {
+      "id": "CAN023",
+      "file": "src/main.buk",
+      "applicability": "machine-applicable",
+      "sourceFingerprint": "3dff48d1887037bd0e82f5f215255326fc1a62ebc4ca6b52993579ca59c15c84",
+      "range": {
+        "start": 407,
+        "length": 40
+      },
+      "replacement": "let temporary = Make(a.AsSpan());\n    let payload: Span[u8] = temporary",
+      "message": "bind the temporary \u0060Make(a.AsSpan())\u0060 to the local \u0027temporary\u0027 before this statement",
+      "facts": [
+        {
+          "item1": "proof",
+          "item2": "statement-temporary-receiver"
+        },
+        {
+          "item1": "temporary",
+          "item2": "Make(a.AsSpan())"
+        },
+        {
+          "item1": "local",
+          "item2": "temporary"
+        }
+      ]
+    }
+  ],
   "tests": []
 }

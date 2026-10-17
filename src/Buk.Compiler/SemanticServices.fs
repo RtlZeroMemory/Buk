@@ -19,12 +19,17 @@ module internal SemanticServices =
     let semanticDiagnostic (diagnostic: Diagnostic) : SemanticDiagnosticV1 =
         { Id = diagnostic.Id
           File = None
-          Severity = "error"
+          Severity = Diagnostics.severity diagnostic
           Category = $"{diagnostic.Category}"
           Stage = diagnostic.Stage
           Range = diagnostic.Range |> Option.map semanticRange
           Message = diagnostic.Message
-          Related = diagnostic.Related |> List.map (_.Span >> semanticRange)
+          Related =
+            diagnostic.Related
+            |> List.map (fun related ->
+                { Start = related.Span.Start
+                  Length = related.Span.Length
+                  Label = related.Label })
           Notes = diagnostic.Notes }
 
     /// A diagnostic already localized to a member file of `sources`, naming that file.
@@ -47,9 +52,21 @@ module internal SemanticServices =
                     { Start = local.Start
                       Length = local.Length } })
 
-    let semanticFix fingerprint (candidate: CanonicalFixCandidate) : SemanticFixV1 =
+    /// The fixes a localized diagnostic carries (its stage proved them), each naming the
+    /// diagnostic's member file and that file's own fingerprint, like a localized fix.
+    let rec diagnosticFixesIn (sources: PackageSources) (diagnostic: Diagnostic) =
+        diagnostic.FileId
+        |> Option.bind (fun fileId -> PackageSources.tryMemberByFileId fileId sources)
+        |> Option.map (fun member' ->
+            diagnostic.Fixes
+            |> List.map (fun candidate ->
+                { semanticFix (ContentHash.value (Text.hash member'.Source)) candidate with
+                    File = Some member'.RelativePath }))
+        |> Option.defaultValue []
+
+    and semanticFix fingerprint (candidate: CanonicalFixCandidate) : SemanticFixV1 =
         { Id = candidate.Id
-          Applicability = "machine-applicable"
+          Applicability = FixApplicability.text candidate.Applicability
           File = None
           SourceFingerprint = fingerprint
           Range = semanticRange candidate.Range

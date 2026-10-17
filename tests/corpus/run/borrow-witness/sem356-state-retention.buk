@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-WITNESS-001 T3.3: the executed repair of the SEM356 retention snapshot case
+// (fail/memory-safety/carried-loan-conformance-index-store-unstated.buk): "state the retention
+// into the receiver on the contract". With the retention stated, the snapshot's later change of
+// `a` while `h` keeps it is the genuine SEM202 it hid, so the read moves before that change.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+interface Keeper { func Keep(change self, take s: Span[u8]) [backed_by(self, s)]; }
+struct Holder { Items: [Span[u8]; 1]; }
+conform Holder to Keeper
+{
+    func Keep(change self, take s: Span[u8]) { self.Items[0] = s; }
+}
+func KeepThrough[K](change keeper: K, take s: Span[u8]) requires K: Keeper { keeper.Keep(take s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [5; 4];
+    var h = Holder { Items: [b.AsSpan()] };
+    KeepThrough(change h, a.AsSpan());
+    let r = First(h.Items[0]);
+    a[0] = 7;
+    return r;
+}

@@ -131,11 +131,10 @@ type ThreadCrossingTests() =
 
     [<Fact; Trait("Category", "AdvancedConcurrency")>]
     member _.``lock guard live across await is rejected``() =
-        match
-            RuntimeSupport.buildThread
-                "lock-guard-await"
-                "module Main; import Std.Runtime.{Operation}; import Std.Sync.{MutexGuard}; struct Cell { Value: i32; } func Cross(take guard: MutexGuard[Cell], take operation: Operation[i32]): i32 { let marker = await operation.Await(); guard.Release(); return 42 + marker; } export func Main(): i32 { return 42; }"
-        with
+        let source =
+            "module Main; import Std.Runtime.{Operation}; import Std.Sync.{MutexGuard}; struct Cell { Value: i32; } func Cross(take guard: MutexGuard[Cell], take operation: Operation[i32]): i32 { let marker = await operation.Await(); guard.Release(); return 42 + marker; } export func Main(): i32 { return 42; }"
+
+        match RuntimeSupport.buildThread "lock-guard-await" source with
         | Error(Buk.Compiler.UserDiagnostics [ diagnostic ]) ->
             // The suspending statement is the primary span; the guard is named and its
             // declaration labelled. No MIR identity reaches the message.
@@ -143,7 +142,23 @@ type ThreadCrossingTests() =
             Assert.Equal("borrow", diagnostic.Stage)
             Assert.True(diagnostic.Range.IsSome)
             Assert.StartsWith("'guard' cannot stay live across this await", diagnostic.Message)
-            Assert.Equal("'guard' is declared here", (Assert.Single diagnostic.Related).Label)
+            // The declaration and the nearest later use that keeps the guard live across the
+            // await are labelled (BORROW-WITNESS-001 T3.2).
+            let related =
+                diagnostic.Related
+                |> List.map (fun related -> related.Label, source.Substring(related.Span.Start, related.Span.Length))
+
+            Assert.Equal<(string * string) list>(
+                [ "'guard' is used here, after the await, so it is live across it", "guard.Release();"
+                  "'guard' is declared here", "take guard: MutexGuard[Cell]" ],
+                related
+            )
+
+            Assert.Equal<string list>(
+                [ "help: release 'guard' before the await, or acquire it after the await" ],
+                diagnostic.Notes
+            )
+
             Assert.DoesNotContain("#", diagnostic.Message)
             Assert.DoesNotContain("MIR", diagnostic.Message)
         | result -> failwithf "expected NoSuspend guard rejection, got %A" result
@@ -164,8 +179,8 @@ type ThreadCrossingTests() =
             Assert.StartsWith("'held' cannot stay live across this await", diagnostic.Message)
             Assert.Equal("'held' is declared here", (Assert.Single diagnostic.Related).Label)
 
-            Assert.Equal(
-                "release 'held' before the await, or acquire it after the await",
-                Assert.Single diagnostic.Notes
+            Assert.Equal<string list>(
+                [ "help: release 'held' before the await, or acquire it after the await" ],
+                diagnostic.Notes
             )
         | result -> failwithf "expected NoSuspend guard rejection, got %A" result

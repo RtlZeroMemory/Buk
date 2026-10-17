@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BA11 (T4.1): the `take self` receiver form transfers what self carries.
+module Main;
+interface Unwrap { func Into(take self): Span[u8]; }
+struct Holder { S: Span[u8]; }
+conform Holder to Unwrap { func Into(take self): Span[u8] { return self.S; } }
+export func Main(): i32
+{
+    let a: [u8; 2] = [42; 2];
+    let h = Holder { S: a.AsSpan() };
+    let s = h.Into();
+    return i32.From(s[0]);
+}

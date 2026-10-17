@@ -1065,7 +1065,10 @@ module internal ProjectionGenericBody =
                         )
                     | Invoked _ ->
                         resolveType template.Function.Parameters[index].Type
-                        |> Result.map InvokedContract)
+                        |> Result.map InvokedContract
+                    | Reclaimed _ ->
+                        resolveType template.Function.Parameters[index].Type
+                        |> Result.map ReclaimedContract)
                 |> collect
                 |> Result.map (fun dispositions -> index, dispositions))
             |> collect

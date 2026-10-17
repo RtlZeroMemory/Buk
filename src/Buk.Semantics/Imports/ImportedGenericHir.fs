@@ -705,7 +705,8 @@ module ImportedGenericHir =
                         |> List.map (function
                             | Discharged target -> Discharged(canonicalFunction target)
                             | Committed target -> Committed(canonicalFunction target)
-                            | disposition -> disposition)) }
+                            | disposition -> disposition))
+                    |> OwnershipObligations.canonicalTakeFailureDispositions }
 
         let importedHirTemplates =
             importedHirTemplates
@@ -952,6 +953,7 @@ module ImportedGenericHir =
                           Message =
                             $"generic instantiation grows without bound: '{name}' is instantiated with [{renderArguments arguments}] after [{renderArguments earlier.Arguments}] in the instantiation this call starts"
                           Related = []
+                          Fixes = []
                           Notes = [] }
 
                 None
@@ -997,6 +999,7 @@ module ImportedGenericHir =
                       Message =
                         $"type-ascribed arm selects '{renderType member'}', which an earlier arm already selects when '{template.Body.ModuleName}.{template.Body.Name}' is instantiated with [{renderArguments outer.Arguments}]"
                       Related = []
+                      Fixes = []
                       Notes = [] }
             | _ -> ()
 

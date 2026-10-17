@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 13:5
+// FIELD-STORE-LOAN-001 escape twin: a local view stored through a local aggregate's token into a Change parameter (SEM351).
+module Main;
+struct Holder { S: Span[u8]; }
+struct W { V: MutView[Holder]; N: i32; }
+func Put(change out: [Holder; 1])
+{
+    let a: [u8; 2] = [42; 2];
+    var sp = out.AsMutableSpan();
+    var w = W { V: match sp.GetMutChecked(0) { .Some(x) => x, .None => trap, }, N: 0 };
+    w.V.S = a.AsSpan();
+}
+export func Main(): i32 { let b: [u8; 1] = [7; 1]; var o: [Holder; 1] = [Holder { S: b.AsSpan() }; 1]; Put(change o); return i32.Truncate(o[0].S.Count()); }

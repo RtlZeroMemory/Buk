@@ -8,7 +8,7 @@
 | Unblocks | guarded union field updates written as a match guard, after a loop or block, or in the complement form |
 | Decisions | the ERA1 final review round 2 ruling on R2-10 (9 October 2026) |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | implemented on the BORROW-PRECISION-001 OWNERSHIP member branch (Sprint 4); lands with the sprint |
 | Deferral verdict | REPAIR (precision of an existing fact owner), deferred by ruling. **An exception, listed for the owner.** |
 
 > **Final Borrow Checker plan (accepted 13 October 2026):** member OWNERSHIP of [BORROW-PRECISION-001](BORROW-PRECISION-001.md) (Sprint 4). It implements the existing ERA1 R2-10 ruling and needs no new decision row; its rejected-valid cells are programme-owned census rows.

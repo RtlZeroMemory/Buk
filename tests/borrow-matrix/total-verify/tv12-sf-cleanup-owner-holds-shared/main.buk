@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// TV-12 (BP-R28): a library exports a struct with an exact @cleanup and no @must_drop; it is
+// MustDrop because it stores a Shared claim, as the binder requires of a cleanup owner (SEM162),
+// so the index verifier admits its cleanup (was BKI201 for Close).
+module Main;
+import Lib.{State, Resources};
+export func Main(in storage: Allocator): i32
+{
+    use state = Shared[State].Create(State { Value: 42 }) catch { _ => trap, };
+    use source = Resources.Create(take state.Retain());
+    return 42;
+}

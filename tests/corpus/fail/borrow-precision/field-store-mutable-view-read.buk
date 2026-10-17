@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 16:5
+// FIELD-STORE-LOAN-001: a MutableSpan of `a` in a holder field is live while `a` is read (SEM202).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { S: MutableSpan[u8]; }
+export func Main(): i32
+{
+    var a: [u8; 2] = [42; 2];
+    var b: [u8; 2] = [1; 2];
+    var h = Holder { S: b.AsMutableSpan() };
+    h.S = a.AsMutableSpan();
+    let x = a[0];
+    a[1] = 9;
+    W(h.S);
+    return i32.From(x);
+}

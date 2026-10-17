@@ -1,0 +1,12 @@
+// TV-14 sibling (EXITS probe await-in-plain-closure): a block-bodied closure awaiting `runtime.Yield()` in a Direct slot is SEM229, not HIR079.
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM229 @ 10:17
+module Main;
+import Std.Runtime.{Runtime};
+func Call(f: func(): i32): i32 { return f(); }
+func Run[C](runtime: Runtime[C]): i32
+{
+    return Call(|| { await runtime.Yield(); return 1; });
+}
+export func Main(): i32 { return 42; }

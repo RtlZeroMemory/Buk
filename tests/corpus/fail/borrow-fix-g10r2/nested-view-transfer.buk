@@ -1,8 +1,0 @@
-// corpus: fail
-// expect-error: SEM356 @ 5:18
-// deps: Std.Kernel, Std.Memory
-module Main;
-interface Wrap { func Make(self, take value: Box[List[Span[u8]]]): Box[List[Span[u8]]] { return value; } }
-struct P { Tag: u8; }
-conform P to Wrap {}
-export func Main(): i32 { return 42; }

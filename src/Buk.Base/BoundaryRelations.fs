@@ -46,6 +46,12 @@ type BoundaryRelation =
     | InvalidatedBy of BoundaryPlace * BoundaryEvent
     | RetainedUntil of BoundaryPlace * BoundaryEvent
     | GenerationBound of BoundaryPlace * BoundaryPlace
+    // FN2 (REPLACE-RESULT-BACKING-001): the result carries the dependencies the token
+    // input's payload had at entry (a Change input, or a directly held Look write token,
+    // BP-R134) and borrows nothing of the token place. Inferred only
+    // for the moved-out payload of a Replace whose token provably still names its entry
+    // referent with no write reaching it first; never default-read; refines only itself.
+    | PriorBackedBy of BoundaryPlace * BoundaryPlace
     | Disjoint of BoundaryPlace * BoundaryPlace
     | NoSuspendWhileLive of BoundaryPlace
     | CrossingRequirement of BoundaryPlace * CrossingFact
@@ -278,6 +284,7 @@ module RelationDescriptor =
         | ExclusiveBorrow(place, sources)
         | BackedBy(place, sources) -> place :: sources
         | GenerationBound(place, source)
+        | PriorBackedBy(place, source)
         | Disjoint(place, source) -> [ place; source ]
         | InvalidatedBy(place, event)
         | RetainedUntil(place, event) ->
@@ -301,11 +308,25 @@ module RelationDescriptor =
             left.Root = right.Root
             && (prefix left.Path right.Path || prefix right.Path left.Path)
 
+        // A source place covered by another source of the same atom is subsumed
+        // (RELATION-ANY-SOURCE-002): a loan or backing of `other` covers `other.Bytes`,
+        // so `.SharedFrom(other, other.Bytes)` and `.SharedFrom(other)` are one identity.
+        let canonicalSources sources =
+            let sources = List.distinct sources
+
+            sources
+            |> List.filter (fun source ->
+                sources
+                |> List.exists (fun other ->
+                    other <> source && other.Root = source.Root && prefix other.Path source.Path)
+                |> not)
+            |> List.sort
+
         let normalize =
             function
-            | SharedBorrow(place, sources) -> SharedBorrow(place, sources |> List.distinct |> List.sort)
-            | ExclusiveBorrow(place, sources) -> ExclusiveBorrow(place, sources |> List.distinct |> List.sort)
-            | BackedBy(place, sources) -> BackedBy(place, sources |> List.distinct |> List.sort)
+            | SharedBorrow(place, sources) -> SharedBorrow(place, canonicalSources sources)
+            | ExclusiveBorrow(place, sources) -> ExclusiveBorrow(place, canonicalSources sources)
+            | BackedBy(place, sources) -> BackedBy(place, canonicalSources sources)
             | Disjoint(left, right) when right < left -> Disjoint(right, left)
             | relation -> relation
 
@@ -318,8 +339,7 @@ module RelationDescriptor =
             individuallyNormalized
             |> List.choose select
             |> List.groupBy fst
-            |> List.map (fun (place, values) ->
-                values |> List.collect snd |> List.distinct |> List.sort |> rebuild place)
+            |> List.map (fun (place, values) -> values |> List.collect snd |> canonicalSources |> rebuild place)
 
         let combinedShared =
             combineSources
@@ -429,6 +449,8 @@ module RelationDescriptor =
                     (event invalidator)
             | GenerationBound(value, source) ->
                 Option.map2 (fun value source -> GenerationBound(value, source)) (place value) (place source)
+            | PriorBackedBy(value, source) ->
+                Option.map2 (fun value source -> PriorBackedBy(value, source)) (place value) (place source)
             | Disjoint(left, right) -> Option.map2 (fun left right -> Disjoint(left, right)) (place left) (place right)
             | NoSuspendWhileLive value -> place value |> Option.map NoSuspendWhileLive
             | CrossingRequirement(value, fact) ->
@@ -530,6 +552,9 @@ module RelationDescriptor =
                     covers leftTarget rightTarget && sourcesCover leftSources rightSources
                 | GenerationBound(leftTarget, leftSource), GenerationBound(rightTarget, rightSource) ->
                     covers leftTarget rightTarget && covers leftSource rightSource
+                // FN2: the prior-payload atom refines only an identical atom.
+                | PriorBackedBy(leftTarget, leftSource), PriorBackedBy(rightTarget, rightSource) ->
+                    leftTarget = rightTarget && leftSource = rightSource
                 | Disjoint(leftTarget, leftSource), Disjoint(rightTarget, rightSource) ->
                     // Disjointness is a positive region guarantee. A disjoint child pair
                     // says nothing about overlap in their ancestors, so prefix coverage
@@ -632,6 +657,49 @@ module RelationDescriptor =
     let refinesConformance signature holdsNoView expected actual =
         refinesWith true signature holdsNoView expected actual
 
+    /// CONFREF1's one member-against-slot rule, which P6 (MirSummaryScheduler), the MIR
+    /// verifier (MirContracts.invalidConformanceTarget) and BKI202
+    /// (ProjectionConformanceVerify) all apply (VERIFIER-CONFORMANCE-EMPTY-SLOT-001). An input
+    /// root holds no view when `holdsNoViewType` admits its type (`parameterTypes`, the
+    /// receiver at zero); a type a reader cannot place may hold one. An empty slot reading (a
+    /// generic Self result) cannot name the Owned fact a member's body infers for a result
+    /// that can carry a borrow: that fact only adds the guarantee that the result holds none,
+    /// so it refines the empty reading. Every other fact, and a stated slot reading, is
+    /// compared exactly. BA11 (BORROW-PRECISION-001 T4.1): a slot whose published reading
+    /// describes no result path is also met by `completed`, its transfer reading over the
+    /// member's types (BorrowClassifier.instantiatedSlotReading), as every caller through the
+    /// slot reads it; the member refines the slot when it refines either reading.
+    let refinesConformanceSlot
+        signature
+        hasReceiver
+        (parameterTypes: 'Type list)
+        (holdsNoViewType: 'Type -> bool)
+        published
+        completed
+        actual
+        =
+        let actual =
+            match published, actual with
+            | RelationDescriptor [], RelationDescriptor members ->
+                members
+                |> List.filter (function
+                    | Owned _ -> false
+                    | _ -> true)
+                |> create
+                |> Result.defaultValue actual
+            | _ -> actual
+
+        let refines contract =
+            refinesConformance
+                signature
+                (fun place ->
+                    BoundarySignature.item hasReceiver place parameterTypes
+                    |> Option.exists holdsNoViewType)
+                contract
+                actual
+
+        refines published || refines completed
+
     // An omitted requirement imposes no boundary constraint; it never becomes an
     // independence fact. A specified requirement may only be met by a completed
     // descriptor, so unresolved bodyless contracts cannot cross that boundary.
@@ -725,6 +793,24 @@ module RelationDescriptor =
                   for source in sources do
                       if not (exclusiveAuthority source) then
                           yield BoundaryAuthorityMismatch source
+              // FN2: a result path's prior payload names one whole Change or Look input that
+              // is a directly held write token (the token a Replace exchanges through; a Look
+              // write token lends exclusive authority over its referent, BP-R134).
+              | PriorBackedBy(target, source) ->
+                  if target.Root <> ResultRoot then
+                      yield BoundaryAuthorityMismatch target
+
+                  let writeToken =
+                      BoundarySignature.argumentIndex signature source
+                      |> Option.bind (fun index -> List.tryItem index writeTokens)
+                      |> Option.defaultValue false
+
+                  if
+                      (mode source <> Some Change && mode source <> Some Look)
+                      || not source.Path.IsEmpty
+                      || not writeToken
+                  then
+                      yield BoundaryAuthorityMismatch source
               | InvalidatedBy(target, event) when target = eventPlace event ->
                   let admitted =
                       match event, mode target with
@@ -748,6 +834,15 @@ module RelationDescriptor =
                 |> List.filter (BoundarySignature.isTransferSource signature)
                 |> List.map (fun source -> target, source)
             | _ -> [])
+
+    /// FN2: the (result path, Change input) pairs through which a boundary's result is the
+    /// payload the input's referent held at the call: the result carries what that payload
+    /// carried, and no loan of the token place. Every consumer reads them here.
+    let priorPayloads descriptor =
+        relations descriptor
+        |> List.choose (function
+            | PriorBackedBy(({ Root = ResultRoot } as target), source) -> Some(target, source)
+            | _ -> None)
 
     /// Retention: the (Change input place, source input) pairs through which a call
     /// leaves the dependencies of the values it is handed in a Change input's storage,
@@ -791,6 +886,8 @@ module RelationDescriptor =
                     match sources |> List.filter (BoundarySignature.isTransferSource signature >> not) with
                     | [] -> None
                     | kept -> Some(BackedBy(target, kept))
+                // FN2: a prior payload lends nothing of the token or its referent.
+                | PriorBackedBy _ -> None
                 | relation -> Some relation)
             |> List.sort
             |> RelationDescriptor
@@ -955,6 +1052,7 @@ module RelationDescriptor =
                 | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
                 | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
                 | GenerationBound(value, source) -> GenerationBound(place value, place source)
+                | PriorBackedBy(value, source) -> PriorBackedBy(place value, place source)
                 | Disjoint(left, right) -> Disjoint(place left, place right)
                 | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
                 | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
@@ -1028,6 +1126,10 @@ module RelationDescriptor =
                             place value
                             |> Result.bind (fun value ->
                                 place source |> Result.map (fun source -> GenerationBound(value, source)))
+                        | PriorBackedBy(value, source) ->
+                            place value
+                            |> Result.bind (fun value ->
+                                place source |> Result.map (fun source -> PriorBackedBy(value, source)))
                         | Disjoint(left, right) ->
                             place left
                             |> Result.bind (fun left ->
@@ -1092,6 +1194,7 @@ module RelationDescriptor =
                 | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
                 | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
                 | GenerationBound(value, source) -> GenerationBound(place value, place source)
+                | PriorBackedBy(value, source) -> PriorBackedBy(place value, place source)
                 | Disjoint(left, right) -> Disjoint(place left, place right)
                 | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
                 | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
@@ -1128,6 +1231,7 @@ module RelationDescriptor =
                 | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
                 | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
                 | GenerationBound(value, source) -> GenerationBound(place value, place source)
+                | PriorBackedBy(value, source) -> PriorBackedBy(place value, place source)
                 | Disjoint(left, right) -> Disjoint(place left, place right)
                 | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
                 | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
@@ -1163,6 +1267,7 @@ module RelationDescriptor =
                 | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
                 | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
                 | GenerationBound(value, source) -> GenerationBound(place value, place source)
+                | PriorBackedBy(value, source) -> PriorBackedBy(place value, place source)
                 | Disjoint(left, right) -> Disjoint(place left, place right)
                 | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
                 | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
@@ -1215,6 +1320,7 @@ module RelationDescriptor =
                 | InvalidatedBy(value, invalidator) -> Some(InvalidatedBy(place value, event invalidator))
                 | RetainedUntil(value, invalidator) -> Some(RetainedUntil(place value, event invalidator))
                 | GenerationBound(value, source) -> Some(GenerationBound(place value, place source))
+                | PriorBackedBy(value, source) -> Some(PriorBackedBy(place value, place source))
                 | Disjoint(left, right) -> Some(Disjoint(place left, place right))
                 | NoSuspendWhileLive value -> Some(NoSuspendWhileLive(place value))
                 | CrossingRequirement(value, fact) -> Some(CrossingRequirement(place value, fact)))
@@ -1281,6 +1387,7 @@ module RelationAtom =
         | InvalidatedBy(place, event) -> "invalidated|" + ofPlace place + "|" + ofEvent event
         | RetainedUntil(place, event) -> "retained|" + ofPlace place + "|" + ofEvent event
         | GenerationBound(place, source) -> "generation|" + ofPlace place + "|" + ofPlace source
+        | PriorBackedBy(place, source) -> "prior|" + ofPlace place + "|" + ofPlace source
         | Disjoint(left, right) -> "disjoint|" + ofPlace left + "|" + ofPlace right
         | NoSuspendWhileLive place -> "nosuspend|" + ofPlace place
         | CrossingRequirement(place, fact) ->
@@ -1556,6 +1663,7 @@ module BodylessReading =
             | ExclusiveBorrow(borrowed, _) -> covers borrowed target || covers target borrowed
             | BackedBy(borrowed, backing) when not backing.IsEmpty && List.forall transfer backing ->
                 covers borrowed target || covers target borrowed
+            | PriorBackedBy(borrowed, _) -> covers borrowed target || covers target borrowed
             | Owned owned -> covers owned target
             | _ -> false)
 

@@ -1447,7 +1447,11 @@ type MirBorrowTests() =
                                                 | instruction -> instruction) }) }) }
 
         Assert.True(reordered)
-        Assert.True(Pipeline.tryAdmitUnchecked builtins reorderedBody |> Result.isError)
+
+        Assert.True(
+            Pipeline.tryAdmitUnchecked builtins reorderedBody
+            |> Helpers.rejectedBeforeAuthority
+        )
 
         let originalCleanupTarget, cleanupType =
             valid.Functions
@@ -1676,7 +1680,9 @@ type MirBorrowTests() =
             |> Helpers.get
             |> Pipeline.lower builtins
 
-        let conflicts = Pipeline.borrowConflictsWithWork ignore generic
+        let conflicts =
+            Pipeline.semanticGenericRejectionsWithWork Production (MirWork.unmetered ignore ignore) generic
+
         Assert.True(conflicts.IsEmpty, sprintf "%A\ncontracts=%A" conflicts (Pipeline.contracts generic).Functions)
 
         generic
@@ -1723,7 +1729,8 @@ type MirBorrowTests() =
             |> Helpers.get
             |> Pipeline.lower builtins
 
-        let conflicts = Pipeline.borrowConflictsWithWork ignore generic
+        let conflicts =
+            Pipeline.semanticGenericRejectionsWithWork Production (MirWork.unmetered ignore ignore) generic
 
         let result =
             generic
@@ -1773,4 +1780,4 @@ type MirBorrowTests() =
             |> Helpers.get
             |> Pipeline.lower builtins
 
-        Assert.NotEmpty(Pipeline.borrowConflictsWithWork ignore generic)
+        Assert.NotEmpty(Pipeline.semanticGenericRejectionsWithWork Production (MirWork.unmetered ignore ignore) generic)

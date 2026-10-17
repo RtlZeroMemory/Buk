@@ -6,9 +6,9 @@
 | Minimum review tier | C (generics, ownership, public semantics) |
 | Depends on | MEMORY-SAFETY-001 |
 | Unblocks | the last internal route to MP1's rule (MIR055 at instantiation) |
-| Decisions | MP1, GC4, MS-VW1; [BB3](../../development/decision-log.md#2026-10-13-sprint-1-ownership-proposals-borrow-baseline-001), proposed — explicit owner ratification required, never auto-ratifies (generic-Panic design gate) |
+| Decisions | MP1, GC4, MS-VW1; [BB3](../../development/decision-log.md#2026-10-13-sprint-1-ownership-proposals-borrow-baseline-001), ratified by ruling BP-R94 (owner delegation of 2026-10-15) |
 | Profile | stdlib-core |
-| Status | queued (design gate) |
+| Status | implemented on the BORROW-PRECISION-001 OWNERSHIP member branch (Sprint 4); lands with the sprint (the verdicts already held on `ffe430cce`; pinned) |
 
 > **Final Borrow Checker plan (accepted 13 October 2026):** member OWNERSHIP of [BORROW-PRECISION-001](BORROW-PRECISION-001.md) (Sprint 4). Its owner decision is prepared as a `proposed` row by [BORROW-BASELINE-001](BORROW-BASELINE-001.md) T1.10. If that row is still unratified when Sprint 4 integrates, this member is ejected (OR5); its census rows stay programme-owned and open, and it re-enters as plan §8 states.
 

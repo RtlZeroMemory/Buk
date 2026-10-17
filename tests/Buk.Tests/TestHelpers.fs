@@ -37,6 +37,14 @@ type PrimitiveEvidenceAttribute(familyId: string, dimension: string, testId: str
     member _.TestId = testId
     member _.Identity = identity
 
+/// Per-identity evidence: a theory whose MemberData rows (a static `Identities` property of the
+/// declaring type) are primitive stable keys, each row one identity of the dimension.
+[<AttributeUsage(AttributeTargets.Method, AllowMultiple = true)>]
+type PrimitiveIdentityEvidenceAttribute(dimension: string, testId: string) =
+    inherit Attribute()
+    member _.Dimension = dimension
+    member _.TestId = testId
+
 [<AttributeUsage(AttributeTargets.Method, AllowMultiple = true)>]
 type PrimitiveFamilyEvidenceAttribute(familyId: string, dimension: string, testId: string) =
     inherit Attribute()
@@ -68,11 +76,63 @@ module internal MirText =
     let codegenReady body =
         Pipeline.codegenReady body |> Result.mapError MirRejection.message
 
+/// The relation solve of a test input that its budget admits: a refusal is the test's failure,
+/// raised with the refusal's BND001 text (a budget test matches `Relations.solve`'s Error).
+module internal RelationSolve =
+    let admitted input =
+        match Relations.solve input with
+        | Ok solution -> solution
+        | Error refusal -> invalidOp (RelationCapacity.message refusal)
+
+    /// One function with `count` span borrows of one array: its relation input's points times
+    /// loans crosses the retained-fact admission limit once `count` is large enough (T2.6).
+    /// The statement count the route tests use for overBudgetProgram.
+    let overBudgetStatements = 1100
+
+    let overBudgetProgram count =
+        let statements =
+            [ for index in 0 .. count - 1 -> $"    let s{index} = a.AsSpan();\n" ]
+            |> String.concat ""
+
+        $"module Main; export func Main(): i32 {{ let a: [i32; 4] = [1; 4];\n{statements}    return 42; }}"
+
+    /// The span count the route tests use for liveSpansProgram.
+    let workBudgetSpans = 150
+
+    /// One function with `count` span borrows of one array, all read in reverse order at its
+    /// end: every pair of loans coexists, so the solve crosses the relation-work budget during
+    /// the solve (not at admission) once `count` is large enough (T2.6, review F1).
+    let liveSpansProgram count =
+        let borrows =
+            [ for index in 0 .. count - 1 -> $"    let s{index} = a.AsSpan();\n" ]
+            |> String.concat ""
+
+        let reads =
+            [ for index in count - 1 .. -1 .. 0 -> $"    t = t + Head(s{index});\n" ]
+            |> String.concat ""
+
+        $"module Main;\nfunc Head(values: Span[i32]): i32 {{ return values[0]; }}\nexport func Main(): i32 {{\n    let a: [i32; 4] = [1; 4];\n{borrows}    var t: i32 = 0;\n{reads}    return t - {count} + 42;\n}}\n"
+
 module internal Helpers =
     let get =
         function
         | Ok value -> value
         | Error problem -> failwithf "expected success, got %A" problem
+
+    /// `Pipeline.tryAdmitUnchecked` always ends in MIR064, even for a body the unchecked
+    /// verifier accepts, so `Result.isError` on it proves nothing. A forged body is refused
+    /// only when the verifier rejects it before that terminal authority refusal.
+    let rejectedBeforeAuthority (result: Result<unit, string>) =
+        match result with
+        | Error problem -> not (problem.StartsWith "MIR064")
+        | Ok() -> false
+
+    /// A rejection with exactly this known text (a known code where the generic
+    /// `rejectedBeforeAuthority` would be too weak or too strong).
+    let refusedWith (expected: string) (result: Result<unit, string>) =
+        match result with
+        | Error problem -> problem.StartsWith expected
+        | Ok() -> false
 
     /// One request's compilation work (the request's verification policy must be valid).
     let compilationWorkMeasured request limits measure =

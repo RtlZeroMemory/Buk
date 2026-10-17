@@ -93,6 +93,18 @@ not completion of the designed surfaces below. Public source/source-free views
 share projection facts; local borrow witnesses retain roles and source ranges.
 Human locations explicitly use zero-based UTF-16 offsets and retain diagnostic
 notes. API differences include previous/current normalized facts.
+`explain borrow` has one producer and one renderer (EXPLAIN-BORROW-QUERY-001,
+ruling BP-R97): the build's own SemanticGeneric verification
+(`MirAdmission.semanticGenericRejectionsWithWork`: the reachable function set,
+its Verified(function) products and every rejection of the reported class in
+DS1 order, whose head the build reports) and the borrow branch of
+`CompilerSession.Explain`. Its diagnostics are the build's rendered diagnostics;
+its witnesses, explanation identities and diagnostics name their member file
+(`File`) with file-local offsets, so the borrow subject serves source
+dependencies and composite packages (the other subjects keep SVC007/SVC017).
+A materialized application the build never verifies is not explained. The
+normalized relation facts of private functions are the semantic `borrow`
+operation's facts (`semanticReport "borrow"`); there is no separate text route.
 Accepted source-operation records append resolved Take call-entry retirement and
 cleanup transfer, typed-failure continuation/conversion, selected storage
 destination and explicit Panic witnesses. They read the existing bound snapshot
@@ -313,6 +325,23 @@ a compiler bug to report. JSON mode writes exactly one
 - `message`: the infrastructure, internal-error or usage message.
 - `key`, `limit`, `maximum`, `observed`: the exceeded query key, limit name,
   configured maximum and observed amount (for `capacity` only).
+- `function`, `sourceOffset` (optional, `capacity` only): present only when one
+  function owns the crossing, today the borrow relation solve of one function
+  (`relation-points`, `relation-edges`, `relation-facts`,
+  `relation-retained-facts` and `relation-work`; BORROW-CORE-001 T2.6).
+  `function` is that function's stable key text (for example
+  `<package>/Main/function/Main`). `sourceOffset` is the start of the
+  function's source range: a zero-based UTF-16 offset into the source file of
+  the module that declares it, the same unit as a diagnostic's `start`. It is
+  absent when the function has no source range (a synthetic function).
+  Request-wide limits carry neither member.
+
+The human form of a capacity failure is
+`capacity: <limit> limit <maximum> exceeded at <key>`; a located one appends
+` in function <function>`, then ` (source offset <sourceOffset>)` when the
+offset is known (`QueryCapacity.describe`). The explain routes and the compile
+host print the same text; the session API returns the typed `QueryCapacity`
+with the same `Location`.
 
 A usage error honors `--diagnostics json` when the flag was read before the
 error: classification stops at the first malformed flag, and an invalid format

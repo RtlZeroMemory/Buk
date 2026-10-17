@@ -4,4 +4,6 @@ src\main.buk:15:69: SEM202 [borrow] 'h' is changed here while 's', which borrows
   note: src\main.buk:15:50: 'h' is borrowed here
   note: src\main.buk:15:85: 's' is used later here
   note: src\main.buk:15:27: 'h' is declared here
-  note: 's' holds a shared borrow of 'h'; end that use of 's' before 'h' is changed
+  note: 's' holds a shared borrow of 'h'
+  note: help: end that use of 's' before 'h' is changed, or borrow from 'h' again after it
+  note: no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)

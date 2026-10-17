@@ -47,8 +47,11 @@ since WARM-BUILD-001). Each includes a full borrow solve per function.
    add that case with this item.
    *HIR part done by PERF-VERIFY-001 T3.9:* HIR checks the published claims
    (`HirCallSummaries`); HIR046 reads the callee's checked `NoPanic`; the forged
-   MustDrop Take Panic-edge test is in `HirCallSummaryTests`. `MirCallContracts`
-   still re-solves.
+   MustDrop Take Panic-edge test is in `HirCallSummaryTests`.
+   *MIR part, disposition (FN6, BORROW-QUALIFY-001 T5.4, ruling BP-R118, 16 October
+   2026):* `MirCallContracts`' re-solve is accepted as the MIR verifier's
+   independent reconstruction, with the [trusted-base inventory](../../compiler/trusted-base.md)
+   as its record; its re-open trigger is a measured verify-cost share.
 5. Keep DIAG-002's rule classification (`MirRejection`, `MirSourceRule`) with the
    moved borrow pass, and give `explain borrow` the pass's own witnesses. Today
    `MirAdmission.borrowConflictsWithWork` re-solves for explanations with its own

@@ -1037,7 +1037,15 @@ module internal BodyBinding =
                     bodyState.ActiveUnsafeReason
                 |> Result.map (fun operation ->
                     bodyRecordUnsafeOperation operation
-                    create (ForeignExpressionBinding.reconstructionEvidence bodyTree header range operation.Reason))
+
+                    create (
+                        ForeignExpressionBinding.reconstructionEvidence
+                            bodyTree
+                            header
+                            bodyState.GeneratedBody
+                            range
+                            operation.Reason
+                    ))
 
             // A member call on a concrete owner selects among its inherent and conformance members
             // (decisions MR1-MR3); an owner with no such member falls back to the generic owner route.
@@ -2925,13 +2933,15 @@ module internal BodyBinding =
             // payloads into the bindings where the pattern matches: the subject is retired
             // there (MIR retires it on the matched edge), so a later use is SEM117 and a
             // second decomposition in a loop is SEM123. A borrowed subject lends its
-            // payloads and keeps its owner.
+            // payloads and keeps its owner. The subject is a local, never a held place, so a
+            // write-token payload moves out of it too: the reborrow of a held token (OD2b)
+            // does not apply, and HIR and MIR retire the local on that edge (h27, TV-17).
             let rec matchedOwners (condition: BoundExpression) =
                 match PlaceBinding.conditionPattern condition with
                 | Choice1Of2(subject, pattern, _) ->
                     if
                         PatternBinding.decomposes pattern
-                        && ownedPatternBinding pattern
+                        && nonCopyPatternBinding pattern
                         && not (borrowedBound subject)
                         && not (isCopy subject.Type)
                         && completeOwnerPattern false true subject.Type pattern
@@ -3065,11 +3075,11 @@ module internal BodyBinding =
             // body's flow facts do not prove would discard an old value with an obligation
             // (SEM203), where the HIR verifier fails closed (HIR044, FR1 C10).
             let reportUnprovenEmptyCaseUpdates statements =
-                let emptyCase typeId caseId =
+                let caseShapes typeId =
                     tryDefinition typeId
-                    |> Option.exists (fun definition ->
-                        definition.Cases
-                        |> List.exists (fun case -> case.CaseId = caseId && case.Fields.IsEmpty))
+                    |> Option.map (fun definition ->
+                        definition.Cases |> List.map (fun case -> case.CaseId, case.Fields.IsEmpty))
+                    |> Option.defaultValue []
 
                 let changesEnvironment typeId =
                     match tryDefinition typeId with
@@ -3079,7 +3089,7 @@ module internal BodyBinding =
                 for range, typeId in
                     BoundFlow.unprovenEmptyCaseUpdates
                         (canImplicitlyRetire >> not)
-                        emptyCase
+                        caseShapes
                         changesEnvironment
                         statements do
                     bodyState.Errors.Add(
@@ -3087,7 +3097,7 @@ module internal BodyBinding =
                             "SEM203"
                             bodyTree
                             range
-                            $"assignment would discard the old {describeType typeId} value, whose cleanup is a semantic or unproven obligation; prove the field holds an empty case here (an `is` test of it in an enclosing `if`, with no loop, block or call that can change the field between the test and the update), move the old value out first, or use a replacement method that returns it"
+                            $"assignment would discard the old {describeType typeId} value, whose cleanup is a semantic or unproven obligation; prove the field holds an empty case here (an `is` test of it in an enclosing `if` or match guard, or the false edge of a test that excludes every case with fields, with no store, move or call that can change the field between the test and the update), move the old value out first, or use a replacement method that returns it"
                     )
 
             let completeBodyStatements name resultType range statements =
@@ -3217,6 +3227,7 @@ module internal BodyBinding =
                                     { Span = origin
                                       Label = "the expected type is declared here" })
                                 |> Option.toList
+                            Fixes = []
                             Notes = [ help ] })
 
             // The environment check where a trusted concurrency surface retypes the closed work of
@@ -3378,8 +3389,15 @@ module internal BodyBinding =
 
                             let bodyParameters = List.ofSeq parameters @ payloads
 
+                            // The thunk's steps name the body before it binds: its unsafe
+                            // evidence names the thunk (CLOSURE-RAW-VIEW-EVIDENCE-001).
+                            let closureSteps =
+                                GeneratedNames.closure bodyState.GeneratedOrigins closureRange
+                                |> generatedSteps bodyState bodyTree closureRange (ClosureStep 0)
+
                             BodyState.enterClosureBody
                                 bodyState
+                                closureSteps
                                 expectedFailureType
                                 inferFailureType
                                 resultType
@@ -3632,9 +3650,7 @@ module internal BodyBinding =
 
                                 let generated =
                                     { Declaration = header.FunctionId
-                                      Steps =
-                                        GeneratedNames.closure bodyState.GeneratedOrigins closureRange
-                                        |> generatedSteps bodyState bodyTree closureRange (ClosureStep 0) }
+                                      Steps = closureSteps }
 
                                 generatedFunctions.Add(functionId, generated)
 
@@ -4781,6 +4797,7 @@ module internal BodyBinding =
                                                       bodyTree
                                                       range
                                                       $"argument {index + 1} to '{name.Text}' has the wrong type: {typeMismatch expectedArgumentType value.Type}" with
+                                                    Fixes = []
                                                     Notes = callablePermissionNotes expectedArgumentType value.Type }
                                         elif
                                             mode = Take && not (isCopy expectedArgumentType) && borrowedJoinValue value
@@ -5432,6 +5449,7 @@ module internal BodyBinding =
                                         bodyRecordCanonicalFix
                                             { Id = "CAN004"
                                               Range = range
+                                              Applicability = MachineApplicable
                                               Replacement = ""
                                               Message = "generic arguments are uniquely inferable and may be omitted"
                                               Facts =
@@ -7553,6 +7571,7 @@ module internal BodyBinding =
                                 bodyRecordCanonicalFix
                                     { Id = "CAN020"
                                       Range = TextRange.create range.Start "try".Length
+                                      Applicability = MachineApplicable
                                       Replacement = ""
                                       Message = "try has no native failure edge or Result transition"
                                       Facts = [ "proof", "visible-contract-infallible" ] }
@@ -11338,6 +11357,7 @@ module internal BodyBinding =
 
                             Error
                                 { diagnostic diagnosticId bodyTree range message with
+                                    Fixes = []
                                     Notes = callablePermissionNotes expectedTransferType value.Type }
                         elif
                             not (isCopy expectedTransferType)
@@ -12072,6 +12092,7 @@ module internal BodyBinding =
                                   bodyTree
                                   range
                                   $"assignment to '{name.Text}' has the wrong type: {typeMismatch local.Type value.Type}" with
+                                Fixes = []
                                 Notes = callablePermissionNotes local.Type value.Type }
 
                         None
@@ -12974,9 +12995,17 @@ module internal BodyBinding =
                     let beforeUses = bodyState.ArmedUses
                     let beforeErrors = bodyState.Errors.Count
                     let outerDefer = bodyState.InDeferActions
+                    let outerGenerated = bodyState.GeneratedBody
+                    // The actions bind as the defer thunk's body (its unsafe evidence names it).
+                    let deferSteps =
+                        GeneratedNames.deferAt bodyState.GeneratedOrigins range
+                        |> generatedSteps bodyState bodyTree range (DeferStep 0)
+
                     bodyState.InDeferActions <- true
+                    bodyState.GeneratedBody <- Some deferSteps
                     let boundActions = bindNestedStatements loopDepth actions
                     bodyState.InDeferActions <- outerDefer
+                    bodyState.GeneratedBody <- outerGenerated
                     let actionsFailed = bodyState.Errors.Count > beforeErrors
 
                     let demands =
@@ -13060,9 +13089,7 @@ module internal BodyBinding =
 
                         let generated =
                             { Declaration = header.FunctionId
-                              Steps =
-                                GeneratedNames.deferAt bodyState.GeneratedOrigins range
-                                |> generatedSteps bodyState bodyTree range (DeferStep 0) }
+                              Steps = deferSteps }
 
                         generatedFunctions.Add(functionId, generated)
 
@@ -13137,6 +13164,7 @@ module internal BodyBinding =
                         bodyRecordCanonicalFix
                             { Id = "CAN002"
                               Range = range
+                              Applicability = MachineApplicable
                               Replacement = ""
                               Message = "terminal Unit return is identical to lexical fallthrough"
                               Facts = [ "proof", "unit-fallthrough"; "function", header.Name ] }

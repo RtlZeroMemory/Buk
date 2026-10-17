@@ -833,7 +833,8 @@ module internal ProjectionDeclarations =
                     Map.tryFind functionId functionKeys
                     |> Option.map (CommittedContract >> Ok)
                     |> Option.defaultValue (Error(VerificationFailed "BKI224 unresolved take-failure commit identity"))
-                | Invoked _ -> resolveType parameterTypes[index] |> Result.map InvokedContract)
+                | Invoked _ -> resolveType parameterTypes[index] |> Result.map InvokedContract
+                | Reclaimed _ -> resolveType parameterTypes[index] |> Result.map ReclaimedContract)
             |> collect
             |> Result.map (fun values -> index, values))
         |> collect
