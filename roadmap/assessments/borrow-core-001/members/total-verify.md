@@ -108,6 +108,13 @@ Tree for the heavy run: `832215af3` plus the Fantomas layout of the TV-19 edits 
 - Job-count parity: 29 cases (TOTAL-VERIFY corpus cases since 2b86bfa00, tv11-n1b-sf, tv19-sf) snapshotted at
   BUK_JOBS 1, 2 and 8 under shadow-assert with the oracle on: 0 differences (`.buk/tv/p2j{1,2,8}`).
 - `Slice=architecture` TRX `9591a3dd41e846a6941ad077b5c7e82d` 192/192.
+- Full borrow-matrix snapshot (BP-R157) on the READY head: `.buk/tv/snap-full2`, 3,192 cases, compared with
+  `F:/Buk-worktrees/borrow-precision-places-001/.buk/places/snap-base` (ffe430cce compiler): 0 differences on every
+  common case; the only compare failures are the ten new total-verify cases without a base row, all class ok (c33-wt-look,
+  c33-wt9, tv10-v6b valid 42; tv11-sf count/step 42; tv12 42; tv12b 41; tv11-n1b SEM351; tv4 SEM202 and SEM358).
+- `check`: format, truth, architecture pass; FactProducerGate fails only on `BorrowModel.fs ofBody/elementStores`, the
+  TOTAL-MIR n9 site merged here (6e46d137d) and made exhaustive on TOTAL-MIR's branch (7b760e985). This member's own
+  site (BoundFlow.executionDependencies, TV-19) is exhaustive since its last commit.
 
 ## Census on base `ffe430cce` (TOTAL-VERIFY-5, BP-R77/R102/R113/R134)
 
