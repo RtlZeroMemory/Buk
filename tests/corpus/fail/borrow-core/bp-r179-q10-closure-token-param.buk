@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 11:5
+// BP-R179 unsafe pin (core-soundness final review, probe q10-closure-token-param): closure taking the token as a parameter (wrong code already on base).
+// The Replace result keeps the temp-backed old element; the backing recovery follows the
+// token into the viewed storage, so storing it in `keep` past the region is rejected.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let f: scoped func take(t: MutView[Box[i32]]): Box[i32] = [take e] |t| t.Replace(take e);
+        keep.AddReserved(f(a));
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

@@ -1201,15 +1201,23 @@ module internal BorrowCalls =
                 | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> unverified target
                 | _ -> false
 
-            terminatorCall boundary terminator
-            |> Option.map (fun (signature, _, relations, summary, arguments) ->
-                signature, relations, summary, arguments)
-            |> Option.orElse (
-                MirFacts.mutatorRetention terminator
-                |> Option.map (fun (signature, relations, arguments) -> signature, relations, None, arguments)
-            )
-            |> Option.map (retained unverifiedCall)
-            |> Option.toList
+            // A terminator's operands may hold direct calls of their own, evaluated before it
+            // (`1 + Put(change h, s)` sequences Put inside the checked addition): their
+            // retentions hold wherever the result is consumed (BP-R199).
+            (terminatorCall boundary terminator
+             |> Option.map (fun (signature, _, relations, summary, arguments) ->
+                 signature, relations, summary, arguments)
+             |> Option.orElse (
+                 MirFacts.mutatorRetention terminator
+                 |> Option.map (fun (signature, relations, arguments) -> signature, relations, None, arguments)
+             )
+             |> Option.map (retained unverifiedCall)
+             |> Option.toList)
+            @ [ for value in roots |> List.collect values do
+                    match directCall boundary value with
+                    | Some(signature, _, relations, summary, arguments) ->
+                        yield retained (unverifiedValue value) (signature, relations, summary, arguments)
+                    | None -> () ]
 
     /// The place a retention's Change argument names: its own place (`ownPlace`: the
     /// argument place, which names a field through a fixed-array element, `change hs[0].S`,

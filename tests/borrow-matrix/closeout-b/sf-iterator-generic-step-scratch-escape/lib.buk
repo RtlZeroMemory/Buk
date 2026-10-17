@@ -1,0 +1,9 @@
+module Lib;
+import Std.Kernel.{Iterator};
+
+export func StepG[I](change iterator: I, items: List[I.Item]): Option[I.Item] fails I.Error
+    requires I: Iterator + MustDrop
+{
+    if items.Count() > 2 { return .None; }
+    return try await I.Next(change iterator);
+}

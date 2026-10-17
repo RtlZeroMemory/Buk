@@ -326,6 +326,59 @@ BP_R160_ROWS = [
      'was visible only as a carrier loan on `inner`. Repair (BorrowRecovery.recoverLoadedLocal / '
      'recoverCallRetentions): the backing recovery follows own-body retentions into a loaded local, and an '
      'element retention keeps the retained value whole.'),
+    ('soundness/closure-take-capture-scratch-backing',
+     ['tests/corpus/fail/borrow-core/closure-take-capture-replace-result-escape.buk',
+      'tests/corpus/fail/borrow-core/closure-take-capture-scratch-box-escape.buk',
+      'tests/corpus/run/borrow-core/closure-take-capture-storage-valid.buk',
+      'tests/corpus/run/borrow-core/closure-take-capture-scratch-local-valid.buk'],
+     'BP-R160 (b): a scratch-backed value captured by `take` into a closure that stores it into an outer '
+     'Change capture was accepted on main ffe430cce (oracle build 127), Replace result or direct Box alike.',
+     'A value a closure stores into one of its Change captures keeps its allocation backing in that '
+     'destination, as a call retention does (C33, BP-R160).',
+     'Forwarding read the stored capture at the invocation, where a `take` capture no longer holds its loans '
+     '(they moved into the closure), and no backing loan was issued for the destination. Repair '
+     '(BorrowIssue.callRetentions): a closure invoked at a point that stores a captured value into a Change '
+     'capture is an AllocationBacking retention of that value into the destination, so the scratch backing is '
+     'recovered from the capture and issued there.'),
+    ('soundness/replace-result-token-lineage-backing',
+     [
+      'tests/corpus/fail/borrow-core/bp-r179-q01-view-struct-let-bound.buk',
+      'tests/corpus/run/borrow-core/bp-r179-q01-view-struct-let-bound-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r179-q02-view-struct-field-copy-out.buk',
+      'tests/corpus/run/borrow-core/bp-r179-q02-view-struct-field-copy-out-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r179-q03-tuple-holding-span.buk',
+      'tests/corpus/run/borrow-core/bp-r179-q03-tuple-holding-span-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r179-a04-view-struct-temp-replace-inline.buk',
+      'tests/corpus/run/borrow-core/bp-r179-a04-view-struct-temp-replace-inline-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r179-w04-tuple-destructure-inline.buk',
+      'tests/corpus/run/borrow-core/bp-r179-w04-tuple-destructure-inline-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r179-c02-closure-replace-captured-token.buk',
+      'tests/corpus/run/borrow-core/bp-r179-c02-closure-replace-captured-token-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r179-q06-closure-token-replace-let.buk',
+      'tests/corpus/run/borrow-core/bp-r179-q06-closure-token-replace-let-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r179-q09-callable-param-token.buk',
+      'tests/corpus/run/borrow-core/bp-r179-q09-callable-param-token-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r179-q10-closure-token-param.buk',
+      'tests/corpus/run/borrow-core/bp-r179-q10-closure-token-param-storage-valid.buk'],
+     'BP-R179 (core-soundness final review P1-1, P2-1): a Replace result through a token reached by a '
+     'view-struct field, a tuple, a closure capture or a callable argument was accepted with a temp-backed old '
+     'element stored past the region (oracle 127); q02, q03, a04 and w04 were MIR032 on main 6383be76b.',
+     "A MutView.Replace result keeps the allocation backing of the token's referent however the token "
+     "travelled; when the referent's storage cannot be named, every backing reachable from the token's "
+     "lineage is an upper bound (BP-R179).",
+     'elementStorage resolved only direct span/list tokens; a token loaded from an aggregate field, a capture '
+     'or an argument reached no storage, and the backing recovery stopped at the compiler-known view. Repair '
+     '(BorrowRecovery.recoverValue): for a root that holds no view, the allocation-backing recovery follows a '
+     'compiler-known view into its operand, so the viewed storage and its elements back the owner.'),
+    ('soundness/terminator-operand-call-retention',
+     ['tests/corpus/fail/borrow-core/bp-r199-v3-scalar-beside-put-direct-view.buk', 'tests/corpus/fail/borrow-core/bp-r199-v4-const-beside-put-call.buk', 'tests/corpus/fail/borrow-core/bp-r199-v6-put-call-beside-scalar.buk', 'tests/corpus/fail/borrow-core/bp-r199-v10-heap-uaf-plus-put.buk', 'tests/corpus/fail/borrow-core/bp-r199-x1-less-put.buk', 'tests/corpus/fail/borrow-core/bp-r199-x2-if-eq-put.buk', 'tests/corpus/fail/borrow-core/bp-r199-x3-and-put.buk', 'tests/corpus/fail/borrow-core/bp-r199-x4-nested-arith.buk', 'tests/corpus/run/borrow-core/bp-r199-v10v-storage-valid.buk', 'tests/corpus/run/borrow-core/bp-r199-v3-scalar-beside-put-direct-view-twin.buk', 'tests/corpus/run/borrow-core/bp-r199-v4-const-beside-put-call-twin.buk', 'tests/corpus/run/borrow-core/bp-r199-x1-less-put-twin.buk', 'tests/corpus/run/borrow-core/bp-r199-x2-if-eq-put-twin.buk', 'tests/corpus/run/borrow-core/bp-r199-x3-and-put-twin.buk', 'tests/corpus/run/borrow-core/bp-r199-x4-nested-arith-twin.buk'],
+     'BP-R199 (rev-repairs-1): `1 + Put(change h, l.AsSpan())` was accepted on main 6383be76b and read freed memory '
+     '(v10 oracle 127); v3, v4, x2 (`if 0 == Put(...)`) and x4 (nested checked arithmetic) were accepted too.',
+     'A call retains its arguments into its Change arguments as its contract states, wherever its result is consumed '
+     '(CARRIED-LOAN-CONTAINERS-001, BP-R199).',
+     'BorrowCalls.retainingCalls read only the own call of a terminator for a terminator point; a direct call sequenced '
+     'inside a terminator operand (a checked binary, a comparison, a branch condition) issued no retention. Repair: a '
+     'terminator point also yields the direct calls of its operand roots, as an instruction point does.'),
 ]
 for row_id, refs, history, contract, reason in BP_R160_ROWS:
     if row_id in existing:

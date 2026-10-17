@@ -51,7 +51,7 @@
     },
     {
       "path": "roadmap/slices/BORROW-PRECISION-001.md",
-      "sha256": "d08005623385b6a005b179a40fbd8562261726358a430779c07dbee97d7fa99c"
+      "sha256": "eefb7741447b36ace3701c214ec5478c073b68352a57bdf4a70a31367024c66a"
     },
     {
       "path": "roadmap/slices/BORROW-PRECISION-SURVIVORS-001.md",
@@ -63,7 +63,7 @@
     },
     {
       "path": "roadmap/slices/CLOSURE-RAW-VIEW-EVIDENCE-001.md",
-      "sha256": "e7cf9dd986023ea19cd3a2e0280096452ca4abcfd92073f7a978caccbee6355e"
+      "sha256": "165eada76c0a4d71a50dbe2221c1e813d6aba80609594b1c423798328e233041"
     },
     {
       "path": "roadmap/slices/DIAG-003.md",
@@ -183,7 +183,7 @@
     },
     {
       "path": "language/borrowing.md",
-      "sha256": "41d33ed2ef58be070134885e3fe3441d77a4987b0410e323490e4ecccd503256"
+      "sha256": "ca16024c8c011940cdf49e3aee7b20298b6f7bf406c7cc0bb1128c3855153866"
     },
     {
       "path": "language/ownership.md",
@@ -11746,8 +11746,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/view-replace-result-returned-scratch-escape.buk",
       "variant": "retained",
-      "inputSha256": "d3ce754d2bcccc63bbf029a0979e78689295ec105b703b2c28edea81ffc1ebcf",
-      "sourceSha256": "81ffe30a52f2a7a07f2428a80de008b0f99fc32f2765e1bea5de74b6fc54d3ee",
+      "inputSha256": "e097ea10702cf5b3d16b6ce3b7f55e8cf6b2d86478bc23d4cee7d3595bf0ae8c",
+      "sourceSha256": "268b61d0d0b11e1c37f1e6bb64820814b308595712ddfc4ee13b7ece1d21a77e",
       "header": {
         "stage": null,
         "deps": [
@@ -13573,8 +13573,8 @@
       "kind": "source-path",
       "path": "tests/borrow-matrix/g10b/sf-generic-replace-result-escape",
       "variant": "retained",
-      "inputSha256": "384c5cc2f97466539a89eaac56953b44f5dc4990fa7a18b81127bde03b9d52ae",
-      "sourceSha256": "a95e6420dc4422979735d96ce5cfe386253e2c7fa5f56b659fc6d9502a7acd6e",
+      "inputSha256": "56190ffff9bb997df5b7784f191716595945207646ba620b71a981bf513310bd",
+      "sourceSha256": "d68a905fc2b762fca515cced229998748387c72f405239237f75340771be1f04",
       "header": {
         "stage": null,
         "deps": [
@@ -13583,7 +13583,7 @@
         "verdict": {
           "kind": "verdict",
           "reject": [
-            "SEM358"
+            "SEM351"
           ],
           "accept": null,
           "reason": null
@@ -13604,8 +13604,8 @@
       "kind": "source-path",
       "path": "tests/borrow-matrix/g10b/sf-scratch-claim-token-put-valid",
       "variant": "retained",
-      "inputSha256": "acbdc7e66ae4d490a2c36e3260395a16c7d1b31318f6ae6aeadecc82f6ecf462",
-      "sourceSha256": "644d2e4baba5db90908c8b03520e2210ab13d296e551d819d24678e99269b695",
+      "inputSha256": "03a41f6acdece2b2979226b7fb3e96db7964d92d09ec5f48ecc34da0c396e874",
+      "sourceSha256": "99e079bdb9b5b599a2af36fb60552ec9042faecaa9be34b56a1a2ba9aa5112d8",
       "header": {
         "stage": null,
         "deps": [
@@ -13613,10 +13613,8 @@
         ],
         "verdict": {
           "kind": "verdict",
-          "reject": [
-            "SEM358"
-          ],
-          "accept": null,
+          "reject": null,
+          "accept": 42,
           "reason": null
         },
         "holes": [],
@@ -26136,6 +26134,1039 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-wrap-take-param-local-then-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/closure-take-capture-replace-result-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/closure-take-capture-replace-result-escape.buk",
+      "variant": "retained",
+      "inputSha256": "b3df9ea0c0fa2d317bc12a408ad3c176fb6836bcf652ea1ea879fd4735ec9149",
+      "sourceSha256": "f7bfa3773b623d72a10589500dec07e6aa4b5fe64f48ae09b8b0da6bbd523793",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~closure-take-capture-replace-r\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/closure-take-capture-scratch-box-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/closure-take-capture-scratch-box-escape.buk",
+      "variant": "retained",
+      "inputSha256": "e692b783549edc6fe744a8bcaac925a07a4feb3bd0f387cac3f67e81936e3a97",
+      "sourceSha256": "5f820bedd4da4b727d292a405d97787599790b614c9b753dbec2c505b4a2b926",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~closure-take-capture-scratch-b\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/closure-take-capture-scratch-local-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/closure-take-capture-scratch-local-valid.buk",
+      "variant": "retained",
+      "inputSha256": "74a0d182a146f24686396efe82947e2938ce91b5bdfb6320234e82461aadc6d6",
+      "sourceSha256": "ea81259dca2fb23b3aff783ae5d607c95343ede82d47e946951efa6de6d36044",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~closure-take-capture-scratch-l\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/closure-take-capture-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/closure-take-capture-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "19a1f08193e7274dc1e5e0e9b379aabeaa9493855a77269e19e18cfd0a808b1e",
+      "sourceSha256": "1e1c57c5ff849e7dfa0061a5e3afb3d49bc24336ded7c5ab8ada5263e92b87b4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~closure-take-capture-storage-v\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-a04-view-struct-temp-replace-inline.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-a04-view-struct-temp-replace-inline.buk",
+      "variant": "retained",
+      "inputSha256": "74ff7762f3ffb90f1a7b8c4ad4ba81123b248980071b89ab1ebcf046d3108675",
+      "sourceSha256": "41833f0587d4c0e68cabefdfb3686815fd980c6451a9a897dd2612ddd9af79cc",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-a04-view-struct-temp-r\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-c02-closure-replace-captured-token.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-c02-closure-replace-captured-token.buk",
+      "variant": "retained",
+      "inputSha256": "5bbdf65dae0ffd72ce40bb332953079711848a81a68ce37b325bf22e94ef8a6f",
+      "sourceSha256": "446faeb74750cafb272ce3c517ecfee7e251df429c8fc6db787dff45108eb34c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-c02-closure-replace-ca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-q01-view-struct-let-bound.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-q01-view-struct-let-bound.buk",
+      "variant": "retained",
+      "inputSha256": "d456463abc97a4fd1be6df8010c81b0736a2d7a564377ed7b3921d4172fd1229",
+      "sourceSha256": "fc3e6f8aa1916f42b3656d0fa7e38b374f22998935200bc14fd66be5238b4b59",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q01-view-struct-let-bo\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-q02-view-struct-field-copy-out.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-q02-view-struct-field-copy-out.buk",
+      "variant": "retained",
+      "inputSha256": "e098602c65f04323b12bc538405091fbd4cc4483483f3ece4c9e6cbbfd8d46e3",
+      "sourceSha256": "12c5655f3a54f2b8f9e4b119dcb3c75f433037ebe9e72ac3b5d016ba1c14aee9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q02-view-struct-field-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-q03-tuple-holding-span.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-q03-tuple-holding-span.buk",
+      "variant": "retained",
+      "inputSha256": "a5377f09a309fc08a022e81fa4ee0002e76dd344c6dcbaa48876a7319a2ab066",
+      "sourceSha256": "0707ae038e7d235136a650fff4a312cb915bc494febb299360144540e3c066c2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q03-tuple-holding-span\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-q06-closure-token-replace-let.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-q06-closure-token-replace-let.buk",
+      "variant": "retained",
+      "inputSha256": "f1d52e01b3ece32efcfeccfe7e90c24bd2f9a801112206d94405a5ab90c0d1c3",
+      "sourceSha256": "7ae23bf7abd0c020a095aa2597ea23942a679f2853116d36fd01d01f1e66323c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q06-closure-token-repl\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-q09-callable-param-token.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-q09-callable-param-token.buk",
+      "variant": "retained",
+      "inputSha256": "27a2efa1b7c7b7b3267fa98714c9208180be37d947e117827137e89559abc5a2",
+      "sourceSha256": "30384befb2196260852c6ef8c79fa37f2a7ca117f867272628a0cdbbe0a980b8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q09-callable-param-tok\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-q10-closure-token-param.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-q10-closure-token-param.buk",
+      "variant": "retained",
+      "inputSha256": "2f0fd150bd63359d3b1e93b49e769c2f5e4f1bb1413ba40bfe6dec5b6848a25a",
+      "sourceSha256": "0ce942ccc10990bb719c6a5a026f48fa52077a1c51ad85809ec4e53758f9d62d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q10-closure-token-para\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-w04-tuple-destructure-inline.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-w04-tuple-destructure-inline.buk",
+      "variant": "retained",
+      "inputSha256": "7f218a4a22df80805e2b6c875e9dce197c37dc178f0c74ecee987a6bcda596d6",
+      "sourceSha256": "2ce297caad87a516c7a6300e565fb5b725c05443cbe502650c4b5bb6fb45000e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-w04-tuple-destructure-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-a04-view-struct-temp-replace-inline-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-a04-view-struct-temp-replace-inline-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "3d51fda936873e679eaec2c78b39a0565765463d3441571cc1783fb81170175e",
+      "sourceSha256": "2377441fa4964d43a9e305141ee9271f5d8cdcd75187a826b8fa8964476c022d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-a04-view-struct-temp-r\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-c02-closure-replace-captured-token-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-c02-closure-replace-captured-token-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "7d527c8b8ff9e92a2718870bb2ab242003830b26ff06913f62c375d10d09084d",
+      "sourceSha256": "cee2a6c11a8beb2462f024b5885ad541c3cc331ce0e79b9b10be5899838edbe2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-c02-closure-replace-ca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-q01-view-struct-let-bound-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-q01-view-struct-let-bound-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "f7fa66e3092119b5089d50498e6bb42419857516f0d92353f3290bf622ab0a1c",
+      "sourceSha256": "4f12e4a4d1ee22b0b2729af486fd395778bb15232eada8663b2a5048695cab3d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q01-view-struct-let-bo\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-q02-view-struct-field-copy-out-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-q02-view-struct-field-copy-out-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "06f49b626a05cca8f34c90f36fa71e482eb3cde4d39655f457ff62baa3287299",
+      "sourceSha256": "3aad6f261f358157b9948bfee849d51375f4bb837fc5c1fcbfb5afbb310350c5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q02-view-struct-field-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-q03-tuple-holding-span-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-q03-tuple-holding-span-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "6241b17040d340e31a9a16a2968035cbbf3ef3ee9c8d8d4ccd6759451014cdf7",
+      "sourceSha256": "49090e86289c0b4ffa0ed7ec7d54b183cba97eab66951d4e91f7b10200bc653e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q03-tuple-holding-span\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-q06-closure-token-replace-let-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-q06-closure-token-replace-let-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "70e422d5ac5b4a2452e818c992afe6b57c63d132bdaacb2063f3186f14a53e50",
+      "sourceSha256": "2efb0884ccb2d954e2755b2286b93fa08c355b05d0eacee12865679470ba5e15",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q06-closure-token-repl\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-q09-callable-param-token-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-q09-callable-param-token-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "2bbf3f52f4bc12d7d09c77cd8514e532315e851fbe247b533e5c83eb6c142026",
+      "sourceSha256": "48ac6961f81a629ee528105975497b5e0551fe8bed86ddf623d85e50cde1a798",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q09-callable-param-tok\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-q10-closure-token-param-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-q10-closure-token-param-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "daaac346081a1bea3d6c7f38aa329e9974f9d66826bad01cd7988f4b278404d4",
+      "sourceSha256": "2dede4ed2ae052eae6f1c95147bad384178346d49d91026507be50b59547ea16",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q10-closure-token-para\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-w04-tuple-destructure-inline-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-w04-tuple-destructure-inline-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "d2008ddb724827fbefa008cdcd6b8a952c25d1ff6c5bb9c5850e8fc351c138e7",
+      "sourceSha256": "75663f41d9f14383ba09af13b7a5f81b54899b4370e8af4d2b79b5f2f3eba24a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-w04-tuple-destructure-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/scratch-claim-container-token-pair-literal-sibling-outer-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/scratch-claim-container-token-pair-literal-sibling-outer-valid.buk",
+      "variant": "retained",
+      "inputSha256": "857cc11d8a5bc3453a79d572929d8b485d4d933019bf0c7371b473a3bad1f922",
+      "sourceSha256": "e8c57f725ffb718810ba2ce068954aa71856badd967e02c0ad94f1f9c815ff7c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/memory-safety/scratch-claim-container-tok\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-pair-literal-sibling.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-pair-literal-sibling.buk",
+      "variant": "retained",
+      "inputSha256": "9e38541433e6edd678af1731f04cff0edf1c690517e4d2bbce4926097a675458",
+      "sourceSha256": "178554a161b80fc61bc335b57871db5c45349ddd9b21fa432c52f6f61ee64704",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/memory-safety/scratch-claim-container-to\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-pair-local-sibling.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-pair-local-sibling.buk",
+      "variant": "retained",
+      "inputSha256": "bef01e6f66c302b01e5c4113a852a842d991f17cb1092c68a17248abecf6c934",
+      "sourceSha256": "ade79372f15dcefe14a5051ed5462040fcfef38c1127a563dbe8e71f37eea1f5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/memory-safety/scratch-claim-container-to\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-core-001/probes/p17u-scratch-shared-retain-collect.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-core-001/probes/p17u-scratch-shared-retain-collect.buk",
+      "variant": "retained",
+      "inputSha256": "16e7b9e29558019f1c11d4b303b425d86fbea9575e50155887f823eaa916139f",
+      "sourceSha256": "bb92e69e192597d067ead7ae7d024addf3af624d9eee9e16cc2df7119ca5ed99",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current Production wrong code (BP-R196); the repaired verdict is a located rejection"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-core-001/probes/p17u-scratch-shared-retain-collect.buk (and with BUK_VERIFY=shadow-assert)",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-core-001/probes/p17w-scratch-shared-retain-collect-count.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-core-001/probes/p17w-scratch-shared-retain-collect-count.buk",
+      "variant": "retained",
+      "inputSha256": "4fa65baa6a00373c8d6375b94501fd27cc804389eccf2dcb0802e7f3640afcbb",
+      "sourceSha256": "c1a8cbcc78cbcb25d31c65d7ca407212772440b625981dcc6f12e471ba826a4d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current Production wrong code (BP-R196); the repaired verdict is a located rejection"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-core-001/probes/p17w-scratch-shared-retain-collect-count.buk (and with BUK_VERIFY=shadow-assert)",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r199-v10-heap-uaf-plus-put.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r199-v10-heap-uaf-plus-put.buk",
+      "variant": "retained",
+      "inputSha256": "b5e4413f614b356b24212e23562ddf65c1a950faed15472bab9f5fd348a2c595",
+      "sourceSha256": "b592565ef9c694ffe039ccd4c846f8be36140caf3d9c5d8d63e4b5d48bb17eee",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-v10-heap-uaf-plus-put\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r199-v3-scalar-beside-put-direct-view.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r199-v3-scalar-beside-put-direct-view.buk",
+      "variant": "retained",
+      "inputSha256": "f6f24c2813987399ba8b4e0198b26c153bd216900cfc2c2e154945fe1c86d8b1",
+      "sourceSha256": "d520d02c46fe7bc28963deee1e1e68938d00b9e57946c082170cf77fae6eaf12",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-v3-scalar-beside-put-d\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r199-v4-const-beside-put-call.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r199-v4-const-beside-put-call.buk",
+      "variant": "retained",
+      "inputSha256": "a7d8370fb348cc4db7f54f662cb14aaeaab783d26093c2aee5c372478228a510",
+      "sourceSha256": "45c4b4fcdaae99ad96b9971fda7f6d8ce036320f46addff3189cc9e846c12e66",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-v4-const-beside-put-ca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r199-v6-put-call-beside-scalar.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r199-v6-put-call-beside-scalar.buk",
+      "variant": "retained",
+      "inputSha256": "b53270bee05cdebabf23db9ddcd70ece139001bad2298b32930bc40384bfbf2e",
+      "sourceSha256": "58f71c2c00da00cc0d7f2f97c64a4a28903063a4f311212020fac868b7c294e7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-v6-put-call-beside-sca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r199-x1-less-put.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r199-x1-less-put.buk",
+      "variant": "retained",
+      "inputSha256": "6d43a37f6199a9cc4e380778dd3c744aa52fec48d291c129c84059268ce40764",
+      "sourceSha256": "6bc8c5ddc19756ee1442d3eeaede454bb2a66160300386761e1fa9d3ed044d47",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x1-less-put\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r199-x2-if-eq-put.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r199-x2-if-eq-put.buk",
+      "variant": "retained",
+      "inputSha256": "b6e912321eb42859fed6f08c29b2a366ca6192209696fa473ead293844359e0f",
+      "sourceSha256": "426808f2895c552b025ebd17bcb3ce4e414cbe633bf444f2dfb60c9bafcad7a2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x2-if-eq-put\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r199-x3-and-put.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r199-x3-and-put.buk",
+      "variant": "retained",
+      "inputSha256": "ad082fdf3a91ea18b455370c01261a7cb7cdefc53b0a86a6dcc9cd5cd828dc37",
+      "sourceSha256": "9cb17c3e972bafcfe7938fc4631b9796ccb65c3f049c80b03444bc81076b053f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x3-and-put\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r199-x4-nested-arith.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r199-x4-nested-arith.buk",
+      "variant": "retained",
+      "inputSha256": "af96a85507aae88d49970c64c8e914bbb9cf1f89a793475e41922429035ed6e4",
+      "sourceSha256": "b6dd8948df4d6626d99c53c9d71eece3f370c03bf2455d929d6e1849e4a5805e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x4-nested-arith\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r199-v10v-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r199-v10v-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "f6ebe1358b3a39f27dee6042984b47099676daea9e9219df88645ec4687a1435",
+      "sourceSha256": "5357f4c9c463579ad3b4a5f365fd5a26469a2934a1ecf441d5631b23cc67f120",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-v10v-storage-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r199-v3-scalar-beside-put-direct-view-twin.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r199-v3-scalar-beside-put-direct-view-twin.buk",
+      "variant": "retained",
+      "inputSha256": "d937bc42069b66b404a95f9c3d2a069447cba68a20d0414bb8baf5e9766f5666",
+      "sourceSha256": "4f5906622af4444718fea9304921847094116b199bb97653d103695645a2210f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-v3-scalar-beside-put-d\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r199-v4-const-beside-put-call-twin.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r199-v4-const-beside-put-call-twin.buk",
+      "variant": "retained",
+      "inputSha256": "c4195bb09ff6aa9ac33b55ff091fcf4ff028b42a6498160947ffb06ba331fe65",
+      "sourceSha256": "93646442f47a440074ef2f3542448518a15cc2ae1db9121a1b82907db469e0b7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-v4-const-beside-put-ca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r199-x1-less-put-twin.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r199-x1-less-put-twin.buk",
+      "variant": "retained",
+      "inputSha256": "84be018deb53118960cd59650df4af6191dcc242ad4d117652c1627b36419bfc",
+      "sourceSha256": "d213e92d32597b985cd98582ca77cb9f42b25991f3e781eef13eebecd20beaae",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x1-less-put-twin\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r199-x2-if-eq-put-twin.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r199-x2-if-eq-put-twin.buk",
+      "variant": "retained",
+      "inputSha256": "b920c6365e266bb37b15cc970492f1d66c8889c7f48aad16095a634d7ae9f2e5",
+      "sourceSha256": "2c52c2d43c236025c54ba048cda550f13928f53986807e5cf7758e7adbd1a9a4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x2-if-eq-put-twin\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r199-x3-and-put-twin.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r199-x3-and-put-twin.buk",
+      "variant": "retained",
+      "inputSha256": "2a96a62b3ee31268d4757f70fdae75247bcc1a33e936a2b335033d6fa04a764e",
+      "sourceSha256": "d0b9fbf535fd35b67b8bd19a6529f78d2a88f3a8b56dd77a31ba48ac974ed667",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x3-and-put-twin\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r199-x4-nested-arith-twin.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r199-x4-nested-arith-twin.buk",
+      "variant": "retained",
+      "inputSha256": "cf17ffd4c4c6adf96331be5c0c6eeefb69a537ea6848b61186854b26e8bf52d7",
+      "sourceSha256": "7ac8b0da6675602eaed8e17111655f5d2720d01747aa0fef63d3a07b601aa217",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x4-nested-arith-twin\"",
       "route": "source",
       "execution": null
     }
@@ -65549,11 +66580,11 @@
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-CORE-001 REPAIRS",
+      "owner": "BORROW-PRECISION-001 CLOSEOUT-A",
       "mechanism": {
         "verdict": "REPAIR",
         "reason": "internal: MIR062 invalid inferred relation summary (inference failed). BorrowExports.verifyResultContract compares a stated contract of an allocation-backed result (T2.12b, BP-R111); MirRelationInference resolves no facts for a returned `.Some(slot.Replace(take spare))`, so the comparison has no inference. Fails closed.",
-        "trigger": "BORROW-CORE-001 EXITS T2.12c (BP-R152)",
+        "trigger": "BORROW-PRECISION-001 CLOSEOUT-A (MIR internal errors; re-owned by the BORROW-CORE-001 integration)",
         "stdImpact": "none"
       },
       "status": "open",
@@ -65609,16 +66640,15 @@
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-001 CLOSEOUT-B",
+      "owner": "BORROW-CORE-001 TEMPLATE",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Template inference reads a generic Replace result (`slot.Replace(take r)` with T unknown) as carrying nothing, so SwapG projects an empty result contract. Main accepted the escape (native 42, oracle 125) and the valid twin through it. BorrowExports compares an application of an Explicit allocation-backed result (T2.12b) and fails closed with SEM358 on both. Repair: template inference reads a generic Replace result as BackedBy(result, token), and the application drops the replacing value. BP-R174/BP-R175 (FINAL-INT, after the CORE-INT 68af6a411 merge): FN2's priorPayloadToken arm now precedes replacedBacking in MirRelationInference.factsAt, but it does not close this row: in SwapG's template the result type is the type parameter T, which carries no relation (mayCarryRelation false), so the template still projects no result relation (`bukc explain borrow`) and sf-scratch-claim-token-put-valid stays SEM358 (fail closed; .buk/r174/matrix2-*). The template rule is CLOSEOUT-B's template item.",
-        "trigger": "BORROW-CORE-001 EXITS (BP-R158, BP-R159); BORROW-FINAL-INTEGRATION-001 BP-R175",
+        "reason": "Template inference read a generic Replace result (`slot.Replace(take r)` with T unknown) as carrying nothing, so SwapG projected an empty result contract: main accepted the escape (native 42, oracle 125), and after T2.12b the application comparison failed closed with SEM358 on the escape and on valid programs (FfiTests SwapSlot[T], sf-scratch-claim-token-put-valid, tv11-sf-iterator-generic-step). Repair (TEMPLATE 8412dc3ce, BP-R175, BP-R187, BP-R191): MirFacts.openTemplateType (a type parameter, or an application with no layout such as I.Item) lets a Replace-returning template infer ExclusiveBorrow plus BackedBy(result, token). SwapSlot, put-valid and tv11-step run 42; sf-generic-replace-result-escape is SEM351 at the caller.",
+        "trigger": "BORROW-CORE-001 TEMPLATE (BP-R175, BP-R187, BP-R191)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-mechanism-adjudication",
         "integration-executed-observation"
       ],
       "observations": [],
@@ -65729,7 +66759,7 @@
         }
       ],
       "partition": "programme-owned",
-      "owner": "BORROW-CORE-001 TOTAL-VERIFY follow-up",
+      "owner": "BORROW-PRECISION-001 CLOSEOUT-A",
       "mechanism": {
         "verdict": "REPAIR",
         "reason": "Executed by CLOSEOUT-A: a var holder's Option[Box] field read through Get() in match and `is` forms (and the generic Bag[T] a2 form) runs 42 natively and in an oracle build in both verification modes (was MIR070, MIR061 for the `is` form): MirValueVerification verifies Box.Get's MutView-held operand in place (verifyObserved), as HIR does; the holder written while the binding lives stays SEM202. Evidence: roadmap/assessments/borrow-closeout-001/closeout-a-evidence.md. Earlier reason: rev-total-verify P3-5 (h1): `var b = Bag { Item: .Some(take bx) }; match b.Item { .Some(x) => x.Get() ... }` fails closed with the internal error MIR070 \"invalid Copy read through View\" in Production and shadow-assert, pre-existing on origin/main (the generic Bag[T] form a2-tv19-box-unused too). The program is valid; a REPAIR of the MIR read of a matched payload through the holder field, carried open as a follow-up of TOTAL-VERIFY. Integrated tree: the `is` form is MIR061 (row internal/list-span-box-token-call-MIR061, probe roadmap/assessments/borrow-closeout-001/probes/var-holder-box-get-is-mir061.buk); the match, generic and reassigned forms run.",
@@ -66746,6 +67776,397 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/closure-take-capture-scratch-backing",
+      "sourceKey": "soundness/closure-take-capture-scratch-backing",
+      "sourceRecord": {
+        "sourceKey": "soundness/closure-take-capture-scratch-backing",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BP-R160 (b): a scratch-backed value captured by `take` into a closure that stores it into an outer Change capture was accepted on main ffe430cce (oracle build 127), Replace result or direct Box alike.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/run/borrow-core/closure-take-capture-storage-valid.buk",
+        "tests/corpus/run/borrow-core/closure-take-capture-scratch-local-valid.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A value a closure stores into one of its Change captures keeps its allocation backing in that destination, as a call retention does (C33, BP-R160)."
+      },
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-core/closure-take-capture-replace-result-escape.buk",
+          "mechanism": "BORROW-CORE-001 EXITS",
+          "distinction": "the captured value is scratch-backed and the closure stores it into an outer Change capture that outlives the scratch region (SEM329)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-core/closure-take-capture-scratch-box-escape.buk",
+          "mechanism": "BORROW-CORE-001 EXITS",
+          "distinction": "the captured value is scratch-backed and the closure stores it into an outer Change capture that outlives the scratch region (SEM329)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 EXITS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Forwarding read the stored capture at the invocation, where a `take` capture no longer holds its loans (they moved into the closure), and no backing loan was issued for the destination. Repair (BorrowIssue.capturedStoreRetentions): a closure invoked at a point that stores a captured value into a Change capture is an AllocationBacking retention of that value into the destination, so the scratch backing is recovered from the capture and issued there.",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R160)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/closure-take-capture-scratch-backing"
+        ],
+        "reason": "Member record row (BP-R160), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "soundness/replace-result-token-lineage-backing",
+      "sourceKey": "soundness/replace-result-token-lineage-backing",
+      "sourceRecord": {
+        "sourceKey": "soundness/replace-result-token-lineage-backing",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BP-R179 (core-soundness final review P1-1, P2-1): a Replace result through a token reached by a view-struct field, a tuple, a closure capture or a callable argument was accepted with a temp-backed old element stored past the region (oracle 127); q02, q03, a04 and w04 were MIR032 on main 6383be76b.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/bp-r179-q01-view-struct-let-bound.buk",
+        "tests/corpus/run/borrow-core/bp-r179-q01-view-struct-let-bound-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r179-q02-view-struct-field-copy-out.buk",
+        "tests/corpus/run/borrow-core/bp-r179-q02-view-struct-field-copy-out-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r179-q03-tuple-holding-span.buk",
+        "tests/corpus/run/borrow-core/bp-r179-q03-tuple-holding-span-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r179-a04-view-struct-temp-replace-inline.buk",
+        "tests/corpus/run/borrow-core/bp-r179-a04-view-struct-temp-replace-inline-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r179-w04-tuple-destructure-inline.buk",
+        "tests/corpus/run/borrow-core/bp-r179-w04-tuple-destructure-inline-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r179-c02-closure-replace-captured-token.buk",
+        "tests/corpus/run/borrow-core/bp-r179-c02-closure-replace-captured-token-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r179-q06-closure-token-replace-let.buk",
+        "tests/corpus/run/borrow-core/bp-r179-q06-closure-token-replace-let-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r179-q09-callable-param-token.buk",
+        "tests/corpus/run/borrow-core/bp-r179-q09-callable-param-token-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r179-q10-closure-token-param.buk",
+        "tests/corpus/run/borrow-core/bp-r179-q10-closure-token-param-storage-valid.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A MutView.Replace result keeps the allocation backing of the token's referent however the token travelled; when the referent's storage cannot be named, every backing reachable from the token's lineage is an upper bound (BP-R179)."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 EXITS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "elementStorage resolved only direct span/list tokens; a token loaded from an aggregate field, a capture or an argument reached no storage, and the backing recovery stopped at the compiler-known view. Repair (BorrowRecovery.recoverValue): for a root that holds no view, the allocation-backing recovery follows a compiler-known view into its operand, so the viewed storage and its elements back the owner.",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R160)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/replace-result-token-lineage-backing"
+        ],
+        "reason": "Member record row (BP-R160), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "soundness/token-aggregate-sibling-allocation-backing",
+      "sourceKey": "soundness/token-aggregate-sibling-allocation-backing",
+      "sourceRecord": {
+        "sourceKey": "soundness/token-aggregate-sibling-allocation-backing",
+        "sourcePath": "roadmap/assessments/borrow-core-001/integration-record.md",
+        "historicalDescription": "BP-R176: a literal aggregate Pair { T: token, L: scratch list } passed by take beside a write token to a callee that stores p.L through the token was accepted on main 6383be76b (oracle 0xDDDDDDDE, a use-after-free).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/run/memory-safety/scratch-claim-container-token-pair-literal-sibling-outer-valid.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A value passed beside a write token keeps the allocation backing of every part it holds, not only the token's referent backing (C33, BP-R176)."
+      },
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-pair-literal-sibling.buk",
+          "mechanism": "BORROW-CORE-001 CLOSEOUT-C cherry-pick (BP-R188)",
+          "distinction": "the sibling list is scratch-allocated and outlived by the token's referent (SEM329)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-pair-local-sibling.buk",
+          "mechanism": "BORROW-CORE-001 CLOSEOUT-C cherry-pick (BP-R188)",
+          "distinction": "the sibling list is scratch-allocated and outlived by the token's referent (SEM329)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 CLOSEOUT-C cherry-pick (BP-R188)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "BorrowIssue.writeTokenRetentions gave a token-holding argument only ReferentBacking, forwarded from its place (a literal has none), and the callee checks only reads through the token, so the sibling scratch list could move into the referent. Repair (CLOSEOUT-C 17b0778a6, cherry-picked into Sprint 2): writeTokenRetentions.keeps returns every dependency it keeps, so such an aggregate also keeps its value's allocation backing. The literal is SEM329; the let-bound twin stays SEM329; the outer-allocated valid twin runs 42.",
+        "trigger": "BORROW-CORE-001 integration (BP-R176, BP-R188)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "6383be76b",
+        "sourceChanges": true,
+        "baseTree": "34de622105d074c09dd9506753bb283cd9a322ec"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/token-aggregate-sibling-allocation-backing"
+        ],
+        "reason": "Integration row, open until the integrated tree observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "precision/replace-result-upper-bound-includes-replacing-value",
+      "sourceKey": "precision/replace-result-upper-bound-includes-replacing-value",
+      "sourceRecord": {
+        "sourceKey": "precision/replace-result-upper-bound-includes-replacing-value",
+        "sourcePath": "roadmap/assessments/borrow-core-001/integration-record.md",
+        "historicalDescription": "Core-integration review P3-2: Swap(change from, take spare) returning slot.Replace(take spare) and stating backed_by(result, from) is SEM358 inside Swap, because the no-view Replace-result upper bound (EXITS BP-R159 step 1) includes the replacing value spare.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM358"
+        ]
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/view-replace-result-returned-scratch-escape.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A MutView.Replace result is the owner moved out of the token's referent; the replacing value goes into the referent, not into the result (FN2, BP-R185)."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RELATIONS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "MirRelationInference reads a no-view Replace result as backed by the token's sources at the Replace, an upper bound that includes the replacing value, so an exact two-atom contract backed_by(result, from) fails the stated-contract comparison (SEM358). Fail-closed. Repair: RELATIONS element-backing facts (BP-R185) back a Replace result by the container's element backing only. The returned-scratch-escape pin states the upper bound to keep testing the caller-side T2.12c rejection.",
+        "trigger": "BORROW-PRECISION-001 RELATIONS (BP-R185)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-mechanism-adjudication"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "6383be76b",
+        "sourceChanges": true,
+        "baseTree": "34de622105d074c09dd9506753bb283cd9a322ec"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "precision/replace-result-upper-bound-includes-replacing-value"
+        ],
+        "reason": "Integration row, open until the integrated tree observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "soundness/template-open-item-backing-production",
+      "sourceKey": "soundness/template-open-item-backing-production",
+      "sourceRecord": {
+        "sourceKey": "soundness/template-open-item-backing-production",
+        "sourcePath": "roadmap/assessments/borrow-core-001/integration-record.md",
+        "historicalDescription": "BP-R196 (CLOSEOUT-A): a scratch-backed Shared retained into Map items whose Collect(in: storage) result leaves the region is accepted in Production as wrong code (native 42, oracle build 125); shadow-assert fails closed with an internal error at Instantiated.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-core-001/probes/p17u-scratch-shared-retain-collect.buk",
+        "roadmap/assessments/borrow-core-001/probes/p17w-scratch-shared-retain-collect-count.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A generic template's published result backing includes the backing its item type's values carry, even when the item type (I.Item) is opaque at SemanticGeneric (BP-R196(b))."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "The hole is pre-existing on main (p17w); Sprint 2 makes one instance (p17u) newly reachable. The CollectIntoList/CollectStep templates see I.Item as opaque at SemanticGeneric, so their published backing omits the item's captured backing, and Production accepts the escape; under shadow-assert the Instantiated check fails closed with an internal error. p17w: main and Sprint 2 alike accept it (wrong code). p17u: main fails closed with an unrelated earlier HIR054 internal error; Sprint 2 removes that error, so p17u is accepted as wrong code through the same hole. Observed on the Sprint 2 candidate in Production, native and oracle build (exit 125, oracle violation), and fail-closed under shadow-assert (.buk/int3-probes2). Repair: generalize TEMPLATE's open-type rule (MirFacts.openTemplateType) to an opaque item's backing (BP-R196(b)), landing on FINAL-INT before the programme's final landing.",
+        "trigger": "BORROW-PRECISION-001 CLOSEOUT-B (BP-R196)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-mechanism-adjudication"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "6383be76b",
+        "sourceChanges": true,
+        "baseTree": "34de622105d074c09dd9506753bb283cd9a322ec"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/template-open-item-backing-production"
+        ],
+        "reason": "Integration row, open until the integrated tree observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "soundness/terminator-operand-call-retention",
+      "sourceKey": "soundness/terminator-operand-call-retention",
+      "sourceRecord": {
+        "sourceKey": "soundness/terminator-operand-call-retention",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BP-R199 (rev-repairs-1): `1 + Put(change h, l.AsSpan())` was accepted on main 6383be76b and read freed memory (v10 oracle 127); v3, v4, x2 (`if 0 == Put(...)`) and x4 (nested checked arithmetic) were accepted too.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/bp-r199-v3-scalar-beside-put-direct-view.buk",
+        "tests/corpus/fail/borrow-core/bp-r199-v4-const-beside-put-call.buk",
+        "tests/corpus/fail/borrow-core/bp-r199-v6-put-call-beside-scalar.buk",
+        "tests/corpus/fail/borrow-core/bp-r199-v10-heap-uaf-plus-put.buk",
+        "tests/corpus/fail/borrow-core/bp-r199-x1-less-put.buk",
+        "tests/corpus/fail/borrow-core/bp-r199-x2-if-eq-put.buk",
+        "tests/corpus/fail/borrow-core/bp-r199-x3-and-put.buk",
+        "tests/corpus/fail/borrow-core/bp-r199-x4-nested-arith.buk",
+        "tests/corpus/run/borrow-core/bp-r199-v10v-storage-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r199-v3-scalar-beside-put-direct-view-twin.buk",
+        "tests/corpus/run/borrow-core/bp-r199-v4-const-beside-put-call-twin.buk",
+        "tests/corpus/run/borrow-core/bp-r199-x1-less-put-twin.buk",
+        "tests/corpus/run/borrow-core/bp-r199-x2-if-eq-put-twin.buk",
+        "tests/corpus/run/borrow-core/bp-r199-x3-and-put-twin.buk",
+        "tests/corpus/run/borrow-core/bp-r199-x4-nested-arith-twin.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A call retains its arguments into its Change arguments as its contract states, wherever its result is consumed (CARRIED-LOAN-CONTAINERS-001, BP-R199)."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 EXITS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "BorrowCalls.retainingCalls read only the own call of a terminator for a terminator point; a direct call sequenced inside a terminator operand (a checked binary, a comparison, a branch condition) issued no retention. Repair: a terminator point also yields the direct calls of its operand roots, as an instruction point does.",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R160)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/terminator-operand-call-retention"
+        ],
+        "reason": "Member record row (BP-R160), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -67448,23 +68869,23 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 612,
-    "canonicalCases": 1007,
-    "applicableOpenSourceRows": 448,
-    "linkedOpenObligationIds": 447,
+    "sourceRows": 618,
+    "canonicalCases": 1049,
+    "applicableOpenSourceRows": 454,
+    "linkedOpenObligationIds": 453,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
       "diagnostic-stage": 43,
       "experiment": 1,
-      "false-rejection": 130,
+      "false-rejection": 131,
       "historical": 164,
       "internal-error": 85,
-      "soundness": 52,
+      "soundness": 57,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 175,
+      "programme-owned": 181,
       "residual": 10,
       "shrinkage": 0,
       "unassigned": 427

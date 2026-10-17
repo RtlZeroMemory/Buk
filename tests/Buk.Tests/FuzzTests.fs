@@ -603,6 +603,25 @@ type FuzzTests() =
 [<Trait("Slice", "borrow"); Trait("Category", "FuzzSoak")>]
 type FuzzSoakTests() =
 
+    /// Whether a bki-relation run also runs the genuine twin: only a soak does. A control image
+    /// removes an admission check on purpose, so the twin's strict oracle would fail its run before
+    /// the harness could record the control's verdict (final review P1-1); the control's detection
+    /// is the descriptor stream's own finding, and the soak keeps the twin strict.
+    static member internal RunsGenuineTwin(options: FuzzCore.Options) = options.Control.IsNone
+
+    [<Fact; Trait("Category", "Fuzz")>]
+    member _.``a bki-relation control run skips the genuine twin so its verdict is recorded``() =
+        let soak = FuzzCore.suiteOptions FuzzBki.target 1 10
+
+        Assert.True(FuzzSoakTests.RunsGenuineTwin soak)
+
+        Assert.False(
+            FuzzSoakTests.RunsGenuineTwin
+                { soak with
+                    Control = Some "bki-relation-boundary-admission"
+                    StopOn = [ "admitted-invalid" ] }
+        )
+
     [<Fact>]
     member _.``soak relation (buk.ps1 fuzz only)``() =
         match FuzzCore.soakOptions FuzzRelation.target with
@@ -613,6 +632,7 @@ type FuzzSoakTests() =
     member _.``soak bki-relation (buk.ps1 fuzz only)``() =
         match FuzzCore.soakOptions FuzzBki.target with
         | None -> ()
+        | Some options when not (FuzzSoakTests.RunsGenuineTwin options) -> FuzzBki.run options |> ignore
         | Some options ->
             FuzzBki.run options |> ignore
             // About a third of the re-sealed variants are admitted (soak-bki-3 at 15e2720e8: 65 of

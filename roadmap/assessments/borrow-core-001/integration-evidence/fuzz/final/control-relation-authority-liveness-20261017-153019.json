@@ -1,0 +1,123 @@
+{
+  "schemaVersion": "buk.fuzz-record.v1",
+  "command": "pwsh ./tools/buk.ps1 fuzz -Control relation-authority-liveness -Seed 1 -Cases 10000 -Seconds 300",
+  "head": "77cfc6e42d9707106e7e94abb03d757ebd560f6d",
+  "tree": "dff48441f9266b0232bfbe0ff115661c10d79257",
+  "trackedContentDigest": "8b4bb483ccddc4319bbe9b2a380c6d9bbf07bba2d7bc69fe266eccc783fe0b63",
+  "startedUtc": "2026-10-17T15:30:22.9213917Z",
+  "budgets": {
+    "seed": 1,
+    "cases": 10000,
+    "seconds": 300
+  },
+  "control": {
+    "name": "relation-authority-liveness",
+    "kind": "fuzz",
+    "removes": "the T2.2 (C05) `authorityHolds` conjunct of `authorizedByCarrier` in the WriteThroughAccess arm of Relations.solve: a carrier write is then authorized by a dead alias or a merely reserved Change reservation",
+    "image": {
+      "patch": "tests/fuzz/controls/relation-authority-liveness.patch",
+      "patchSha256": "b189607c10d2000c2ef0503e59efb775f0d0637144606bc18ec5df4cf26af9ca",
+      "sourceTree": "dff48441f9266b0232bfbe0ff115661c10d79257",
+      "directory": "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\relation-authority-liveness-06ec15cbf9bfec09",
+      "compiler": "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\relation-authority-liveness-06ec15cbf9bfec09\\src\\Buk.Compiler\\bin\\Release\\net10.0\\win-x64\\bukc-host.exe",
+      "compilerSha256": "f4e92359320c6901c8529bb6a8ab50dc6b7923ab6ce4e54dedfa02b1a10b3f4d",
+      "testAssemblySha256": "add4e439a06ae0537cb26af62419f27268cba7daf5fd08f6778b00781865ccba",
+      "outputDirectories": [
+        "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\relation-authority-liveness-06ec15cbf9bfec09\\src\\Buk.Compiler\\bin\\Release\\net10.0\\win-x64",
+        "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\relation-authority-liveness-06ec15cbf9bfec09\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64"
+      ],
+      "outputsSha256": "1d9d4359f21fe107545ce0c5eebf97154fbe95073eec2d65c69a7f1eef225f7f"
+    }
+  },
+  "target": "relation",
+  "run": {
+    "casesBudget": 10000,
+    "completed": 745,
+    "control": "relation-authority-liveness",
+    "coverage": {
+      "access=InvalidateAccess": 123,
+      "access=MoveAccess": 117,
+      "access=ReadAccess": 225,
+      "access=ScopeEndAccess": 125,
+      "access=WriteAccess": 219,
+      "access=WriteThrough": 342,
+      "loans=0": 164,
+      "loans=1": 185,
+      "loans=2": 211,
+      "loans=3": 185,
+      "mutation=hostile": 88,
+      "mutation=unmodeled": 124,
+      "points=1": 140,
+      "points=2": 114,
+      "points=3": 126,
+      "points=4": 133,
+      "points=5": 114,
+      "points=6": 118,
+      "reservations=0": 468,
+      "reservations=1": 145,
+      "reservations=2": 132,
+      "sameAuthority": 128,
+      "shape=c05-dead-alias": 23,
+      "shape=c05-reserved": 12
+    },
+    "findings": [
+      {
+        "case": 744,
+        "detail": "reference rejects (loan 0 conflicts with WriteThroughAccess { Root = LocalId 9\n                     Projections = [] } at 0); solver accepts",
+        "kind": "verdict"
+      }
+    ],
+    "firstFinding": 744,
+    "schemaVersion": "buk.fuzz-run.v1",
+    "seconds": 0.4495603,
+    "secondsBudget": 300,
+    "seed": 1,
+    "target": "relation"
+  },
+  "production": {
+    "casesBudget": 745,
+    "completed": 745,
+    "control": null,
+    "coverage": {
+      "access=InvalidateAccess": 123,
+      "access=MoveAccess": 117,
+      "access=ReadAccess": 225,
+      "access=ScopeEndAccess": 125,
+      "access=WriteAccess": 219,
+      "access=WriteThrough": 342,
+      "loans=0": 164,
+      "loans=1": 185,
+      "loans=2": 211,
+      "loans=3": 185,
+      "mutation=hostile": 88,
+      "mutation=unmodeled": 124,
+      "points=1": 140,
+      "points=2": 114,
+      "points=3": 126,
+      "points=4": 133,
+      "points=5": 114,
+      "points=6": 118,
+      "reservations=0": 468,
+      "reservations=1": 145,
+      "reservations=2": 132,
+      "sameAuthority": 128,
+      "shape=c05-dead-alias": 23,
+      "shape=c05-reserved": 12
+    },
+    "findings": [],
+    "firstFinding": null,
+    "schemaVersion": "buk.fuzz-run.v1",
+    "seconds": 0.2577401,
+    "secondsBudget": 300,
+    "seed": 1,
+    "target": "relation"
+  },
+  "detection": {
+    "case": 744,
+    "kind": "verdict",
+    "detail": "reference rejects (loan 0 conflicts with WriteThroughAccess { Root = LocalId 9\n                     Projections = [] } at 0); solver accepts",
+    "casesBudget": 10000
+  },
+  "verdict": "detected",
+  "finishedUtc": "2026-10-17T15:33:33.5737055Z"
+}

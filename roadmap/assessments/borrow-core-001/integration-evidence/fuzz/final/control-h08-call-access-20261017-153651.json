@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "buk.fuzz-record.v1",
+  "command": "pwsh ./tools/buk.ps1 fuzz -Control h08-call-access -Seed 1 -Cases 1 -Seconds 600",
+  "head": "77cfc6e42d9707106e7e94abb03d757ebd560f6d",
+  "tree": "dff48441f9266b0232bfbe0ff115661c10d79257",
+  "trackedContentDigest": "8b4bb483ccddc4319bbe9b2a380c6d9bbf07bba2d7bc69fe266eccc783fe0b63",
+  "startedUtc": "2026-10-17T15:36:55.2145655Z",
+  "budgets": {
+    "seed": 1,
+    "cases": 1,
+    "seconds": 600
+  },
+  "control": {
+    "name": "h08-call-access",
+    "kind": "test",
+    "removes": "the callable call's summary/mode application (BorrowAccesses.addCallableAccesses), the H-08 runtime-oracle control (i)",
+    "image": {
+      "patch": "tests/fuzz/controls/h08-call-access.patch",
+      "patchSha256": "aff806b4eccac877ab3228106c76ebcc37a18e6c850178e92881297a990461d6",
+      "sourceTree": "dff48441f9266b0232bfbe0ff115661c10d79257",
+      "directory": "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\h08-call-access-fbf56f313b3b6a54",
+      "compiler": "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\h08-call-access-fbf56f313b3b6a54\\src\\Buk.Compiler\\bin\\Release\\net10.0\\win-x64\\bukc-host.exe",
+      "compilerSha256": "f4e92359320c6901c8529bb6a8ab50dc6b7923ab6ce4e54dedfa02b1a10b3f4d",
+      "testAssemblySha256": "af02a05fa044c40c1dd768b27c6b17a1fad5df771acf5b02f27531409cea1649",
+      "outputDirectories": [
+        "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\h08-call-access-fbf56f313b3b6a54\\src\\Buk.Compiler\\bin\\Release\\net10.0\\win-x64",
+        "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\h08-call-access-fbf56f313b3b6a54\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64"
+      ],
+      "outputsSha256": "6a133feeba3910100982d688bb278d91f67a3bbcafda6e1ea885b705ae8e8f18"
+    }
+  },
+  "production": {
+    "filter": "FullyQualifiedName~RuntimeOracleTests.H08 production sibling rejects and isolated control image exposes stale resize",
+    "passed": true
+  },
+  "verdict": "detected",
+  "finishedUtc": "2026-10-17T15:40:18.8958059Z"
+}

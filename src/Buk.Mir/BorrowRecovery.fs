@@ -1398,6 +1398,10 @@ module internal BorrowRecovery =
           // loans): an undescribed call result is then also followed into its
           // allocation-backed arguments (undescribedBacking).
           AllocationBackingOnly: bool
+          // Whether the backing recovery follows a compiler-known view into its operand
+          // (BP-R179): only for a root that holds no view. Its holder can have moved an owner
+          // out of the viewed storage; a view root's own loans already keep that storage.
+          FollowsViewedBacking: bool
           // Boundary interpretation needs the complete producer, rather than
           // separately collecting that producer's loan and backing operands.
           ProducersOnly: bool
@@ -1679,30 +1683,33 @@ module internal BorrowRecovery =
         | Some _
         | None -> []
 
+    // Whether a contract states a result fact other than an owned one. A call whose contract
+    // does not leaves its result to the caller default (undescribedBacking, G10B); the export
+    // check reads a stated contract as exact only when it does (BorrowExports, TV-11).
+    let internal statesResultFact relations =
+        RelationDescriptor.relations relations
+        |> List.exists (function
+            | SharedBorrow({ Root = ResultRoot }, _)
+            | ExclusiveBorrow({ Root = ResultRoot }, _)
+            | BackedBy({ Root = ResultRoot }, _)
+            | InvalidatedBy({ Root = ResultRoot }, _)
+            | RetainedUntil({ Root = ResultRoot }, _)
+            | GenerationBound({ Root = ResultRoot }, _)
+            | PriorBackedBy({ Root = ResultRoot }, _) -> true
+            | Owned _
+            | SharedBorrow _
+            | ExclusiveBorrow _
+            | BackedBy _
+            | InvalidatedBy _
+            | RetainedUntil _
+            | GenerationBound _
+            | PriorBackedBy _
+            | Disjoint _
+            | NoSuspendWhileLive _
+            | CrossingRequirement _ -> false)
+
     let private undescribedBacking (recovery: BorrowValueRecovery) (value: MirValue) =
         let facts = recovery.Facts
-
-        let describesResult relations =
-            RelationDescriptor.relations relations
-            |> List.exists (function
-                | SharedBorrow({ Root = ResultRoot }, _)
-                | ExclusiveBorrow({ Root = ResultRoot }, _)
-                | BackedBy({ Root = ResultRoot }, _)
-                | InvalidatedBy({ Root = ResultRoot }, _)
-                | RetainedUntil({ Root = ResultRoot }, _)
-                | GenerationBound({ Root = ResultRoot }, _)
-                | PriorBackedBy({ Root = ResultRoot }, _) -> true
-                | Owned _
-                | SharedBorrow _
-                | ExclusiveBorrow _
-                | BackedBy _
-                | InvalidatedBy _
-                | RetainedUntil _
-                | GenerationBound _
-                | PriorBackedBy _
-                | Disjoint _
-                | NoSuspendWhileLive _
-                | CrossingRequirement _ -> false)
 
         // A callable call may also return a value in the allocation its closure captured
         // (G10B2): the invoked callable is followed like an argument.
@@ -1723,7 +1730,7 @@ module internal BorrowRecovery =
             // implementations' allocation backing, described result or not (BP-R105).
             | Some(_, resultType, relations, _, arguments) when
                 facts.AllocationBackedTypes.Contains resultType
-                && (not (describesResult relations)
+                && (not (statesResultFact relations)
                     || readsContract (fun block -> Map.tryFind block recovery.Graph.BlocksById) value)
                 ->
                 arguments @ callee
@@ -2079,13 +2086,14 @@ module internal BorrowRecovery =
         (graph: BorrowStoreGraph)
         at
         readPoint
-        root
+        (root: MirValue)
         =
         recoverValuesWith
             (HashSet())
             Set.empty
             context
             allocationBackingOnly
+            (allocationBackingOnly && not (canCarryView context root.Type))
             producersOnly
             reportsCall
             activeFunctions
@@ -2102,6 +2110,7 @@ module internal BorrowRecovery =
         (visiting: Set<PointId * LocalId * PlaceProjection list>)
         (context: BorrowRecoveryFacts)
         allocationBackingOnly
+        followsViewedBacking
         producersOnly
         (reportsCall: MirValue -> bool)
         activeFunctions
@@ -2109,12 +2118,13 @@ module internal BorrowRecovery =
         (graph: BorrowStoreGraph)
         at
         readPoint
-        root
+        (root: MirValue)
         =
         let recovery: BorrowValueRecovery =
             { Facts = context
               ReportsCall = reportsCall
               AllocationBackingOnly = allocationBackingOnly
+              FollowsViewedBacking = followsViewedBacking
               ProducersOnly = producersOnly
               ActiveFunctions = activeFunctions
               Work = work
@@ -2289,10 +2299,18 @@ module internal BorrowRecovery =
             push (operand, prefix, selection)
         | _, MirBinary(_, MirMutableSpanGetDisjointMut, _) ->
             found.Add(value, prefix, selection, recoveredAt fallback at)
-        | Some(_, _, path), _ ->
+        | Some(operand, _, path), _ ->
             match appendProjections value.Type path [] with
             | Some path when selectedCarrier prefix selection path |> Option.isNone -> ()
             | _ -> found.Add(value, prefix, selection, recoveredAt fallback at)
+
+            // The backing recovery also follows a compiler-known view into its operand: its
+            // holder can move an owner out of the viewed storage (`token.Replace(take e)`),
+            // so whatever backs that storage and its elements is an upper bound of what such
+            // a value keeps, however the view travelled (a view-struct or tuple field, a
+            // capture, a callable argument; BP-R179).
+            if recovery.FollowsViewedBacking then
+                push (operand, prefix, [])
         | _, MirBinary(_, MirMutableSpanSplitAt, _) -> found.Add(value, prefix, selection, recoveredAt fallback at)
         | _ when not transfers.IsEmpty || not priorPayloads.IsEmpty ->
             if reportsCall value then
@@ -2404,6 +2422,7 @@ module internal BorrowRecovery =
                 visiting
                 context
                 recovery.AllocationBackingOnly
+                recovery.FollowsViewedBacking
                 recovery.ProducersOnly
                 recovery.ReportsCall
                 recovery.ActiveFunctions
@@ -2512,6 +2531,7 @@ module internal BorrowRecovery =
                         Set.empty
                         context
                         recovery.AllocationBackingOnly
+                        recovery.FollowsViewedBacking
                         recovery.ProducersOnly
                         recovery.ReportsCall
                         recovery.ActiveFunctions

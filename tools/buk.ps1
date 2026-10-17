@@ -1651,6 +1651,19 @@ function Invoke-GitOutsideRepository([string] $Directory, [string[]] $Arguments)
     } finally { $env:GIT_CEILING_DIRECTORIES = $prior }
 }
 
+# The identity of a control image's built outputs: every Buk and bukc assembly and executable
+# under the compiler's and the test project's output directories, by relative path and SHA-256.
+# The compiler host is an apphost that every patch leaves identical, so the patched assemblies
+# are what tell two images apart and what the "changed during its run" check must watch.
+function Get-FuzzImageOutputsIdentity([string[]] $Directories, [string] $Root) {
+    $files = foreach ($directory in $Directories) {
+        Get-ChildItem -LiteralPath $directory -File | Where-Object { $_.Name -clike 'Buk.*.dll' -or $_.Name -clike 'bukc*' }
+    }
+    if (-not @($files).Count) { throw "control image outputs are missing under $($Directories -join ', ')" }
+    $entries = @($files | ForEach-Object { [ordered]@{ path = [IO.Path]::GetRelativePath($Root, $_.FullName).Replace('\', '/'); sha256 = Get-FileSha256 $_.FullName } } | Sort-Object { $_.path })
+    return Get-JsonIdentity $entries
+}
+
 # The private Release image of one control: HEAD's tree (roadmap/ excluded) exported with
 # `git archive`, the control's tracked patch applied and the solution built into the export's
 # own outputs. The image is cached by (patch hash, tree); a patch that no longer applies fails.
@@ -1660,7 +1673,7 @@ function Get-FuzzControlImage($Control) {
     $patch = Join-Path $script:RepositoryRoot "tests/fuzz/controls/$($Control.patch)"
     if (-not (Test-Path -LiteralPath $patch -PathType Leaf)) { throw "control patch is missing: $patch" }
     $patchSha256 = Get-FileSha256 $patch
-    $key = (Get-JsonIdentity ([ordered]@{ tree = $tree; patch = $patchSha256 })).Substring(0, 16)
+    $key = (Get-JsonIdentity ([ordered]@{ tree = $tree; patch = $patchSha256; image = 'outputs-v2' })).Substring(0, 16)
     $directory = Join-Path $script:RepositoryRoot ".buk/fuzz/images/$([IO.Path]::GetFileNameWithoutExtension($Control.patch))-$key"
     $marker = Join-Path $directory 'fuzz-control-image.json'
     if (Test-Path -LiteralPath $marker -PathType Leaf) { Write-Host "FUZZ control image reused: $directory"; return Read-Json $marker }
@@ -1682,6 +1695,7 @@ function Get-FuzzControlImage($Control) {
     $suffix = Get-ReleaseTargetSuffix
     $compiler = [IO.Path]::Combine($directory, 'src', 'Buk.Compiler', 'bin', 'Release', $suffix, (Get-CompilerHostName))
     $assembly = [IO.Path]::Combine($directory, 'tests', 'Buk.Tests', 'bin', 'Release', $suffix, 'Buk.Tests.dll')
+    $outputs = @((Split-Path -Parent $compiler), (Split-Path -Parent $assembly))
     $image = [ordered]@{
         patch = "tests/fuzz/controls/$($Control.patch)"
         patchSha256 = $patchSha256
@@ -1690,6 +1704,8 @@ function Get-FuzzControlImage($Control) {
         compiler = $compiler
         compilerSha256 = Get-FileSha256 $compiler
         testAssemblySha256 = Get-FileSha256 $assembly
+        outputDirectories = $outputs
+        outputsSha256 = Get-FuzzImageOutputsIdentity $outputs $directory
     }
     Write-HarnessJson $marker $image
     return Read-Json $marker
@@ -1709,7 +1725,7 @@ function Invoke-FuzzTests([string] $Filter, [hashtable] $Environment, $Image, [s
             $exit = Invoke-Dotnet @('test', $project, '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $ResultsDirectory, '--blame-hang-timeout', $script:TestHangTimeout, '--blame-hang-dump-type', 'none', '--filter', $Filter) "control image $($Image.patch) tests"
         } finally { $env:BUK_COMPILER_PATH = $priorCompiler }
         if ($exit -ne 0) { throw "control image $($Image.patch): the selection failed" }
-        if ((Get-FileSha256 $Image.compiler) -cne $Image.compilerSha256) { throw "control image $($Image.patch) changed during its run" }
+        if ((Get-FileSha256 $Image.compiler) -cne $Image.compilerSha256 -or (Get-FuzzImageOutputsIdentity @($Image.outputDirectories) $Image.directory) -cne $Image.outputsSha256) { throw "control image $($Image.patch) changed during its run" }
     } finally { foreach ($name in $Environment.Keys) { [Environment]::SetEnvironmentVariable($name, $prior[$name]) } }
 }
 
@@ -1768,6 +1784,7 @@ function Get-FuzzVerdict($Run, [int] $RunCases, $Control, $Production, [int] $Re
 function Invoke-BorrowProgramFuzz([string] $Directory, [int] $RunSeed, [int] $RunCases, [int] $RunSeconds, [string] $ControlName, $Image) {
     $root = if ($Image) { $Image.directory } else { $script:RepositoryRoot }
     $exits = [ordered]@{}
+    $wall = [ordered]@{}
     $runs = foreach ($jobs in @(4, 1)) {
         $output = Join-Path $Directory "matrix-jobs$jobs"
         $prior = $env:GIT_CEILING_DIRECTORIES
@@ -1775,8 +1792,10 @@ function Invoke-BorrowProgramFuzz([string] $Directory, [int] $RunSeed, [int] $Ru
             if ($Image) { $env:GIT_CEILING_DIRECTORIES = Split-Path -Parent $root }
             Push-Location $root
             try {
+                $watch = [Diagnostics.Stopwatch]::StartNew()
                 & pwsh -NoProfile -File (Join-Path $root 'tools/borrow-matrix.ps1') run -Selection "fuzz:$RunCases" -Seed $RunSeed -Twins -Jobs $jobs -Output $output -FailOn 'stale-known-failure' | Out-Host
                 $exits["jobs$jobs"] = $LASTEXITCODE
+                $wall["jobs$jobs"] = [Math]::Round($watch.Elapsed.TotalSeconds, 1)
             }
             finally { Pop-Location }
         } finally { $env:GIT_CEILING_DIRECTORIES = $prior }
@@ -1788,18 +1807,25 @@ function Invoke-BorrowProgramFuzz([string] $Directory, [int] $RunSeed, [int] $Ru
     $byId = @{}
     foreach ($record in $second) { $byId[$record.id] = $record }
     $shape = { param($Record) "$($Record.class)|$($Record.outcome.kind)|$($Record.outcome.runExit)|$(@($Record.outcome.diagnostics | ForEach-Object { $_.id }) -join ',')" }
+    # Findings and completion count generated programs: a twin belongs to the program it rewrites.
+    $programs = [Collections.Generic.Dictionary[string, int]]::new([StringComparer]::Ordinal)
+    $programOf = { param($Record) $name = if ($Record.twinOf) { [string] $Record.twinOf } else { ([string] $Record.id -split '/')[-1] }; if (-not $programs.ContainsKey($name)) { $programs[$name] = $programs.Count }; $programs[$name] }
     $findings = [Collections.Generic.List[object]]::new()
     $observations = [Collections.Generic.SortedDictionary[string, int]]::new([StringComparer]::Ordinal)
     for ($index = 0; $index -lt $first.Count; $index++) {
         $record = $first[$index]
         $other = if ($byId.ContainsKey($record.id)) { $byId[$record.id] } else { $null }
         $kind = Get-BorrowProgramFindingKind $record $other (& $shape $record) $(if ($other) { & $shape $other } else { '' })
-        if ($kind) { $findings.Add([ordered]@{ case = $index; kind = $kind; detail = "$($record.id): $(& $shape $record) $($record.outcome.failure)" }) }
+        $program = & $programOf $record
+        if ($kind) { $findings.Add([ordered]@{ case = $program; record = $index; kind = $kind; detail = "$($record.id): $(& $shape $record) $($record.outcome.failure)" }) }
         elseif ($record.class -cnotin @('ok', 'known-failure')) { $observations[$record.class] = 1 + $(if ($observations.ContainsKey($record.class)) { $observations[$record.class] } else { 0 }) }
     }
     $run = [ordered]@{
         schemaVersion = 'buk.fuzz-run.v1'; target = 'borrow-program'; seed = $RunSeed; casesBudget = $RunCases; secondsBudget = $RunSeconds
-        control = $ControlName; completed = $first.Count; matrixExits = $exits; findings = @($findings); firstFinding = $(if ($findings.Count) { $findings[0].case } else { $null })
+        control = $ControlName; completed = $programs.Count; records = $first.Count; matrixExits = $exits
+        # The whole selection is drawn and built at once, so a detection is evidenced within the
+        # first (4-worker) run's wall time.
+        runSeconds = $wall; findings = @($findings); firstFinding = $(if ($findings.Count) { $findings[0].case } else { $null })
         observations = $observations; coverage = [ordered]@{ families = @($first | Where-Object { $_.id -match '(^|/)f-[^/]+$' }).Count; modelRows = @($first | Where-Object { $_.id -notmatch '(^|/)f-[^/]+$' }).Count }
     }
     Write-HarnessJson (Join-Path $Directory 'fuzz-run.json') $run
@@ -4323,7 +4349,22 @@ function Test-FuzzCommand {
         $actual = [string] (& $case[2])
         if ($actual -cne $case[1]) { throw "fuzz verdict '$($case[0])': expected '$($case[1])', got '$actual'" }
     }
-    Write-Host 'PASS fuzz command: refusals, verdicts and borrow-program finding kinds'
+    # Control image identity (final review P3-6): an identical apphost beside a differently patched
+    # assembly gives a different identity.
+    $image = Join-Path ([IO.Path]::GetTempPath()) ('buk-harness-fuzz-image-' + [guid]::NewGuid().ToString('N'))
+    try {
+        $bin = Join-Path $image 'bin'
+        New-Item -ItemType Directory -Force -Path $bin | Out-Null
+        [IO.File]::WriteAllText((Join-Path $bin 'bukc-host.exe'), 'apphost')
+        [IO.File]::WriteAllText((Join-Path $bin 'Buk.Mir.dll'), 'production')
+        [IO.File]::WriteAllText((Join-Path $bin 'libLLVM.dll'), 'ignored')
+        $production = Get-FuzzImageOutputsIdentity @($bin) $image
+        [IO.File]::WriteAllText((Join-Path $bin 'libLLVM.dll'), 'still ignored')
+        if ((Get-FuzzImageOutputsIdentity @($bin) $image) -cne $production) { throw 'fuzz image identity hashed a file outside the Buk outputs' }
+        [IO.File]::WriteAllText((Join-Path $bin 'Buk.Mir.dll'), 'patched')
+        if ((Get-FuzzImageOutputsIdentity @($bin) $image) -ceq $production) { throw 'fuzz image identity missed a patched assembly' }
+    } finally { Remove-GeneratedDirectory $image 'buk-harness-fuzz-image-*' }
+    Write-Host 'PASS fuzz command: refusals, verdicts, borrow-program finding kinds and control image identity'
 }
 
 function Test-Harness([switch] $WithCompiler) {

@@ -421,6 +421,33 @@ module internal BorrowExports =
         else
             None
 
+    // TV-11: a stated contract that states no result fact leaves the result to the
+    // caller default, which follows the result into the whole value of every argument
+    // that can carry backing. That covers a returned backing only when its source is a
+    // parameter whose value holds no view: a token's referent (a MutView passed to a
+    // generic Replace, BP-R158) is not followed, so such a backing is still compared.
+    let private callerDefaultCovers
+        (recovery: BorrowRecoveryFacts)
+        canCarryBorrow
+        (function': MirFunction)
+        (inferred: Lazy<_>)
+        =
+        not (statesResultFact function'.Relations)
+        && (match inferred.Value |> Result.toOption |> Option.flatten with
+            | Some facts ->
+                facts
+                |> List.forall (function
+                    | Owned _ -> true
+                    | BackedBy({ Root = ResultRoot }, sources) ->
+                        sources
+                        |> List.forall (fun source ->
+                            BoundarySignature.item function'.HasReceiver source function'.Parameters
+                            |> Option.exists (fun parameter ->
+                                recovery.AllocationBackedTypes.Contains parameter.Type
+                                && not (canCarryBorrow Set.empty parameter.Type)))
+                    | _ -> false)
+            | None -> false)
+
     // The result relations a body infers are compared with its contract; retention is
     // checked store by store (rejectUnretainedStore in forwardLoans).
     let private verifyResultContract (context: ExportContext) =
@@ -463,7 +490,8 @@ module internal BorrowExports =
              || recovery.CallableTypes.Contains function'.ResultType
              || (contractState = Some Explicit
                  && not context.ClosureOnly
-                 && recovery.AllocationBackedTypes.Contains function'.ResultType))
+                 && recovery.AllocationBackedTypes.Contains function'.ResultType
+                 && not (callerDefaultCovers recovery canCarryBorrow function' inferred)))
             && not returned.IsEmpty
         then
             // Retention is checked store by store (rejectUnretainedStore in forwardLoans);
@@ -533,6 +561,19 @@ module internal BorrowExports =
                 && (RelationDescriptor.relations function'.Relations
                     |> List.forall RelationDescriptor.isRetention
                     || BorrowCalls.callsUnselectedAssociatedRelation context.Origins.Boundary function')
+                ->
+                ()
+            // A stated contract that states no result fact for an allocation-backed result
+            // that holds no view, whose body's reading is undetermined (a Std application such
+            // as ThreadHandle[T, E].Join), is compared only for BP-R111. Its callers read it as
+            // undescribed and assume the caller default (G10B, T2.12b: backing by every
+            // allocation-backed argument), so nothing is hidden from them (BP-R193). A
+            // determined reading is still compared above and below.
+            | None when
+                contractState = Some Explicit
+                && declared.IsEmpty
+                && not (canCarryBorrow Set.empty function'.ResultType)
+                && not (recovery.CallableTypes.Contains function'.ResultType)
                 ->
                 ()
             | None ->
@@ -808,11 +849,6 @@ module internal BorrowExports =
         let resolvedCall = resolvedCall origins
         let staticBoundary = staticBoundary origins
         let canCarryBorrow = canCarryBorrow recovery
-        // BP-R195, until Sprint 2's MirFacts.openTemplateType replaces it as the one definition.
-        let openTemplateType typeId =
-            recovery.TypeParameters.Contains typeId
-            || not (Map.containsKey typeId typeDefinitions)
-
         let isLocalSource = isLocalSource function'
         let recoveryProblem = recovery.Problem
         let scan = scanLocalBacking context graph at work elementAddresses
@@ -876,7 +912,13 @@ module internal BorrowExports =
                                     | Some argument when
                                         backing
                                         && not (canCarryBorrow Set.empty argument.Type)
-                                        && not (openTemplateType argument.Type)
+                                        && not (
+                                            MirFacts.openTemplateType
+                                                recovery.TypeParameters
+                                                recovery.Boundary.TypeApplications
+                                                typeDefinitions
+                                                argument.Type
+                                        )
                                         ->
                                         None
                                     | Some argument -> scan visited argument

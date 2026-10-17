@@ -1636,7 +1636,7 @@ type BorrowBaselineLedgerTests() =
     // Library cases build as a real two-package graph (source-path mode): lib.buk is the library,
     // main.buk its consumer.
     [<Fact>]
-    member _.``BP-R28 census probes retain today's internal failures``() =
+    member _.``BP-R28 census probes keep their adjudicated verdicts``() =
         let probes =
             Path.Combine(BorrowBaselineLedger.root, "roadmap/assessments/borrow-baseline-integration-001/probes")
 
