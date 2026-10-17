@@ -14,6 +14,7 @@
 namespace Buk.Tests
 
 open System
+open System.Buffers.Binary
 open System.IO
 open System.Text
 open Buk.Base
@@ -378,18 +379,47 @@ type PrimitiveForgeryBreadthTests() =
                 |> PrimitiveForgery.expectRejected
                     $"MIR019 type definition Forged (type#{TypeId.value typeId}) carries the builtin type identity {BuiltinTypeIdentity.name identity}"
                     key
+
+                // The same identity minted through a type application, whose materialized
+                // definition takes the application's TypeId (review F1), in a generic program.
+                let generic =
+                    Helpers.parse
+                        "module Main; struct Wrap[T] { V: T; } export func Main(): i32 { let w = Wrap[i32] { V: 42 }; return w.V; }"
+                    |> Binding.bindModule context
+                    |> Result.bind (EntryPoint.validateExecutable builtins)
+                    |> Helpers.get
+                    |> Hir.lower
+                    |> Hir.verify builtins
+                    |> Helpers.get
+                    |> Pipeline.lower builtins
+
+                probe generic (fun body ->
+                    { body with
+                        TypeApplications =
+                            body.TypeApplications
+                            @ [ { TypeId = typeId
+                                  TemplateTypeId = builtins.Box
+                                  Arguments = [ builtins.I32 ]
+                                  FieldIds = []
+                                  CaseIds = []
+                                  Concrete = true } ] })
+                |> PrimitiveForgery.expectRejected
+                    $"MIR019 type application (type#{TypeId.value typeId}) carries the builtin type identity {BuiltinTypeIdentity.name identity}"
+                    key
             | BuiltinProtocolRow identity ->
                 match PrimitiveForgery.resolve identity with
                 | Some resolved -> forge resolved
                 | None ->
-                    // Invariant MIR063: the allocator interface ID belongs to the builtin protocol, so
-                    // a counterfeit interface carrying it breaks the authenticated authority.
+                    // Invariant MIR063: interface identities are part of the authenticated MIR
+                    // authority, so relabelling the counterfeit interface (in place, nothing else
+                    // changes) with the reserved Allocator protocol identity breaks the seal before
+                    // any structural check runs. MIR needs no separate reservation rule.
                     probe (executable ()) (fun body ->
                         let counterfeit = body.Interfaces |> List.last
 
                         { body with
                             Interfaces =
-                                body.Interfaces
+                                (body.Interfaces |> List.filter ((<>) counterfeit))
                                 @ [ { counterfeit with
                                         InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId } ] })
                     |> PrimitiveForgery.expectRejected "MIR063 boundary event effect authority mismatch" key
@@ -662,3 +692,182 @@ type DisjointTrustBoundaryTests() =
                 && text.Contains "declared Disjoint is not produced by distinct exclusive loans",
                 text
             )
+
+    // BORROW-QUALIFY-001 T5.2 (review F3, narrowed under BP-R162): the borrow-fact descriptor
+    // mutations of the genuine SplitBoth library. Each mutated `.bki` is refused when a source-free
+    // consumer loads it, while the unmodified twin runs 42 natively and in a poison-quarantine-v1
+    // build, runs 42 source-free and still rejects its violating consumer. Structural edits of a
+    // published relation under the trusted signer (outside-signature and unknown-path `Disjoint`
+    // places) are carried in the FORGERY matrix (row F3s, REPAIR).
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``Disjoint descriptor mutations of the SplitBoth library are refused while its twin runs``() =
+        let root, source = package 1
+        let manifest = Path.Combine(root, "buk.toml")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let instrumented =
+            Service.buildWithOptionsFor
+                (BuildRequest.ofProcess ()
+                 |> BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1")
+                { Inspect = false }
+                "baseline"
+                manifest
+                (Path.Combine(root, "oracle"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run instrumented.ExecutablePath)
+
+        File.Delete source
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        let host = Target.admittedHost () |> Helpers.get
+        let genuine = Path.Combine(output, "splitmodel.bki")
+
+        let bundle (library: string) =
+            [ StableKey.create "splitmodel" |> Helpers.get, library, true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compile (library: string) (fileId: int) (text: string) =
+            Service.compilePublishedSourceFree
+                host
+                (SourceFileId.create fileId)
+                (Encoding.UTF8.GetBytes text)
+                (bundle library)
+
+        // The genuine twin: accepted source-free and runs; its violating consumer is still SEM202.
+        let compiled = compile genuine 1 consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        match compile genuine 2 violating with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | result -> failwithf "the genuine twin lost the holder loan: %A" result
+
+        let mutated name (bytes: byte array) =
+            let directory = Path.Combine(root, "mutated-" + name)
+            Directory.CreateDirectory directory |> ignore
+            let path = Path.Combine(directory, "splitmodel.bki")
+            File.WriteAllBytes(path, bytes)
+            path
+
+        // Every mutation row runs; the failures are reported together.
+        let problems = ResizeArray<string>()
+
+        let refused name expected (library: string) =
+            match compile library 3 consumer with
+            | Ok _ -> problems.Add $"{name}: a mutated SplitBoth descriptor was loaded"
+            | Error failure ->
+                let text = sprintf "%A" failure
+
+                if not (text.Contains(expected: string)) then
+                    problems.Add $"{name}: {text}"
+
+        // Invariant: every section is bound to the signed manifest by its hash. One changed byte
+        // of a published relation section (the borrow facts, `relations/<hash>`) is refused
+        // before any fact is read: as is (the directory hash no longer matches), and with the
+        // directory hash rewritten to match (the signed manifest no longer matches).
+        let relationSections =
+            let bytes = File.ReadAllBytes genuine
+            let count = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8, 4))
+            let mutable cursor = 12
+
+            [ for _ in 1..count do
+                  let nameLength =
+                      int (BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(cursor, 2)))
+
+                  let name = Encoding.UTF8.GetString(bytes, cursor + 2, nameLength)
+                  cursor <- cursor + 2 + nameLength + 8 + 4 + 64
+
+                  if name.StartsWith("relations/", StringComparison.Ordinal) then
+                      name ]
+
+        Assert.NotEmpty relationSections
+
+        // The relation sections SplitBoth's own contract names: the consumer demands these. Other
+        // relation sections are verified only when demanded (lazy admission,
+        // ImportAdmissionTests), so an unread one never supplies a fact.
+        let demanded =
+            Projection.readImage genuine
+            |> Result.bind (fun image ->
+                Projection.admissionInputs
+                    (CompilationHost.projectionTrust ())
+                    (StableKey.create "splitmodel" |> Helpers.get)
+                    CompilationHost.projectionCohort
+                    image
+                |> Projection.admit)
+            |> Result.map Projection.consume
+            |> Helpers.get
+            |> Projection.declarations
+            |> List.filter (fun declaration -> declaration.Name = "SplitBoth")
+            |> List.collect _.Relations
+            |> List.map (fun hash -> "relations/" + ContentHash.value hash)
+            |> Set.ofList
+
+        Assert.NotEmpty demanded
+        Assert.True(Set.isSubset demanded (Set.ofList relationSections))
+
+        for section in relationSections do
+            let path =
+                mutated ("byte-edit-" + string (abs (section.GetHashCode()))) (File.ReadAllBytes genuine)
+
+            let oldHash, newHash =
+                ProjectionFixture.rewriteSection path section (fun bytes ->
+                    bytes[0] <- bytes[0] ^^^ 1uy
+                    bytes)
+
+            // The directory now names the changed hash, which the signed manifest does not.
+            refused
+                ("relation byte-edit, signed manifest " + section)
+                "BKI302 manifest/directory references differ"
+                path
+
+            File.ReadAllBytes path
+            |> ProjectionFixture.replaceAscii newHash oldHash
+            |> fun bytes -> File.WriteAllBytes(path, bytes)
+
+            // The directory and manifest agree, but the bytes no longer hash to the relation's
+            // content identity: refused when the consumer reads SplitBoth's relation.
+            if demanded.Contains section then
+                refused ("relation byte-edit, section hash " + section) "BKI201 invalid relation companion" path
+
+        // Invariant BKI404: a bundle resealed by a signer the consumer does not trust is refused,
+        // whatever its sections claim.
+        let attacker, _ = ProjectionAuthority.createEphemeral ()
+
+        let resealed =
+            Projection.readImage genuine
+            |> Result.bind (Projection.reseal attacker)
+            |> Helpers.get
+            |> Projection.imageBytes
+
+        refused "attacker signer" "BKI404" (mutated "attacker" resealed)
+        Assert.True(problems.Count = 0, String.concat "; " problems)
+
+        // Invariant: a published relation is decoded only through RelationDescriptor.create
+        // (ProjectionEncoding), which refuses a Disjoint whose places overlap and a Disjoint over
+        // a parameter outside the signature, so no such fact reaches a consumer.
+        let left = { Root = ResultRoot; Path = [ "Left" ] }
+
+        match RelationDescriptor.create [ Disjoint(left, { Root = ResultRoot; Path = [] }) ] with
+        | Error problems ->
+            Assert.Contains(
+                problems,
+                fun problem ->
+                    match problem with
+                    | ContradictoryBoundaryDisjoint _ -> true
+                    | _ -> false
+            )
+        | Ok _ -> failwith "a contradictory Disjoint was constructed"
+
+        match RelationDescriptor.create [ Disjoint(left, { Root = ParameterRoot -1; Path = [] }) ] with
+        | Error problems -> Assert.Contains(InvalidBoundaryParameter -1, problems)
+        | Ok _ -> failwith "a Disjoint over a parameter outside the signature was constructed"

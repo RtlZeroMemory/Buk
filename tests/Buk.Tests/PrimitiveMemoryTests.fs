@@ -113,7 +113,7 @@ type PrimitiveMemoryTests() =
                         { sourcePoint with
                             Index = System.Int32.MaxValue }
                         :: unchecked.SourcePoints.Tail }
-            |> Result.isError
+            |> Helpers.refusedWith "MIR064 invalid source map metadata: unauthenticated source map"
         )
 
         Assert.True(
