@@ -13,7 +13,7 @@
         "start": 365,
         "length": 40
       },
-      "message": "a borrowed value in \u0027Make\u0027 escapes into storage, a result or a failure that outlives \u0027local\u0027",
+      "message": "\u0027local\u0027 in \u0027Make\u0027 escapes through this return, which outlives \u0027local\u0027",
       "related": [
         {
           "start": 335,
@@ -25,7 +25,7 @@
         }
       ],
       "notes": [
-        "return or store an owned value instead of the borrowed one"
+        "return an owned value instead of the borrowed one"
       ]
     }
   ],

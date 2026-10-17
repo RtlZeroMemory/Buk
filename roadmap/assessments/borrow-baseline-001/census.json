@@ -171,7 +171,7 @@
     },
     {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
-      "sha256": "3f2be6d9b9f4f29a56c2b65f5c2662de2741e253bdd9f60fb09b53fea55488e7"
+      "sha256": "6c2116c7b230d3d14e279b40588078105f68ba1a16366b318dfa526487049e2a"
     },
     {
       "path": "tests/Buk.Tests/ModeParityTests.fs",
@@ -3194,8 +3194,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
       "variant": "known defect: a raw view reconstructed inside a closure fails verification",
-      "inputSha256": "3f2be6d9b9f4f29a56c2b65f5c2662de2741e253bdd9f60fb09b53fea55488e7",
-      "sourceSha256": "3f2be6d9b9f4f29a56c2b65f5c2662de2741e253bdd9f60fb09b53fea55488e7",
+      "inputSha256": "6c2116c7b230d3d14e279b40588078105f68ba1a16366b318dfa526487049e2a",
+      "sourceSha256": "6c2116c7b230d3d14e279b40588078105f68ba1a16366b318dfa526487049e2a",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~GeneratedNameTests.known defect: a raw view reconstructed inside a closure fails verification\"",
       "route": "source",
