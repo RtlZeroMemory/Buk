@@ -6,8 +6,10 @@
 // `FuzzTests` pins FuzzReference on hand-written inputs (each conflict rule, kills, joins,
 // duplicates, the C05 dead alias and the reserved-but-not-active write), checks it against the
 // seeded DenseParity inputs inside its fragment, and runs each target for a small fixed budget.
-// The `soak` facts run only in a process `buk.ps1 fuzz` started (BUK_FUZZ_TARGET names the
-// target); elsewhere they return at once and assert nothing.
+// The `soak` facts do work only in a process `buk.ps1 fuzz` started (BUK_FUZZ_TARGET names the
+// target) and sit in the separate FuzzSoak class. The genuine twin checks the bki-relation
+// target end to end: the section seal (damaged copies) and structural descriptor admission
+// (re-sealed descriptor variants), each admitted variant run natively and in an oracle build.
 // Why and how:
 // The ordinary suite keeps every target honest at a fixed, cheap budget; long runs and control
 // images belong to the recorded soaks, whose budgets the gate table sets. A finding of a soak is
@@ -338,12 +340,6 @@ type FuzzTests() =
         Assert.True(summary.Findings.IsEmpty, FuzzCore.describe summary)
 
     [<Fact>]
-    member _.``soak relation (buk.ps1 fuzz only)``() =
-        match FuzzCore.soakOptions FuzzRelation.target with
-        | None -> ()
-        | Some options -> FuzzRelation.run options |> ignore
-
-    [<Fact>]
     member _.``bki-relation invariants name each hostile structure and pass genuine descriptors``() =
         let p index =
             { Root = ParameterRoot index
@@ -399,59 +395,177 @@ type FuzzTests() =
         Assert.True(summary.Findings.IsEmpty, FuzzCore.describe summary)
         Assert.True(summary.Coverage.ContainsKey "hostile=exclusive-split-sources")
 
-    // The genuine twin: built from source, its source-free consumer admits and runs 42 and its
-    // violating consumer is rejected (SEM202); each damaged copy of its .bki either fails closed or
-    // admits code identical to the genuine admission, and never admits the violation.
-    static member GenuineTwin(mutations: int, seed: int) =
+    // The genuine twin, built from source twice: in production and under the runtime oracle
+    // (BP-R139: the oracle library and consumers are built with the poison-quarantine-v1 request).
+    // Its source-free consumer admits and runs 42 in both builds, and its violating consumer is
+    // rejected (SEM202). Then:
+    // - `damaged` copies of the whole .bki, one bit flipped each: the section seal refuses them
+    //   (mostly BKI301), and an admitted copy must give code identical to the genuine admission;
+    // - `variants` re-sealed descriptor variants (FuzzBki.variant): a mutated relation section
+    //   behind a valid seal reaches structural descriptor admission. An admitted variant must be a
+    //   structurally valid descriptor whose consumer runs 42 natively and in the oracle build
+    //   without a violation marker; a refusal must name its code; the violating consumer must stay
+    //   refused while the variant keeps Pick's exclusive fact over `right`.
+    // Returns the outcome counts and the problems (empty when every oracle holds).
+    static member GenuineTwin(damaged: int, variants: int, seed: int) =
+        let counts =
+            Collections.Generic.SortedDictionary<string, int>(StringComparer.Ordinal)
+
+        let count key =
+            counts[key] <-
+                (match counts.TryGetValue key with
+                 | true, value -> value
+                 | _ -> 0)
+                + 1
+
+        let problems = ResizeArray<string>()
+
+        let execute (executable: string) =
+            let start =
+                Diagnostics.ProcessStartInfo(
+                    executable,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                )
+
+            use child = Diagnostics.Process.Start start
+            let output = child.StandardOutput.ReadToEndAsync()
+            let error = child.StandardError.ReadToEndAsync()
+            child.WaitForExit()
+            output.Result |> ignore
+            child.ExitCode, error.Result
+
         let twin = FuzzBki.genuineTwin ()
+
+        let oracle = FuzzBki.genuineTwinWith (Some(NativeSupport.oracleRequest ()))
+
+        let link
+            (library:
+                {| Artifact: Buk.Compiler.BuildArtifact
+                   Root: string |})
+            objects
+            name
+            =
+            NativeSupport.linkPublishedConsumer library.Artifact objects [] (Path.Combine(library.Root, name))
+
+        // Runs one admitted consumer natively and in the oracle build; both must exit 42 cleanly.
+        let runBoth label production oracleCompiled name =
+            let exit, _ =
+                execute (
+                    link
+                        {| Artifact = twin.Artifact
+                           Root = twin.Root |}
+                        production
+                        name
+                )
+
+            count $"{label}/native-runs"
+
+            if exit <> 42 then
+                problems.Add $"{name}: native exit {exit}, expected 42"
+
+            let oracleExit, stderr =
+                execute (
+                    link
+                        {| Artifact = oracle.Artifact
+                           Root = oracle.Root |}
+                        oracleCompiled
+                        name
+                )
+
+            count $"{label}/oracle-runs"
+
+            if oracleExit <> 42 || NativeSupport.hasRuntimeOracleViolation stderr then
+                problems.Add $"{name}: oracle exit {oracleExit}, expected 42 without a violation: {stderr}"
+
         let genuine = twin.Compile twin.Bki twin.Consumer |> Helpers.get
-
-        let executable =
-            NativeSupport.linkPublishedConsumer
-                twin.Artifact
-                genuine.Artifact.Objects
-                []
-                (Path.Combine(twin.Root, "source-free"))
-
-        Assert.Equal(42, Helpers.run executable)
+        let genuineOracle = oracle.Compile oracle.Bki oracle.Consumer |> Helpers.get
+        runBoth "genuine" genuine.Artifact.Objects genuineOracle.Artifact.Objects "source-free"
 
         match twin.Compile twin.Bki twin.Violation with
         | Error failure -> Assert.Contains("SEM202", $"%A{failure}")
         | Ok _ -> failwith "the genuine source-free contract admitted its violation"
 
         let bytes = File.ReadAllBytes twin.Bki
+        let oracleBytes = File.ReadAllBytes oracle.Bki
 
-        for index in 0 .. mutations - 1 do
+        // Whole-archive damage: the seal.
+        for index in 0 .. damaged - 1 do
             let random = FuzzCore.caseRandom seed index
-            let damaged = Array.copy bytes
-            let offset = random.Next damaged.Length
-            damaged[offset] <- damaged[offset] ^^^ byte (1 <<< random.Next 8)
+            let copy = Array.copy bytes
+            let offset = random.Next copy.Length
+            copy[offset] <- copy[offset] ^^^ byte (1 <<< random.Next 8)
             let path = Path.Combine(twin.Root, $"damaged-{index}.bki")
-            File.WriteAllBytes(path, damaged)
+            File.WriteAllBytes(path, copy)
 
             match twin.Compile path twin.Consumer with
             | Ok compiled ->
-                Assert.True(
-                    (compiled.Artifact.CodegenIdentity = genuine.Artifact.CodegenIdentity),
-                    $"damaged byte {offset} admitted different code"
-                )
-            | Error _ -> ()
+                count "damaged/admitted"
+
+                if compiled.Artifact.CodegenIdentity <> genuine.Artifact.CodegenIdentity then
+                    problems.Add $"damaged byte {offset} admitted different code"
+            | Error failure ->
+                count $"""damaged/refused/{FuzzBki.refusalCode failure |> Option.defaultValue "unlocated"}"""
 
             match twin.Compile path twin.Violation with
-            | Ok _ -> failwith $"damaged byte {offset} admitted the violating consumer"
+            | Ok _ -> problems.Add $"damaged byte {offset} admitted the violating consumer"
             | Error _ -> ()
 
-    [<Fact; Trait("Category", "Native")>]
-    member _.``bki-relation genuine twin admits and rejects its violation and damaged copies fail closed``() =
-        FuzzTests.GenuineTwin(12, 1)
+        // Re-sealed descriptor variants: structural admission.
+        let signer = Buk.Compiler.CompilationHost.projectionSigner ()
 
-    [<Fact>]
-    member _.``soak bki-relation (buk.ps1 fuzz only)``() =
-        match FuzzCore.soakOptions FuzzBki.target with
-        | None -> ()
-        | Some options ->
-            FuzzBki.run options |> ignore
-            FuzzTests.GenuineTwin(max 12 (options.Cases / 100), options.Seed)
+        for index in 0 .. variants - 1 do
+            let variant = FuzzBki.variant bytes seed index
+            let name = $"variant-{index}-{variant.Family}"
+            count $"resealed/family/{variant.Family}"
+
+            match
+                FuzzBki.reseal signer bytes variant.Relation variant.Bytes,
+                FuzzBki.reseal signer oracleBytes variant.Relation variant.Bytes
+            with
+            | Error "the replacement is the genuine section", _ -> count "resealed/genuine-bytes"
+            | Error problem, _
+            | _, Error problem -> problems.Add $"{name}: the route could not re-seal: {problem}"
+            | Ok image, Ok oracleImage ->
+                let path = Path.Combine(twin.Root, name + ".bki")
+                let oraclePath = Path.Combine(oracle.Root, name + ".bki")
+                File.WriteAllBytes(path, image)
+                File.WriteAllBytes(oraclePath, oracleImage)
+
+                match twin.Compile path twin.Consumer, oracle.Compile oraclePath oracle.Consumer with
+                | Ok compiled, Ok oracleCompiled ->
+                    count "resealed/admitted"
+
+                    match FuzzBki.checkBytes variant.Bytes with
+                    | Some(kind, detail) ->
+                        problems.Add $"{name}: admitted a descriptor the oracle refuses ({kind}: {detail})"
+                    | None -> ()
+
+                    runBoth "resealed" compiled.Artifact.Objects oracleCompiled.Artifact.Objects name
+                | Error failure, Error _ ->
+                    match FuzzBki.refusalCode failure with
+                    | Some code -> count $"resealed/refused/{code}"
+                    | None -> problems.Add $"{name}: unlocated refusal %A{failure}"
+                | production, oracleResult ->
+                    problems.Add
+                        $"{name}: production and oracle builds disagree (%A{Result.isOk production} vs %A{Result.isOk oracleResult})"
+
+                match twin.Compile path twin.Violation with
+                | Error failure ->
+                    count
+                        $"""resealed/violation-refused/{FuzzBki.refusalCode failure |> Option.defaultValue "unlocated"}"""
+                | Ok _ when FuzzBki.violationMustBeRefused bytes variant ->
+                    problems.Add
+                        $"{name}: admitted the violating consumer while Pick keeps its exclusive fact over right"
+                | Ok _ -> count "resealed/violation-admitted-weakened-contract"
+
+        Map.ofSeq (counts |> Seq.map (fun pair -> pair.Key, pair.Value)), List.ofSeq problems
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``bki-relation genuine twin admits its consumer, rejects its violation and re-sealed variants hold``() =
+        let _, problems = FuzzTests.GenuineTwin(12, 12, 1)
+        Assert.True(problems.IsEmpty, String.concat Environment.NewLine problems)
 
     // F7g: BKI117 (canonical bytes) is not a fail-closed control. Every noncanonical spelling it
     // refuses (reordered or repeated sources, split source facts) normalizes to the descriptor of
@@ -480,3 +594,47 @@ type FuzzTests() =
                 |> Helpers.get
                 |> RelationDescriptor.relations
             )
+
+// The soak entries that `pwsh ./tools/buk.ps1 fuzz -Target <target>` drives (it sets
+// BUK_FUZZ_TARGET for the test process). They live in their own class and category, FuzzSoak,
+// so the counted Category=Fuzz selection never includes an entry that soaked nothing (P3-3 of
+// the FUZZ member review). xUnit skips are not used: the harness's TRX evidence check refuses a
+// run whose skipped results vstest leaves out of its notExecuted counter.
+[<Trait("Slice", "borrow"); Trait("Category", "FuzzSoak")>]
+type FuzzSoakTests() =
+
+    [<Fact>]
+    member _.``soak relation (buk.ps1 fuzz only)``() =
+        match FuzzCore.soakOptions FuzzRelation.target with
+        | None -> ()
+        | Some options -> FuzzRelation.run options |> ignore
+
+    [<Fact>]
+    member _.``soak bki-relation (buk.ps1 fuzz only)``() =
+        match FuzzCore.soakOptions FuzzBki.target with
+        | None -> ()
+        | Some options ->
+            FuzzBki.run options |> ignore
+            // About a third of the re-sealed variants are admitted (soak-bki-3 at 15e2720e8: 65 of
+            // 200), so n/50 variants give the gate's 100 source-deleted consumer runs at n = 20,000.
+            let budget = max 12 (options.Cases / 100)
+            let variants = max 12 (options.Cases / 50)
+            let counts, problems = FuzzTests.GenuineTwin(budget, variants, options.Seed)
+
+            options.Output
+            |> Option.iter (fun directory ->
+                File.WriteAllText(
+                    Path.Combine(directory, "genuine-twin.json"),
+                    Text.Json.JsonSerializer.Serialize(
+                        {| schemaVersion = "buk.fuzz-genuine-twin.v1"
+                           seed = options.Seed
+                           damagedCopies = budget
+                           resealedVariants = variants
+                           counts = counts
+                           problems = problems |},
+                        Text.Json.JsonSerializerOptions(WriteIndented = true)
+                    )
+                    + "\n"
+                ))
+
+            Assert.True(problems.IsEmpty, String.concat Environment.NewLine problems)

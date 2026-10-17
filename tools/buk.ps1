@@ -1721,10 +1721,42 @@ function Invoke-FuzzTarget([string] $Target, [string] $Directory, [int] $RunSeed
         BUK_FUZZ_TARGET = $Target; BUK_FUZZ_SEED = "$RunSeed"; BUK_FUZZ_CASES = "$RunCases"; BUK_FUZZ_SECONDS = "$RunSeconds"
         BUK_FUZZ_OUTPUT = $Directory; BUK_FUZZ_CONTROL = $ControlName; BUK_FUZZ_DETECT = ($Detect -join ',')
     }
-    Invoke-FuzzTests 'FullyQualifiedName~FuzzTests.soak' $environment $Image (Join-Path $Directory 'results')
+    Invoke-FuzzTests 'FullyQualifiedName~FuzzSoakTests.soak' $environment $Image (Join-Path $Directory 'results')
     $record = Join-Path $Directory 'fuzz-run.json'
     if (-not (Test-Path -LiteralPath $record -PathType Leaf)) { throw "fuzz target $Target wrote no run record ($record)" }
-    return Read-Json $record
+    $run = Read-Json $record
+    # The bki-relation soak's genuine twin writes its admitted and refused counts beside the run.
+    $twin = Join-Path $Directory 'genuine-twin.json'
+    if (Test-Path -LiteralPath $twin -PathType Leaf) { $run | Add-Member -NotePropertyName genuineTwin -NotePropertyValue (Read-Json $twin) }
+    return $run
+}
+
+# The finding kind of one borrow-program case of the first (4-worker) run against its 1-worker
+# twin, or $null. Soundness and crash classes, an unlocated family rejection, a twin that
+# disagrees with its base (including a source-free twin), a case without a verdict and any
+# disagreement between the two runs are findings; other precision classes are observations.
+function Get-BorrowProgramFindingKind($Record, $Other, [string] $Shape, [string] $OtherShape) {
+    $family = $Record.id -match '(^|/)f-[^/]+$'
+    if ($Record.class -cin @('wrong-code', 'internal-error', 'tool-error', 'twin-mismatch', 'no-verdict')) { return $Record.class }
+    if ($family -and $Record.class -ceq 'wrong-diagnostic') { return 'unlocated-rejection' }
+    if (-not $Other -or $Shape -cne $OtherShape) { return 'nondeterministic' }
+    return $null
+}
+
+# The verdict of one fuzz run. A soak is clean only when it completed its whole case budget with
+# no finding. A control is detected only when it showed a detection kind and its production
+# replay completed every replayed case with no finding of any kind.
+function Get-FuzzVerdict($Run, [int] $RunCases, $Control, $Production, [int] $ReplayCases) {
+    if (-not $Control) {
+        if (@($Run.findings).Count) { return 'findings' }
+        if ([int] $Run.completed -lt $RunCases) { return 'incomplete' }
+        return 'clean'
+    }
+    if (-not @($Run.findings | Where-Object { @($Control.detect) -ccontains $_.kind }).Count) { return 'not-detected' }
+    if (@($Production.findings | Where-Object { @($Control.detect) -ccontains $_.kind }).Count) { return 'production-shows-detection-kind' }
+    if (@($Production.findings).Count) { return 'production-findings' }
+    if ([int] $Production.completed -lt $ReplayCases) { return 'production-incomplete' }
+    return 'detected'
 }
 
 # The borrow-program target: tools/borrow-matrix.ps1 generates `fuzz:<cases>` (half model rows
@@ -1735,13 +1767,17 @@ function Invoke-FuzzTarget([string] $Target, [string] $Directory, [int] $RunSeed
 # disagreement between the two runs; precision classes of model rows are recorded as observations.
 function Invoke-BorrowProgramFuzz([string] $Directory, [int] $RunSeed, [int] $RunCases, [int] $RunSeconds, [string] $ControlName, $Image) {
     $root = if ($Image) { $Image.directory } else { $script:RepositoryRoot }
+    $exits = [ordered]@{}
     $runs = foreach ($jobs in @(4, 1)) {
         $output = Join-Path $Directory "matrix-jobs$jobs"
         $prior = $env:GIT_CEILING_DIRECTORIES
         try {
             if ($Image) { $env:GIT_CEILING_DIRECTORIES = Split-Path -Parent $root }
             Push-Location $root
-            try { & pwsh -NoProfile -File (Join-Path $root 'tools/borrow-matrix.ps1') run -Selection "fuzz:$RunCases" -Seed $RunSeed -Twins -Jobs $jobs -Output $output -FailOn 'stale-known-failure' | Out-Host }
+            try {
+                & pwsh -NoProfile -File (Join-Path $root 'tools/borrow-matrix.ps1') run -Selection "fuzz:$RunCases" -Seed $RunSeed -Twins -Jobs $jobs -Output $output -FailOn 'stale-known-failure' | Out-Host
+                $exits["jobs$jobs"] = $LASTEXITCODE
+            }
             finally { Pop-Location }
         } finally { $env:GIT_CEILING_DIRECTORIES = $prior }
         $results = Join-Path $output 'results.json'
@@ -1756,17 +1792,14 @@ function Invoke-BorrowProgramFuzz([string] $Directory, [int] $RunSeed, [int] $Ru
     $observations = [Collections.Generic.SortedDictionary[string, int]]::new([StringComparer]::Ordinal)
     for ($index = 0; $index -lt $first.Count; $index++) {
         $record = $first[$index]
-        $family = $record.id -match '(^|/)f-[^/]+$'
-        $kind = if ($record.class -cin @('wrong-code', 'internal-error', 'tool-error')) { $record.class }
-            elseif ($family -and $record.class -ceq 'wrong-diagnostic') { 'unlocated-rejection' }
-            elseif (-not $byId.ContainsKey($record.id) -or (& $shape $record) -cne (& $shape $byId[$record.id])) { 'nondeterministic' }
-            else { $null }
+        $other = if ($byId.ContainsKey($record.id)) { $byId[$record.id] } else { $null }
+        $kind = Get-BorrowProgramFindingKind $record $other (& $shape $record) $(if ($other) { & $shape $other } else { '' })
         if ($kind) { $findings.Add([ordered]@{ case = $index; kind = $kind; detail = "$($record.id): $(& $shape $record) $($record.outcome.failure)" }) }
         elseif ($record.class -cnotin @('ok', 'known-failure')) { $observations[$record.class] = 1 + $(if ($observations.ContainsKey($record.class)) { $observations[$record.class] } else { 0 }) }
     }
     $run = [ordered]@{
         schemaVersion = 'buk.fuzz-run.v1'; target = 'borrow-program'; seed = $RunSeed; casesBudget = $RunCases; secondsBudget = $RunSeconds
-        control = $ControlName; completed = $first.Count; findings = @($findings); firstFinding = $(if ($findings.Count) { $findings[0].case } else { $null })
+        control = $ControlName; completed = $first.Count; matrixExits = $exits; findings = @($findings); firstFinding = $(if ($findings.Count) { $findings[0].case } else { $null })
         observations = $observations; coverage = [ordered]@{ families = @($first | Where-Object { $_.id -match '(^|/)f-[^/]+$' }).Count; modelRows = @($first | Where-Object { $_.id -notmatch '(^|/)f-[^/]+$' }).Count }
     }
     Write-HarnessJson (Join-Path $Directory 'fuzz-run.json') $run
@@ -1798,7 +1831,7 @@ function Invoke-Fuzz([string] $Target, [string] $ControlName, [int] $RunSeed, [i
         $run = Invoke-FuzzTarget $Target (Join-Path $directory 'run') $RunSeed $RunCases $RunSeconds $null $null
         $record.target = $Target
         $record.run = $run
-        $verdict = if (@($run.findings).Count) { 'findings' } else { 'clean' }
+        $verdict = Get-FuzzVerdict $run $RunCases $null $null 0
     } else {
         $image = Get-FuzzControlImage $control
         $record.control = [ordered]@{ name = $control.name; kind = $control.kind; removes = $control.removes; image = $image }
@@ -1817,7 +1850,7 @@ function Invoke-Fuzz([string] $Target, [string] $ControlName, [int] $RunSeed, [i
             $record.target = $control.target
             $record.run = $run
             $detection = @($run.findings | Where-Object { @($control.detect) -ccontains $_.kind } | Select-Object -First 1)
-            if (-not $detection.Count) { $verdict = 'not-detected' }
+            if (-not $detection.Count) { $verdict = Get-FuzzVerdict $run $RunCases $control $null 0 }
             else {
                 # The production image on the same seed and cases must not show the detected kind.
                 Ensure-ReleaseBuild
@@ -1825,8 +1858,7 @@ function Invoke-Fuzz([string] $Target, [string] $ControlName, [int] $RunSeed, [i
                 $replayCases = if ($control.target -ceq 'borrow-program') { $RunCases } else { [int] $detection[0].case + 1 }
                 $production = Invoke-FuzzTarget $control.target (Join-Path $directory 'production') $RunSeed $replayCases $RunSeconds $null $null
                 $record.production = $production
-                $leaked = @($production.findings | Where-Object { @($control.detect) -ccontains $_.kind })
-                $verdict = if ($leaked.Count) { 'production-shows-detection-kind' } else { 'detected' }
+                $verdict = Get-FuzzVerdict $run $RunCases $control $production $replayCases
                 $record.detection = [ordered]@{ case = [int] $detection[0].case; kind = $detection[0].kind; detail = $detection[0].detail; casesBudget = $RunCases }
             }
         }
@@ -4268,6 +4300,31 @@ function Test-FuzzCommand {
     Assert-HarnessRejects 'fuzz unknown control' 'unknown fuzz control' { Invoke-Fuzz $null 'no-such-control' 1 10 10 $null }
     Assert-HarnessRejects 'fuzz without case budget' 'positive -Cases' { Invoke-Fuzz 'relation' $null 1 0 10 $null }
     Assert-HarnessRejects 'fuzz without time budget' 'positive -Cases' { Invoke-Fuzz 'relation' $null 1 10 0 $null }
+    # Verdicts (P3-2 of the FUZZ member review): an incomplete soak, any production-replay finding
+    # and an incomplete replay fail; twin-mismatch and no-verdict borrow-program cases are findings.
+    $control = [pscustomobject]@{ detect = @('verdict') }
+    $hit = [pscustomobject]@{ case = 3; kind = 'verdict' }
+    $run = { param([int] $Completed, $Findings) [pscustomobject]@{ completed = $Completed; findings = @($Findings) } }
+    $cases = @(
+        @('clean soak', 'clean', { Get-FuzzVerdict (& $run 10 @()) 10 $null $null 0 }),
+        @('incomplete soak', 'incomplete', { Get-FuzzVerdict (& $run 9 @()) 10 $null $null 0 }),
+        @('soak finding', 'findings', { Get-FuzzVerdict (& $run 10 @($hit)) 10 $null $null 0 }),
+        @('control missed', 'not-detected', { Get-FuzzVerdict (& $run 10 @()) 10 $control $null 0 }),
+        @('control detected', 'detected', { Get-FuzzVerdict (& $run 4 @($hit)) 10 $control (& $run 4 @()) 4 }),
+        @('replay shows kind', 'production-shows-detection-kind', { Get-FuzzVerdict (& $run 4 @($hit)) 10 $control (& $run 4 @($hit)) 4 }),
+        @('replay other finding', 'production-findings', { Get-FuzzVerdict (& $run 4 @($hit)) 10 $control (& $run 4 @([pscustomobject]@{ case = 1; kind = 'exception' })) 4 }),
+        @('replay incomplete', 'production-incomplete', { Get-FuzzVerdict (& $run 4 @($hit)) 10 $control (& $run 2 @()) 4 }),
+        @('twin mismatch', 'twin-mismatch', { Get-BorrowProgramFindingKind ([pscustomobject]@{ id = 'm/x'; class = 'twin-mismatch' }) $null 'a' 'a' }),
+        @('no verdict', 'no-verdict', { Get-BorrowProgramFindingKind ([pscustomobject]@{ id = 'm/x'; class = 'no-verdict' }) ([pscustomobject]@{ id = 'm/x' }) 'a' 'a' }),
+        @('family wrong diagnostic', 'unlocated-rejection', { Get-BorrowProgramFindingKind ([pscustomobject]@{ id = 'fuzz/f-3'; class = 'wrong-diagnostic' }) ([pscustomobject]@{ id = 'fuzz/f-3' }) 'a' 'a' }),
+        @('runs disagree', 'nondeterministic', { Get-BorrowProgramFindingKind ([pscustomobject]@{ id = 'm/x'; class = 'ok' }) ([pscustomobject]@{ id = 'm/x' }) 'a' 'b' }),
+        @('model precision row', '', { Get-BorrowProgramFindingKind ([pscustomobject]@{ id = 'm/x'; class = 'false-rejection' }) ([pscustomobject]@{ id = 'm/x' }) 'a' 'a' })
+    )
+    foreach ($case in $cases) {
+        $actual = [string] (& $case[2])
+        if ($actual -cne $case[1]) { throw "fuzz verdict '$($case[0])': expected '$($case[1])', got '$actual'" }
+    }
+    Write-Host 'PASS fuzz command: refusals, verdicts and borrow-program finding kinds'
 }
 
 function Test-Harness([switch] $WithCompiler) {

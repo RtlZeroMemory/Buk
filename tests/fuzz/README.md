@@ -10,7 +10,7 @@ same command.
 | --- | --- | --- | --- |
 | `relation` | raw relation inputs over the kept `RelationInput` fields: generated, then mutated with hostile identities and fields outside the reference fragment | `Relations.solve` | no exception; every point-bearing error names an input point or one reported invalid; two solves are identical; inside the reference fragment, the verdict equals the independent reference's (below) |
 | `borrow-program` | structure-aware Buk programs over the borrow-matrix dimensions (C K W X U B) and the matrix's `notCovered` families | `tools/borrow-matrix.ps1 run`: an in-process build, then a native run under the T1.4 poison-and-quarantine oracle | see [borrow-program](#borrow-program) |
-| `bki-relation` | relation descriptor rows as a `.bki` relation section holds them: hostile structure, noncanonical spelling, damaged bytes; plus damaged copies of a genuine library `.bki` | `ProjectionCodec.decodeRelation`; source-free consumers through `Service.compilePublishedSourceFree` | no exception; an admitted descriptor satisfies the independently stated structural invariants and round-trips through the canonical encoding; the genuine twin admits and runs 42, its violating consumer is rejected (SEM202), and a damaged `.bki` fails closed or admits identical code, and never admits the violation |
+| `bki-relation` | relation descriptor rows as a `.bki` relation section holds them: hostile structure, noncanonical spelling, damaged bytes; plus damaged copies of a genuine library `.bki` (the section seal) and re-sealed descriptor variants of it (one relation section mutated and re-sealed, so structural descriptor admission is reached) | `ProjectionCodec.decodeRelation`; source-free consumers through `Service.compilePublishedSourceFree` | no exception; an admitted descriptor satisfies the independently stated structural invariants and round-trips through the canonical encoding; the genuine twin admits and runs 42, its violating consumer is rejected (SEM202), a damaged `.bki` fails closed or admits identical code, and never admits the violation; an admitted re-sealed variant is structurally valid and its consumer runs 42 natively and in an oracle build without a violation marker, a refused one names its code |
 
 The code lives in `tests/Buk.Tests/Fuzz*.fs` (`FuzzCore`, `FuzzReference`, `FuzzRelation`,
 `FuzzBki`, `FuzzTests`). The test class `FuzzTests` (Category=Fuzz) runs:
@@ -18,7 +18,7 @@ The code lives in `tests/Buk.Tests/Fuzz*.fs` (`FuzzCore`, `FuzzReference`, `Fuzz
 - each target at a small fixed seed and case budget;
 - every landed finding as a named regression.
 
-Its `soak` facts do nothing unless `buk.ps1 fuzz` started the process.
+The soak entries live in `FuzzSoakTests` (Category=FuzzSoak, outside the counted Category=Fuzz selection) and do nothing unless `buk.ps1 fuzz` started the process.
 
 ## The relation reference checker
 
@@ -87,6 +87,8 @@ pwsh ./tools/buk.ps1 fuzz -Target relation -Cases <n> -Seconds <s> [-Seed <k>]
 
 The case and time budgets come from the gate table. The run writes `fuzz-record.json`
 (`buk.fuzz-record.v1`) with the command, head, tree, budgets, findings and coverage. It also
-writes one `finding-*.txt` per minimised finding. A finding lands as a regression: a named
+writes one `finding-*.txt` per minimised finding. A soak is `clean` only when it completed its whole case budget with no
+finding; a control is `detected` only when its production replay completed with no finding of any
+kind; borrow-program `twin-mismatch` and `no-verdict` cases are findings. A finding lands as a regression: a named
 `FuzzTests` fact, plus the owning phase's own regression when the finding is a compiler defect.
 An accepted-unsound finding is reported `BLOCKED` at once.
