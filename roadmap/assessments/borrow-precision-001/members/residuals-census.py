@@ -203,6 +203,22 @@ for key in ['residual/CRS1/g10b-collect-shared-claim-change-helper', 'residual/C
                refs=[RS + 'crs1-collect-async-carrier-valid.buk'],
                impact='Collect over claim-retaining iterators is accepted again')
 
+# 2026-10-17 (BP-R205 follow-up, coordinator order): the BP-R28 MIR032 probe is accepted through CRS1 (sound by
+# decision; Main never calls Move), aligned with FINAL-INT's BorrowBaselineLedgerTests wording. Executed on this branch
+# with .buk/res/probe-run.sh: accepted, native 42 and 42 in a poison-quarantine-v1 build without a violation; its
+# scratch-backed neighbours c2 and q1 stay SEM351.
+adjudicate('integration-observation/BP-R28/move-replace-slot-MIR032', 'NEW',
+           'Accepted through CRS1 (sound by decision; Main never calls Move), noted 2026-10-17: the T2.12c Replace '
+           "result keeps its referent's allocation backing, so Move is a Change-to-Change backing store, which CRS1 "
+           'admits as a retention source for allocation backing; MIR032 is not reached. Accepted, native 42 and 42 in '
+           'a poison-quarantine-v1 build; the scratch-backed neighbours stay SEM351.', [],
+           ['contract-repair-review-pending'], owner=TRIGGER, partition='programme-owned')
+# Its scratch-backed neighbours (c2, q1) are already this row's case pins, so no twin entry (the ledger refuses a
+# twin that is also a pin).
+BP_R28_ROW = rows['integration-observation/BP-R28/move-replace-slot-MIR032']
+BP_R28_ROW['unsafeTwinRefs'] = [twin for twin in BP_R28_ROW['unsafeTwinRefs']
+                                if twin['caseId'] not in BP_R28_ROW['caseRefs']]
+
 adjudicate('precision/v11-call-result-backing-loan', 'REPAIR',
            "v11 (CRS1's required narrowing, inside today's contract): the caller-side backing loan of a non-transfer "
            'BackedBy result source that holds no view is the backing the source carries (each carrier loan, and a '
@@ -258,12 +274,26 @@ FR1_TWINS = [
      'distinction': 'the caught span is read after the source array is written (SEM202)', 'reviewed': False},
     {'caseId': 'tests/borrow-matrix/g2b3/sf-fr1-failure-transfer', 'mechanism': FR1_OWNER,
      'distinction': 'source-free: the imported failure transfer keeps the array loaned (SEM202)', 'reviewed': False}]
+# BP-R205: g4b2d-guards/consumer-failure-token-reject (SEM351, the pre-FR1 rule "no loan follows a failure") is the
+# FR-03 class FR1 admits: it moves to run (consumer-failure-token-lent, native and oracle 9; its result twin is accepted
+# on base). The guard-consumer rule now applies to the caught failure value; five located twins pin it.
+G4 = 'tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-'
+FR1_G4B2D_REFS = ['tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk',
+                  'tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk']
+FR1_TWINS += [
+    {'caseId': G4 + tail + '.buk', 'mechanism': FR1_OWNER, 'distinction': text, 'reviewed': False}
+    for tail, text in [
+        ('token-live', 'the caught token is used after its source c.Span is written (SEM202)'),
+        ('frame-escape', 'a caught token lent from a frame-local array is failed out of its frame (SEM351)'),
+        ('return-escape', 'a caught token lent from a frame-local array is returned out of its frame (SEM351)'),
+        ('forwarded-live', 'a caught token forwarded through a result is used after its holder is written (SEM202)'),
+        ('stored-live', 'a caught token stored into an outer local is used after c.Span is written (SEM202)')]]
 for tail in ['g2b3/fr03-failure-payload-take.buk', 'g2b3/fr03-c04-p51-stringmap-failure-payload.buk']:
     for key in rows_for(tail):
         adjudicate(key, 'NEW', FR1_REASON, ['tests/borrow-matrix/' + tail], ['contract-repair-review-pending'],
                    owner=FR1_OWNER, partition='programme-owned',
                    refs=[RR + 'fr1-failure-transfer-caught-valid.buk', RR + 'fr1-stated-failure-borrow-valid.buk',
-                         'tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid'],
+                         'tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid'] + FR1_G4B2D_REFS,
                    twins=FR1_TWINS,
                    impact='failure payloads that carry a borrow of an argument, for example a parse error holding an '
                           'input view')

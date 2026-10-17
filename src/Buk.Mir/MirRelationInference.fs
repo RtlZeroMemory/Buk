@@ -2747,11 +2747,10 @@ module internal MirRelationInference =
         let returned =
             function'.Blocks
             |> List.choose (fun block ->
-                match exit, block.Terminator with
-                | ResultExit, Some(MirReturn value)
-                | FailureExit, Some(MirFail value) -> Some(block, value)
-                | ResultExit, _
-                | FailureExit, _ -> None)
+                match block.Terminator, exit with
+                | Some(MirReturn value), ResultExit
+                | Some(MirFail value), FailureExit -> Some(block, value)
+                | _ -> None)
 
         if
             inferenceDiverged

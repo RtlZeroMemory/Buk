@@ -211,7 +211,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
-      "sha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3"
+      "sha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c"
     },
     {
       "path": "tests/Buk.Tests/DenseParityTests.fs",
@@ -6485,8 +6485,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=False/access=Read",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
+      "sourceSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=False/access=Read",
@@ -6500,8 +6500,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=True/access=Read",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
+      "sourceSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=True/access=Read",
@@ -6515,8 +6515,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=False/access=empty",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
+      "sourceSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=False/access=empty",
@@ -6530,8 +6530,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=False",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
+      "sourceSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=False",
@@ -6545,8 +6545,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=True",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
+      "sourceSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=True",
@@ -6560,8 +6560,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=False/control=liveSelf",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
+      "sourceSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=False/control=liveSelf",
@@ -6575,8 +6575,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "use=kill=write=p1",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
+      "sourceSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "use=kill=write=p1",
@@ -6590,8 +6590,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "kill=p1/use=p2",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
+      "sourceSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "kill=p1/use=p2",
@@ -6605,8 +6605,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "reserved/use=p0/activate=p1",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
+      "sourceSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "reserved/use=p0/activate=p1",
@@ -6620,8 +6620,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "activate=kill=use=p1",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
+      "sourceSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "activate=kill=use=p1",
@@ -6635,8 +6635,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=64",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
+      "sourceSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=64",
@@ -6650,8 +6650,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=65",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
+      "sourceSha256": "ab02774f718549cd65f913ad5f9b719f7ae87fbfd897e999108ecd901056e87c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=65",
@@ -24452,6 +24452,179 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-failure-borrow-vali\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk",
+      "kind": "file",
+      "path": "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk",
+      "variant": "retained",
+      "inputSha256": "aff9ab83f45688371e3f3e41879fe3ab7a1c49de04296ba3a3e00bd856915707",
+      "sourceSha256": "4bdb8614ca5ce260887ec1199958c04d23e0b2287c6b661bc9f3f84fa523a60b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 9,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk -Output .buk/residuals-census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-forwarded-live.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-forwarded-live.buk",
+      "variant": "retained",
+      "inputSha256": "8bd85b0732559872fd46fe3266cab6e80135a9be467851e0cd59898b00d7beca",
+      "sourceSha256": "3d33b677df39bc498ed0847c388a38df823a3148d02979c28f1a40ba93eecb1c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-g4b2d-guard-consumer-failu\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-frame-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-frame-escape.buk",
+      "variant": "retained",
+      "inputSha256": "c463e62b8df95e9b16629bbd01d7700bc6edcd2919412fae6b30152fa03ab091",
+      "sourceSha256": "b1081a57b4e2ced77f72ddd4f589b37272b1260cad58823a9bdb0ef45c3b76d0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-g4b2d-guard-consumer-failu\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-return-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-return-escape.buk",
+      "variant": "retained",
+      "inputSha256": "da575857ddb505cc0099945bac411899cde30ef5093799f9d8946636919b9f20",
+      "sourceSha256": "b9cb9cd84201f2c690bd5e278ba0bbb577cef0ca0e2ffb35b615899a4ad80e64",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-g4b2d-guard-consumer-failu\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-stored-live.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-stored-live.buk",
+      "variant": "retained",
+      "inputSha256": "6757467a09d00ff16a61bc1103d7454d4e4eedf98ff5f3624c2a988bae221f24",
+      "sourceSha256": "82674b048dce5a7adeb62056df9d26d567bbcd0a16103711e7d5f8e15df0c12d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-g4b2d-guard-consumer-failu\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-token-live.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-token-live.buk",
+      "variant": "retained",
+      "inputSha256": "f3d5ca541ba8f54e55048d33bc3e24c8c3c8c8338ce6806a3bdf8e3b0419cea6",
+      "sourceSha256": "07147f6c7390460e1b88e0aecb555ea4f6bd6c503e787327c42f3afda0a68e9c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-g4b2d-guard-consumer-failu\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk",
+      "variant": "retained",
+      "inputSha256": "862550e4e850e481b87bc383af083329809fff089fab31d921215ab7eb2703b8",
+      "sourceSha256": "2bc1ec7dce540545371e07c046de92dcd7bc34f773fdb9218425fbd82ea4d19e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g4b2d-guard-consumer-failure-t\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -40290,7 +40463,9 @@
         "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
         "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk",
         "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk",
-        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid"
+        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid",
+        "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk",
+        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -40305,6 +40480,36 @@
           "caseId": "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer",
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "source-free: the imported failure transfer keeps the array loaned (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-token-live.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the caught token is used after its source c.Span is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-frame-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a caught token lent from a frame-local array is failed out of its frame (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-return-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a caught token lent from a frame-local array is returned out of its frame (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-forwarded-live.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a caught token forwarded through a result is used after its holder is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-stored-live.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a caught token stored into an outer local is used after c.Span is written (SEM202)",
           "reviewed": false
         }
       ],
@@ -40362,7 +40567,9 @@
         "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk",
         "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk",
         "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk",
-        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid"
+        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid",
+        "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk",
+        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -40377,6 +40584,36 @@
           "caseId": "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer",
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "source-free: the imported failure transfer keeps the array loaned (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-token-live.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the caught token is used after its source c.Span is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-frame-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a caught token lent from a frame-local array is failed out of its frame (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-return-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a caught token lent from a frame-local array is returned out of its frame (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-forwarded-live.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a caught token forwarded through a result is used after its holder is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-stored-live.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a caught token stored into an outer local is used after c.Span is written (SEM202)",
           "reviewed": false
         }
       ],
@@ -55109,7 +55346,9 @@
         "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
         "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk",
         "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk",
-        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid"
+        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid",
+        "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk",
+        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -55124,6 +55363,36 @@
           "caseId": "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer",
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "source-free: the imported failure transfer keeps the array loaned (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-token-live.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the caught token is used after its source c.Span is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-frame-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a caught token lent from a frame-local array is failed out of its frame (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-return-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a caught token lent from a frame-local array is returned out of its frame (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-forwarded-live.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a caught token forwarded through a result is used after its holder is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-stored-live.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a caught token stored into an outer local is used after c.Span is written (SEM202)",
           "reviewed": false
         }
       ],
@@ -55194,7 +55463,9 @@
         "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk",
         "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk",
         "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk",
-        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid"
+        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid",
+        "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk",
+        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -55209,6 +55480,36 @@
           "caseId": "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer",
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "source-free: the imported failure transfer keeps the array loaned (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-token-live.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the caught token is used after its source c.Span is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-frame-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a caught token lent from a frame-local array is failed out of its frame (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-return-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a caught token lent from a frame-local array is returned out of its frame (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-forwarded-live.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a caught token forwarded through a result is used after its holder is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-stored-live.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a caught token stored into an outer local is used after c.Span is written (SEM202)",
           "reviewed": false
         }
       ],
@@ -60771,16 +61072,16 @@
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-CORE-001 TOTAL-MIR",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
       "mechanism": {
-        "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): The reduced probe is the located SEM351 (CRS1 residual), no MIR032; the four Replace pins match. Executed: bp-r28-move-replace-slot-mir032.buk rejected SEM351; view-replace-result-scratch-escape-c2.buk rejected SEM351; view-replace-result-scratch-escape-q1.buk rejected SEM351; view-replace-result-into-list.buk rejected SEM351; view-replace-result-returned-scratch-escape.buk rejected SEM351. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Fixed on the BORROW-CORE-001 integration (BP-R123, BP-R146): TM-34 (MirLowering.freshResultOwner, MutView.Replace is a fresh result owner, side branch ddfaf4acd) removes MIR032, and EXITS T2.12c (BorrowRecovery: the Replace result keeps its referent's allocation backing, 8a024e01a) rejects what MIR032 masked. The reduced probe is the located SEM351 (a Change-to-Change backing store, the CRS1 residual) in Production and shadow-assert (BorrowBaselineLedgerTests BP-R28 census probes); the BP-R28 probes c2 and q1 and the twins into-list (SEM351 @ 62:26, CRS1 residual beside fail/memory-safety/claim-change-to-change-store, owned by RESIDUALS) and returned-scratch-escape are SEM351 corpus pins.",
-        "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
+        "verdict": "NEW",
+        "reason": "Accepted through CRS1 (sound by decision; Main never calls Move), noted 2026-10-17: the T2.12c Replace result keeps its referent's allocation backing, so Move is a Change-to-Change backing store, which CRS1 admits as a retention source for allocation backing; MIR032 is not reached. Accepted, native 42 and 42 in a poison-quarantine-v1 build; the scratch-backed neighbours stay SEM351. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Fixed on the BORROW-CORE-001 integration (BP-R123, BP-R146): TM-34 (MirLowering.freshResultOwner, MutView.Replace is a fresh result owner, side branch ddfaf4acd) removes MIR032, and EXITS T2.12c (BorrowRecovery: the Replace result keeps its referent's allocation backing, 8a024e01a) rejects what MIR032 masked. The reduced probe is the located SEM351 (a Change-to-Change backing store, the CRS1 residual) in Production and shadow-assert (BorrowBaselineLedgerTests BP-R28 census probes); the BP-R28 probes c2 and q1 and the twins into-list (SEM351 @ 62:26, CRS1 residual beside fail/memory-safety/claim-change-to-change-store, owned by RESIDUALS) and returned-scratch-escape are SEM351 corpus pins.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger"
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -65009,7 +65310,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 603,
-    "canonicalCases": 939,
+    "canonicalCases": 946,
     "applicableOpenSourceRows": 439,
     "linkedOpenObligationIds": 439,
     "nonCensusSourceRows": 164,
