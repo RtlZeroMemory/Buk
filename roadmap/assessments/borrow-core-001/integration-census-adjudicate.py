@@ -311,13 +311,14 @@ NEW_PRODUCTION_ROWS = [
      'owner': 'BORROW-PRECISION-001 CLOSEOUT-B',
      'description': 'BP-R196 (CLOSEOUT-A): a scratch-backed Shared retained into Map items whose Collect(in: storage) '
                     'result leaves the region is accepted in Production as wrong code (native 42, oracle build 125); '
-                    'shadow-assert fails closed at Instantiated.',
+                    'shadow-assert fails closed with an internal error at Instantiated.',
      'ids': [],
      'contract': "A generic template's published result backing includes the backing its item type's values carry, "
                  "even when the item type (I.Item) is opaque at SemanticGeneric (BP-R196(b)).",
-     'reason': "Pre-existing on main, not introduced by Sprint 2. The CollectIntoList/CollectStep templates see I.Item "
+     'reason': "The hole is pre-existing on main (p17w); Sprint 2 makes one instance (p17u) newly reachable. The CollectIntoList/CollectStep templates see I.Item "
                "as opaque at SemanticGeneric, so their published backing omits the item's captured backing, and "
-               "Production accepts the escape; shadow-assert's Instantiated check rejects it. p17w: main and Sprint 2 "
+               "Production accepts the escape; under shadow-assert the Instantiated check fails closed with an "
+               "internal error. p17w: main and Sprint 2 "
                "alike accept it (wrong code). p17u: main fails closed with an unrelated earlier HIR054 internal error; "
                "Sprint 2 removes that error, so p17u is accepted as wrong code through the same hole. Observed on the "
                "Sprint 2 candidate in Production, native and oracle build (exit 125, oracle violation), and fail-closed "
@@ -348,7 +349,7 @@ for spec in NEW_PRODUCTION_ROWS:
                           'reviewEvidence': None},
         'historicalObservations': []}
     if key in rows:
-        rows[key].update({name: new_row[name] for name in ['caseRefs', 'unsafeTwinRefs', 'owner', 'mechanism',
+        rows[key].update({name: new_row[name] for name in ['caseRefs', 'unsafeTwinRefs', 'owner', 'mechanism', 'sourceRecord',
                                                             'contractArgument']})
         continue
     rows[key] = new_row

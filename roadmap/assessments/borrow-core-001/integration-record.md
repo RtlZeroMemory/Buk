@@ -497,18 +497,23 @@ Production and `BUK_VERIFY=shadow-assert`:
   142/142 under shadow-assert (`.buk/test-results/4e06ff9f63184ff99a8adabcd3a645a4/k3nig_NULLPTRXDE_2026-10-17_18_51_25_net10.0.trx`):
   FfiTests SwapSlot[T] and the ThreadCapture "joining ThreadHandle" test pass again.
 
-### Known main holes not introduced by Sprint 2
+### Known main holes; one newly reachable instance (p17u)
 
 - **BP-R196, `soundness/template-open-item-backing-production`** (open, owner BORROW-PRECISION-001
-  CLOSEOUT-B, lands on FINAL-INT before the programme's final landing). A scratch-backed Shared retained
-  into Map items whose `Collect(in: storage)` result leaves the region: the CollectIntoList/CollectStep
-  templates see `I.Item` as opaque at SemanticGeneric, so their published backing omits the item's
-  captured backing. Probes `probes/p17w-scratch-shared-retain-collect-count.buk` (main and Sprint 2 alike
-  accept it as wrong code) and `probes/p17u-scratch-shared-retain-collect.buk` (main fails closed with an
-  unrelated earlier HIR054 internal error; Sprint 2 removes that error, so it is accepted through the same
-  hole). On this candidate both are accepted in Production with exit 125 (oracle violation) and fail closed
-  under shadow-assert at Instantiated (`.buk/int3-probes2/snap-*`). Sprint 2 does not wait (coordinator
-  ruling, the r3-pair-sibling-list policy). S3 runs under shadow-assert, which rejects both.
+  CLOSEOUT-B; a landing blocker of FINAL-INT, the programme's final landing). A scratch-backed Shared
+  retained into Map items whose `Collect(in: storage)` result leaves the region: the
+  CollectIntoList/CollectStep templates see `I.Item` as opaque at SemanticGeneric, so their published
+  backing omits the item's captured backing.
+  - `probes/p17w-scratch-shared-retain-collect-count.buk` is wrong code on main too: Production
+    accepts it on main and on Sprint 2 alike.
+  - `probes/p17u-scratch-shared-retain-collect.buk` was main's fail-closed HIR054, an unrelated earlier
+    internal error. Sprint 2 removes that error, so p17u is now Production wrong code through the same
+    hole: the one instance this sprint makes newly reachable.
+  - On this candidate both are accepted in Production with exit 125 (oracle violation) and fail closed
+    with an internal error under shadow-assert at Instantiated (`.buk/int3-probes2/snap-*`).
+  - Sprint 2 lands without it (coordinator ruling, the r3-pair-sibling-list policy): main stays exposed
+    to the same class through p17w either way, while Sprint 2 closes many main miscompiles (T2.12b/c,
+    BP-R160a/b, BP-R176, BP-R179). The fix generalizes TEMPLATE's open-type rule (BP-R196(b)) on FINAL-INT.
 
 ### DenseParity t3-7 (solver-evidence review F2)
 
@@ -550,3 +555,27 @@ Production and `BUK_VERIFY=shadow-assert`:
   relation-authority-liveness case 744, bki-relation-boundary-admission case 0, h08-call-access, and
   borrow-program-exclusive-write program 112 of 200 (wrong-code, within the 36 min cap), each with a
   clean production replay.
+
+### BP-R201: the open-result inference only for Replace templates (integration fix)
+
+- The final pre-check on `c3776807f` (`test -FullSuite` under shadow-assert, 12,294 of 12,295,
+  `.buk/test-results/5baebc1e1e27482585680e2db520ba85/k3nig_NULLPTRXDE_2026-10-17_20_04_29_net10.0.trx`)
+  failed only QueryTests "MIR materialization capacity interrupts the existing codegen request": the
+  plain `Identity[T]` package stopped at `MirGeneric:` instead of `BorrowDiagnostics:`. TEMPLATE's
+  scheduler path ran the charged relation inference for every template with an open result type,
+  although inference describes only a template whose every return is a Replace of it.
+- Fix (coordinator ruling BP-R201; TEMPLATE had rotated): `MirRelationInference.everyReturnReaches`
+  is the structural, uncharged every-return reading (through transfers, passes and locals stored once),
+  and `replaceExchangeToken` the Replace-exchange reading. `MirSummaryScheduler.inferContract` asks
+  `everyReturnReaches replaceExchangeToken` before it runs any inference of an open-result template;
+  `inferFrom.typeParameterReplaceResult` and `replacedBacking` use the same two functions, so the
+  reading has one owner. The FactProducerGate selectors move with it (allowlist: `everyReturnReaches/*`).
+- Evidence: `check` PASS; focused selection (QueryTests, FfiTests generic Replace, ThreadCapture,
+  BorrowBaselineLedger, DenseParity, FactProducerGate, the bp-r193/bp-r179/closure-take-capture/
+  view-replace-result/token-pair/iterator-generic pins) 286/286 in Production
+  (`.buk/test-results/d3e95fd61713431fb4109da06acb6cad/`) and 286/286 under shadow-assert
+  (`.buk/test-results/339ababfa0464d2b8766f42fe43d2e4e/`); the matrix directories g10b, closeout-b and
+  total-verify (176 cases) in both modes equal the final snapshot (sf-assoc-item pair, put-valid 42,
+  sf-generic-replace-result-escape SEM351, tv11-step 42). mirWork **5,466,796**: the whole +14,672 of
+  the final candidate was this over-broad inference; CLOSEOUT-C, BP-R179, BP-R193 and TEMPLATE's
+  Replace rule charge nothing measurable.

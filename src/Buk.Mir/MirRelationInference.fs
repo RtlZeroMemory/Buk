@@ -922,6 +922,53 @@ module internal MirRelationInference =
                    _) -> true
         | _ -> false
 
+    // Whether a value is its own Replace exchange: its last payload write is the
+    // `MirBinary(token, MirViewReplace, incoming)` it is (MirOperation owns the exhaustive
+    // reading of every value form), and the token it exchanges through.
+    let internal replaceExchangeToken (value: MirValue) =
+        MirOperation.payloadWrites value
+        |> List.tryLast
+        |> Option.filter (fun (token, incoming) -> value.Kind = MirBinary(token, MirViewReplace, incoming))
+        |> Option.map fst
+
+    // Whether every return of a body reaches a value `accepts` holds for, through
+    // transfers, passes and locals stored exactly once (BP-R175). Structural and
+    // uncharged: the summary scheduler asks it with the Replace exchange before it runs
+    // any charged inference of an open-result template (BP-R201), and inference asks it
+    // with its typed Replace reading.
+    let internal everyReturnReaches (accepts: MirValue -> bool) (function': MirFunction) =
+        let returned =
+            function'.Blocks
+            |> List.choose (fun block ->
+                match block.Terminator with
+                | Some(MirReturn value) -> Some value
+                | _ -> None)
+
+        let definitions =
+            function'.Blocks
+            |> List.collect _.Instructions
+            |> List.choose (function
+                | MirInitializeLocal(local, value)
+                | MirStoreLocal(local, value) -> Some(local, value)
+                | _ -> None)
+            |> List.groupBy fst
+            |> List.choose (fun (local, stores) ->
+                match stores with
+                | [ _, value ] -> Some(local, value)
+                | _ -> None)
+            |> Map.ofList
+
+        let rec reaches visiting (value: MirValue) =
+            match value.Kind with
+            | MirTransfer(_, _, nested)
+            | MirPass(_, _, _, _, nested) -> reaches visiting nested
+            | MirLoadLocal local when not (Set.contains local visiting) ->
+                Map.tryFind local definitions
+                |> Option.exists (reaches (Set.add local visiting))
+            | _ -> accepts value
+
+        not returned.IsEmpty && returned |> List.forall (reaches Set.empty)
+
     let private inferFrom
         (checkWork: unit -> unit)
         (catalog: RelationInferenceCatalog)
@@ -974,12 +1021,7 @@ module internal MirRelationInference =
                    && not (relationTypes.Contains value.Type)
                    && not (catalog.CallableTypes.Contains value.Type)
             then
-                // The value's own exchange is its last payload write (MirOperation owns
-                // the exhaustive reading of every value form).
-                MirOperation.payloadWrites value
-                |> List.tryLast
-                |> Option.filter (fun (token, incoming) -> value.Kind = MirBinary(token, MirViewReplace, incoming))
-                |> Option.map fst
+                replaceExchangeToken value
             else
                 None
 
@@ -2708,31 +2750,7 @@ module internal MirRelationInference =
         // type-parameter result stays undescribed for each application (P3c).
         let typeParameterReplaceResult =
             typeParameter function'.ResultType
-            && not returned.IsEmpty
-            && (let definitions =
-                    function'.Blocks
-                    |> List.collect _.Instructions
-                    |> List.choose (function
-                        | MirInitializeLocal(local, value)
-                        | MirStoreLocal(local, value) -> Some(local, value)
-                        | _ -> None)
-                    |> List.groupBy fst
-                    |> List.choose (fun (local, stores) ->
-                        match stores with
-                        | [ _, value ] -> Some(local, value)
-                        | _ -> None)
-                    |> Map.ofList
-
-                let rec replaced visiting (value: MirValue) =
-                    match value.Kind with
-                    | MirTransfer(_, _, nested)
-                    | MirPass(_, _, _, _, nested) -> replaced visiting nested
-                    | MirLoadLocal local when not (Set.contains local visiting) ->
-                        Map.tryFind local definitions
-                        |> Option.exists (replaced (Set.add local visiting))
-                    | _ -> (replacedBacking value).IsSome
-
-                returned |> List.forall (snd >> replaced Set.empty))
+            && everyReturnReaches (replacedBacking >> Option.isSome) function'
 
         if
             inferenceDiverged

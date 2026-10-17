@@ -234,8 +234,10 @@ module internal FactProducerGateAllowlist =
               "inferFrom/replacingParameter", 1, selects
               "inferFrom/replacingParameter/count", 1, delegates
               "inferFrom/replacingParameter/moved", 1, selects
-              "inferFrom/typeParameterReplaceResult", 1, selects
-              "inferFrom/typeParameterReplaceResult/replaced", 1, fallsBack ]
+              // BP-R201: the structural every-return reading the scheduler and inference share.
+              "everyReturnReaches/returned", 1, selects
+              "everyReturnReaches/definitions", 1, selects
+              "everyReturnReaches/reaches", 1, fallsBack ]
         @ inFile
             (mir "MirSummaryScheduler")
             [ "mutableLocals", 1, selects

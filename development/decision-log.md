@@ -20,8 +20,9 @@ allocation-backed result (SEM358). Why: main accepted wrong code when a stated c
 Take transfer (BP-R111, `Make(take r, in storage) [backed_by(result, storage)]`: oracle VIOLATION),
 and an implicit-backing callable contract is sound only if every caller assumes the backing. A
 closure-only body skips the exactness comparison, because every caller reads it through the caller
-default (BP-R158). A generic template whose Replace result projects no relation fails closed
-(SEM358) until template inference reads it as backed by the token (BP-R175, BP-R187).
+default (BP-R158). A generic template whose Replace result projected no relation failed closed
+(SEM358) until BP-R187; TEMPLATE now infers a template whose every return is a Replace of its open
+result type as backed by the token (BP-R175, BP-R187, BP-R201).
 
 ## 2026-10-14: ordinary builds declare their runtime instrumentation (INSTRUMENTATION-ANCHOR1)
 

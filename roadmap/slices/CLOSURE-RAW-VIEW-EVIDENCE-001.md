@@ -8,7 +8,7 @@
 | Unblocks | raw-view reconstruction in closures |
 | Decisions | none yet |
 | Profile | foundation |
-| Status | queued (bug stub) |
+| Status | implemented (TV-2, TV-2b, TV-2c: the generated thunk is the unsafe-evidence site) on the TOTAL-VERIFY member branch of [BORROW-CORE-001](BORROW-CORE-001.md); lands with that sprint ([member matrix](../assessments/borrow-core-001/members/total-verify.md)) |
 
 > **Final Borrow Checker plan (accepted 13 October 2026):** member TOTAL of [BORROW-CORE-001](BORROW-CORE-001.md) (Sprint 2, task T2.13). Its internal-error census row (claim C34) closes with an executed regression; the acceptance below is unchanged.
 

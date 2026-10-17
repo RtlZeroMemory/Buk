@@ -374,12 +374,17 @@ module internal MirSummaryScheduler =
         let resolve = callReading boundary function'
         let ownerBacking = ownerBackingReading boundary function'
 
-        // A template's type-parameter result is inferred too: inference describes only a
-        // Replace result of it (BP-R175) and leaves any other undescribed for its
-        // applications (P3c), as the `Ok None` arm below reads it.
+        // A template's type-parameter result is inferred too, but only when every return is
+        // a Replace exchange (BP-R175): inference describes only such a result and leaves
+        // any other undescribed for its applications (P3c). The structural check runs first
+        // and charges nothing, so any other open-result template (`Identity[T]`) runs no
+        // charged inference (BP-R201).
         let typeParameterResult =
             program.Templates.Contains function'.FunctionId
             && program.OpenType function'.ResultType
+            && MirRelationInference.everyReturnReaches
+                (MirRelationInference.replaceExchangeToken >> Option.isSome)
+                function'
 
         let result =
             if describesResult program function' || typeParameterResult then

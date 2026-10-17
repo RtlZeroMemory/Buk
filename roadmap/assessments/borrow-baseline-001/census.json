@@ -63,7 +63,7 @@
     },
     {
       "path": "roadmap/slices/CLOSURE-RAW-VIEW-EVIDENCE-001.md",
-      "sha256": "e7cf9dd986023ea19cd3a2e0280096452ca4abcfd92073f7a978caccbee6355e"
+      "sha256": "165eada76c0a4d71a50dbe2221c1e813d6aba80609594b1c423798328e233041"
     },
     {
       "path": "roadmap/slices/DIAG-003.md",
@@ -51363,7 +51363,7 @@
       "sourceRecord": {
         "sourceKey": "soundness/template-open-item-backing-production",
         "sourcePath": "roadmap/assessments/borrow-core-001/integration-record.md",
-        "historicalDescription": "BP-R196 (CLOSEOUT-A): a scratch-backed Shared retained into Map items whose Collect(in: storage) result leaves the region is accepted in Production as wrong code (native 42, oracle build 125); shadow-assert fails closed at Instantiated.",
+        "historicalDescription": "BP-R196 (CLOSEOUT-A): a scratch-backed Shared retained into Map items whose Collect(in: storage) result leaves the region is accepted in Production as wrong code (native 42, oracle build 125); shadow-assert fails closed with an internal error at Instantiated.",
         "historicalTree": null,
         "historicalDiagnosticIds": []
       },
@@ -51384,7 +51384,7 @@
       "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Pre-existing on main, not introduced by Sprint 2. The CollectIntoList/CollectStep templates see I.Item as opaque at SemanticGeneric, so their published backing omits the item's captured backing, and Production accepts the escape; shadow-assert's Instantiated check rejects it. p17w: main and Sprint 2 alike accept it (wrong code). p17u: main fails closed with an unrelated earlier HIR054 internal error; Sprint 2 removes that error, so p17u is accepted as wrong code through the same hole. Observed on the Sprint 2 candidate in Production, native and oracle build (exit 125, oracle violation), and fail-closed under shadow-assert (.buk/int3-probes2). Repair: generalize TEMPLATE's open-type rule (MirFacts.openTemplateType) to an opaque item's backing (BP-R196(b)), landing on FINAL-INT before the programme's final landing.",
+        "reason": "The hole is pre-existing on main (p17w); Sprint 2 makes one instance (p17u) newly reachable. The CollectIntoList/CollectStep templates see I.Item as opaque at SemanticGeneric, so their published backing omits the item's captured backing, and Production accepts the escape; under shadow-assert the Instantiated check fails closed with an internal error. p17w: main and Sprint 2 alike accept it (wrong code). p17u: main fails closed with an unrelated earlier HIR054 internal error; Sprint 2 removes that error, so p17u is accepted as wrong code through the same hole. Observed on the Sprint 2 candidate in Production, native and oracle build (exit 125, oracle violation), and fail-closed under shadow-assert (.buk/int3-probes2). Repair: generalize TEMPLATE's open-type rule (MirFacts.openTemplateType) to an opaque item's backing (BP-R196(b)), landing on FINAL-INT before the programme's final landing.",
         "trigger": "BORROW-PRECISION-001 CLOSEOUT-B (BP-R196)",
         "stdImpact": "none"
       },
