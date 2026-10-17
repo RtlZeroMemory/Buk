@@ -4938,18 +4938,18 @@
       "kind": "file",
       "path": "tests/borrow-matrix/evidence/direct-local-field-store.buk",
       "variant": "retained",
-      "inputSha256": "49710c0edd68ad2c6d46ba3242bd07288cbe2e4160380942afc74ba6c998e3ce",
-      "sourceSha256": "0f6406f331d3d6a96bdc66e7eb58b93f86d4cce8cbc52b8e1f2d9322d600dbb1",
+      "inputSha256": "720e0a8099b6d79b4878b3877b0696453bf6971a1a4a5692bf2eaf644a878d8b",
+      "sourceSha256": "e7e0c965f472b6765b3185da57d6ed0f4832e4a644e1727cb9588f4d226112a6",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
+          "kind": "verdict",
           "reject": null,
-          "accept": null,
-          "reason": "direct local created-view projection store is excluded from the parameter-mediated store model (SEM351; owner-integrity follow-up)"
+          "accept": 42,
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -41869,20 +41869,97 @@
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-field-into-change.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is stored into a Change parameter's field (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-nested-field-returned.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a nested field store, the holder returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-captured.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is captured by a returned closure (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-failed.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is the failure value (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-holder-into-list-parameter.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the holder is added to a Change list parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-escape.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a local view stored through a local aggregate's token into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-through-local-held-token-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the stored view is read after the source write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-branch-keeps-loan.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "one branch keeps the view across the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-whole-copy-live.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a whole copy of the holder is read after the write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-mutable-view-read.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "a MutableSpan in the field is live while the source is read (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/field-store-loop-read-after-write.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "the next iteration reads the field after the write (SEM202)",
+          "reviewed": false
+        }
+      ],
       "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "owner": "FIELD-STORE-LOAN-001",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so the matrix case runs 42 natively and in an oracle build; its expectation moves from unsupported to accept 42. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4, member PLACES; record roadmap/assessments/borrow-precision-001/members/places.md)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,

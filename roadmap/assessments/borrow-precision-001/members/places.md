@@ -20,15 +20,16 @@ Base `ffe430cce`. Verdict moves are reported against that base (BP-R38). Design 
 | F10 | negatives: `fail/box-take/assign-field-write` SEM202 @ 16:5 (C14); `g4b2b4-field-store-product-holder-live` SEM202 @ 9:212 (see "Deviations"); `g4b2b4-field-store-token-holder-live` SEM117 unchanged | done | corpus pins; matrix `box-take/assign-field-write` expects SEM202 |
 | F11 | holder-escape cases stay SEM351 | done | 8 new SEM351 pins (returned, Change, Change field, nested field returned, captured, failed, list parameter, through a local held token) |
 | F12 | BP-R115: census rows `integration-observation/BP-R53/x-field-loop-view-SEM351` and `BP-R55/x-field-wrong-diagnostic` (owner moved to PLACES) | done | `bp-r53-x-field-read-first` runs 89 (5 + 42 + 42) natively and under the oracle (base SEM351 @ 23:9); `bp-r53-x-field` is SEM202 @ 20:9 at the reallocating `list.Add(7)` (base SEM351 @ 22:9); the 6-line `h.S = list.AsSpan(); return Head(h.S);` runs 42 (base SEM351); pinned by BorrowBaselineLedgerTests "BP-R22 census probes" |
+| F13 | matrix `evidence/direct-local-field-store` (unsupported, SEM351 on base; census row `qualification-residual/...direct-local-field-store.buk`) is the F1 class | done | accepts 42 natively and in an oracle build; expectation `accept 42`; row adjudicated REPAIR by FIELD-STORE-LOAN-001 with the F1 twins |
 | S1 | Survivor 1 (rr21): per-definition token reach | done | rr21 exit 7 (derivation below); 4 SEM202 negatives |
 | S2 | Survivor 2: parametric type-mention reading | killed (BP-R110) | NEW-scale; see "Survivor 2" |
 | S3 | Survivor 3: call-result span of an indexed element's field | killed (BP-R110) | REPAIR in lowering; see "Survivor 3" |
 | E1 | every newly accepted program runs natively and under `BUK_RUNTIME_ORACLE=poison-quarantine-v1` | done | see "Evidence" |
-| E2 | focused selections in Production and `BUK_VERIFY=shadow-assert` | open | |
-| E3 | corpus and the borrow-matrix sample; verdict moves against `ffe430cce` | open | |
-| E4 | job-count parity on the moved cases | open | |
-| E5 | census rows adjudicated; BP-R77 re-pin by script; `BorrowBaselineLedgerTests` | open | |
-| E6 | `Slice=architecture`, `check` | open | |
+| E2 | focused selections in Production and `BUK_VERIFY=shadow-assert` | done | 2526/2526 each on `ff32bb0e0` (see "Evidence"); ledger reruns after the F13 census update |
+| E3 | corpus and the borrow-matrix sample; verdict moves against `ffe430cce` | done | 5061/5061 under `BUK_VERIFY=shadow-assert` (BP-R142); snapshot diff: 9 moves, 4 new, 2 text-only, all explained (see "Verdict moves") |
+| E4 | job-count parity on the moved cases | done | all 38 moved and new cases identical under BUK_JOBS 1, 2 and 8 (`.buk/places/parity-out.txt`) |
+| E5 | census rows adjudicated; BP-R77 re-pin by script; `BorrowBaselineLedgerTests` | done | `places-census.py ffe430cce` idempotent; ledger tests in both modes (see "Evidence") |
+| E6 | `Slice=architecture`, `check` | done | architecture 192/192; `check` at READY |
 
 ## F1 mechanism
 
@@ -102,6 +103,12 @@ observation O4 (`fail/borrow-joins/generic-transfer-mixed`, `Id[T](take v: T): T
 visible Pair) is single-parameter, so the type-mention reading does not help it. The rows stay
 programme-owned and open.
 
+BP-R129: the census row `internal/generic-take-identity-view-struct-MIR061` (JOINS g5-shared;
+`BorrowExports.weakensSource` on `Id[T](take v)` over a view struct, a fail-closed internal error,
+no wrong code) belongs to this survivor-2 family, related to O4. It is added by the JOINS branch,
+not this one; it stays programme-owned and open (owner BORROW-PRECISION-SURVIVORS-001, killed as
+NEW-scale under BP-R110), and the integration writer keeps that owner when it merges both rows.
+
 ## Survivor 3 (killed, BP-R110)
 
 REPAIR in the lowering of Look arguments. MIR lowers `Items(arr[i].L)` into
@@ -141,3 +148,43 @@ Newly accepted programs (candidate; all rejected on `ffe430cce`):
 | run/borrow-precision/field-store-overwrite-ends-loan, -sibling-field-live, -loop-read-before-write, -through-local-held-token | 42 | 42 |
 | rr21 / run/borrow-precision/token-reach-per-definition | 7 | 7 |
 | run/borrow-precision/token-reach-redirected-to-direct | 7 | 7 |
+
+| matrix evidence/direct-local-field-store | 42 | 42 |
+
+Oracle columns come from real oracle builds (BP-R139): `run.sh` rebuilds with
+`BUK_RUNTIME_ORACLE=poison-quarantine-v1` in the build client's environment into `out-oracle`,
+and the instrumented executables differ from the plain ones; the matrix snapshot builds with
+`runtimeInstrumentation: poison-quarantine-v1`.
+
+Runs (TRX counted with `trx-summary`):
+
+| Run | Commit | Result | TRX |
+| --- | --- | --- | --- |
+| focused, Production | `ff32bb0e0` | 2526/2526 (BorrowBaselineLedgerTests, corpus borrow-precision, memory-safety, token-reach) | `.buk/test-results/10421310475e44ee915ddf80400c6c4b/k3nig_NULLPTRXDE_2026-10-16_21_48_36_net10.0.trx` |
+| focused, shadow-assert | `ff32bb0e0` | 2526/2526 | `.buk/test-results/94bcd6d4e6ac4dacabc9c481ea73ebaf/k3nig_NULLPTRXDE_2026-10-16_22_19_04_net10.0.trx` |
+| `Slice=architecture` | `ff32bb0e0` | 192/192 | `.buk/test-results/dbe631fa7f97473c93b3d7589d876f05/k3nig_NULLPTRXDE_2026-10-16_22_33_25_net10.0.trx` |
+| corpus + borrow-matrix sample, shadow-assert (BP-R142) | `ff32bb0e0` | 5061/5061 (CorpusTests0-15, BorrowMatrixSampleShard0-3) | `.buk/test-results/7d49f92598cd4b758b81579cf4a35912/k3nig_NULLPTRXDE_2026-10-17_00_31_12_net10.0.trx` |
+| BorrowBaselineLedgerTests, Production (after F13) | F13 commit | 92/92 | `.buk/test-results/e30253d6dbbf45c5ad554eb5827c8ae5/k3nig_NULLPTRXDE_2026-10-17_03_23_47_net10.0.trx` |
+| BorrowBaselineLedgerTests, shadow-assert (after F13) | F13 commit | 92/92 | `.buk/test-results/5985a85842d64637b8faefe7c3894853/k3nig_NULLPTRXDE_2026-10-17_03_56_35_net10.0.trx` |
+| matrix case evidence/direct-local-field-store, shadow-assert (after F13) | F13 commit | ok 1 | `.buk/borrow-matrix/20261016-230207/report.md` |
+| matrix snapshot, shadow-assert | `ff32bb0e0` | 3186 cases | `.buk/places/snap-cand5/snapshot.json` against `.buk/places/snap-base/snapshot.json` (`ffe430cce`) |
+
+## Verdict moves against `ffe430cce` (BP-R38)
+
+Full `tests/borrow-matrix` snapshot of the candidate compiler (BP-R157), diffed with `.buk/places/snapdiff.py` (`.buk/places/moves5.txt`). The F13 commit after the snapshot changes no compiler input; it only turns `evidence/direct-local-field-store`'s expectation from unsupported into `accept 42`, the verdict the snapshot already observed, and the single-case rerun above confirms it. Classes: base and candidate
+have the same internal-error (2) and wrong-diagnostic (5) sets; the known-failure set loses the
+three F9 marks; no false rejection.
+
+| Case | Base | Candidate | Reason |
+| --- | --- | --- | --- |
+| box-take/assign-field-valid, g4b2b4/field-store-product-valid, g4b2b4/field-store-token-valid | SEM351 (known failure) | accept 42 | F1 (F9) |
+| evidence/direct-local-field-store | SEM351 (unsupported) | accept 42 | F1 (F13) |
+| box-take/assign-field-write | SEM351 | SEM202 | F1: the located conflict (F10) |
+| g4b2b3/field-store-product-holder-live, g4b2b4/field-store-product-holder-live, g4b/s7-product-holder-overwritten-live | SEM351 | SEM202 | verdict kept, located conflict ("Deviations", BP-R110 item 2) |
+| audit/b5/lp03-view-carried-in-struct-across-backedge | SEM351 | SEM202 | verdict kept (expects SEM202 or SEM351): the view carried in a local struct is a field-store loan, conflicting at the back-edge write |
+| places/sf-* (4 new source-free cases) | - | as expected | new |
+
+Text-only: `g4a/rr01e` and `g9/rr01e-element-store-downgraded-token` keep SEM202 at the same
+position and message; the related label "'arr' is declared here" is gone, since the
+per-definition reading attributes the downgraded write token to its definition (`h.Span`), not to
+the array local that holds it.
