@@ -1475,7 +1475,8 @@ module internal MirAsync =
                     |> List.collect (fun function' -> function'.Parameters |> List.map _.Type)
 
                 let importRoots =
-                    (imports |> List.collect (fun function' -> function'.ResultType :: function'.ParameterTypes))
+                    (imports
+                     |> List.collect (fun function' -> function'.ResultType :: function'.ParameterTypes))
                     @ (interfaces
                        |> List.collect _.Methods
                        |> List.collect (fun method' -> method'.ResultType :: method'.ParameterTypes))
@@ -2130,7 +2131,10 @@ module internal MirAsync =
                     )
 
                 Ok { function' with AwaitPlan = [] }
-            elif erasedSelectable && (not selectableTargets.IsEmpty || function'.Execution = Selectable) then
+            elif
+                erasedSelectable
+                && (not selectableTargets.IsEmpty || function'.Execution = Selectable)
+            then
                 Ok { function' with AwaitPlan = [] }
             elif not selectableTargets.IsEmpty || not selectableCallables.IsEmpty then
                 let targetIds =

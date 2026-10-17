@@ -593,7 +593,9 @@ module internal BorrowCalls =
                     | Some(operand, _, _), _ ->
                         source (depth + 1) operand
                         |> Option.map (compilerKnownLoanSource affineValue value)
-                    | None, MirUnary(operation, nested) when (MirOperation.unaryClassification operation).PreservesPlace ->
+                    | None, MirUnary(operation, nested) when
+                        (MirOperation.unaryClassification operation).PreservesPlace
+                        ->
                         source (depth + 1) nested
                     | None, (MirPass(_, _, _, _, nested) | MirTransfer(_, _, nested)) -> source (depth + 1) nested
                     | None, _ -> None)
