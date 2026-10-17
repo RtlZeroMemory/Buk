@@ -1797,6 +1797,29 @@ module internal MirSummaryScheduler =
             current <- Map.add id function' current
             changedFunctions.Add id |> ignore
 
+        // The applications a functionsNow pass visits. A derived conformance list
+        // invalidates every application's memo (RR-15).
+        let scheduledVisits () =
+            let conformancesChanged =
+                not (obj.ReferenceEquals(flushedConformances, conformances))
+
+            flushedConformances <- conformances
+
+            if conformancesChanged then
+                [| 0 .. applications.Length - 1 |]
+            elif constantFreeCatalog then
+                changedFunctions
+                |> Seq.collect (fun id -> Map.tryFind id applicationsByTemplate |> Option.defaultValue [])
+                |> Seq.toArray
+            else
+                let pending = SortedSet<int>(nonReusableApplications)
+
+                for id in changedFunctions do
+                    for index in Map.tryFind id applicationsByTemplate |> Option.defaultValue [] do
+                        pending.Add index |> ignore
+
+                pending |> Seq.toArray
+
         let functionsNow () =
             if not incrementalFunctions then
                 rebuildFunctions ()
@@ -1805,28 +1828,7 @@ module internal MirSummaryScheduler =
                     let template = Map.find id current
                     functionSnapshot <- Map.add id template functionSnapshot
 
-                // A derived conformance list invalidates every application's memo (RR-15).
-                let conformancesChanged =
-                    not (obj.ReferenceEquals(flushedConformances, conformances))
-
-                flushedConformances <- conformances
-
-                let visits =
-                    if conformancesChanged then
-                        [| 0 .. applications.Length - 1 |]
-                    elif constantFreeCatalog then
-                        changedFunctions
-                        |> Seq.collect (fun id -> Map.tryFind id applicationsByTemplate |> Option.defaultValue [])
-                        |> Seq.toArray
-                    else
-                        let pending = SortedSet<int>(nonReusableApplications)
-
-                        for id in changedFunctions do
-                            for index in Map.tryFind id applicationsByTemplate |> Option.defaultValue [] do
-                                pending.Add index |> ignore
-
-                        pending |> Seq.toArray
-
+                let visits = scheduledVisits ()
                 applicationElisions <- applicationElisions + int64 (applications.Length - visits.Length)
 
                 for index in visits do
