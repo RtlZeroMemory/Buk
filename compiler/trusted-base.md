@@ -100,8 +100,10 @@ it is, so a key holder can weaken it, as it could ship a body that violates any
 contract. Re-verifying shipped native bodies is DIST-001. Behind a valid
 signature, a consumer still guarantees (BP-R170):
 - **Capsule contracts cover their bodies.** A generic template ships its body
-  as an executable capsule; the consumer lowers it and the export check
-  (`BorrowExports.verifyResultContract`) re-infers its result relations. A
+  as an executable capsule; the consumer lowers it, and at SemanticGeneric
+  admission, before the borrow verifier, P6's capsule check
+  (`MirSummaryScheduler.capsuleContractProblem`) re-infers its result
+  relations under the template's own and its slot reading. A
   published contract that omits an exclusive, shared, backing or prior-payload
   fact the body produces is refused as an invalid imported fact (BKI253, naming
   the template's declaration key), never accepted and never reported as the

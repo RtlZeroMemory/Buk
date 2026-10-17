@@ -198,7 +198,7 @@ out of borrowed storage is refused rather than instantiated.
 
 Behind a valid signature (decision FN7, BP-R170), a consumer refuses a capsule
 template whose published relation contract omits a fact its shipped body
-produces (BKI253, from the export check's re-inference of the lowered capsule,
+produces (BKI253, from P6's re-inference of the lowered capsule at SemanticGeneric,
 naming the template's declaration key), and a function whose published
 `Disjoint` names a place that is not one of its own exclusive result paths in
 its declared result type (BKI255, at import beside BKI223). A contract published

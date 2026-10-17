@@ -160,10 +160,6 @@ type internal BoundaryLoanProgram =
       // The SemanticGeneric templates: one may leave its result undescribed for its
       // applications to complete (P3c).
       Templates: Set<FunctionId>
-      // The templates a dependency's executable capsule shipped (ImportedFunctionTemplateIds):
-      // a body outside its published contract is an invalid imported fact (BKI253), not the
-      // source program's SEM358 (compiler/borrow-solver.md, owner decision 9).
-      ImportedTemplates: Set<FunctionId>
       // The templates' type parameters, whose borrow shape substitution decides, and the
       // Copy bounds they state: argument authority reads both (BORROW-OWNERS-002).
       TypeParameters: Set<TypeId>
@@ -566,7 +562,6 @@ module internal BorrowModel =
         (patternLocals: Set<FunctionId * LocalId>)
         (applications: MirApplicationLocals list)
         (templates: Set<FunctionId>)
-        (importedTemplates: Set<FunctionId>)
         (typeParameters: Set<TypeId>)
         (copyBound: CopyBounds<TypeId>)
         (aggregateProjectionStores: Map<FunctionId, Set<BlockId * int>>)
@@ -668,7 +663,6 @@ module internal BorrowModel =
           DeclaredLocals = declaredLocals
           PatternLocals = perFunction patternLocals
           Templates = templates
-          ImportedTemplates = importedTemplates
           TypeParameters = typeParameters
           CopyBound = copyBound
           Copy = copy

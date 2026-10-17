@@ -28,7 +28,6 @@ type internal BorrowEnvironment =
       DeclaredLocals: Map<FunctionId, Set<LocalId>>
       PatternLocals: Map<FunctionId, Set<LocalId>>
       Templates: Set<FunctionId>
-      ImportedTemplates: Set<FunctionId>
       TypeParameters: Set<TypeId>
       CopyBound: CopyBounds<TypeId> }
 
@@ -61,7 +60,6 @@ module internal MirBorrow =
           DeclaredLocals = program.DeclaredLocals
           PatternLocals = program.PatternLocals
           Templates = program.Templates
-          ImportedTemplates = program.ImportedTemplates
           TypeParameters = program.TypeParameters
           CopyBound = program.CopyBound }
 
@@ -534,7 +532,6 @@ module internal MirBorrow =
             (Map.tryFind function'.FunctionId program.ContractStates
              |> Option.map _.RelationState)
             (program.Templates.Contains function'.FunctionId)
-            (program.ImportedTemplates.Contains function'.FunctionId)
             originFacts
             recoveryFacts
             collectedLoans
@@ -706,7 +703,6 @@ module internal MirBorrow =
                     (Set.ofList body.SourcePatternLocals)
                     body.ApplicationLocals
                     (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
-                    body.ImportedFunctionTemplateIds
                     (MirFacts.genericParameterTypes body)
                     (MirFacts.copyBoundTypes body)
                     aggregateProjectionStores

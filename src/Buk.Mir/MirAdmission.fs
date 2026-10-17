@@ -225,7 +225,15 @@ module internal MirAdmission =
         |> Result.mapError InvariantViolation
         |> Result.bind (fun authenticated ->
             if phase = SemanticGeneric then
-                verifyRefinement builtins authority authenticated
+                match
+                    MirSummaryScheduler.capsuleContractProblem
+                        checkWork
+                        builtins
+                        authority.ContractStates
+                        authenticated
+                with
+                | Some problem -> Error(InvariantViolation problem)
+                | None -> verifyRefinement builtins authority authenticated
             else
                 Ok authenticated)
         |> Result.mapError List.singleton

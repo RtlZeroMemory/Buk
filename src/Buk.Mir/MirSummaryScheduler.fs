@@ -2439,6 +2439,95 @@ module internal MirSummaryScheduler =
     let internal verifyRederivationWithWork checkWork builtins states body =
         checkContractsWithWork true checkWork builtins states body
 
+    /// The FN7 capsule cross-check (BP-R170) at SemanticGeneric, in every policy: an imported
+    /// capsule template's published relation contract must cover the result facts the consumer
+    /// re-derives from the shipped body (BorrowExports.statedCovers, RE1 upper bounds) under the
+    /// template's own reading or its conformance slot reading. Some names the first template
+    /// whose published contract omits a fact its body produces: an invalid imported fact (BKI253,
+    /// owner decision 9), refused before the borrow verifier, which would report it as the
+    /// consumer's own SEM358. A reading inference cannot describe leaves the template to the
+    /// verifier, which still fails closed.
+    let internal capsuleContractProblem
+        checkWork
+        builtins
+        (states: Map<FunctionId, MirContractStates>)
+        (body: UncheckedMir)
+        =
+        let imported =
+            body.FunctionTemplates
+            |> List.map _.Function
+            |> List.filter (fun function' ->
+                body.ImportedFunctionTemplateIds.Contains function'.FunctionId
+                && Map.tryFind function'.FunctionId states
+                   |> Option.exists (fun state -> state.RelationState = Explicit))
+
+        if imported.IsEmpty then
+            None
+        else
+            let program = relationProgram builtins body
+
+            let functions =
+                let templates =
+                    body.FunctionTemplates
+                    |> List.map (fun template -> template.Function.FunctionId, template.Function)
+                    |> Map.ofList
+
+                body.FunctionApplications
+                |> List.fold
+                    (fun functions application ->
+                        match Map.tryFind application.TemplateFunctionId templates with
+                        | Some template ->
+                            Map.add
+                                application.FunctionId
+                                (applicationMember template application application.Relations)
+                                functions
+                        | None -> functions)
+                    (body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+                     |> List.map (fun function' -> function'.FunctionId, function')
+                     |> Map.ofList)
+
+            let slots =
+                slotContracts
+                    (body.Interfaces
+                     |> List.map (fun interface' -> interface'.InterfaceId, interface')
+                     |> Map.ofList)
+                    (body.FunctionApplications
+                     |> List.map (fun application -> application.FunctionId, application.TemplateFunctionId)
+                     |> Map.ofList)
+                    body.Conformances
+
+            let results descriptor =
+                RelationDescriptor.relations descriptor
+                |> List.filter (RelationDescriptor.isRetention >> not)
+
+            imported
+            |> List.tryPick (fun function' ->
+                let declared = results function'.Relations
+
+                let readings =
+                    [ slots; Map.empty ]
+                    |> List.map (fun slots ->
+                        inferContract ignoreRead checkWork program slots functions body.Conformances function')
+
+                let covered =
+                    function
+                    | Some inferred ->
+                        BorrowExports.statedCovers program.TypeDefinitions function' declared (results inferred)
+                    | None -> true
+
+                if readings |> List.exists covered then
+                    None
+                else
+                    let inferred =
+                        readings
+                        |> List.choose id
+                        |> List.tryHead
+                        |> Option.map results
+                        |> Option.defaultValue []
+
+                    Some
+                        $"BKI253 published relation contract of capsule template {StableKey.value function'.StableKey.Declaration} omits a fact its body produces: inferred={inferred}; declared={declared}")
+
     // Presentation reads the same canonical refinement predicate as admission.
     // Removing retention atoms isolates the result contract; it does not change
     // the admitted contract or replace any verifier policy.
