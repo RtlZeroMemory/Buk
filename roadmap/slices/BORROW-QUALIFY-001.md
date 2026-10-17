@@ -88,9 +88,12 @@ bounded qualification that replaces BORROW-QUALIFICATION-001's assessment.
     and path-stripped messages.
 - **Judge-only route.** `borrow-matrix.ps1 parity-rejudge -Baseline <stored run>
   -Output <new directory>` judges a preserved run's stored outcomes again with
-  the same judge (`Compare-ParitySides`), without rebuilding. It keeps the
-  run's captured execution identity as the outcomes' provenance and names the
-  judging runner separately (`judgeRevision`).
+  the same judge (`Compare-ParitySides`), without rebuilding. The run's
+  captured compiler, engine binary, source-free driver, Std input, generator
+  and instrumentation must equal the current ones, or the route refuses and
+  asks for a rerun of `parity`; only the runner may differ, and it is named
+  as `judgeRevision`. The qualifying full run is the one on the final
+  integrated tree (T5.5/T5.6, BP-R156).
 - **S3 sampled form and cost ceiling (fixed at assignment).**
   `BorrowParitySampleTests` (`Category=BorrowParitySample`) runs in every full
   suite. It holds:

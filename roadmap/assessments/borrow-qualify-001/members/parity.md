@@ -16,7 +16,7 @@ Every row is `open` until it has executed evidence (TRX path and counted classes
 | P4 | Negative control: a deliberately introduced source-only fact | the fixture's divergence is reported by name and fails the run | `BorrowParityTests` negative control | done: `BorrowParityControlTests` reports `source-free-accepts` for `tests/fixtures/borrow-parity/source-only-fact` and agreement for the genuine fixture (TRX P, S) |
 | P5 | Sampled S3 form and cost ceiling fixed in the spec at assignment | spec T5.1 states the sample and the ceiling with the reason | spec diff; sample test asserts the ceiling | done: spec T5.1 fixes every stored pair + 16 library cells + 32 corpus cases, base-commit seed, ceiling 160 (BP-R119); sample plan 129 cases / 258 builds |
 | P6 | Sampled form runs in the full suite | `Category=BorrowParitySample` passes in Production and under `BUK_VERIFY=shadow-assert` | TRX (both modes) | done: `BorrowParitySampleTests` passes in Production and under `BUK_VERIFY=shadow-assert` (TRX P, S); indicative wall 3 m 38 s on a loaded machine |
-| P7 | Full oracle run on today's tree | the full subset runs; every disagreement is a finding with its program (BLOCKED if one side accepts) | run directory, report | done: full run 4,228 cases, 8,456 builds, 66.8 min heavy. Re-judged with the fixed judge (`parity-rejudge`, no rebuild): 4,218 compared and agreeing, 10 not compared (library rejected, all stored pairs), 0 divergences, 0 source-free acceptances ([re-judged report](parity-evidence/full-run-rejudged.md), [first report](parity-evidence/full-run-parity.md), [manifest](parity-evidence/full-run-manifest.txt)) |
+| P7 | Full oracle run on today's tree | the full subset runs; every disagreement is a finding with its program (BLOCKED if one side accepts) | run directory, report | done: full run 4,228 cases, 8,456 builds, 66.8 min heavy. Re-judged with the fixed judge (`parity-rejudge`, no rebuild): 4,218 compared and agreeing, 10 not compared (library rejected, all stored pairs), 0 divergences, 0 source-free acceptances. Both the run (old judge) and this re-judge are member-level development evidence only, superseded as qualifying evidence (BP-R156): their provenance was argued (F4), not checked, and the strict re-judge (review r2 F1) now refuses the run because the engine binary and the driver changed after it. FINAL-INT runs the qualifying full `parity` on the final integrated tree (T5.5/T5.6) ([re-judged report](parity-evidence/full-run-rejudged.md), [first report](parity-evidence/full-run-parity.md), [manifest](parity-evidence/full-run-manifest.txt)) |
 | P8 | Test-affinity rule, architecture, check | new test file has a narrowing rule; `Slice=architecture` and `check` pass | TRX; check log | done: affinity rule for `BorrowParityTests`; `Slice=architecture` in TRX P, S; `check` passed at READY |
 | P9 | Later-sprint facts are data, not a rewrite | one matrix row per later fact, `pending later sprint` | rows L1–L5 below | done: rows L1-L6 below; they arrive as data at MERGE-BASE |
 
@@ -52,6 +52,14 @@ families; the oracle needs no code change, only a rerun and a recount.
   TRX S2 (`BUK_VERIFY=shadow-assert`) `.buk/test-results/986a89a390964f3ca7effd486ad16653/k3nig_NULLPTRXDE_2026-10-17_02_39_27_net10.0.trx`, 336/336.
   The sample test now asserts agreements + not compared = planned, zero divergences and the
   published stage of every row; the genuine fixture also runs `parity-rejudge`.
+- Review r2 fix (PARITY-W3), the same selection: TRX P3 (Production)
+  `.buk/test-results/0f09cf56bb7d4c33ab987b7595ea3f31/k3nig_NULLPTRXDE_2026-10-17_04_30_25_net10.0.trx`, 336/336;
+  TRX S3 (`BUK_VERIFY=shadow-assert`) `.buk/test-results/4fd5c55b017b494382694ef0fcc7608f/k3nig_NULLPTRXDE_2026-10-17_04_43_41_net10.0.trx`,
+  334/336: every parity, matrix and baseline test passed. Two wall-clock timeouts under machine load,
+  in classes this member does not touch (`ScalarsGeneratorTests`: "generate-scalars.ps1 did not exit
+  within two minutes"; `CompilerPrimitiveInventoryTests` Projection probe: "exceeded 30 seconds"),
+  were rerun under `BUK_VERIFY=shadow-assert`:
+  `.buk/test-results/c5328b2d45a64e3d890652f0e12c103c/k3nig_NULLPTRXDE_2026-10-17_05_02_21_net10.0.trx`, 20/20 (both classes, all of their tests).
 - Full run directory `.buk/parity-full2` (ignored; hashes in the manifest). Source-side classes:
   stored pairs 32 accepted, 46 rejected, 3 unsupported; library cells 100 accepted, 285 rejected;
   corpus 1,802 accepted, 1,960 rejected (corpus cases carry no matrix verdict header).
@@ -81,6 +89,17 @@ families; the oracle needs no code change, only a rerun and a recount.
   path-only message difference, f18-range-name-without-import, agrees once paths are stripped).
 - R1-F4 [P3] recorded above.
 - R1-F5 [P3] carried as FU1.
+
+## Review r2 (rev-parity-r2, blocked) dispositions
+
+- R2-F1 [P2] fixed: `parity-rejudge` now goes through `Read-ExecutionIdentity` in stored mode, which
+  skips only `runnerRevision` (named as `judgeRevision`); compiler, engine binary, drivers, Std input,
+  generator and instrumentation must be current, else it refuses with "rerun parity". Regression:
+  selftest `Test-ParityProvenanceSelf` (another compiler, another driver, another engine binary are
+  refused; a later runner is accepted in stored mode and still refused by an ordinary classify).
+  Re-judging `.buk/parity-full2` on this tree is now refused (engineBinary: `Buk.Tests.dll` rebuilt
+  with the test edits; driverSources: the `BorrowMatrixArtifact.fs` Fantomas join); compiler,
+  Std input and generator match. Per BP-R156 there is no member-level rerun.
 
 ## Findings
 
