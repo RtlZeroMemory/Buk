@@ -103,4 +103,3 @@ pass in the heavy run above.
 | Corpus memory-safety and control | shadow-assert (heavy) | `.buk/test-results/e42b46ab814c43148efc1aba548badac/*.trx` | 2348/2348 |
 | Full `tests/borrow-matrix` snapshot (3182 cases), this branch in process vs `ffe430cce` through its `bukc-host` | shadow-assert | `.buk/w3-msnap-cand3/comparison.json` | 0 accept/reject moves; g10b `fallible-take-mutable-alias-aggregate-token` SEM351 -> SEM174 (its expectation updated, BP-R181 accepted); 3 SEM174 message-text changes |
 | Probes (bukc build, native and oracle build) | Production, shadow-assert, paranoid | `.buk/w3-probes{3,4}.log` | e1b/e2b SEM203 in every mode; f7/f7d 42; the new EMPTY-CASE MustDrop cells 42; BP-R61 family SEM174; parameter-view twin 42 |
-
