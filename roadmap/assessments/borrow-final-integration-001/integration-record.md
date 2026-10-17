@@ -226,6 +226,7 @@ the ledger tests rerun.
 | intake | census re-pin | `ac06a883b` | BP-R77 script after merges 2-7 | |
 | intake | TRUST: VC1 line, T5.4-8 row; BKI-CLEANUP-CONTRACT-001 stub and named limit (BP-R147) | `24fa628c7` | | |
 | intake | TV-19 flips (`tv19-flip.py`), ledger pin, re-pin | `daf7d60c3` | the first focused run failed only on `soundness integration census probes retain today's outcome`: it pinned the MIR022 internal error, which TV-19 fixes on this tree | probes: see below |
+| MERGE 21 | CORE-INT `68af6a411` (TOTAL-MIR revert `c185f48d8`; EXITS through `635aed6ac`) | `c66d55e0c` | MirRelationInference.factsAt: FN2's `priorPayloadToken` arm first, EXITS's `replacedBacking` (BackingOrigin upper bound) as the fallback for unproven lineage (BP-R174); census identity merge | see BP-R174/BP-R175 below |
 
 ### TV-19 probe runs (integrated tree after merge 7, `.buk/tv19/run-probes.ps1`)
 
@@ -330,3 +331,14 @@ Each moved row still has to be shown identity-only or explained at the re-captur
 | BorrowRelationNativeTests `source-free consumers read BA11 transfers of slots over Self` (+ SharedDowngrade, ledger, ProjectionExecution) | 154/154 `.buk/test-results/d4c01ab5a95d4f018f27e6af030dc708/` | 154/154 `.buk/test-results/3d812d0beea046709b375c4fc2ec8839/` |
 
 Every unsafe twin is still rejected with its user diagnostic (the corpus headers assert SEM202/SEM351), not MIR027.
+
+### BP-R174 / BP-R175 (CORE-INT `68af6a411` merge)
+
+- FN2-first ordering does not flip `g10b/sf-scratch-claim-token-put-valid`: the matrix runner (oracle build)
+  still reports SEM358 in both modes (`.buk/r174/matrix2-production/`, `.buk/r174/matrix2-shadow-assert/`);
+  the escape twin `sf-generic-replace-result-escape` stays rejected (SEM358). The FN2 arm requires
+  `mayCarryRelation` of the result type, and in SwapG's template that type is the parameter T, which carries
+  nothing, so the template projects no result relation (`bukc explain borrow` on the library: access only).
+- BP-R175: the case stays `reject SEM358` (fail closed). Census row
+  `residual/generic-replace-template-empty-contract` stays open REPAIR, owner CLOSEOUT-B (its template item).
+  The template rule is not implemented in the integration.
