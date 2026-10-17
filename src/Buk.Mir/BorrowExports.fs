@@ -410,6 +410,28 @@ module internal BorrowExports =
                 | Some(MirReturn _) -> Some block
                 | _ -> None)
 
+        // TV-11: a stated contract that states no result fact leaves the result to the
+        // caller default, which follows the result into the whole value of every argument
+        // that can carry backing. That covers a returned backing only when its source is a
+        // parameter whose value holds no view: a token's referent (a MutView passed to a
+        // generic Replace, BP-R158) is not followed, so such a backing is still compared.
+        let callerDefaultCovers () =
+            not (statesResultFact function'.Relations)
+            && (match inferred.Value |> Result.toOption |> Option.flatten with
+                | Some facts ->
+                    facts
+                    |> List.forall (function
+                        | Owned _ -> true
+                        | BackedBy({ Root = ResultRoot }, sources) ->
+                            sources
+                            |> List.forall (fun source ->
+                                BoundarySignature.item function'.HasReceiver source function'.Parameters
+                                |> Option.exists (fun parameter ->
+                                    recovery.AllocationBackedTypes.Contains parameter.Type
+                                    && not (canCarryBorrow Set.empty parameter.Type)))
+                        | _ -> false)
+                | None -> false)
+
         let irreducible =
             if contractState = Some Unavailable || contractState = Some Explicit then
                 irreducibleWitness context returned inferred.Value
@@ -431,7 +453,7 @@ module internal BorrowExports =
              || recovery.CallableTypes.Contains function'.ResultType
              || (contractState = Some Explicit
                  && recovery.AllocationBackedTypes.Contains function'.ResultType
-                 && statesResultFact function'.Relations))
+                 && not (callerDefaultCovers ())))
             && not returned.IsEmpty
         then
             // Retention is checked store by store (rejectUnretainedStore in forwardLoans);
@@ -443,7 +465,8 @@ module internal BorrowExports =
             // owned one (an imported capsule's application of a template whose result depends
             // on its type arguments, TV-11) is not read as exact: its callers follow the result
             // into every allocation-backed argument (BorrowRecovery.undescribedBacking, the
-            // G10B caller default). An inferred contract is the inference this check repeats.
+            // G10B caller default), which callerDefaultCovers requires of every backing the
+            // body returns. An inferred contract is the inference this check repeats.
             let declared =
                 RelationDescriptor.relations function'.Relations
                 |> List.filter (RelationDescriptor.isRetention >> not)
