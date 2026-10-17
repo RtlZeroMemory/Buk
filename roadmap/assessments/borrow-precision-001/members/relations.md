@@ -119,3 +119,13 @@ library identity. Not re-captured here: FINAL-INT re-captures once after its `.b
 - Carried: `internal-error/box-get-noncopy-payload-MIR061` (REPAIR, owner RELATIONS, open): `Get()` on a non-Copy
   Box payload is an internal MIR061 instead of a located diagnostic, pre-existing on ffe430cce; probe
   `members/probes/box-get-noncopy-payload-MIR061.buk`.
+- BP-R157 full `tests/borrow-matrix` snapshot (Production, `.buk/w3-snap-cand`) against places `snap-base`
+  (ffe430cce): 3,182 cases on both sides. Classes are base-identical apart from the documented flips (ok 3,111 vs
+  3,109; known-failure 8 vs 10; the same 2 internal errors and 5 wrong diagnostics as base, none new). Every move:
+  - accepted, was rejected: g10r2/default-view, g10r2/nested-view-transfer (SEM356), rr15b, rr15d (SEM202);
+  - diagnostic code SEM356 -> SEM202 at the caller write: g10r-from-take-ownedarray-of-span,
+    g10r-iface-take-list-of-span, g10r-iface-take-ownedarray-of-span, g10r-sf-from-take-span (expected set
+    contains both);
+  - same verdict, fewer diagnostics: rr15b-pull-item-kept-across-write loses three duplicate SEM202s on `c`
+    and keeps the true SEM202 at the write of `a` (31:5).
+  No Look-token (FN2) move appears outside the new corpus cells; no undocumented move.
