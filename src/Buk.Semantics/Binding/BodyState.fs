@@ -107,6 +107,9 @@ type internal BodyBindingState =
       // The Take captures of each closed thunk this body created, in capture order,
       // for the environment check where the thunk receives its callable type (SEM418).
       ClosureTakeCaptures: Dictionary<FunctionId, ClosureTakeCapture list>
+      // PARTIAL-MOVE-RECLAIM-001 (BB2): an owner split by a field move, by name: the field it
+      // moved out. Its remaining fields are the hidden locals `owner.field` (BodyBinding).
+      Splits: Dictionary<string, string>
       // The origins of the declaration body's closures and defers (decision ID1).
       GeneratedOrigins: GeneratedNames.BodyOrigins
       // BA10 exclusive aliases: pattern bindings out of a field of a var or Change holder.
@@ -164,6 +167,7 @@ module internal BodyState =
           DeferredThunks = ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>()
           NestedTargets = HashSet<FunctionId>()
           ClosureTakeCaptures = Dictionary<FunctionId, ClosureTakeCapture list>()
+          Splits = Dictionary<string, string>(StringComparer.Ordinal)
           GeneratedOrigins = generatedOrigins
           FieldAliases = HashSet<LocalId>() }
 
@@ -228,9 +232,30 @@ module internal BodyState =
     // A nested body (for example a closure block) returns its first recorded
     // diagnostic as its own failure, and the enclosing statement records that same
     // instance again; one diagnostic instance is reported once.
+    // A whole use of a split owner (PARTIAL-MOVE-RECLAIM-001): the retired-binding error
+    // (SEM117) names the field the split moved out and how to reach the others (SEM422).
+    let private splitUse (bodyState: BodyBindingState) (problem: Diagnostic) =
+        if problem.Id <> "SEM117" || bodyState.Splits.Count = 0 then
+            problem
+        else
+            bodyState.Splits
+            |> Seq.tryFind (fun (KeyValue(owner, _)) -> problem.Message = $"binding '{owner}' was retired")
+            |> Option.map (fun (KeyValue(owner, field)) ->
+                { problem with
+                    Id = "SEM422"
+                    Message =
+                        $"'{owner}' was split when its field '{field}' was moved out; only its remaining fields can be used (`{owner}.<field>`), never '{owner}' as a whole or '{owner}.{field}'" })
+            |> Option.defaultValue problem
+
     let reportableErrors (bodyState: BodyBindingState) =
         let seen = HashSet<Diagnostic>(HashIdentity.Reference)
-        let reported = bodyState.Errors |> Seq.filter seen.Add |> Seq.toList
+
+        let reported =
+            bodyState.Errors
+            |> Seq.filter seen.Add
+            |> Seq.map (splitUse bodyState)
+            |> Seq.toList
+
         let roots = reported |> List.filter (bodyState.Cascades.Contains >> not)
 
         if roots.IsEmpty then reported else roots

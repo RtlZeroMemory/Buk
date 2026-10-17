@@ -1,0 +1,23 @@
+module Main;
+struct Node { Data: List[u8]; Next: Option[Box[Node]]; }
+func Mk(n: i32, in storage: Allocator): Option[Box[Node]]
+{
+    if n == 0 { return .None; }
+    var d = List[u8].Create(4) catch { _ => panic, };
+    d.AddReserved(1);
+    d.AddReserved(2);
+    let next = Mk(n - 1);
+    let node = Node { Data: take d, Next: take next };
+    return .Some(Box[Node].Create(take node) catch { _ => panic, });
+}
+func One(in storage: Allocator): List[u8] { var d = List[u8].Create(4) catch { _ => panic, }; d.AddReserved(7); return d; }
+func Count(d: List[u8]): i32 { return i32.Truncate(d.AsSpan().Count()); }
+func Drop(take n: Node) { return; }
+func Tail(take head: Node): i32
+{
+    var t = 0;
+    if head.Next is .Some(take b) { let inner = b.IntoInner(); t = Count(inner.Data); }
+    if head.Next is .Some(take c) { let inner = c.IntoInner(); t = t + Count(inner.Data); }
+    return t;
+}
+export func Main(in storage: Allocator): i32 { let head = Node { Data: One(), Next: Mk(2) }; return Tail(take head); }

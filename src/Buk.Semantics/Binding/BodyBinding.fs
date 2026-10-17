@@ -2321,6 +2321,38 @@ module internal BodyBinding =
                 tryDefinition owner
                 |> Option.exists (fun definition -> definition.Sealed && not (bodyIsLocalType owner))
 
+            // The dotted path of a field place rooted at a name (`a.B.C`), the name of its hidden local.
+            let rec dottedPlace syntax =
+                match syntax with
+                | NameExpression token -> Some token.Text
+                | MemberExpression(receiver, Some field, _) ->
+                    dottedPlace receiver |> Option.map (fun path -> path + "." + field.Text)
+                | _ -> None
+
+            // A place that names a remaining field of a split owner reads its hidden local instead:
+            // `owner.field` (at any depth) and any place, call receiver or passed operand built on it.
+            let rec splitPlace syntax =
+                match syntax with
+                | MemberExpression(_, Some token, range) when
+                    dottedPlace syntax |> Option.exists bodyState.Locals.ContainsKey
+                    ->
+                    NameExpression
+                        { token with
+                            Text = (dottedPlace syntax).Value
+                            Range = range }
+                | MemberExpression(receiver, field, range) -> MemberExpression(splitPlace receiver, field, range)
+                | BracketExpression(receiver, items, range) -> BracketExpression(splitPlace receiver, items, range)
+                | GroupedExpression(inner, range) -> GroupedExpression(splitPlace inner, range)
+                | PassingExpression(mode, operand, range) -> PassingExpression(mode, splitPlace operand, range)
+                | CallExpression(callee, arguments, range) -> CallExpression(splitPlace callee, arguments, range)
+                | _ -> syntax
+
+            let splitting syntax =
+                if bodyState.Splits.Count = 0 then
+                    syntax
+                else
+                    splitPlace syntax
+
             let rec patternHasTake syntax =
                 match syntax with
                 | PatternSyntax.BindingPattern(_, take)
@@ -3728,6 +3760,100 @@ module internal BodyBinding =
                       Type = builtins.Unit
                       Origin = range })
 
+            // PARTIAL-MOVE-RECLAIM-001 (BB2): the split of `owner.F is P` (P takes) when the owner is
+            // an available owned local or Take parameter of a non-generic struct of this package with
+            // no cleanup routine and no MustDrop root, and another field is not Copy (otherwise the
+            // field moves out with its retired single-field owner, as today). Returns the owner, the
+            // moved field and the whole-owner pattern.
+            and splitSubject subjectSyntax patternSyntax =
+                // A plain struct of this package whose fields a whole-owner pattern can name.
+                let splittable typeId =
+                    let hasCleanup, _ = DeclarationContracts.tryCleanup completedCleanupHeaders typeId
+
+                    tryDefinition typeId
+                    |> Option.filter (fun definition ->
+                        definition.Kind.IsStructType
+                        && not hasCleanup
+                        && not definition.MustDropRoot
+                        && not definition.Sealed
+                        && bodyIsLocalType typeId
+                        && bodyIsKnownType definition.Name)
+
+                // The pattern for `path.(fields...)` over a value of `typeId`: the moved field
+                // gets the user's pattern, every other field the hidden local `path.G`; and whether
+                // a sibling on the way owns something (else today's single-field rule applies).
+                let rec layer (anchor: Token) path typeId (fields: Token list) =
+                    match fields with
+                    | [] -> Some(patternSyntax, false)
+                    | field :: rest ->
+                        splittable typeId
+                        |> Option.bind (fun definition ->
+                            definition.Fields
+                            |> List.tryFind (fun candidate -> candidate.Name = field.Text)
+                            |> Option.bind (fun moved ->
+                                layer anchor (path + "." + field.Text) moved.Type rest
+                                |> Option.map (fun (inner, ownedBelow) ->
+                                    let others =
+                                        definition.Fields |> List.filter (fun other -> other.Name <> field.Text)
+
+                                    let named =
+                                        definition.Fields
+                                        |> List.map (fun candidate ->
+                                            let name = { field with Text = candidate.Name }
+
+                                            if candidate.Name = field.Text then
+                                                Some name, inner
+                                            else
+                                                Some name,
+                                                PatternSyntax.BindingPattern(
+                                                    { anchor with
+                                                        Text = path + "." + candidate.Name },
+                                                    not (isCopy candidate.Type)
+                                                ))
+
+                                    PatternSyntax.ProductPattern(
+                                        { anchor with Text = definition.Name },
+                                        named,
+                                        false,
+                                        anchor.Range
+                                    ),
+                                    ownedBelow || others |> List.exists (fun other -> not (isCopy other.Type)))))
+
+                let rec fieldPath syntax =
+                    match syntax with
+                    | NameExpression owner -> Some(owner, [])
+                    | MemberExpression(receiver, Some field, _) ->
+                        fieldPath receiver
+                        |> Option.map (fun (owner, fields) -> owner, fields @ [ field ])
+                    | _ -> None
+
+                if not (patternHasTake patternSyntax) then
+                    None
+                else
+                    match fieldPath (BindingModel.ungroupPlace subjectSyntax) with
+                    | Some(owner, (_ :: _ as fields)) ->
+                        match bodyState.Locals.TryGetValue owner.Text with
+                        | true, local when
+                            local.Available
+                            && not local.Borrowed
+                            && not (bodyState.ArmedUses.ContainsKey local.Id)
+                            ->
+                            match
+                                layer
+                                    { owner with
+                                        Range = expressionRange subjectSyntax }
+                                    owner.Text
+                                    local.Type
+                                    fields
+                            with
+                            | Some(product, true) ->
+                                Some(owner, fields |> List.map _.Text |> String.concat ".", product)
+                            | Some(_, false)
+                            | None -> None
+                        | _ -> None
+                    | Some(_, [])
+                    | None -> None
+
             and bindCondition syntax : Result<BoundExpression, Diagnostic> =
                 let range = expressionRange syntax
 
@@ -3821,6 +3947,21 @@ module internal BodyBinding =
                                 { Kind = BoundUnary(BoundNot, operand)
                                   Type = builtins.Bool
                                   Origin = range })
+                | IsExpression(subjectSyntax, false, patternSyntax, isRange) when
+                    (splitSubject subjectSyntax patternSyntax).IsSome
+                    ->
+                    // PARTIAL-MOVE-RECLAIM-001 (BB2): `owner.F is P` that takes out of `F` while the
+                    // owner's other fields own storage is the whole-owner pattern
+                    // `owner is S { F: P, G: take owner.G, ... }`. Where it matches, the owner is
+                    // consumed and its other fields live on as the hidden locals `owner.G`, ordinary
+                    // owned locals with ordinary cleanup on every exit; where it does not, the owner
+                    // stays whole (language/ownership.md, BB2).
+                    let owner, field, product = (splitSubject subjectSyntax patternSyntax).Value
+
+                    bindCondition (IsExpression(NameExpression owner, false, product, isRange))
+                    |> Result.map (fun bound ->
+                        bodyState.Splits[owner.Text] <- field
+                        bound)
                 | IsExpression(subjectSyntax, negated, patternSyntax, _) ->
                     bindWithoutExpected bindExpression subjectSyntax
                     |> Result.bind (fun subject ->
@@ -3975,6 +4116,8 @@ module internal BodyBinding =
             // retains an index address instead of copying its selected element.
             // A checked MutView records the authority for both stores and Change.
             and bindPlace exclusive (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
+                let syntax = splitting syntax
+
                 match syntax with
                 | GroupedExpression(inner, _) -> bindPlace exclusive inner
                 | BracketExpression(receiverSyntax, [ item ], range) ->
@@ -4109,6 +4252,8 @@ module internal BodyBinding =
                 | _ -> bindWithoutExpected bindExpression syntax
 
             and bindExpression (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
+                let syntax = splitting syntax
+
                 match syntax with
                 | GroupedExpression(inner, _) -> bindExpression inner
                 | _ ->
@@ -4644,6 +4789,8 @@ module internal BodyBinding =
                     (parameterTypes: TypeId list)
                     (arguments: ExpressionSyntax list)
                     =
+                    let arguments = arguments |> List.map splitting
+
                     match
                         ArgumentBinding.layout
                             bodyTree
