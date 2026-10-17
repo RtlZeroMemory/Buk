@@ -75,6 +75,9 @@ module internal MirSummaryScheduler =
           // The templates: one whose result depends on its type arguments leaves it
           // undescribed, and each application completes it (P3c).
           Templates: Set<FunctionId>
+          // The program's type parameters: a template whose result is one is inferred, so a
+          // Replace result of it can state its token's backing (BP-R175).
+          TypeParameters: Set<TypeId>
           // One inference's boundary facts: every body probe, found or absent, passes
           // `observe` with what it read (the row's contract or its whole body), and the
           // call-reading memo is that inference's own, so no reading computed for another
@@ -242,6 +245,7 @@ module internal MirSummaryScheduler =
           SubstitutionConstantRequests = fun () -> substitution.ConstantNormalizationRequests
           SubstitutionRequests = fun () -> substitution.SubstitutionRequests
           Templates = body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList
+          TypeParameters = parameters
           Boundary = boundary
           ScopeCaptures = scopeCaptures
           Recovery = recoveryWith copy
@@ -367,8 +371,15 @@ module internal MirSummaryScheduler =
         let resolve = callReading boundary function'
         let ownerBacking = ownerBackingReading boundary function'
 
+        // A template's type-parameter result is inferred too: inference describes only a
+        // Replace result of it (BP-R175) and leaves any other undescribed for its
+        // applications (P3c), as the `Ok None` arm below reads it.
+        let typeParameterResult =
+            program.Templates.Contains function'.FunctionId
+            && program.TypeParameters.Contains function'.ResultType
+
         let result =
-            if describesResult program function' then
+            if describesResult program function' || typeParameterResult then
                 match
                     MirRelationInference.inferWithCatalogAndOwnerBacking
                         checkWork

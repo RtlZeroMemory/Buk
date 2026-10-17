@@ -955,11 +955,22 @@ module internal MirRelationInference =
         // it is backed by what backs that referent, read as the token's sources at the Replace
         // (T2.12c, BP-R158). Those include the replacing value, an upper bound. Recovery reads
         // such a payload only for allocation backing, so inference names it here.
+        // A template's Replace result of a type parameter (`SwapG[T]`) reads the same way
+        // (BP-R175): an instance may be an allocation-backed owner, so the template states
+        // what the result carries (typeParameterReplaceResult) rather than leaving it to P3c:
+        // the token's prior payload (FN2's PriorBackedBy, as each instance infers it) where
+        // the token's entry lineage is proven, otherwise this backing upper bound.
+        let typeParameter typeId =
+            recovery
+            |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
+                recovery.TypeParameters.Contains typeId)
+
         let replacedBacking (value: MirValue) =
             if
-                catalog.AllocationBackedTypes.Contains value.Type
-                && not (relationTypes.Contains value.Type)
-                && not (catalog.CallableTypes.Contains value.Type)
+                typeParameter value.Type
+                || catalog.AllocationBackedTypes.Contains value.Type
+                   && not (relationTypes.Contains value.Type)
+                   && not (catalog.CallableTypes.Contains value.Type)
             then
                 // The value's own exchange is its last payload write (MirOperation owns
                 // the exhaustive reading of every value form).
@@ -2215,7 +2226,10 @@ module internal MirRelationInference =
             let at = producerPoint at value
 
             match place [] value with
-            | _ when mayCarryRelation Set.empty value.Type && (priorPayloadToken value).IsSome ->
+            | _ when
+                (mayCarryRelation Set.empty value.Type || typeParameter value.Type)
+                && (priorPayloadToken value).IsSome
+                ->
                 Some [ target, ((priorPayloadToken value).Value, PriorPayloadOrigin) ]
             | _ when (replacedBacking value).IsSome ->
                 factsAt at target (replacedBacking value).Value
@@ -2500,7 +2514,10 @@ module internal MirRelationInference =
             let at = producerPoint at value
 
             match place [] value with
-            | _ when mayCarryRelation Set.empty value.Type && (priorPayloadToken value).IsSome ->
+            | _ when
+                (mayCarryRelation Set.empty value.Type || typeParameter value.Type)
+                && (priorPayloadToken value).IsSome
+                ->
                 Some [ target, ((priorPayloadToken value).Value, PriorPayloadOrigin) ]
             | _ when at.IsSome && payloadObservation value ->
                 pointRead (readEntry false) sourceFactsAt at.Value target value
@@ -2737,9 +2754,40 @@ module internal MirRelationInference =
                 | Some(MirReturn value) -> Some(block, value)
                 | _ -> None)
 
+        // BP-R175: a template whose every return is a Replace result of its type-parameter
+        // result type states that result's backing by the token (replacedBacking); any other
+        // type-parameter result stays undescribed for each application (P3c).
+        let typeParameterReplaceResult =
+            typeParameter function'.ResultType
+            && not returned.IsEmpty
+            && (let definitions =
+                    function'.Blocks
+                    |> List.collect _.Instructions
+                    |> List.choose (function
+                        | MirInitializeLocal(local, value)
+                        | MirStoreLocal(local, value) -> Some(local, value)
+                        | _ -> None)
+                    |> List.groupBy fst
+                    |> List.choose (fun (local, stores) ->
+                        match stores with
+                        | [ _, value ] -> Some(local, value)
+                        | _ -> None)
+                    |> Map.ofList
+
+                let rec replaced visiting (value: MirValue) =
+                    match value.Kind with
+                    | MirTransfer(_, _, nested)
+                    | MirPass(_, _, _, _, nested) -> replaced visiting nested
+                    | MirLoadLocal local when not (Set.contains local visiting) ->
+                        Map.tryFind local definitions
+                        |> Option.exists (replaced (Set.add local visiting))
+                    | _ -> (replacedBacking value).IsSome
+
+                returned |> List.forall (snd >> replaced Set.empty))
+
         if
             inferenceDiverged
-            || not (mayCarryRelation Set.empty function'.ResultType)
+            || not (mayCarryRelation Set.empty function'.ResultType || typeParameterReplaceResult)
             || returned.IsEmpty
         then
             Ok None
