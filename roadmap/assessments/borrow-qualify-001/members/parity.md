@@ -52,6 +52,14 @@ families; the oracle needs no code change, only a rerun and a recount.
   TRX S2 (`BUK_VERIFY=shadow-assert`) `.buk/test-results/986a89a390964f3ca7effd486ad16653/k3nig_NULLPTRXDE_2026-10-17_02_39_27_net10.0.trx`, 336/336.
   The sample test now asserts agreements + not compared = planned, zero divergences and the
   published stage of every row; the genuine fixture also runs `parity-rejudge`.
+- Review r2 fix (PARITY-W3), the same selection: TRX P3 (Production)
+  `.buk/test-results/0f09cf56bb7d4c33ab987b7595ea3f31/k3nig_NULLPTRXDE_2026-10-17_04_30_25_net10.0.trx`, 336/336;
+  TRX S3 (`BUK_VERIFY=shadow-assert`) `.buk/test-results/4fd5c55b017b494382694ef0fcc7608f/k3nig_NULLPTRXDE_2026-10-17_04_43_41_net10.0.trx`,
+  334/336: every parity, matrix and baseline test passed. Two wall-clock timeouts under machine load,
+  in classes this member does not touch (`ScalarsGeneratorTests`: "generate-scalars.ps1 did not exit
+  within two minutes"; `CompilerPrimitiveInventoryTests` Projection probe: "exceeded 30 seconds"),
+  were rerun under `BUK_VERIFY=shadow-assert`:
+  `.buk/test-results/c5328b2d45a64e3d890652f0e12c103c/k3nig_NULLPTRXDE_2026-10-17_05_02_21_net10.0.trx`, 20/20 (both classes, all of their tests).
 - Full run directory `.buk/parity-full2` (ignored; hashes in the manifest). Source-side classes:
   stored pairs 32 accepted, 46 rejected, 3 unsupported; library cells 100 accepted, 285 rejected;
   corpus 1,802 accepted, 1,960 rejected (corpus cases carry no matrix verdict header).
