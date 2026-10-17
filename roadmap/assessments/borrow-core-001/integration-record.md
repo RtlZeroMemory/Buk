@@ -393,4 +393,4 @@ Production and `BUK_VERIFY=shadow-assert`:
   the catch-all in `MirRelationInference` `inferFrom/replacedBacking` (BP-R158 step 1, merged at
   `24bf6b081`) and `BorrowIssue.callRetentions` over the 150-line ceiling after `dabe5587b`. On the
   coordinator's order the owner fixes them: EXITS's behaviour-preserving fix head is merged below.
-  (Two local integration patches for them were made and dropped unpushed.)
+  (The two integration patches `1e2ec997a` and `8d0bb4c64` are reverted at `f10dc121c`.)
