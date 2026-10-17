@@ -138,26 +138,43 @@ module internal BorrowCalls =
     /// allocation-backed argument). `blockAt` resolves an invoke result's predecessor.
     let internal readsContract (blockAt: BlockId -> MirBlock option) (value: MirValue) =
         // A call through a callable value or an interface slot reads its required contract;
-        // an invoked result asks the same of its predecessor's terminator call.
-        let throughContract =
-            function
-            | ValueCall.CallableCall _
-            | ValueCall.InterfaceCall _ -> true
-            | ValueCall.DirectCall _
-            | ValueCall.ScopeCall _
-            | ValueCall.InvokedCall _
-            | ValueCall.NotACall -> false
-
+        // an invoked result asks the same of its predecessor's terminator, each form named.
         match BorrowForms.call value with
+        | ValueCall.CallableCall _
+        | ValueCall.InterfaceCall _ -> true
         | ValueCall.InvokedCall predecessor ->
             blockAt predecessor
             |> Option.bind _.Terminator
-            |> Option.exists (BorrowForms.terminatorCall >> throughContract)
-        | ValueCall.CallableCall _
-        | ValueCall.InterfaceCall _
+            |> Option.exists (function
+                | MirCallableInvoke _
+                | MirInterfaceInvoke _
+                | MirInterfaceInvokeNoPanic _
+                | MirInterfaceInvokePanic _
+                | MirInterfaceInvokeFailurePanic _ -> true
+                | MirReturn _
+                | MirFail _
+                | MirInvoke _
+                | MirInvokeNoPanic _
+                | MirInvokePanic _
+                | MirInvokeFailurePanic _
+                | MirBoxCreate _
+                | MirSystemBoxAllocate _
+                | MirListReserve _
+                | MirSystemListReserve _
+                | MirSmallListAdd _
+                | MirSmallListSet _
+                | MirCheckedBinary _
+                | MirCheckedBinaryFailure _
+                | MirCheckedRefCount _
+                | MirTryResult _
+                | MirPanic
+                | MirTrap
+                | MirGoto _
+                | MirBranch _
+                | MirUnreachable -> false)
         | ValueCall.DirectCall _
         | ValueCall.ScopeCall _
-        | ValueCall.NotACall as call -> throughContract call
+        | ValueCall.NotACall -> false
 
     // BP-R105 (T2.12b): the inference reading of a call through a required contract
     // (readsContract). A contract that states no result fact leaves the result to the
