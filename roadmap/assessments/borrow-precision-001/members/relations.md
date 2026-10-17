@@ -155,3 +155,14 @@ library identity. Not re-captured here: FINAL-INT re-captures once after its `.b
 - **P3-1.** `priorPayloadTokens` checks that the single load is a Replace operand (or the forwarded token argument).
 - **P3-2.** FINAL-INT's BP-R150 re-capture also covers ImportFactsTests T2.1 (1 case) and WireClosureParityTests
   T3.13 (3 cases): identity-only Std object-hash moves.
+- **FIX r1 evidence** (TRX under `.buk/test-results/`): focused + gate + ledger + borrow corpus slices, Production
+  949/949 (`394f62e4133442d9a75270806b61e1f3`), shadow-assert 949/949 (`fba1e6a5420b4ffd8c01fbadc8b649d7`);
+  `check` PASS; full matrix snapshot (`.buk/w3-snap-fix1`) 0 verdict moves against the READY snapshot, same 9
+  documented differences against places `snap-base`.
+- **On a FINAL-INT temp tree** (`F:/Buk-worktrees/relations-w3-fi-verify`, 3bd012575 + this fix, local only), both
+  modes, native and oracle builds: the three TV-20 programs run 42 through T2.12c's fallback; the scratch twins are
+  SEM329; the wrappers f1/f1c/f2/f2c are a located SEM202 (f2/f2c are sound: false rejections for BP-R185); a1 and
+  a1-change are MIR061 (fail-closed): without FN2 they reach the T2.12c caller path, TOTAL-MIR's open REPAIR row
+  `internal/list-span-box-token-call-MIR061` (BP-R117(b)); they become located only with element backing (BP-R185).
+  Pinned as member probes, not corpus fail pins, because the corpus cannot pin an internal error.
+- BP-R185 design note: `members/element-backing-design.md` (design only; implementation waits for its slot).
