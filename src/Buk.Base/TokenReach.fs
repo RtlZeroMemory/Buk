@@ -3,7 +3,9 @@
 // a MutableSpan) was reached through shared access to a containing value.
 // What it does:
 // Closes a body's downgraded locals over its stores and answers the reach of any value,
-// through a layer's view of its values (a step) and of its locals (a holder). It also
+// through a layer's view of its values (a step) and of its locals (a holder): read in
+// place with the flow-insensitive facts (reach), or at a use whose reaching definitions
+// the layer knows (reachAt, MIR's per-definition reading). It also
 // closes the carriers, the locals that hold a write token the caller still owns, and
 // answers whether a value that leaves the function (an escape use) reads one, whether a
 // failure value is an aggregate around a token read in place, and whether a store into a
@@ -13,7 +15,9 @@
 // parameter, an immutable local or a View or Span is a shared downgrade that no alias,
 // generic, callable or `.bki` can undo (language/borrowing.md, OD2b). MIR
 // (BorrowTokenReach) and HIR (HirTokenReach) adapt their values to one step view, so
-// both verifiers decide the downgrade by this algorithm (BORROW-OWNERS-003, D-1).
+// both verifiers decide the downgrade by this algorithm (BORROW-OWNERS-003, D-1). Only
+// MIR has reaching definitions: HIR defers a write through a reassigned local to MIR by
+// name (decision BP-R163) and decides every other write with the flow-insensitive reach.
 
 namespace Buk.Base
 
@@ -349,7 +353,8 @@ module TokenReach =
             // reaching value must be one of the local's recorded stores. A value the body
             // omits (a Copy store, whose destination storage is fresh) keeps the local's
             // own fact.
-            | Some values when values |> List.forall (recorded >> List.isEmpty >> not) ->
+            // An empty list is no reading: it keeps the local's fact, never a vacuous Direct.
+            | Some values when not values.IsEmpty && values |> List.forall (recorded >> List.isEmpty >> not) ->
                 // A definition keeps its own store's retirement evidence (TokenReachStore.Moves).
                 let moved stored =
                     moves || recorded stored |> List.exists _.Moves

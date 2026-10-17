@@ -195,7 +195,7 @@
     },
     {
       "path": "compiler/borrow-solver.md",
-      "sha256": "567f4fef0226f5991e7a78d8d0dc4c5f8252c98219c131176c2eca9313cf2e01"
+      "sha256": "4fc4d6180ddffa3a0f73a8862c1f46d90e196f135d0923bbcfa333e67c9be663"
     },
     {
       "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/consumer-records.json",

@@ -21,13 +21,16 @@ Base `ffe430cce`. Verdict moves are reported against that base (BP-R38). Design 
 | F11 | holder-escape cases stay SEM351 | done | 8 new SEM351 pins (returned, Change, Change field, nested field returned, captured, failed, list parameter, through a local held token) |
 | F12 | BP-R115: census rows `integration-observation/BP-R53/x-field-loop-view-SEM351` and `BP-R55/x-field-wrong-diagnostic` (owner moved to PLACES) | done | `bp-r53-x-field-read-first` runs 89 (5 + 42 + 42) natively and under the oracle (base SEM351 @ 23:9); `bp-r53-x-field` is SEM202 @ 20:9 at the reallocating `list.Add(7)` (base SEM351 @ 22:9); the 6-line `h.S = list.AsSpan(); return Head(h.S);` runs 42 (base SEM351); pinned by BorrowBaselineLedgerTests "BP-R22 census probes" |
 | F13 | matrix `evidence/direct-local-field-store` (unsupported, SEM351 on base; census row `qualification-residual/...direct-local-field-store.buk`) is the F1 class | done | accepts 42 natively and in an oracle build; expectation `accept 42`; row adjudicated REPAIR by FIELD-STORE-LOAN-001 with the F1 twins |
+| R1 | Review rev-places-r1 F1 [P2] (BP-R163): HIR086 decided a write through a reassigned local Direct (`Some []`, a vacuous reading) | done | `HirTokenReach.deferredToMir` skips that class by name (decision TOKEN-REACH-DEFER1); `TokenReach.reachAtUse` treats an empty definition list as no reading; borrow-solver.md firewall and both headers amended; `SharedDowngradeTests` "HIR086 defers reassigned-local writes and MIR decides them" (HIR admits both, MIR SEM202 / admitted), the copy agreement row (HIR086 and SEM202), and "consumer MIR rejects a capsule writing through a downgraded reassigned local" |
+| R2 | Review P3-1: definitions matched to stores by value, not location | carried (REPAIR) | Matching by location needs a store point in `TokenReachStore`, which HIR has no notion of, and a definition-point lookup through `MirBorrow.definitionsAt`; no source program reaches two equal stored values with different retirement evidence into one local (destructuring targets are fresh pattern locals; reviewer found none). Row stays owned by BORROW-PRECISION-SURVIVORS-001, open |
+| R3 | Review P3-2 headers, P3-3 parity wording | done | `TokenReach.fs` names `reachAt`; both headers state the deferral; E4 says verdict and diagnostic parity |
 | S1 | Survivor 1 (rr21): per-definition token reach | done | rr21 exit 7 (derivation below); 4 SEM202 negatives |
 | S2 | Survivor 2: parametric type-mention reading | killed (BP-R110) | NEW-scale; see "Survivor 2" |
 | S3 | Survivor 3: call-result span of an indexed element's field | killed (BP-R110) | REPAIR in lowering; see "Survivor 3" |
 | E1 | every newly accepted program runs natively and under `BUK_RUNTIME_ORACLE=poison-quarantine-v1` | done | see "Evidence" |
 | E2 | focused selections in Production and `BUK_VERIFY=shadow-assert` | done | 2526/2526 each on `ff32bb0e0` (see "Evidence"); ledger reruns after the F13 census update |
 | E3 | corpus and the borrow-matrix sample; verdict moves against `ffe430cce` | done | 5061/5061 under `BUK_VERIFY=shadow-assert` (BP-R142); snapshot diff: 9 moves, 4 new, 2 text-only, all explained (see "Verdict moves") |
-| E4 | job-count parity on the moved cases | done | all 38 moved and new cases identical under BUK_JOBS 1, 2 and 8 (`.buk/places/parity-out.txt`) |
+| E4 | job-count parity on the moved cases | done | verdict and diagnostic parity: all 38 moved and new cases give the same exit code and SEM/MIR/HIR diagnostic lines under BUK_JOBS 1, 2 and 8 (`.buk/places/parity.sh`, `.buk/places/parity-out.txt`); artifacts are not compared |
 | E5 | census rows adjudicated; BP-R77 re-pin by script; `BorrowBaselineLedgerTests` | done | `places-census.py ffe430cce` idempotent; ledger tests in both modes (see "Evidence") |
 | E6 | `Slice=architecture`, `check` | done | architecture 192/192; `check` at READY |
 
@@ -167,6 +170,9 @@ Runs (TRX counted with `trx-summary`):
 | BorrowBaselineLedgerTests, Production (after F13) | F13 commit | 92/92 | `.buk/test-results/e30253d6dbbf45c5ad554eb5827c8ae5/k3nig_NULLPTRXDE_2026-10-17_03_23_47_net10.0.trx` |
 | BorrowBaselineLedgerTests, shadow-assert (after F13) | F13 commit | 92/92 | `.buk/test-results/5985a85842d64637b8faefe7c3894853/k3nig_NULLPTRXDE_2026-10-17_03_56_35_net10.0.trx` |
 | matrix case evidence/direct-local-field-store, shadow-assert (after F13) | F13 commit | ok 1 | `.buk/borrow-matrix/20261016-230207/report.md` |
+| FIX R1-R3 focused, Production (SharedDowngradeTests, ledger, corpus borrow-precision, memory-safety, token-reach) | FIX commit | 2585/2585 | `.buk/test-results/fe2f34bcc60142889cc0c6b66448ba6f/k3nig_NULLPTRXDE_2026-10-17_06_41_45_net10.0.trx` |
+| FIX R1-R3 focused, shadow-assert | FIX commit | 2585/2585 | `.buk/test-results/6dff9b58925c49d087953a16ee41a6c6/k3nig_NULLPTRXDE_2026-10-17_07_02_24_net10.0.trx` |
+| FIX R1-R3 matrix `places/` source-free cases, shadow-assert | FIX commit | ok 4 | `.buk/borrow-matrix/20261017-031926` |
 | matrix snapshot, shadow-assert | `ff32bb0e0` | 3186 cases | `.buk/places/snap-cand5/snapshot.json` against `.buk/places/snap-base/snapshot.json` (`ffe430cce`) |
 
 ## Verdict moves against `ffe430cce` (BP-R38)
@@ -188,3 +194,8 @@ Text-only: `g4a/rr01e` and `g9/rr01e-element-store-downgraded-token` keep SEM202
 position and message; the related label "'arr' is declared here" is gone, since the
 per-definition reading attributes the downgraded write token to its definition (`h.Span`), not to
 the array local that holds it.
+
+The FIX for rev-places-r1 changes HIR capsule verification only (HIR086 on imported
+executable-capsule bodies; source HIR never runs it), so no source verdict moves: the focused
+corpus selections and the source-free `places/` matrix cases keep their verdicts, and no heavy
+rerun was needed (coordinator FIX order).
