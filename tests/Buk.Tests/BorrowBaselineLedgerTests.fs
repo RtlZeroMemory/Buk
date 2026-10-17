@@ -1734,7 +1734,7 @@ type BorrowBaselineLedgerTests() =
             Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the HIR054 two-token probe: expected the C33 rejection SEM351, got %A{other}")
 
-        for name in [ "bp-r22-owned-method-result-return"; "bp-r22-plus-chain-view-recursion" ] do
+        for name in [ "bp-r22-owned-method-result-return" ] do
             match build name with
             | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
                 Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
@@ -1758,15 +1758,18 @@ type BorrowBaselineLedgerTests() =
             Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"bp-r53-x-field: expected SEM202 at the reallocating Add, got %A{other}")
 
-        match build "bp-r22-plus-chain-view-recursion-split" with
-        | Ok artifact ->
-            let start =
-                Diagnostics.ProcessStartInfo(artifact.ExecutablePath, UseShellExecute = false)
+        // BP-R22 plus-chain: BORROW-PRECISION-REPAIRS-001 R3 accepts the chain; it and its split
+        // neighbour run 42.
+        for name in [ "bp-r22-plus-chain-view-recursion"; "bp-r22-plus-chain-view-recursion-split" ] do
+            match build name with
+            | Ok artifact ->
+                let start =
+                    Diagnostics.ProcessStartInfo(artifact.ExecutablePath, UseShellExecute = false)
 
-            use child = Diagnostics.Process.Start start
-            child.WaitForExit()
-            Assert.Equal(42, child.ExitCode)
-        | other -> Assert.Fail($"the split neighbour must be accepted: %A{other}")
+                use child = Diagnostics.Process.Start start
+                child.WaitForExit()
+                Assert.Equal(42, child.ExitCode)
+            | other -> Assert.Fail($"{name} must be accepted: %A{other}")
 
     // BP-R28 C33 cohort (closure capture, stated-contract Look input, failure payload): Sprint 1 recorded
     // each probe as accepted with an oracle violation. SCRATCH-CLAIM-CONTAINER-ESCAPE-001 repairs them in

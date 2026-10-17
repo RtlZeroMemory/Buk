@@ -1,0 +1,48 @@
+# BORROW-PRECISION-REPAIRS-001 (REPAIRS) completion matrix
+
+Member of Sprint 4 (BORROW-PRECISION-001), spec task T4.2 (REPAIR rows), ruling BP-R133.
+Branch `slice/borrow-precision-repairs-001`, base `6383be76b` (holds the soundness bundle `ffe430cce`).
+Writers: REPAIRS-W1 (stopped at the usage limit, 2026-10-16), REPAIRS-W2 (BP-R138). R4 added by BP-R137; R2 reclassified by BP-R148.
+
+## Rows
+
+| # | Row | Kind | Evidence required | State |
+| --- | --- | --- | --- | --- |
+| R1 | `g2b2/rr15b-generic-iterator-pull` accepted (SEM202 false rejection) | REPAIR | MirSummaryScheduler.copyForwarded: a bare-type-parameter Change input reached only through bounds whose exact conformances lend nothing exclusively is a shared item source; probes 42 native + oracle build, Production and shadow-assert; source-free test `artifact-only generic Pull ...` | done (probe; tests at READY) |
+| R1a | `g2b2/rr15d-generic-iterator-first-item` accepted | REPAIR | as R1 | done (probe) |
+| R1t | `g2b2/rr15b-pull-item-kept-across-write` stays rejected | twin | SEM202 both modes; AwaitFactTests routed row kept | done (probe) |
+| R1n | neighbours `rr15a-*`, `a6-iter-07b`, `a6-iter-10` keep their verdicts | neighbour | matrix sample, no unexplained move | open |
+| R1u | new twins: rr15d-write-before-read, rr15b-change-cursor-while-item, rr15b-exclusive-lend-read-cursor, rr15b-owned-cursor-grow-while-item (corpus fail, SEM202); valid read-cursor-while-item, owned-cursor-item-then-grow (run 42) | twin | probes | done (probe) |
+| R2 | `g10b2/g10b2-overwritten-in-block-valid`: reclassified (BP-R148) from REPAIR to correct rejection: the Panic exit of the overwriting `Mk()` leaves the scratch List in `out`, and the caller's cleanup drops it through the freed allocator | ADJUDICATED | matrix verdict `reject SEM351`, header adjudication, census row closed as correct rejection; no compiler change | done |
+| R2t | `g10b2/g10b2-overwritten-after-block-escapes` stays rejected | twin | SEM351, unchanged | done (probe) |
+| R2b | `g10b2-overwritten-one-branch-escapes` (matrix + corpus fail) | twin | SEM351 on ffe430cce and here | done (probe) |
+| R2l | `g10b2-overwritten-in-loop-escapes`: hand-derived SEM351 (zero-iteration path keeps the scratch List at the region end) | twin | SEM351 | done (probe) |
+| R2r | `g10b2-overwritten-read-before-valid` and `g10b2-overwritten-in-block-nopanic-valid` (matrix + corpus run) | twin (valid) | 42 native and oracle build, already on ffe430cce | done (probe) |
+| R4 | g4-direct-wrap (BP-R137): `BorrowExports.scanLocalBacking` read a BackedBy source whose argument lends nothing (an owner moved into the call) as callee-local storage | REPAIR | g4, g4-wrap-only, g5 and g1 run 42 native + oracle build in both modes (g1 needs the EXITS 728524c42 merge); twins r4-direct-wrap-result-views-take-parameter, -local-view-escapes, -scratch-list-escapes stay SEM351; residual r4-wrap-outer-list-valid (SEM351 "outlives 'storage'", sound imprecision) carried, probe `members/repairs-probes/` | done (probe) |
+| R3 | BP-R22 plus-chain accepted (SEM351 false rejection) | REPAIR | BorrowForwarding.exactMaterialization (not BorrowSolve): a scalar projection of the borrowed result beside operands that do not hold it consumes it exactly (the checked `+` reads both operands); chain and three-term chain run 42 native + oracle build both modes; source-free test `artifact-only plus chain and direct wrap forward ...` | done (probe) |
+| R3t | twins r3-plus-chain-view-stored-past-source, -returned-past-source (SEM351), -kept-across-write (SEM202) | twin | both modes | done (probe) |
+| R5 | internal-error/replace-return-explicit-contract-MIR062 (BP-R153; optional, after READY evidence) | REPAIR | only if it converges in ~45 min after MERGE-BASE CORE-INT; else carried, census row open, owner REPAIRS | open |
+| C1 | census: `members/repairs-census.py ffe430cce` (recorded, idempotent): re-pins, R1/R3 REPAIR, R2 adjudicated correct rejection, case pins and twins, carried residual `repairs-residual/r4-wrap-outer-list-valid-SEM351`; R4 row is RELATIONS' (absent here) | census | BorrowBaselineLedger in both focused runs | done |
+| E1 | focused selection (`.buk/rep/focused.ps1`: R-corpus, BorrowRelationNativeTests, AwaitFactTests, SummaryProductionTests, BorrowRelationTests, BorrowDiagnosticTests, BorrowBaselineLedger) | evidence | Production 811/811 (TRX .buk/test-results/82a7b250.../2026-10-17_04_37_01); shadow-assert 811/811 (.../c60dc3bb.../04_44_28); oracle-build corpus 27/27 (.../5132c95a.../06_56_20) | done |
+| E2 | corpus + BorrowMatrixSample under shadow-assert (BP-R142) | evidence | 5057/5067 (.../4e47d81b.../05_13_39); the 10 failures are DirectoryNotFound on native-link-evidence.json from the BP-R161 test-artifact prune during the run (infrastructure), rerun once: 12/12 (.../790dbab3.../06_55_00) | done |
+| E3 | full borrow-matrix snapshot vs int2/snap-base (BP-R157) | evidence | 3186 cases, 3 diffs: fx02 and runtime-v-body (base tool-error -> ok), rr15b-pull-item-kept-across-write (SEM202 kept; only the real conflict 31:5 remains); the 7 header-changed or new matrix cases of this branch compared through a base supplement (base -Bukc 6383be76b vs candidate, .buk/rep/snap-*-sup): 2 moves, rr15b and rr15d rejected/false-rejection -> accepted/ok (R1); g10b2 in-block, nopanic, read-before, one-branch, loop identical on both. The 11 total-verify cases in snap-base are int2-only (absent from this tree). No undocumented move | done |
+| E4 | job-count parity | evidence | not run: no width-dependent change (local predicates in copyForwarded, scanLocalBacking, exactMaterialization; the memo invalidation is keyed on the conformance list reference) | n/a |
+| E5 | `Slice=architecture`, `check` | evidence | architecture 192/192 (.../b4c965c0.../06_57_53); check PASS after two behavior-neutral gate fixes (functionsNow split into scheduledVisits; readsContract names every terminator form, the catch-all the fact-producer gate refuses, inherited with EXITS 728524c42 and fixed differently on CORE-INT 3d2c8af0c) | done |
+
+## Design note
+
+- R1 owner: `MirRelationInference.inferMaterializedRelationsWithWork` (specialized result relation of
+  generic Pull/FirstItem over a Change iterator). The materialized item relation must come from the
+  conformance's associated ItemRelation (rr15b: `.StableShared` = shared borrow of the iterator's
+  authenticated source; rr15d: Next's inferred contract, item = copy of `self.Items`, borrowing `a`),
+  not from reading the Change parameter's field as an exclusive source. Trace first; repair in place.
+- R2 owner: `storesLocalAllocation` (BorrowForwarding / MirStoreRecovery store survival). A later
+  whole overwrite of the stored target on every path to the region exit kills the scratch-backed
+  store. Must-kill (all paths), never may-kill: the one-branch twin stays rejected.
+- R3 owner: temporary liveness inside one expression (non-let operand carrier of a view result). If
+  the fix lands in BorrowSolve (Sprint 2 SOLVER owner), QUESTION before editing.
+- Contracts needed: none from other members; no `.bki` atom or published contract changes expected
+  (if one is needed, T4.3/FN3 stage 2 or a decision row, via QUESTION).
+- KILL (plan §8): two failed approaches to one row stop that row; report data as a QUESTION.
+- Evidence plan: probe each case with base and candidate hosts (native + oracle), focused tests in
+  both modes, corpus + matrix sample through `machine.ps1 -Class heavy`, census re-pin script.

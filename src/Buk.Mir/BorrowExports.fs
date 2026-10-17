@@ -740,12 +740,16 @@ module internal BorrowExports =
                 | None ->
                     match resolvedCall origin with
                     | Some(signature, _, relations, _, arguments) ->
+                        // A backing source is flagged: it keeps its argument's allocation backing,
+                        // not a view of the argument's storage.
                         let sources =
                             RelationDescriptor.relations relations
                             |> List.collect (function
                                 | SharedBorrow({ Root = ResultRoot }, sources)
-                                | BackedBy({ Root = ResultRoot }, sources) -> sources
-                                | ExclusiveBorrow({ Root = ResultRoot }, sources) -> sources
+                                | ExclusiveBorrow({ Root = ResultRoot }, sources) ->
+                                    sources |> List.map (fun source -> source, false)
+                                | BackedBy({ Root = ResultRoot }, sources) ->
+                                    sources |> List.map (fun source -> source, true)
                                 | _ -> [])
 
                         if sources.IsEmpty then
@@ -755,11 +759,19 @@ module internal BorrowExports =
                                 Some None
                         else
                             sources
-                            |> List.tryPick (fun boundary ->
+                            |> List.tryPick (fun (boundary, backing) ->
                                 if staticBoundary signature arguments boundary then
                                     None
                                 else
                                     match BoundarySignature.item signature.HasReceiver boundary arguments with
+                                    // An owner that lends nothing (`P(take l, a)` with `l: List[u32]`)
+                                    // backs the result with its allocation, which travels with the
+                                    // moved value; the scratch exits check that backing
+                                    // (BorrowIssue.rejectExitScratchBacking). Only a borrow-capable
+                                    // argument can back the result with callee-local storage (R4,
+                                    // BP-R137), as for an aggregate's children below.
+                                    | Some argument when backing && not (canCarryBorrow Set.empty argument.Type) ->
+                                        None
                                     | Some argument -> scan visited argument
                                     | None -> Some None)
                     | None ->

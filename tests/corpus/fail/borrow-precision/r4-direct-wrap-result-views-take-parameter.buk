@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM351
+// R4 unsafe twin: Q lends a view of `l`, Wrap's Take parameter, which dies with Wrap.
+module Main;
+view struct Views { A: Span[u32]; B: Span[u32]; }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Q(l: List[u32], a: Span[u32]): Views { return Views { A: l.AsSpan(), B: a }; }
+func Wrap(take l: List[u32], a: Span[u32]): Views { return Q(l, a); }
+export func Main(in storage: Allocator): i32 { let x: [u32; 1] = [1]; var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(41); let p = Wrap(take l, x.AsSpan()); return i32.Truncate(Head(p.A) + Head(p.B)); }

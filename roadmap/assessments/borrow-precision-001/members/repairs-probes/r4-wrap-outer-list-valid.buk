@@ -1,0 +1,10 @@
+// expect-verdict: accept 42
+// REPAIRS residual (carried, BP-R141): Wrap allocates the List in its caller-supplied storage and returns
+// P(take l, a); SEM351 "outlives 'storage'" on ffe430cce and on this branch (sound imprecision, REPAIR).
+// deps: Std.Kernel, Std.Memory
+module Main;
+struct Pair[T] { A: Span[T]; L: List[T]; }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func P(take l: List[u32], a: Span[u32]): Pair[u32] { return Pair[u32] { A: a, L: take l }; }
+func Wrap(a: Span[u32], in storage: Allocator): Pair[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(41); return P(take l, a); }
+export func Main(in storage: Allocator): i32 { let x: [u32; 1] = [1]; let p = Wrap(x.AsSpan()); return i32.Truncate(Head(p.L.AsSpan()) + Head(p.A)); }

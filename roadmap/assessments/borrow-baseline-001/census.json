@@ -131,7 +131,7 @@
     },
     {
       "path": "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
-      "sha256": "5daa17af868a364efcebce52567c6a269cbb1368a68fa7539f6d1f0c6773cb87"
+      "sha256": "cdc0c30cd98c7955ae5df5f3b52495f9a2ffde0ab3534b6feaabd617d7f4ad3a"
     },
     {
       "path": "tests/borrow-matrix/g1c/ie40-scope-fail-span-escape.buk",
@@ -143,11 +143,11 @@
     },
     {
       "path": "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
-      "sha256": "96d40305512f00b8504cdaf5765cb79b64769936f183fcf9702d0cfc02b0cfd7"
+      "sha256": "779dc11293c20f84835a62469bb966d6a26547070935d56dfc21ed3f8ac1b4a5"
     },
     {
       "path": "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
-      "sha256": "82a056abff524a77c611c2f0eedb7f124b17d0020c53fa7ad8c0f810c0353f08"
+      "sha256": "ad376f7047791bb161a674b46a98dc465f9215d690da52c56732d0fec4bb6ded"
     },
     {
       "path": "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
@@ -167,7 +167,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
-      "sha256": "4118f77274dda5e465bd5abdc06f9a7ecf197646c192e3ad8142994b750e852d"
+      "sha256": "6871c1ee8d91366f6bfbb116250a272be3be2fbbd9fd4482b656c76cdeca541d"
     },
     {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
@@ -3182,8 +3182,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
       "variant": "concrete view exchange returns old backing separately from incoming retention (mutateOld=false)",
-      "inputSha256": "4118f77274dda5e465bd5abdc06f9a7ecf197646c192e3ad8142994b750e852d",
-      "sourceSha256": "4118f77274dda5e465bd5abdc06f9a7ecf197646c192e3ad8142994b750e852d",
+      "inputSha256": "6871c1ee8d91366f6bfbb116250a272be3be2fbbd9fd4482b656c76cdeca541d",
+      "sourceSha256": "6871c1ee8d91366f6bfbb116250a272be3be2fbbd9fd4482b656c76cdeca541d",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowRelationNativeTests.concrete view exchange returns old backing separately from incoming retention\"",
       "route": "native",
@@ -5014,8 +5014,8 @@
       "kind": "file",
       "path": "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
       "variant": "retained",
-      "inputSha256": "9d5060e7e37f808afe9fe04fbafc2d48561b0cec545866220c562510fe3c8e1e",
-      "sourceSha256": "5daa17af868a364efcebce52567c6a269cbb1368a68fa7539f6d1f0c6773cb87",
+      "inputSha256": "d23a40d4915a5d090940e369df1c5228b5df95775c1f516e65a6939a1354ffab",
+      "sourceSha256": "cdc0c30cd98c7955ae5df5f3b52495f9a2ffde0ab3534b6feaabd617d7f4ad3a",
       "header": {
         "stage": null,
         "deps": [
@@ -5023,16 +5023,14 @@
         ],
         "verdict": {
           "kind": "verdict",
-          "reject": null,
-          "accept": 42,
+          "reject": [
+            "SEM351"
+          ],
+          "accept": null,
           "reason": null
         },
         "holes": [],
-        "knownFailure": {
-          "class": "false-rejection",
-          "id": "SEM351",
-          "reason": "storesLocalAllocation is flow-insensitive: a scratch allocation retained into a Change parameter and overwritten inside the block still counts as escaping (accepted on base 11704fc5; the direct-store twin is SEM329 on base; G10B2B: flow-sensitive carriers with the SEM329 retirement)"
-        },
+        "knownFailure": null,
         "matrix": null,
         "twinOf": null,
         "rewrite": null,
@@ -5235,8 +5233,8 @@
       "kind": "file",
       "path": "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
       "variant": "retained",
-      "inputSha256": "57f86220a11c5f249b170becccb8b86249da5b19aa90328e7b3bad24b60a90a5",
-      "sourceSha256": "96d40305512f00b8504cdaf5765cb79b64769936f183fcf9702d0cfc02b0cfd7",
+      "inputSha256": "7aaf7ab7de345b9b3610a6ec4396e5407166d28062ff015656f68ca406d66d5d",
+      "sourceSha256": "779dc11293c20f84835a62469bb966d6a26547070935d56dfc21ed3f8ac1b4a5",
       "header": {
         "stage": null,
         "deps": [
@@ -5264,8 +5262,8 @@
       "kind": "file",
       "path": "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
       "variant": "retained",
-      "inputSha256": "c81c46d3d7da1c771d914c367d489cbd590c1c82162a06adcf046005decf3c3d",
-      "sourceSha256": "82a056abff524a77c611c2f0eedb7f124b17d0020c53fa7ad8c0f810c0353f08",
+      "inputSha256": "46e91579d6c322878cecb1b9381fcb44e770280991e2af55ed5ed292c4a9d3b3",
+      "sourceSha256": "ad376f7047791bb161a674b46a98dc465f9215d690da52c56732d0fec4bb6ded",
       "header": {
         "stage": null,
         "deps": [
@@ -24091,6 +24089,316 @@
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/relations/view-struct-returned-whole.buk -Output .buk/borrow-baseline-001/replay",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-precision-001/members/repairs-probes/r4-wrap-outer-list-valid.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-precision-001/members/repairs-probes/r4-wrap-outer-list-valid.buk",
+      "variant": "retained",
+      "inputSha256": "b0947ae043904955a8337cc456b9be6fa029fe49d11147b414046c7ab76c014c",
+      "sourceSha256": "019d6846443fb1c4ceb3dd926ed9c8ee3df1bee4790f809f0aa553d04a288ba7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-precision-001/members/repairs-probes/r4-wrap-outer-list-valid.buk -Output .buk/repairs-census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-in-loop-escapes.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-in-loop-escapes.buk",
+      "variant": "retained",
+      "inputSha256": "92b937a71c4244475ddd43013dec29c624b7c1bff2452ac23e4a6090d0c66943",
+      "sourceSha256": "623f6e86d9e28e1159e63429106ce130ca50c4f807ae0d52e3cb7ec355945c53",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g10b2-overwritten-in-loop-esca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-one-branch-escapes.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-one-branch-escapes.buk",
+      "variant": "retained",
+      "inputSha256": "520b73cf4d3b30e81271ea9f42c535dafe7be134a977a8be3268e637c8e90780",
+      "sourceSha256": "bcb0ceaa4bc89937a7a27c0eb9a11bf8e169a58f67c41e272797c143b25d0589",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g10b2-overwritten-one-branch-e\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk",
+      "variant": "retained",
+      "inputSha256": "18c1257b814b1dec3d4e89f3b7b5d03b33bcb557fced78251ee78b5c1f711b28",
+      "sourceSha256": "65ba6e441b500f49ad87d04040fe6e9e20e3480b5b9b958b5c8d1f65bc6b795f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~rr15b-change-cursor-while-item\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk",
+      "variant": "retained",
+      "inputSha256": "279feb8935219f461aa2c22be89dc29237ce21f8269e47db50f0c8e8834a70cc",
+      "sourceSha256": "e002e298da1a287fd9b7631425a4eb4e0c7b92c0ea039d526acd12fadcf7b0ec",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~rr15d-write-before-read\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r3-plus-chain-view-returned-past-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r3-plus-chain-view-returned-past-source.buk",
+      "variant": "retained",
+      "inputSha256": "947ab4b0ecd72205b5b121be13807120714ea26c1eac69111612fea3e44b805e",
+      "sourceSha256": "0ad3bf09650bd6405afdce5348cf0f1d3899af03dc9f7a18d78aef697b689feb",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r3-plus-chain-view-returned-pa\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r3-plus-chain-view-stored-past-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r3-plus-chain-view-stored-past-source.buk",
+      "variant": "retained",
+      "inputSha256": "d85b1d12565eaffa7d6597ea63fc72efdf952d47757fb4579f009d22100f9b07",
+      "sourceSha256": "87ed400671378c67899e875f6dc472a292ddccaf27e2dea69aa1d4b3bba5d212",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r3-plus-chain-view-stored-past\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-in-block-nopanic-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-in-block-nopanic-valid.buk",
+      "variant": "retained",
+      "inputSha256": "523bba9cb78482b9572155ea587ad4554f463680a1f53db8378103085c2efac5",
+      "sourceSha256": "42d6ac8faaabae4e161a4ef01939528d4377c25fab5d8af68ed27348a2daab11",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g10b2-overwritten-in-block-nop\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-read-before-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-read-before-valid.buk",
+      "variant": "retained",
+      "inputSha256": "b032b1f95ba12fe29a71d3ec0b3227b075c1114ecf261e8c0e5e874db077fce9",
+      "sourceSha256": "a57c0346161509ceaf095b3f0200440f99b064c65bc45301172a3d0e3bd44ac8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g10b2-overwritten-read-before-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-fix-g2b2/rr15b-generic-iterator-pull.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-fix-g2b2/rr15b-generic-iterator-pull.buk",
+      "variant": "retained",
+      "inputSha256": "aa429de69a8be76b2bd73ec3142cfaaf40ccd0664bb8de455c34e1f71c9915db",
+      "sourceSha256": "aed478660eed3246a87e08decfdadd230077d2e5f7175fee91f9bcc7b545e9cd",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~rr15b-generic-iterator-pull\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk",
+      "variant": "retained",
+      "inputSha256": "e0e59257e58a2f9b3ac021169a5ec84c6d5ca03139a2fbeb95674e8a1f08980f",
+      "sourceSha256": "f9fef3aebf9557a0dfe06246d2305e011c2e5256499be51c687a16677374060b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~rr15d-generic-iterator-first-i\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/r3-plus-chain-three-terms.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/r3-plus-chain-three-terms.buk",
+      "variant": "retained",
+      "inputSha256": "e88e1f4c9befd8fbef8f3a60b661ef58cb6637c8f874eb034d558a209bb3a4d6",
+      "sourceSha256": "c46d4d42d79d7a8c56ccfb49b4d74739cf54be1d6dce48f7f87154feb9b08425",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r3-plus-chain-three-terms\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/r3-plus-chain-view-recursion.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/r3-plus-chain-view-recursion.buk",
+      "variant": "retained",
+      "inputSha256": "63027f928fc9450c6fe5d352002fc958dd8c7e1210b9ce9449c6e2dcb16ba4af",
+      "sourceSha256": "d1a0c07a8def91d904a9472eedbd0a696f7aa8a93f71cd5ab9e95611e6b941f5",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r3-plus-chain-view-recursion\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -39656,24 +39964,37 @@
       "censusKind": "false-rejection",
       "rowKind": "documentary",
       "caseRefs": [
-        "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk"
+        "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
+        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-in-block-nopanic-valid.buk",
+        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-read-before-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-one-branch-escapes.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "overwrite on one branch only (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-in-loop-escapes.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "overwrite in a possibly-skipped loop (SEM351)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 T4.2 storesLocalAllocation adjudication",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "R2 reclassified (BP-R148): a correct rejection, not a false one. `out = Mk()` can panic while `out` holds the List retained from the scratch region; Panic is a controlled cleanup exit, so the caller's cleanup drops it through the freed scratch allocator (storesLocalAllocation reaches only that Panic exit). The matrix verdict is now reject SEM351; the panic-free forms (in-block-nopanic-valid, read-before-valid) run 42 natively and in an oracle build on ffe430cce already; one-branch and loop twins stay SEM351. No compiler change. Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "safety-argument",
-        "unsafe-twin",
-        "current-execution"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -39830,16 +40151,30 @@
       "censusKind": "false-rejection",
       "rowKind": "documentary",
       "caseRefs": [
-        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk"
+        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
+        "tests/corpus/run/borrow-fix-g2b2/rr15b-generic-iterator-pull.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "the cursor changed while the shared item is live (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "the array the item views written before the read (SEM202)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 T4.2 associated-item adjudication",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: rr15b-generic-iterator-pull.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: BP-R157 move: the RR-15b false SEM202 is gone on this branch (T4.1 instantiated slot reading); the case runs 42 natively and in an oracle build, its write-while-held twin rr15b-pull-item-kept-across-write stays SEM202, and the known-failure mark is removed.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: rr15b-generic-iterator-pull.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: BP-R157 move: the RR-15b false SEM202 is gone on this branch (T4.1 instantiated slot reading); the case runs 42 natively and in an oracle build, its write-while-held twin rr15b-pull-item-kept-across-write stays SEM202, and the known-failure mark is removed. BORROW-PRECISION-REPAIRS-001 R1: R1 (RR-15, REPAIR inside today's associated-relation contract): MirSummaryScheduler.copyForwarded reads a Change input whose template type is a bare type parameter, reached only through bounds whose exact conformances lend nothing exclusively at their associated relations, as a shared item source; the materialized body is checked against that reading. rr15b and rr15d run 42 natively and in an oracle build, in Production and shadow-assert, and source-free (BorrowRelationNativeTests). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
@@ -39886,16 +40221,30 @@
       "censusKind": "false-rejection",
       "rowKind": "documentary",
       "caseRefs": [
-        "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk"
+        "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
+        "tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "the cursor changed while the shared item is live (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "the array the item views written before the read (SEM202)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 T4.2 associated-item adjudication",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: rr15d-generic-iterator-first-item.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: BP-R157 move: the RR-15d false SEM202 is gone on this branch (T4.1 instantiated slot reading); the item is read before the write, the case runs 42 natively and in an oracle build, and the known-failure mark is removed.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: rr15d-generic-iterator-first-item.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: BP-R157 move: the RR-15d false SEM202 is gone on this branch (T4.1 instantiated slot reading); the item is read before the write, the case runs 42 natively and in an oracle build, and the known-failure mark is removed. BORROW-PRECISION-REPAIRS-001 R1: R1 (RR-15, REPAIR inside today's associated-relation contract): MirSummaryScheduler.copyForwarded reads a Change input whose template type is a bare type parameter, reached only through bounds whose exact conformances lend nothing exclusively at their associated relations, as a shared item source; the materialized body is checked against that reading. rr15b and rr15d run 42 natively and in an oracle build, in Production and shadow-assert, and source-free (BorrowRelationNativeTests). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
@@ -54106,26 +54455,37 @@
       "censusKind": "false-rejection",
       "rowKind": "historical-candidate",
       "caseRefs": [
-        "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk"
+        "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
+        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-in-block-nopanic-valid.buk",
+        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-read-before-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-one-branch-escapes.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "overwrite on one branch only (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-in-loop-escapes.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "overwrite in a possibly-skipped loop (SEM351)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "R2 reclassified (BP-R148): a correct rejection, not a false one. `out = Mk()` can panic while `out` holds the List retained from the scratch region; Panic is a controlled cleanup exit, so the caller's cleanup drops it through the freed scratch allocator (storesLocalAllocation reaches only that Panic exit). The matrix verdict is now reject SEM351; the panic-free forms (in-block-nopanic-valid, read-before-valid) run 42 natively and in an oracle build on ffe430cce already; one-branch and loop twins stay SEM351. No compiler change. Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution",
-        "safety-argument",
-        "unsafe-twin"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -54603,18 +54963,32 @@
       "censusKind": "false-rejection",
       "rowKind": "historical-candidate",
       "caseRefs": [
-        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk"
+        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
+        "tests/corpus/run/borrow-fix-g2b2/rr15b-generic-iterator-pull.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "the cursor changed while the shared item is live (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "the array the item views written before the read (SEM202)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: rr15b-generic-iterator-pull.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs).",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: rr15b-generic-iterator-pull.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). BORROW-PRECISION-REPAIRS-001 R1: R1 (RR-15, REPAIR inside today's associated-relation contract): MirSummaryScheduler.copyForwarded reads a Change input whose template type is a bare type parameter, reached only through bounds whose exact conformances lend nothing exclusively at their associated relations, as a shared item source; the materialized body is checked against that reading. rr15b and rr15d run 42 natively and in an oracle build, in Production and shadow-assert, and source-free (BorrowRelationNativeTests). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
-        "stdImpact": "not yet adjudicated"
+        "stdImpact": "generic iterator adapters over borrowed items (Pull, FirstItem) are accepted"
       },
       "status": "open",
       "openGaps": [
@@ -54672,18 +55046,32 @@
       "censusKind": "false-rejection",
       "rowKind": "historical-candidate",
       "caseRefs": [
-        "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk"
+        "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
+        "tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "the cursor changed while the shared item is live (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "the array the item views written before the read (SEM202)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: rr15d-generic-iterator-first-item.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs).",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: rr15d-generic-iterator-first-item.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). BORROW-PRECISION-REPAIRS-001 R1: R1 (RR-15, REPAIR inside today's associated-relation contract): MirSummaryScheduler.copyForwarded reads a Change input whose template type is a bare type parameter, reached only through bounds whose exact conformances lend nothing exclusively at their associated relations, as a shared item source; the materialized body is checked against that reading. rr15b and rr15d run 42 natively and in an oracle build, in Production and shadow-assert, and source-free (BorrowRelationNativeTests). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
-        "stdImpact": "not yet adjudicated"
+        "stdImpact": "generic iterator adapters over borrowed items (Pull, FirstItem) are accepted"
       },
       "status": "open",
       "openGaps": [
@@ -60306,24 +60694,37 @@
       "rowKind": "production",
       "caseRefs": [
         "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion.buk",
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion-split.buk"
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion-split.buk",
+        "tests/corpus/run/borrow-precision/r3-plus-chain-view-recursion.buk",
+        "tests/corpus/run/borrow-precision/r3-plus-chain-three-terms.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r3-plus-chain-view-stored-past-source.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "a view temporary of the chain stored into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r3-plus-chain-view-returned-past-source.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "a view of the local cells returned (SEM351)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 (Sprint 4)",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Each view result of the mutually recursive A*M* calls is read (.Value) and dies inside the expression; the same calls in separate lets are accepted (42), so SEM351 on the + chain is a false rejection.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "R3 (BP-R22, REPAIR inside the current contract; BorrowForwarding, not BorrowSolve): exactMaterialization admitted a borrowed call result read by a scalar projection only when every root of the entry was that projection; a checked `+` also reads the other operand. A scalar projection beside operands that do not hold the result now consumes it exactly. The chain and a three-term chain run 42 natively and in an oracle build in both modes, and source-free; twins (a view returned or stored past its source, SEM351; a view kept across a write, SEM202) stay rejected. Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Each view result of the mutually recursive A*M* calls is read (.Value) and dies inside the expression; the same calls in separate lets are accepted (42), so SEM351 on the + chain is a false rejection.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-and-unsafe-twin",
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -63809,6 +64210,59 @@
         }
       ],
       "presentSourceAssertions": []
+    },
+    {
+      "id": "repairs-residual/r4-wrap-outer-list-valid-SEM351",
+      "sourceKey": "repairs-residual/r4-wrap-outer-list-valid-SEM351",
+      "sourceRecord": {
+        "sourceKey": "repairs-residual/r4-wrap-outer-list-valid-SEM351",
+        "sourcePath": "roadmap/assessments/borrow-precision-001/members/repairs.md",
+        "historicalDescription": "REPAIRS R4 neighbour: Wrap allocates the List in its caller-supplied storage and returns P(take l, a); SEM351 (outlives storage) on ffe430cce and on this branch.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM351"
+        ]
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-precision-001/members/repairs-probes/r4-wrap-outer-list-valid.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Carried (BP-R141): a sound imprecision inside the current contract; the returned result keeps the backing of the body's allocator parameter, which the export check reads as an escape. Not repaired by R3 or R4. Record: roadmap/assessments/borrow-precision-001/members/repairs.md.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "stdImpact": "constructors returning a view beside an owner allocated in the caller storage"
+      },
+      "status": "open",
+      "openGaps": [
+        "repair-carried-BP-R141"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cceeb7188512402b296bc410874be19c31",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "repairs-residual/r4-wrap-outer-list-valid-SEM351"
+        ],
+        "reason": "Carried REPAIR residual of REPAIRS (BP-R141); open and owned.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -64511,26 +64965,26 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 602,
-    "canonicalCases": 925,
-    "applicableOpenSourceRows": 438,
-    "linkedOpenObligationIds": 438,
+    "sourceRows": 603,
+    "canonicalCases": 938,
+    "applicableOpenSourceRows": 439,
+    "linkedOpenObligationIds": 439,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
       "diagnostic-stage": 43,
       "experiment": 1,
-      "false-rejection": 126,
+      "false-rejection": 127,
       "historical": 164,
       "internal-error": 80,
       "soundness": 51,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 159,
+      "programme-owned": 163,
       "residual": 8,
       "shrinkage": 0,
-      "unassigned": 435
+      "unassigned": 432
     }
   }
 }
