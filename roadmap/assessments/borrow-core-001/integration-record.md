@@ -389,12 +389,8 @@ Production and `BUK_VERIFY=shadow-assert`:
   `soundness/closure-take-capture-scratch-backing`. Only the census conflicted: resolved by
   `integration-census-merge.py dabe5587b`, `integration-census-adjudicate.py` and
   `integration-census-repin.py 6383be76b --apply` (no pin change).
-- `check` on `68af6a411` failed one test, `FactProducerGateTests` "the core borrow producers keep
-  only their allowlisted catch-alls": EXITS's BP-R158 `inferFrom/replacedBacking` (in
-  `MirRelationInference`, merged at `24bf6b081`) selects the one `MirBinary(_, MirViewReplace, _)`
-  form and falls to `None` otherwise, exactly as the allowlisted sibling `inferFrom/payloadObservation`.
-  The allowlist gains `"inferFrom/replacedBacking", 1, selects`; the ratchet stays exact.
-- The rerun of `check` then failed "borrow functions stay within the size ceiling": EXITS's
-  `dabe5587b` grew `BorrowIssue.callRetentions` past the 150-line top-level ceiling. Its new
-  closure-capture arm moves unchanged into the module-level `capturedStoreRetained`, called with
-  the body's store graph; no allowlist entry.
+- `check` on `68af6a411` and `89a0a5b2a` failed two `FactProducerGateTests` ratchets in EXITS's code:
+  the catch-all in `MirRelationInference` `inferFrom/replacedBacking` (BP-R158 step 1, merged at
+  `24bf6b081`) and `BorrowIssue.callRetentions` over the 150-line ceiling after `dabe5587b`. On the
+  coordinator's order the owner fixes them: EXITS's behaviour-preserving fix head is merged below.
+  (Two local integration patches for them were made and dropped unpushed.)
