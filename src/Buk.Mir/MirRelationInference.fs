@@ -1079,6 +1079,16 @@ module internal MirRelationInference =
             && not (relationTypes.Contains typeId)
             && not (catalog.CallableTypes.Contains typeId)
 
+        // What a view-free owner's recovery reaches through a view is that view's backing
+        // (BP-R202): such an owner borrows nothing.
+        let accessAsBacking facts =
+            facts
+            |> List.map (function
+                | target, (source, AccessOrigin(Look | Change)) -> target, (source, BackingOrigin)
+                | fact -> fact)
+            |> List.distinct
+            |> List.sort
+
         let replacedBacking (value: MirValue) =
             if typeParameter value.Type || viewFreeOwner value.Type then
                 replaceExchangeToken value
@@ -2488,12 +2498,7 @@ module internal MirRelationInference =
                     pointRead (readEntry true) factsAt at.Value target value
                     |> Option.map (fun facts ->
                         if viewFreeOwner value.Type then
-                            facts
-                            |> List.map (function
-                                | target, (source, AccessOrigin(Look | Change)) -> target, (source, BackingOrigin)
-                                | fact -> fact)
-                            |> List.distinct
-                            |> List.sort
+                            accessAsBacking facts
                         else
                             facts)
 

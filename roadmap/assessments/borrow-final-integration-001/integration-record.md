@@ -434,3 +434,26 @@ with no layout here (an associated projection such as I.Item) counts as possibly
   `borrow-matrix run` in both modes.
 - Census (BP-R200): the census row for Keep3 is precision (a false rejection): both members ran it 42 with no oracle
   violation. Owner is the OWNERSHIP successor (PARTIAL-MOVE part B); it stays pinned at SEM174 until part B decides it.
+
+### Verification after the Sprint 2 re-merge (merges 39-40, `a41e58cf3`, light, both modes)
+
+- Probes (native and oracle builds, both modes): r178's a1 and fn2-a1-change are the located SEM329 in all 8 cells
+  (MIR061 before the re-merge; BP-R185 still owns the element-backing row); TV-20's three programs run 42 in every cell;
+  r179's q01, q02, q03 and q06 are SEM329 in all 16 cells (EXITS's BP-R179 fix arrived with main).
+- Interaction fixes: `150db1efd` (verifyResultContract under the ceiling, the stale `inferFrom/replacedBacking`
+  allowlist entry removed; `view-replace-result-into-list` accepted on this tree, 42 natively and in oracle builds in
+  both modes, moved to `run/borrow-core/view-replace-result-into-list-valid` by `remerge-census.py`; re-pins: bp-r199-v6
+  SEM202 x2 at the block, list-span-split-half-alias-read one SEM202 (DIAG item 23), opaque-call-result-field-return
+  SEM354 (BP-R186); MIR070 row twin mechanism) and `a41e58cf3` (relationProgram and inferFrom/factsAt under the ceiling).
+- Focused selection (ledger, Contract, BorrowBaselineProduction, FactProducerGate, BorrowDiagnostic, Trust,
+  WitnessDiagnostic, ThreadBoundary, ThreadCapture, NativeConcurrency Collect, and the corpus collect, borrow-core,
+  ba11, r4, rr15, field-store, borrow-precision, g10b2, g10r, scratch-claim-container, fallible-take, borrow-closeout,
+  borrow-joins, control, dq13 and span-index-shared-field cases): 1112/1121 in Production
+  (`.buk/test-results/4f9e5e4f9b124bc69c753edf86a5f729/`) and 1112/1121 under shadow-assert
+  (`.buk/test-results/0c950aaf7652430abc41f668952d9e3a/`). The 9 failures, unmarked:
+  - the 7 BP-R191 Collect false rejections (SEM358 at `Std.Kernel.CollectIntoList`): TEMPLATE's open-type rule does not
+    fix them; they go with the BP-R196 generalization to the CLOSEOUT-B successor;
+  - `run/borrow-precision/fn2-forward-change-token` (SEM351) and its twin `fail/borrow-precision/fn2-forward-old-payload-write`
+    (SEM351 instead of SEM202): BP-R199's retention of a call inside a return operand (`return Swap(change slot, next)`)
+    is checked as a callee escape, while `let r = Swap(change slot, next); return r;` runs 42; main's compiler also
+    rejects the return-operand form. A false rejection reported to the coordinator.
