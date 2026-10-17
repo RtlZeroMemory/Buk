@@ -1960,10 +1960,17 @@ module internal BorrowForwarding =
         let issues = context.State.Issues
 
         resolvedCall context.Origins borrowed
-        |> Option.exists (fun (_, _, _, _, arguments) ->
+        |> Option.exists (fun ((_, _, _, _, arguments) as call) ->
+            // An owner moved by Take into a result path the call's relations state
+            // (resultTransfers) carries its allocation backing into that path; the return's
+            // authentication checks that backing (BorrowExports.returnedCallPaths, R4).
+            let transferred =
+                resultTransfers call |> List.map (fun (_, _, argument) -> argument)
+
             arguments
             |> List.exists (fun argument ->
                 not (canCarryBorrow Set.empty argument.Type)
+                && not (argument.Kind.IsMirPass && List.contains argument transferred)
                 && (valuePlaces argument
                     |> List.exists (fun source ->
                         issues

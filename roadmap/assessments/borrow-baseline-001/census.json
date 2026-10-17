@@ -10374,36 +10374,6 @@
       "execution": null
     },
     {
-      "id": "roadmap/assessments/borrow-precision-001/members/repairs-probes/r4-wrap-outer-list-valid.buk",
-      "kind": "file",
-      "path": "roadmap/assessments/borrow-precision-001/members/repairs-probes/r4-wrap-outer-list-valid.buk",
-      "variant": "retained",
-      "inputSha256": "b0947ae043904955a8337cc456b9be6fa029fe49d11147b414046c7ab76c014c",
-      "sourceSha256": "019d6846443fb1c4ceb3dd926ed9c8ee3df1bee4790f809f0aa553d04a288ba7",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel",
-          "Std.Memory"
-        ],
-        "verdict": {
-          "kind": "verdict",
-          "reject": null,
-          "accept": 42,
-          "reason": null
-        },
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-precision-001/members/repairs-probes/r4-wrap-outer-list-valid.buk -Output .buk/repairs-census/replay",
-      "route": "source",
-      "execution": null
-    },
-    {
       "id": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-in-loop-escapes.buk",
       "kind": "file",
       "path": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-in-loop-escapes.buk",
@@ -10680,6 +10650,200 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r3-plus-chain-view-recursion\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r3-nonscalar-projection-stored.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r3-nonscalar-projection-stored.buk",
+      "variant": "retained",
+      "inputSha256": "33be151dbc4b7383fc25d96d395891b4234e1de0f1a2137218ae8a522d64aee3",
+      "sourceSha256": "8960237b9c12cb7a5a81680af39cad47678bc29b48d214e37fac31425a0e6ec1",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r3-nonscalar-projection-stored\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r3-plus-chain-change-source-view-live.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r3-plus-chain-change-source-view-live.buk",
+      "variant": "retained",
+      "inputSha256": "4872f48e63b451ec5b82245d42a9e869eb343e4265f2ec1404d1a45e1224c1cf",
+      "sourceSha256": "a57ce26c4200661df3c412e6f2bcd3cd43c1cb1892d313023028ecfd6a714f26",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r3-plus-chain-change-source-vi\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r4-direct-wrap-scratch-list-escapes.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r4-direct-wrap-scratch-list-escapes.buk",
+      "variant": "retained",
+      "inputSha256": "f9a6f23b8ac560df0a3570e4d12c9d6b2eea28eb2ba6ede9a1f02e993fea90aa",
+      "sourceSha256": "4cda3eddf7c5463fe4ba4ef8e1c64042a050f4a7427fee22e65cb3c3dbc6b201",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-direct-wrap-scratch-list-es\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r4-scratch-list-into-change-param.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r4-scratch-list-into-change-param.buk",
+      "variant": "retained",
+      "inputSha256": "1b64f725486929f9b03d55801f1a6cf6425fb63877da199a018e432f04abeb9c",
+      "sourceSha256": "d259666f32e450c2e53ad4b6ae3c7978adad3147486e80553ff30b079dd1ca76",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-scratch-list-into-change-pa\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r4-scratch-list-local-then-return.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r4-scratch-list-local-then-return.buk",
+      "variant": "retained",
+      "inputSha256": "fe710c22ee6b5c6c7319fb06eea9fb538e2338225c4091b32995a240dd49e1e7",
+      "sourceSha256": "11c0bf66b4eb5cb42285069f882276dbf7f78deed36443c1d0c81e9e5e133437",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-scratch-list-local-then-ret\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r4-scratch-list-stored-outer.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r4-scratch-list-stored-outer.buk",
+      "variant": "retained",
+      "inputSha256": "eea2aa8efb674c4120f3489a67c068b6bad8da33006e0be093ba9687291e7c77",
+      "sourceSha256": "3a09f59188899d776b320daa2bf89537b3b213364e0cb5e0bc25dba17fac17f1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-scratch-list-stored-outer\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r4-wrap-outer-list-scratch-caller.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r4-wrap-outer-list-scratch-caller.buk",
+      "variant": "retained",
+      "inputSha256": "42fa514aaee71f362eac2db7c5c5f5f270b0cb3e4784aa49904c6058f535ac59",
+      "sourceSha256": "32ccbe87330b5a0b955d6eeebbdb4890539f63ad524b2c85a9a5d9088e42f88a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-wrap-outer-list-scratch-cal\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/r4-wrap-outer-list-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/r4-wrap-outer-list-valid.buk",
+      "variant": "retained",
+      "inputSha256": "49cff7da4389eda3c7605119f1e0a0eb149c51517fc56b4101a6324c0d49314d",
+      "sourceSha256": "0785ef59c69b3a808c15f22dbb2200d744b935d2443775d0bbee0148f0fc872a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-wrap-outer-list-valid\"",
       "route": "source",
       "execution": null
     }
@@ -46023,6 +46187,18 @@
           "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "a view of the local cells returned (SEM351)",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r3-plus-chain-change-source-view-live.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "the chain changes the source of a view read later in it (SEM202, rev-repairs-r1 r3u1)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r3-nonscalar-projection-stored.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "a non-scalar projection of the result escapes (SEM351, rev-repairs-r1 r3u2)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
@@ -48392,22 +48568,53 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "roadmap/assessments/borrow-precision-001/members/repairs-probes/r4-wrap-outer-list-valid.buk"
+        "tests/corpus/run/borrow-precision/r4-wrap-outer-list-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r4-wrap-outer-list-scratch-caller.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "Wrap's result built in a scratch region kept past it (SEM329)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r4-scratch-list-stored-outer.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "a scratch-backed List moved through Wrap stored into an outer local (SEM329, r4u1)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r4-scratch-list-local-then-return.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "a scratch-backed List moved through Wrap returned from its region (SEM351, r4u2)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r4-scratch-list-into-change-param.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "a scratch-backed List moved through Wrap stored into a Change parameter (SEM351, r4u3)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r4-direct-wrap-scratch-list-escapes.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "Wrap allocates the List in its own scratch region and returns it (SEM351)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Carried (BP-R141): a sound imprecision inside the current contract; the returned result keeps the backing of the body's allocator parameter, which the export check reads as an escape. Not repaired by R3 or R4. Record: roadmap/assessments/borrow-precision-001/members/repairs.md.",
+        "reason": "R4 neighbour (rev-repairs-r1 P2, REPAIR inside today's contract; BorrowExports and BorrowForwarding, not relation inference: Wrap's inferred relation already states BackedBy(result.L, storage)). Two readings lost the moved List's backing on its result path. (1) BorrowExports.authenticatesReturnedLoan matched a relation's result path only against an aggregate's places, so a returned call `P(take l, a)` that carries the backing as a whole value matched no path; returnedCallPaths now routes the loan through the call's result relations to every path whose source argument holds it, and each such path must be authenticated (fail closed when none is found). (2) BorrowForwarding.scalarBorrowedSource read the Take-moved List (a type that carries no borrow but holds the backing loan) as an inexact scalar source; an argument the call's relations transfer into its result (resultTransfers) is no longer one, since (1) checks that backing. r4-wrap-outer-list-valid runs 42 natively and in an oracle build in both modes; the scratch twins and the scratch caller stay rejected, located. Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Carried (BP-R141): a sound imprecision inside the current contract; the returned result keeps the backing of the body's allocator parameter, which the export check reads as an escape. Not repaired by R3 or R4. Record: roadmap/assessments/borrow-precision-001/members/repairs.md.",
         "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
-        "stdImpact": "constructors returning a view beside an owner allocated in the caller storage"
+        "stdImpact": "constructors returning a view beside an owner allocated in the caller storage are accepted"
       },
       "status": "open",
       "openGaps": [
-        "repair-carried-BP-R141"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -48425,7 +48632,7 @@
         "censusRefs": [
           "repairs-residual/r4-wrap-outer-list-valid-SEM351"
         ],
-        "reason": "Carried REPAIR residual of REPAIRS (BP-R141); open and owned.",
+        "reason": "Repaired by REPAIRS after rev-repairs-r1 P2 (BP-R167); open until the member recheck.",
         "reviewEvidence": null
       },
       "historicalObservations": []
@@ -49132,7 +49339,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 584,
-    "canonicalCases": 390,
+    "canonicalCases": 397,
     "applicableOpenSourceRows": 420,
     "linkedOpenObligationIds": 420,
     "nonCensusSourceRows": 164,

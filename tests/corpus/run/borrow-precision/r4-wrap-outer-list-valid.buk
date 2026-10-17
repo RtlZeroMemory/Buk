@@ -1,7 +1,9 @@
-// expect-verdict: accept 42
-// REPAIRS residual (carried, BP-R141): Wrap allocates the List in its caller-supplied storage and returns
-// P(take l, a); SEM351 "outlives 'storage'" on ffe430cce and on this branch (sound imprecision, REPAIR).
 // deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// R4 residual closed (rev-repairs-r1 P2): Wrap allocates the List in its caller's storage and returns
+// P(take l, a). The return authenticates the moved List's backing on the result path P's relations
+// route it into (BorrowExports.returnedCallPaths); the moved owner is no scalar borrowed source.
 module Main;
 struct Pair[T] { A: Span[T]; L: List[T]; }
 func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

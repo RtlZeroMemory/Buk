@@ -601,6 +601,50 @@ module internal BorrowExports =
                     && carried
                        |> List.forall (placeCovered context (Set.add place.Root visited) boundary)))
 
+    // The result paths of a returned call into which a loan can flow: each result relation
+    // of the call whose source argument holds one of the loan's carriers, lies within one,
+    // or names no place. Empty when the returned value is not a call or no source argument
+    // holds the loan; the caller then reads it as unauthenticated (fail closed).
+    let private returnedCallPaths (context: ExportContext) (returnedValue: MirValue) (issue: LoanIssue) =
+        let origins = context.Origins
+        let valuePlaces = valuePlaces origins.Boundary.Calls.Definitions
+        let resolvedCall = resolvedCall origins
+
+        let issueCarriers =
+            context.State.Issues
+            |> Seq.filter (fun (carried, _) -> carried.Loan = issue.Loan)
+            |> Seq.collect snd
+            |> Seq.toList
+
+        // An argument that names no place (a computed value) may hold the loan.
+        let holdsIssue (argument: MirValue) =
+            match valuePlaces argument with
+            | [] -> true
+            | places ->
+                places
+                |> List.exists (fun place ->
+                    issueCarriers
+                    |> List.exists (fun carrier -> carries carrier place || carries place carrier))
+
+        match resolvedCall returnedValue with
+        | Some(signature, _, relations, _, arguments) ->
+            RelationDescriptor.relations relations
+            |> List.collect (function
+                | SharedBorrow(({ Root = ResultRoot } as target), sources)
+                | ExclusiveBorrow(({ Root = ResultRoot } as target), sources)
+                | BackedBy(({ Root = ResultRoot } as target), sources) ->
+                    sources |> List.map (fun source -> target, source)
+                | InvalidatedBy(({ Root = ResultRoot } as target), event)
+                | RetainedUntil(({ Root = ResultRoot } as target), event) -> [ target, eventPlace event ]
+                | GenerationBound(({ Root = ResultRoot } as target), source) -> [ target, source ]
+                | _ -> [])
+            |> List.filter (fun (_, source) ->
+                BoundarySignature.item signature.HasReceiver source arguments
+                |> Option.exists holdsIssue)
+            |> List.map (fun (target, _) -> target.Path)
+            |> List.distinct
+        | None -> []
+
     let private authenticatesReturnedLoan (context: ExportContext) returnedValue carrier (issue: LoanIssue) =
         let function' = context.Recovery.Function
         let valuePlaces = valuePlaces context.Origins.Boundary.Calls.Definitions
@@ -616,30 +660,45 @@ module internal BorrowExports =
                 && (resolvedCall returnedValue |> Option.exists borrowsResult)
                 && (valuePlaces returnedValue |> List.exists (carries carrier)))
 
-        (RelationDescriptor.lending (functionSignature function') function'.Relations
-         |> RelationDescriptor.relations
-         |> List.exists (function
-             | SharedBorrow(({ Root = ResultRoot } as target), sources) when
-                 issue.Kind = SharedLoan || issue.Kind = ExclusiveLoan
-                 ->
-                 targetCovered target && List.exists sourceCovered sources
-             | BackedBy(({ Root = ResultRoot } as target), sources) when issue.Kind = BackingLoan ->
-                 targetCovered target && List.exists sourceCovered sources
-             // Each return path's loan lies within the listed upper bound (RE1); an
-             // exclusive contract also authorizes a shared loan of a listed source.
-             | ExclusiveBorrow(({ Root = ResultRoot } as target), sources) when
-                 issue.Kind = ExclusiveLoan || issue.Kind = SharedLoan
-                 ->
-                 targetCovered target && List.exists sourceCovered sources
-             | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) when issue.Kind = InvalidationLoan ->
-                 targetCovered target && sourceCovered source
-             | InvalidatedBy(({ Root = ResultRoot } as target), event) when issue.Kind = invalidationLoanKind event ->
-                 targetCovered target && sourceCovered (eventPlace event)
-             | RetainedUntil(({ Root = ResultRoot } as target), event) when issue.Kind = retentionLoanKind event ->
-                 targetCovered target && sourceCovered (eventPlace event)
-             | GenerationBound(({ Root = ResultRoot } as target), source) when issue.Kind = GenerationBoundLoan ->
-                 targetCovered target && sourceCovered source
-             | _ -> false))
+        let authenticatedWhere targetCovered =
+            RelationDescriptor.lending (functionSignature function') function'.Relations
+            |> RelationDescriptor.relations
+            |> List.exists (function
+                | SharedBorrow(({ Root = ResultRoot } as target), sources) when
+                    issue.Kind = SharedLoan || issue.Kind = ExclusiveLoan
+                    ->
+                    targetCovered target && List.exists sourceCovered sources
+                | BackedBy(({ Root = ResultRoot } as target), sources) when issue.Kind = BackingLoan ->
+                    targetCovered target && List.exists sourceCovered sources
+                // Each return path's loan lies within the listed upper bound (RE1); an
+                // exclusive contract also authorizes a shared loan of a listed source.
+                | ExclusiveBorrow(({ Root = ResultRoot } as target), sources) when
+                    issue.Kind = ExclusiveLoan || issue.Kind = SharedLoan
+                    ->
+                    targetCovered target && List.exists sourceCovered sources
+                | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) when issue.Kind = InvalidationLoan ->
+                    targetCovered target && sourceCovered source
+                | InvalidatedBy(({ Root = ResultRoot } as target), event) when issue.Kind = invalidationLoanKind event ->
+                    targetCovered target && sourceCovered (eventPlace event)
+                | RetainedUntil(({ Root = ResultRoot } as target), event) when issue.Kind = retentionLoanKind event ->
+                    targetCovered target && sourceCovered (eventPlace event)
+                | GenerationBound(({ Root = ResultRoot } as target), source) when issue.Kind = GenerationBoundLoan ->
+                    targetCovered target && sourceCovered source
+                | _ -> false)
+
+        // A returned call's result carries the loan as a whole value: every result path its
+        // relations route the loan into must be authenticated, as for a returned aggregate
+        // (a list moved into a pair's field backs only that field, R4 residual).
+        authenticatedWhere targetCovered
+        || (valuePlaces returnedValue |> List.exists (carries carrier)
+            && (let paths = returnedCallPaths context returnedValue issue
+
+                not paths.IsEmpty
+                && paths
+                   |> List.forall (fun path ->
+                       authenticatedWhere (fun target ->
+                           target.Path.Length <= path.Length
+                           && List.take target.Path.Length path = target.Path))))
 
     // A Take parameter's storage dies with the callee: a result backed by it
     // escapes, although its supplied value's dependencies may transfer (BA1).
