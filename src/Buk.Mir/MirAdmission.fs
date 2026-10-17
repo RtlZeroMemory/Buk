@@ -747,7 +747,10 @@ module internal MirAdmission =
 
     let verifiedDeclarationFingerprint (VerifiedCodegenReady body) = declarationFingerprint body
 
-    let private boundaryConflicts checkWork select builtins contractStates (body: UncheckedMir) =
+    // The suspension subject's own all-applications re-solve (`explain concurrency`); since
+    // EXPLAIN-BORROW-QUERY-001 the borrow subject reads the build's SemanticGeneric verification
+    // instead, so only the suspension half of MirBorrow.boundaryConflicts is selected here.
+    let private boundarySuspensionConflicts checkWork builtins contractStates (body: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()
 
         let materializedApplications =
@@ -793,7 +796,7 @@ module internal MirAdmission =
 
         MirBorrow.boundaryConflicts
             checkWork
-            select
+            _.Suspensions
             builtins
             contractStates
             body
@@ -861,7 +864,7 @@ module internal MirAdmission =
             |> Result.bind (prepareSpecializationWithWork checkWork)
             |> Result.map (fun (builtins, authority, prepared, _, crossingProblems, _) ->
                 (crossingProblems |> List.map fst)
-                @ boundaryConflicts checkWork _.Suspensions builtins authority.ContractStates prepared)
+                @ boundarySuspensionConflicts checkWork builtins authority.ContractStates prepared)
 
         let conflicts =
             match instantiateWithWork policy (MirWork.unmetered checkWork verifyWork) body with
@@ -871,7 +874,7 @@ module internal MirAdmission =
                 && not violation.Suspensions.IsEmpty
                 ->
                 let semantic =
-                    boundaryConflicts checkWork _.Suspensions builtins authority.ContractStates source
+                    boundarySuspensionConflicts checkWork builtins authority.ContractStates source
 
                 MirTransforms.instantiateWithWork checkWork None builtins source
                 |> Result.mapError InvariantViolation

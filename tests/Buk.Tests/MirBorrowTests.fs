@@ -1776,4 +1776,8 @@ type MirBorrowTests() =
             |> Helpers.get
             |> Pipeline.lower builtins
 
-        Assert.NotEmpty(Pipeline.semanticGenericRejectionsWithWork Production (MirWork.unmetered ignore ignore) generic)
+        // The head of the build's SemanticGeneric rejections is this boundary borrow conflict
+        // (a source violation with a borrow witness), not any other rejection.
+        match Pipeline.semanticGenericRejectionsWithWork Production (MirWork.unmetered ignore ignore) generic with
+        | SourceViolation violation :: _ -> Assert.NotEmpty violation.Borrows
+        | other -> failwithf "expected a boundary borrow conflict first, got %A" other
