@@ -70,10 +70,17 @@ type ThreadBoundaryTests() =
                 "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Set(change value: i32) { value = 42; }  func Consume(must_drop func take work() fails i32) { work() catch { _ => {}, }; } func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Run(in storage: Allocator): i32 fails AllocError { var value = 0; return ConsumeOutcome(take try Scope[i32](1, |scope| { match scope.Spawn(|| Set(change value)) { .Started => {}, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); }, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
         with
         // The scope body itself spawns: a helper receiving the scope and `change value` is
-        // SEM351 since G1b (fail-closed; tests/corpus/fail/memory-safety/g1b-rr09b-*). Inside
-        // the body the diagnostic names the child start that holds the capture (DIAG-003 item 16).
-        | Error(Helpers.Diagnosed diagnostics) ->
-            RuntimeSupport.expectUserRule "SEM202" "the borrow taken by the call to 'Spawn'" diagnostics
+        // SEM351 since G1b (fail-closed; tests/corpus/fail/memory-safety/g1b-rr09b-*). The child's
+        // Change reservation of the capture is a witnessed conflict (BORROW-WITNESS-001 T3.1,
+        // BP-R98). DIAG-003 item 16 names the captured `value`.
+        | Error(Helpers.Diagnosed [ diagnostic ]) ->
+            Assert.Equal("SEM202", diagnostic.Id)
+            Assert.True(diagnostic.Range.IsSome)
+
+            Assert.Equal(
+                "'value' is changed here while a structured child's reservation of it is still live",
+                diagnostic.Message
+            )
         | result -> failwithf "expected live scoped mutation rejection, got %A" result
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "BorrowCore")>]
@@ -83,9 +90,17 @@ type ThreadBoundaryTests() =
                 "thread-scope-overlapping-siblings"
                 "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Set(change value: i32) { value = 42; }  func Consume(must_drop func take work() fails i32) { work() catch { _ => {}, }; } func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Run(in storage: Allocator): i32 fails AllocError { var value = 0; return ConsumeOutcome(take try Scope[i32](2, |scope| { match scope.Spawn(|| Set(change value)) { .Started => {}, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; match scope.Spawn(|| Set(change value)) { .Started => {}, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; }, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
         with
-        // The scope body itself spawns (a helper receiving the scope is SEM351 since G1b).
-        | Error(Helpers.Diagnosed diagnostics) ->
-            RuntimeSupport.expectUserRule "SEM202" "the borrow taken by the call to 'Spawn'" diagnostics
+        // The scope body itself spawns (a helper receiving the scope is SEM351 since G1b). The
+        // second sibling's change meets the first child's reservation (T3.1, BP-R98); DIAG-003 item 16
+        // names the captured `value`.
+        | Error(Helpers.Diagnosed [ diagnostic ]) ->
+            Assert.Equal("SEM202", diagnostic.Id)
+            Assert.True(diagnostic.Range.IsSome)
+
+            Assert.Equal(
+                "'value' is changed here while a structured child's reservation of it is still live",
+                diagnostic.Message
+            )
         | result -> failwithf "expected overlapping scoped siblings rejection, got %A" result
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "BorrowCore")>]

@@ -317,6 +317,9 @@ module internal BorrowSolve =
         |> Option.orElseWith (fun () ->
             Map.tryFind loan reservations
             |> Option.map (fun reservation ->
+                // A reservation is no collected issue: its issue is synthesized from the reserved
+                // place and its reservation point (FN4 removed LoanIssue.Origin; the witness names
+                // the conflict by its place).
                 ({ Loan = loan
                    Place = reservation.Place
                    Kind = ExclusiveLoan

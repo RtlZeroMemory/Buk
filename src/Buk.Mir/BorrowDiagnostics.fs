@@ -150,8 +150,10 @@ module internal BorrowDiagnostics =
         sourceFunction, localOrigin, sourcePoint, statementTemporary, instantiation
 
     // A place's projections below its root as the source spells them (`.A.B`, `[0]`), as
-    // contract diagnostics print boundary paths. A field id with no single declared name, or
-    // a dynamic index, ends the printed path: a shorter path is honest, a guessed one is not.
+    // contract diagnostics print boundary paths. A field id with no single declared name, a
+    // dynamic index, an unbounded range (the whole-element sentinel a dynamic index or a case
+    // payload view lowers to) or a union case's payload (whose synthetic field no source can
+    // spell) ends the printed path: a shorter path is honest, a guessed one is not.
     let private placePath (body: UncheckedMir) (place: Place) =
         let names =
             lazy
@@ -170,11 +172,12 @@ module internal BorrowDiagnostics =
             | projection :: rest ->
                 let step =
                     match projection with
-                    | FieldProjection field
-                    | CaseFieldProjection(_, field) ->
-                        Map.tryFind field names.Value |> Option.map (fun name -> "." + name)
+                    | FieldProjection field -> Map.tryFind field names.Value |> Option.map (fun name -> "." + name)
                     | IndexProjection index -> Some $"[{index}]"
-                    | RangeProjection(start, finish) -> Some $"[{start}..{finish}]"
+                    | RangeProjection(start, finish) when finish <> System.UInt64.MaxValue ->
+                        Some $"[{start}..{finish}]"
+                    | RangeProjection _
+                    | CaseFieldProjection _
                     | AffineIndexProjection _
                     | AffineRangeProjection _ -> None
 

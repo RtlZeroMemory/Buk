@@ -380,8 +380,9 @@ suppress diagnostics. A stage that proves a repair attaches it to its diagnostic
 maybe-incorrect); fixes are never derived from rendered text. The CLI JSON writes
 each diagnostic's `severity` and `fixes`, and the service report's diagnostics carry
 the same facts, related spans with their labels included (BORROW-WITNESS-001 T3.5).
-Diagnostics are ordered by file, start, stage, id and then message, so the order is
-total.
+Diagnostics are ordered by file, start, stage, id and then message. Two diagnostics
+equal in all of these (they differ only in related spans or notes) keep their
+producer's order, which is deterministic (one solver, decision DS1).
 
 Tests cover typed structure, related ranges, rendering, CLI/LSP parity,
 malformed input, and explanation chains. Adversarial cases cover silently lost

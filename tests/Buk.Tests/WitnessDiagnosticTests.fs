@@ -3,7 +3,7 @@
 // What it does:
 // Pins the witness facts borrow diagnostics keep (unwitnessed conflicts, reservations, the
 // temporary a result outlives, the later use across an await), the proven CAN023 fix applied
-// and executed, the refusal of an ambiguous fix, total ordering and DTO/CLI JSON parity.
+// and executed, the refusal of an ambiguous fix, the message order tiebreak and DTO/CLI JSON parity.
 // Why and how:
 // Diagnostics never feed admission, so every repair an advice names is compiled and run; the
 // parity check reads the snapshot before-images, which the BorrowBaselineContract tests compare
@@ -200,9 +200,46 @@ type WitnessDiagnosticTests() =
 
         Assert.Equal("'temp' goes out of scope here while 'ys', which borrows from it, is still live", value.Message)
 
+    // T3.2 (review F1): a place path is printed only as the source spells it. A union case's
+    // payload (a synthetic field) and the whole-element range a dynamic index lowers to end the
+    // path, so `h.Slot` and `arr` are named, never `h.Slot.Item1` or `arr[0..18446744073709551615]`.
+    [<Fact>]
+    member _.``a place path ends at a case payload or a whole-element range``() =
+        let payload =
+            read "tests/borrow-matrix/g4b/a10-var-field-is-overwrite-inside.buk"
+            |> rejected
+            |> find "SEM202"
+
+        Assert.Equal("'h.Slot' is changed here while 't', which borrows from it, is still live", payload.Message)
+
+        Assert.Equal<string list>(
+            [ "'t' holds an exclusive borrow of 'h.Slot'"
+              "help: end that use of 't' before 'h.Slot' is changed, or borrow from 'h.Slot' again after it"
+              "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)" ],
+            payload.Notes
+        )
+
+        let messages =
+            read "tests/borrow-matrix/audit/b6/ai02-single-store-var-changed-by-call.buk"
+            |> rejected
+            |> List.filter (fun value -> value.Id = "SEM202")
+            |> List.map _.Message
+            |> List.sort
+
+        let changed item place =
+            $"'{place}' is changed here while '{item}', which borrows from it, is still live"
+
+        Assert.Equal<string list>(
+            List.sort (
+                List.replicate 6 (changed "a" "arr")
+                @ [ changed "a" "arr[1]"; changed "s" "arr[1]" ]
+            ),
+            messages
+        )
+
     // T3.2: equal positions, stages and ids are ordered by message, in either input order.
     [<Fact>]
-    member _.``diagnostic order is total``() =
+    member _.``equal positions are ordered by message``() =
         let diagnostic message =
             { Id = "SEM202"
               Category = Semantic

@@ -251,8 +251,9 @@ module Diagnostics =
     /// "error" on every route (CLI JSON and the service DTO read this one owner, T3.5).
     let severity (_: Diagnostic) = "error"
 
-    // The order is total (BORROW-WITNESS-001 T3.2): equal positions, stages and ids are ordered
-    // by their message, so the order never depends on the producers' schedule.
+    // BORROW-WITNESS-001 T3.2: equal positions, stages and ids are ordered by their message.
+    // Diagnostics equal in all of these (differing only in related spans or notes) keep their
+    // producer's order (a stable sort), which one solver fixes deterministically (DS1).
     let order diagnostics =
         diagnostics
         |> List.sortBy (fun value ->
