@@ -200,6 +200,10 @@ M = 'live-matrix-mark/tests/borrow-matrix/'
 for name in ['box-take/assign-field-valid', 'g4b2b4/field-store-product-valid', 'g4b2b4/field-store-token-valid']:
     adjudicate(M + name + '.buk', FIELD_REASON + 'the matrix case accepts 42 and its known-failure mark is removed.',
                FIELD_TWINS, FIELD)
+rows['qualification-residual/tests/borrow-matrix/evidence/direct-local-field-store.buk']['owner'] = FIELD
+adjudicate('qualification-residual/tests/borrow-matrix/evidence/direct-local-field-store.buk',
+           FIELD_REASON + 'the matrix case runs 42 natively and in an oracle build; its expectation moves from unsupported to accept 42.',
+           FIELD_TWINS, FIELD)
 adjudicate(R + 'rr21-token-reach-flow-insensitive.buk',
            'a write through a reassigned local reads the exact whole definitions that reach it (TokenReach.reachAt '
            'over BorrowRecovery.storesReaching); an unknown definition keeps the flow-insensitive fact, and HIR defers '
