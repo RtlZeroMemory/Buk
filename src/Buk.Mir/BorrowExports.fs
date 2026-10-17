@@ -372,6 +372,33 @@ module internal BorrowExports =
         else
             None
 
+    // TV-11: a stated contract that states no result fact leaves the result to the
+    // caller default, which follows the result into the whole value of every argument
+    // that can carry backing. That covers a returned backing only when its source is a
+    // parameter whose value holds no view: a token's referent (a MutView passed to a
+    // generic Replace, BP-R158) is not followed, so such a backing is still compared.
+    let private callerDefaultCovers
+        (recovery: BorrowRecoveryFacts)
+        canCarryBorrow
+        (function': MirFunction)
+        (inferred: Lazy<_>)
+        =
+        not (statesResultFact function'.Relations)
+        && (match inferred.Value |> Result.toOption |> Option.flatten with
+            | Some facts ->
+                facts
+                |> List.forall (function
+                    | Owned _ -> true
+                    | BackedBy({ Root = ResultRoot }, sources) ->
+                        sources
+                        |> List.forall (fun source ->
+                            BoundarySignature.item function'.HasReceiver source function'.Parameters
+                            |> Option.exists (fun parameter ->
+                                recovery.AllocationBackedTypes.Contains parameter.Type
+                                && not (canCarryBorrow Set.empty parameter.Type)))
+                    | _ -> false)
+            | None -> false)
+
     // The result relations a body infers are compared with its contract; retention is
     // checked store by store (rejectUnretainedStore in forwardLoans).
     let private verifyResultContract (context: ExportContext) =
@@ -392,28 +419,6 @@ module internal BorrowExports =
                 match block.Terminator with
                 | Some(MirReturn _) -> Some block
                 | _ -> None)
-
-        // TV-11: a stated contract that states no result fact leaves the result to the
-        // caller default, which follows the result into the whole value of every argument
-        // that can carry backing. That covers a returned backing only when its source is a
-        // parameter whose value holds no view: a token's referent (a MutView passed to a
-        // generic Replace, BP-R158) is not followed, so such a backing is still compared.
-        let callerDefaultCovers () =
-            not (statesResultFact function'.Relations)
-            && (match inferred.Value |> Result.toOption |> Option.flatten with
-                | Some facts ->
-                    facts
-                    |> List.forall (function
-                        | Owned _ -> true
-                        | BackedBy({ Root = ResultRoot }, sources) ->
-                            sources
-                            |> List.forall (fun source ->
-                                BoundarySignature.item function'.HasReceiver source function'.Parameters
-                                |> Option.exists (fun parameter ->
-                                    recovery.AllocationBackedTypes.Contains parameter.Type
-                                    && not (canCarryBorrow Set.empty parameter.Type)))
-                        | _ -> false)
-                | None -> false)
 
         let irreducible =
             if contractState = Some Unavailable || contractState = Some Explicit then
@@ -437,7 +442,7 @@ module internal BorrowExports =
              || (contractState = Some Explicit
                  && not context.ClosureOnly
                  && recovery.AllocationBackedTypes.Contains function'.ResultType
-                 && not (callerDefaultCovers ())))
+                 && not (callerDefaultCovers recovery canCarryBorrow function' inferred)))
             && not returned.IsEmpty
         then
             // Retention is checked store by store (rejectUnretainedStore in forwardLoans);

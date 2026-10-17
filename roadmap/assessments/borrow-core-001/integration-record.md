@@ -474,3 +474,18 @@ Production and `BUK_VERIFY=shadow-assert`:
   and closeout-b/sf-iterator-generic-step-scratch-escape. The census row
   `residual/generic-replace-template-empty-contract` is now TEMPLATE's repair in this sprint
   (adjudication script), no longer re-owned to CLOSEOUT-B.
+
+### EXITS `de15973fd` (BP-R193) and the size-ceiling lift
+
+- `d262c2ea7`: `--no-ff` merge of EXITS `de15973fd`. In `BorrowExports.verifyResultContract`, an
+  Explicit contract stating no relation, for an allocation-backed result with no view or callable and
+  an undetermined reading, goes to the caller default; a determined reading is still compared (SEM358).
+  Pin `run/borrow-core/bp-r193-thread-join-payload` (42). Conflicts: the census (scripts) and the
+  header of `g10b/sf-generic-replace-result-escape`, where both TEMPLATE and EXITS re-pinned SEM351 at
+  the caller; TEMPLATE's text is kept with one line naming BP-R193. TEMPLATE's
+  `sf-scratch-claim-token-put-valid` pin (accept 42) is kept.
+- `check` then failed "borrow functions stay within the size ceiling": TEMPLATE's TV-11
+  `callerDefaultCovers` plus EXITS's BP-R193 arm put `verifyResultContract` over 150 lines. As an
+  integration fix (the coordinator's standing order), `callerDefaultCovers` moves unchanged to a
+  module-level private function taking the recovery, `canCarryBorrow`, the function and the lazy
+  inference; it is still evaluated only at the same `&&` operand.
