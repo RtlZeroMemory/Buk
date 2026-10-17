@@ -229,13 +229,10 @@ type WitnessDiagnosticTests() =
         let changed item place =
             $"'{place}' is changed here while '{item}', which borrows from it, is still live"
 
-        Assert.Equal<string list>(
-            List.sort (
-                List.replicate 6 (changed "a" "arr")
-                @ [ changed "a" "arr[1]"; changed "s" "arr[1]" ]
-            ),
-            messages
-        )
+        // DIAG-003 item 23 (oneReportPerBorrow): the conflicts of one borrow are one report at the
+        // earliest located conflict; the later ones, including the whole-element `arr[1]` reports,
+        // become its related notes.
+        Assert.Equal<string list>([ changed "a" "arr" ], messages)
 
     // T3.2: equal positions, stages and ids are ordered by message, in either input order.
     [<Fact>]
