@@ -543,6 +543,7 @@ type BorrowBaselineProductionTests() =
       InlineData("wrong-category");
       InlineData("compiler-invariant");
       InlineData("wrong-count");
+      InlineData("unfolded-conflicts");
       InlineData("accepted");
       InlineData("wrong-admission");
       InlineData("accepted-admission");
@@ -555,11 +556,14 @@ type BorrowBaselineProductionTests() =
               FileId = None
               Range = None
               Message = "bounded result neighbor"
-              Related = []
+              Related =
+                [ { Span = TextRange.create 0 1
+                    Label = "the same borrow also conflicts here" } ]
               Fixes = []
               Notes = [] }
 
-        let diagnostics = List.replicate 8 diagnostic
+        // One report per borrow (DIAG-003 item 23): the control's conflicts fold into one SEM202.
+        let diagnostics = [ diagnostic ]
         let admission = Error "MIR061 conflicting imported boundary relation"
         let ready = Error(UserDiagnostics diagnostics)
         Assert.True(overlapAdmissionMatches admission && overlapSessionMatches ready)
@@ -574,7 +578,9 @@ type BorrowBaselineProductionTests() =
                 admission,
                 Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Category = Invariant })))
             | "compiler-invariant" -> admission, Error(CompilerInvariantFailure "MIR051 unrelated invariant")
-            | "wrong-count" -> admission, Error(UserDiagnostics(List.tail diagnostics))
+            | "wrong-count" -> admission, Error(UserDiagnostics(diagnostics @ diagnostics))
+            | "unfolded-conflicts" ->
+                admission, Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Related = [] })))
             | "accepted" -> admission, Ok()
             | "wrong-admission" -> Error "MIR051 unrelated invariant", ready
             | "accepted-admission" -> Ok(), ready
