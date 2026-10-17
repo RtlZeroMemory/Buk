@@ -10846,6 +10846,126 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-wrap-outer-list-valid\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/dq13-nested-take-transfer-conflict.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/dq13-nested-take-transfer-conflict.buk",
+      "variant": "retained",
+      "inputSha256": "cb50ab2e1d5cd6d6925595dc7dff63fe13563b7f486a73aeb70decd72fe98b33",
+      "sourceSha256": "e56d6205d2f852a5b88341acb38d3bb04b1d4ae0cc27de6cfde7446f4b5e980a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~dq13-nested-take-transfer-conf\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/dq13-take-transfer-argument-conflict.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/dq13-take-transfer-argument-conflict.buk",
+      "variant": "retained",
+      "inputSha256": "7da2aecee15382b06584c633fdfa4833d1322cb34c99cff0e6d2090ab026e128",
+      "sourceSha256": "a30881b92bbc0d5ecca48dca086b59aa5c743a052f6682771334508945abc076",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~dq13-take-transfer-argument-co\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/dq13-take-transfer-returned-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/dq13-take-transfer-returned-local.buk",
+      "variant": "retained",
+      "inputSha256": "9949e9f162e53eda0d792875a89e60b9af499aaa5fb75cbb39d86b5b65419987",
+      "sourceSha256": "3dc6e0e32a5a42c8b4d78c4d31b2e881fecf5d4986333665633ac4ffdac9a895",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~dq13-take-transfer-returned-lo\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/dq13-nested-take-transfer-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/dq13-nested-take-transfer-valid.buk",
+      "variant": "retained",
+      "inputSha256": "bd2b795cdff613386123b312116be5f196a223255234ba88133a0b1b7c8e15af",
+      "sourceSha256": "6e8257859d681d0ab0d3b03763b9436c12dd0754792b64c740d54377eaf22669",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~dq13-nested-take-transfer-vali\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/dq13-take-transfer-then-look-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/dq13-take-transfer-then-look-valid.buk",
+      "variant": "retained",
+      "inputSha256": "4e141d550a6fef5785b893d48c58ebfbd0c49d0eb7a17d29563f09c89b424289",
+      "sourceSha256": "3fc71dd96832b221f6db4a9df5041c8d9c591fab9e18fcca179fc7d0e9627601",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~dq13-take-transfer-then-look-v\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -13557,23 +13677,38 @@
       },
       "censusKind": "diagnostic-stage",
       "rowKind": "historical-candidate",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/run/borrow-precision/dq13-take-transfer-then-look-valid.buk",
+        "tests/corpus/run/borrow-precision/dq13-nested-take-transfer-valid.buk",
+        "tests/corpus/fail/borrow-precision/dq13-take-transfer-argument-conflict.buk"
+      ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/dq13-nested-take-transfer-conflict.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "the borrow transferred through two Take calls meets View(a) (SEM125)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/dq13-take-transfer-returned-local.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "the transferred borrow of a local array is returned (SEM351)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "DQ-13 (routed from DIAG to REPAIRS, the exactMaterialization owner; REPAIR inside today's contract): `Two(Pass(take Ex(change a)), View(a))` and its sound twin with View(b) were both SEM351 (MIR061 'borrowed result requires direct immutable storage') at Pass's argument entry: BorrowForwarding.argumentConsumesTake counted a Take argument as consumed only when the callee neither transfers nor retains it, and Pass transfers it. A transfer at an invoke now counts when the invoke's success value materializes the borrowed result again (materializedBorrowedCalls follows a result that lends nothing into its arguments), so every entry that reads Pass's result checks the borrow. d12 is now one located SEM125 (the argument conflict); the twins run 42 natively and in an oracle build. Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -49339,7 +49474,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 584,
-    "canonicalCases": 397,
+    "canonicalCases": 402,
     "applicableOpenSourceRows": 420,
     "linkedOpenObligationIds": 420,
     "nonCensusSourceRows": 164,
@@ -49354,10 +49489,10 @@
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 144,
+      "programme-owned": 145,
       "residual": 8,
       "shrinkage": 0,
-      "unassigned": 432
+      "unassigned": 431
     }
   }
 }

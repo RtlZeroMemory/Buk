@@ -191,6 +191,25 @@ if R4_KEY in rows:
 else:
     report.append('absent on this branch: ' + R4_KEY + ' (RELATIONS adds it; R4 evidence is in ' + RECORD + ')')
 
+DQ13_KEY = 'backlog/DQ-13'
+DQ13 = ("DQ-13 (routed from DIAG to REPAIRS, the exactMaterialization owner; REPAIR inside today's contract): "
+        "`Two(Pass(take Ex(change a)), View(a))` and its sound twin with View(b) were both SEM351 (MIR061 'borrowed "
+        "result requires direct immutable storage') at Pass's argument entry: BorrowForwarding.argumentConsumesTake "
+        "counted a Take argument as consumed only when the callee neither transfers nor retains it, and Pass transfers "
+        "it. A transfer at an invoke now counts when the invoke's success value materializes the borrowed result again "
+        "(materializedBorrowedCalls follows a result that lends nothing into its arguments), so every entry that reads "
+        "Pass's result checks the borrow. d12 is now one located SEM125 (the argument conflict); the twins run 42 "
+        "natively and in an oracle build.")
+if DQ13_KEY in rows:
+    adjudicate(DQ13_KEY, 'REPAIR', DQ13,
+               refs=[RP + 'dq13-take-transfer-then-look-valid.buk', RP + 'dq13-nested-take-transfer-valid.buk',
+                     FP + 'dq13-take-transfer-argument-conflict.buk'],
+               twins=[{'caseId': FP + 'dq13-nested-take-transfer-conflict.buk', 'mechanism': 'DQ-13',
+                       'distinction': 'the borrow transferred through two Take calls meets View(a) (SEM125)',
+                       'reviewed': False},
+                      {'caseId': FP + 'dq13-take-transfer-returned-local.buk', 'mechanism': 'DQ-13',
+                       'distinction': 'the transferred borrow of a local array is returned (SEM351)', 'reviewed': False}])
+
 # The R4 neighbour, first carried by the coordinator (BP-R141), repaired after rev-repairs-r1 P2 (BP-R167).
 RES_KEY = 'repairs-residual/r4-wrap-outer-list-valid-SEM351'
 RES_CASE = RP + 'r4-wrap-outer-list-valid.buk'

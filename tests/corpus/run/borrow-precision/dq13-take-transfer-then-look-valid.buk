@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// DQ-13 valid twin: Ex's borrowed result moved by Take into Pass, whose result transfers it and is read
+// by Look in Two; the entries that read Pass's result check the borrow (BorrowForwarding.argumentConsumesTake).
+module Main;
+func Ex(change a: [u8; 4]): MutableSpan[u8] { return a.AsMutableSpan(); }
+func Pass(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+func Two(m: MutableSpan[u8], v: Span[u8]): i32 { return 42; }
+func View(a: [u8; 4]): Span[u8] { return a.AsSpan(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [1; 4]; var b: [u8; 4] = [2; 4];
+    return Two(Pass(take Ex(change a)), View(b));
+}
