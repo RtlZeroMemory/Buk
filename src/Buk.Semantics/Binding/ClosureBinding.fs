@@ -557,8 +557,17 @@ module internal ClosureBinding =
                 children ()
                 nestedDemand <- previous
 
-            BoundFlow.changedReceiver exclusiveView expression
-            |> Option.iter (captureRoot Change None origin)
+            match expression.Kind with
+            // Set and Replace write the referent of their token: a directly held token is
+            // captured by Look, which lends that authority (language/callables.md, OD2b), as a
+            // field write through it is; a token reached through a field follows captureWrite.
+            | BoundBinary(receiver, (BoundViewSet | BoundViewReplace), _) ->
+                match receiver.Kind with
+                | BoundLocal local -> capture local Look None origin
+                | _ -> captureWrite origin receiver
+            | _ ->
+                BoundFlow.changedReceiver exclusiveView expression
+                |> Option.iter (captureRoot Change None origin)
 
             match expression.Kind with
             | BoundLocal local -> capture local Look None origin
