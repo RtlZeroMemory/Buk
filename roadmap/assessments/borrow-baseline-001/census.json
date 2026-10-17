@@ -143,11 +143,11 @@
     },
     {
       "path": "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
-      "sha256": "01ba7dbfc2b9c61b5a30eb3f047f174abaafae5438a83dfd4c0fa19a38d1ab57"
+      "sha256": "96d40305512f00b8504cdaf5765cb79b64769936f183fcf9702d0cfc02b0cfd7"
     },
     {
       "path": "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
-      "sha256": "523dda8c8d50cc03fd8d56a9c543d0e925111fe475a87624bcc72a7d7e1494a7"
+      "sha256": "82a056abff524a77c611c2f0eedb7f124b17d0020c53fa7ad8c0f810c0353f08"
     },
     {
       "path": "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
@@ -11919,6 +11919,206 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-precision/fn2-look-token-two-token-bound-exchange\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/ba11-g10r2-default-view-generic-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/ba11-g10r2-default-view-generic-write.buk",
+      "variant": "retained",
+      "inputSha256": "2651f64621e312f0653c485f7368a6088b183522f3969f11e03641a36165c6fa",
+      "sourceSha256": "f53c5377f5a813c2e1c1225652e13d2c8948437b0b47e03c895d789b9d06e5b6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-precision/ba11-g10r2-default-view-generic-write\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/ba11-g10r2-default-view-scratch-box.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/ba11-g10r2-default-view-scratch-box.buk",
+      "variant": "retained",
+      "inputSha256": "6180003b397c40a8b8fd6350ec4290c9c7aa55c11ee4f3115b95cd28c85c9b5c",
+      "sourceSha256": "bacd1d054e1277f2c7ec8425663af36c8fa2647220816be3700f67bb72603b8f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-precision/ba11-g10r2-default-view-scratch-box\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/ba11-g10r2-default-view-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/ba11-g10r2-default-view-write.buk",
+      "variant": "retained",
+      "inputSha256": "52c1a60ea8da9f711994d28161c07f60b0c0eac7d77ad145375539d31079f524",
+      "sourceSha256": "f99e6ffa53d0e4e68e62e5e1dae41c5a7991c429f0c823a12ef34e153208c0a0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-precision/ba11-g10r2-default-view-write\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/ba11-g10r2-nested-view-generic-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/ba11-g10r2-nested-view-generic-write.buk",
+      "variant": "retained",
+      "inputSha256": "a3878ca6874f7610ea5387c5a00b13fe7aec1f03c46f7d2a1f6129a11934bed6",
+      "sourceSha256": "b1c6ebc708e829ad917c3326dba5897415059da1313b6dde5defe3fc5c90aeee",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-precision/ba11-g10r2-nested-view-generic-write\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-fix-g10r2/default-view.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-fix-g10r2/default-view.buk",
+      "variant": "retained",
+      "inputSha256": "d7f91672c877b5c209c7ab9946f2d40e54a3f265ab9734637f050699651bddd9",
+      "sourceSha256": "c0eba56180e433c4bba09cab03ac4a3c4f99bbde407d66ecd4fc5fe14a663ba7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-fix-g10r2/default-view\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-fix-g10r2/nested-view-transfer.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-fix-g10r2/nested-view-transfer.buk",
+      "variant": "retained",
+      "inputSha256": "a2c9107d9f30ea3d681a0f9ca1688ed570b5128eb65cb936898ce736166f2feb",
+      "sourceSha256": "38d301532d546358d82c1b82e08ae74cb433271b6c8d290b7c7819e68079883c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-fix-g10r2/nested-view-transfer\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/ba11-g10r2-default-view-generic.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/ba11-g10r2-default-view-generic.buk",
+      "variant": "retained",
+      "inputSha256": "9bff7ea5b08017137c21353aa051d2c7e1aaf56599d602d504a03987ea753ecc",
+      "sourceSha256": "144196d58daf66d66d3b6973008e548ab81b0aeb3ed8ec110dfeb0e2e16adb4c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-precision/ba11-g10r2-default-view-generic\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/ba11-g10r2-nested-view-generic.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/ba11-g10r2-nested-view-generic.buk",
+      "variant": "retained",
+      "inputSha256": "a39793be1f02a4da52109a17693cbbeb20263fa58754075ce7015f2c3e385f12",
+      "sourceSha256": "567ca14da1916e64c1f9eda5b02c25735480a42cfdfda19864d90bf5afe3436d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-precision/ba11-g10r2-nested-view-generic\"",
       "route": "source",
       "execution": null
     }
@@ -50256,7 +50456,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 583,
-    "canonicalCases": 441,
+    "canonicalCases": 449,
     "applicableOpenSourceRows": 419,
     "linkedOpenObligationIds": 419,
     "nonCensusSourceRows": 164,
