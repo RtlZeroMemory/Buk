@@ -11727,6 +11727,54 @@
       "execution": null
     },
     {
+      "id": "tests/corpus/fail/borrow-core/view-replace-result-inline-local-store.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/view-replace-result-inline-local-store.buk",
+      "variant": "retained",
+      "inputSha256": "39cb15b1f9904eb7180d302ca01b4edb9bf3295ad884a05f6e3b4deb5eee897b",
+      "sourceSha256": "afa7fd0ee899116512760205d44c7e549522d387900bc7d77bffdc78807b0509",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-replace-result-inline-loc\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/view-replace-result-inline-local-close.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/view-replace-result-inline-local-close.buk",
+      "variant": "retained",
+      "inputSha256": "70973c823294922387b7a0b7bcd65b9b51359b93716ccf600f871e9b00d218bb",
+      "sourceSha256": "f83731ed86171ef42863543916266daed99b8ccf4e5e0aec9790d8190fd0e93d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-replace-result-inline-loc\"",
+      "route": "source",
+      "execution": null
+    },
+    {
       "id": "roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk",
       "kind": "file",
       "path": "roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk",
@@ -50269,6 +50317,62 @@
       "historicalObservations": []
     },
     {
+      "id": "soundness/replace-result-retained-referent-backing",
+      "sourceKey": "soundness/replace-result-retained-referent-backing",
+      "sourceRecord": {
+        "sourceKey": "soundness/replace-result-retained-referent-backing",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BP-R160 (a): an inline `use r = slot.Replace(...)` stored into a list that outlives a scratch region was accepted on the integrated tree (native 42, oracle build 125 VIOLATION).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/view-replace-result-inline-local-store.buk",
+        "tests/corpus/run/borrow-core/view-replace-result-inline-local-close.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A MutView.Replace result is the owner moved out of the token's referent, so it keeps the allocation backing the referent holds, including what a call retained into the referent's container (BP-R160)."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 EXITS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "The allocation-backing recovery reached the Replace referent (the list `inner`) but did not follow the own-body retention (`inner.AddReserved(...)`) that put the scratch-backed claim there; that retention was visible only as a carrier loan on `inner`. Repair (BorrowRecovery.recoverLoadedLocal / recoverCallRetentions): the backing recovery follows own-body retentions into a loaded local, and an element retention keeps the retained value whole.",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R160)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/replace-result-retained-referent-backing"
+        ],
+        "reason": "Member record row (BP-R160), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
       "id": "internal/var-holder-field-box-get-view-MIR070",
       "sourceKey": "internal/var-holder-field-box-get-view-MIR070",
       "sourceRecord": {
@@ -51034,7 +51138,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 598,
-    "canonicalCases": 436,
+    "canonicalCases": 438,
     "applicableOpenSourceRows": 434,
     "linkedOpenObligationIds": 434,
     "nonCensusSourceRows": 164,
@@ -51045,7 +51149,7 @@
       "false-rejection": 126,
       "historical": 164,
       "internal-error": 77,
-      "soundness": 50,
+      "soundness": 51,
       "unclassified": 109
     },
     "partitionCounts": {
