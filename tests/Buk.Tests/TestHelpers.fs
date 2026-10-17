@@ -88,6 +88,23 @@ module internal RelationSolve =
 
         $"module Main; export func Main(): i32 {{ let a: [i32; 4] = [1; 4];\n{statements}    return 42; }}"
 
+    /// The span count the route tests use for liveSpansProgram.
+    let workBudgetSpans = 150
+
+    /// One function with `count` span borrows of one array, all read in reverse order at its
+    /// end: every pair of loans coexists, so the solve crosses the relation-work budget during
+    /// the solve (not at admission) once `count` is large enough (T2.6, review F1).
+    let liveSpansProgram count =
+        let borrows =
+            [ for index in 0 .. count - 1 -> $"    let s{index} = a.AsSpan();\n" ]
+            |> String.concat ""
+
+        let reads =
+            [ for index in count - 1 .. -1 .. 0 -> $"    t = t + Head(s{index});\n" ]
+            |> String.concat ""
+
+        $"module Main;\nfunc Head(values: Span[i32]): i32 {{ return values[0]; }}\nexport func Main(): i32 {{\n    let a: [i32; 4] = [1; 4];\n{borrows}    var t: i32 = 0;\n{reads}    return t - {count} + 42;\n}}\n"
+
 module internal Helpers =
     let get =
         function

@@ -8,7 +8,7 @@
 | Unblocks | generic async code that keeps a closure-typed payload across an await |
 | Decisions | none yet |
 | Profile | foundation |
-| Status | queued (bug stub) |
+| Status | implemented (fixed in MirAsync.primitive) on the TOTAL-MIR member branch of [BORROW-CORE-001](BORROW-CORE-001.md); lands with that sprint ([member matrix](../assessments/borrow-core-001/members/total-mir.md)) |
 
 > **Final Borrow Checker plan (accepted 13 October 2026):** member TOTAL of [BORROW-CORE-001](BORROW-CORE-001.md) (Sprint 2, task T2.13). Its internal-error census row (claim C34) closes with an executed regression; the acceptance below is unchanged.
 

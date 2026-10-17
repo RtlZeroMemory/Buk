@@ -1809,6 +1809,37 @@ type BorrowRelationTests() =
         )
 
     [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``relation solver refuses work past the budget as a typed capacity``() =
+        let shared count =
+            input
+                [ 0 ]
+                []
+                [ for index in 0 .. count - 1 ->
+                      { Loan = loan index
+                        Place = place index []
+                        Kind = SharedLoan
+                        Point = point 0 } ]
+                []
+                []
+                []
+                []
+
+        // The largest admitted width of this shape stays inside the work budget (8388608).
+        match Relations.solve (shared 4095) with
+        | Ok solved -> Assert.Equal(8386564, solved.Telemetry.WorklistOperations)
+        | Error capacity -> failwithf "expected an admitted solve, got %A" capacity
+
+        // One loan more crosses it during the solve: the first charge past the maximum is the
+        // typed refusal, never an escaping exception (BORROW-CORE-001 T2.6, review F1).
+        Assert.Equal(
+            Error
+                { Limit = "relation-work"
+                  Maximum = 8388608L
+                  Observed = 8388609L },
+            Relations.solve (shared 4096) |> Result.map ignore
+        )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
     member _.``crossing evidence is closed and requirements fail closed``() =
         let owner = place 1 []
         let at = point 0

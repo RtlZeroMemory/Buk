@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// TM-34 positive pin (BP-R154): `slot.Replace(take e)` over a List element is a fresh result owner, so
+// its result passes by take to a local consumer that reads it and drops it at its scope end; the old
+// value is neither stored nor returned. On origin/main 6383be76b this is the internal error MIR032
+// "implicit Take requires Copy"; the let-bound form already ran there.
+module Main;
+func Peek(take b: Box[i32]): i32 { return b.Get(); }
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    xs.AddReserved(Box[i32].Create(41, in: storage) catch { _ => trap, });
+    let e = Box[i32].Create(1, in: storage) catch { _ => trap, };
+    var h = xs.AsMutableSpan();
+    let v = match h.GetMutChecked(0) { .Some(slot) => Peek(take slot.Replace(take e)), .None => trap, };
+    return v + 1;
+}
