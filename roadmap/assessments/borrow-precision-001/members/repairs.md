@@ -27,7 +27,7 @@ Writers: REPAIRS-W1 (stopped at the usage limit, 2026-10-16), REPAIRS-W2 (BP-R13
 | E2 | corpus + BorrowMatrixSample under shadow-assert (BP-R142) | evidence | 5057/5067 (.../4e47d81b.../05_13_39); the 10 failures are DirectoryNotFound on native-link-evidence.json from the BP-R161 test-artifact prune during the run (infrastructure), rerun once: 12/12 (.../790dbab3.../06_55_00) | done |
 | E3 | full borrow-matrix snapshot vs int2/snap-base (BP-R157) | evidence | 3186 cases, 3 diffs: fx02 and runtime-v-body (base tool-error -> ok), rr15b-pull-item-kept-across-write (SEM202 kept; only the real conflict 31:5 remains); the 7 header-changed or new matrix cases of this branch compared through a base supplement (base -Bukc 6383be76b vs candidate, .buk/rep/snap-*-sup): 2 moves, rr15b and rr15d rejected/false-rejection -> accepted/ok (R1); g10b2 in-block, nopanic, read-before, one-branch, loop identical on both. The 11 total-verify cases in snap-base are int2-only (absent from this tree). No undocumented move | done |
 | E4 | job-count parity | evidence | not run: no width-dependent change (local predicates in copyForwarded, scanLocalBacking, exactMaterialization; the memo invalidation is keyed on the conformance list reference) | n/a |
-| E5 | `Slice=architecture`, `check` | evidence | architecture 192/192 (.../b4c965c0.../06_57_53); check at READY | open |
+| E5 | `Slice=architecture`, `check` | evidence | architecture 192/192 (.../b4c965c0.../06_57_53); check PASS after two behavior-neutral gate fixes (functionsNow split into scheduledVisits; readsContract names every terminator form, the catch-all the fact-producer gate refuses, inherited with EXITS 728524c42 and fixed differently on CORE-INT 3d2c8af0c) | done |
 
 ## Design note
 
