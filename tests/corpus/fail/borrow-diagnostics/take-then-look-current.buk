@@ -1,6 +1,7 @@
 // corpus: fail
-// expect-error: SEM117
-// BORROW-DIAGNOSTICS-001: take-then-look-current.
+// expect-error: SEM125
+// BORROW-DIAGNOSTICS-001: take-then-look-current. A Take retires its owner after the whole call binds
+// (DQ-14): the sibling Look is the call's conflicting authority.
 module Main;
 @move_only struct Token { V: i32; }
 func Pick(take x: Token, y: Token): i32 { return y.V; }

@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM125 @ 13:5
+// DQ-14 unsafe twin: two Takes of one owner in one call.
+module Main;
+func Pick(take a: List[u8], b: List[u8]): i32 { return 42; }
+func PickTwo(take a: List[u8], take b: List[u8]): i32 { return 42; }
+func PickChange(take a: List[u8], change b: List[u8]): i32 { return 42; }
+export func Main(in storage: Allocator): i32
+{
+    var buffer = List[u8].Create(2) catch { _ => trap, };
+    var other = List[u8].Create(2) catch { _ => trap, };
+    return PickTwo(take buffer, take buffer);
+}

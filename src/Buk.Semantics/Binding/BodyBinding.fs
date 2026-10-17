@@ -4669,6 +4669,12 @@ module internal BodyBinding =
 
                         let seen = ArgumentBinding.createImplicitSelection ()
 
+                        // An explicit Take retires its binding once the whole call has bound, so
+                        // a sibling argument that names the same binding binds too and MIR's
+                        // ArgumentAuthority reports the call's conflicting authority (SEM125),
+                        // not a retired name (DQ-14).
+                        let pendingRetirements = ResizeArray<unit -> unit>()
+
                         let bindArgumentCore index expectedMode expectedArgumentType syntax =
                             let _, operand = ArgumentBinding.passing syntax
 
@@ -4873,7 +4879,11 @@ module internal BodyBinding =
                                             "field transfer requires consuming its single-field owner"
                                     )
                                 | _ -> Ok value)
-                            |> Result.map (ArgumentBinding.retireExplicit bodyState expectedMode syntax)
+                            |> Result.map (fun value ->
+                                pendingRetirements.Add(fun () ->
+                                    ArgumentBinding.retireExplicit bodyState expectedMode syntax value |> ignore)
+
+                                value)
                             |> Result.mapError (fun problem ->
                                 if problem.Id <> "SEM019" then
                                     problem
@@ -5024,7 +5034,13 @@ module internal BodyBinding =
 
                         let rec bindAll values =
                             match values with
-                            | [] -> bindImplicit 0
+                            | [] ->
+                                bindImplicit 0
+                                |> Result.map (fun bound ->
+                                    for retire in pendingRetirements do
+                                        retire ()
+
+                                    bound)
                             | (index, value) :: remaining ->
                                 let mode = parameterModes[index]
                                 let type' = parameterTypes[index]

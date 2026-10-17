@@ -1,7 +1,8 @@
 // deps: Std.Kernel, Std.Memory
 // corpus: fail
-// expect-error: SEM117
-// BORROW-DIAGNOSTICS-001: current source-order retirement control; original RR30b retained.
+// expect-error: SEM125
+// BORROW-DIAGNOSTICS-001: source-order retirement control; original RR30b retained. A Take retires
+// its owner after the whole call binds (DQ-14), so the sibling Look is the call's conflicting authority.
 module Main;
 import Std.Kernel.{Rejected};
 import Std.Memory.{BoundsError};

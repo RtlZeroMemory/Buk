@@ -574,7 +574,10 @@ module internal HirOwnershipVerification =
 
         // Argument checking starts after any separately evaluated receiver/index.
         // Capturing the enclosing state here would resurrect owners consumed by
-        // those expressions before the payload is checked.
+        // those expressions before the payload is checked. A retiring Take retires its
+        // owner once every argument is checked, as the binder does (DQ-14): a sibling
+        // argument that names the same owner is the call's conflicting authority, which MIR
+        // reports (ArgumentAuthority, SEM125), not a use of a retired local.
         let arguments available (values: HirExpression list) =
             match authorityConflict values with
             | Some problem -> Error problem
@@ -583,7 +586,7 @@ module internal HirOwnershipVerification =
                 |> List.fold
                     (fun state (argument: HirExpression) ->
                         state
-                        |> Result.bind (fun available ->
+                        |> Result.bind (fun (available, retiring) ->
                             match argument.Kind with
                             | HirPass(_, mode, retires, _, passed) ->
                                 let retiringOwner =
@@ -594,9 +597,9 @@ module internal HirOwnershipVerification =
                                 ownershipExpression deferred required locals available passed
                                 |> Result.bind (fun available ->
                                     match mode, retires, passed.Kind, retiringOwner with
-                                    | Take, true, _, Some local -> retireOwnedLocal available local
+                                    | Take, true, _, Some local -> Ok(available, local :: retiring)
                                     // A non-retiring Take of a Copy value copies it: a read.
-                                    | Take, false, _, _ when isCopy passed.Type -> Ok available
+                                    | Take, false, _, _ when isCopy passed.Type -> Ok(available, retiring)
                                     | Take, false, HirLocal _, _ -> Error "HIR027 implicit Take requires Copy"
                                     | Take, false, HirField _, _ when
                                         HirExpressionVerification.freshProjection
@@ -605,14 +608,20 @@ module internal HirOwnershipVerification =
                                             isMustDrop
                                             passed
                                         ->
-                                        Ok available
+                                        Ok(available, retiring)
                                     | Take, _, HirField _, _ -> Error "HIR027 field Take requires place analysis"
                                     | Take, true, _, _ -> Error "HIR027 retiring Take requires a local"
                                     | Look, true, _, _
                                     | Change, true, _, _ -> Error "HIR027 non-Take argument retires"
-                                    | _ -> Ok available)
+                                    | _ -> Ok(available, retiring))
                             | _ -> Error "HIR027 call argument has no passing form"))
-                    (Ok available)
+                    (Ok(available, []))
+                |> Result.bind (fun (available, retiring) ->
+                    retiring
+                    |> List.rev
+                    |> List.fold
+                        (fun state local -> state |> Result.bind (fun available -> retireOwnedLocal available local))
+                        (Ok available))
 
         match expression.Kind with
         | HirLocal local when available.Contains local -> Ok available
