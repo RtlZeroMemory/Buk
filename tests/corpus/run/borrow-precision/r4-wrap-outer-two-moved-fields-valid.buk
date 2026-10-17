@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// R4n valid twin (rev-repairs r2 q9): Wrap returns P3(take l, take m, a); both moved Lists' backings route to their own paths.
+module Main;
+struct Trio { A: Span[u32]; L: List[u32]; M: List[u32]; }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func P3(take l: List[u32], take m: List[u32], a: Span[u32]): Trio { return Trio { A: a, L: take l, M: take m }; }
+func Wrap(a: Span[u32], take m: List[u32], in storage: Allocator): Trio { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(40); return P3(take l, take m, a); }
+export func Main(in storage: Allocator): i32 { let x: [u32; 1] = [1]; var m = List[u32].Create(4) catch { _ => panic, }; m.AddReserved(1); let t = Wrap(x.AsSpan(), take m); return i32.Truncate(Head(t.L.AsSpan()) + Head(t.M.AsSpan()) + Head(t.A)); }

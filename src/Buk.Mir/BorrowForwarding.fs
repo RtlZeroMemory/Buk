@@ -2205,10 +2205,13 @@ module internal BorrowForwarding =
     // A Take argument consumes a borrowed result the callee neither transfers nor
     // retains, or one it retains where the call's retention (callRetentions) issues
     // the result's loans into the retaining target (G10B2: an allocation-backed owner
-    // stored by a helper into a Change parameter).
+    // stored by a helper into a Change parameter), or one it transfers into a result
+    // whose consumers materialize the borrowed result again (`transferMaterialized`,
+    // DQ-13), so that their own entries check it.
     let private argumentConsumesTake
         (directlyCarries: MirValue -> MirValue -> bool)
         (recordedRetention: MirValue -> bool)
+        (transferMaterialized: MirValue -> bool)
         (borrowed: MirValue)
         (signature: BoundarySignature)
         (relations: RelationDescriptor)
@@ -2225,7 +2228,8 @@ module internal BorrowForwarding =
             let retained =
                 RelationDescriptor.retentions signature relations |> List.exists namesInput
 
-            not transfers && (not retained || recordedRetention argument)
+            (not transfers || transferMaterialized argument)
+            && (not retained || recordedRetention argument)
 
         arguments
         |> List.indexed
@@ -2269,6 +2273,7 @@ module internal BorrowForwarding =
             argumentConsumesTake
                 directlyCarries
                 recordedRetention
+                (fun _ -> false)
                 borrowed
                 signature
                 relations
@@ -2280,9 +2285,26 @@ module internal BorrowForwarding =
         (directlyCarries: MirValue -> MirValue -> bool)
         (recordedRetention: MirValue -> bool)
         (borrowed: MirValue)
-        (terminator: MirTerminator option)
+        (block: MirBlock)
         =
-        terminatorCall context.Origins.Boundary terminator
+        let terminator = block.Terminator
+        let call = terminatorCall context.Origins.Boundary terminator
+
+        // An invoke's result is read through its success value: the transferred borrowed
+        // result is materialized again by every entry that reads that value
+        // (materializedBorrowedCalls follows a call result that lends nothing into its
+        // arguments), so those entries check it.
+        let transferMaterialized (_: MirValue) =
+            match call with
+            | Some(_, resultType, _, _, _) ->
+                materializedBorrowedCalls
+                    context
+                    { Kind = MirInvokeSuccess block.Id
+                      Type = resultType }
+                |> List.contains borrowed
+            | None -> false
+
+        call
         |> Option.map (fun (signature, _, relations, _, arguments) -> signature, relations, arguments)
         |> Option.orElseWith (fun () -> MirFacts.mutatorRetention terminator)
         |> Option.exists (fun (signature, relations, arguments) ->
@@ -2298,6 +2320,7 @@ module internal BorrowForwarding =
             argumentConsumesTake
                 directlyCarries
                 recordedRetention
+                transferMaterialized
                 borrowed
                 signature
                 relations
@@ -2363,7 +2386,7 @@ module internal BorrowForwarding =
             |> Map.values
             |> Seq.exists (fun block ->
                 terminatorBlockAt block
-                && consumedByTakeAtTerminator context directlyCarries recordedRetention borrowed block.Terminator)
+                && consumedByTakeAtTerminator context directlyCarries recordedRetention borrowed block)
 
         match instruction, borrowedCalls with
         | None, [ borrowed ] when initializationResult borrowed -> true
