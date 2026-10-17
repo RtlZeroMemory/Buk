@@ -1,0 +1,15 @@
+// RELATIONS finding (BP-R157 follow-up): Get() on a Box whose payload is not Copy (List[Span[u8]]) is an internal MIR061
+// 'invalid compiler-known view source' instead of a located user diagnostic (Get exists only for a Copy T); pre-existing on ffe430cce.
+// expect-verdict: unsupported current internal error MIR061 (invalid compiler-known view source), census row internal/box-get-noncopy-payload-MIR061
+// deps: Std.Kernel, Std.Memory
+module Main;
+func Id(take value: Box[List[Span[u8]]]): Box[List[Span[u8]]] { return value; }
+export func Main(in storage: Allocator): i32 {
+    var a: [u8; 2] = [42; 2];
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    l.AddReserved(a.AsSpan());
+    let b = Box[List[Span[u8]]].Create(take l) catch { _ => trap, };
+    let r = Id(take b);
+    let s = match r.Get().AsSpan().GetChecked(0) { .Some(v) => v, .None => trap, };
+    return 42;
+}

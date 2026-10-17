@@ -12113,6 +12113,36 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-precision/ba11-g10r2-nested-view-generic\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-precision-001/members/probes/box-get-noncopy-payload-MIR061.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-precision-001/members/probes/box-get-noncopy-payload-MIR061.buk",
+      "variant": "retained",
+      "inputSha256": "f210680b0cd5611874938ef21cd3772ad993b393a5574b097e21a770a7775d85",
+      "sourceSha256": "d9602224e6508c1fcdb8262268667af4c36cdda47367afb26124098b81e47e43",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error MIR061 (invalid compiler-known view source), census row internal/box-get-noncopy-payload-MIR061"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-precision-001/members/probes/box-get-noncopy-payload-MIR061.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -49741,6 +49771,64 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "internal/box-get-noncopy-payload-MIR061",
+      "sourceKey": "internal/box-get-noncopy-payload-MIR061",
+      "sourceRecord": {
+        "sourceKey": "internal/box-get-noncopy-payload-MIR061",
+        "sourcePath": "roadmap/assessments/borrow-precision-001/members/relations.md",
+        "historicalDescription": "BORROW-PRECISION-001 RELATIONS finding (internal error, carried).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR061"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-precision-001/members/probes/box-get-noncopy-payload-MIR061.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "MutView and Box access",
+        "text": "Get() exists only for a Copy T and returns a copy; a non-Copy payload has no Get."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RELATIONS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Get() on a Box whose payload is not Copy (Box[List[Span[u8]]]) fails closed with the internal MIR061 \"invalid compiler-known view source\" instead of a located user diagnostic (Get exists only for a Copy T, language/borrowing.md). Pre-existing on ffe430cce (same MIR061 there); found by RELATIONS while probing the BP-R157 g10r2 moves. No wrong code. Carried: REPAIR inside the current contract (the binder or the MIR view-source check must report the non-Copy Get as a located error); the verifier is not weakened.",
+        "trigger": "BORROW-PRECISION-001 RELATIONS (carried)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "located-user-diagnostic",
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/box-get-noncopy-payload-MIR061"
+        ],
+        "reason": "Member record row for the census join, added by RELATIONS.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -50443,10 +50531,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 583,
-    "canonicalCases": 449,
-    "applicableOpenSourceRows": 419,
-    "linkedOpenObligationIds": 419,
+    "sourceRows": 584,
+    "canonicalCases": 450,
+    "applicableOpenSourceRows": 420,
+    "linkedOpenObligationIds": 420,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -50454,12 +50542,12 @@
       "experiment": 1,
       "false-rejection": 126,
       "historical": 164,
-      "internal-error": 66,
+      "internal-error": 67,
       "soundness": 47,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 140,
+      "programme-owned": 141,
       "residual": 8,
       "shrinkage": 0,
       "unassigned": 435

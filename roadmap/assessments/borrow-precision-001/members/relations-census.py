@@ -273,6 +273,61 @@ OPTIONAL = {
         [FAIL + RAS + 'look-holder-forward-h2-excl.buk', FAIL + RAS + 'look-holder-forward-h3-visible.buk']),
 }
 
+# Rows RELATIONS adds (coordinator order, 2026-10-17): carried internal errors found by this member.
+PROBE = 'roadmap/assessments/borrow-precision-001/members/probes/box-get-noncopy-payload-MIR061.buk'
+NEW_ROWS = [
+    ('internal/box-get-noncopy-payload-MIR061', 'internal-error',
+     'Get() on a Box whose payload is not Copy (Box[List[Span[u8]]]) fails closed with the internal MIR061 '
+     '"invalid compiler-known view source" instead of a located user diagnostic (Get exists only for a Copy T, '
+     'language/borrowing.md). Pre-existing on ffe430cce (same MIR061 there); found by RELATIONS while probing the '
+     'BP-R157 g10r2 moves. No wrong code. Carried: REPAIR inside the current contract (the binder or the MIR '
+     'view-source check must report the non-Copy Get as a located error); the verifier is not weakened.',
+     [PROBE]),
+]
+present_rows = {row['id'] for row in census['rows']}
+case_ids = {case['id'] for case in census['cases']}
+for row_id, kind, reason, refs in NEW_ROWS:
+    for ref in refs:
+        if ref in case_ids:
+            continue
+        with open('.buk/census/relations-new-paths.json', 'w', encoding='utf-8') as handle:
+            json.dump([ref], handle)
+        subprocess.run(['pwsh', '-NoProfile', '-Command',
+                        f'pwsh ./tools/borrow-matrix.ps1 census -Path {ref} -CensusPaths .buk/census/relations-new-paths.json '
+                        '-Output .buk/census/relations-new-projection.json'], check=True, capture_output=True)
+        with open('.buk/census/relations-new-projection.json', encoding='utf-8-sig') as handle:
+            fresh = {case['id']: case for case in json.load(handle)['cases']}[ref]
+        census['cases'].append({'id': ref, 'kind': 'file', 'path': ref, 'variant': 'retained',
+                                'inputSha256': fresh['inputSha256'], 'sourceSha256': fresh['sourceSha256'],
+                                'header': fresh['header'],
+                                'reproductionCommand': 'pwsh ./tools/borrow-matrix.ps1 snapshot -Path ' + ref
+                                                       + ' -Output .buk/borrow-baseline-001/replay',
+                                'route': 'source', 'execution': None})
+        case_ids.add(ref)
+        report.append('case ' + ref)
+    if row_id in present_rows:
+        continue
+    census['rows'].append({
+        'id': row_id, 'sourceKey': row_id,
+        'sourceRecord': {'sourceKey': row_id,
+                         'sourcePath': 'roadmap/assessments/borrow-precision-001/members/relations.md',
+                         'historicalDescription': 'BORROW-PRECISION-001 RELATIONS finding (internal error, carried).',
+                         'historicalTree': None, 'historicalDiagnosticIds': ['MIR061']},
+        'censusKind': kind, 'rowKind': 'production', 'caseRefs': refs, 'historicalPins': [],
+        'contractArgument': {'path': 'language/borrowing.md', 'section': 'MutView and Box access',
+                             'text': 'Get() exists only for a Copy T and returns a copy; a non-Copy payload has no Get.'},
+        'unsafeTwinRefs': [], 'partition': 'programme-owned', 'owner': 'BORROW-PRECISION-001 RELATIONS',
+        'mechanism': {'verdict': 'REPAIR', 'reason': reason, 'trigger': 'BORROW-PRECISION-001 RELATIONS (carried)',
+                      'stdImpact': 'none'},
+        'status': 'open', 'openGaps': ['located-user-diagnostic', 'integration-executed-observation'],
+        'observations': [], 'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None, 'baseCommit': base,
+                             'sourceChanges': True, 'baseTree': git('rev-parse', base + '^{tree}').strip()},
+        'applicability': {'state': 'pending', 'candidateKind': kind, 'censusRefs': [row_id],
+                          'reason': 'Member record row for the census join, added by RELATIONS.', 'reviewEvidence': None},
+        'historicalObservations': []})
+    report.append('added row ' + row_id)
+
 rows = {row['id']: row for row in census['rows']}
 ADJUDICATIONS.update({key: value for key, value in OPTIONAL.items() if key in rows})
 for key, (verdict, reason, paths) in ADJUDICATIONS.items():
@@ -288,8 +343,19 @@ for key, (verdict, reason, paths) in ADJUDICATIONS.items():
     report.append('adjudicated ' + key)
 
 # The counters the ledger recomputes from the case and row lists (the MERGE-BASE merge kept the other side's).
-census['provisionalAccounting']['canonicalCases'] = len(census['cases'])
-census['provisionalAccounting']['sourceRows'] = len(census['rows'])
+accounting = census['provisionalAccounting']
+accounting['sourceRows'] = len(census['rows'])
+accounting['canonicalCases'] = len(census['cases'])
+open_rows = [row for row in census['rows'] if row['applicability']['state'] != 'non-census' and row['status'] == 'open']
+accounting['applicableOpenSourceRows'] = len(open_rows)
+accounting['linkedOpenObligationIds'] = len({link for row in open_rows for link in row['applicability']['censusRefs']})
+accounting['nonCensusSourceRows'] = sum(1 for row in census['rows'] if row['applicability']['state'] == 'non-census')
+kinds = {}
+for row in census['rows']:
+    kinds[row['censusKind']] = kinds.get(row['censusKind'], 0) + 1
+accounting['candidateSourceRowsByKind'] = {kind: kinds.get(kind, 0) for kind in accounting['candidateSourceRowsByKind']}
+for partition in accounting['partitionCounts']:
+    accounting['partitionCounts'][partition] = sum(1 for row in census['rows'] if row['partition'] == partition)
 
 with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
     json.dump(census, handle, indent=2, ensure_ascii=False)
