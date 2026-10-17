@@ -1,0 +1,28 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM358 @ 13:5
+// R4n twin (rev-repairs r2 q2b): Wrap's stated contract omits the transfer of m into result.M; a scratch-backed m must not escape.
+module Main;
+struct Trio { A: Span[u32]; L: List[u32]; M: List[u32]; }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func P3(take l: List[u32], take m: List[u32], a: Span[u32]): Trio { return Trio { A: a, L: take l, M: take m }; }
+func Wrap(a: Span[u32], take m: List[u32], in storage: Allocator): Trio [borrows(result.A, a), backed_by(result.L, storage)]
+{
+    var l = List[u32].Create(4) catch { _ => panic, };
+    l.AddReserved(1);
+    return P3(take l, take m, a);
+}
+export func Main(in storage: Allocator): i32
+{
+    let x: [u32; 1] = [1];
+    var k = List[u32].Create(1) catch { _ => panic, };
+    k.AddReserved(0);
+    var out = Wrap(x.AsSpan(), take k);
+    scratch 256 as temp
+    {
+        var m = List[u32].Create(4, in: temp) catch { _ => panic, };
+        m.AddReserved(41);
+        out = Wrap(x.AsSpan(), take m);
+    }
+    return i32.Truncate(Head(out.M.AsSpan()) + 1);
+}

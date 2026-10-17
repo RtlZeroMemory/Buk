@@ -239,7 +239,7 @@ export interface Iterator
         change self,
         using discharge: D,
         in storage: Allocator,
-    ): List[Self.Item] fails Self.Error | AllocError suspends [backed_by(result, storage)]
+    ): List[Self.Item] fails Self.Error | AllocError suspends [backed_by(result, storage, self)]
         requires D: Discharge[Self.Item]
     {
         return try await CollectIntoList[Self, D](change self, discharge: discharge, in: storage);

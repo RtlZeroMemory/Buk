@@ -55,6 +55,13 @@ module Hir =
 
     let fingerprint program = StructuralFingerprint.ofValue program
 
+    /// The structural identity of a verified program apart from its source ranges: two
+    /// programs that differ only in where their text sits (a repair that moves code, SVC011)
+    /// share it, while any other difference, which the lossy `dump` may print alike, does not.
+    let rangeInsensitiveFingerprint verified =
+        HirVerification.value verified
+        |> StructuralFingerprint.ofValueExcluding (fun runtimeType -> runtimeType = typeof<TextRange>)
+
     let dump verified =
         let program = HirVerification.value verified
 

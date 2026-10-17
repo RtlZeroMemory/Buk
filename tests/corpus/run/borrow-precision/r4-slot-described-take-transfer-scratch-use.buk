@@ -1,0 +1,27 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// R4 (BP-R137) g1: the slot result holding the scratch-backed List is used inside the block only;
+// SemanticGeneric and Instantiated now agree (shadow-assert).
+module Main;
+struct Pair[T] { A: Span[T]; L: List[T]; }
+interface Passer { func Pass(self, take l: List[u32], a: Span[u32]): Pair[u32] [relation result = .SharedFrom(a)]; }
+struct Plain { Value: i32; }
+conform Plain to Passer
+{
+    func Pass(self, take l: List[u32], a: Span[u32]): Pair[u32] { return Pair[u32] { A: a, L: take l }; }
+}
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func PassThrough[S](source: S, take l: List[u32], a: Span[u32]): Pair[u32] requires S: Passer { return source.Pass(take l, a); }
+func Make(x: Span[u32]): u32
+{
+    scratch 128 as temp
+    {
+        var l = List[u32].Create(4, in: temp) catch { _ => panic, };
+        let plain = Plain { Value: 1 };
+        var p = PassThrough(plain, take l, x);
+        p.L.AddReserved(41);
+        return Head(p.L.AsSpan()) + Head(p.A);
+    }
+}
+export func Main(): i32 { let x: [u32; 1] = [1]; return i32.Truncate(Make(x.AsSpan())); }

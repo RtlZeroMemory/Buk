@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// R4n: the Take-parameter List moved through a single-store local, then returned.
+module Main;
+struct Pair[T] { A: Span[T]; L: List[T]; }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func P(take l: List[u32], a: Span[u32]): Pair[u32] { return Pair[u32] { A: a, L: take l }; }
+func Wrap(take l: List[u32], a: Span[u32]): Pair[u32] { let q = P(take l, a); return q; }
+export func Main(in storage: Allocator): i32 { let x: [u32; 1] = [1]; var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(41); let p = Wrap(take l, x.AsSpan()); return i32.Truncate(Head(p.L.AsSpan()) + Head(p.A)); }

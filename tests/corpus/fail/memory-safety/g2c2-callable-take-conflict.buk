@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 16:5
 // Twin of tests/borrow-matrix/g2c2/callable-take-conflict.buk.
 // G2c2 neighbour: a Take callable is a retention source, so f keeps the loans of g's closure in the caller.
 module Main;

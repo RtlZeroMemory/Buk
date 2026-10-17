@@ -35,7 +35,7 @@ type ArgumentAuthorityTests() =
 
     let buildDiagnostics root =
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) -> diagnostics |> List.map _.Id
+        | Error(Helpers.Diagnosed diagnostics) -> diagnostics |> List.map _.Id
         | Ok _ -> []
         | result -> failwithf "expected user diagnostics or success, got %A" result
 
@@ -167,7 +167,7 @@ type ArgumentAuthorityTests() =
         let root = Helpers.tempSourcePackage source
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal<string list>([ "SEM125" ], diagnostics |> List.map _.Id |> List.distinct)
             Assert.All(diagnostics, fun diagnostic -> Assert.Equal("borrow", diagnostic.Stage))
         | result -> failwithf "expected MIR's SEM125, got %A" result
@@ -234,7 +234,7 @@ type ArgumentAuthorityTests() =
         let mirAdmitted =
             match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
             | Ok _ -> true
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Equal<string list>([ "SEM125" ], diagnostics |> List.map _.Id |> List.distinct)
                 false
             | result -> failwithf "MIR failed outside the argument rule: %A" result

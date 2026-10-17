@@ -982,6 +982,20 @@ module internal MirFacts =
         |> Set.ofList
         |> Set.union (body.Interfaces |> List.map _.SelfTypeId |> Set.ofList)
 
+    // A template's open value type (BP-R175, BP-R191): one of its type parameters, or an
+    // associated-type projection of one (`I.Item`), a non-concrete application with no
+    // layout of its own. A value of one is whatever an application substitutes.
+    let openTemplateType
+        (typeParameters: Set<TypeId>)
+        (typeApplications: Map<TypeId, MirTypeApplication>)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        typeId
+        =
+        typeParameters.Contains typeId
+        || (not (Map.containsKey typeId definitions)
+            && Map.tryFind typeId typeApplications
+               |> Option.exists (fun application -> not application.Concrete))
+
     let boundaryDefinition (facts: MirBoundaryTypeFacts) typeId =
         Map.tryFind typeId facts.Definitions
         |> Option.orElseWith (fun () ->
@@ -1140,6 +1154,11 @@ module internal MirFacts =
     let copyShape (definition: MirTypeDefinition) =
         ownershipRepresentation definition.Kind definition.InlineOpaque
         |> OwnershipObligations.copyShape definition.MoveOnlyRoot definition.MustDropRoot (storedMembers definition)
+
+    /// The write-authority shape of a MIR definition (OwnershipObligations.carriesWriteAuthority).
+    let writeAuthorityShape (definition: MirTypeDefinition) =
+        ownershipRepresentation definition.Kind definition.InlineOpaque
+        |> OwnershipObligations.writeAuthorityShape definition.Kind.IsMirCallable (storedMembers definition)
 
     /// The cleanup (MustDrop) shape of a MIR definition.
     let cleanupShape (definition: MirTypeDefinition) =

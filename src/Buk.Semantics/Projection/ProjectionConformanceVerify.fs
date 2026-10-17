@@ -1244,6 +1244,11 @@ module internal ProjectionConformanceVerify =
                                                 bound.HasReceiver
                                                 (actualParameters |> List.map _.TypeKey)
                                                 (projectedHoldsNoView byKey applications fixedArrays)
+                                                // A projected slot satisfies RE5, so its shared
+                                                // borrow of a writable place is always paired:
+                                                // the required exclusive partner witnesses
+                                                // writability for kind-for-kind refinement.
+                                                (fun _ -> false)
                                                 expected
                                                 completed
                                                 actual

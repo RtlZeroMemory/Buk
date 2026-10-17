@@ -1,0 +1,22 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM329 @ 14:5
+// R4 unsafe twin (rev-repairs-r1 r4u1): a scratch-backed List moved through Wrap is stored into an outer local.
+module Main;
+struct Pair[T] { A: Span[T]; L: List[T]; }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func P(take l: List[u32], a: Span[u32]): Pair[u32] { return Pair[u32] { A: a, L: take l }; }
+func Wrap(take l: List[u32], a: Span[u32]): Pair[u32] { return P(take l, a); }
+func Make(x: Span[u32], in storage: Allocator): u32
+{
+    var keep = List[u32].Create(1) catch { _ => panic, };
+    var out = Wrap(take keep, x);
+    scratch 128 as temp
+    {
+        var l = List[u32].Create(4, in: temp) catch { _ => panic, };
+        l.AddReserved(41);
+        out = Wrap(take l, x);
+    }
+    return Head(out.L.AsSpan()) + Head(out.A);
+}
+export func Main(in storage: Allocator): i32 { let x: [u32; 1] = [1]; return i32.Truncate(Make(x.AsSpan())); }

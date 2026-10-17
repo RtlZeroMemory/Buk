@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM125
+// CENSUS-TRIAGE probe for backlog/DQ-14: Pick(take buffer, buffer) should be the argument conflict SEM125, not SEM117.
+module Main;
+func Pick(take a: List[u8], b: List[u8]): i32 { return 42; }
+export func Main(in storage: Allocator): i32
+{
+    var buffer = List[u8].Create(2) catch { _ => trap, };
+    return Pick(take buffer, buffer);
+}

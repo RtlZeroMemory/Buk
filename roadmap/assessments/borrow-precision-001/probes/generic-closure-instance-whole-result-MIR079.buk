@@ -1,0 +1,12 @@
+// Not a corpus case: an internal compiler error cannot be a pin (BP-R129).
+// BORROW-PRECISION-001 JOINS census row internal/generic-closure-instance-whole-result-MIR079 (rev-a g02).
+// Program: valid (should run 42; the T = i32 form and the concrete Two[Span[u8]] form run 42).
+// Observed: MIR079 'invalid callable closure' at the Use[Span[u8]] instance, before and after FN3 class A. The closure's
+// relations at the instance carry a whole-result SharedBorrow(result, [a]) (beside result.A), which no atom of the
+// instance's callable reading (result.A, result.B.Some) covers, so CallableContract.admits refuses it. Build with deps Std.Kernel and Std.Memory.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Two[T] { A: Span[u8]; B: Option[T]; }
+func Mk[T](a: Span[u8]): Two[T] { return Two[T] { A: a, B: Option[T].None }; }
+func Use[T](): i32 { let x: [u8; 2] = [42; 2]; let f: func(Span[u8]): Two[T] = |a| Two[T] { A: a, B: Option[T].None }; let t = f(x.AsSpan()); return i32.From(Byte(t.A)); }
+export func Main(): i32 { return Use[Span[u8]](); }

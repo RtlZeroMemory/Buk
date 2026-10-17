@@ -1,10 +1,10 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM358
+// expect-verdict: reject SEM351
 // CLOSEOUT-B, the boundary of the TV-11 rule (BorrowExports.callerDefaultCovers): an imported generic SwapG
 // returns slot.Replace(take r), backed by a scratch list's element through the MutView token. The caller
-// default follows a token argument's value, not its referent's backing, so the application's stated empty
-// contract is still compared (SEM358). Accepting it was wrong code (oracle 125 VIOLATION) in a draft of the
-// TV-11 fix; BP-R158's sf-generic-replace-result-escape is the same program.
+// default follows a token argument's value, not its referent's backing, so a contract without a result fact
+// is still compared there. Since BP-R175 SwapG projects backed_by(result, slot) and the escape is SEM351 at
+// the caller. Accepting it was wrong code (oracle 125) in a draft of the TV-11 fix.
 module Main;
 import Lib.{State, Resource, ResourcePolicy, SwapG};
 func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError

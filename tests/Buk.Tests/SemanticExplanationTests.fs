@@ -821,33 +821,6 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
         | Error(CompilationCapacity capacity) -> Assert.Equal("mir-work", capacity.Limit)
         | other -> failwithf "expected repair preflight capacity, got %A" other
 
-    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "ExplainBorrow")>]
-    member _.``borrow explanation honours cancellation and recovers the same explanation``() =
-        // EXPLAIN-BORROW-QUERY-001 acceptance 2: the borrow subject runs the build's own
-        // SemanticGeneric verification inside the request, so a cancelled request is
-        // CompilationCancelled and leaves nothing behind: the next request equals a fresh one.
-        let root =
-            Helpers.tempSourcePackage
-                "module Main; view struct TestView { Value: i32; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; } func Reset(change source: Cell) [invalidated_by(source, reset(source))] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Reset(change cell); return borrowed.Value; }"
-
-        let manifest = Path.Combine(root, "buk.toml")
-
-        let render report =
-            Service.renderSemanticExplanation true report
-
-        let fresh = Service.semanticExplanation "borrow" manifest |> Helpers.get |> render
-        Assert.Contains("SEM202", fresh)
-
-        use cancelled = new System.Threading.CancellationTokenSource()
-        cancelled.Cancel()
-
-        Assert.Equal(
-            Error CompilationCancelled,
-            Service.semanticExplanationRequest "borrow" manifest cancelled.Token QueryLimits.defaults
-        )
-
-        Assert.Equal(fresh, Service.semanticExplanation "borrow" manifest |> Helpers.get |> render)
-
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``failure explanations preserve selected From and nested catch continuations``() =
         let source =

@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// rev-total-verify P3-5 (h1): a var holder's Option[Box] field matched and read through Get() fails closed with the
+// internal error MIR070 'invalid Copy read through View' (pre-existing on origin/main; the generic Bag[T] form
+// a2-tv19-box-unused too). Census row internal/var-holder-field-box-get-view-MIR070 (REPAIR, open).
+module Main;
+struct Bag { Item: Option[Box[i32]]; }
+export func Main(in storage: Allocator): i32
+{
+    let bx = Box[i32].Create(41, in: storage) catch { _ => trap, };
+    var b = Bag { Item: .Some(take bx) };
+    let v = match b.Item { .Some(x) => x.Get() + 0, .None => 0, };
+    return v + 1;
+}

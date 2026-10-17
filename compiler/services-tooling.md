@@ -263,7 +263,7 @@ path that prefixes the positionals, so `numeric-policy verify-inputs` is not
 | `numeric-policy` | `<root>` | **`--out <report.json>`**, `--strict` |
 | `numeric-policy verify-inputs` | `<root> <report.json>` | none |
 | `unsafe-map` | `<buk.toml>` | `--json` |
-| `explain` | `<subject> <buk.toml>` or `api <before.toml> <after.toml>` | `--json` |
+| `explain` | `<code>`, `<subject> <buk.toml>` or `api <before.toml> <after.toml>` | `--json` (subjects) |
 | `concurrency-map` | `<buk.toml>` | none |
 | `facts` | `<operation> <buk.toml>` | none |
 | `cache clean` | none | `--rotate-key` |
@@ -273,6 +273,13 @@ path that prefixes the positionals, so `numeric-policy verify-inputs` is not
 and `help` print the usage summary and exit 0. `explain` subjects are
 `ownership`, `failure`, `storage`, `borrow` and `execution` (human or `--json`),
 `api` over two manifests, and the text reports `ffi` and `concurrency`.
+`explain <code>` (a diagnostic code such as `SEM202`, matched before the
+subjects) prints that code's catalogue entry without a manifest: what the
+diagnostic means, why, a minimal program that reports it and its fix
+(`DiagnosticExplanations`, DIAG-003 item 2). The catalogue covers the 30 most
+frequent codes of `tests/corpus`, SEM202 and SEM349 among them;
+`DiagnosticExplanationTests` compiles every example (it reports exactly its
+code) and every fix (it builds). An uncovered code is a usage error naming it.
 
 Every bukc command attaches the per-user persistent library cache
 ([incremental compilation](incremental-compilation.md), decisions PC1–PC5).
@@ -317,11 +324,22 @@ a compiler bug to report. JSON mode writes exactly one
 - `failure`: `diagnostics`, `infrastructure`, `internal`, `cancelled`,
   `capacity` or `usage`.
 - `diagnostics`: an ordered array (for `diagnostics` only). Each item has `id`,
-  `category`, `stage`, `path`, `line`, `column`, `endLine`, `endColumn`
-  (one-based; the end is exclusive), `start` and `length` (UTF-16 source
-  offsets), `message`, `related` (objects with the same location members) and
-  `notes` (strings). Each `related` object also has `label`, the related span's
-  role. Location members are `null` when the file or range is unknown.
+  `severity` (`"error"`: every source diagnostic is an error), `category`,
+  `stage`, `path`, `line`, `column`, `endLine`, `endColumn` (one-based; the end
+  is exclusive), `start` and `length` (UTF-16 source offsets), `message`,
+  `related` (objects with the same location members), `notes` (strings) and
+  `fixes`. Each `related` object also has `label`, the related span's role.
+  Location members are `null` when the file or range is unknown.
+- `fixes`: the repairs the producing stage proved for that diagnostic (an empty
+  array when none). Each fix is `{id, applicability, start, length,
+  replacement, message}`: the canonical fix id (for example `CAN023`), the
+  applicability (`machine-applicable`: applying it keeps the program's meaning;
+  `maybe-incorrect`: it compiles but may change an observable effect, so it
+  needs review), the UTF-16 range it replaces (`length` 0 inserts), the
+  replacement text and a one-line description. A CLI fix carries no `path` and
+  no source fingerprint: it applies to the diagnostic's own `path` only (fixes
+  that would leave that file are dropped). The service's canonical fixes carry
+  their file and source fingerprint instead.
 - `message`: the infrastructure, internal-error or usage message.
 - `key`, `limit`, `maximum`, `observed`: the exceeded query key, limit name,
   configured maximum and observed amount (for `capacity` only).
@@ -346,6 +364,13 @@ with the same `Location`.
 A usage error honors `--diagnostics json` when the flag was read before the
 error: classification stops at the first malformed flag, and an invalid format
 value is itself reported as human text.
+
+The service reports carry the same facts per diagnostic (`SemanticDiagnosticV1`):
+`Id`, `File`, `Severity`, `Category`, `Stage`, `Range`, `Message`, `Related` and
+`Notes`. Each `Related` entry is `{Start, Length, Label}`, with the same role
+label as the CLI's `related.label`; `Label` was added to schema version 1 as an
+additive member (BORROW-WITNESS-001 T3.5). A test holds the service DTO and the
+CLI JSON to identical facts over the diagnostic snapshot corpus.
 
 Exit codes: 0 success; 1 source diagnostics or a strict numeric-policy failure;
 2 infrastructure failure; 3 cancelled; 4 capacity exceeded; 5 internal compiler

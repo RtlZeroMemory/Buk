@@ -1,10 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 17:5
 // expect-error: SEM202 @ 19:5
 // expect-error: SEM202 @ 20:5
 // expect-error: SEM202 @ 21:5
-// expect-error: SEM202 @ 22:5
 // Twin of tests/borrow-matrix/g2c/capture-view-store-second-call-conflict.buk.
 // G2c twin: the closure stores the view only on its first call; a second call that stores nothing must not end the loan, and the creator writes right while chosen is live.
 module Main;

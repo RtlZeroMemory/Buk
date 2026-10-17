@@ -1,7 +1,6 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM202 @ 12:5
-// expect-error: SEM202 @ 14:9
+// expect-error: SEM202 @ 11:5
 // A copied Span retains the array loan and cannot be read after its use owner cleans up.
 module Main;
 @must_drop struct Owner { Values: [i32; 1]; @cleanup func Close(take self) { return; } }

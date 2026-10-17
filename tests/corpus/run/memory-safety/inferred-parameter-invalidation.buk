@@ -1,0 +1,28 @@
+// corpus: run
+// expect-exit: 42
+// T4.5 (DIAG-003 item 12, DG2): `Work` resets its borrowed parameter through `Reset`
+// without stating it; the event is inferred into Work's contract, so the body is accepted.
+// Was the SEM353 regression `fail/diagnostics/undeclared-parameter-invalidation`.
+module Main;
+
+struct Cell
+{
+    Value: i32;
+}
+
+func Reset(change source: Cell) [invalidated_by(source, reset(source))]
+{
+    source.Value = 42;
+}
+
+func Work(change cell: Cell): i32
+{
+    Reset(change cell);
+    return cell.Value;
+}
+
+export func Main(): i32
+{
+    var cell = Cell { Value: 0 };
+    return Work(change cell);
+}

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 24:33
+// expect-error: SEM351 @ 25:19
 // Mirror of tests/borrow-matrix/g1b/scope-closure-outside-scope.buk (G1b).
 // WC-08 respelling: a closure with a ThreadScope parameter that is NOT the Scope body (an
 // ordinary helper calls it) spawns a child that Look-captures a local of the body that

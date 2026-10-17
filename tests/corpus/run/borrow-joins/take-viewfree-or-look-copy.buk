@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): other mixes (rev-method F5): a
+// view-free Take input or a copy read from a Look input; the path carries no relation, so no
+// Take/Look mix arises.
+module Main;
+struct Plain { V: i32; }
+func Pick(take p: Plain, q: Plain, c: bool): Plain { if c { return p; } return Plain { V: q.V }; }
+export func Main(): i32 { let a = Plain { V: 42 }; let b = Plain { V: 1 }; let r = Pick(take a, b, true); return r.V; }

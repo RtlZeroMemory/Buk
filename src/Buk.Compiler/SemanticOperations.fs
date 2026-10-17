@@ -93,7 +93,8 @@ module internal SemanticOperations =
             Error(InfrastructureFailure "SVC017 semantic explanation currently requires a single-module package")
         else
             match session.Explain subject with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(UserDiagnostics diagnostics)
+            | Error(PackageDiagnostics(_, diagnostics)) ->
                 Ok(
                     SemanticExplanations.rejected
                         subject
@@ -705,7 +706,10 @@ module internal SemanticOperations =
                                     fun candidate ->
                                         candidate.Hir()
                                         |> Result.bind (fun candidateHir ->
-                                            if Hir.dump originalHir <> Hir.dump candidateHir then
+                                            if
+                                                Hir.rangeInsensitiveFingerprint originalHir
+                                                <> Hir.rangeInsensitiveFingerprint candidateHir
+                                            then
                                                 Error(
                                                     InfrastructureFailure
                                                         "SVC011 repair equivalence is not proven by normalized verified HIR"

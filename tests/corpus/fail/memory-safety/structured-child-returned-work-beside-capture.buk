@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM202 @ 20:33
-// BORROW-WITNESS-001 T3.1 (BP-R98): the child's reservation is a witnessed structured loan,
-// reported once at its first conflict (DS1); the second arm alone is its own corpus case.
+// expect-error: SEM202 @ 18:33
 // A Work handed back by a Scope without capacity still holds its Change capture until
 // the join: passing it beside a Change of the captured place conflicts.
 module Main;

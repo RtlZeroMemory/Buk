@@ -1,0 +1,44 @@
+// corpus: run
+// expect-exit: 42
+// T4.5 valid twin: the inferred event names only 'pair.Left'; a view of 'pair.Right' survives Work.
+module Main;
+
+view struct TestView
+{
+    Value: i32;
+}
+
+struct Cell
+{
+    Value: i32;
+}
+
+func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))]
+{
+    return TestView { Value: source.Value };
+}
+
+func Reset(change source: Cell) [invalidated_by(source, reset(source))]
+{
+    source.Value = 42;
+}
+
+struct Pair
+{
+    Left: Cell;
+    Right: Cell;
+}
+
+func Work(change pair: Pair): i32
+{
+    Reset(change pair.Left);
+    return pair.Left.Value;
+}
+
+export func Main(): i32
+{
+    var pair = Pair { Left: Cell { Value: 0 }, Right: Cell { Value: 0 } };
+    let borrowed = Borrow(pair.Right);
+    let value = Work(change pair);
+    return borrowed.Value + value;
+}

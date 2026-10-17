@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 31:73
+// expect-error: SEM351 @ 32:19
 // Mirror of tests/borrow-matrix/g1b/rv-branch-body-applied-on-outer.buk (G1b).
 // Review (a) F1: one local reaches Scope on one branch and Apply(outer) on the other; it is no scope body (wrong code on the base).
 // The same body local reaches Scope on one branch and Apply(outer) on the other.

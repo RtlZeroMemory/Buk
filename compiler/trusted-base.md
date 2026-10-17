@@ -22,7 +22,9 @@ never an unsound acceptance.
 - **In scope:** a well-formed source package, its dependencies' `.bki`
   bundles (admitted as untrusted input), and the compiler's own phases.
 - **Out of scope:** a hostile `.bki` signed by a trusted authority, distribution
-  signing and source-free distribution (DIST-001, parked). Code running as the
+  signing and source-free distribution (DIST-001, parked). The exact residual
+  assumption and what a consumer still checks behind the signature are in
+  "The producer signature (FN7)" below. Code running as the
   same user can read the per-user keys (decision OD4), so the keys defend
   against corruption, stale entries and other users, not against that code.
 - **Language-level trust.** `unsafe` sites, `trusted` Std primitives and raw FFI
@@ -38,7 +40,7 @@ so no other code can manufacture an admitted value.
 | --- | --- | --- | --- |
 | HIR: `HirVerification.verify` / `verifyLibrary` (`Hir/HirVerification.fsi`) | `VerifiedHir` | HIR typing, ownership (`HirOwnershipVerification`, HIR046 Panic edges), call contracts (`HirCallSummaries`), authority seals (`HirAuthority`) | The HIR verifier checks HIR's internal consistency, not that it means what the source says. A binder false acceptance of a rule the HIR or MIR verifier re-checks (typing, ownership, borrows, contracts, seals) is caught there; semantic fidelity of elaboration is trusted (see "Semantic fidelity" below). |
 | MIR: `MirAdmission` (`MirAdmission.fsi`) | `MirBody<'phase>`, `VerifiedCodegenReady` | Every phase transition through `MirVerification`: CFG, facts, ownership, Take dispositions, relation descriptors, StorageReclaim, cleanup, Panic edges, and the **borrow analysis** (`MirFlowVerification.verifyBoundaryLoans` runs the solver: `MirBorrow`, `Borrow*`) | The borrow solver is the verifier, not a producer it checks. Its user diagnostics and its admission verdict come from one owner, so its correctness is the programme's main claim, evidenced by the census, the borrow matrix, the fuzz soak and the memory-error oracle (plan §2 gates 1-6). `MirAuthority` seals effect, primitive and unsafe authority at trusted lowering and checks later phases against the seal. |
-| Projection: `ProjectionBundle` (`Projection/ProjectionBundle.fsi`), sessions through `ImportAdmission` | `AuthenticatedBundle`, `AdmittedBundle`, `VerifiedBundle`, `VerifiedGenericCapsule` | Archive canonical form and section hashes, manifest signature against the trust (`authenticate`: BKI402-BKI404), then index, conformance and generic-capsule verification (`ProjectionIndexVerify`, `ProjectionConformanceVerify`, `ProjectionGenericVerify`). Imported capsule HIR, completed by `ImportedGenericHir`, is checked with the consumer's HIR invariants (for example HIR027, `ArgumentAuthority`). | Imported `.bki` is always fully verified, in every mode (VC1). A well-formed change to a producer-trusted conclusion (`Disjoint`, stable exported conclusions) is not detectable by the consumer: decision FN7, pinned by T5.3, authenticated at the producer by `BorrowExports.disjointAuthenticated`. |
+| Projection: `ProjectionBundle` (`Projection/ProjectionBundle.fsi`), sessions through `ImportAdmission` | `AuthenticatedBundle`, `AdmittedBundle`, `VerifiedBundle`, `VerifiedGenericCapsule` | Archive canonical form and section hashes, manifest signature against the trust (`authenticate`: BKI402-BKI404), then index, conformance and generic-capsule verification (`ProjectionIndexVerify`, `ProjectionConformanceVerify`, `ProjectionGenericVerify`). Imported capsule HIR, completed by `ImportedGenericHir`, is checked with the consumer's HIR invariants (for example HIR027, `ArgumentAuthority`). | Imported `.bki` is always fully verified, in every mode (VC1). A well-formed change to a producer-trusted conclusion of a native-only body (`Disjoint`, stable exported conclusions) is not detectable by the consumer: decision FN7, pinned by T5.3, authenticated at the producer by `BorrowExports.disjointAuthenticated`. What the consumer still checks behind the signature is listed in "The producer signature (FN7)". |
 
 ### Semantic fidelity of elaboration and lowering
 
@@ -84,6 +86,41 @@ decided by the coordinator under the owner's delegation of 2026-10-15,
   implementations of the may-panic and cleanup predicates remains the binder's
   and HIR's concern (HIR046 and HIR088 in Paranoid).
 
+### The producer signature (FN7)
+
+The trust root of an imported `.bki` is the producer signature: this process's
+projection signer, or the library store's reseal of an entry the store
+authenticated (§4). The residual trust assumption, exactly:
+
+> A party holding the producer signing key can ship arbitrary native code;
+> borrow contracts are as trusted as that code.
+
+A contract published for a native-only body (no executable capsule) is read as
+it is, so a key holder can weaken it, as it could ship a body that violates any
+contract. Re-verifying shipped native bodies is DIST-001. Behind a valid
+signature, a consumer still guarantees (BP-R170):
+- **Capsule contracts cover their bodies.** A generic template ships its body
+  as an executable capsule; the consumer lowers it, and at SemanticGeneric
+  admission, before the borrow verifier, P6's capsule check
+  (`MirSummaryScheduler.capsuleContractProblem`) re-infers its result
+  relations under the template's own and its slot reading. A
+  published contract that omits an exclusive, shared, backing or prior-payload
+  fact the body produces is refused as an invalid imported fact (BKI253, naming
+  the template's declaration key), never accepted and never reported as the
+  consumer's own diagnostic (borrow-solver.md, owner decision 9).
+- **Contracts stay bound to their function and build.** Each declaration names
+  its relation sections and native symbol by content, the manifest signs every
+  section hash (BKI301-BKI304, BKI404), a capsule declaration must agree with
+  its executable definition (BKI229), and a library's `.bki` and objects come
+  from one producer run or one authenticated store entry (§3, `LibraryArtifactStore`). A contract
+  cannot be moved onto another function or build under the same signature.
+- **Published places name the signature.** Every relation place must fit the
+  function's signature and authority (BKI223), and every `Disjoint` place must
+  be one of the function's own exclusive result paths that exists in its
+  declared result type (BKI255).
+These checks are pinned by `TrustBoundaryTests` against natively built
+libraries re-signed by the trusted signer (the FUZZ re-seal route).
+
 ## 2. Production transforms after SemanticGeneric (VC1)
 
 Production verifies MIR once, at SemanticGeneric (decision VC1 and its
@@ -125,6 +162,14 @@ the refusing owner. Paranoid runs the CodegenReady verifier over both.
 S3 runs the test suite under Shadow-assert (decision CORPUS1), so every
 skipped check runs over the corpus and the suites at every landing, and a
 rejection that only a skipped check produces fails S3.
+
+**Parameter roles (BP-R130 (c), closed under BP-R170).** The phase authority
+(`MirAuthority`, `EventEffectAuthority.ParameterRoles`) seals each function's
+and template's parameter roles as trusted lowering copied them from verified
+HIR, and extends the seal to instantiated functions. A forged body that
+relabels an `in storage: Allocator` destination as an ordinary parameter is
+MIR063 at every phase (`MirVerifierTests` "an allocator parameter relabelled
+Ordinary is refused by the authority seal").
 
 ## 3. Product reuse
 

@@ -1,0 +1,13 @@
+// CLOSEOUT-A twin (BP-R177, BP-R180): a raw pointer type contains the Holder, so a callable can enter the field from
+// memory the program does not see; the field read stays open, the `suspends` callable type stays Selectable and
+// the invocation is runtime-erased Selectable dispatch: located SEM421 (was the MIR051 invariant).
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM421 @ 10:75
+module Main;
+type Work = func take(): i32 suspends;
+struct Holder { Work: Work; }
+func Run(take holder: Holder): i32 { let work = holder.Work; return await work(); }
+func Touch(p: MutPtr[Holder]) { return; }
+func Answer(): i32 { return 42; }
+export func Main(): i32 { let h = Holder { Work: Answer }; return await Run(take h); }

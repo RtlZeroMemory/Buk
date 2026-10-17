@@ -1201,7 +1201,7 @@ module internal MirContracts =
         let functionNonBlocking = functionNonBlocking facts.Types facts.Calls
         let functionExitSafe = functionExitSafe facts.Types facts.Calls
 
-        // CONFREF1's one member rule (RelationDescriptor.refinesConformanceMember) with P6's
+        // CONFREF1's one member rule (RelationDescriptor.refinesConformanceSlot) with P6's
         // classification: a transfer from a target input that holds no view is not compared;
         // an input of an unknown target, or of a template target whose type is a type
         // parameter, is compared.
@@ -1212,15 +1212,27 @@ module internal MirContracts =
                 typeDefinitions
                 facts.Types.FixedArrays
 
-        // A target's receiver and parameter types: an owned body's, or an imported member's
-        // (a source-free conformance's member is an import whose types BKI202 admitted).
+        // A target's receiver, parameter and result types: an owned body's, or an imported
+        // member's (a source-free conformance's member is an import whose types BKI202 admitted).
         let targetShape target =
             match Map.tryFind target functionsById with
             | Some(targetFunction: MirFunction) ->
-                Some(targetFunction.HasReceiver, targetFunction.Parameters |> List.map _.Type)
+                Some(
+                    targetFunction.HasReceiver,
+                    targetFunction.Parameters |> List.map _.Type,
+                    targetFunction.ResultType
+                )
             | None ->
                 Map.tryFind target facts.Types.Imports
-                |> Option.map (fun (imported: MirImportedFunction) -> imported.HasReceiver, imported.ParameterTypes)
+                |> Option.map (fun (imported: MirImportedFunction) ->
+                    imported.HasReceiver, imported.ParameterTypes, imported.ResultType)
+
+        // Writability of a target's result place, for kind-for-kind refinement (FN3 stage 2):
+        // an owned body's or an imported member's result type, as targetShape reads it.
+        let targetWritable target =
+            match targetShape target with
+            | Some(_, _, resultType) -> BodylessReading.writableResultPlace classifier.BorrowShape resultType
+            | None -> fun _ -> false
 
         let invalidSpecializedTarget target =
             (Map.tryFind target functionRoles <> Some method'.ParameterRoles
@@ -1236,15 +1248,43 @@ module internal MirContracts =
                 )
              || (not (facts.UnavailableRelations.Contains target)
                  && effectiveMethodRelations associated method'
-                    |> Option.bind (fun expected ->
-                        match Map.tryFind target functionsById with
-                        | Some targetFunction when method'.HasReceiver && not targetFunction.HasReceiver ->
-                            RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
-                        | _ -> Some expected)
-                    |> Option.forall (fun expected ->
-                        // An empty slot reading admits only the Owned facts the member's body
-                        // infers (Map's default moves take-self into MapIterator.Source, a
-                        // field the generic slot cannot name); every other fact is compared.
+                    |> Option.bind (fun published ->
+                        let inMemberForm expected =
+                            match Map.tryFind target functionsById with
+                            | Some targetFunction when method'.HasReceiver && not targetFunction.HasReceiver ->
+                                RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
+                            | _ -> Some expected
+
+                        // BA11 (BORROW-PRECISION-001 T4.1): the slot's completion at this
+                        // conformance, re-derived here from the target's own types in the slot's
+                        // coordinates (MirFacts.slotCallRelationsFor, the one function P6, BKI202
+                        // and every caller through the slot read), never taken from P6.
+                        let completed =
+                            match targetShape target with
+                            | Some(_, parameterTypes, resultType) ->
+                                MirFacts.slotCallRelationsFor
+                                    facts.Types.Builtins
+                                    (MirFacts.typeParameters body).Contains
+                                    typeDefinitions
+                                    facts.Types.FixedArrays
+                                    method'.HasReceiver
+                                    method'.ParameterModes
+                                    parameterTypes
+                                    resultType
+                                    published
+                            | None -> published
+
+                        Option.map2
+                            (fun expected completed -> expected, completed)
+                            (inMemberForm published)
+                            (inMemberForm completed))
+                    |> Option.forall (fun (expected, completed) ->
+                        // CONFREF1's member rule as P6 and BKI202 apply it
+                        // (RelationDescriptor.refinesConformanceSlot): an empty slot reading
+                        // admits only the Owned facts the member's body infers (Map's default
+                        // moves take-self into MapIterator.Source, a field the generic slot cannot
+                        // name), and a slot that describes no result path is also met by its BA11
+                        // completion; every other fact is compared.
                         let shape = targetShape target
 
                         let hasReceiver =
@@ -1254,12 +1294,14 @@ module internal MirContracts =
 
                         Map.tryFind target functionRelations
                         |> Option.exists (
-                            RelationDescriptor.refinesConformanceMember
+                            RelationDescriptor.refinesConformanceSlot
                                 (BoundarySignature.create hasReceiver None method'.ParameterModes)
-                                (shape |> Option.exists fst)
-                                (shape |> Option.map snd |> Option.defaultValue [])
+                                (shape |> Option.exists (fun (targetHasReceiver, _, _) -> targetHasReceiver))
+                                (shape |> Option.map (fun (_, types, _) -> types) |> Option.defaultValue [])
                                 classifier.HoldsNoView
+                                (targetWritable target)
                                 expected
+                                completed
                         )
                         |> not))
              || ((method'.Pure || method'.NoAlloc)

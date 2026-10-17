@@ -38,6 +38,7 @@
     <Compile Include="SourceParseTests.fs" />
     <Compile Include="PackageTests.fs" />
     <Compile Include="CompilerCliTests.fs" />
+    <Compile Include="DiagnosticExplanationTests.fs" />
     <Compile Include="RequestInputTests.fs" />
     <Compile Include="BlockClosureTests.fs" />
     <Compile Include="GenericCallbackContextTests.fs" />
@@ -200,5 +201,6 @@
     <Compile Include="FuzzRelation.fs" />
     <Compile Include="FuzzBki.fs" />
     <Compile Include="FuzzTests.fs" />
+    <Compile Include="TrustBoundaryTests.fs" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 42
+// R3 valid twin: a three-term chain of view-result projections.
+module Main;
+view struct W { Value: i32; }
+struct Cell { Value: i32; }
+func See(source: Cell): W [borrows(result, source)] { return W { Value: source.Value }; }
+func A0M0(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A0M1(right, left, n - 1); }
+func A0M1(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A0M0(right, left, n - 1); }
+func A1M0(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A1M1(right, left, n - 1); }
+func A1M1(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A1M0(right, left, n - 1); }
+export func Main(): i32 { let c = Cell { Value: 7 }; let d = Cell { Value: 35 }; let a = See(c); let b = See(d); let y = A0M0(a, b, 1).Value + A1M0(a, b, 2).Value + A0M0(a, b, 0).Value - 7; return y; }

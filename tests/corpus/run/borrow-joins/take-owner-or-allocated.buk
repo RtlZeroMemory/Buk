@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): other mixes (rev-method F5): a Take
+// owner or a value allocated in the destination: transfer and allocation backing, no unavailable
+// mix.
+module Main;
+func Pick(take l: List[i32], c: bool, in storage: Allocator): List[i32] { if c { return l; } var n = List[i32].Create(1) catch { _ => trap, }; n.AddReserved(1); return n; }
+export func Main(in storage: Allocator): i32 { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(42); let r = Pick(take l, true); return match r.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, }; }

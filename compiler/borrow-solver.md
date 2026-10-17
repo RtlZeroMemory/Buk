@@ -35,7 +35,7 @@ Owned(place)
 SharedBorrow(place, finite sources)
 ExclusiveBorrow(place, finite sources)
 BackedBy(place, finite sources)
-PriorBackedBy(place, Change input)
+PriorBackedBy(place, Change input or directly held Look write token)
 InvalidatedBy(place, boundary event)
 RetainedUntil(place, owner or operation)
 GenerationBound(place, binder or owner)
@@ -115,7 +115,14 @@ runtime-link imports: every Change input retains every Take and Look input.
 
 - **Publisher (BA6, implemented).** `MirSummaryScheduler` completes body-derived
   relations through `MirRelationInference`, including retention into a Change
-  input's reachable storage through retained locals and retaining calls.
+  input's reachable storage through retained locals and retaining calls, and
+  each parameter invalidation event its calls cause (`InvalidatedBy(p, e(p))`,
+  DG2, read through the one call-event reading `BorrowExports` authenticates,
+  BORROW-PRECISION-001 T4.5). A Change input that is not a write token is a
+  retention source for its allocation backing only (decision CRS1): the callee
+  admits a stored value carrying that backing (`BorrowForwarding.retainedBacking`)
+  and the caller retains `RetainedDependencies.AllocationBacking` of the
+  argument, never its storage, views or captures.
   `HirRelations.inferRetentions` is not a production publisher. A stated
   relation is a ceiling checked against the completed MIR body; callers consume
   the admitted contract, including source-unavailable imported contracts.
@@ -1371,7 +1378,11 @@ none through aliases, generics, callables or `.bki`.
 - **Capsules.** `HirOwnershipVerification.verifySharedDowngrade` runs
   `HirTokenReach.firstSharedWrite` on imported executable-capsule bodies
   (`importedGenericBodyWithFacts`, S2's gate): HIR086 fails closed
-  (`SharedDowngradeTests` checks HIR086 and MIR agree on the same bodies).
+  (`SharedDowngradeTests` checks HIR086 and MIR agree on the same bodies). Each leaf
+  of a written value that reads a local stored whole more than once is left to MIR by
+  name (`TokenReach.reachOmitting`, decision TOKEN-REACH-DEFER1): only MIR has the
+  reaching definitions it is read through. The value's other leaves are still decided
+  by HIR, and `SharedDowngradeTests` pins the split.
 
 ## Owner decisions for BA6 and story 2
 
@@ -1385,7 +1396,7 @@ none through aliases, generics, callables or `.bki`.
 | 6 | `.bki` and the states | Verified and Explicit are published alike, so uncorrected contracts keep their identity; a body-bearing export is never Unavailable; the Unavailable encoding for access summaries follows CALL-ACCESS-001 |
 | 7 | SEM125 locations once MIR is the only producer | the call's source point; binder cases located on an argument token move and are listed. A per-argument origin mechanism can follow if the moved locations read badly |
 | 8 | Differences from today's four checks under the one rule | accept, each with a corpus case: a nested non-retiring Take of a Copy place after a Change (the binder rejects today), a lent Look beside a non-retiring Copy Take (MIR066 rejects today), and an earlier nested Change followed by a later lent Look, `f(g(change x), x)` (MIR066 rejects today, ignoring order); all three are sound under the two rules |
-| 9 | A capsule whose body does not refine its published contract | fail closed as an invalid imported fact, not a located user diagnostic, since the source is the producer's |
+| 9 | A capsule whose body does not refine its published contract | fail closed as an invalid imported fact, not a located user diagnostic, since the source is the producer's (relations: BKI253 from P6's capsule check before the borrow verifier, BP-R170) |
 | 10 | Dependence on BA1 | template contracts, the budget ceiling and specialization substitution rely on BA1's symbolic transfer dependencies; ratify BA1 before BORROW-OWNERS-001 starts |
 
 ## Phase-8 layer C: finite disjointness/partition solving
@@ -1708,7 +1719,15 @@ included; the binder no longer decides it. HIR re-derives the same fact
 binder never saw: a capsule body with a write-authority use of a downgraded
 token is HIR086, an invalid imported fact that fails closed (owner decision 9).
 Source HIR is left to MIR, since HIR verification runs first and would turn the
-located SEM202 into an infrastructure failure.
+located SEM202 into an infrastructure failure. One class is deferred to MIR on
+capsules too (decision TOKEN-REACH-DEFER1): a write through a local stored whole
+more than once is read through the definitions that reach it
+(BORROW-PRECISION-SURVIVORS-001), and HIR has no flow facts. HIR leaves each leaf of
+the written value that reads such a local out by name, never deciding it Direct, and
+decides the value's other leaves (a downgraded sibling arm stays HIR086); MIR checks
+every materialized instance of the capsule template at the consumer and rejects a
+downgraded definition with SEM202 (`SharedDowngradeTests`, the reassigned-local rows
+and the consumer capsule test).
 
 ## Meta boundary
 

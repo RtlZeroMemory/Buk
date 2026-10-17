@@ -215,9 +215,36 @@ the ledger tests rerun.
 | intake | census affinity: `MirVerifierTests.fs`, which FORGERY now pins in the census, selects the ledger tests | `b2e5f7614` | integration-only, as ruled | |
 | MERGE 14 | WITNESS `fc6462628` (includes `bcc33790f`; READY evidence pending) | `2390d1228` | BorrowSolve: WITNESS's own extraction (`conflictWitness`, `witnessItem`, `ruleViolations`) is a pure refactor of the code already ported into the integrated BP-R125 split, so the integrated file was kept. `nearestLaterRead` now reads through `MirValue.readsLocal` (BorrowDiagnostics, merged as is) | |
 | MERGE 15 | CORE-INT `2e6490761` (p17 requiredVariants; `3d2c8af0c` readsContract form, BP-R165) | `e34522f9f` | none; re-pin no change | build 0 errors, grants PASS, borrow-matrix selftest PASS; focused 859/859 in both modes (below) |
+| MERGE 16 | RELATIONS `9f8b73189` (READY) | `ab54437ab` | MirSummaryScheduler, ProjectionConformanceVerify: CORE's CONFREF1 member rule (TV-3) and RELATIONS's BA11 completion become one `RelationDescriptor.refinesConformanceSlot`, called by P6 and BKI202. MirVerification: malformed (BP-R93) plus MIR019. Tests: method unions. Census: identity merge | first focused run: 3 failures, fixed in `a065d6b8f` |
+| intake | RELATIONS over CORE fixes | `a065d6b8f` | `recoverCallSources` extracted (size ceiling 152/150, no behaviour change); stale `readsContract` allowlist entry dropped; census affinity adds `check/` and `run/from-union-borrowed-case` | |
+| MERGE 17 | EXPLAIN `c4a1ae1ec` (READY) | `9c9b5941d` | MirVerification in EXPLAIN's list shape `Error [ ... ]` carrying the BP-R93 and MIR019 checks; test-affinity: both rules; perf-parity t3-7/t4-11d/t4-5 kept from CORE, to be re-captured once (BP-R128/R150) | |
+| MERGE 18 | WITNESS `df516b423` (READY; records only, WE-3) | `7c3e33e38` | none | |
+| MERGE 19 | FORGERY `65824544f` (FIXED P1 F1) | `46b128fb4` | MirVerification: FORGERY's MIR019 over every minted TypeId in the list shape | VC1 line still matches (d) MIR022 and (e) MIR064 |
+| fix | BP-R171: the MIR verifier evaluates CONFREF1's slot rule with the BA11 completion | `58c605da6`, `7588b7f0e` | `MirContracts.invalidConformanceTarget` applies `refinesConformanceSlot`. It re-derives the completion itself through `MirFacts.slotCallRelationsFor`, in the slot's coordinates and then `inMemberForm`, as P6 does. `refinesConformanceMember` is deleted, and the member-rule test covers the completion | see the BP-R171 proof below |
+| intake | ProjectionExecutionTests source-free witness re-pinned to `'state.Config'` | `4fde350ff` | WITNESS T3.2 names the borrowed place, and PLACES's field loan is of `state.Config` (CENSUS-TRIAGE) | |
+| MERGE 20 | PLACES `299f3a160` (FIXED: BP-R163 HIR086 deferral) | `c1e560209` (after the census merge and re-pin) | census only | SharedDowngrade, ledger, BA11 native and ProjectionExecution: 154/154 in both modes |
 | intake | census re-pin | `ac06a883b` | BP-R77 script after merges 2-7 | |
 | intake | TRUST: VC1 line, T5.4-8 row; BKI-CLEANUP-CONTRACT-001 stub and named limit (BP-R147) | `24fa628c7` | | |
 | intake | TV-19 flips (`tv19-flip.py`), ledger pin, re-pin | `daf7d60c3` | the first focused run failed only on `soundness integration census probes retain today's outcome`: it pinned the MIR022 internal error, which TV-19 fixes on this tree | probes: see below |
+| MERGE 21 | CORE-INT `68af6a411` (TOTAL-MIR revert `c185f48d8`; EXITS through `635aed6ac`) | `c66d55e0c` | MirRelationInference.factsAt: FN2's `priorPayloadToken` arm first, EXITS's `replacedBacking` (BackingOrigin upper bound) as the fallback for unproven lineage (BP-R174); census identity merge | see BP-R174/BP-R175 below |
+| MERGE 22 | CENSUS-TRIAGE `385f9d848` (292 rows closed by `census-close.py`, `triage.md`) | `f83a3cedd` | census (identity merge); `census-close.py` rerun on the merged census only reorders the executed-case lists in reasons; re-pin no change | ledger + Contract 276/276 Production (`.buk/test-results/bb90502d4d1a4966bdf28a98fc7725c6/`), 276/276 shadow-assert (`.buk/test-results/0f788112466147ea9f7c875a62df3bed/`) |
+| MERGE 23 | REPAIRS `f92764107` (READY) | `e09f8c042` | BorrowCalls: CORE-INT's terminatorCall form; ledger: PLACES bp-r53 + REPAIRS plus-chain; rr15b/rr15d rows: integrated closure with R1 text (`.buk/repairs-census-resolve.py`) | with merge 27 |
+| MERGE 24 | DIAG `2d7a6650a`, then `5cce14076` (READY) | `22169c0cc`, `01150ae4b` | BorrowSolve: integrated split kept, DIAG's conflictWitness adopted, item 9 in boundaryRules, BP-R144 for unlocated suspensions; MirSourceDiagnostics per BP-R135; tests to Helpers.Diagnosed (BP-R100 rerun); census owner resolution (`.buk/diag-census-resolve.py`) | with merge 27 |
+| MERGE 25 | RESIDUALS `b8cf1bddf` (READY) | `39704c52e` | diagnostics.md SEM353 (RESIDUALS) + SEM354 (WITNESS); decision-log CRS1 + TOKEN-REACH-DEFER1; NativeConcurrency RESIDUALS; ProjectionHostile method union; census (`.buk/residuals-census-resolve.py`) | with merge 27 |
+| MERGE 26 | JOINS `bcc0338d7` (READY; carries RELATIONS) | `8a72bd3bd` | refinesConformanceSlot takes `writable` (P6 member result, verifier target result via targetShape, BKI202 `fun _ -> false`); contractMismatch refine mode with the integrated mismatch shape; sem410 goldens; ledger union | focused 2326/2373 both modes (`4ecbd74a...`, `312f5274...`), 47 failures triaged below |
+| fix | wave interactions | see the commit after `8a72bd3bd` | census re-pin; gate allowlist `inferFrom/replacedBacking`; CompilerSession explanation reads `CompilerFailure.ownDiagnostics` (DIAG item 3 x EXPLAIN); bp-r28-move-replace-slot-mir032 accepted through CRS1 (42); item-23 re-pins (opaque-mixed-exclusive-source-twice, rr15b-exclusive-lend-read-cursor: one SEM202); sem410 service golden regenerated; BP-R192: DIAG's joins-o1/o5/o6 text specimens and CorpusDiagnosticTextTests removed | |
+| MERGES 27-32 | RELATIONS `57d761b9a` (`c73e34a34`), PLACES `cb2731671` (`9f1f5a91a`), WITNESS `15347a984` (`4853ec103`), EXPLAIN `177085ef1` (`f4170af29`), CLOSEOUT-TRUST `96a4deb79` (`7709eeb70`) and its delta `47a684c62` | listed | fix commits `27cd5c66d`, `b78f3d34c` (BP-R190 split), `d5c99fef8` (BP-R195) | see the verification after merges 27-32 below |
+| MERGE 33 | OWNERSHIP `442dde59c` (FIXED: r1 F1-F5, BP-R61 retention through write authority) | `d70e3f07d` | census only (identity merge, re-pin) | integration fix `fbd6547cd`: the census affinity selects `fail/recursive-storage/is-take-field-storage-sibling`, which OWNERSHIP r1 newly pins |
+| MERGE 34 | CLOSEOUT-C `9b7dc3e19` (READY: BP-R176, callee write fact, held tokens of Take aggregates, BP-R198 ownStoreRoot, z1/z2/z4 NEW) | `4c8fcb92f` | Keep3 (`fallible-take-mutable-alias-aggregate-token`): OWNERSHIP moved it to SEM174, and CLOSEOUT-C moved the same program to `run/control/...-valid` (42). The binder's BP-R61 retention rule runs first, so the integrated verdict is SEM174 (BP-R200). The fail pin and the g10b mirror are kept; CLOSEOUT-C's `-valid` copies are not taken. open-row: OWNERSHIP's `fail/` header. Census: `.buk/closeoutc-census-resolve.py` (identity merge, moved pins theirs, Keep3 kept, then `closeout-c-census.py` without the Keep3 move and with the integrated Keep3 sentence) | with merge 36 |
+| MERGE 35 | JOINS `6a0f45616` (READY-delta: B0-above, BP-R186) | `ac64cbcef` | sem410 cli/service goldens (regenerated here by the wave fix) removed with the fixture (BP-R186); census identity merge | with merge 36 |
+| MERGE 36 | CLOSEOUT-A `c2de280ba` (IMPLEMENTED, rotated: BP-R180 SEM421, c20p, h3 HIR079, dg01b, TV-19b, Box.Get) | `9d90febe3` | census: ours, then `closeout-a-census.py 9d4f8c57f` on the integrated census | build FS0025, fixed in `ce42fe61f` |
+| fix | CLOSEOUT-A over the wave | `ce42fe61f` | BorrowSolve: an unlocated `ErasedSelectableDispatchRequirement` joins BP-R144's `UnwitnessedBorrowConflict` arm (fail closed at the function). The 30 "malformed census: The given key was not present" ledger failures were not a row shape: the new row `internal/closure-look-token-capture-HIR079` was missing from the ledger test's `requiredVariants` registry (`requiredVariants.[memberName]`), now registered with `acceptance-runs` like its siblings | ledger 93/93 |
+| fix | wave4 | `54b959aa9` | BP-R200 row `false-rejection/keep3-aggregate-token-retention-sem174` (`bp-r200-census.py`); CLOSEOUT-A's `var-holder-box-get-is` is MIR061 here: it needs the BP-R117 (b) relaxation TOTAL-MIR `c185f48d8` reverted as unsound (re-applying it locally made it run 42; not committed), so it moved to `roadmap/assessments/borrow-closeout-001/probes/var-holder-box-get-is-mir061.buk` under row `internal/list-span-box-token-call-MIR061` (BP-R185); `captureDemands` back under the 150-line ceiling (`raiseDemand` extracted); `b0-look-above-change-twice` one SEM202 (DIAG item 23) | see below |
+| MERGE 37 | REPAIRS `50fc463ec` (FIXED rev-repairs P2, P3-1, P3-2) | `84cd85d14` | BorrowExports.authenticatesReturnedLoan: REPAIRS's `authenticatedWhere` over the returned call's result paths (`returnedCallPaths`, fail-closed), then the integrated FN2 prior-payload disjunct unchanged; census identity merge, the moved `r4-wrap-outer-list-valid` probe entry dropped (`.buk/repairs2-census-resolve.py`), re-pin | ledger, Contract, FactProducerGate, Trust, WitnessDiagnostic, ThreadBoundary and the ba11, r4, rr15, opaque-mixed, field-store, borrow-precision, g10b2 and g10r corpus: 597/597 Production (`.buk/test-results/1cf14b57bef6457994fb84f1cb6a6a62/`), 597/597 shadow-assert (`.buk/test-results/9bb56ba9dde64c25a9f760ee53d8142c/`) |
+| MERGE 38 | REPAIRS `189b099b6` (FIXED: DQ-13, R4n moved-local returns, one `RelationDescriptor.resultSources` projection, pins) | `deaf5af0b` | census identity merge with no real conflict (`backlog/DQ-13` changed only on the REPAIRS side, adjudicated REPAIR), re-pin | the merge-37 selection plus the dq13 and ProjectionHostile cases: 610/610 Production (`.buk/test-results/fadd04575aad411794d4c4d619ec321a/`), 610/610 shadow-assert (`.buk/test-results/cfc2d6fe488a4916b2e6cb389db17ba8/`) |
+| MERGE 39 | origin/main `6560eba58` (Sprint 2 landed) | `0fb5e805d` | BorrowIssue: BP-R176 is in both histories (main's cherry-pick `8f9660590` equals CLOSEOUT-C's `17b0778a6`); a 3-way merge over a base with `17b0778a6` applied leaves only EXITS's BP-R160 (b) `capturedStoreRetentions`, added beside RESIDUALS's `retentionKeeps`. BorrowCalls.retainingCalls: BP-R199's operand direct calls through CLOSEOUT-C's summary-carrying `retained`. BorrowRecovery: main's `statesResultFact` is the one definition, extended with RELATIONS's `PriorBackedBy` result atom; the local `describesResult` is deleted. MirRelationInference: TEMPLATE's `typeParameter` beside the BP-R174 comment. BP-R195: the local `openTemplateType` in BorrowExports is deleted; R4's skip calls `MirFacts.openTemplateType`. Census: `.buk/main-census-resolve.py` (template-empty-contract row from TEMPLATE; the MIR032 reason, the p17 owner and the MIR070 trigger ours), re-pin | see below |
+| MERGE 40 | CHECKED-BINARY `e2b644f70` (BP-R199 already in main; EXITS-W6 BP-R202) | `c5f3c478e` | MirRelationInference.replacedBacking: EXITS-W6's `viewFreeOwner` over main's BP-R201 `replaceExchangeToken`; census identity merge, re-pin (census row `soundness/view-parameter-replace-result-backing` from `exits-census.py`) | see below |
+| records | post-landing corrections (Sprint 2 reviews' P3s, BP-R204) | see the commit after `c5f3c478e` | borrow-core-001 record: final mirWork 5,466,796 at `e8e4661a2`/`6560eba58` and why the fuzz soaks carry over; gate-table soak wording and the BP-R204 pathology follow-up; solver.md T2.6d/T2.7e met; BORROW-CORE-001 status landed; borrowing.md "a result fact other than an owned result"; one-line specimens bp-r193-thread-join-payload and span-index-shared-field-{get,retain,steal} (steal re-pinned SEM206 @ 30:5); bp-r199 fail headers rewritten, v4's double expectation annotated, twins re-indented | |
 
 ### TV-19 probe runs (integrated tree after merge 7, `.buk/tv19/run-probes.ps1`)
 
@@ -300,3 +327,110 @@ BorrowRelationNativeTests is native and too heavy for a light run; it is left to
 | --- | --- | --- |
 | Production | `.buk/test-results/8551e5eb1a9946a5a48f345e436e044f/k3nig_NULLPTRXDE_2026-10-17_06_09_01_net10.0.trx` | 859/859 |
 | shadow-assert | `.buk/test-results/4f41a9c508ff4a0aa910eeb332a461ba/k3nig_NULLPTRXDE_2026-10-17_06_19_57_net10.0.trx` | 859/859 |
+
+### Focused run after merges 16-19
+
+The filter covers RELATIONS, EXPLAIN and FORGERY classes plus FactProducerGate, the ledger, BorrowParity and the
+parity goldens. Production `.buk/test-results/73e2b66e4c4a4047bea74adab20a6283/`: 1501/1540. shadow-assert
+`.buk/test-results/76e1fee4e34b4abf9fcf1833ac54ae3e/`: 1501/1540. The 39 failures are the same in both modes,
+and all are golden hashes awaiting the single BP-R150 re-capture:
+- PrimitiveParity: 37 fingerprints;
+- DenseParityTests: 1, with t3-7 rows;
+- PathologyParityTests: 1, with t4-11d rows.
+Each moved row still has to be shown identity-only or explained at the re-capture.
+
+### BP-R171 proof (integrated tree `7588b7f0e`; PLACES FIXED on top for the last row)
+
+| Selection | Production | shadow-assert |
+| --- | --- | --- |
+| 5 BA11 cases (run/from-union-borrowed-case; run/borrow-precision/ba11-generic-from-{transfer,owned-member}; unsafe twins fail/borrow-precision/ba11-generic-from-{source-write (SEM202), take-self-leak (SEM351)}) + BorrowRelation, MirVerifier, ProjectionHostile, FactProducerGate, ledger | 576/576 `.buk/test-results/b4978d151688405499acca464116d379/` | 576/576 `.buk/test-results/dac089d5aec44b0188a10f1a75a891bc/` |
+| unsafe twin fail/memory-safety/g10r-from-take-ownedarray-of-span (SEM202) + from-union | 2/2 `.buk/test-results/0c6863d31cf6425caf373f8bbd46bcfb/` | 2/2 `.buk/test-results/1a8b98b8216a4b6dac500018ceac09908/` |
+| RELATIONS corpus pins (borrow-precision, relations, borrow-core-exits) | (heavy evidence once, BP-R142) | 492/492 `.buk/test-results/3fadbb4d643e4060ae524054f61e008c/` |
+| BorrowRelationNativeTests `source-free consumers read BA11 transfers of slots over Self` (+ SharedDowngrade, ledger, ProjectionExecution) | 154/154 `.buk/test-results/d4c01ab5a95d4f018f27e6af030dc708/` | 154/154 `.buk/test-results/3d812d0beea046709b375c4fc2ec8839/` |
+
+Every unsafe twin is still rejected with its user diagnostic (the corpus headers assert SEM202/SEM351), not MIR027.
+
+### BP-R174 / BP-R175 (CORE-INT `68af6a411` merge)
+
+- FN2-first ordering does not flip `g10b/sf-scratch-claim-token-put-valid`: the matrix runner (oracle build)
+  still reports SEM358 in both modes (`.buk/r174/matrix2-production/`, `.buk/r174/matrix2-shadow-assert/`);
+  the escape twin `sf-generic-replace-result-escape` stays rejected (SEM358). The FN2 arm requires
+  `mayCarryRelation` of the result type, and in SwapG's template that type is the parameter T, which carries
+  nothing, so the template projects no result relation (`bukc explain borrow` on the library: access only).
+- BP-R175: the case stays `reject SEM358` (fail closed). Census row
+  `residual/generic-replace-template-empty-contract` stays open REPAIR, owner CLOSEOUT-B (its template item).
+  The template rule is not implemented in the integration.
+- Focused after merge 21 (`1eeea24d2`; focused filter + NativeCallableTests + BorrowRelationTests): 945/945
+  Production (`.buk/test-results/ca0d4676652e440da2d99b7256a66de2/`), 945/945 shadow-assert
+  (`.buk/test-results/393f410acc3d4ae6b5664844bc9f2f46/`). Corpus borrow-core-exits, borrow-core,
+  borrow-precision, relations: 551/551 Production (`.buk/test-results/ef836f9cb94a47d7b793100e9f354940/`),
+  551/551 shadow-assert (`.buk/test-results/7987c1226abd4acf87d2f20df8de0264/`); the nine
+  `fail/borrow-core-exits/t212b-*` cases (a04, a10, a12, a13, a14, g6, g7) keep their SEM351/SEM358 headers.
+
+### BP-R178 / BP-R179 probe checks on `f83a3cedd` (light, both modes, native and oracle build)
+
+- BP-R178: RELATIONS's fwd probes `bp-r117b-rev-a1-scratch-old-into-outer` and `a1-change-token` are rejected
+  with the located SEM329 in all 8 cells (`.buk/r178/results.txt`).
+- BP-R179: the reviewer's T2.12c probes q01, q02, q03 and q06 are ACCEPTED wrong code on this tree: native 42,
+  oracle build poison read (-572662266) in all 16 cells (`.buk/r179/results.txt`). EXITS-W5 fixes them;
+  this branch re-merges the CORE-INT head that carries the fix, and no dependent heavy run starts before.
+
+### BP-R191: Collect false rejections (T2.12b x CRS1)
+
+Seven cases are SEM358 at `Std.Kernel.CollectIntoList` on the integrated tree (collect-fail-path-closes-valid,
+collect-claim-retaining-resources-discharge, g10b-collect-shared-claim-valid, g3c-default-collect-fail-path-closes,
+crs1-collect-async-carrier-valid, confref-collect-forwarded-item-field, NativeConcurrency "Iterator Collect
+discharges each materialized resource"). Fail closed: the template's result type `I.Item` carries no relation, so
+the template projects no CRS1 backing while the instance infers `backed_by(result, iterator)`. Routed to the
+template rule (BP-R187, Sprint 2) including associated-type projections; no Std contract line (SB8); not marked as
+known failures. They must pass after the landed CORE-INT is re-merged.
+
+### BP-R190: one owner for RR-15b/d
+
+
+BP-R190 (FINAL-INT, integrated tree 27cd5c66d, `.buk/r190/no-r1`): with REPAIRS R1's associated-relation read
+(`MirSummaryScheduler.copyForwarded` `forwardsAssociated`) disabled, the matrix cells rr15b-generic-iterator-pull
+and rr15d-generic-iterator-first-item still accept 42 (RELATIONS T4.1 admits them on its own, as on its branch) and
+the twin rr15b-pull-item-kept-across-write stays SEM202; but `run/borrow-fix-g2b2/rr15b-read-cursor-while-item`
+becomes SEM202 (reading the cursor while the shared item lives). R1 alone admits both cells (REPAIRS branch). Split:
+R1 owns RR-15's associated-relation reading of a bound's Change input (the cursor stays readable while the item
+lives); RELATIONS's general T4.1 completion also admits the two cells as a side effect and serves its own pins.
+Both mechanisms stay.
+
+### BP-R195: R4 skip only for concrete types
+
+
+BP-R195 (FINAL-INT, integration fix): R4's BorrowExports skip (`backing && not (canCarryBorrow ...)`) made the
+BA11 unsafe twin `fail/borrow-precision/ba11-generic-from-take-self-leak` an internal MIR062 on the integrated tree
+(bisected to the REPAIRS merge e09f8c042 in `F:/Buk-worktrees/fi2-bisect`): in the generic template `Leak[T]`, `t: T`
+is a type parameter, which `canCarryBorrow` reads as borrow-free, so the template read `t.Get()` as owned while the
+instance inferred `backed_by`. The skip now applies only to a concrete type: a template type parameter or a type
+with no layout here (an associated projection such as I.Item) counts as possibly borrow-carrying (local
+`openTemplateType`). When the landed CORE-INT (Sprint 2, TEMPLATE) is re-merged, R4's condition calls
+`MirFacts.openTemplateType` and the local test is deleted, so one definition remains.
+
+### Verification after merges 27-32 and the BP-R195 fix (`d5c99fef8`, light, both modes)
+
+- Wave2 focused on `7709eeb70`: 2906/2918 in both modes (`.buk/test-results/6b00d136.../`); the 12 failures are the 7
+  BP-R191 Collect cases plus 4 re-pins and the BP-R195 internal error, all fixed except BP-R191.
+- r178b: a1 and a1-change MIR061 in all 8 cells (fail closed, BP-R185 row); the three TV-20 programs run 42 natively and
+  in oracle builds in both modes. r179: q01/q02/q03/q06 still accepted wrong code (EXITS-W5 via CORE-INT pending).
+- Ledger, Contract, gate, Trust, WitnessDiagnostic, ThreadBoundary and the BA11, R4, rr15, joins, field-store,
+  borrow-precision, g10b2 and g10r corpus: 592/592 Production (`.buk/test-results/ba8568f4548844e29e8d6d599d9749cb/`),
+  592/592 shadow-assert (`.buk/test-results/b716f4aa4843421fa0e195f66589d621/`).
+
+### Verification after merges 33-36 (`54b959aa9`, light, both modes)
+
+- After merge 33 (`d70e3f07d`): ledger, Contract, FactProducerGate, MustDropUse, ClosureContext, OwnershipAgreement,
+  MirVerifier and the corpus `control/`, `memory-safety/c10-*` and `fallible-take*` cases: 781/782 in both modes
+  (`.buk/test-results/aac0e872.../` Production). The one failure was the census affinity, fixed in `fbd6547cd`:
+  ledger 93/93 Production (`53dc6c3c.../`) and 93/93 shadow-assert (`c9520d08.../`). The full `memory-safety/` slice
+  (2,221 cases, heavy) waits for heavy runs.
+- After merges 34-36 and the two fixes: ledger, Contract, BorrowBaselineProduction, FactProducerGate,
+  BorrowDiagnostic, TryMarker, ClosureContext and the corpus `scratch-claim-container`, `fallible-take`,
+  `view-write-landing`, `borrow-closeout/`, `borrow-joins/`, `control/` and `memory-safety/c10-*` cases: 743/743
+  Production (`.buk/test-results/fbdfdd1df7104d0cbeb5a5648e5c40c7/`), 743/743 shadow-assert
+  (`.buk/test-results/cbe141d469de4d199601ed2016bfd210/`). The g10b Keep3 mirror (`reject SEM174`) is `ok` in
+  `borrow-matrix run` in both modes.
+- Census (BP-R200): the census row for Keep3 is precision (a false rejection): both members ran it 42 with no oracle
+  violation. Owner is the OWNERSHIP successor (PARTIAL-MOVE part B); it stays pinned at SEM174 until part B decides it.

@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 11:164
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class A consumer twin (rev-method a1):
+// the callable type lists both inputs, so a write to the unused one while the result lives is
+// SEM202, today and under A.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(a: Span[u8], b: Span[u8]): Span[u8] { return a; }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; var y: [u8; 2] = [1; 2]; let f: func(Span[u8], Span[u8]): Span[u8] = First; let t = f(x.AsSpan(), y.AsSpan()); y[0] = 7; return i32.From(Byte(t)); }

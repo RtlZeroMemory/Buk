@@ -1,5 +1,6 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM410
+// expect-verdict: accept 42
+// FN3 stage 2 (BORROW-PRECISION-001 T4.4, BP-R114, class B) admits the mixed-authority pair from a generic producer (was reject SEM410).
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }

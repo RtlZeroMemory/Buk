@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 10:5
+// Decision CRS1 boundary: a Change source is retained for its allocation backing only, so storing
+// the Change view `y` itself into `x` stays a callee escape although the contract names `y`.
+module Main;
+import Std.Kernel.{Rejected};
+func ChangeSource(change x: List[Span[u8]], change y: Span[u8]) [backed_by(x, y)]
+{
+    x.AddReserved(y);
+}
+export func Main(): i32 { return 42; }

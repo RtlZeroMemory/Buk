@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM351
+// R4 unsafe twin: the A view is of Wrap's local array.
+module Main;
+struct Pair[T] { A: Span[T]; L: List[T]; }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func P(take l: List[u32], a: Span[u32]): Pair[u32] { return Pair[u32] { A: a, L: take l }; }
+func Wrap(take l: List[u32], a: Span[u32]): Pair[u32] { let local: [u32; 1] = [1]; return P(take l, local.AsSpan()); }
+export func Main(in storage: Allocator): i32 { let x: [u32; 1] = [1]; var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(41); let p = Wrap(take l, x.AsSpan()); return i32.Truncate(Head(p.L.AsSpan()) + Head(p.A)); }

@@ -33,8 +33,17 @@ ratifies at FN3 stage 2.
 | OWNERSHIP | [EMPTY-CASE-EVIDENCE-001](EMPTY-CASE-EVIDENCE-001.md), [PARTIAL-MOVE-RECLAIM-001](PARTIAL-MOVE-RECLAIM-001.md), [FALLIBLE-TAKE-RECLAIM-001](FALLIBLE-TAKE-RECLAIM-001.md) (MIR057), [GENERIC-PANIC-EDGE-001](GENERIC-PANIC-EDGE-001.md) (MIR055) |
 | RESIDUALS | T4.2, T4.5 (DIAG-003 item 12's invalidation-event inference) |
 | JOINS | T4.3, the owner checkpoint, then T4.4. This member is ejectable without blocking the sprint |
+| REPAIRS | T4.2 REPAIR rows routed out of RESIDUALS (coordinator ruling BP-R133): associated-relation forwarding, flow-sensitive `storesLocalAllocation`, temporary liveness, and the Instantiated generic-slot disagreements |
+| CLOSEOUT-A | MIR internal errors on valid programs (BP-R169, BP-R173, BP-R177): MIR051/MIR061/MIR062/MIR070 rows, the TV-14 Selectable-closures precision row and the Sprint 2 carries `internal/var-holder-field-box-get-view-MIR070`, `internal/p17-map-collect-captured-claim-shadow-instantiated` and `internal-error/replace-return-explicit-contract-MIR062` |
+| CLOSEOUT-B | Relation and backing facts (BP-R169, BP-R173, BP-R175): FR-04 to FR-06. Its writer also delivered the generic Replace template rule into BORROW-CORE-001 as TEMPLATE (BP-R187) |
+| CLOSEOUT-C | Token residuals (BP-R173, BP-R176): allocator and Look claims retained through a token, referent-buffer backing, and tokens inside aggregates |
+| CLOSEOUT-TRUST | Bounded `.bki` trust hardening and the trusted-signer structural rows (BP-R162, BP-R170) |
 
 Integration order: PLACES, RELATIONS, OWNERSHIP, RESIDUALS, JOINS.
+
+The closeout members (owner directive of 17 October 2026, BP-R167 to BP-R173) land with the
+Sprints 3-5 integration (`slice/borrow-final-integration-001`), and REPAIR rows are repaired there,
+not carried (BP-R167). BORROW-CORE-001's open REPAIR rows are re-owned to these members.
 
 Every OWNERSHIP member that has a T1.10 decision row (PARTIAL-MOVE-RECLAIM-001,
 FALLIBLE-TAKE-RECLAIM-001, GENERIC-PANIC-EDGE-001) and whose row is still

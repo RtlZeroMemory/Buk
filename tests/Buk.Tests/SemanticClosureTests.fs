@@ -1144,7 +1144,8 @@ type SemanticClosureTests() =
             Helpers.tempSourcePackage (source.Replace("change second", "change first"))
 
         match Service.build (Path.Combine(conflicting, "buk.toml")) (Path.Combine(conflicting, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM125")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM125")
         | result -> failwithf "conflicting erased borrow reached accepted semantics: %A" result
 
         let context = Helpers.semanticContext ()

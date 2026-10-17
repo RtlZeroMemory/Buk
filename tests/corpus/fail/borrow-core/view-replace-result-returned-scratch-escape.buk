@@ -1,10 +1,12 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM358 @ 58:5
+// expect-error: SEM351 @ 86:9
 // T2.12c (BP-R123) unsafe twin: the returned Replace result keeps the scratch backing of `from`'s old
-// element, so storing it into `items`, which leaves the scratch region, escapes the region. Since EXITS
-// BP-R159 step 1 (72793eafb: the no-view Replace-result BackedBy upper bound) the rejection comes first at
-// Swap's stated result relation (SEM358), before the caller's store (was SEM351).
+// element, so storing it into `items`, which leaves the scratch region, escapes the region. Swap states
+// the Replace result's upper bound (EXITS BP-R159 step 1: it includes the replacing value `spare`), so
+// Swap is admitted and the caller-side T2.12c rejection is what fires (core-integration review P3-2).
+// Stating only `backed_by(result, from)` is SEM358 inside Swap instead: the two-atom imprecision row
+// precision/replace-result-upper-bound-includes-replacing-value.
 module Main;
 import Std.Kernel.{Discharge};
 
@@ -52,7 +54,7 @@ struct Resources
         return .Some(Resource { State: self.State.Retain() });
     }
 }
-func Swap(change from: List[Resource], take spare: Resource): Option[Resource] [backed_by(from, spare), backed_by(result, from)]
+func Swap(change from: List[Resource], take spare: Resource): Option[Resource] [backed_by(from, spare), backed_by(result, from, spare)]
 {
     let span = from.AsMutableSpan();
     return match span.GetMutChecked(0)

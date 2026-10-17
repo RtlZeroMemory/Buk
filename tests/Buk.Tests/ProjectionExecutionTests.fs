@@ -537,7 +537,7 @@ type ProjectionExecutionTests() =
                 match
                     Service.build (Path.Combine(negativeTool, "buk.toml")) (Path.Combine(root, $"out-rejected-{index}"))
                 with
-                | Error(UserDiagnostics diagnostics) ->
+                | Error(Helpers.Diagnosed diagnostics) ->
                     Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
                 | Ok _ -> failwithf "expected source-present %s at %d, found success" expected index
                 | other -> failwithf "expected source-present %s at %d, found %A" expected index other
@@ -1414,7 +1414,7 @@ type ProjectionExecutionTests() =
                 File.WriteAllText(Path.Combine(tool, "src", "main.buk"), rejected)
 
                 match Service.build (Path.Combine(tool, "buk.toml")) (Path.Combine(root, $"out-rejected-{index}")) with
-                | Error(UserDiagnostics diagnostics) ->
+                | Error(Helpers.Diagnosed diagnostics) ->
                     Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
                 | other -> failwithf "expected source-free %s, found %A" expected other
         finally
@@ -1480,7 +1480,7 @@ type ProjectionExecutionTests() =
 
         let withSource =
             match Service.build manifest (Path.Combine(root, "out-rejects")) with
-            | Error(UserDiagnostics diagnostics) -> witness diagnostics
+            | Error(Helpers.Diagnosed diagnostics) -> witness diagnostics
             | other -> failwithf "expected SEM418 with the producer source, found %A" other
 
         File.Delete librarySource
@@ -2091,9 +2091,43 @@ export func Snapshot[T](ignored: T): i32
                 // The source-free consumer presents the MIR borrow witness itself.
                 Assert.Equal("SEM202", diagnostic.Id)
                 Assert.Contains("while 'borrowed', which borrows from it, is still live", diagnostic.Message)
-                Assert.StartsWith("'state' is changed here", diagnostic.Message)
+                // The witness names the borrowed place (WITNESS T3.2 over PLACES's field loan): the
+                // loan is of state.Config, which the Change of `state` writes.
+                Assert.StartsWith("'state.Config' is changed here", diagnostic.Message)
                 Assert.True(diagnostic.Range.IsSome)
             | result -> failwithf "expected conservative primitive access rejection, got %A" result
+
+            // DIAG-003 item 13: an imported place round-trips, so a consumer that borrows a Box
+            // payload through published `Borrow` and then `Exclusive` gets the user diagnostics
+            // of the same program built with its producer's source (it was the invariant
+            // "MIR061 invalid imported boundary place"), with or without the fallible wrapper.
+            for consumerSource in
+                [ "module Main; import Model.Core.{Borrow, Cell, Exclusive}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(box.Get()); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }"
+                  "module Main; import Model.Core.{Borrow, BorrowFallible, Cell, Exclusive}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(BorrowFallible(box.Get(), 1)); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }" ] do
+                let sourceFree =
+                    match
+                        Service.compileSourceFreeConsumer
+                            (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
+                            (SourceFileId.create 23)
+                            (Encoding.UTF8.GetBytes consumerSource)
+                            dependency
+                    with
+                    | Error(ConsumerDiagnostics diagnostics) -> diagnostics
+                    | result -> failwithf "expected source-free user diagnostics, got %A" result
+
+                let withSource =
+                    let packageRoot = Helpers.tempNamedSourcePackage "parity" consumerSource
+                    File.WriteAllText(Path.Combine(packageRoot, "src", "core.buk"), modelSource)
+
+                    match Service.build (Path.Combine(packageRoot, "buk.toml")) (Path.Combine(packageRoot, "out")) with
+                    | Error(Helpers.Diagnosed diagnostics) -> diagnostics
+                    | result -> failwithf "expected with-source user diagnostics, got %A" result
+
+                let shape (diagnostics: Diagnostic list) =
+                    diagnostics |> List.map (fun value -> value.Id, value.Message, value.Range)
+
+                Assert.NotEmpty sourceFree
+                Assert.Equal<(string * string * TextRange option) list>(shape withSource, shape sourceFree)
 
             let compiled =
                 Service.compileSourceFree

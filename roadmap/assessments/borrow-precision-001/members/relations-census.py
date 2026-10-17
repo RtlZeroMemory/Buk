@@ -64,9 +64,14 @@ for case in census['cases']:
 
 RUN = 'tests/corpus/run/'
 FAIL = 'tests/corpus/fail/'
+MEMBER_PROBES = 'roadmap/assessments/borrow-precision-001/members/probes/'
 MOVES = {FAIL + 'from-union-borrowed-case.buk': RUN + 'from-union-borrowed-case.buk',
          FAIL + 'borrow-precision/exchange-old-payload-backing.buk':
              RUN + 'borrow-precision/exchange-old-payload-backing.buk'}
+# BP-R178: FN2 no longer covers allocation-backed payloads; TV-20's run cells become member probes.
+for name in ['fn2-change-token-allocation-backed-exchange', 'fn2-look-token-allocation-backed-exchange',
+             'fn2-look-token-two-token-bound-exchange']:
+    MOVES[RUN + 'borrow-precision/' + name + '.buk'] = MEMBER_PROBES + 'tv20-' + name + '.buk'
 BP = 'borrow-precision/'
 RAS = 'relations/ras2-'
 
@@ -200,14 +205,16 @@ for case in census['cases']:
     if case['kind'] == 'file' and case['path'] in MOVES:
         old = case['path']
         case['id'] = case['path'] = MOVES[old]
-        case['reproductionCommand'] = ('pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~'
-                                       + os.path.basename(MOVES[old])[:-4] + '"')
+        case['reproductionCommand'] = (
+            'pwsh ./tools/borrow-matrix.ps1 snapshot -Path ' + MOVES[old] + ' -Output .buk/borrow-baseline-001/replay'
+            if MOVES[old].startswith(MEMBER_PROBES) else
+            'pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~' + os.path.basename(MOVES[old])[:-4] + '"')
         report.append('moved ' + old)
 for row in census['rows']:
     row['caseRefs'] = [MOVES.get(ref, ref) for ref in row['caseRefs']]
 
 wanted = sorted({path for _, _, paths in ADJUDICATIONS.values() for path in paths}
-                | {path for path in changed if path.startswith(('tests/corpus/', 'tests/borrow-matrix/'))
+                | {path for path in changed if path.startswith(('tests/corpus/', 'tests/borrow-matrix/', MEMBER_PROBES))
                    and path.endswith('.buk') and os.path.exists(path)})
 os.makedirs('.buk/census', exist_ok=True)
 paths_file = '.buk/census/relations-paths.json'
@@ -221,7 +228,7 @@ with open(projection_file, encoding='utf-8-sig') as handle:
     projected = {case['id']: case for case in json.load(handle)['cases']}
 present = {case['id']: case for case in census['cases']}
 for path in wanted:
-    if not path.startswith(('tests/corpus/', 'tests/borrow-matrix/')):
+    if not path.startswith(('tests/corpus/', 'tests/borrow-matrix/', MEMBER_PROBES)):
         continue
     if path.startswith('tests/borrow-matrix/') and path not in {case['id'] for case in census['cases']}:
         continue
@@ -244,13 +251,18 @@ for path in wanted:
 OPTIONAL = {
     'internal/view-replace-allocation-backed-holder-MIR062': (
         'REPAIR',
-        'FN2 / BP-R134 (TV-20): a directly held Look write token lends exclusive authority over its referent, so '
-        'the FN2 lineage proof and the prior_backed_by authority check admit it; Mv is inferred '
-        'prior_backed_by(result, a) (was MIR062, the contract not produced). The one-token and bound two-token '
-        'exchanges run 42 natively and in oracle builds, source-free agrees, the scratch twins are SEM329. The '
-        'nested form (z8d) is MIR056, owned by TV-16.',
-        [RUN + BP + 'fn2-look-token-allocation-backed-exchange.buk', RUN + BP + 'fn2-look-token-two-token-bound-exchange.buk',
-         RUN + BP + 'fn2-change-token-allocation-backed-exchange.buk',
+        'TV-20 is not closed by FN2 (BP-R178). FN2 briefly covered it by admitting directly held Look write tokens '
+        '(BP-R134), but an allocation-backed payload taken out of a container element (TOTAL-MIR a1) then ran with a '
+        'poison read in an oracle build (42 / 127): the caller payload recovery does not follow the '
+        'allocation backing. FN2 is now restricted to relation-carrying, not allocation-backed payloads, so on the '
+        'member branch TV-20 is MIR062 again (fail-closed, tracked probes tv20-fn2-*), and on the integrated tree '
+        'the replacedBacking upper bound of T2.12c (CORE-INT, BP-R158) reads it. Owner of any remaining rejection: '
+        'CLOSEOUT-B (call-boundary backing). The scratch twins stay SEM329.',
+        [MEMBER_PROBES + 'tv20-fn2-look-token-allocation-backed-exchange.buk',
+         MEMBER_PROBES + 'tv20-fn2-look-token-two-token-bound-exchange.buk',
+         MEMBER_PROBES + 'tv20-fn2-change-token-allocation-backed-exchange.buk',
+         MEMBER_PROBES + 'fn2-bp-r117b-rev-a1-scratch-old-into-outer.buk',
+         MEMBER_PROBES + 'fn2-a1-change-token.buk',
          FAIL + BP + 'fn2-look-token-allocation-backed-scratch.buk',
          FAIL + BP + 'fn2-look-token-two-token-bound-scratch.buk']),
     'live-matrix-mark/tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk': (

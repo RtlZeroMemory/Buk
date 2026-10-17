@@ -588,25 +588,22 @@ type PrimitiveForgeryBreadthTests() =
                 | _ -> failwith "expected a callable declaration")
             |> PrimitiveForgery.expectProjectionRefused "invalid callable contract" key
 
-// BORROW-QUALIFY-001 T5.3: the two `Disjoint` pins of the FN7 trust boundary (language/borrowing.md).
-// A published `disjoint(result.Left, result.Right)` is producer-trusted: its producer must prove it
-// when the library is built (BorrowExports.disjointAuthenticated, MIR061), and a source-free
-// consumer relies on the published fact without the library's source.
-[<Trait("Category", "PrimitiveForgery")>]
-type DisjointTrustBoundaryTests() =
-    static let library (second: int) =
+/// The genuine SplitBoth library of T5.3: a Disjoint-publishing producer, its consumer (42) and
+/// its violating consumer (SEM202), shared by the trust-boundary tests.
+module internal SplitBothLibrary =
+    let library (second: int) =
         "module Split.Model; export struct Cell { Value: i32; } export struct Holder { Values: [Cell; 2]; } export view struct SplitView { Left: MutView[Cell]; Right: MutView[Cell]; } export func SplitBoth(change holder: Holder): SplitView [pure, noalloc, borrows(result.Left, holder), backed_by(result.Left, holder), borrows(result.Right, holder), backed_by(result.Right, holder), disjoint(result.Left, result.Right)] { let left = match holder.Values.GetMutChecked(0) { .None => panic, .Some(value) => value, }; let right = match holder.Values.GetMutChecked("
         + string second
         + ") { .None => panic, .Some(value) => value, }; return SplitView { Left: left, Right: right }; }"
 
-    static let consumer =
+    let consumer =
         "module Main; import Split.Model.{Cell,Holder,SplitBoth}; export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; let split = SplitBoth(change holder); return split.Left.Value + split.Right.Value; }"
 
     // Reads the holder while the split views are live: SEM202, in source and source-free.
-    static let violating =
+    let violating =
         "module Main; import Split.Model.{Cell,Holder,SplitBoth}; export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 1 }, Cell { Value: 2 }] }; let split = SplitBoth(change holder); let first = holder.Values[0].Value; return split.Left.Value + split.Right.Value + first; }"
 
-    static let package (second: int) =
+    let package (second: int) =
         let root = Helpers.tempKernelSourcePackage consumer
         let directory = Path.Combine(root, "split")
         Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
@@ -625,6 +622,16 @@ type DisjointTrustBoundaryTests() =
         |> ignore
 
         root, source
+
+// BORROW-QUALIFY-001 T5.3: the two `Disjoint` pins of the FN7 trust boundary (language/borrowing.md).
+// A published `disjoint(result.Left, result.Right)` is producer-trusted: its producer must prove it
+// when the library is built (BorrowExports.disjointAuthenticated, MIR061), and a source-free
+// consumer relies on the published fact without the library's source.
+[<Trait("Category", "PrimitiveForgery")>]
+type DisjointTrustBoundaryTests() =
+    let consumer = SplitBothLibrary.consumer
+    let violating = SplitBothLibrary.violating
+    let package = SplitBothLibrary.package
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``Disjoint positive: a source-deleted SplitBoth library is accepted source-free and runs``() =
@@ -698,7 +705,7 @@ type DisjointTrustBoundaryTests() =
     // consumer loads it, while the unmodified twin runs 42 natively and in a poison-quarantine-v1
     // build, runs 42 source-free and still rejects its violating consumer. Structural edits of a
     // published relation under the trusted signer (outside-signature and unknown-path `Disjoint`
-    // places) are carried in the FORGERY matrix (row F3s, REPAIR).
+    // places, row F3s) are TrustBoundaryTests.
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``Disjoint descriptor mutations of the SplitBoth library are refused while its twin runs``() =
         let root, source = package 1
