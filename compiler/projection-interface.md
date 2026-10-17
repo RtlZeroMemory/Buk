@@ -196,6 +196,15 @@ structurally Copy is refused (BKI250), and a consumer re-verifies an admitted ca
 body against its projected bounds, so a body that copies an unbound parameter
 out of borrowed storage is refused rather than instantiated.
 
+Behind a valid signature (decision FN7, BP-R170), a consumer refuses a capsule
+template whose published relation contract omits a fact its shipped body
+produces (BKI253, from the export check's re-inference of the lowered capsule,
+naming the template's declaration key), and a function whose published
+`Disjoint` names a place that is not one of its own exclusive result paths in
+its declared result type (BKI255, at import beside BKI223). A contract published
+for a native-only body stays producer-trusted
+([trusted base](trusted-base.md#the-producer-signature-fn7)).
+
 Native fixed-array `[T; N]` is a structural semantic type identity whose
 canonical projection contains the projected canonical element type T and the
 normalized compile-time `usize` N. Source aliases do not perturb that identity:

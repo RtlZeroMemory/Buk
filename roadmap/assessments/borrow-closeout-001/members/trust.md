@@ -1,0 +1,16 @@
+# CLOSEOUT-TRUST completion matrix (BORROW-CLOSEOUT-001, BP-R170)
+
+Writer: CLOSEOUT-TRUST, worktree `borrow-closeout-trust-001`, branch `slice/borrow-closeout-trust-001`,
+base `9d4f8c57f` (FINAL-INT head). Design note:
+`.buk/orchestration/borrow-programme/closeout/designs/fn7-hardening.md` (coordination directory).
+
+| Row | Item | Disposition | Evidence |
+| --- | --- | --- | --- |
+| T1 | Capsule cross-check: a generic template's published contract weaker than the facts its shipped capsule re-derives is refused at import with a located BKI code | done: BKI253 (export check of the lowered capsule, `BorrowExports.verifyResultContract`; `BoundaryLoanProgram.ImportedTemplates`) | `TrustBoundaryTests` "a re-signed capsule contract weaker than its body is refused while its twin runs": exclusive-only, backing-only and both weakenings, each with the consumer and the violation; twin 42 source-free, violation SEM202; stronger contract admitted and runs 42. Before the fix the same rows were SEM358 with no file (the consumer's own diagnostic; decision 9 forbids it): TRX `.buk/test-results/74908ffd682140ed82b2ba59c26f3e20/` |
+| T1r | Re-seal route reaches capsules | done: `FuzzBki.reseal` cascades a relation rename through decoded capsules and every section that names them | the T1 test re-signs through it |
+| T2 | Contract-to-body binding | already bound (argument in design note and `compiler/trusted-base.md` "The producer signature (FN7)"): declarations name relation sections and native symbol by content hash, the manifest signs every section, capsule declarations agree with their definitions (BKI229), and the store binds a `.bki` to its objects as one HMAC unit | `TrustBoundaryTests` "a relation contract swapped onto another function is refused under one signature" (BKI302 under the original signature, BKI404 under another signer, twin admitted); `LibraryArtifactCacheTests` "an interface or object from another validly signed entry never pairs with this one" |
+| T3 | F3s structural Disjoint rows under the trusted signer (native twin SplitBoth) | done: past arity BKI223 (validateSignature); unknown field (with and without an exclusive fact), whole parameter root (empty path) and empty field name BKI255 (`Projection.disjointPlaceMismatch`, `ProjectionIndexVerify.validResultPlacePaths`) | `TrustBoundaryTests` "trusted-signer Disjoint rows outside the signature are refused at import"; before the fix: MIR061 at the consumer and a spurious SEM202 (TRX `.buk/test-results/0a4ab7815fe24b98b55cfc7ab4c6e1e8/`) |
+| T4 | Allocator-role row `verifier-gap/allocator-role-relabel` | done (REPAIR): the MIR063 seal did not cover parameter roles; `EventEffectAuthority.ParameterRoles` now does | `MirVerifierTests` "an allocator parameter relabelled Ordinary is refused by the authority seal" (MIR063, twin admitted); census row closed by `trust-census.py` |
+| T5 | Residual statement | done | `compiler/trusted-base.md` "The producer signature (FN7)"; FN7 row of `development/decision-log.md`; `language/borrowing.md`; `compiler/projection-interface.md`; `compiler/borrow-solver.md` decision 9 |
+| E1 | Focused selection, Production and shadow-assert | see READY report | |
+| E2 | Corpus under shadow-assert, full matrix snapshot vs base, parity sample, `check` | see READY report | |
