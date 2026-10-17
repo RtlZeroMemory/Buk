@@ -369,6 +369,24 @@ module internal BorrowExports =
                     | _ -> false)
             | _ -> false)
 
+    // Every source the first uncovered return reaches is listed, but a backing it depends on
+    // is not stated: a listed borrow source without its `backed_by` (review O2), which the
+    // diagnostic names instead of an outside source.
+    let private missingBacking declared facts =
+        facts
+        |> List.exists (function
+            | BackedBy(target, sources) ->
+                sources
+                |> List.exists (fun source ->
+                    declared
+                    |> List.exists (function
+                        | BackedBy(stated, candidates) ->
+                            coversPlace stated target
+                            && candidates |> List.exists (fun candidate -> coversPlace candidate source)
+                        | _ -> false)
+                    |> not)
+            | _ -> false)
+
     // Whether a return's facts borrow or are backed by a source no stated relation
     // lists, whatever its kind.
     let private outsideSources declared inferred =
@@ -524,30 +542,12 @@ module internal BorrowExports =
                             |> Option.map (fun facts -> (block.Id, block.Instructions.Length), facts)
                         | _ -> None)
 
-                // Every source the first uncovered return reaches is listed, but a backing it
-                // depends on is not stated: a listed borrow source without its `backed_by`
-                // (review O2), which the diagnostic names instead of an outside source.
-                let missingBacking facts =
-                    facts
-                    |> List.exists (function
-                        | BackedBy(target, sources) ->
-                            sources
-                            |> List.exists (fun source ->
-                                declared
-                                |> List.exists (function
-                                    | BackedBy(stated, candidates) ->
-                                        coversPlace stated target
-                                        && candidates |> List.exists (fun candidate -> coversPlace candidate source)
-                                    | _ -> false)
-                                |> not)
-                        | _ -> false)
-
                 match returns |> List.tryFind (snd >> outsideSources declared) with
                 | Some(location, _) -> Some(location, false)
                 | None ->
                     returns
                     |> List.tryHead
-                    |> Option.map (fun (location, facts) -> location, missingBacking facts)
+                    |> Option.map (fun (location, facts) -> location, missingBacking declared facts)
 
             match inferred.Value |> Result.toOption |> Option.flatten with
             // A template whose result depends on its type arguments leaves it undescribed
@@ -593,10 +593,10 @@ module internal BorrowExports =
                      else
                          None)
                 with
-                | Some(location, missingBacking) ->
+                | Some(location, unstatedBacking) ->
                     RecoveryProblem.setRule
                         recoveryProblem
-                        (violation (ReturnOutsideStatedRelation missingBacking) (Some location))
+                        (violation (ReturnOutsideStatedRelation unstatedBacking) (Some location))
                         "MIR062 a return lies outside its function's stated result relation"
                 | None ->
                     RecoveryProblem.set recoveryProblem
@@ -849,6 +849,10 @@ module internal BorrowExports =
         let resolvedCall = resolvedCall origins
         let staticBoundary = staticBoundary origins
         let canCarryBorrow = canCarryBorrow recovery
+
+        let openTemplateType =
+            MirFacts.openTemplateType recovery.TypeParameters recovery.Boundary.TypeApplications typeDefinitions
+
         let isLocalSource = isLocalSource function'
         let recoveryProblem = recovery.Problem
         let scan = scanLocalBacking context graph at work elementAddresses
@@ -912,13 +916,7 @@ module internal BorrowExports =
                                     | Some argument when
                                         backing
                                         && not (canCarryBorrow Set.empty argument.Type)
-                                        && not (
-                                            MirFacts.openTemplateType
-                                                recovery.TypeParameters
-                                                recovery.Boundary.TypeApplications
-                                                typeDefinitions
-                                                argument.Type
-                                        )
+                                        && not (openTemplateType argument.Type)
                                         ->
                                         None
                                     | Some argument -> scan visited argument

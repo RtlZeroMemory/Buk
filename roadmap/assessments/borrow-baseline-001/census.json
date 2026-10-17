@@ -9207,8 +9207,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/list-span-split-half-alias-read.buk",
       "variant": "retained",
-      "inputSha256": "977d2e336f951625b5533340d03eb5594e6665d9c2ab1d33ff1d1d8c5a4574ef",
-      "sourceSha256": "ed4698a7557b7a5066fd4115ed8231c8a7dce5bf0aa19fea0ffb491b80c8e64e",
+      "inputSha256": "1cc6c576b7611643198d0248c2c887e073672d5468d699fb55b73e25379a447d",
+      "sourceSha256": "ab54a246a265426b73b7a6c666ba13a777844ab99554ea47a3ed7a5fc02e7f9b",
       "header": {
         "stage": null,
         "deps": [
@@ -11718,12 +11718,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/borrow-core/view-replace-result-into-list.buk",
+      "id": "tests/corpus/run/borrow-core/view-replace-result-into-list-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/borrow-core/view-replace-result-into-list.buk",
+      "path": "tests/corpus/run/borrow-core/view-replace-result-into-list-valid.buk",
       "variant": "retained",
-      "inputSha256": "62de30bad52b6808973aa0f29696a41036023f162ea815b6fa5908fe9bf90e9b",
-      "sourceSha256": "8105cb7fefd753a33d2077004546a636b55631851b8c79adf46fb698b6c5c85d",
+      "inputSha256": "c31592f5206799840182b8d81e118d230695e904050a382f16403825c3e1db5e",
+      "sourceSha256": "6dc0d3fd10d979d6a148609be8f4a8d2d85ecf38b5fc0180e9a064dadaee78a6",
       "header": {
         "stage": null,
         "deps": [
@@ -11737,7 +11737,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/view-replace-result-into-list\"",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/view-replace-result-into-list-valid\"",
       "route": "source",
       "execution": null
     },
@@ -16147,8 +16147,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/opaque-call-result-field-return.buk",
       "variant": "retained",
-      "inputSha256": "fe4c55bc57afc29a63f877f9f009af29ebd30fc35a43180a359bc4f7db0c19f0",
-      "sourceSha256": "0a4ebc6c0db9664206892d7bda15038da1d8b87c66907ac39d9ff2d4cfb4da91",
+      "inputSha256": "5b756f6e82b8939ee5dc54d658b32ffef1d9646d0a53d42aab9b0799b49d61b0",
+      "sourceSha256": "3c9fc5b4bcc25f321b722bc2c901c5df08189c9dfd58346033825b46a1002b52",
       "header": {
         "stage": null,
         "deps": [
@@ -26875,8 +26875,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/bp-r199-v6-put-call-beside-scalar.buk",
       "variant": "retained",
-      "inputSha256": "c8959ffe6d53be187b4106c65bbc284cf9e5b034e3c44fc4f021da2ad95104a1",
-      "sourceSha256": "467f5a43db1b43616a0368daee1f4831fe4d1a78cfa2a3d9180af0166afc90a9",
+      "inputSha256": "50e73d9df742d7f10fa31455f9c2f4968f03600bc8416f99d06bbf0111edcedb",
+      "sourceSha256": "e9dadf9b161e656fcf0acef7ac43817a7dbf1cec1a1af18505578b945c69c50e",
       "header": {
         "stage": null,
         "deps": [
@@ -63814,7 +63814,7 @@
         "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-move-replace-slot-mir032.buk",
         "tests/corpus/fail/borrow-core/view-replace-result-scratch-escape-c2.buk",
         "tests/corpus/fail/borrow-core/view-replace-result-scratch-escape-q1.buk",
-        "tests/corpus/fail/borrow-core/view-replace-result-into-list.buk",
+        "tests/corpus/run/borrow-core/view-replace-result-into-list-valid.buk",
         "tests/corpus/fail/borrow-core/view-replace-result-returned-scratch-escape.buk"
       ],
       "historicalPins": [],
@@ -63824,7 +63824,7 @@
       "owner": "BORROW-CORE-001 TOTAL-MIR",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): The reduced probe is the located SEM351 (CRS1 residual), no MIR032; the four Replace pins match. Executed: bp-r28-move-replace-slot-mir032.buk rejected SEM351; view-replace-result-scratch-escape-c2.buk rejected SEM351; view-replace-result-scratch-escape-q1.buk rejected SEM351; view-replace-result-into-list.buk rejected SEM351; view-replace-result-returned-scratch-escape.buk rejected SEM351. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Fixed on the BORROW-CORE-001 integration (BP-R123, BP-R146): TM-34 (MirLowering.freshResultOwner, MutView.Replace is a fresh result owner, side branch ddfaf4acd) removes MIR032, and EXITS T2.12c (BorrowRecovery: the Replace result keeps its referent's allocation backing, 8a024e01a) rejects what MIR032 masked. The reduced probe is the located SEM351 (a Change-to-Change backing store, the CRS1 residual) in Production and shadow-assert (BorrowBaselineLedgerTests BP-R28 census probes); the BP-R28 probes c2 and q1 and the twins into-list (SEM351 @ 62:26, CRS1 residual beside fail/memory-safety/claim-change-to-change-store, owned by RESIDUALS) and returned-scratch-escape are SEM351 corpus pins.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): The reduced probe is the located SEM351 (CRS1 residual), no MIR032; the four Replace pins match. Executed: bp-r28-move-replace-slot-mir032.buk rejected SEM351; view-replace-result-scratch-escape-c2.buk rejected SEM351; view-replace-result-scratch-escape-q1.buk rejected SEM351; view-replace-result-into-list.buk rejected SEM351; view-replace-result-returned-scratch-escape.buk rejected SEM351. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Fixed on the BORROW-CORE-001 integration (BP-R123, BP-R146): TM-34 (MirLowering.freshResultOwner, MutView.Replace is a fresh result owner, side branch ddfaf4acd) removes MIR032, and EXITS T2.12c (BorrowRecovery: the Replace result keeps its referent's allocation backing, 8a024e01a) rejects what MIR032 masked. The reduced probe is the located SEM351 (a Change-to-Change backing store, the CRS1 residual) in Production and shadow-assert (BorrowBaselineLedgerTests BP-R28 census probes); the BP-R28 probes c2 and q1 and the twins into-list (SEM351 @ 62:26, CRS1 residual beside fail/memory-safety/claim-change-to-change-store, owned by RESIDUALS) and returned-scratch-escape are SEM351 corpus pins. Integrated tree (BORROW-FINAL-INTEGRATION-001, after the Sprint 2 re-merge): view-replace-result-into-list is accepted and runs 42 natively and in an oracle build in both modes (sound: both lists are the caller's); it moved to tests/corpus/run/borrow-core/view-replace-result-into-list-valid.buk. The scratch twins stay SEM351.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
@@ -66981,7 +66981,7 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/borrow-closeout/var-holder-box-get-write-while-bound.buk",
-          "mechanism": "BORROW-CORE-001 TOTAL-VERIFY follow-up",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-A",
           "distinction": "the unsafe twin of the row repair; stays rejected",
           "reviewed": false
         }

@@ -212,8 +212,6 @@ module internal FactProducerGateAllowlist =
               "inferFrom/priorPayloadToken", 1, selects
               "inferFrom/priorPayloadTokens/count", 1, selects
               "inferFrom/priorPayloadTokens/stored", 1, selects
-              // T2.12c (BP-R158): the Replace form that names the token's backing upper bound.
-              "inferFrom/replacedBacking", 1, selects
               "changeWriteFlowsWith/passed", 1, fallsBack
               "elementRootOf/elementRoots/unwrapped", 1, fallsBack
               "inferFrom/allocationFactsAt", 1, delegates

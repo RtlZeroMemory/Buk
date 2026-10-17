@@ -1,11 +1,11 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel
-// expect-error: SEM351 @ 62:26
-// TM-34 (BP-R28, MIR032) scratch-free twin, re-pinned under T2.12c (BP-R123, BP-R146): the Replace result,
-// the old element of Change input `from`, keeps that element's allocation backing, and Move stores it into
-// Change input `into`. A Change input is not a retention source today, so this is a callee escape, a CRS1
-// residual next to `fail/memory-safety/claim-change-to-change-store` (census row owned by RESIDUALS). With
-// TM-34 the Take of the Replace result retires its carrier (was MIR032 implicit Take requires Copy).
+// expect-exit: 42
+// TM-34 (BP-R28, MIR032) scratch-free twin: the Replace result, the old element of Change input `from`, keeps that
+// element's allocation backing, and Move stores it into Change input `into`. Both lists are the caller's, so the
+// program is valid. It was SEM351 while a Change input was no retention source (CRS1 residual); on the integrated
+// tree (BORROW-FINAL-INTEGRATION-001) it is accepted and runs 42 natively and in an oracle build, in both modes. The
+// scratch twins (view-replace-result-scratch-escape-*, view-replace-result-returned-scratch-escape) stay SEM351.
 module Main;
 import Std.Kernel.{Discharge};
 

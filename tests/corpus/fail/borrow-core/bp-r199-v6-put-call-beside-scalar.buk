@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM351 @ 23:17
-// BP-R199 main miscompile pin (rev-repairs-1): `Put(change h, A0M0(b, a, 0)) + A0M0(a, b, 1).Value`: Put, the left operand of an addition, retains a view of c or d in h.
-// The view stored into h does not outlive h, so the call is SEM351 (main dropped the retention and read a dead view).
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 18:5
+// BP-R199 main miscompile pin (rev-repairs-1): `Put(change h, A0M0(b, a, 0)) + A0M0(a, b, 1).Value` retains a view of c or d in h; h still holds it when the inner block ends, so the block is SEM202 once for c and once for d (main read a dead view).
 module Main;
 view struct W { Value: i32; }
 struct Cell { Value: i32; }
