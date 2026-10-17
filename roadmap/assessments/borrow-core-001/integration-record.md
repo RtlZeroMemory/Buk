@@ -508,3 +508,12 @@ Production and `BUK_VERIFY=shadow-assert`:
   hole). On this candidate both are accepted in Production with exit 125 (oracle violation) and fail closed
   under shadow-assert at Instantiated (`.buk/int3-probes2/snap-*`). Sprint 2 does not wait (coordinator
   ruling, the r3-pair-sibling-list policy). S3 runs under shadow-assert, which rejects both.
+
+### DenseParity t3-7 (solver-evidence review F2)
+
+- `tests/fixtures/perf-parity/t3-7.json`: only the moved row is replaced, under the note `#bp-r160a-r179`.
+  `BUK_PERF_PARITY_CAPTURE=1` rewrites the file from a fresh selection (it would have replaced 96 corpus
+  keys and dropped the notes), so it was not kept; the actual hash came from the test's own failure.
+  EXITS's adjudication over all 100 rows: no admission or conflict set changed; g10b2b keeps SEM329 and
+  differs only in one LoanId number (26 to 30) and in work. DenseParity then passes
+  (`.buk/int2/int3-parity3.log`).

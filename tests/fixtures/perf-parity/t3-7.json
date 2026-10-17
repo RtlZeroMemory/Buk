@@ -13,7 +13,7 @@
   "fail/borrow-fix-defer-alias/defer-alias-holder-read-while-pending.buk": "6de249bcbf7aca7f1c8b90bd7b2ab3fb95a0ad10f38b57a0bf375063edeed4a4",
   "fail/borrow-fix-g10b2/g10b2-helper-store-outer-local-escapes.buk": "4d88aebdc1c1deb6ccb4aff2eb7f583a0453c83823e2b535517c55f7677d6573",
   "fail/borrow-fix-g10b2/g10b2-temp-direct-escapes.buk": "7423baf7a13b94230157b79df58555d8c053711d3e860932d39081910888c5c4",
-  "fail/borrow-fix-g10b2b/g10b2b-readline-scratch-outer-reader-escapes.buk": "51d967252fc60f40c150a7174b8f8fadd31aa4d51816abb718d51f8d0537f92b",
+  "fail/borrow-fix-g10b2b/g10b2b-readline-scratch-outer-reader-escapes.buk": "9aab26994a698461691bce709a04fd98429a3aa25877a1a63b3e227dcc77b663",
   "fail/borrow-fix-g12/return-generic-take-capture.buk": "b4515ebb0a970e33a325c057cdd5331c6bf5509ee738259b01449c05802e0e1e",
   "fail/borrow-fix-g12/store-into-list-parameter.buk": "f7b2b8aa713734518fc6171108db8478f1ed1b171d054274e85462e9b476e8e6",
   "fail/borrow-fix-g1c2/generic-helper-n-parent-backed.buk": "b3fb3a6e25f4e9bc87d77817f6e80d6d069f34f47bc9b339ad6417b0b245fc04",
@@ -204,5 +204,6 @@
   "relations/97": "8bbddd1f3f1b2d831e9bf8231bfc33086cb28b2de055247c4a56c82dba6e3252",
   "relations/98": "2761d3c9fcdd86de3b56d35547d9ba139612dfc1b07b2baded4bce75f0c59f8e",
   "relations/99": "b2e6174a8149416782c49280c4977e2aad793f7e137c0495415ac1a686d12107",
-  "relations/100": "e9613a23914d382a562039efa6172f4c797eb9705737b7f5b09b7307bd961760"
+  "relations/100": "e9613a23914d382a562039efa6172f4c797eb9705737b7f5b09b7307bd961760",
+  "#bp-r160a-r179": "BORROW-CORE-001 integration (EXITS BP-R160a 635aed6ac, BP-R179 1df309950; solver-evidence review F2): re-captured on the final Sprint 2 tree by replacing only the moved rows. EXITS adjudicated all 100 golden rows: no admission or conflict set changed; g10b2b-readline-scratch-outer-reader-escapes keeps SEM329 @ 49:5 and differs only in one LoanId number (26 to 30, the extra backing loans BorrowRecovery now issues) and in charged work. Rows moved: fail/borrow-fix-g10b2b/g10b2b-readline-scratch-outer-reader-escapes.buk."
 }
