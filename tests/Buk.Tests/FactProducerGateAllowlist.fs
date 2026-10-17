@@ -229,7 +229,13 @@ module internal FactProducerGateAllowlist =
               "inferFrom/storeCounts", 1, selects
               "inferFrom/factsComposite", 1, absent
               "inferFrom/sourceFactsComposite", 1, absent
-              "inferFrom/returned", 1, selects ]
+              "inferFrom/returned", 1, selects
+              // BP-R175/R187: the Replace a template returns and the Take input it moves in.
+              "inferFrom/replacingParameter", 1, selects
+              "inferFrom/replacingParameter/count", 1, delegates
+              "inferFrom/replacingParameter/moved", 1, selects
+              "inferFrom/typeParameterReplaceResult", 1, selects
+              "inferFrom/typeParameterReplaceResult/replaced", 1, fallsBack ]
         @ inFile
             (mir "MirSummaryScheduler")
             [ "mutableLocals", 1, selects

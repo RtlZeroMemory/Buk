@@ -11669,8 +11669,8 @@
       "kind": "source-path",
       "path": "tests/borrow-matrix/g10b/sf-generic-replace-result-escape",
       "variant": "retained",
-      "inputSha256": "b98502dd719879b4a5dcc0653169bad08b9090a6771810c77164eaa036c3d553",
-      "sourceSha256": "a95e6420dc4422979735d96ce5cfe386253e2c7fa5f56b659fc6d9502a7acd6e",
+      "inputSha256": "6cdec03b62e1aced2088fc009640c623be1a8b36883c6607ac0889eab8209188",
+      "sourceSha256": "71371d15c13cbaaed61993ff71a00f57f8caa0d5d1a6946a352148c84a6fffd9",
       "header": {
         "stage": null,
         "deps": [
@@ -11679,7 +11679,7 @@
         "verdict": {
           "kind": "verdict",
           "reject": [
-            "SEM358"
+            "SEM351"
           ],
           "accept": null,
           "reason": null
@@ -11700,8 +11700,8 @@
       "kind": "source-path",
       "path": "tests/borrow-matrix/g10b/sf-scratch-claim-token-put-valid",
       "variant": "retained",
-      "inputSha256": "cde059aa67b8460e4b3645b517004a6bd30eeb67a09b8cd4b82eb6ed83e0dc2c",
-      "sourceSha256": "644d2e4baba5db90908c8b03520e2210ab13d296e551d819d24678e99269b695",
+      "inputSha256": "43ed858c848cdd76398c95f8427d9c70b2557d1672c166b47dbd9c179d655fae",
+      "sourceSha256": "99e079bdb9b5b599a2af36fb60552ec9042faecaa9be34b56a1a2ba9aa5112d8",
       "header": {
         "stage": null,
         "deps": [
@@ -11709,10 +11709,8 @@
         ],
         "verdict": {
           "kind": "verdict",
-          "reject": [
-            "SEM358"
-          ],
-          "accept": null,
+          "reject": null,
+          "accept": 42,
           "reason": null
         },
         "holes": [],
