@@ -642,9 +642,9 @@ type internal CompilerSession
 
                                         match
                                             failures
-                                            |> List.tryFind (function
-                                                | UserDiagnostics _ -> false
-                                                | _ -> true)
+                                            // A source rejection is the package's own diagnostics
+                                            // (DIAG-003 item 3: they arrive with its sources).
+                                            |> List.tryFind (CompilerFailure.ownDiagnostics snapshot.Sources >> Option.isNone)
                                         with
                                         | Some failure -> Error failure
                                         | None ->
@@ -739,9 +739,10 @@ type internal CompilerSession
 
                                             let diagnostics =
                                                 failures
-                                                |> List.collect (function
-                                                    | UserDiagnostics diagnostics -> diagnostics
-                                                    | _ -> [])
+                                                |> List.collect (
+                                                    CompilerFailure.ownDiagnostics snapshot.Sources
+                                                    >> Option.defaultValue []
+                                                )
                                                 |> List.distinct
                                                 |> List.map (
                                                     SemanticServices.semanticDiagnosticIn snapshot.Sources

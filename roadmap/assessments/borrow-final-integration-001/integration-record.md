@@ -228,6 +228,11 @@ the ledger tests rerun.
 | intake | TV-19 flips (`tv19-flip.py`), ledger pin, re-pin | `daf7d60c3` | the first focused run failed only on `soundness integration census probes retain today's outcome`: it pinned the MIR022 internal error, which TV-19 fixes on this tree | probes: see below |
 | MERGE 21 | CORE-INT `68af6a411` (TOTAL-MIR revert `c185f48d8`; EXITS through `635aed6ac`) | `c66d55e0c` | MirRelationInference.factsAt: FN2's `priorPayloadToken` arm first, EXITS's `replacedBacking` (BackingOrigin upper bound) as the fallback for unproven lineage (BP-R174); census identity merge | see BP-R174/BP-R175 below |
 | MERGE 22 | CENSUS-TRIAGE `385f9d848` (292 rows closed by `census-close.py`, `triage.md`) | `f83a3cedd` | census (identity merge); `census-close.py` rerun on the merged census only reorders the executed-case lists in reasons; re-pin no change | ledger + Contract 276/276 Production (`.buk/test-results/bb90502d4d1a4966bdf28a98fc7725c6/`), 276/276 shadow-assert (`.buk/test-results/0f788112466147ea9f7c875a62df3bed/`) |
+| MERGE 23 | REPAIRS `f92764107` (READY) | `e09f8c042` | BorrowCalls: CORE-INT's terminatorCall form; ledger: PLACES bp-r53 + REPAIRS plus-chain; rr15b/rr15d rows: integrated closure with R1 text (`.buk/repairs-census-resolve.py`) | with merge 27 |
+| MERGE 24 | DIAG `2d7a6650a`, then `5cce14076` (READY) | `22169c0cc`, `01150ae4b` | BorrowSolve: integrated split kept, DIAG's conflictWitness adopted, item 9 in boundaryRules, BP-R144 for unlocated suspensions; MirSourceDiagnostics per BP-R135; tests to Helpers.Diagnosed (BP-R100 rerun); census owner resolution (`.buk/diag-census-resolve.py`) | with merge 27 |
+| MERGE 25 | RESIDUALS `b8cf1bddf` (READY) | `39704c52e` | diagnostics.md SEM353 (RESIDUALS) + SEM354 (WITNESS); decision-log CRS1 + TOKEN-REACH-DEFER1; NativeConcurrency RESIDUALS; ProjectionHostile method union; census (`.buk/residuals-census-resolve.py`) | with merge 27 |
+| MERGE 26 | JOINS `bcc0338d7` (READY; carries RELATIONS) | `8a72bd3bd` | refinesConformanceSlot takes `writable` (P6 member result, verifier target result via targetShape, BKI202 `fun _ -> false`); contractMismatch refine mode with the integrated mismatch shape; sem410 goldens; ledger union | focused 2326/2373 both modes (`4ecbd74a...`, `312f5274...`), 47 failures triaged below |
+| fix | wave interactions | see the commit after `8a72bd3bd` | census re-pin; gate allowlist `inferFrom/replacedBacking`; CompilerSession explanation reads `CompilerFailure.ownDiagnostics` (DIAG item 3 x EXPLAIN); bp-r28-move-replace-slot-mir032 accepted through CRS1 (42); item-23 re-pins (opaque-mixed-exclusive-source-twice, rr15b-exclusive-lend-read-cursor: one SEM202); sem410 service golden regenerated; BP-R192: DIAG's joins-o1/o5/o6 text specimens and CorpusDiagnosticTextTests removed | |
 
 ### TV-19 probe runs (integrated tree after merge 7, `.buk/tv19/run-probes.ps1`)
 
@@ -357,3 +362,13 @@ Every unsafe twin is still rejected with its user diagnostic (the corpus headers
 - BP-R179: the reviewer's T2.12c probes q01, q02, q03 and q06 are ACCEPTED wrong code on this tree: native 42,
   oracle build poison read (-572662266) in all 16 cells (`.buk/r179/results.txt`). EXITS-W5 fixes them;
   this branch re-merges the CORE-INT head that carries the fix, and no dependent heavy run starts before.
+
+### BP-R191: Collect false rejections (T2.12b x CRS1)
+
+Seven cases are SEM358 at `Std.Kernel.CollectIntoList` on the integrated tree (collect-fail-path-closes-valid,
+collect-claim-retaining-resources-discharge, g10b-collect-shared-claim-valid, g3c-default-collect-fail-path-closes,
+crs1-collect-async-carrier-valid, confref-collect-forwarded-item-field, NativeConcurrency "Iterator Collect
+discharges each materialized resource"). Fail closed: the template's result type `I.Item` carries no relation, so
+the template projects no CRS1 backing while the instance infers `backed_by(result, iterator)`. Routed to the
+template rule (BP-R187, Sprint 2) including associated-type projections; no Std contract line (SB8); not marked as
+known failures. They must pass after the landed CORE-INT is re-merged.

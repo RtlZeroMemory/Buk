@@ -1,11 +1,12 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
 // expect-error: SEM202 @ 16:119
-// expect-error: SEM202 @ 16:162
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): class B unsafe twin. Today the producer
 // is SEM410. Under class B a second Make(change i) while p is live must be SEM202.
 // FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114): rejected, SEM202 (was SEM410 @ 13:45).
+// DIAG-003 item 23 (oneReportPerBorrow): the second conflict of p's one borrow (16:162) is a related note
+// of the first report, not its own SEM202.
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }

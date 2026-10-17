@@ -1,5 +1,0 @@
-[package]
-name = "corpus"
-kind = "executable"
-root = "src"
-entry = "src/main.buk"

@@ -211,7 +211,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
-      "sha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea"
+      "sha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894"
     },
     {
       "path": "tests/Buk.Tests/DenseParityTests.fs",
@@ -6491,8 +6491,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=False/access=Read",
-      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
-      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "inputSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
+      "sourceSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=False/access=Read",
@@ -6506,8 +6506,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=True/access=Read",
-      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
-      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "inputSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
+      "sourceSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=True/access=Read",
@@ -6521,8 +6521,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=False/access=empty",
-      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
-      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "inputSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
+      "sourceSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=False/access=empty",
@@ -6536,8 +6536,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=False",
-      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
-      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "inputSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
+      "sourceSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=False",
@@ -6551,8 +6551,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=True",
-      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
-      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "inputSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
+      "sourceSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=True",
@@ -6566,8 +6566,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=False/control=liveSelf",
-      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
-      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "inputSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
+      "sourceSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=False/control=liveSelf",
@@ -6581,8 +6581,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "use=kill=write=p1",
-      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
-      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "inputSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
+      "sourceSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "use=kill=write=p1",
@@ -6596,8 +6596,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "kill=p1/use=p2",
-      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
-      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "inputSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
+      "sourceSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "kill=p1/use=p2",
@@ -6611,8 +6611,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "reserved/use=p0/activate=p1",
-      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
-      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "inputSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
+      "sourceSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "reserved/use=p0/activate=p1",
@@ -6626,8 +6626,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "activate=kill=use=p1",
-      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
-      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "inputSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
+      "sourceSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "activate=kill=use=p1",
@@ -6641,8 +6641,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=64",
-      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
-      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "inputSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
+      "sourceSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=64",
@@ -6656,8 +6656,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=65",
-      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
-      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "inputSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
+      "sourceSha256": "4627f7a0780308a4db5d20bced41e13177bb0bc2da57db356e7d39211ed34894",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=65",

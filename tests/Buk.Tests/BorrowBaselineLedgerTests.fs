@@ -1673,12 +1673,12 @@ type BorrowBaselineLedgerTests() =
             app
 
         // T2.12c (BP-R123, BP-R146): the Replace result keeps its referent's allocation backing, so the
-        // MIR032 probe's Move (a Change-to-Change backing store, the CRS1 residual) is the located C33
-        // rejection SEM351 before MIR032 is reached. TM-34 (CORE-INT) keeps it SEM351.
+        // MIR032 probe's Move is a Change-to-Change backing store. CRS1 (BORROW-PRECISION-001 RESIDUALS)
+        // admits a Change input as a retention source for allocation backing, so it is accepted and runs 42
+        // (it was the located C33 rejection SEM351 while CRS1 was a residual); MIR032 is not reached.
         match build (single "bp-r28-move-replace-slot-mir032") with
-        | Error(Helpers.Diagnosed diagnostics) ->
-            Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
-        | other -> Assert.Fail($"bp-r28-move-replace-slot-mir032: expected the C33 rejection SEM351, got %A{other}")
+        | Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | other -> Assert.Fail($"bp-r28-move-replace-slot-mir032: expected the CRS1 admission (accepted, exit 42), got %A{other}")
 
         for name in
             [ "bp-r28-export-cleanup-without-mustdrop-bki201"
