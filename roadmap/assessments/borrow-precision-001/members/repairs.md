@@ -22,12 +22,12 @@ Writers: REPAIRS-W1 (stopped at the usage limit, 2026-10-16), REPAIRS-W2 (BP-R13
 | R3 | BP-R22 plus-chain accepted (SEM351 false rejection) | REPAIR | BorrowForwarding.exactMaterialization (not BorrowSolve): a scalar projection of the borrowed result beside operands that do not hold it consumes it exactly (the checked `+` reads both operands); chain and three-term chain run 42 native + oracle build both modes; source-free test `artifact-only plus chain and direct wrap forward ...` | done (probe) |
 | R3t | twins r3-plus-chain-view-stored-past-source, -returned-past-source (SEM351), -kept-across-write (SEM202) | twin | both modes | done (probe) |
 | R5 | internal-error/replace-return-explicit-contract-MIR062 (BP-R153; optional, after READY evidence) | REPAIR | only if it converges in ~45 min after MERGE-BASE CORE-INT; else carried, census row open, owner REPAIRS | open |
-| C1 | census rows closed with a recorded script; hashes of edited census-pinned files re-pinned (BP-R77); `BorrowBaselineLedgerTests` | census | TRX | open |
-| E1 | focused selections, Production and `BUK_VERIFY=shadow-assert` | evidence | counted TRX | open |
-| E2 | corpus slices of the touched owners (heavy) | evidence | counted TRX | open |
-| E3 | borrow-matrix sample, every verdict move against `ffe430cce` reported (BP-R38) | evidence | move table | open |
-| E4 | job-count parity (BUK_JOBS 1/2/8) where width can matter | evidence | diff | open |
-| E5 | `Slice=architecture`, `check` | evidence | TRX, PASS | open |
+| C1 | census: `members/repairs-census.py ffe430cce` (recorded, idempotent): re-pins, R1/R3 REPAIR, R2 adjudicated correct rejection, case pins and twins, carried residual `repairs-residual/r4-wrap-outer-list-valid-SEM351`; R4 row is RELATIONS' (absent here) | census | BorrowBaselineLedger in both focused runs | done |
+| E1 | focused selection (`.buk/rep/focused.ps1`: R-corpus, BorrowRelationNativeTests, AwaitFactTests, SummaryProductionTests, BorrowRelationTests, BorrowDiagnosticTests, BorrowBaselineLedger) | evidence | Production 811/811 (TRX .buk/test-results/82a7b250.../2026-10-17_04_37_01); shadow-assert 811/811 (.../c60dc3bb.../04_44_28); oracle-build corpus 27/27 (.../5132c95a.../06_56_20) | done |
+| E2 | corpus + BorrowMatrixSample under shadow-assert (BP-R142) | evidence | 5057/5067 (.../4e47d81b.../05_13_39); the 10 failures are DirectoryNotFound on native-link-evidence.json from the BP-R161 test-artifact prune during the run (infrastructure), rerun once: 12/12 (.../790dbab3.../06_55_00) | done |
+| E3 | full borrow-matrix snapshot vs int2/snap-base (BP-R157) | evidence | 3186 cases, 3 diffs: fx02 and runtime-v-body (base tool-error -> ok), rr15b-pull-item-kept-across-write (SEM202 kept; only the real conflict 31:5 remains); the 7 header-changed or new matrix cases of this branch compared through a base supplement (base -Bukc 6383be76b vs candidate, .buk/rep/snap-*-sup): 2 moves, rr15b and rr15d rejected/false-rejection -> accepted/ok (R1); g10b2 in-block, nopanic, read-before, one-branch, loop identical on both. The 11 total-verify cases in snap-base are int2-only (absent from this tree). No undocumented move | done |
+| E4 | job-count parity | evidence | not run: no width-dependent change (local predicates in copyForwarded, scanLocalBacking, exactMaterialization; the memo invalidation is keyed on the conformance list reference) | n/a |
+| E5 | `Slice=architecture`, `check` | evidence | architecture 192/192 (.../b4c965c0.../06_57_53); check at READY | open |
 
 ## Design note
 
