@@ -754,6 +754,9 @@ module internal BorrowExports =
         let resolvedCall = resolvedCall origins
         let staticBoundary = staticBoundary origins
         let canCarryBorrow = canCarryBorrow recovery
+        // BP-R195, until Sprint 2's MirFacts.openTemplateType replaces it as the one definition.
+        let openTemplateType typeId =
+            recovery.TypeParameters.Contains typeId || not (Map.containsKey typeId typeDefinitions)
         let isLocalSource = isLocalSource function'
         let recoveryProblem = recovery.Problem
         let scan = scanLocalBacking context graph at work elementAddresses
@@ -812,7 +815,14 @@ module internal BorrowExports =
                                     // (BorrowIssue.rejectExitScratchBacking). Only a borrow-capable
                                     // argument can back the result with callee-local storage (R4,
                                     // BP-R137), as for an aggregate's children below.
-                                    | Some argument when backing && not (canCarryBorrow Set.empty argument.Type) ->
+                                    // Only a concrete type is known to lend nothing: a template's type
+                                    // parameter, or a type with no layout here (an associated projection
+                                    // such as I.Item), may carry a borrow once substituted (BP-R195).
+                                    | Some argument when
+                                        backing
+                                        && not (canCarryBorrow Set.empty argument.Type)
+                                        && not (openTemplateType argument.Type)
+                                        ->
                                         None
                                     | Some argument -> scan visited argument
                                     | None -> Some None)

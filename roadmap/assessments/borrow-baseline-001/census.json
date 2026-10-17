@@ -11297,8 +11297,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-precision/field-store-mutable-view-read.buk",
       "variant": "retained",
-      "inputSha256": "76f0be46165c8ec1f6dfd98dba650c5f22f704b3c0eb3b1cd6d0ef8854270ad3",
-      "sourceSha256": "a9d8c3b4217bde3dc3e73ee1ed4504611c958758500bd33533f09a08bfe3b9c6",
+      "inputSha256": "c88c2a0d1acada744373c587ce0b0b5c9874cb1fbf37a6ca6b0793acba886536",
+      "sourceSha256": "0ce6314f03e8942973aa3ca6d2ee9f42bfff3ceac5072dc49c743bbce29c5591",
       "header": {
         "stage": null,
         "deps": [
@@ -24803,6 +24803,37 @@
       "sourceSha256": "2ad23c9973dbf79f1fea641622406393cf54f5042e2b80186400f447a15ea255",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~MirVerifierTests.an allocator parameter relabelled Ordinary is refused by the authority seal\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-closeout-001/probes/shared-retain-receiver-backing-sem351.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-closeout-001/probes/shared-retain-receiver-backing-sem351.buk",
+      "variant": "retained",
+      "inputSha256": "051508ce48f676649481ab87cdd97467630e673d6595c2d383742aebd804b9cc",
+      "sourceSha256": "289c9ca8881e066a2c126831ec690d112b301ad2e6894a52f98fd2e60454cd99",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-closeout-001/probes/shared-retain-receiver-backing-sem351.buk -Output .buk/borrow-baseline-001/replay",
       "route": "source",
       "execution": null
     }
@@ -64010,7 +64041,7 @@
       "owner": "MirAuthority (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "BP-R130 (c), closed under BP-R170 (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST): the phase authority now seals each function's and template's parameter roles as trusted lowering copied them from verified HIR (MirAuthority, EventEffectAuthority.ParameterRoles, extended by afterInstantiation). A local function's `in storage: Allocator` parameter relabelled Ordinary is refused at SemanticGeneric with \"MIR063 boundary event effect authority mismatch\", and the unforged body is admitted. Executed: test/tests/Buk.Tests/MirVerifierTests.fs#an allocator parameter relabelled Ordinary is refused by the authority seal passed in Production and under BUK_VERIFY=shadow-assert (TRX .buk/test-results/4b0f328cb2ee43bcafbf49e76541d460/ (Production) and .buk/test-results/6cb49819c851448b9bd50fc007f90f13/ (shadow-assert); BP-R183 .buk/test-results/48fa26e5e5674d029239f5e543f74ff3/ (Production) and a3579fe02d8946a2bfa02f3bfa683189/ (shadow-assert), worktree borrow-closeout-trust-001).",
+        "reason": "BP-R130 (c), closed under BP-R170 (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST): the phase authority now seals each function's and template's parameter roles as trusted lowering copied them from verified HIR (MirAuthority, EventEffectAuthority.ParameterRoles, extended by afterInstantiation). A local function's `in storage: Allocator` parameter relabelled Ordinary is refused at SemanticGeneric with \"MIR063 boundary event effect authority mismatch\", and the unforged body is admitted. Executed: test/tests/Buk.Tests/MirVerifierTests.fs#an allocator parameter relabelled Ordinary is refused by the authority seal passed in Production and under BUK_VERIFY=shadow-assert (TrustBoundaryTests 'an exported cleanup of a type MustDrop by its fields imports and runs' on CLOSEOUT-TRUST 47a684c62 (F:/Buk-worktrees/borrow-closeout-trust-001/.buk/test-results/48fa26e5e5674d029239f5e543f74ff3/ Production, a3579fe02d8946a2bfa02f3bfa683189/ shadow-assert)).",
         "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-TRUST",
         "stdImpact": "none"
       },
@@ -64734,13 +64765,13 @@
       "owner": "BKI-CLEANUP-CONTRACT-001 (follow-up slice)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Fails closed (no wrong code): the interface verifier refuses the projected cleanup contract of an exported cleanup method of a non-must_drop struct; the repair is in the cleanup contract projection, inside today's contract (BP-R147, BP-R141). Not pinned as a fail case (BP-R129). Record: roadmap/assessments/borrow-precision-001/members/residuals.md.",
-        "trigger": "BP-R147",
-        "stdImpact": "exported cleanup methods of non-must_drop library types"
+        "reason": "BP-R183 (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST): no longer reproduces on 9d4f8c57f. TV-12 (b8110c29d) made the index verifier read a @cleanup owner as MustDrop by what it stores, as the binder SEM162 does, so the exported cleanup Finish of Resources (no @must_drop, stores a Shared claim) is projected and admitted. Executed: test/tests/Buk.Tests/TrustBoundaryTests.fs#an exported cleanup of a type MustDrop by its fields imports and runs builds the two-package probe roadmap/assessments/borrow-closeout-001/probes/bki201-cleanup-export-without-must-drop and runs 42 natively and in a poison-quarantine-v1 build (TrustBoundaryTests 'an exported cleanup of a type MustDrop by its fields imports and runs' on CLOSEOUT-TRUST 47a684c62 (F:/Buk-worktrees/borrow-closeout-trust-001/.buk/test-results/48fa26e5e5674d029239f5e543f74ff3/ Production, a3579fe02d8946a2bfa02f3bfa683189/ shadow-assert)); the forged non-MustDrop owner stays BKI201 (ProjectionHostileTests TV-12 negative twin). The original probe also returned source.One() past source, a separate SEM351 from source and source-free alike (Shared.Retain read as backed by its receiver), reported to the coordinator apart from this row.",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-TRUST",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "repair-owner-BKI-CLEANUP-CONTRACT-001"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -64947,6 +64978,64 @@
         }
       ],
       "presentSourceAssertions": [],
+      "historicalObservations": []
+    },
+    {
+      "id": "false-rejection/shared-retain-read-as-receiver-backed",
+      "sourceKey": "false-rejection/shared-retain-read-as-receiver-backed",
+      "sourceRecord": {
+        "sourceKey": "false-rejection/shared-retain-read-as-receiver-backed",
+        "sourcePath": "roadmap/assessments/borrow-closeout-001/members/trust.md",
+        "historicalDescription": "CLOSEOUT-TRUST BP-R183: the original BKI201 probe's `return source.One()` past `use source` is SEM351 from source and source-free alike: Shared.Retain (StorageBinding BoundSharedRetain, ReceiverResult) is read as backed by its receiver.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM351"
+        ]
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-closeout-001/probes/shared-retain-receiver-backing-sem351.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A retained Shared claim is an owned value: its result is not backed by the receiver it was retained from, so returning it past the receiver's scope is valid."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Shared.Retain (StorageBinding BoundSharedRetain, ReceiverResult) is read as backed by its receiver although a retained claim is owned; `return source.One()` past `use source` is SEM351 from source and source-free (CLOSEOUT-TRUST probe bki201-inline, reported under BP-R183). Precision row for CLOSEOUT-B.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 (coordinator order after CLOSEOUT-TRUST 47a684c62)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-repair-CLOSEOUT-B",
+        "unsafe-twin"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "7709eeb700b2ab1bfe7da69ad10b8729a5e8918a",
+        "sourceChanges": true,
+        "baseTree": "bbf951395e57989dea586076863c8c2ffbce8f9b"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "false-rejection/shared-retain-read-as-receiver-backed"
+        ],
+        "reason": "New closeout row (BP-R183 finding).",
+        "reviewEvidence": null
+      },
       "historicalObservations": []
     }
   ],
@@ -65650,23 +65739,23 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 607,
-    "canonicalCases": 953,
-    "applicableOpenSourceRows": 443,
-    "linkedOpenObligationIds": 443,
+    "sourceRows": 608,
+    "canonicalCases": 954,
+    "applicableOpenSourceRows": 444,
+    "linkedOpenObligationIds": 444,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
       "diagnostic-stage": 43,
       "experiment": 1,
-      "false-rejection": 127,
+      "false-rejection": 128,
       "historical": 164,
       "internal-error": 84,
       "soundness": 51,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 169,
+      "programme-owned": 170,
       "residual": 10,
       "shrinkage": 0,
       "unassigned": 428

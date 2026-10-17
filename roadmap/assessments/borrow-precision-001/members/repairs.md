@@ -56,3 +56,13 @@ becomes SEM202 (reading the cursor while the shared item lives). R1 alone admits
 R1 owns RR-15's associated-relation reading of a bound's Change input (the cursor stays readable while the item
 lives); RELATIONS's general T4.1 completion also admits the two cells as a side effect and serves its own pins.
 Both mechanisms stay.
+
+
+BP-R195 (FINAL-INT, integration fix): R4's BorrowExports skip (`backing && not (canCarryBorrow ...)`) made the
+BA11 unsafe twin `fail/borrow-precision/ba11-generic-from-take-self-leak` an internal MIR062 on the integrated tree
+(bisected to the REPAIRS merge e09f8c042 in `F:/Buk-worktrees/fi2-bisect`): in the generic template `Leak[T]`, `t: T`
+is a type parameter, which `canCarryBorrow` reads as borrow-free, so the template read `t.Get()` as owned while the
+instance inferred `backed_by`. The skip now applies only to a concrete type: a template type parameter or a type
+with no layout here (an associated projection such as I.Item) counts as possibly borrow-carrying (local
+`openTemplateType`). When the landed CORE-INT (Sprint 2, TEMPLATE) is re-merged, R4's condition calls
+`MirFacts.openTemplateType` and the local test is deleted, so one definition remains.
