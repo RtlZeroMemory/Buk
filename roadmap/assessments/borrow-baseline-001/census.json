@@ -12400,6 +12400,64 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/memory-safety/scratch-claim-container-to\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-core-001/probes/p17u-scratch-shared-retain-collect.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-core-001/probes/p17u-scratch-shared-retain-collect.buk",
+      "variant": "retained",
+      "inputSha256": "12bf8915cd6a207115e31937c542220ac7f1b3de8b4c0d060e9e01100398b119",
+      "sourceSha256": "bb92e69e192597d067ead7ae7d024addf3af624d9eee9e16cc2df7119ca5ed99",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current Production wrong code (BP-R196); the repaired verdict is a located rejection"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-core-001/probes/p17u-scratch-shared-retain-collect.buk (and with BUK_VERIFY=shadow-assert)",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-core-001/probes/p17w-scratch-shared-retain-collect-count.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-core-001/probes/p17w-scratch-shared-retain-collect-count.buk",
+      "variant": "retained",
+      "inputSha256": "a4bcc3f992394554e8f15b6bcb6f35170990c1a4b9f617008777b88d0fd4ab1c",
+      "sourceSha256": "c1a8cbcc78cbcb25d31c65d7ca407212772440b625981dcc6f12e471ba826a4d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current Production wrong code (BP-R196); the repaired verdict is a located rejection"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-core-001/probes/p17w-scratch-shared-retain-collect-count.buk (and with BUK_VERIFY=shadow-assert)",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -51298,6 +51356,62 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/template-open-item-backing-production",
+      "sourceKey": "soundness/template-open-item-backing-production",
+      "sourceRecord": {
+        "sourceKey": "soundness/template-open-item-backing-production",
+        "sourcePath": "roadmap/assessments/borrow-core-001/integration-record.md",
+        "historicalDescription": "BP-R196 (CLOSEOUT-A): a scratch-backed Shared retained into Map items whose Collect(in: storage) result leaves the region is accepted in Production as wrong code (native 42, oracle build 125); shadow-assert fails closed at Instantiated.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-core-001/probes/p17u-scratch-shared-retain-collect.buk",
+        "roadmap/assessments/borrow-core-001/probes/p17w-scratch-shared-retain-collect-count.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A generic template's published result backing includes the backing its item type's values carry, even when the item type (I.Item) is opaque at SemanticGeneric (BP-R196(b))."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Pre-existing on main, not introduced by Sprint 2. The CollectIntoList/CollectStep templates see I.Item as opaque at SemanticGeneric, so their published backing omits the item's captured backing, and Production accepts the escape; shadow-assert's Instantiated check rejects it. p17w: main and Sprint 2 alike accept it (wrong code). p17u: main fails closed with an unrelated earlier HIR054 internal error; Sprint 2 removes that error, so p17u is accepted as wrong code through the same hole. Observed on the Sprint 2 candidate in Production, native and oracle build (exit 125, oracle violation), and fail-closed under shadow-assert (.buk/int3-probes2). Repair: generalize TEMPLATE's open-type rule (MirFacts.openTemplateType) to an opaque item's backing (BP-R196(b)), landing on FINAL-INT before the programme's final landing.",
+        "trigger": "BORROW-PRECISION-001 CLOSEOUT-B (BP-R196)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-mechanism-adjudication"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "6383be76b",
+        "sourceChanges": true,
+        "baseTree": "34de622105d074c09dd9506753bb283cd9a322ec"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/template-open-item-backing-production"
+        ],
+        "reason": "Integration row, open until the integrated tree observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -52000,10 +52114,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 603,
-    "canonicalCases": 463,
-    "applicableOpenSourceRows": 439,
-    "linkedOpenObligationIds": 439,
+    "sourceRows": 604,
+    "canonicalCases": 465,
+    "applicableOpenSourceRows": 440,
+    "linkedOpenObligationIds": 440,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -52012,11 +52126,11 @@
       "false-rejection": 127,
       "historical": 164,
       "internal-error": 77,
-      "soundness": 54,
+      "soundness": 55,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 160,
+      "programme-owned": 161,
       "residual": 8,
       "shrinkage": 0,
       "unassigned": 435

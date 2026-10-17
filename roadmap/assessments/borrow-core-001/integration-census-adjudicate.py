@@ -269,6 +269,10 @@ PAIR_UNSAFE = ['tests/corpus/fail/memory-safety/scratch-claim-container-token-pa
                'tests/corpus/fail/memory-safety/scratch-claim-container-token-pair-local-sibling.buk']
 RETURNED = 'tests/corpus/fail/borrow-core/view-replace-result-returned-scratch-escape.buk'
 ensure_cases([PAIR_VALID] + PAIR_UNSAFE, corpus_command)
+P17U = 'roadmap/assessments/borrow-core-001/probes/p17u-scratch-shared-retain-collect.buk'
+P17W = 'roadmap/assessments/borrow-core-001/probes/p17w-scratch-shared-retain-collect-count.buk'
+ensure_cases([P17U, P17W],
+             lambda path: 'pwsh ./tools/borrow-matrix.ps1 snapshot -Path ' + path + ' (and with BUK_VERIFY=shadow-assert)')
 NEW_PRODUCTION_ROWS = [
     {'id': 'soundness/token-aggregate-sibling-allocation-backing', 'kind': 'soundness',
      'owner': 'BORROW-CORE-001 CLOSEOUT-C cherry-pick (BP-R188)',
@@ -302,6 +306,25 @@ NEW_PRODUCTION_ROWS = [
                "only. The returned-scratch-escape pin states the upper bound to keep testing the caller-side T2.12c "
                "rejection.",
      'trigger': 'BORROW-PRECISION-001 RELATIONS (BP-R185)', 'refs': [RETURNED], 'twins': [],
+     'distinction': '', 'gaps': ['owning-mechanism-adjudication']},
+    {'id': 'soundness/template-open-item-backing-production', 'kind': 'soundness',
+     'owner': 'BORROW-PRECISION-001 CLOSEOUT-B',
+     'description': 'BP-R196 (CLOSEOUT-A): a scratch-backed Shared retained into Map items whose Collect(in: storage) '
+                    'result leaves the region is accepted in Production as wrong code (native 42, oracle build 125); '
+                    'shadow-assert fails closed at Instantiated.',
+     'ids': [],
+     'contract': "A generic template's published result backing includes the backing its item type's values carry, "
+                 "even when the item type (I.Item) is opaque at SemanticGeneric (BP-R196(b)).",
+     'reason': "Pre-existing on main, not introduced by Sprint 2. The CollectIntoList/CollectStep templates see I.Item "
+               "as opaque at SemanticGeneric, so their published backing omits the item's captured backing, and "
+               "Production accepts the escape; shadow-assert's Instantiated check rejects it. p17w: main and Sprint 2 "
+               "alike accept it (wrong code). p17u: main fails closed with an unrelated earlier HIR054 internal error; "
+               "Sprint 2 removes that error, so p17u is accepted as wrong code through the same hole. Observed on the "
+               "Sprint 2 candidate in Production, native and oracle build (exit 125, oracle violation), and fail-closed "
+               "under shadow-assert (.buk/int3-probes2). Repair: generalize TEMPLATE's open-type rule "
+               "(MirFacts.openTemplateType) to an opaque item's backing (BP-R196(b)), landing on FINAL-INT before the "
+               "programme's final landing.",
+     'trigger': 'BORROW-PRECISION-001 CLOSEOUT-B (BP-R196)', 'refs': [P17U, P17W], 'twins': [],
      'distinction': '', 'gaps': ['owning-mechanism-adjudication']},
 ]
 for spec in NEW_PRODUCTION_ROWS:

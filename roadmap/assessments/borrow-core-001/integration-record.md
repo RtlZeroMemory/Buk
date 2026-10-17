@@ -489,3 +489,22 @@ Production and `BUK_VERIFY=shadow-assert`:
   integration fix (the coordinator's standing order), `callerDefaultCovers` moves unchanged to a
   module-level private function taking the recovery, `canCarryBorrow`, the function and the lazy
   inference; it is still evaluated only at the same `&&` operand.
+- With the lift: `check` PASS; the focused selection (BorrowBaselineLedger, FfiTests generic Replace,
+  ThreadCaptureCleanupNativeTests, the bp-r193, bp-r179, closure-take-capture, view-replace-result and
+  token-pair corpus pins) 142/142 in Production
+  (`.buk/test-results/e06c2926338849d194b367e1fa2a78a2/k3nig_NULLPTRXDE_2026-10-17_18_47_39_net10.0.trx`) and
+  142/142 under shadow-assert (`.buk/test-results/4e06ff9f63184ff99a8adabcd3a645a4/k3nig_NULLPTRXDE_2026-10-17_18_51_25_net10.0.trx`):
+  FfiTests SwapSlot[T] and the ThreadCapture "joining ThreadHandle" test pass again.
+
+### Known main holes not introduced by Sprint 2
+
+- **BP-R196, `soundness/template-open-item-backing-production`** (open, owner BORROW-PRECISION-001
+  CLOSEOUT-B, lands on FINAL-INT before the programme's final landing). A scratch-backed Shared retained
+  into Map items whose `Collect(in: storage)` result leaves the region: the CollectIntoList/CollectStep
+  templates see `I.Item` as opaque at SemanticGeneric, so their published backing omits the item's
+  captured backing. Probes `probes/p17w-scratch-shared-retain-collect-count.buk` (main and Sprint 2 alike
+  accept it as wrong code) and `probes/p17u-scratch-shared-retain-collect.buk` (main fails closed with an
+  unrelated earlier HIR054 internal error; Sprint 2 removes that error, so it is accepted through the same
+  hole). On this candidate both are accepted in Production with exit 125 (oracle violation) and fail closed
+  under shadow-assert at Instantiated (`.buk/int3-probes2/snap-*`). Sprint 2 does not wait (coordinator
+  ruling, the r3-pair-sibling-list policy). S3 runs under shadow-assert, which rejects both.
