@@ -384,7 +384,8 @@ module internal BorrowSolve =
                         | ContextRequirement fact -> unlocated.Add(UnprovenCrossingRequirement fact, Some place.Root)
                         | NoSuspendRequirement
                         | RetainedSharedBackingRequirement
-                        | ClosureEnvironmentRequirement -> unlocated.Add(UnwitnessedBorrowConflict, None))
+                        | ClosureEnvironmentRequirement
+                        | ErasedSelectableDispatchRequirement -> unlocated.Add(UnwitnessedBorrowConflict, None))
 
             let witnessOf = conflictWitness issues (reservationsOf input)
 

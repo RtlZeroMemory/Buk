@@ -550,6 +550,8 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "p17-map-collect-captured-claim-shadow-instantiated", [ "executed-regression" ]
           // rev-total-verify P3-5: the var-holder field Box Get MIR070 (TOTAL-VERIFY follow-up).
           "var-holder-field-box-get-view-MIR070", [ "executed-regression" ]
+          // CLOSEOUT-A h3: a closure writing through a directly held token captures it by Look.
+          "closure-look-token-capture-HIR079", [ "acceptance-runs" ]
           // BP-R129: internal errors FN3 class B unmasks (JOINS T4.4); programs in
           // roadmap/assessments/borrow-precision-001/probes, no pin until the owner's fix.
           "generic-take-identity-view-struct-MIR061", [ "executed-regression" ]
