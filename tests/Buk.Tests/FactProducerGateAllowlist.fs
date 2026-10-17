@@ -210,6 +210,7 @@ module internal FactProducerGateAllowlist =
               "elementRootOf/elementRoots/unwrapped", 1, fallsBack
               "inferFrom/allocationFactsAt", 1, delegates
               "inferFrom/payloadObservation", 1, selects
+              "inferFrom/replacedBacking", 1, selects
               "retentionChangedAt", 1, selects
               "retentionConstantIndex/immutable", 1, selects
               "retentionInputsAt", 2, all [ fallsBack; delegates ]
