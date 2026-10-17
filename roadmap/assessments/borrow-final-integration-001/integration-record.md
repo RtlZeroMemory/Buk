@@ -214,6 +214,7 @@ the ledger tests rerun.
 | MERGE 13 | PARITY `dd0283ef9` (FIXED R2-F1) | `0e0fbab8d` | none | borrow-matrix selftest PASS |
 | intake | census affinity: `MirVerifierTests.fs`, which FORGERY now pins in the census, selects the ledger tests | `b2e5f7614` | integration-only, as ruled | |
 | MERGE 14 | WITNESS `fc6462628` (includes `bcc33790f`; READY evidence pending) | `2390d1228` | BorrowSolve: WITNESS's own extraction (`conflictWitness`, `witnessItem`, `ruleViolations`) is a pure refactor of the code already ported into the integrated BP-R125 split, so the integrated file was kept. `nearestLaterRead` now reads through `MirValue.readsLocal` (BorrowDiagnostics, merged as is) | |
+| MERGE 15 | CORE-INT `2e6490761` (p17 requiredVariants; `3d2c8af0c` readsContract form, BP-R165) | `e34522f9f` | none; re-pin no change | build 0 errors, grants PASS, borrow-matrix selftest PASS; focused 859/859 in both modes (below) |
 | intake | census re-pin | `ac06a883b` | BP-R77 script after merges 2-7 | |
 | intake | TRUST: VC1 line, T5.4-8 row; BKI-CLEANUP-CONTRACT-001 stub and named limit (BP-R147) | `24fa628c7` | | |
 | intake | TV-19 flips (`tv19-flip.py`), ledger pin, re-pin | `daf7d60c3` | the first focused run failed only on `soundness integration census probes retain today's outcome`: it pinned the MIR022 internal error, which TV-19 fixes on this tree | probes: see below |
@@ -286,3 +287,16 @@ Production: `.buk/test-results/1ab1b2d66a594c68ad9aaff564368351/`. shadow-assert
 3. FactProducerGate: `BorrowCalls.readsContract`, fixed by CORE-INT `3d2c8af0c` (BP-R165), and `BorrowDiagnostics.nearestLaterRead`, fixed by WITNESS `bcc33790f` (merge 14).
 
 The selection reruns after CORE-INT's next head is merged. An earlier attempt hit the full disk: grants failed and no tests ran (BP-R161/R164).
+
+### Focused run after merge 15 (green)
+
+Filter `.buk/forgery-filter.txt`: FORGERY's classes (MirVerifier, PrimitiveMemory, MirBorrow,
+PrimitiveForgeryBreadth, DisjointTrustBoundary), WITNESS's classes (WitnessDiagnostic,
+BorrowDiagnostic, VerificationPolicy, FactPlan, ThreadCrossing, plus the T2.4 test),
+FactProducerGate, `Category=BorrowBaselineLedger` and `Category=BorrowParity`.
+BorrowRelationNativeTests is native and too heavy for a light run; it is left to the pre-check.
+
+| Mode | TRX | Result |
+| --- | --- | --- |
+| Production | `.buk/test-results/8551e5eb1a9946a5a48f345e436e044f/k3nig_NULLPTRXDE_2026-10-17_06_09_01_net10.0.trx` | 859/859 |
+| shadow-assert | `.buk/test-results/4f41a9c508ff4a0aa910eeb332a461ba/k3nig_NULLPTRXDE_2026-10-17_06_19_57_net10.0.trx` | 859/859 |
