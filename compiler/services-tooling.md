@@ -313,6 +313,23 @@ a compiler bug to report. JSON mode writes exactly one
 - `message`: the infrastructure, internal-error or usage message.
 - `key`, `limit`, `maximum`, `observed`: the exceeded query key, limit name,
   configured maximum and observed amount (for `capacity` only).
+- `function`, `sourceOffset` (optional, `capacity` only): present only when one
+  function owns the crossing, today the borrow relation solve of one function
+  (`relation-points`, `relation-edges`, `relation-facts`,
+  `relation-retained-facts` and `relation-work`; BORROW-CORE-001 T2.6).
+  `function` is that function's stable key text (for example
+  `<package>/Main/function/Main`). `sourceOffset` is the start of the
+  function's source range: a zero-based UTF-16 offset into the source file of
+  the module that declares it, the same unit as a diagnostic's `start`. It is
+  absent when the function has no source range (a synthetic function).
+  Request-wide limits carry neither member.
+
+The human form of a capacity failure is
+`capacity: <limit> limit <maximum> exceeded at <key>`; a located one appends
+` in function <function>`, then ` (source offset <sourceOffset>)` when the
+offset is known (`QueryCapacity.describe`). The explain routes and the compile
+host print the same text; the session API returns the typed `QueryCapacity`
+with the same `Location`.
 
 A usage error honors `--diagnostics json` when the flag was read before the
 error: classification stops at the first malformed flag, and an invalid format

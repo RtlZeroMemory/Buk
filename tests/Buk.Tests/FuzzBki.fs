@@ -271,7 +271,7 @@ module internal FuzzBki =
     /// its source-free consumer admits and runs 42, and a consumer that reads a listed source while
     /// the result is live is rejected (SEM202). Returns the library's .bki and a compiler of
     /// source-free consumers against it.
-    let genuineTwin () =
+    let genuineTwinWith (request: BuildRequest option) =
         let consumer =
             "module Main; import Picks.Pick.{Buffer, Make, Pick, PickView}; export func Main(): i32 { var left = Make(1); var right = Make(2); let first = Pick(change left, change right, true); let firstCount = i32.Truncate(first.Count()); left.Set(10); right.Set(20); let seen = PickView(left, right, true); let seenCount = i32.Truncate(seen.Count()); return i32.From(left.First()) + i32.From(right.First()) + firstCount + seenCount + 4; }"
 
@@ -296,18 +296,41 @@ module internal FuzzBki =
         let manifest = Path.Combine(root, "buk.toml")
         File.AppendAllText(manifest, "\n[dependencies]\npicks = { path = \"picks\" }\n")
         let output = Path.Combine(root, "out")
-        let artifact = Service.build manifest output |> Helpers.get
+
+        let artifact =
+            match request with
+            | None -> Service.build manifest output
+            | Some request -> Service.buildWithOptionsFor request { Inspect = false } "baseline" manifest output
+            |> Helpers.get
+
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         File.Delete librarySource
         File.Delete(Path.Combine(root, "src", "main.buk"))
         let bki = Path.Combine(output, "picks.bki")
 
+        // A source-free consumer compiled with the twin's own request: the oracle twin's consumer
+        // is built under the oracle (BP-R139), so its objects carry the instrumentation anchor.
         let compile (bkiPath: string) (source: string) =
-            Service.compilePublishedSourceFree
-                (Target.admittedHost () |> Helpers.get)
-                (SourceFileId.create 1)
-                (Encoding.UTF8.GetBytes source)
-                [ StableKey.create "picks" |> Helpers.get, bkiPath, true ]
+            let packages = [ StableKey.create "picks" |> Helpers.get, bkiPath, true ]
+            let target = Target.admittedHost () |> Helpers.get
+
+            match request with
+            | None ->
+                Service.compilePublishedSourceFree
+                    target
+                    (SourceFileId.create 1)
+                    (Encoding.UTF8.GetBytes source)
+                    packages
+            | Some request ->
+                match Buk.SourceSyntax.Text.admit (SourceFileId.create 1) (Encoding.UTF8.GetBytes source) with
+                | Error problem -> failwithf "consumer source refused: %A" problem
+                | Ok text ->
+                    Service.compilePublishedPackageSourceFreeWithOptimizationFor
+                        request
+                        "baseline"
+                        target
+                        (Buk.SourceSyntax.PackageSources.single "" "" text)
+                        packages
 
         {| Root = root
            Artifact = artifact
@@ -315,3 +338,276 @@ module internal FuzzBki =
            Consumer = consumer
            Violation = violation
            Compile = compile |}
+
+    let genuineTwin () = genuineTwinWith None
+
+    // ---- The re-sealed descriptor route (P2-1 of the FUZZ member review) ----
+    //
+    // Byte damage to a whole archive is refused by its section hashes (BKI301) before structural
+    // descriptor admission runs, so it proves the seal, not the descriptor gate. This route
+    // replaces one relation section of the genuine library with a mutated descriptor and re-seals
+    // the archive as its producer would: the section is renamed by its new content hash, every
+    // reference to the old relation identity is rewritten, the public contract is recomputed and
+    // the manifest is signed by this process's projection signer (the one the in-process
+    // consumer trusts). A source-free consumer then reaches the production decoder, the relation
+    // identity check and declaration admission with the mutated contract.
+
+    /// The sections of a canonical archive image (ProjectionCodec.encodeArchive's layout).
+    let archiveSections (image: byte array) =
+        use stream = new MemoryStream(image, false)
+        use reader = new BinaryReader(stream)
+        reader.ReadBytes ProjectionCodec.magic.Length |> ignore
+        let count = reader.ReadInt32()
+
+        [ for _ in 1..count do
+              let name = Encoding.UTF8.GetString(reader.ReadBytes(int (reader.ReadUInt16())))
+              let offset = reader.ReadInt64()
+              let length = reader.ReadInt32()
+              reader.ReadBytes 64 |> ignore
+              yield name, offset, length ]
+        |> List.map (fun (name, offset, length) -> name, Array.sub image (int offset) length)
+
+    let private relationPrefix = "relations/"
+
+    /// The relation section names of an archive image.
+    let relationSections (image: byte array) =
+        archiveSections image
+        |> List.map fst
+        |> List.filter (fun name -> name.StartsWith(relationPrefix, StringComparison.Ordinal))
+
+    // Latin-1 maps every byte to one char and back, so a text replace keeps all other bytes.
+    let private replaceText (bytes: byte array) (oldText: string) (newText: string) =
+        let text = Encoding.Latin1.GetString bytes
+
+        if text.Contains(oldText, StringComparison.Ordinal) then
+            Some(Encoding.Latin1.GetBytes(text.Replace(oldText, newText, StringComparison.Ordinal)))
+        else
+            None
+
+    /// `image` with relation section `relationName` replaced by `replacement` and re-sealed by
+    /// `signer`. Error names a step the route cannot re-seal (never a consumer verdict).
+    let reseal (signer: ProjectionSigner) (image: byte array) (relationName: string) (replacement: byte array) =
+        let sections = archiveSections image
+        let oldHash = relationName.Substring relationPrefix.Length
+        let newHash = ContentHash.value (ContentHash.ofBytes replacement)
+        let newName = relationPrefix + newHash
+
+        let others =
+            sections
+            |> List.filter (fun (name, _) -> name <> "manifest" && name <> relationName)
+
+        let rewritten =
+            others
+            |> List.map (fun (name, bytes) ->
+                match replaceText bytes oldHash newHash with
+                | Some changed -> name, changed, true
+                | None -> name, bytes, false)
+
+        let body =
+            (if others |> List.exists (fst >> (=) newName) then
+                 []
+             else
+                 [ newName, replacement ])
+            @ (rewritten |> List.map (fun (name, bytes, _) -> name, bytes))
+            |> List.sortWith (fun (left, _) (right, _) -> StringComparer.Ordinal.Compare(left, right))
+
+        let section name =
+            match body |> List.tryFind (fst >> (=) name) with
+            | Some(_, bytes) -> Ok bytes
+            | None -> Error(MissingSection name)
+
+        let sealWith (manifest: BundleManifest) =
+            section "modules"
+            |> Result.bind ProjectionCodec.decodeModules
+            |> Result.bind (fun modules ->
+                section "declarations"
+                |> Result.bind ProjectionCodec.decodeDeclarations
+                |> Result.bind (fun declarations ->
+                    section "type-applications"
+                    |> Result.bind ProjectionCodec.decodeTypeApplications
+                    |> Result.bind (fun typeApplications ->
+                        section "fixed-arrays"
+                        |> Result.bind ProjectionCodec.decodeFixedArrays
+                        |> Result.bind (fun fixedArrays ->
+                            section "conformances"
+                            |> Result.bind ProjectionCodec.decodeConformances
+                            |> Result.bind (fun conformances ->
+                                section "conformance-index"
+                                |> Result.bind ProjectionConformanceIndex.decode
+                                |> Result.bind (fun conformanceIndex ->
+                                    let relationHashes =
+                                        ProjectionCompanions.declarationRelationHashes declarations
+                                        @ (conformances
+                                           |> List.collect _.AssociatedItems
+                                           |> List.choose (function
+                                               | _, AssociatedRelationContract hash -> Some hash
+                                               | _ -> None))
+
+                                    let publicContract =
+                                        ProjectionCompanions.publicContractHash
+                                            modules
+                                            declarations
+                                            typeApplications
+                                            fixedArrays
+                                            (ProjectionCodec.encodeConformances conformances)
+                                            (ProjectionConformanceIndex.encode conformanceIndex)
+                                            relationHashes
+
+                                    let references =
+                                        body |> List.map (fun (name, bytes) -> name, ContentHash.ofBytes bytes)
+
+                                    let manifestBytes =
+                                        ProjectionCodec.encodeManifest
+                                            signer
+                                            manifest.Package
+                                            manifest.Cohort
+                                            publicContract
+                                            references
+
+                                    ProjectionCodec.encodeArchive (("manifest", manifestBytes) :: body)))))))
+
+        // Only a section whose name is not its own content address may be rewritten in place.
+        match
+            rewritten
+            |> List.tryFind (fun (name, _, changed) -> changed && name.Contains '/')
+        with
+        | Some(name, _, _) -> Error $"the relation identity also appears in addressed section '{name}'"
+        | None when oldHash = newHash -> Error "the replacement is the genuine section"
+        | None ->
+            sections
+            |> List.find (fst >> (=) "manifest")
+            |> snd
+            |> ProjectionCodec.decodeManifest
+            |> Result.bind sealWith
+            |> Result.mapError (sprintf "%A")
+
+    /// One re-sealed variant: the family that made it, the relation section it replaces and the
+    /// replacement bytes (the same for the production and the oracle twin: a relation section is
+    /// content-addressed, so both libraries name it alike).
+    type Variant =
+        { Family: string
+          Relation: string
+          Bytes: byte array }
+
+    /// Variant `index` of a run seeded `seed` over the genuine archive `image`. The families
+    /// mutate the genuine descriptor (drop or add a source, swap shared and exclusive, drop or add
+    /// a row, move a place) and render it canonically, so most variants reach structural admission;
+    /// `drawn` replaces the section with a drawn hostile case, `section-flip` flips one bit of the
+    /// genuine section and re-seals it (decoder damage behind a valid seal).
+    let variant (image: byte array) seed index =
+        let random = FuzzCore.caseRandom seed index
+        let relation = pick random (Array.ofList (relationSections image))
+
+        let genuine = archiveSections image |> List.find (fst >> (=) relation) |> snd
+
+        let atoms =
+            match ProjectionCodec.decodeRelation genuine with
+            | Ok descriptor -> RelationDescriptor.relations descriptor
+            | Error problem -> failwithf "genuine relation section %s refused: %A" relation problem
+
+        let rendered atoms =
+            atoms |> List.map RelationAtom.render |> canonical |> frame
+
+        let withSources (relation: BoundaryRelation) change =
+            match relation with
+            | SharedBorrow(target, sources) -> Some(SharedBorrow(target, change sources))
+            | ExclusiveBorrow(target, sources) -> Some(ExclusiveBorrow(target, change sources))
+            | BackedBy(target, sources) -> Some(BackedBy(target, change sources))
+            | _ -> None
+
+        let at (atoms: BoundaryRelation list) =
+            let position = random.Next atoms.Length
+            position, atoms[position]
+
+        let replaceAt position value atoms =
+            atoms |> List.mapi (fun i relation -> if i = position then value else relation)
+
+        let family, bytes =
+            match random.Next 8 with
+            | 0 ->
+                let position, chosen = at atoms
+
+                match withSources chosen (List.filter (fun _ -> random.Next 2 = 0)) with
+                | Some changed -> "drop-source", rendered (replaceAt position changed atoms)
+                | None -> "drop-row", rendered (atoms |> List.removeAt position)
+            | 1 ->
+                let position, chosen = at atoms
+                let extra = place random
+
+                match withSources chosen (fun sources -> List.sort (List.distinct (extra :: sources))) with
+                | Some changed -> "add-source", rendered (replaceAt position changed atoms)
+                | None -> "add-row", rendered (atoms @ [ atom random ])
+            | 2 ->
+                let swapped =
+                    atoms
+                    |> List.map (function
+                        | SharedBorrow(target, sources) -> ExclusiveBorrow(target, sources)
+                        | ExclusiveBorrow(target, sources) -> SharedBorrow(target, sources)
+                        | other -> other)
+
+                "kind-swap", rendered swapped
+            | 3 -> "drop-row", rendered (atoms |> List.removeAt (random.Next atoms.Length))
+            | 4 -> "add-row", rendered (atoms @ [ atom random ])
+            | 5 ->
+                let position, chosen = at atoms
+                let moved = place random
+
+                let changed =
+                    match chosen with
+                    | SharedBorrow(_, sources) -> SharedBorrow(moved, sources)
+                    | ExclusiveBorrow(_, sources) -> ExclusiveBorrow(moved, sources)
+                    | BackedBy(_, sources) -> BackedBy(moved, sources)
+                    | InvalidatedBy(_, event) -> InvalidatedBy(moved, event)
+                    | other -> other
+
+                "move-place", rendered (replaceAt position changed atoms)
+            | 6 -> "drawn", (draw random).Bytes
+            | _ ->
+                let damaged = Array.copy genuine
+                let offset = random.Next damaged.Length
+                damaged[offset] <- damaged[offset] ^^^ byte (1 <<< random.Next 8)
+                "section-flip", damaged
+
+        { Family = family
+          Relation = relation
+          Bytes = bytes }
+
+    /// Whether the violating consumer (it reads `right` while the result of
+    /// `Pick(change left, change right)` is live) must still be refused under `variant`: when
+    /// the variant replaces another section and leaves Pick's contract genuine, or keeps an
+    /// exclusive result fact whose sources name parameter 1 (`right`) as the genuine contract does.
+    let violationMustBeRefused (image: byte array) (variant: Variant) =
+        let genuine =
+            archiveSections image |> List.find (fst >> (=) variant.Relation) |> snd
+
+        let exclusiveSources atoms =
+            atoms
+            |> List.collect (function
+                | ExclusiveBorrow(target, sources) when target.Root = ResultRoot -> sources
+                | _ -> [])
+
+        match ProjectionCodec.decodeRelation genuine with
+        | Error _ -> true
+        | Ok descriptor ->
+            let genuineRight =
+                exclusiveSources (RelationDescriptor.relations descriptor)
+                |> List.filter (fun source -> source.Root = ParameterRoot 1)
+
+            if genuineRight.IsEmpty then
+                // The variant replaced PickView's shared contract; Pick's stays genuine.
+                true
+            else
+                match ProjectionCodec.decodeRelation variant.Bytes with
+                | Error _ -> true
+                | Ok mutated ->
+                    exclusiveSources (RelationDescriptor.relations mutated)
+                    |> List.exists (fun source ->
+                        source.Root = ParameterRoot 1
+                        && (source.Path.IsEmpty || List.contains source genuineRight))
+
+    /// The diagnostic code a refusal names (BKI*, SEM*, MIR*, ...), if any.
+    let refusalCode (failure: 'failure) =
+        let found =
+            RegularExpressions.Regex.Match(sprintf "%A" failure, @"\b[A-Z]{3}[0-9]{3}\b")
+
+        if found.Success then Some found.Value else None
