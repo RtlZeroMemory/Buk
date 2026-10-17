@@ -973,6 +973,47 @@ module internal MirRelationInference =
 
         not returned.IsEmpty && returned |> List.forall (reaches Set.empty)
 
+    // Whether `target` is reachable from `start` (reflexively) over block successors.
+    let private blockReaches checkWork (blocks: Map<BlockId, MirBlock>) start target =
+        let seen = HashSet<BlockId>()
+        let pending = Stack<BlockId>([ start ])
+        let mutable found = false
+
+        while not found && pending.Count > 0 do
+            checkWork ()
+            let current = pending.Pop()
+
+            if current = target then
+                found <- true
+            elif seen.Add current then
+                match Map.tryFind current blocks with
+                | Some block ->
+                    for successor in MirTerminator.blockSuccessors block.Terminator do
+                        pending.Push successor
+                | None -> ()
+
+        found
+
+    // BP-R175, R5: whether a local is moved in by exactly one Replace and no other load of
+    // it (`loads` and `replaces` hold one block per occurrence) can reach that Replace's block.
+    let private unusedBeforeReplace
+        checkWork
+        blocks
+        (loads: Dictionary<LocalId, ResizeArray<BlockId>>)
+        (replaces: Dictionary<LocalId, ResizeArray<BlockId>>)
+        local
+        =
+        match replaces.TryGetValue local, loads.TryGetValue local with
+        | (true, replaced), (true, loaded) when replaced.Count = 1 ->
+            let replaceBlock = replaced[0]
+            let others = List.ofSeq loaded
+            // The Replace's own load, once.
+            let others = List.removeAt (List.findIndex ((=) replaceBlock) others) others
+
+            others
+            |> List.forall (fun block -> not (blockReaches checkWork blocks block replaceBlock))
+        | _ -> false
+
     let private inferFrom
         (checkWork: unit -> unit)
         (catalog: RelationInferenceCatalog)
@@ -1080,45 +1121,16 @@ module internal MirRelationInference =
                 @ (block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [])
                 |> List.iter (count block.Id)
 
-            // Whether `target` is reachable from `start` (reflexively).
-            let reaches start target =
-                let seen = HashSet<BlockId>()
-                let pending = Stack<BlockId>([ start ])
-                let mutable found = false
-
-                while not found && pending.Count > 0 do
-                    checkWork ()
-                    let current = pending.Pop()
-
-                    if current = target then
-                        found <- true
-                    elif seen.Add current then
-                        match Map.tryFind current blocks with
-                        | Some block ->
-                            for successor in MirTerminator.blockSuccessors block.Terminator do
-                                pending.Push successor
-                        | None -> ()
-
-                found
-
             let takeParameters =
                 function'.Parameters
                 |> List.indexed
                 |> List.choose (fun (index, parameter) ->
                     let local = parameter.LocalId
 
-                    let unusedBefore =
-                        match replaces.TryGetValue local, loads.TryGetValue local with
-                        | (true, replaced), (true, loaded) when replaced.Count = 1 ->
-                            let replaceBlock = replaced[0]
-                            let others = List.ofSeq loaded
-                            // The Replace's own load, once.
-                            let index' = List.findIndex ((=) replaceBlock) others
-                            let others = List.removeAt index' others
-                            others |> List.forall (fun block -> not (reaches block replaceBlock))
-                        | _ -> false
-
-                    if parameter.Mode = Take && unusedBefore then
+                    if
+                        parameter.Mode = Take
+                        && unusedBeforeReplace checkWork blocks loads replaces local
+                    then
                         Some(
                             local,
                             { Root = BoundarySignature.indexRoot function'.HasReceiver index
