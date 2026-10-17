@@ -372,3 +372,15 @@ discharges each materialized resource"). Fail closed: the template's result type
 the template projects no CRS1 backing while the instance infers `backed_by(result, iterator)`. Routed to the
 template rule (BP-R187, Sprint 2) including associated-type projections; no Std contract line (SB8); not marked as
 known failures. They must pass after the landed CORE-INT is re-merged.
+
+### BP-R190: one owner for RR-15b/d
+
+
+BP-R190 (FINAL-INT, integrated tree 27cd5c66d, `.buk/r190/no-r1`): with REPAIRS R1's associated-relation read
+(`MirSummaryScheduler.copyForwarded` `forwardsAssociated`) disabled, the matrix cells rr15b-generic-iterator-pull
+and rr15d-generic-iterator-first-item still accept 42 (RELATIONS T4.1 admits them on its own, as on its branch) and
+the twin rr15b-pull-item-kept-across-write stays SEM202; but `run/borrow-fix-g2b2/rr15b-read-cursor-while-item`
+becomes SEM202 (reading the cursor while the shared item lives). R1 alone admits both cells (REPAIRS branch). Split:
+R1 owns RR-15's associated-relation reading of a bound's Change input (the cursor stays readable while the item
+lives); RELATIONS's general T4.1 completion also admits the two cells as a side effect and serves its own pins.
+Both mechanisms stay.

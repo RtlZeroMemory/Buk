@@ -129,3 +129,13 @@ library identity. Not re-captured here: FINAL-INT re-captures once after its `.b
   - same verdict, fewer diagnostics: rr15b-pull-item-kept-across-write loses three duplicate SEM202s on `c`
     and keeps the true SEM202 at the write of `a` (31:5).
   No Look-token (FN2) move appears outside the new corpus cells; no undocumented move.
+
+
+BP-R190 (FINAL-INT, integrated tree 27cd5c66d, `.buk/r190/no-r1`): with REPAIRS R1's associated-relation read
+(`MirSummaryScheduler.copyForwarded` `forwardsAssociated`) disabled, the matrix cells rr15b-generic-iterator-pull
+and rr15d-generic-iterator-first-item still accept 42 (RELATIONS T4.1 admits them on its own, as on its branch) and
+the twin rr15b-pull-item-kept-across-write stays SEM202; but `run/borrow-fix-g2b2/rr15b-read-cursor-while-item`
+becomes SEM202 (reading the cursor while the shared item lives). R1 alone admits both cells (REPAIRS branch). Split:
+R1 owns RR-15's associated-relation reading of a bound's Change input (the cursor stays readable while the item
+lives); RELATIONS's general T4.1 completion also admits the two cells as a side effect and serves its own pins.
+Both mechanisms stay.
