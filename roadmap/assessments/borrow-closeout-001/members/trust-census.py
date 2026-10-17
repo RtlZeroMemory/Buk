@@ -90,7 +90,7 @@ for row in census['rows']:
     if row['id'] != CLEANUP:
         continue
     reason = ('BP-R183 (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST): no longer reproduces on 9d4f8c57f. TV-12 (b8110c29d) made '
-              'the index verifier read a @cleanup owner as MustDrop by what it stores, as the binder's SEM162 does, so '
+              'the index verifier read a @cleanup owner as MustDrop by what it stores, as the binder SEM162 does, so '
               'the exported cleanup Finish of Resources (no @must_drop, stores a Shared claim) is projected and admitted. '
               'Executed: ' + CLEANUP_TEST + ' builds the two-package probe ' + CLEANUP_PROBE + ' and runs 42 natively '
               'and in a poison-quarantine-v1 build (' + evidence + '); the forged non-MustDrop owner stays BKI201 '
