@@ -243,18 +243,46 @@ for key in rows_for('g10b2/g10b2-overwritten-in-block-valid.buk'):
                'g10b2-overwritten-after-block-escapes. Repair in progress: BORROW-PRECISION-REPAIRS-001 (BP-R133).',
                [], ['repair-in-progress-BORROW-PRECISION-REPAIRS-001'], owner=REPAIRS, partition='programme-owned',
                impact='scratch reuse in loops')
-FAILURE = 'FN3 stage 2: a caller-side failure relation atom (design-gated decision row)'
-for tail in ['g2b3/fr03-failure-payload-take.buk', 'g2b3/fr03-c04-p51-stringmap-failure-payload.buk',
-             'g1c/ie40-scope-fail-span-read-after.buk']:
+FR1_OWNER = 'BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)'
+RR = 'tests/corpus/run/relations/'
+FR = 'tests/corpus/fail/relations/'
+FR1_REASON = (
+    'Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation '
+    'facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their '
+    'fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates '
+    'each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value '
+    '(BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 '
+    'natively and in an oracle build in both library modes; unsafe twins stay rejected.')
+FR1_TWINS = [
+    {'caseId': FR + 'fr1-failure-transfer-caught-write.buk', 'mechanism': FR1_OWNER,
+     'distinction': 'the caught span is read after the source array is written (SEM202)', 'reviewed': False},
+    {'caseId': 'tests/borrow-matrix/g2b3/sf-fr1-failure-transfer', 'mechanism': FR1_OWNER,
+     'distinction': 'source-free: the imported failure transfer keeps the array loaned (SEM202)', 'reviewed': False}]
+for tail in ['g2b3/fr03-failure-payload-take.buk', 'g2b3/fr03-c04-p51-stringmap-failure-payload.buk']:
     for key in rows_for(tail):
-        adjudicate(key, 'NEW',
-                   'SEM351 on base and branch: a failure value carrying a borrow of an argument has no relation slot '
-                   '(BorrowExports.authenticateFailure rejects every borrowed failure payload); admitting it needs a '
-                   'new public relation atom in the boundary algebra and the .bki (plan section 5 default NEW; the ie40 '
-                   "escape cell is RESIDUALS' under BP-R115).", [], ['new-mechanism-failure-relation'],
-                   owner=FAILURE, partition='residual',
+        adjudicate(key, 'NEW', FR1_REASON, ['tests/borrow-matrix/' + tail], ['contract-repair-review-pending'],
+                   owner=FR1_OWNER, partition='programme-owned',
+                   refs=[RR + 'fr1-failure-transfer-caught-valid.buk', RR + 'fr1-stated-failure-borrow-valid.buk',
+                         'tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid'],
+                   twins=FR1_TWINS,
                    impact='failure payloads that carry a borrow of an argument, for example a parse error holding an '
                           'input view')
+IE40_OWNER = 'callable failure facts (NEW mechanism after FR1; failure facts on callable types)'
+IE40_REASON = (
+    'Still SEM351 at the closure (unchanged). FR1 gives functions failure facts, but a callable type states none: '
+    'its callers (here the trusted Std.Thread.Scope) assume an owned failure payload, so a closure failing with a view '
+    'of its captures cannot publish that fact (RelationDescriptor.satisfies refuses it, and closure bodies infer no '
+    'failure fact). Stating `backed_by(result, body)` on Scope was tried and is refused for the valid program (the '
+    'scoped body environment cannot be retained by the outcome, SEM351), and without it the unsafe twin '
+    '(events kept across a write of the captured array) would be accepted. Admitting IE-40 needs failure facts on '
+    'callable types (a public contract extension), a NEW mechanism; the cell stays rejected (sound).')
+for key in rows_for('g1c/ie40-scope-fail-span-read-after.buk'):
+    adjudicate(key, 'NEW', IE40_REASON, [], ['new-mechanism-callable-failure-facts'], owner=IE40_OWNER,
+               partition='residual', impact='Scope and spawn bodies failing with a view of their captures')
+adjudicate('backlog/FR-03', 'NEW', FR1_REASON, [], ['contract-repair-review-pending'], owner=FR1_OWNER,
+           refs=['tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk'])
+adjudicate('backlog/IE-40', 'NEW', IE40_REASON, [], ['new-mechanism-callable-failure-facts'], owner=IE40_OWNER,
+           refs=['tests/borrow-matrix/g1c/ie40-scope-fail-span-read-after.buk'])
 QUEUE = 'plan-disposition/Precision queue: '
 SF_V11 = 'tests/borrow-matrix/g10b/sf-v11-call-result-backing'
 adjudicate(QUEUE + 'scalar nested-argument over-retention (f09/FR08)', 'REPAIR',

@@ -1367,6 +1367,7 @@ module internal HirCallContracts =
                          body.HasReceiver
                          (body.Parameters |> List.map _.Type)
                          body.ResultType
+                         body.FailureType
                          body.Relations
                  )))
             || interfaceIds.Count <> program.Interfaces.Length
@@ -1608,6 +1609,7 @@ module internal HirCallContracts =
                                     method'.HasReceiver
                                     method'.ParameterTypes
                                     method'.ResultType
+                                    method'.FailureType
                                     method'.Relations
                             )
                             || (method'.RelationApplications
@@ -1627,6 +1629,7 @@ module internal HirCallContracts =
                                             method'.HasReceiver
                                             method'.ParameterTypes
                                             method'.ResultType
+                                            method'.FailureType
                                             relations
                                     )))
                             || (method'.Pure && not method'.NoAlloc)
@@ -2060,6 +2063,7 @@ module internal HirCallContracts =
                                             method'.HasReceiver
                                             method'.ParameterTypes
                                             method'.ResultType
+                                            method'.FailureType
                                             method'.Relations
                                     )
                                 then
@@ -2081,6 +2085,7 @@ module internal HirCallContracts =
                                                 method'.HasReceiver
                                                 method'.ParameterTypes
                                                 method'.ResultType
+                                                method'.FailureType
                                                 relations
                                         ))
                                 then

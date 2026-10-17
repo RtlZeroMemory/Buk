@@ -1439,11 +1439,24 @@ module internal BorrowRecovery =
         | _ -> Map.tryFind typeId fixedArrays |> Option.map _.ElementTypeId
 
     // The call a value's result comes from: an invocation's terminator or a direct call.
+    // Decision FR1: an invoke's failure payload comes from the same call, read through the
+    // callee's failure facts (result-shaped) when it states any; with none the payload has
+    // no call reading, as before FR1 (BorrowCalls.resolvedCall reads it the same way).
     let private resultCall boundary (graph: BorrowStoreGraph) (value: MirValue) =
         match value.Kind with
         | MirInvokeSuccess predecessor ->
             Map.tryFind predecessor graph.BlocksById
             |> Option.bind (fun block -> terminatorCall boundary block.Terminator)
+        | MirInvokeFailure predecessor ->
+            Map.tryFind predecessor graph.BlocksById
+            |> Option.bind (fun block -> terminatorCall boundary block.Terminator)
+            |> Option.bind (fun (signature, _, relations, access, arguments) ->
+                let failure = RelationDescriptor.failure relations
+
+                if (RelationDescriptor.relations failure).IsEmpty then
+                    None
+                else
+                    Some(signature, value.Type, failure, access, arguments))
         | _ -> directCall boundary value
 
     // The arguments a borrowing call's result borrows, in the graph it is evaluated in;
@@ -1702,7 +1715,9 @@ module internal BorrowRecovery =
                 | PriorBackedBy _
                 | Disjoint _
                 | NoSuspendWhileLive _
-                | CrossingRequirement _ -> false)
+                | CrossingRequirement _
+                // FR1: a failure fact describes the failure payload, never the result.
+                | FailureRelation _ -> false)
 
         // A callable call may also return a value in the allocation its closure captured
         // (G10B2): the invoked callable is followed like an argument.

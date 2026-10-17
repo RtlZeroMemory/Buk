@@ -1651,7 +1651,9 @@ module internal BorrowIssue =
         | PriorBackedBy _
         | Disjoint _
         | NoSuspendWhileLive _
-        | CrossingRequirement _ -> []
+        | CrossingRequirement _
+        // FR1: a failure fact's sources flow into the failure payload, never the result.
+        | FailureRelation _ -> []
 
     // The arguments whose value flows into a call's result: the sources of every relation
     // whose target is the result, a transfer source included (BA1 issues no loan of a

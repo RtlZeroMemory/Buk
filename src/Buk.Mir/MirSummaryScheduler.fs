@@ -87,6 +87,11 @@ module internal MirSummaryScheduler =
           // The captured parameters a structured-scope body's recovery reads (from its creators'
           // bodies), None for other bodies.
           ScopeCaptures: FunctionId -> Set<LocalId> option
+          // The closure bodies the program creates (MirFacts.createdClosures): decision FR1
+          // infers no failure fact for one, since a callable type states none (its callers
+          // assume an owned failure payload), so a closure failing with a borrow stays a
+          // body rejection (SEM351).
+          ClosureBodies: Set<FunctionId>
           Recovery: BorrowBoundaryFacts -> MirFunction -> BorrowRecoveryFacts
           // A recovery over a fresh private copy-query memo (the shared one's complete-root
           // answers are pure and uncharged): what a speculative contract task runs, so no
@@ -256,6 +261,7 @@ module internal MirSummaryScheduler =
           Templates = body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList
           Boundary = boundary
           ScopeCaptures = scopeCaptures
+          ClosureBodies = recoveryFunctions |> List.collect MirFacts.createdClosures |> Set.ofList
           Recovery = recoveryWith copy
           RecoveryPrivate = fun () -> recoveryWith (MirFacts.copyQueries builtins typeDefinitions fixedArrays copyBound) }
 
@@ -421,9 +427,26 @@ module internal MirSummaryScheduler =
                 (mutableLocals function').Contains
                 function'
 
+        // The failure payload's facts (decision FR1), read at the fail exits as the result is
+        // at the returns; an owned payload states none.
+        let failure =
+            if program.ClosureBodies.Contains function'.FunctionId then
+                []
+            else
+                MirRelationInference.inferFailureWithCatalogAndOwnerBacking
+                    checkWork
+                    program.Catalog
+                    program.Builtins
+                    program.TypeDefinitions
+                    program.FixedArrays
+                    resolve
+                    ownerBacking
+                    (Some(program.Recovery boundary function'))
+                    function'
+
         result
         |> Option.bind (fun atoms ->
-            adoptSlot program slots function' atoms @ retained @ events
+            adoptSlot program slots function' atoms @ retained @ events @ failure
             |> RelationDescriptor.create
             |> Result.toOption)
 

@@ -325,7 +325,14 @@ module Projection =
                 | BuiltinTypeIdentity.MutableSpan -> true
                 | _ -> false)
 
-        let mismatch hasReceiver (parameters: ParameterContract list) (hashes: ContentHash list) =
+        // Decision FR1: a failure fact names a typed failure payload, so a boundary without a
+        // failure type states none.
+        let mismatch
+            hasReceiver
+            (parameters: ParameterContract list)
+            (failure: StableKey option)
+            (hashes: ContentHash list)
+            =
             let atoms =
                 hashes
                 |> List.collect (fun hash ->
@@ -335,6 +342,14 @@ module Projection =
 
             match RelationDescriptor.create atoms with
             | Error _ -> true
+            | Ok descriptor when
+                failure.IsNone
+                && RelationDescriptor.relations descriptor
+                   |> List.exists (function
+                       | FailureRelation _ -> true
+                       | _ -> false)
+                ->
+                true
             | Ok descriptor ->
                 RelationDescriptor.validateSignature
                     hasReceiver
@@ -347,10 +362,12 @@ module Projection =
         contracts
         |> List.exists (fun contract ->
             match contract.Shape with
-            | FunctionDeclaration callable -> mismatch callable.HasReceiver callable.Parameters contract.Relations
+            | FunctionDeclaration callable ->
+                mismatch callable.HasReceiver callable.Parameters callable.FailureType contract.Relations
             | InterfaceDeclaration interface' ->
                 interface'.Methods
-                |> List.exists (fun method' -> mismatch method'.HasReceiver method'.Parameters method'.Relations)
+                |> List.exists (fun method' ->
+                    mismatch method'.HasReceiver method'.Parameters method'.FailureType method'.Relations)
             | _ -> false)
 
     let rehashGenericCapsule = ProjectionCompanions.rehashGenericCapsule

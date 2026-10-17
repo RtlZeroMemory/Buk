@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:5
+// FR1 unsafe twin of run/relations/fr1-failure-transfer-caught-valid: the caught span is read after the
+// source array is written; the failure value carries the argument's exclusive loan (SEM202).
+module Main;
+func Fl(take s: MutableSpan[u8]): MutableSpan[u8] fails MutableSpan[u8] { fail s; }
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = Fl(take a.AsMutableSpan()) catch { s => s, };
+    a[0] = 1;
+    return i32.From(First(m.AsSpan()));
+}

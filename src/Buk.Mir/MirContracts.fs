@@ -1479,22 +1479,36 @@ module internal MirContracts =
             | _ -> false
         | _ -> false
 
-    let validBoundaryDescriptor (boundaryTypes: MirBoundaryTypeFacts) hasReceiver parameterTypes resultType descriptor =
+    let validBoundaryDescriptor
+        (boundaryTypes: MirBoundaryTypeFacts)
+        hasReceiver
+        parameterTypes
+        resultType
+        (failureType: TypeId option)
+        descriptor
+        =
         let offset = if hasReceiver then 1 else 0
 
-        let rootType place =
+        let rootType exitType place =
             match place.Root with
             | ReceiverRoot when hasReceiver -> List.tryHead parameterTypes
             | ParameterRoot index when index >= 0 -> List.tryItem (index + offset) parameterTypes
-            | ResultRoot -> Some resultType
+            | ResultRoot -> exitType
             | _ -> None
 
+        let valid exitType relation =
+            RelationDescriptor.places relation
+            |> List.forall (fun place ->
+                rootType exitType place
+                |> Option.exists (fun typeId -> validBoundaryPath boundaryTypes typeId place.Path))
+
+        // Decision FR1: a failure fact's ResultRoot is the failure payload, so its paths
+        // resolve in the failure type; a function without one states no failure fact.
         descriptor
         |> RelationDescriptor.relations
-        |> List.collect RelationDescriptor.places
-        |> List.forall (fun place ->
-            rootType place
-            |> Option.exists (fun typeId -> validBoundaryPath boundaryTypes typeId place.Path))
+        |> List.forall (function
+            | FailureRelation inner -> failureType.IsSome && valid failureType inner
+            | relation -> valid (Some resultType) relation)
 
     let private validAccessSummary
         (boundaryTypes: MirBoundaryTypeFacts)
@@ -2656,6 +2670,7 @@ module internal MirContracts =
                             function'.HasReceiver
                             (function'.Parameters |> List.map _.Type)
                             function'.ResultType
+                            function'.FailureType
                             function'.Relations
                     )))
             || ((expectedPhase = Specialized
@@ -2884,6 +2899,7 @@ module internal MirContracts =
                                     method'.HasReceiver
                                     method'.ParameterTypes
                                     method'.ResultType
+                                    method'.FailureType
                                     method'.Relations
                             )
                             || (method'.RelationApplications
@@ -2903,6 +2919,7 @@ module internal MirContracts =
                                             method'.HasReceiver
                                             method'.ParameterTypes
                                             method'.ResultType
+                                            method'.FailureType
                                             relations
                                     )))
                             || (method'.Pure && not method'.NoAlloc)
@@ -3231,6 +3248,7 @@ module internal MirContracts =
                                     function'.HasReceiver
                                     (function'.Parameters |> List.map _.Type)
                                     function'.ResultType
+                                    function'.FailureType
                                     function'.Relations
                             )
                         then

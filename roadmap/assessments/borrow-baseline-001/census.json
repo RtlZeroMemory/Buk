@@ -151,11 +151,11 @@
     },
     {
       "path": "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
-      "sha256": "51daf93daad7248c09d75f2028e96a44c225aed6d01fc1be3a0985e73d141ede"
+      "sha256": "d8837044be5c983b47b93d478fe4cbd90fb3e6fb614a88eee52ada18f289950b"
     },
     {
       "path": "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk",
-      "sha256": "5b0c357165c14db98668cd824cd774a7b373f5928b5e0165d8ebd31e027457b6"
+      "sha256": "ca6aeadce6a692538e2db7c6b4eeb72419e5d5be465643709a032acaaac7c203"
     },
     {
       "path": "tests/borrow-matrix/g4b2b4/field-store-product-valid.buk",
@@ -183,7 +183,7 @@
     },
     {
       "path": "language/borrowing.md",
-      "sha256": "2e6a2fe70bd04ddf685b0dc4f838bd02821c2fdac6427c6c910220498d47db41"
+      "sha256": "d9b79729e70b06c067c803b84c5f49cee204eeb1f89df06460cebab2d1d7fe4b"
     },
     {
       "path": "language/ownership.md",
@@ -5293,8 +5293,8 @@
       "kind": "file",
       "path": "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
       "variant": "retained",
-      "inputSha256": "f0b6ef4c75898518eefab5ae7b0f4b7d74589067077d394f3bc45df0391be20c",
-      "sourceSha256": "51daf93daad7248c09d75f2028e96a44c225aed6d01fc1be3a0985e73d141ede",
+      "inputSha256": "a299e0d09b29fdf0257da5f0e360f60a2e8f7f6845f425d170a120d494a7dcd5",
+      "sourceSha256": "d8837044be5c983b47b93d478fe4cbd90fb3e6fb614a88eee52ada18f289950b",
       "header": {
         "stage": null,
         "deps": [
@@ -5308,11 +5308,7 @@
           "reason": null
         },
         "holes": [],
-        "knownFailure": {
-          "class": "false-rejection",
-          "id": "SEM351",
-          "reason": "FR-03 needs a caller-side failure relation: the caller issues no argument loans into a MirInvokeFailure value, so authenticateFailure keeps every parameter-backed failure payload fail-closed (follow-up slice after the round; G2B3 HANDOFF)"
-        },
+        "knownFailure": null,
         "matrix": null,
         "twinOf": null,
         "rewrite": null,
@@ -5327,8 +5323,8 @@
       "kind": "file",
       "path": "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk",
       "variant": "retained",
-      "inputSha256": "b8df44bb3f62681cf5a0f7109696a0cfe835da74d539c34dc8fa7d2472f8f63c",
-      "sourceSha256": "5b0c357165c14db98668cd824cd774a7b373f5928b5e0165d8ebd31e027457b6",
+      "inputSha256": "a8e414d428d83263f116c7c9eca8b6431d2c83e7535d682a782f7b0f99d74514",
+      "sourceSha256": "ca6aeadce6a692538e2db7c6b4eeb72419e5d5be465643709a032acaaac7c203",
       "header": {
         "stage": null,
         "deps": [
@@ -5341,11 +5337,7 @@
           "reason": null
         },
         "holes": [],
-        "knownFailure": {
-          "class": "false-rejection",
-          "id": "SEM351",
-          "reason": "FR-03 needs a caller-side failure relation: the caller issues no argument loans into a MirInvokeFailure value, so authenticateFailure keeps every parameter-backed failure payload fail-closed (follow-up slice after the round; G2B3 HANDOFF)"
-        },
+        "knownFailure": null,
         "matrix": null,
         "twinOf": null,
         "rewrite": null,
@@ -24328,6 +24320,138 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~v11-call-result-backing-valid\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer",
+      "variant": "retained",
+      "inputSha256": "64605fa5fec19988f47a95691667356945fed91c8f0be6fa21c2cd68c07e0bf2",
+      "sourceSha256": "42456ef8389f0cf9e1737aebbbfc855f0f8271674fe7b71955fe85a4a6556d2f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/g2b3/sf-fr1-failure-transfer -Output .buk/residuals-census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid",
+      "variant": "retained",
+      "inputSha256": "291a6f46b2a0491150d7603abd278fdc68b7d8f5be8ae61afc53d16d41fffd95",
+      "sourceSha256": "93d935e217aee1e87929cf8a939f0ffae81df1628bbb7589bd4f6d87ebb05ce3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid -Output .buk/residuals-census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-failure-transfer-caught-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-failure-transfer-caught-write.buk",
+      "variant": "retained",
+      "inputSha256": "f35e9d6f3cc18f655594cba1d0c4f5271ad42694b935ada3d9fd224aa847e037",
+      "sourceSha256": "fd5756fd15931e5a140002f396256f6b298975ae3180203b0b66af1d7a30511a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-failure-transfer-caught-wr\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk",
+      "variant": "retained",
+      "inputSha256": "f9c3afd1aeedd96e0aa404d017810cdbf550bd33fdcecb78c428fc97971ebd39",
+      "sourceSha256": "53cc70c7831b42d302965e84e4e971ab04a6b6f218c0b223ab3a3e3a7a839b83",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-failure-transfer-caught-va\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk",
+      "variant": "retained",
+      "inputSha256": "ce849597817cc49e72eec0550eac5e3714c276a9230a1e5b2bf45df3aaf4b5b3",
+      "sourceSha256": "1cc98f11c4ab731103ac27f3a104a0993b75f9899f1607da36f74dc42585ccc6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-failure-borrow-vali\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -27577,25 +27701,23 @@
       },
       "censusKind": "false-rejection",
       "rowKind": "historical-candidate",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk"
+      ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "NEW",
+        "reason": "Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution",
-        "safety-argument",
-        "unsafe-twin"
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -31313,23 +31435,23 @@
       },
       "censusKind": "internal-error",
       "rowKind": "historical-candidate",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/borrow-matrix/g1c/ie40-scope-fail-span-read-after.buk"
+      ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "owner": "callable failure facts (NEW mechanism after FR1; failure facts on callable types)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "NEW",
+        "reason": "Still SEM351 at the closure (unchanged). FR1 gives functions failure facts, but a callable type states none: its callers (here the trusted Std.Thread.Scope) assume an owned failure payload, so a closure failing with a view of its captures cannot publish that fact (RelationDescriptor.satisfies refuses it, and closure bodies infer no failure fact). Stating `backed_by(result, body)` on Scope was tried and is refused for the valid program (the scoped body environment cannot be retained by the outcome, SEM351), and without it the unsafe twin (events kept across a write of the captured array) would be accepted. Admitting IE-40 needs failure facts on callable types (a public contract extension), a NEW mechanism; the cell stays rejected (sound). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution"
+        "new-mechanism-callable-failure-facts"
       ],
       "observations": [],
       "shrinkage": null,
@@ -40003,16 +40125,16 @@
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "residual",
-      "owner": "FN3 stage 2: a caller-side failure relation atom (design-gated decision row)",
+      "owner": "callable failure facts (NEW mechanism after FR1; failure facts on callable types)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "SEM351 on base and branch: a failure value carrying a borrow of an argument has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure payload); admitting it needs a new public relation atom in the boundary algebra and the .bki (plan section 5 default NEW; the ie40 escape cell is RESIDUALS' under BP-R115). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "reason": "Still SEM351 at the closure (unchanged). FR1 gives functions failure facts, but a callable type states none: its callers (here the trusted Std.Thread.Scope) assume an owned failure payload, so a closure failing with a view of its captures cannot publish that fact (RelationDescriptor.satisfies refuses it, and closure bodies infer no failure fact). Stating `backed_by(result, body)` on Scope was tried and is refused for the valid program (the scoped body environment cannot be retained by the outcome, SEM351), and without it the unsafe twin (events kept across a write of the captured array) would be accepted. Admitting IE-40 needs failure facts on callable types (a public contract extension), a NEW mechanism; the cell stays rejected (sound). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
         "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
-        "stdImpact": "failure payloads that carry a borrow of an argument, for example a parse error holding an input view"
+        "stdImpact": "Scope and spawn bodies failing with a view of their captures"
       },
       "status": "open",
       "openGaps": [
-        "new-mechanism-failure-relation"
+        "new-mechanism-callable-failure-facts"
       ],
       "observations": [],
       "shrinkage": null,
@@ -40165,22 +40287,38 @@
       "censusKind": "false-rejection",
       "rowKind": "documentary",
       "caseRefs": [
-        "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk"
+        "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
+        "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk",
+        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
-      "partition": "residual",
-      "owner": "FN3 stage 2: a caller-side failure relation atom (design-gated decision row)",
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-failure-transfer-caught-write.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the caught span is read after the source array is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "source-free: the imported failure transfer keeps the array loaned (SEM202)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "SEM351 on base and branch: a failure value carrying a borrow of an argument has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure payload); admitting it needs a new public relation atom in the boundary algebra and the .bki (plan section 5 default NEW; the ie40 escape cell is RESIDUALS' under BP-R115). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "reason": "Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
         "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
         "stdImpact": "failure payloads that carry a borrow of an argument, for example a parse error holding an input view"
       },
       "status": "open",
       "openGaps": [
-        "new-mechanism-failure-relation"
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -40221,22 +40359,38 @@
       "censusKind": "false-rejection",
       "rowKind": "documentary",
       "caseRefs": [
-        "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk"
+        "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk",
+        "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk",
+        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
-      "partition": "residual",
-      "owner": "FN3 stage 2: a caller-side failure relation atom (design-gated decision row)",
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-failure-transfer-caught-write.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the caught span is read after the source array is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "source-free: the imported failure transfer keeps the array loaned (SEM202)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "SEM351 on base and branch: a failure value carrying a borrow of an argument has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure payload); admitting it needs a new public relation atom in the boundary algebra and the .bki (plan section 5 default NEW; the ie40 escape cell is RESIDUALS' under BP-R115). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "reason": "Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
         "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
         "stdImpact": "failure payloads that carry a borrow of an argument, for example a parse error holding an input view"
       },
       "status": "open",
       "openGaps": [
-        "new-mechanism-failure-relation"
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -54542,16 +54696,16 @@
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "residual",
-      "owner": "FN3 stage 2: a caller-side failure relation atom (design-gated decision row)",
+      "owner": "callable failure facts (NEW mechanism after FR1; failure facts on callable types)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "SEM351 on base and branch: a failure value carrying a borrow of an argument has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure payload); admitting it needs a new public relation atom in the boundary algebra and the .bki (plan section 5 default NEW; the ie40 escape cell is RESIDUALS' under BP-R115). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "reason": "Still SEM351 at the closure (unchanged). FR1 gives functions failure facts, but a callable type states none: its callers (here the trusted Std.Thread.Scope) assume an owned failure payload, so a closure failing with a view of its captures cannot publish that fact (RelationDescriptor.satisfies refuses it, and closure bodies infer no failure fact). Stating `backed_by(result, body)` on Scope was tried and is refused for the valid program (the scoped body environment cannot be retained by the outcome, SEM351), and without it the unsafe twin (events kept across a write of the captured array) would be accepted. Admitting IE-40 needs failure facts on callable types (a public contract extension), a NEW mechanism; the cell stays rejected (sound). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
         "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
-        "stdImpact": "failure payloads that carry a borrow of an argument, for example a parse error holding an input view"
+        "stdImpact": "Scope and spawn bodies failing with a view of their captures"
       },
       "status": "open",
       "openGaps": [
-        "new-mechanism-failure-relation"
+        "new-mechanism-callable-failure-facts"
       ],
       "observations": [],
       "shrinkage": null,
@@ -54952,22 +55106,38 @@
       "censusKind": "false-rejection",
       "rowKind": "historical-candidate",
       "caseRefs": [
-        "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk"
+        "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
+        "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk",
+        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
-      "partition": "residual",
-      "owner": "FN3 stage 2: a caller-side failure relation atom (design-gated decision row)",
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-failure-transfer-caught-write.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the caught span is read after the source array is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "source-free: the imported failure transfer keeps the array loaned (SEM202)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "SEM351 on base and branch: a failure value carrying a borrow of an argument has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure payload); admitting it needs a new public relation atom in the boundary algebra and the .bki (plan section 5 default NEW; the ie40 escape cell is RESIDUALS' under BP-R115). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "reason": "Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
         "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
         "stdImpact": "failure payloads that carry a borrow of an argument, for example a parse error holding an input view"
       },
       "status": "open",
       "openGaps": [
-        "new-mechanism-failure-relation"
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -55021,22 +55191,38 @@
       "censusKind": "false-rejection",
       "rowKind": "historical-candidate",
       "caseRefs": [
-        "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk"
+        "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk",
+        "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk",
+        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
-      "partition": "residual",
-      "owner": "FN3 stage 2: a caller-side failure relation atom (design-gated decision row)",
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-failure-transfer-caught-write.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the caught span is read after the source array is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "source-free: the imported failure transfer keeps the array loaned (SEM202)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "SEM351 on base and branch: a failure value carrying a borrow of an argument has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure payload); admitting it needs a new public relation atom in the boundary algebra and the .bki (plan section 5 default NEW; the ie40 escape cell is RESIDUALS' under BP-R115). Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "reason": "Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
         "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
         "stdImpact": "failure payloads that carry a borrow of an argument, for example a parse error holding an input view"
       },
       "status": "open",
       "openGaps": [
-        "new-mechanism-failure-relation"
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -64823,7 +65009,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 603,
-    "canonicalCases": 934,
+    "canonicalCases": 939,
     "applicableOpenSourceRows": 439,
     "linkedOpenObligationIds": 439,
     "nonCensusSourceRows": 164,
@@ -64838,8 +65024,8 @@
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 165,
-      "residual": 10,
+      "programme-owned": 169,
+      "residual": 6,
       "shrinkage": 0,
       "unassigned": 428
     }

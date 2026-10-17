@@ -173,6 +173,9 @@ module internal SignatureBinding =
         (environmentMode: PassingMode option)
         (parameters: ParameterSyntax list)
         (validatePath: BoundaryRoot -> string list -> bool)
+        // Decision FR1: whether the boundary has a typed failure payload a `failure` target can
+        // name (a function or interface method that fails; never a callable type).
+        (admitsFailure: bool)
         (writeToken: BoundaryRoot -> bool)
         (lendsWrite: BoundaryRoot -> bool)
         (sourceLends: BoundaryPlace -> bool)
@@ -527,6 +530,23 @@ module internal SignatureBinding =
             | [ { Kind = Identifier; Text = name } ] when effectNames.Contains name -> Ok([], [], [])
             | [ { Kind = Identifier; Text = "Blocking" } ] -> Ok([], [], [])
             | { Kind = Identifier; Text = "uses" } :: { Kind = LeftParen } :: _ -> Ok([], [], [])
+            // Decision FR1: the target `failure` names the whole typed failure payload, the
+            // function's second exit value. It binds as a result-shaped fact that the
+            // relation wraps; only `borrows` and `backed_by` state one.
+            | ({ Kind = Identifier; Text = name } as relation) :: ({ Kind = LeftParen } as opening) :: (target: Token) :: ({ Kind = Comma } :: _ as rest) when
+                relationNames.Contains name
+                && target.Kind = Identifier
+                && target.Text = "failure"
+                ->
+                if not admitsFailure then
+                    Error "'failure' names a typed failure payload: this boundary has none to name"
+                elif name = "borrows" || name = "backed_by" then
+                    bindRelation
+                        { item with
+                            Tokens = relation :: opening :: { target with Text = "result" } :: rest }
+                    |> Result.map (fun relation -> [ FailureRelation relation ], [], [])
+                else
+                    Error $"'{name}' cannot state a failure fact: only borrows and backed_by name the failure payload"
             | { Kind = Identifier; Text = name } :: _ when relationNames.Contains name ->
                 bindRelation item |> Result.map (fun relation -> [ relation ], [], [])
             | { Text = "relation" } :: _ -> bindPresentation item |> Result.map (fun relations -> relations, [], [])
