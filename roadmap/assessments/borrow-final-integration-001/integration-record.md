@@ -342,3 +342,9 @@ Every unsafe twin is still rejected with its user diagnostic (the corpus headers
 - BP-R175: the case stays `reject SEM358` (fail closed). Census row
   `residual/generic-replace-template-empty-contract` stays open REPAIR, owner CLOSEOUT-B (its template item).
   The template rule is not implemented in the integration.
+- Focused after merge 21 (`1eeea24d2`; focused filter + NativeCallableTests + BorrowRelationTests): 945/945
+  Production (`.buk/test-results/ca0d4676652e440da2d99b7256a66de2/`), 945/945 shadow-assert
+  (`.buk/test-results/393f410acc3d4ae6b5664844bc9f2f46/`). Corpus borrow-core-exits, borrow-core,
+  borrow-precision, relations: 551/551 Production (`.buk/test-results/ef836f9cb94a47d7b793100e9f354940/`),
+  551/551 shadow-assert (`.buk/test-results/7987c1226abd4acf87d2f20df8de0264/`); the nine
+  `fail/borrow-core-exits/t212b-*` cases (a04, a10, a12, a13, a14, g6, g7) keep their SEM351/SEM358 headers.
