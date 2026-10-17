@@ -114,6 +114,19 @@ module internal MirSummaryScheduler =
     // A reading outside a component's fixed point records nothing.
     let private ignoreRead (_: RowRead) (_: FunctionId) (_: MirFunction option) = ()
 
+    // A template's symbolic types (an associated item `I.Item` and the applications over it,
+    // `Option[I.Item]`) hold whatever their substitution holds, as its type parameters do: a
+    // stored item may keep an input's backing (CRS1's Collect over claim-retaining iterators).
+    // They have no definition to read.
+    let private symbolicTypes (body: UncheckedMir) typeDefinitions =
+        body.TypeApplications
+        |> List.filter (fun application -> not application.Concrete)
+        |> List.collect (fun application ->
+            application.TypeId
+            :: (application.Arguments
+                |> List.filter (fun argument -> not (Map.containsKey argument typeDefinitions))))
+        |> Set.ofList
+
     let private relationProgram builtins (body: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()
 
@@ -235,18 +248,8 @@ module internal MirSummaryScheduler =
           TypeDefinitions = typeDefinitions
           FixedArrays = fixedArrays
           Catalog = catalog
-          // A template's symbolic types (an associated item `I.Item` and the applications
-          // over it, `Option[I.Item]`) hold whatever their substitution holds, as its type
-          // parameters do: a stored item may keep an input's backing (CRS1's Collect over
-          // claim-retaining iterators). They have no definition to read.
           RetentionHolders =
-            body.TypeApplications
-            |> List.filter (fun application -> not application.Concrete)
-            |> List.collect (fun application ->
-                application.TypeId
-                :: (application.Arguments
-                    |> List.filter (fun argument -> not (Map.containsKey argument typeDefinitions))))
-            |> Set.ofList
+            symbolicTypes body typeDefinitions
             |> Set.union parameters
             |> MirFacts.retentionHolderTypes ignore typeDefinitions fixedArrays
             |> Set.union catalog.RelationTypes

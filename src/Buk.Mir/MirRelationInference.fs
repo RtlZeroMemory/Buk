@@ -1043,20 +1043,15 @@ module internal MirRelationInference =
             && not (relationTypes.Contains typeId)
             && not (catalog.CallableTypes.Contains typeId)
 
-        // The recovery of a view-free owner follows a view it reaches into that view's
-        // backing (a Replace result moved out through a token parameter, T2.12c): such an
-        // owner borrows nothing, so an access it reaches is backing, as the direct Replace
-        // reading (replacedBacking) states it (BP-R202).
-        let viewFreeBacking (value: MirValue) facts =
-            if viewFreeOwner value.Type then
-                facts
-                |> List.map (function
-                    | target, (source, AccessOrigin(Look | Change)) -> target, (source, BackingOrigin)
-                    | fact -> fact)
-                |> List.distinct
-                |> List.sort
-            else
-                facts
+        // What a view-free owner's recovery reaches through a view is that view's backing
+        // (BP-R202): such an owner borrows nothing.
+        let accessAsBacking facts =
+            facts
+            |> List.map (function
+                | target, (source, AccessOrigin(Look | Change)) -> target, (source, BackingOrigin)
+                | fact -> fact)
+            |> List.distinct
+            |> List.sort
 
         let replacedBacking (value: MirValue) =
             if typeParameter value.Type || viewFreeOwner value.Type then
@@ -2436,7 +2431,11 @@ module internal MirRelationInference =
                 // retention calls, mutators and deferred captures wrote stays an upper bound.
                 let current =
                     pointRead (readEntry true) factsAt at.Value target value
-                    |> Option.map (viewFreeBacking value)
+                    |> Option.map (fun facts ->
+                        if viewFreeOwner value.Type then
+                            accessAsBacking facts
+                        else
+                            facts)
 
                 match localRead target value source Map.empty retainedHiddenFacts with
                 | Some(Some retained) ->
