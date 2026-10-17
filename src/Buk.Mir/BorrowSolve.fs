@@ -96,6 +96,32 @@ module internal BorrowSolve =
 
         pointKey, solution
 
+    // A conflicting loan, access or invalidated backing and an unproven crossing are the
+    // program's errors even when the solver pairs no witness with them (`unwitnessed`: no
+    // conflict was witnessed); they are reported at their point. Structural relation errors
+    // remain invariants.
+    let private solveRules
+        (function': MirFunction)
+        (pointIds: IReadOnlyDictionary<BlockId * int, PointId>)
+        unwitnessed
+        (solution: RelationSolution)
+        =
+        solution.Errors
+        |> List.choose (function
+            // The crossing names the value whose type lacks the fact (DIAG-003 item 9).
+            | UnsatisfiedCrossingDemand(point, place, fact) ->
+                Some(UnprovenCrossingRequirement fact, point, Some place.Root)
+            | ConflictingLoans(point, _, _)
+            | ConflictingAccess(point, _, _)
+            | InvalidatedLiveBacking(point, _, _) when unwitnessed -> Some(UnwitnessedBorrowConflict, point, None)
+            | _ -> None)
+        |> List.distinct
+        |> List.map (fun (rule, point, sourceLocal) ->
+            { Rule = rule
+              FunctionId = function'.FunctionId
+              Location = pointIds |> Seq.tryFind (fun pair -> pair.Value = point) |> Option.map _.Key
+              SourceLocal = sourceLocal })
+
     // The structured-child reservations of a solve input, by loan.
     let private reservationsOf (input: RelationInput) =
         input.ChangeReservations
@@ -279,31 +305,10 @@ module internal BorrowSolve =
                     addConflict error point loan lastUse
                 | _ -> ()
 
-        // A conflicting loan, access or invalidated backing and an unproven crossing are
-        // the program's errors even when the solver pairs no witness with them; they are
-        // reported at their point. Structural relation errors remain invariants.
-        let rules =
-            solution.Errors
-            |> List.choose (function
-                // The crossing names the value whose type lacks the fact (DIAG-003 item 9).
-                | UnsatisfiedCrossingDemand(point, place, fact) ->
-                    Some(UnprovenCrossingRequirement fact, point, Some place.Root)
-                | ConflictingLoans(point, _, _)
-                | ConflictingAccess(point, _, _)
-                | InvalidatedLiveBacking(point, _, _) when conflicts.Count = 0 ->
-                    Some(UnwitnessedBorrowConflict, point, None)
-                | _ -> None)
-            |> List.distinct
-            |> List.map (fun (rule, point, sourceLocal) ->
-                { Rule = rule
-                  FunctionId = function'.FunctionId
-                  Location = pointIds |> Seq.tryFind (fun pair -> pair.Value = point) |> Option.map _.Key
-                  SourceLocal = sourceLocal })
-
         problem,
         { Borrows = conflicts |> Seq.toList
           Suspensions = suspensionConflicts |> Seq.toList
-          Rules = rules }
+          Rules = solveRules function' pointIds (conflicts.Count = 0) solution }
 
     let internal collectSharedClaims
         (origins: BorrowOriginFacts)
