@@ -108,7 +108,8 @@ module internal FactProducerGateAllowlist =
               "callFacts/passed", 1, fallsBack ]
         @ inFile
             (mir "BorrowCalls")
-            [ "compilerKnownLoan/projectedFieldView", 1, absent
+            [ "readsContract", 1, selects // EXITS T2.12b: picks the callable and interface invoke terminators
+              "compilerKnownLoan/projectedFieldView", 1, absent
               "compilerKnownLoanSource", 1, fallsBack
               "valueBoundaryAt/direct", 1, fallsBack
               "valueBoundaryAt", 1, fallsBack
@@ -706,7 +707,6 @@ module internal FactProducerGateAllowlist =
             [ "inferFrom"
               "inferFrom/factsComposite"
               "inferFrom/sourceFactsComposite"
-              "inferFrom/pointRead"
               "inferFrom/priorPayloadTokens" ]
         @ oversizedIn
             (mir "MirSummaryScheduler")
