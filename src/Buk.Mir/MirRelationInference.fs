@@ -955,14 +955,19 @@ module internal MirRelationInference =
         // (T2.12c, BP-R158). Those include the replacing value, an upper bound. Recovery reads
         // such a payload only for allocation backing, so inference names it here.
         let replacedBacking (value: MirValue) =
-            match value.Kind with
-            | MirBinary(token, MirViewReplace, _) when
+            if
                 catalog.AllocationBackedTypes.Contains value.Type
                 && not (relationTypes.Contains value.Type)
                 && not (catalog.CallableTypes.Contains value.Type)
-                ->
-                Some token
-            | _ -> None
+            then
+                // The value's own exchange is its last payload write (MirOperation owns
+                // the exhaustive reading of every value form).
+                MirOperation.payloadWrites value
+                |> List.tryLast
+                |> Option.filter (fun (token, incoming) -> value.Kind = MirBinary(token, MirViewReplace, incoming))
+                |> Option.map fst
+            else
+                None
 
         // A type that carries relations only through a callable it can hold: an input's
         // value of it carries no facts (only a closure literal carries its captures,
