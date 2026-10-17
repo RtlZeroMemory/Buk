@@ -272,8 +272,13 @@ if GENERIC_REPLACE_ROW not in existing:
         'rowKind': 'production',
         'caseRefs': GENERIC_REPLACE_CASES,
         'historicalPins': [],
-        'contractArgument': None,
-        'unsafeTwinRefs': ['tests/borrow-matrix/g10b/sf-generic-replace-result-escape'],
+        'contractArgument': {
+            'path': 'language/borrowing.md',
+            'section': 'Boundary relations',
+            'text': "A MutView.Replace result is the owner moved out of the token's referent, so it keeps that "
+                    "referent's allocation backing; a generic template returning it must state or infer "
+                    "backed_by(result, token), never an empty result relation (BP-R158, BP-R159)."},
+        'unsafeTwinRefs': [],
         'partition': 'programme-owned',
         'owner': 'BORROW-CORE-001 EXITS',
         'mechanism': {
@@ -287,7 +292,7 @@ if GENERIC_REPLACE_ROW not in existing:
             'trigger': 'BORROW-CORE-001 EXITS (BP-R158, BP-R159)',
             'stdImpact': 'none'},
         'status': 'open',
-        'openGaps': ['owning-mechanism-repair', 'integration-executed-observation'],
+        'openGaps': ['owning-mechanism-adjudication', 'integration-executed-observation'],
         'observations': [],
         'shrinkage': None,
         'sourceInspection': {
