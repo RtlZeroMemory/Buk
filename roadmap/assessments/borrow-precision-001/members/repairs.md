@@ -14,13 +14,14 @@ Writers: REPAIRS-W1 (stopped at the usage limit, 2026-10-16), REPAIRS-W2 (BP-R13
 | R1n | neighbours `rr15a-*`, `a6-iter-07b`, `a6-iter-10` keep their verdicts | neighbour | matrix sample, no unexplained move | open |
 | R1u | new twins: rr15d-write-before-read, rr15b-change-cursor-while-item, rr15b-exclusive-lend-read-cursor, rr15b-owned-cursor-grow-while-item (corpus fail, SEM202); valid read-cursor-while-item, owned-cursor-item-then-grow (run 42) | twin | probes | done (probe) |
 | R2 | `g10b2/g10b2-overwritten-in-block-valid`: reclassified (BP-R148) from REPAIR to correct rejection: the Panic exit of the overwriting `Mk()` leaves the scratch List in `out`, and the caller's cleanup drops it through the freed allocator | ADJUDICATED | matrix verdict `reject SEM351`, header adjudication, census row closed as correct rejection; no compiler change | done |
-| R2t | `g10b2/g10b2-overwritten-after-block-escapes` stays rejected | twin | reject all modes | open |
+| R2t | `g10b2/g10b2-overwritten-after-block-escapes` stays rejected | twin | SEM351, unchanged | done (probe) |
 | R2b | `g10b2-overwritten-one-branch-escapes` (matrix + corpus fail) | twin | SEM351 on ffe430cce and here | done (probe) |
 | R2l | `g10b2-overwritten-in-loop-escapes`: hand-derived SEM351 (zero-iteration path keeps the scratch List at the region end) | twin | SEM351 | done (probe) |
 | R2r | `g10b2-overwritten-read-before-valid` and `g10b2-overwritten-in-block-nopanic-valid` (matrix + corpus run) | twin (valid) | 42 native and oracle build, already on ffe430cce | done (probe) |
 | R4 | g4-direct-wrap (BP-R137): `BorrowExports.scanLocalBacking` read a BackedBy source whose argument lends nothing (an owner moved into the call) as callee-local storage | REPAIR | g4, g4-wrap-only, g5 and g1 run 42 native + oracle build in both modes (g1 needs the EXITS 728524c42 merge); twins r4-direct-wrap-result-views-take-parameter, -local-view-escapes, -scratch-list-escapes stay SEM351; residual r4-wrap-outer-list-valid (SEM351 "outlives 'storage'", sound imprecision) carried, probe `members/repairs-probes/` | done (probe) |
-| R3 | BP-R22 plus-chain `bp-r22-plus-chain-view-recursion` accepted (SEM351 false rejection) | REPAIR | accept 42 native + oracle, source-free both modes | open |
-| R3t | new unsafe twins: a view temporary of the chain is stored / returned past its source | twin | reject all modes | open |
+| R3 | BP-R22 plus-chain accepted (SEM351 false rejection) | REPAIR | BorrowForwarding.exactMaterialization (not BorrowSolve): a scalar projection of the borrowed result beside operands that do not hold it consumes it exactly (the checked `+` reads both operands); chain and three-term chain run 42 native + oracle build both modes; source-free test `artifact-only plus chain and direct wrap forward ...` | done (probe) |
+| R3t | twins r3-plus-chain-view-stored-past-source, -returned-past-source (SEM351), -kept-across-write (SEM202) | twin | both modes | done (probe) |
+| R5 | internal-error/replace-return-explicit-contract-MIR062 (BP-R153; optional, after READY evidence) | REPAIR | only if it converges in ~45 min after MERGE-BASE CORE-INT; else carried, census row open, owner REPAIRS | open |
 | C1 | census rows closed with a recorded script; hashes of edited census-pinned files re-pinned (BP-R77); `BorrowBaselineLedgerTests` | census | TRX | open |
 | E1 | focused selections, Production and `BUK_VERIFY=shadow-assert` | evidence | counted TRX | open |
 | E2 | corpus slices of the touched owners (heavy) | evidence | counted TRX | open |

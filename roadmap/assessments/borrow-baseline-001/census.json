@@ -131,7 +131,7 @@
     },
     {
       "path": "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
-      "sha256": "5daa17af868a364efcebce52567c6a269cbb1368a68fa7539f6d1f0c6773cb87"
+      "sha256": "cdc0c30cd98c7955ae5df5f3b52495f9a2ffde0ab3534b6feaabd617d7f4ad3a"
     },
     {
       "path": "tests/borrow-matrix/g1c/ie40-scope-fail-span-escape.buk",
@@ -143,11 +143,11 @@
     },
     {
       "path": "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
-      "sha256": "01ba7dbfc2b9c61b5a30eb3f047f174abaafae5438a83dfd4c0fa19a38d1ab57"
+      "sha256": "04a096c906a3886870ab917da2c765c177b24876fd575481bbf409c7e7e1eed1"
     },
     {
       "path": "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
-      "sha256": "523dda8c8d50cc03fd8d56a9c543d0e925111fe475a87624bcc72a7d7e1494a7"
+      "sha256": "f52ad2159d7d30e3f6b62264d474cefae0261572d73cd8f81a84912d41291722"
     },
     {
       "path": "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
@@ -167,7 +167,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
-      "sha256": "93dcb490f91f71c33fa7cb7418c93ff909eedf23457104d57c48d364eaea1063"
+      "sha256": "aaee1d3ea080a343d13923358b65b4ef3a8ef29ce099784a4c1e7f86907b636e"
     },
     {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
@@ -3182,8 +3182,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
       "variant": "concrete view exchange returns old backing separately from incoming retention (mutateOld=false)",
-      "inputSha256": "93dcb490f91f71c33fa7cb7418c93ff909eedf23457104d57c48d364eaea1063",
-      "sourceSha256": "93dcb490f91f71c33fa7cb7418c93ff909eedf23457104d57c48d364eaea1063",
+      "inputSha256": "aaee1d3ea080a343d13923358b65b4ef3a8ef29ce099784a4c1e7f86907b636e",
+      "sourceSha256": "aaee1d3ea080a343d13923358b65b4ef3a8ef29ce099784a4c1e7f86907b636e",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowRelationNativeTests.concrete view exchange returns old backing separately from incoming retention\"",
       "route": "native",
@@ -5042,8 +5042,8 @@
       "kind": "file",
       "path": "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
       "variant": "retained",
-      "inputSha256": "9d5060e7e37f808afe9fe04fbafc2d48561b0cec545866220c562510fe3c8e1e",
-      "sourceSha256": "5daa17af868a364efcebce52567c6a269cbb1368a68fa7539f6d1f0c6773cb87",
+      "inputSha256": "d23a40d4915a5d090940e369df1c5228b5df95775c1f516e65a6939a1354ffab",
+      "sourceSha256": "cdc0c30cd98c7955ae5df5f3b52495f9a2ffde0ab3534b6feaabd617d7f4ad3a",
       "header": {
         "stage": null,
         "deps": [
@@ -5051,16 +5051,14 @@
         ],
         "verdict": {
           "kind": "verdict",
-          "reject": null,
-          "accept": 42,
+          "reject": [
+            "SEM351"
+          ],
+          "accept": null,
           "reason": null
         },
         "holes": [],
-        "knownFailure": {
-          "class": "false-rejection",
-          "id": "SEM351",
-          "reason": "storesLocalAllocation is flow-insensitive: a scratch allocation retained into a Change parameter and overwritten inside the block still counts as escaping (accepted on base 11704fc5; the direct-store twin is SEM329 on base; G10B2B: flow-sensitive carriers with the SEM329 retirement)"
-        },
+        "knownFailure": null,
         "matrix": null,
         "twinOf": null,
         "rewrite": null,
@@ -5263,8 +5261,8 @@
       "kind": "file",
       "path": "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
       "variant": "retained",
-      "inputSha256": "95335b6c4775e8f8254e335589c1965fff6ca7491cc03992bbe10743c14acb5d",
-      "sourceSha256": "01ba7dbfc2b9c61b5a30eb3f047f174abaafae5438a83dfd4c0fa19a38d1ab57",
+      "inputSha256": "65ece3a726a40ec57f10ba0e2cefbe74755b17d803620fb183356135ff0a1154",
+      "sourceSha256": "04a096c906a3886870ab917da2c765c177b24876fd575481bbf409c7e7e1eed1",
       "header": {
         "stage": null,
         "deps": [
@@ -5277,11 +5275,7 @@
           "reason": null
         },
         "holes": [],
-        "knownFailure": {
-          "class": "false-rejection",
-          "id": "SEM202",
-          "reason": "RR-15b (G4B2B5: the MIR061 internal error is gone; the exclusive slot loan of the shared item now yields a false SEM202): the awaited item is inferred now (was MIR062); the P3c completion of Pull[Cursor] reads the Change iterator's field Items as an exclusive source of the shared item; the iterator is not a Copy value, so the item's forwarded dependency is the conformance's associated relation, not RR-14's copy rule (G2b-2 follow-up, backlog)"
-        },
+        "knownFailure": null,
         "matrix": null,
         "twinOf": null,
         "rewrite": null,
@@ -5296,8 +5290,8 @@
       "kind": "file",
       "path": "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
       "variant": "retained",
-      "inputSha256": "dd1dbb1681fc53ec71a469adaa7aebf097f131f7ec5cab8f940eda21d5f95dd3",
-      "sourceSha256": "523dda8c8d50cc03fd8d56a9c543d0e925111fe475a87624bcc72a7d7e1494a7",
+      "inputSha256": "7f481e9bc9d18b1636c89c6e093ac5af4ca9e660e8bd7c2c094a425590630753",
+      "sourceSha256": "f52ad2159d7d30e3f6b62264d474cefae0261572d73cd8f81a84912d41291722",
       "header": {
         "stage": null,
         "deps": [
@@ -5310,11 +5304,7 @@
           "reason": null
         },
         "holes": [],
-        "knownFailure": {
-          "class": "false-rejection",
-          "id": "SEM202",
-          "reason": "RR-15d (G4B2B5: the MIR061 internal error is gone; the exclusive slot loan of the shared item now yields a false SEM202): the awaited item is inferred now (was MIR062); the P3c completion of FirstItem[Cursor] reads the Change iterator's field Items as an exclusive source of the shared item; not a Copy value, so not RR-14's copy rule (G2b-2 follow-up, backlog)"
-        },
+        "knownFailure": null,
         "matrix": null,
         "twinOf": null,
         "rewrite": null,
@@ -25599,24 +25589,37 @@
       "censusKind": "false-rejection",
       "rowKind": "documentary",
       "caseRefs": [
-        "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk"
+        "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
+        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-in-block-nopanic-valid.buk",
+        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-read-before-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-one-branch-escapes.buk",
+          "mechanism": "R2",
+          "distinction": "overwrite on one branch only (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-in-loop-escapes.buk",
+          "mechanism": "R2",
+          "distinction": "overwrite in a possibly-skipped loop (SEM351)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 T4.2 storesLocalAllocation adjudication",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "R2 reclassified (BP-R148): a correct rejection, not a false one. `out = Mk()` can panic while `out` holds the List retained from the scratch region; Panic is a controlled cleanup exit, so the caller's cleanup drops it through the freed scratch allocator (storesLocalAllocation reaches only that Panic exit). The matrix verdict is now reject SEM351; the panic-free forms (in-block-nopanic-valid, read-before-valid) run 42 natively and in an oracle build on ffe430cce already; one-branch and loop twins stay SEM351. No compiler change. Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "safety-argument",
-        "unsafe-twin",
-        "current-execution"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -25773,24 +25776,36 @@
       "censusKind": "false-rejection",
       "rowKind": "documentary",
       "caseRefs": [
-        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk"
+        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
+        "tests/corpus/run/borrow-fix-g2b2/rr15b-generic-iterator-pull.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk",
+          "mechanism": "R1",
+          "distinction": "the cursor changed while the shared item is live (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk",
+          "mechanism": "R1",
+          "distinction": "the array the item views written before the read (SEM202)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 T4.2 associated-item adjudication",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "R1 (RR-15, REPAIR inside today's associated-relation contract): MirSummaryScheduler.copyForwarded reads a Change input whose template type is a bare type parameter, reached only through bounds whose exact conformances lend nothing exclusively at their associated relations, as a shared item source; the materialized body is checked against that reading. rr15b and rr15d run 42 natively and in an oracle build, in Production and shadow-assert, and source-free (BorrowRelationNativeTests). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "stdImpact": "generic iterator adapters over borrowed items (Pull, FirstItem) are accepted"
       },
       "status": "open",
       "openGaps": [
-        "safety-argument",
-        "unsafe-twin",
-        "current-execution"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -25831,24 +25846,36 @@
       "censusKind": "false-rejection",
       "rowKind": "documentary",
       "caseRefs": [
-        "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk"
+        "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
+        "tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk",
+          "mechanism": "R1",
+          "distinction": "the cursor changed while the shared item is live (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk",
+          "mechanism": "R1",
+          "distinction": "the array the item views written before the read (SEM202)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 T4.2 associated-item adjudication",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "R1 (RR-15, REPAIR inside today's associated-relation contract): MirSummaryScheduler.copyForwarded reads a Change input whose template type is a bare type parameter, reached only through bounds whose exact conformances lend nothing exclusively at their associated relations, as a shared item source; the materialized body is checked against that reading. rr15b and rr15d run 42 natively and in an oracle build, in Production and shadow-assert, and source-free (BorrowRelationNativeTests). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "stdImpact": "generic iterator adapters over borrowed items (Pull, FirstItem) are accepted"
       },
       "status": "open",
       "openGaps": [
-        "safety-argument",
-        "unsafe-twin",
-        "current-execution"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -39271,26 +39298,37 @@
       "censusKind": "false-rejection",
       "rowKind": "historical-candidate",
       "caseRefs": [
-        "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk"
+        "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
+        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-in-block-nopanic-valid.buk",
+        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-read-before-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-one-branch-escapes.buk",
+          "mechanism": "R2",
+          "distinction": "overwrite on one branch only (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-in-loop-escapes.buk",
+          "mechanism": "R2",
+          "distinction": "overwrite in a possibly-skipped loop (SEM351)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "R2 reclassified (BP-R148): a correct rejection, not a false one. `out = Mk()` can panic while `out` holds the List retained from the scratch region; Panic is a controlled cleanup exit, so the caller's cleanup drops it through the freed scratch allocator (storesLocalAllocation reaches only that Panic exit). The matrix verdict is now reject SEM351; the panic-free forms (in-block-nopanic-valid, read-before-valid) run 42 natively and in an oracle build on ffe430cce already; one-branch and loop twins stay SEM351. No compiler change. Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution",
-        "safety-argument",
-        "unsafe-twin"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -39784,26 +39822,36 @@
       "censusKind": "false-rejection",
       "rowKind": "historical-candidate",
       "caseRefs": [
-        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk"
+        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
+        "tests/corpus/run/borrow-fix-g2b2/rr15b-generic-iterator-pull.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk",
+          "mechanism": "R1",
+          "distinction": "the cursor changed while the shared item is live (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk",
+          "mechanism": "R1",
+          "distinction": "the array the item views written before the read (SEM202)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "R1 (RR-15, REPAIR inside today's associated-relation contract): MirSummaryScheduler.copyForwarded reads a Change input whose template type is a bare type parameter, reached only through bounds whose exact conformances lend nothing exclusively at their associated relations, as a shared item source; the materialized body is checked against that reading. rr15b and rr15d run 42 natively and in an oracle build, in Production and shadow-assert, and source-free (BorrowRelationNativeTests). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "stdImpact": "generic iterator adapters over borrowed items (Pull, FirstItem) are accepted"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution",
-        "safety-argument",
-        "unsafe-twin"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -39857,26 +39905,36 @@
       "censusKind": "false-rejection",
       "rowKind": "historical-candidate",
       "caseRefs": [
-        "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk"
+        "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
+        "tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk",
+          "mechanism": "R1",
+          "distinction": "the cursor changed while the shared item is live (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk",
+          "mechanism": "R1",
+          "distinction": "the array the item views written before the read (SEM202)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "R1 (RR-15, REPAIR inside today's associated-relation contract): MirSummaryScheduler.copyForwarded reads a Change input whose template type is a bare type parameter, reached only through bounds whose exact conformances lend nothing exclusively at their associated relations, as a shared item source; the materialized body is checked against that reading. rr15b and rr15d run 42 natively and in an oracle build, in Production and shadow-assert, and source-free (BorrowRelationNativeTests). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "stdImpact": "generic iterator adapters over borrowed items (Pull, FirstItem) are accepted"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution",
-        "safety-argument",
-        "unsafe-twin"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -45637,24 +45695,37 @@
       "rowKind": "production",
       "caseRefs": [
         "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion.buk",
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion-split.buk"
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion-split.buk",
+        "tests/corpus/run/borrow-precision/r3-plus-chain-view-recursion.buk",
+        "tests/corpus/run/borrow-precision/r3-plus-chain-three-terms.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r3-plus-chain-view-stored-past-source.buk",
+          "mechanism": "R3",
+          "distinction": "a view temporary of the chain stored into a Change parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r3-plus-chain-view-returned-past-source.buk",
+          "mechanism": "R3",
+          "distinction": "a view of the local cells returned (SEM351)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 (Sprint 4)",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Each view result of the mutually recursive A*M* calls is read (.Value) and dies inside the expression; the same calls in separate lets are accepted (42), so SEM351 on the + chain is a false rejection.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "R3 (BP-R22, REPAIR inside the current contract; BorrowForwarding, not BorrowSolve): exactMaterialization admitted a borrowed call result read by a scalar projection only when every root of the entry was that projection; a checked `+` also reads the other operand. A scalar projection beside operands that do not hold the result now consumes it exactly. The chain and a three-term chain run 42 natively and in an oracle build in both modes, and source-free; twins (a view returned or stored past its source, SEM351; a view kept across a write, SEM202) stay rejected. Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Each view result of the mutually recursive A*M* calls is read (.Value) and dies inside the expression; the same calls in separate lets are accepted (42), so SEM351 on the + chain is a false rejection.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-and-unsafe-twin",
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -47995,6 +48066,59 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "repairs-residual/r4-wrap-outer-list-valid-SEM351",
+      "sourceKey": "repairs-residual/r4-wrap-outer-list-valid-SEM351",
+      "sourceRecord": {
+        "sourceKey": "repairs-residual/r4-wrap-outer-list-valid-SEM351",
+        "sourcePath": "roadmap/assessments/borrow-precision-001/members/repairs.md",
+        "historicalDescription": "REPAIRS R4 neighbour: Wrap allocates the List in its caller-supplied storage and returns P(take l, a); SEM351 (outlives storage) on ffe430cce and on this branch.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM351"
+        ]
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-precision-001/members/repairs-probes/r4-wrap-outer-list-valid.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Carried (BP-R141): a sound imprecision inside the current contract; the returned result keeps the backing of the body's allocator parameter, which the export check reads as an escape. Not repaired by R3 or R4. Record: roadmap/assessments/borrow-precision-001/members/repairs.md.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "stdImpact": "constructors returning a view beside an owner allocated in the caller storage"
+      },
+      "status": "open",
+      "openGaps": [
+        "repair-carried-BP-R141"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cceeb7188512402b296bc410874be19c31",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "repairs-residual/r4-wrap-outer-list-valid-SEM351"
+        ],
+        "reason": "Carried REPAIR residual of REPAIRS (BP-R141); open and owned.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -48697,26 +48821,26 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 583,
+    "sourceRows": 584,
     "canonicalCases": 377,
-    "applicableOpenSourceRows": 419,
-    "linkedOpenObligationIds": 419,
+    "applicableOpenSourceRows": 420,
+    "linkedOpenObligationIds": 420,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
       "diagnostic-stage": 42,
       "experiment": 1,
-      "false-rejection": 126,
+      "false-rejection": 127,
       "historical": 164,
       "internal-error": 66,
       "soundness": 47,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 140,
+      "programme-owned": 144,
       "residual": 8,
       "shrinkage": 0,
-      "unassigned": 435
+      "unassigned": 432
     }
   }
 }

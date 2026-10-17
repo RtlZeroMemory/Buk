@@ -151,9 +151,18 @@ for key in rows_for('g10b2/g10b2-overwritten-in-block-valid.buk'):
 RP = 'tests/corpus/run/borrow-precision/'
 FP = 'tests/corpus/fail/borrow-precision/'
 R3_KEY = 'integration-observation/BP-R22/plus-chain-view-recursion-SEM351'
-R3_REASON = os.environ.get('REPAIRS_R3_REASON', '')
-if R3_REASON:
-    adjudicate(R3_KEY, 'REPAIR', R3_REASON)
+R3 = ('R3 (BP-R22, REPAIR inside the current contract; BorrowForwarding, not BorrowSolve): '
+      'exactMaterialization admitted a borrowed call result read by a scalar projection only when every root of '
+      'the entry was that projection; a checked `+` also reads the other operand. A scalar projection beside '
+      'operands that do not hold the result now consumes it exactly. The chain and a three-term chain run 42 '
+      'natively and in an oracle build in both modes, and source-free; twins (a view returned or stored past its '
+      'source, SEM351; a view kept across a write, SEM202) stay rejected.')
+adjudicate(R3_KEY, 'REPAIR', R3, refs=[RP + 'r3-plus-chain-view-recursion.buk', RP + 'r3-plus-chain-three-terms.buk'],
+           twins=[{'caseId': FP + 'r3-plus-chain-view-stored-past-source.buk', 'mechanism': 'R3',
+                   'distinction': 'a view temporary of the chain stored into a Change parameter (SEM351)',
+                   'reviewed': False},
+                  {'caseId': FP + 'r3-plus-chain-view-returned-past-source.buk', 'mechanism': 'R3',
+                   'distinction': 'a view of the local cells returned (SEM351)', 'reviewed': False}])
 
 R4 = ('R4 (BP-R137, REPAIR inside today\'s contract): BorrowExports.scanLocalBacking read a BackedBy source whose '
       'argument lends nothing (an owner moved into the call, `P(take l, a)`) as callee-local storage; that backing '
@@ -167,6 +176,49 @@ if R4_KEY in rows:
                        'distinction': "the result views Wrap's Take parameter (SEM351)", 'reviewed': False}])
 else:
     report.append('absent on this branch: ' + R4_KEY + ' (RELATIONS adds it; R4 evidence is in ' + RECORD + ')')
+
+# The R4 neighbour carried by the coordinator (BP-R141): a sound imprecision, REPAIR, owner REPAIRS.
+RES_KEY = 'repairs-residual/r4-wrap-outer-list-valid-SEM351'
+RES_PROBE = 'roadmap/assessments/borrow-precision-001/members/repairs-probes/r4-wrap-outer-list-valid.buk'
+if RES_KEY not in rows:
+    census['rows'].append({
+        'id': RES_KEY, 'sourceKey': RES_KEY,
+        'sourceRecord': {'sourceKey': RES_KEY, 'sourcePath': RECORD,
+                         'historicalDescription': 'REPAIRS R4 neighbour: Wrap allocates the List in its caller-supplied '
+                                                  'storage and returns P(take l, a); SEM351 (outlives storage) on '
+                                                  'ffe430cce and on this branch.',
+                         'historicalTree': None, 'historicalDiagnosticIds': ['SEM351']},
+        'censusKind': 'false-rejection', 'rowKind': 'production', 'caseRefs': [RES_PROBE], 'historicalPins': [],
+        'contractArgument': None, 'unsafeTwinRefs': [], 'partition': 'programme-owned', 'owner': TRIGGER,
+        'mechanism': {'verdict': 'REPAIR',
+                      'reason': 'Carried (BP-R141): a sound imprecision inside the current contract; the returned '
+                                "result keeps the backing of the body's allocator parameter, which the export check "
+                                'reads as an escape. Not repaired by R3 or R4. Record: ' + RECORD + '.',
+                      'trigger': TRIGGER,
+                      'stdImpact': 'constructors returning a view beside an owner allocated in the caller storage'},
+        'status': 'open', 'openGaps': ['repair-carried-BP-R141'], 'observations': [], 'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': git('rev-parse', base).strip(), 'sourceChanges': True,
+                             'baseTree': git('rev-parse', base + '^{tree}').strip()},
+        'applicability': {'state': 'pending', 'candidateKind': 'false-rejection', 'censusRefs': [RES_KEY],
+                          'reason': 'Carried REPAIR residual of REPAIRS (BP-R141); open and owned.',
+                          'reviewEvidence': None},
+        'historicalObservations': []})
+    report.append('added ' + RES_KEY)
+
+accounting = census['provisionalAccounting']
+accounting['sourceRows'] = len(census['rows'])
+accounting['canonicalCases'] = len(census['cases'])
+open_rows = [row for row in census['rows'] if row['applicability']['state'] != 'non-census' and row['status'] == 'open']
+accounting['applicableOpenSourceRows'] = len(open_rows)
+accounting['linkedOpenObligationIds'] = len({link for row in open_rows for link in row['applicability']['censusRefs']})
+accounting['nonCensusSourceRows'] = sum(1 for row in census['rows'] if row['applicability']['state'] == 'non-census')
+kinds = {}
+for row in census['rows']:
+    kinds[row['censusKind']] = kinds.get(row['censusKind'], 0) + 1
+accounting['candidateSourceRowsByKind'] = {kind: kinds.get(kind, 0) for kind in accounting['candidateSourceRowsByKind']}
+for partition in accounting['partitionCounts']:
+    accounting['partitionCounts'][partition] = sum(1 for row in census['rows'] if row['partition'] == partition)
 
 with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
     json.dump(census, handle, indent=2, ensure_ascii=False)
