@@ -370,6 +370,15 @@ BP_R160_ROWS = [
      'or an argument reached no storage, and the backing recovery stopped at the compiler-known view. Repair '
      '(BorrowRecovery.recoverValue): for a root that holds no view, the allocation-backing recovery follows a '
      'compiler-known view into its operand, so the viewed storage and its elements back the owner.'),
+    ('soundness/terminator-operand-call-retention',
+     ['tests/corpus/fail/borrow-core/bp-r199-v3-scalar-beside-put-direct-view.buk', 'tests/corpus/fail/borrow-core/bp-r199-v4-const-beside-put-call.buk', 'tests/corpus/fail/borrow-core/bp-r199-v6-put-call-beside-scalar.buk', 'tests/corpus/fail/borrow-core/bp-r199-v10-heap-uaf-plus-put.buk', 'tests/corpus/fail/borrow-core/bp-r199-x1-less-put.buk', 'tests/corpus/fail/borrow-core/bp-r199-x2-if-eq-put.buk', 'tests/corpus/fail/borrow-core/bp-r199-x3-and-put.buk', 'tests/corpus/fail/borrow-core/bp-r199-x4-nested-arith.buk', 'tests/corpus/run/borrow-core/bp-r199-v10v-storage-valid.buk', 'tests/corpus/run/borrow-core/bp-r199-v3-scalar-beside-put-direct-view-twin.buk', 'tests/corpus/run/borrow-core/bp-r199-v4-const-beside-put-call-twin.buk', 'tests/corpus/run/borrow-core/bp-r199-x1-less-put-twin.buk', 'tests/corpus/run/borrow-core/bp-r199-x2-if-eq-put-twin.buk', 'tests/corpus/run/borrow-core/bp-r199-x3-and-put-twin.buk', 'tests/corpus/run/borrow-core/bp-r199-x4-nested-arith-twin.buk'],
+     'BP-R199 (rev-repairs-1): `1 + Put(change h, l.AsSpan())` was accepted on main 6383be76b and read freed memory '
+     '(v10 oracle 127); v3, v4, x2 (`if 0 == Put(...)`) and x4 (nested checked arithmetic) were accepted too.',
+     'A call retains its arguments into its Change arguments as its contract states, wherever its result is consumed '
+     '(CARRIED-LOAN-CONTAINERS-001, BP-R199).',
+     'BorrowCalls.retainingCalls read only the own call of a terminator for a terminator point; a direct call sequenced '
+     'inside a terminator operand (a checked binary, a comparison, a branch condition) issued no retention. Repair: a '
+     'terminator point also yields the direct calls of its operand roots, as an instruction point does.'),
 ]
 for row_id, refs, history, contract, reason in BP_R160_ROWS:
     if row_id in existing:

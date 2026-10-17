@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 14:5
+// BP-R199 main miscompile pin (rev-repairs-1 x1-less-put): a call sequenced inside a terminator operand (a comparison)
+// retains its argument into a Change argument; the retention now holds whatever terminator consumes the result.
+module Main;
+struct Holder { Slot: Span[u32]; }
+func Put(change h: Holder, s: Span[u32]): i32 { h.Slot = s; return 0; }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    let keep: [u32; 1] = [1];
+    var h = Holder { Slot: keep.AsSpan() };
+    {
+        var l = List[u32].Create(4) catch { _ => panic, };
+        l.AddReserved(42);
+        let y = 1 < Put(change h, l.AsSpan());
+    }
+    var m = List[u32].Create(4) catch { _ => panic, };
+    m.AddReserved(7);
+    return i32.Truncate(Head(h.Slot));
+}
