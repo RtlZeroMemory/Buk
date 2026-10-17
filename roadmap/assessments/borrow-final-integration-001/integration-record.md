@@ -209,6 +209,11 @@ the ledger tests rerun.
 | MERGE 8 | OWNERSHIP `5d1b987a9` (READY; records only since `17a63312c`) | see the commit after `b624c606b` | none | no rebuild needed (ownership.md only) |
 | MERGE 9 | PARITY `b6b912bb9` (FIXED: judge timeouts, consumer stage, stdout and positions; `parity-rejudge`) | `ad2151bf6` | none (`tools/borrow-matrix.ps1` auto-merged) | `borrow-matrix.ps1 selftest` PASS; build 0 errors; `Category=BorrowParity` 2/2 Production (`.buk/test-results/c31dce00503343358ee8af57a413d517/`), 2/2 shadow-assert (`.buk/test-results/c20e4476f9084f79bad1505bdc090f0b/`) |
 | MERGE 10 | PLACES `7ab4d80d2` (READY: F13 and records) | `db6b59bb5` | none; census re-pin reports no change | `Category=BorrowBaselineLedger` 93/93 Production (`.buk/test-results/2523611b9d0c412dac57ef9ed2114fbc/`), 93/93 shadow-assert (`.buk/test-results/dafce2facc884356960acca1db3ea74c/`; an earlier shadow run also passed 93/93 but got no evidence because I committed the record while it ran) |
+| MERGE 11 | CORE-INT `c12689b11` (all four Sprint 2 members) | `7d71bf79a` | census (identity merge) | build 0W/0E |
+| MERGE 12 | FORGERY `d61ef7c9d` (READY; a P1 fix is pending) | `e4de879ca` | census (identity merge); re-pin `18c1b55c6` | VC1 line rechecked against FORGERY's (d) and (e) tests: it still matches |
+| MERGE 13 | PARITY `dd0283ef9` (FIXED R2-F1) | `0e0fbab8d` | none | borrow-matrix selftest PASS |
+| intake | census affinity: `MirVerifierTests.fs`, which FORGERY now pins in the census, selects the ledger tests | `b2e5f7614` | integration-only, as ruled | |
+| MERGE 14 | WITNESS `fc6462628` (includes `bcc33790f`; READY evidence pending) | `2390d1228` | BorrowSolve: WITNESS's own extraction (`conflictWitness`, `witnessItem`, `ruleViolations`) is a pure refactor of the code already ported into the integrated BP-R125 split, so the integrated file was kept. `nearestLaterRead` now reads through `MirValue.readsLocal` (BorrowDiagnostics, merged as is) | |
 | intake | census re-pin | `ac06a883b` | BP-R77 script after merges 2-7 | |
 | intake | TRUST: VC1 line, T5.4-8 row; BKI-CLEANUP-CONTRACT-001 stub and named limit (BP-R147) | `24fa628c7` | | |
 | intake | TV-19 flips (`tv19-flip.py`), ledger pin, re-pin | `daf7d60c3` | the first focused run failed only on `soundness integration census probes retain today's outcome`: it pinned the MIR022 internal error, which TV-19 fixes on this tree | probes: see below |
@@ -272,3 +277,12 @@ four new PLACES cases have no baseline, so the harness compare fails on them by 
   twins were re-pinned by WITNESS.
 - WITNESS's matrix-move table (its row WE-3) is still open. These text changes are documented
   once it records them.
+
+### Focused run after merges 11-13 (32/739 failed in both modes; not a FORGERY defect)
+
+Production: `.buk/test-results/1ab1b2d66a594c68ad9aaff564368351/`. shadow-assert: `.buk/test-results/dee84640d3f54580bb1b46b57ad1e362/`. Three causes:
+1. 29 ledger cases: CORE-INT's row `internal/p17-map-collect-captured-claim-shadow-instantiated` has no entry in `requiredVariants`. CORE-INT fixes it on its branch.
+2. The census affinity gap for `MirVerifierTests.fs`, fixed here in `b2e5f7614`.
+3. FactProducerGate: `BorrowCalls.readsContract`, fixed by CORE-INT `3d2c8af0c` (BP-R165), and `BorrowDiagnostics.nearestLaterRead`, fixed by WITNESS `bcc33790f` (merge 14).
+
+The selection reruns after CORE-INT's next head is merged. An earlier attempt hit the full disk: grants failed and no tests ran (BP-R161/R164).
