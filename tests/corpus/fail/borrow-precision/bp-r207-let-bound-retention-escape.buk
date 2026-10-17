@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// BP-R207 (twin form: W binds Swap's result before returning it). Swap retains `next` into the slot's referent; W's inferred contract
+// carries that retention whether the call is an instruction or a terminator operand, so
+// `second` dying while `holders` keeps its span is rejected identically in both forms.
+module Main;
+func Swap(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] { return slot.Replace(next); }
+func W(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] { let r = Swap(change slot, next); return r; }
+export func Main(): i32 {
+    var first: [u8; 1] = [42];
+    var holders: [Span[u8]; 1] = [first.AsSpan()];
+    var slot = match holders.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+    {
+        var second: [u8; 1] = [7];
+        let old = W(change slot, second.AsSpan());
+    }
+    return i32.From(holders[0][0]);
+}

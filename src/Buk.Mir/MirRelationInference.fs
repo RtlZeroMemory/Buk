@@ -514,9 +514,25 @@ module internal MirRelationInference =
               let flows =
                   [ yield! payloadFlows (MirTerminator.blockValues block.Terminator)
 
-                    if not hiddenOnly then
-                        for value in MirTerminator.blockValues block.Terminator |> List.collect callValues do
+                    for value in MirTerminator.blockValues block.Terminator |> List.collect callValues do
+                        if not hiddenOnly then
                             yield! closureFlows value
+
+                        // A call sequenced inside a terminator operand (`return Swap(change slot,
+                        // next)`) retains as it does in an instruction (BP-R199, BP-R207). An
+                        // invoke's result names its predecessor's call, whose flows that
+                        // terminator already gave.
+                        match BorrowForms.call value with
+                        | ValueCall.InvokedCall _
+                        | ValueCall.NotACall -> ()
+                        | ValueCall.DirectCall _
+                        | ValueCall.ScopeCall _
+                        | ValueCall.InterfaceCall _
+                        | ValueCall.CallableCall _ ->
+                            match resolveCall value with
+                            | Some(signature, _, relations, arguments, _) ->
+                                yield! callFlows (signature, relations, arguments)
+                            | None -> ()
 
                     match MirFacts.mutatorRetention block.Terminator with
                     | Some call -> yield! callFlows call
