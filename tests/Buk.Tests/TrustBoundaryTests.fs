@@ -375,3 +375,53 @@ type StructuralDisjointTrustTests() =
                             problems.Add $"{name}: refused by another check: {text}"
 
         Assert.True(problems.Count = 0, String.concat "\n" problems)
+
+// BP-R183 (census rows internal-error/cleanup-export-without-must-drop-BKI201 and
+// integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201): a library exports the
+// `@cleanup` method of a type without `@must_drop` that is MustDrop by the Shared claim it stores.
+// The projection publishes it and the importer admits its cleanup contract (the index verifier's
+// owner rule reads MustDrop as the binder's SEM162 does, TV-12), so a consumer that `use`s the type
+// runs the imported cleanup and exits 42, natively and in a poison-quarantine-v1 build.
+[<Trait("Category", "TrustBoundary")>]
+type CleanupExportTrustTests() =
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``an exported cleanup of a type MustDrop by its fields imports and runs``() =
+        let directory =
+            Path.Combine(
+                BorrowBaselineLedger.root,
+                "roadmap/assessments/borrow-closeout-001/probes/bki201-cleanup-export-without-must-drop"
+            )
+
+        let app =
+            Helpers.tempKernelSourcePackage (File.ReadAllText(Path.Combine(directory, "main.buk")))
+
+        let library = Path.Combine(Path.GetDirectoryName app, "Lib")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"lib\"\nkind = \"library\"\nroot = \"src\"\nversion = \"0.1.0\"\n[dependencies]\nkernel = { path = \"../Std.Kernel\" }\n"
+        )
+
+        File.Copy(Path.Combine(directory, "lib.buk"), Path.Combine(library, "src", "lib.buk"))
+        File.AppendAllText(Path.Combine(app, "buk.toml"), "lib = { path = \"../Lib\", version = \"0.1.0\" }\n")
+
+        Service.grantResolvedAuthority (Path.Combine(app, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let manifest = Path.Combine(app, "buk.toml")
+        let artifact = Service.build manifest (Path.Combine(app, "out")) |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let instrumented =
+            Service.buildWithOptionsFor
+                (BuildRequest.ofProcess ()
+                 |> BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1")
+                { Inspect = false }
+                "baseline"
+                manifest
+                (Path.Combine(app, "oracle"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run instrumented.ExecutablePath)
