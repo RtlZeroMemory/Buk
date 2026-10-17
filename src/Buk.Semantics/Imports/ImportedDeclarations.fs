@@ -202,10 +202,13 @@ module ImportedDeclarations =
                                                         | _ -> None
                                                     | InvokedContract _ ->
                                                         Some(Invoked(resolveType method'.Parameters[index].TypeKey))
-                                                    | ReclaimedContract _ ->
-                                                        Some(
-                                                            Reclaimed(resolveType method'.Parameters[index].TypeKey)
-                                                        ))
+                                                    // The key names the parameter's own type (BB1); any other
+                                                    // key is refused (member review F5).
+                                                    | ReclaimedContract key when
+                                                        key = method'.Parameters[index].TypeKey
+                                                        ->
+                                                        Some(Reclaimed(resolveType key))
+                                                    | ReclaimedContract _ -> None)
 
                                             if values |> List.forall Option.isSome then
                                                 Some(index, values |> List.choose id)
@@ -648,13 +651,14 @@ module ImportedDeclarations =
                                 |> Option.defaultValue (
                                     Error "BKI229 generic take-failure parameter index is unavailable"
                                 )
-                            | ReclaimedContract _ ->
-                                parameterTypes
-                                |> List.tryItem index
-                                |> Option.map (Reclaimed >> Ok)
-                                |> Option.defaultValue (
-                                    Error "BKI229 generic take-failure parameter index is unavailable"
-                                ))
+                            | ReclaimedContract key ->
+                                // The key names the parameter's own type (BB1, member review F5).
+                                match List.tryItem index parameterTypes, List.tryItem index definition.Parameters with
+                                | Some parameterType, Some parameter when parameter.TypeKey = key ->
+                                    Ok(Reclaimed parameterType)
+                                | Some _, Some _ ->
+                                    Error "BKI229 generic take-failure reclaimed type is not the parameter's"
+                                | _ -> Error "BKI229 generic take-failure parameter index is unavailable")
                         |> sequence
                         |> Result.map (fun dispositions -> index, dispositions))
                     |> sequence
@@ -1071,8 +1075,9 @@ module ImportedDeclarations =
                                         | _ -> None
                                     | InvokedContract _ ->
                                         Some(Invoked(resolveType callable.Parameters[index].TypeKey))
-                                    | ReclaimedContract _ ->
-                                        Some(Reclaimed(resolveType callable.Parameters[index].TypeKey)))
+                                    | ReclaimedContract key when key = callable.Parameters[index].TypeKey ->
+                                        Some(Reclaimed(resolveType key))
+                                    | ReclaimedContract _ -> None)
                                 |> fun resolved ->
                                     if resolved |> List.forall Option.isSome then
                                         Some(index, resolved |> List.choose id)

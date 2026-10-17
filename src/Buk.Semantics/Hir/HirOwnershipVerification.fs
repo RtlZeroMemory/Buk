@@ -174,7 +174,8 @@ module internal HirOwnershipVerification =
     /// with the same rules (OwnershipObligations.emptyCaseComplement and emptyCaseLoop):
     /// known cases from `is` tests (true edges of `if` conditions and match guards, and the
     /// other case of a two-case union on the false edge of an irrefutable test), an arm after a guarded arm
-    /// also from that guard's false edge, blocks keeping their facts and loops joined at a
+    /// also from that guard's false edge, blocks keeping their facts unless they register a `defer`
+    /// or `use` (EmptyCaseLoopFrames) and loops joined at a
     /// fixpoint of their back edges and at their `break`s (EMPTY-CASE-EVIDENCE-001). An update
     /// the facts do not prove is HIR044.
     let verifyEmptyCaseUpdatesWithFacts (context: HirBodyVerificationContext) statements =
@@ -198,12 +199,16 @@ module internal HirOwnershipVerification =
         let rec effects facts (value: HirExpression) =
             match value.Kind with
             | HirBlockValue(statements, tail) ->
-                match sequence facts statements with
-                | Ok(Some after) -> effects after tail
-                | Ok None -> Set.empty
-                | Error problem ->
-                    record problem
-                    Set.empty
+                loops.Scope(
+                    (fun () ->
+                        match sequence facts statements with
+                        | Ok(Some after) -> effects after tail
+                        | Ok None -> Set.empty
+                        | Error problem ->
+                            record problem
+                            Set.empty),
+                    fun _ -> Set.empty
+                )
             | HirCallableCall(callable, _, _, _) when changesEnvironment callable.Type -> Set.empty
             | HirPass(_, Take, _, _, nested) when changesEnvironment nested.Type -> Set.empty
             | HirCatch(value, _, handler, _) ->
@@ -278,11 +283,11 @@ module internal HirOwnershipVerification =
                 | HirFieldAssignment(target, value, _) ->
                     emptyCaseFieldUpdate context (effects (effects facts target) value) target value
                 | HirIf(condition, yes, no, _) ->
-                    sequence (refine true facts condition) yes
+                    scope (refine true facts condition) yes
                     |> Result.bind (fun yes ->
-                        sequence (refine false facts condition) no
+                        scope (refine false facts condition) no
                         |> Result.map (fun no -> join [ yes; no ]))
-                | HirBlock(body, _) -> sequence facts body
+                | HirBlock(body, _) -> scope facts body
                 | HirWhile(condition, body, _) -> Ok(loopFacts (Some condition) body facts)
                 | HirLoop(body, _) -> Ok(loopFacts None body facts)
                 | HirAwaitFor(body, _) ->
@@ -290,10 +295,20 @@ module internal HirOwnershipVerification =
                     loops.Pass (passStatements body) Set.empty |> ignore
                     Ok(Some Set.empty)
                 | HirLocalDeclaration(local, _, value, _)
-                | HirAssignment(local, value, _)
-                | HirUse(_, local, _, value, _) ->
+                | HirAssignment(local, value, _) ->
                     let after = effects facts value |> invalidate local
                     if expressionStops value then Ok None else Ok(Some after)
+                | HirUse(_, local, _, value, _) ->
+                    let after = effects facts value |> invalidate local
+
+                    if expressionStops value then
+                        Ok None
+                    else
+                        loops.RegisterExitAction()
+                        Ok(Some after)
+                | HirDefer _ ->
+                    loops.RegisterExitAction()
+                    Ok(Some facts)
                 | HirExpressionStatement(value, _) ->
                     let after = effects facts value
                     if expressionStops value then Ok None else Ok(Some after)
@@ -306,7 +321,6 @@ module internal HirOwnershipVerification =
                 | HirReturn(_, value, _) ->
                     effects facts value |> ignore
                     Ok None
-                | _ -> Ok(Some facts)
 
             // A stopped (None) or failed outcome is kept for the remaining statements.
             statements
@@ -315,6 +329,10 @@ module internal HirOwnershipVerification =
                     outcome
                     |> Result.bind (Option.fold (fun _ facts -> next facts statement) (Ok None)))
                 (Ok(Some facts))
+
+        // A nested scope: its exit actions run when it ends (EmptyCaseLoopFrames.Scope).
+        and scope facts statements =
+            loops.Scope((fun () -> sequence facts statements), Result.map (Option.map (fun _ -> Set.empty)))
 
         sequence Set.empty statements
         |> Result.bind (fun _ ->

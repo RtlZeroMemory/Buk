@@ -416,25 +416,51 @@ module OwnershipObligations =
         |> emptyCaseJoin
         |> Option.defaultValue Set.empty
 
-    /// The `break` and `continue` facts of the loops enclosing a point, innermost first.
+    /// The `break` and `continue` facts of the loops enclosing a point, innermost first, and
+    /// the scope exit actions registered so far. A `defer` or a `use` registers an action that
+    /// runs when its scope ends: at the scope's end, and at a `break` or `continue` that leaves
+    /// it. Such an action can store into, move or change any root it reaches (a deferred
+    /// `Fill(change b)`), so no fact survives an exit that runs one (EMPTY-CASE-EVIDENCE-001,
+    /// review F1): a scope that registered an action ends with no facts, and a `break` or
+    /// `continue` past an action registered inside its loop carries none.
     type EmptyCaseLoopFrames<'fact when 'fact: comparison>() =
-        let frames = Stack<ResizeArray<Set<'fact>> * ResizeArray<Set<'fact>>>()
+        let frames = Stack<ResizeArray<Set<'fact>> * ResizeArray<Set<'fact>> * int>()
+        let mutable exitActions = 0
+
+        // The facts a jump carries: none when it leaves an action registered inside the loop.
+        let jumped facts =
+            let _, _, entered = frames.Peek()
+            if exitActions > entered then Set.empty else facts
 
         member _.Break facts =
             if frames.Count > 0 then
-                (fst (frames.Peek())).Add facts
+                let breaks, _, _ = frames.Peek()
+                breaks.Add(jumped facts)
 
         member _.Continue facts =
             if frames.Count > 0 then
-                (snd (frames.Peek())).Add facts
+                let _, continues, _ = frames.Peek()
+                continues.Add(jumped facts)
 
-        /// One pass of a loop body from `start`: its back-edge facts (the end and each
-        /// `continue`) and its `break` facts.
-        member _.Pass (run: Set<'fact> -> Set<'fact> option) start =
+        /// A `defer` or `use` registers an action that runs at its scope's exits.
+        member _.RegisterExitAction() = exitActions <- exitActions + 1
+
+        /// Runs one scope (a block, a branch, a value block or a loop body). When the scope
+        /// registered an exit action, `emptied` clears the facts it ends with.
+        member _.Scope(run: unit -> 'result, emptied: 'result -> 'result) =
+            let mark = exitActions
+            let ended = run ()
+            let registered = exitActions > mark
+            exitActions <- mark
+            if registered then emptied ended else ended
+
+        /// One pass of a loop body from `start`, the body being one scope: its back-edge facts
+        /// (the end and each `continue`) and its `break` facts.
+        member this.Pass (run: Set<'fact> -> Set<'fact> option) start =
             let breaks = ResizeArray()
             let continues = ResizeArray()
-            frames.Push((breaks, continues))
-            let ended = run start
+            frames.Push((breaks, continues, exitActions))
+            let ended = this.Scope((fun () -> run start), Option.map (fun _ -> Set.empty))
             frames.Pop() |> ignore
             Option.toList ended @ List.ofSeq continues, List.ofSeq breaks
 

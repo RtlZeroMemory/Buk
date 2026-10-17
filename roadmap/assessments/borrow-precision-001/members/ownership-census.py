@@ -97,10 +97,12 @@ for case in census['cases']:
 renamed_new = set(MOVED.values())
 PROBES = 'roadmap/assessments/borrow-precision-001/members/probes/'
 PROBE_CASES = [PROBES + 'mir022-' + name + '.buk' for name in ['is-binding', 'match-binding', 'nested-branch']]
+# The FR1 S3 limitation pin, the case of the carried PARTIAL-MOVE row (review F3).
+PARTIAL_PIN = 'tests/corpus/fail/recursive-storage/is-take-field-storage-sibling.buk'
 projected_paths = sorted({case['path'] for case in census['cases']
                           if case['kind'] != 'test-method' and (case['path'] in changed or case['path'] in renamed_new
                                                                 or any(path.startswith(case['path'].rstrip('/') + '/')
-                                                                       for path in changed))} | set(PROBE_CASES))
+                                                                       for path in changed))} | set(PROBE_CASES) | {PARTIAL_PIN})
 os.makedirs('.buk/ownership-census', exist_ok=True)
 with open('.buk/ownership-census/census-paths.json', 'w', encoding='utf-8') as handle:
     json.dump(projected_paths, handle)
@@ -141,6 +143,17 @@ for probe in PROBE_CASES:
         census['cases'].append(case)
         cases[probe] = case
         report.append('new case ' + probe)
+
+
+if PARTIAL_PIN not in cases:
+    fresh = projected[PARTIAL_PIN]
+    case = {'id': PARTIAL_PIN, 'kind': 'file', 'path': PARTIAL_PIN, 'variant': 'retained',
+            'inputSha256': fresh['inputSha256'], 'sourceSha256': fresh['sourceSha256'], 'header': fresh['header'],
+            'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~is-take-field-storage-sibling"',
+            'route': 'source', 'execution': None}
+    census['cases'].append(case)
+    cases[PARTIAL_PIN] = case
+    report.append('new case ' + PARTIAL_PIN)
 
 
 # 3. Adjudications.
@@ -224,7 +237,8 @@ adjudicate('internal/GENERIC-PANIC-EDGE-001', 'REPAIR',
 # 4. New row (an `internal/` key is reserved for member stubs with required variants).
 if 'internal/generic-payload-projection-change-receiver-MIR022' in rows:
     census['rows'].remove(rows.pop('internal/generic-payload-projection-change-receiver-MIR022'))
-def new_row(key, kind, partition, owner, verdict, reason, trigger, refs, gaps, description):
+def new_row(key, kind, partition, owner, verdict, reason, trigger, refs, gaps, description,
+            applicability='Found by the OWNERSHIP member (BP-R112).'):
     if key in rows:
         return
     row = {
@@ -238,7 +252,7 @@ def new_row(key, kind, partition, owner, verdict, reason, trigger, refs, gaps, d
         'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None, 'baseCommit': base,
                              'sourceChanges': True, 'baseTree': git('rev-parse', base + '^{tree}').strip()},
         'applicability': {'state': 'pending', 'candidateKind': kind, 'censusRefs': [key],
-                          'reason': 'Found by the OWNERSHIP member (BP-R112).', 'reviewEvidence': None},
+                          'reason': applicability, 'reviewEvidence': None},
         'historicalObservations': []}
     census['rows'].append(row)
     rows[key] = row
@@ -258,6 +272,18 @@ new_row('internal-error/generic-payload-projection-change-receiver-MIR022', 'int
         'BORROW-CORE-001 TOTAL-VERIFY (Sprint 2)',
         [PROBES + 'mir022-is-binding.buk', PROBES + 'mir022-match-binding.buk', PROBES + 'mir022-nested-branch.buk'],
         ['owning-repair-TOTAL-VERIFY'], 'OWNERSHIP member trace (BP-R112).')
+
+new_row('false-rejection/BB2/partial-move-reclaim', 'false-rejection', 'programme-owned',
+        'BORROW-PRECISION-001 (successor PARTIAL-MOVE-RECLAIM-001)', 'NEW',
+        'PARTIAL-MOVE-RECLAIM-001 under BB2 (ratified BP-R94): moving one storage field out of a taken owner whose '
+        'other fields own storage (`node.Next is .Some(take b)` beside an owning `Data`) is rejected today (the FR1 S3 '
+        'limitation, SEM207 at the pin). Not wrong code. It needs a NEW mechanism: a path-sensitive partially-moved '
+        'state in the binder and HIR, the per-field hidden-local split in lowering (BP-R103 design, accepted with '
+        'conditions) and exact field-wise reclaim in MIR. Carried from the OWNERSHIP member under BP-R103/BP-R141; '
+        'not started on its branch.',
+        TRIGGER, [PARTIAL_PIN], ['owning-repair-PARTIAL-MOVE-RECLAIM-001'],
+        'OWNERSHIP member carry (BP-R141, review F3).',
+        'Carried OWNERSHIP task (BP-R103, BP-R141; member review F3): the row is applicable and open.')
 
 # 5. Accounting.
 accounting = census['provisionalAccounting']

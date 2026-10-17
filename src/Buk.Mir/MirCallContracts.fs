@@ -557,6 +557,11 @@ module internal MirCallContracts =
             // `use x = Keep(take owner)` (BB1 priority shape, BP-R87): an infallible callee that may
             // hand the owner back, whose result the `use` cleanup discharges on every later edge, as
             // FunctionSummaries.ownerUse reads it.
+            let terminatorsByBlock =
+                function'.Blocks
+                |> List.map (fun block -> block.Id, block.Terminator)
+                |> Map.ofList
+
             let handBackDischarge local (value: MirValue) =
                 let registered =
                     Map.tryFind local cleanupDispositionsByLocal
@@ -569,20 +574,27 @@ module internal MirCallContracts =
                         | Invoked _
                         | Reclaimed _ -> false)
 
-                match BorrowForms.call value with
-                | ValueCall.DirectCall(target, values) when
+                let handsBackOwner target values =
                     takeHandsBack target
                     && (directTakeDisposition target).IsSome
                     && (values
                         |> List.exists (dispositionTakenLocal >> Option.exists (snd >> (=) parameterLocal)))
                     && not (retainedLocally values)
-                    ->
-                    registered
+
+                match BorrowForms.call value with
+                | ValueCall.DirectCall(target, values) when handsBackOwner target values -> registered
+                // A callee that may panic is a terminator whose success value the `use` registers
+                // (MirLowering: MirInvokePanic, then MirInvokeSuccess); the binder reads the same call
+                // (member review F2).
+                | ValueCall.InvokedCall predecessor ->
+                    match Map.tryFind predecessor terminatorsByBlock with
+                    | Some(Some(MirInvokePanic(target, values, _, _)))
+                    | Some(Some(MirInvokeNoPanic(target, values, _))) when handsBackOwner target values -> registered
+                    | _ -> None
                 | ValueCall.DirectCall _
                 | ValueCall.InterfaceCall _
                 | ValueCall.CallableCall _
                 | ValueCall.ScopeCall _
-                | ValueCall.InvokedCall _
                 | ValueCall.NotACall -> None
 
             let instruction failurePayloadLocal endsHere =

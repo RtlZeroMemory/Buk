@@ -760,7 +760,8 @@ module internal BoundFlow =
     /// authority-changing effect (a Change pass, an environment-changing callable call, an
     /// await) removes them. Branches and match arms start from the facts before them (an arm
     /// after a guarded arm also from that guard's false edge), and a join keeps what every
-    /// path that continues knows. A block keeps its facts; a loop's head keeps what every back
+    /// path that continues knows. A block keeps its facts unless it registers a `defer` or `use`,
+    /// whose action runs at its exits (EmptyCaseLoopFrames); a loop's head keeps what every back
     /// edge keeps (OwnershipObligations.emptyCaseLoop), and after it the facts are those of
     /// the condition's false edge and of every `break` (EMPTY-CASE-EVIDENCE-001). The HIR
     /// verifier re-derives the same facts (HirOwnershipVerification.verifyEmptyCaseUpdatesWithFacts,
@@ -792,9 +793,13 @@ module internal BoundFlow =
         let rec effects facts (value: BoundExpression) =
             match value.Kind with
             | BoundBlockValue(statements, tail) ->
-                match sequence facts statements with
-                | Some after -> effects after tail
-                | None -> Set.empty
+                loops.Scope(
+                    (fun () ->
+                        match sequence facts statements with
+                        | Some after -> effects after tail
+                        | None -> Set.empty),
+                    fun _ -> Set.empty
+                )
             | BoundCallableCall(callable, _, _, _) when changesEnvironment callable.Type -> Set.empty
             | BoundPass(_, Take, _, _, nested) when changesEnvironment nested.Type -> Set.empty
             | BoundCatch(value, _, handler, _) ->
@@ -881,9 +886,9 @@ module internal BoundFlow =
                         | _ -> Some updated
                     | BoundIf(condition, yes, no, _) ->
                         join
-                            [ sequence (refine true facts condition) yes
-                              sequence (refine false facts condition) no ]
-                    | BoundBlock(body, _) -> sequence facts body
+                            [ scope (refine true facts condition) yes
+                              scope (refine false facts condition) no ]
+                    | BoundBlock(body, _) -> scope facts body
                     | BoundWhile(condition, body, _) -> loopFacts (Some condition) body facts
                     | BoundLoop(body, _) -> loopFacts None body facts
                     | BoundAwaitFor(body, _) ->
@@ -891,10 +896,17 @@ module internal BoundFlow =
                         loops.Pass (fun start -> sequence start body) Set.empty |> ignore
                         Some Set.empty
                     | BoundLocalDeclaration(local, _, value, _)
-                    | BoundAssignment(local, value, _)
-                    | BoundUse(_, local, _, value, _) ->
+                    | BoundAssignment(local, value, _) ->
                         let after = effects facts value |> invalidate local
                         if expressionDiverges value then None else Some after
+                    | BoundUse(_, local, _, value, _) ->
+                        let after = effects facts value |> invalidate local
+
+                        if expressionDiverges value then
+                            None
+                        else
+                            loops.RegisterExitAction()
+                            Some after
                     | BoundExpressionStatement(value, _) ->
                         let after = effects facts value
                         if expressionDiverges value then None else Some after
@@ -907,9 +919,15 @@ module internal BoundFlow =
                     | BoundContinue _ ->
                         loops.Continue facts
                         None
-                    | BoundDefer _ -> Some facts
+                    | BoundDefer _ ->
+                        loops.RegisterExitAction()
+                        Some facts
 
                 next |> Option.bind (fun facts -> sequence facts rest)
+
+        // A nested scope: its exit actions run when it ends (EmptyCaseLoopFrames.Scope).
+        and scope facts statements =
+            loops.Scope((fun () -> sequence facts statements), Option.map (fun _ -> Set.empty))
 
         sequence Set.empty statements |> ignore
         List.ofSeq problems
