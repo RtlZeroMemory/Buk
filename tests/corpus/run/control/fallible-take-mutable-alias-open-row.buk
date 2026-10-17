@@ -7,7 +7,7 @@
 // MutView passed by `look` (Keep) or by `take` (Keep2), and a MutableSpan passed by `look` (StashSp).
 // Today each is accepted and publishes a false `Committed(Keep*)` / `Committed(StashSp)` beside
 // `Committed(Eat)`. The fourth shape, a MutView inside a taken aggregate (Keep3), moved to
-// fail/control/fallible-take-mutable-alias-aggregate-token in the soundness integration (BP-R85):
+// run/control/fallible-take-mutable-alias-aggregate-token-valid in the soundness integration (BP-R85):
 // SCRATCH-CLAIM-CONTAINER-ESCAPE-001 rejects it fail-closed (SEM351, census
 // residual/token-inside-aggregate-callee-store). It is not wrong code: the owner
 // sits in `arr`/`hs` and is reclaimed exactly once when `try FA(v)` fails (the poison-quarantine

@@ -8796,12 +8796,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-outer.buk",
+      "id": "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-outer-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-outer.buk",
+      "path": "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-outer-valid.buk",
       "variant": "retained",
-      "inputSha256": "cc6ac2a327cf5a8df62ec4ce932379f6f1107c8e285178708987d131e2869215",
-      "sourceSha256": "d5e185b3f29d3090a1197761e1f927e66abc2039ac0f75ac865633e783121cd5",
+      "inputSha256": "1aab5271729d97dd57849fb47e45141668b28b1d121b5550a9307e449fa24eb5",
+      "sourceSha256": "b5be6e0dff68e45ff1e67efd8ef92f31377c297e47bf2274423d05690900c4f4",
       "header": {
         "stage": null,
         "deps": [
@@ -8824,8 +8824,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-scratch.buk",
       "variant": "retained",
-      "inputSha256": "6273b5d91cea0b2f4df86568a36960cf9551ba224094237880c420f2fa9cb41d",
-      "sourceSha256": "c1699dc19386fc01d5fd7e37990fce1f99c2555bd0d8c5c84f7ce4955b27ca0e",
+      "inputSha256": "f855b7f2c76b9fda59b9593aa77d319d200d6970ef37eebcfa5f8d08630c9670",
+      "sourceSha256": "43ad2229017e27d7d31c561c5de5febbaa3b57803377f9bb09454d629fb4aaff",
       "header": {
         "stage": null,
         "deps": [
@@ -8868,12 +8868,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk",
+      "id": "tests/corpus/run/control/fallible-take-mutable-alias-aggregate-token-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk",
+      "path": "tests/corpus/run/control/fallible-take-mutable-alias-aggregate-token-valid.buk",
       "variant": "retained",
-      "inputSha256": "4db118ae305d20469dcec7dc4acbce121c94af9588f3e7657599db7fab4db9b6",
-      "sourceSha256": "359b0400bf67705ba798da4dd413b02934275cbf7b560de46792375ec7b4e78a",
+      "inputSha256": "df31bd6e8aed636003057989193244ff288e2d3f4a6b7b8f70d56d68d678a2a2",
+      "sourceSha256": "bc4d4dd134ca97471cc10887dc5ec764259c719acdac2d4c2e57f0e0f1fef2d8",
       "header": {
         "stage": null,
         "deps": [
@@ -9070,8 +9070,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-self-field.buk",
       "variant": "retained",
-      "inputSha256": "3ce9964dd615ab2924f0c39c4563e703c5224a4bb5b00cb6e8c94c020d3a0966",
-      "sourceSha256": "54b55c8d299137073c35044cdcc199d6efc253a35f05b819a55438dd250cf1cd",
+      "inputSha256": "0da540a5e4c9482305ae2e19f4f09ce96111ec4332ebf9f9a9c1746c75c7bf8a",
+      "sourceSha256": "987fa7e628b37e8a376253ceeae5cdd61018c23b20bc5f2bdad72f4cb98737b2",
       "header": {
         "stage": null,
         "deps": [
@@ -9090,12 +9090,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-self-field-outer.buk",
+      "id": "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-self-field-outer-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-self-field-outer.buk",
+      "path": "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-self-field-outer-valid.buk",
       "variant": "retained",
-      "inputSha256": "1ced2a7fc6594fb3b6f7bf38eb84fb2f1e8334993fd116899d089a87424a29fe",
-      "sourceSha256": "aea473104f4ea3ec12605a6da71e0864d9ce9dbe2609cf942e0a6ed0b0f2474d",
+      "inputSha256": "a67ac74d3c318b2afc80ad7348b063447f94d6fa0874ee2eb80cf508b8a533d6",
+      "sourceSha256": "710bc2fce6763daa0c5f3988d56d6294847fa09655d1a79f2ca0850d3510a751",
       "header": {
         "stage": null,
         "deps": [
@@ -9118,8 +9118,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-two-tokens.buk",
       "variant": "retained",
-      "inputSha256": "55fedfc0252183aad8c2f796e04166751b1c03f7ac59eb976a5d87d0574b5390",
-      "sourceSha256": "b8bf83540cc71ce1d0a196a26e632345143bf4ae5657f9bbc7777b0a0d2adbe1",
+      "inputSha256": "29fedc9b8c1784eb32c72550785bb4bcd8e4a0351fbee69d0d780ae2cd2f011b",
+      "sourceSha256": "955ddf97a99feaadb95c57adb41573d267a6510953b4bdf3531c5f5c23972f4a",
       "header": {
         "stage": null,
         "deps": [
@@ -9138,12 +9138,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-two-tokens-outer.buk",
+      "id": "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-two-tokens-outer-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-two-tokens-outer.buk",
+      "path": "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-two-tokens-outer-valid.buk",
       "variant": "retained",
-      "inputSha256": "baecfaf95e2f414057835847d574b11932021f5a3b87cc14502c01d1d26caa81",
-      "sourceSha256": "7a1ab390b684702578fb200834126ff708444f8f695ab40c0c1ce8bf03e37c99",
+      "inputSha256": "3f8b31c4738fac6c2e1064d234c4d9d6010901e6a38c42ff29666762d5952e73",
+      "sourceSha256": "15f956683b6db3d4b626ced302f6c18d5c4e849092b6a8724caa86dacc24aa64",
       "header": {
         "stage": null,
         "deps": [
@@ -9166,8 +9166,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field.buk",
       "variant": "retained",
-      "inputSha256": "d23b1274ab9dc5d07edce9f232a76696f9e9645cfb3f3968c34b5dee71066891",
-      "sourceSha256": "582017dcd6f664efe2208aa5f92ffc941d6493b754c04c8a341c125efe146285",
+      "inputSha256": "14f4010ec739bc61b3a9d138965c7b838be00bc0af1f186f783828457568aff9",
+      "sourceSha256": "ff9d362583789679f7a849a951965b06b517ddcaab1dc2ffad7dab4422fc2110",
       "header": {
         "stage": null,
         "deps": [
@@ -9186,12 +9186,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-outer.buk",
+      "id": "tests/corpus/run/memory-safety/scratch-claim-container-token-tuple-self-field-outer-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-outer.buk",
+      "path": "tests/corpus/run/memory-safety/scratch-claim-container-token-tuple-self-field-outer-valid.buk",
       "variant": "retained",
-      "inputSha256": "e58d368f3751283815bebe53e92ccf0081c249c80b414a812ade37b72e47bb87",
-      "sourceSha256": "9fce97ea22a79b2d7bd2aaefdaf26daa3ecdfe7654ded4c1ea0c276d9c87de24",
+      "inputSha256": "9ea34ad7daa01b277d64d153c00d84ed332c448e8c82de8d40046a68b5800397",
+      "sourceSha256": "d97918843cc86cbe46eda286c7377d87b91f3d27372c555b77a47f6129078e2a",
       "header": {
         "stage": null,
         "deps": [
@@ -9214,8 +9214,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-forward.buk",
       "variant": "retained",
-      "inputSha256": "e0832d6f377d600e69f2891b6a084884b7d0435b7439a00ffb1587b84489291f",
-      "sourceSha256": "24303ab9ffbeaf21d00f3704c34dc62997087d225b8d91f6a03be10055b8d872",
+      "inputSha256": "52885f9ef37df9a5a0b4f59f3b0ec5bd27e8062c5fdfefc466f05382dd4c3990",
+      "sourceSha256": "7d5ce45220df7c40084c0bd7dea9a284d9c3f51266ca7d866c45dcf8303d8bf9",
       "header": {
         "stage": null,
         "deps": [
@@ -9234,12 +9234,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-forward-outer.buk",
+      "id": "tests/corpus/run/memory-safety/scratch-claim-container-token-tuple-self-field-forward-outer-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-forward-outer.buk",
+      "path": "tests/corpus/run/memory-safety/scratch-claim-container-token-tuple-self-field-forward-outer-valid.buk",
       "variant": "retained",
-      "inputSha256": "096202b2cda4b5f735e6f944e15c78bcb6390e5e0d70fa1cbf8e7babf4678044",
-      "sourceSha256": "34bb124a22fff8606bf4f6a3a580a69369caffdba54ed86a31500adb1d4e6b5e",
+      "inputSha256": "f979dbc0f5be6016d54eed80467896c8e65cbf987335dda3aa777596d96b7be5",
+      "sourceSha256": "b7dd603d6460cc83049bbcd2f47afaf2c567201baf088a53543296be321f7440",
       "header": {
         "stage": null,
         "deps": [
@@ -9262,8 +9262,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-sibling-token.buk",
       "variant": "retained",
-      "inputSha256": "8cd4bb4b86a2a39e5bf06fc96ac651dc37ee1ff30b1093d123601e2c6af89df3",
-      "sourceSha256": "3640172b91d2885662e4c68746cb614858d8f502c8721a840194d989a83bcbce",
+      "inputSha256": "2c719b2112f546b121f314adc01991ca1b8d4bbdd295b169cac9ad25122ccc8e",
+      "sourceSha256": "c5323a5a386357f0a62d01734bf8f8e263a5c8d2f0c851c1c52f1d43b7479e58",
       "header": {
         "stage": null,
         "deps": [
@@ -9282,12 +9282,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-sibling-token-outer.buk",
+      "id": "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-claim-sibling-token-outer-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-sibling-token-outer.buk",
+      "path": "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-claim-sibling-token-outer-valid.buk",
       "variant": "retained",
-      "inputSha256": "636159ba24af737f988aa926a9837b125c3d7901527ccc72e1007e4558f359b3",
-      "sourceSha256": "f3e4e69cc7d180138c7ed9180543647d1f66c8afd8e7405f132f88cc1298fc88",
+      "inputSha256": "17cfc47dc8d83cf8d1cd438891f2ad54f0cc18eb3a77aa1a354689b03640a5cc",
+      "sourceSha256": "ea821fcb168ec7fe328660385e76b93fa689e977ccbdd6504b57dba4d511fdc5",
       "header": {
         "stage": null,
         "deps": [
@@ -9310,8 +9310,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-token-input.buk",
       "variant": "retained",
-      "inputSha256": "07a5ee0d14f22aa8fdc12b9cd6cf6c9258fe62b708f9465a2c25c97b0790ec9e",
-      "sourceSha256": "3e24cd464b7dd0b7cecd6590bda3606075ff357989bbc11b415df04f8031375b",
+      "inputSha256": "bf4d9bf534b7271f2d546a65a6ca24b1c2903476cf11e2545a11aae5eed27d7b",
+      "sourceSha256": "f70bf80069e4dc2c2b2e975354430e6b83aa06d1ecdc0ff2106996c7b27bf304",
       "header": {
         "stage": null,
         "deps": [
@@ -9330,12 +9330,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-token-input-outer.buk",
+      "id": "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-claim-token-input-outer-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-token-input-outer.buk",
+      "path": "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-claim-token-input-outer-valid.buk",
       "variant": "retained",
-      "inputSha256": "c52d1101bac2d319d38df77c880b9ac8896b438cce145146fa8be37a87f3b0f2",
-      "sourceSha256": "04ce57521599c86bf8cf7a1e30a2c48b7035fe686562766da5b75f8c71dad682",
+      "inputSha256": "f252cbbfc9f70433a53b895daebb1f1d1194b4b93db26170c2b55fef366d0be0",
+      "sourceSha256": "fa5139b97564b0f3be7a05bc9bb70688ec92d9fe2c777f2391b384231d1d05f6",
       "header": {
         "stage": null,
         "deps": [
@@ -9358,8 +9358,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-span-input.buk",
       "variant": "retained",
-      "inputSha256": "66654975edc95366996a985560dcd9888bdc38635e8073f7b683a2c7045fa34f",
-      "sourceSha256": "2f6cbaf130728235270d8c06bc580c2dd53948f08ae11d5d838452107ece39f5",
+      "inputSha256": "b8345e849b5c060e76ea15d88172656d5351a6f43a0ea1c5a3962be78b118b2d",
+      "sourceSha256": "67019df60684f4901799a6deaf909fd3d4e662204fa3ef7b8dad3763bf47ed5b",
       "header": {
         "stage": null,
         "deps": [
@@ -9378,12 +9378,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-span-input-outer.buk",
+      "id": "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-claim-span-input-outer-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-span-input-outer.buk",
+      "path": "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-claim-span-input-outer-valid.buk",
       "variant": "retained",
-      "inputSha256": "55b1e3fe63da6bb0cdc830c1b822d99a5f39b0810cdb672e10c185ee3de2d3c9",
-      "sourceSha256": "b75a577f00ede6289a725b235aab365e04e8ad2b01947e1aeb1955935e25876a",
+      "inputSha256": "de74a98dced0adb7d92366c7a116a911c04d2849f298293662a12e2f867f9ce1",
+      "sourceSha256": "719f0d063abf9f049c4cd747e58392fd52f919a55eff58ed1f80b563b720cc46",
       "header": {
         "stage": null,
         "deps": [
@@ -9406,8 +9406,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-claim-source.buk",
       "variant": "retained",
-      "inputSha256": "f854c2c3cccf41a032b603ffae1acf1e4d5958ae4d0da3891fcc8c4b668a53d7",
-      "sourceSha256": "ac666c6378b463ae6f15d913074cdc0dd7abf2c1e9ecc61580258d7b754a1bf8",
+      "inputSha256": "83f067c4b6cb3b9fe3f7a450ba96f858ed094fcc39e2460472e8776c79012b64",
+      "sourceSha256": "9db987f2632c7fe418a5be1b401ea740096523f57d0bc334b3a3ac83cd78e286",
       "header": {
         "stage": null,
         "deps": [
@@ -9426,12 +9426,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-claim-source-outer.buk",
+      "id": "tests/corpus/run/memory-safety/scratch-claim-container-token-held-token-claim-source-outer-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-claim-source-outer.buk",
+      "path": "tests/corpus/run/memory-safety/scratch-claim-container-token-held-token-claim-source-outer-valid.buk",
       "variant": "retained",
-      "inputSha256": "29d422659bc001063723713acf533c5d3bd65d72139ebc1e97c18b11b2219172",
-      "sourceSha256": "fd62dc22b1af9734905c6614e5d614b378217abf2b0707863ba779b3ccd1d0b2",
+      "inputSha256": "ac09d0300835078757b6b229bcb5c20f2d571b6b033bf99fb03e3e853c9d8e57",
+      "sourceSha256": "5ae4dae2764c6339c3b87b2e83c8ecfa640920f4737de057c362cbc1e29a4a4e",
       "header": {
         "stage": null,
         "deps": [
@@ -9598,8 +9598,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-token-allocator.buk",
       "variant": "retained",
-      "inputSha256": "1fedb90b5942875ece5650fc258f0aaefdbc425755792e2faf6321c2803dea0c",
-      "sourceSha256": "b6ee07461570de90c1fbbceaa97154de9075a668379086432b0105d348d6685a",
+      "inputSha256": "3ca1400e98577f2edee3fdd92feb9514e0cbd50159ed6edb09df91f79364a232",
+      "sourceSha256": "ad9d9ab69604613bc516e50f5b0d230f6cc4f6f8553450569baaf1fb7686bdcf",
       "header": {
         "stage": null,
         "deps": [
@@ -9618,12 +9618,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-token-allocator-outer.buk",
+      "id": "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-token-allocator-outer-valid.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-token-allocator-outer.buk",
+      "path": "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-token-allocator-outer-valid.buk",
       "variant": "retained",
-      "inputSha256": "4c7251959f4a65875cb209934d6c4eebeacee59b1b072e236fd319285ffd32df",
-      "sourceSha256": "c7e62eb10408d1a559031abb95406fb9e07d7eb9ad867e3c65badf3032fbb409",
+      "inputSha256": "9c0369294d9b7e56ddbda1533dd6a2468f9a633a3a3ea9db0521b7de34507bb8",
+      "sourceSha256": "f9869d662bd3d0e7cea979e0acd1603e2f8a9ceabfcf346702d016c03c5ff655",
       "header": {
         "stage": null,
         "deps": [
@@ -52404,20 +52404,20 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-outer.buk",
-        "tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk",
-        "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-self-field-outer.buk",
-        "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-two-tokens-outer.buk",
-        "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-outer.buk",
-        "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-forward-outer.buk",
-        "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-sibling-token-outer.buk",
-        "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-token-input-outer.buk",
-        "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-span-input-outer.buk",
-        "tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-claim-source-outer.buk",
+        "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-outer-valid.buk",
+        "tests/corpus/run/control/fallible-take-mutable-alias-aggregate-token-valid.buk",
+        "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-self-field-outer-valid.buk",
+        "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-two-tokens-outer-valid.buk",
+        "tests/corpus/run/memory-safety/scratch-claim-container-token-tuple-self-field-outer-valid.buk",
+        "tests/corpus/run/memory-safety/scratch-claim-container-token-tuple-self-field-forward-outer-valid.buk",
+        "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-claim-sibling-token-outer-valid.buk",
+        "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-claim-token-input-outer-valid.buk",
+        "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-claim-span-input-outer-valid.buk",
+        "tests/corpus/run/memory-safety/scratch-claim-container-token-held-token-claim-source-outer-valid.buk",
         "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-nested-token-outer.buk",
         "tests/corpus/fail/memory-safety/scratch-claim-container-token-nested-token-referent-outer.buk",
         "tests/corpus/fail/memory-safety/scratch-claim-container-token-nested-token-other-input-outer.buk",
-        "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-token-allocator-outer.buk"
+        "tests/corpus/run/memory-safety/scratch-claim-container-token-aggregate-token-allocator-outer-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -52505,13 +52505,13 @@
       "owner": "BORROW-PRECISION-001",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "No retention reaches the referent of a write token held inside an aggregate parameter (a Take struct or tuple): the caller's write-token retention sees only top-level tokens. The callee therefore fails closed (BorrowForwarding.incomingDependencies): a store through such a token admits only a value read out of that token's own referent; any other input's value, a sibling field of the same aggregate, another token's referent, or a value read through any input is SEM351 (BP-R85 i1/i3, BP-R89 j1/j2, BP-R90 x11/x8, BP-R91 n1/n3/n4). The source-side variant (BP-R91 n5): a value read through a token held inside an aggregate parameter and stored through a top-level token is SEM351 too, because the caller keeps only a top-level token's referent backing. BP-R92 widens the class to nested tokens (a token whose referent holds write tokens: z1, z2, z4, and the source-free z2 mirror g10b/sf-scratch-claim-nested-token in both library modes) and to a parameter allocator's backing stored through a held token (z6): own referent means the longest token-typed prefix of the written place, through no nested token on either path. Each sound outer-allocated twin is a false rejection (origin/main: native 42, oracle 42); each unsafe twin was accepted on origin/main with a poison read (0xDDDDDDDE) or oracle exit 125. Re-admitting the twins needs caller-side retention through aggregate token fields (a NEW mechanism).",
-        "trigger": "BORROW-PRECISION-001 (Sprint 4)",
+        "reason": "Executed by CLOSEOUT-C (closeout-c-record.md): i3, j1, j2, x11, x8, n1, n3, n4, n5, z6 and the JOIN Keep3 shape run 42 natively and in a poison-quarantine oracle build: the caller retains into the referent of every write token a Take argument holds at a plain field path (its other inputs, the other parts of the holder and the referent backing of every held token), and the callee admits such a store, or a source read through such a token, as through a top-level token when the body never rebinds the path (BorrowForwarding.retainedHeldToken). Every unsafe twin stays rejected (SEM329 or SEM351 at the caller). Open: z1, z2 and z4, a token inside the referent of another token (BP-R92). Earlier reason: No retention reaches the referent of a write token held inside an aggregate parameter (a Take struct or tuple): the caller's write-token retention sees only top-level tokens. The callee therefore fails closed (BorrowForwarding.incomingDependencies): a store through such a token admits only a value read out of that token's own referent; any other input's value, a sibling field of the same aggregate, another token's referent, or a value read through any input is SEM351 (BP-R85 i1/i3, BP-R89 j1/j2, BP-R90 x11/x8, BP-R91 n1/n3/n4). The source-side variant (BP-R91 n5): a value read through a token held inside an aggregate parameter and stored through a top-level token is SEM351 too, because the caller keeps only a top-level token's referent backing. BP-R92 widens the class to nested tokens (a token whose referent holds write tokens: z1, z2, z4, and the source-free z2 mirror g10b/sf-scratch-claim-nested-token in both library modes) and to a parameter allocator's backing stored through a held token (z6): own referent means the longest token-typed prefix of the written place, through no nested token on either path. Each sound outer-allocated twin is a false rejection (origin/main: native 42, oracle 42); each unsafe twin was accepted on origin/main with a poison read (0xDDDDDDDE) or oracle exit 125. Re-admitting the twins needs caller-side retention through aggregate token fields (a NEW mechanism).",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-C",
         "stdImpact": "none (user helpers)"
       },
       "status": "open",
       "openGaps": [
-        "new-mechanism-aggregate-token-retention"
+        "nested-token-referent-retention"
       ],
       "observations": [],
       "shrinkage": null,

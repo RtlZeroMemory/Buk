@@ -680,6 +680,7 @@ module internal BorrowIssue =
         (allocatorHolders: Lazy<Set<TypeId>>)
         argumentPlace
         (writes: int -> bool)
+        (takeInput: int -> bool)
         point
         issuePoint
         (inputs: MirValue list)
@@ -739,17 +740,82 @@ module internal BorrowIssue =
                 | false, true -> [ RetainedDependencies.AllocationBacking ]
                 | false, false -> []
 
-        [ for index, token in List.indexed inputs do
+        // The write tokens a Take input holds at plain product paths (struct, view struct and
+        // tuple fields), each as the value passed there: a literal's field operand, or the
+        // field of a named input; a token whose referent can hold a token is left out. Its
+        // callee stores through such a token as through a top-level one
+        // (BorrowForwarding.retainedHeldToken, census residual/token-inside-aggregate-callee-store),
+        // so each is a target below, and a source token whose referent backing it may move.
+        let heldTokens index (input: MirValue) =
+            let rec operand (value: MirValue) =
+                match value.Kind with
+                | MirPass(_, _, _, _, nested)
+                | MirTransfer(_, _, nested) -> operand nested
+                | _ -> value
+
+            let rec walk (value: MirValue) =
+                let value = operand value
+
+                match Map.tryFind value.Type definitions with
+                | Some { Kind = MirMutView payload }
+                | Some { Kind = MirMutableSpan payload } ->
+                    if holdsWriteToken origins payload || unknownHolders.Value.Contains payload then
+                        []
+                    else
+                        [ value ]
+                | Some({ Kind = MirStruct | MirViewStruct | MirTuple _ } as definition) when
+                    holdsWriteToken origins value.Type
+                    ->
+                    definition.Fields
+                    |> List.collect (fun field ->
+                        let passed =
+                            match value.Kind with
+                            | MirProduct(_, fields) ->
+                                fields |> List.tryFind (fst >> (=) field.FieldId) |> Option.map snd
+                            | _ -> None
+
+                        walk (
+                            passed
+                            |> Option.defaultValue
+                                { Kind = MirField(value, field.FieldId)
+                                  Type = field.Type }
+                        ))
+                | _ -> []
+
+            if takeInput index && (capacity input).IsNone then
+                walk input
+            else
+                []
+
+        let held = inputs |> List.mapi heldTokens
+
+        // What a target keeps of every input but itself: each input's dependencies (`keeps`)
+        // and the referent backing of each token a Take input holds.
+        let sourcesOf (capacity': bool * bool) (target: MirValue) =
+            inputs
+            |> List.indexed
+            |> List.collect (fun (index, value) ->
+                (if value = target then
+                     []
+                 else
+                     keeps capacity' value |> List.map (fun kept -> value, kept))
+                @ (held[index]
+                   |> List.filter (fun token -> token <> target)
+                   |> List.choose (fun token ->
+                       keeps capacity' token
+                       |> List.tryFind ((=) RetainedDependencies.ReferentBacking)
+                       |> Option.map (fun kept -> token, kept))))
+
+        let targets =
+            [ for index, token in List.indexed inputs do
+                  if writes index then
+                      yield token
+                      yield! held[index] ]
+
+        [ for token in targets do
               match capacity token with
-              | Some held when held <> (false, false) && writes index ->
-                  let sources =
-                      inputs
-                      |> List.indexed
-                      |> List.collect (fun (other, value) ->
-                          if other = index then
-                              []
-                          else
-                              keeps held value |> List.map (fun kept -> value, kept))
+              | Some capacity' when capacity' <> (false, false) ->
+                  let sources = sourcesOf capacity' token
 
                   match argumentPlace token with
                   | Some targetPlace ->
@@ -828,7 +894,7 @@ module internal BorrowIssue =
 
         let environmentRetained point issuePoint =
             [ for _, captures in DenseMap.tryFind point graph.Environments |> Option.defaultValue [] do
-                  yield! tokenRetained (fun _ -> true) point issuePoint captures ]
+                  yield! tokenRetained (fun _ -> true) (fun _ -> false) point issuePoint captures ]
 
         // A retention through an exclusive view local (`SetU(change slot, b.AsSpan())` with
         // `slot` a MutView) writes the referent every alias of that view shares, as a
@@ -836,6 +902,7 @@ module internal BorrowIssue =
         let retained point issuePoint (signature: BoundarySignature, pairs, summary, arguments: MirValue list) =
             tokenRetained
                 (callWrites signature summary)
+                (fun index -> List.tryItem index signature.ParameterModes = Some Take)
                 point
                 issuePoint
                 (List.truncate signature.ParameterModes.Length arguments)

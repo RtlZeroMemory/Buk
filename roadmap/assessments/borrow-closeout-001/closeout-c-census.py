@@ -8,7 +8,8 @@ For each row in ROWS (the executed evidence is named in its `observed` text; the
 closeout-c-record.md):
 - the pinned cases the fix moved (a sound fail pin now a run case) are renamed in the census case list,
   their identity and header re-projected by the ledger's own owner (`tools/borrow-matrix.ps1 census`);
-- new case files (twins, unsafe pins) become case entries the same way;
+- new case files (twins, unsafe pins) become case entries the same way, and every census case file this
+  branch edited since its base is re-pinned (BP-R77);
 - caseRefs and unsafeTwinRefs name the current paths;
 - the mechanism keeps its verdict (NEW) with the executed outcome and evidence as its reason, trigger
   `BORROW-CLOSEOUT-001 CLOSEOUT-C`;
@@ -31,7 +32,13 @@ MOVED = {
     FAIL + 'scratch-claim-container-token-look-unstored.buk': RUN + 'scratch-claim-container-token-look-unstored-valid.buk',
     FAIL + 'scratch-claim-container-token-referent-unstored.buk': RUN + 'scratch-claim-container-token-referent-unstored-valid.buk',
     FAIL + 'scratch-claim-container-token-buffer-unstored.buk': RUN + 'scratch-claim-container-token-buffer-unstored-valid.buk',
+    'tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk':
+        'tests/corpus/run/control/fallible-take-mutable-alias-aggregate-token-valid.buk',
 }
+for name in ['aggregate-outer', 'aggregate-self-field-outer', 'aggregate-two-tokens-outer', 'tuple-self-field-outer',
+             'tuple-self-field-forward-outer', 'aggregate-claim-sibling-token-outer', 'aggregate-claim-token-input-outer',
+             'aggregate-claim-span-input-outer', 'held-token-claim-source-outer', 'aggregate-token-allocator-outer']:
+    MOVED[FAIL + 'scratch-claim-container-token-' + name + '.buk'] = RUN + 'scratch-claim-container-token-' + name + '-valid.buk'
 
 ROWS = {
     'residual/token-allocator-or-look-claim-retained': {
@@ -53,6 +60,17 @@ ROWS = {
                     'Peek2 never writes a, so a keeps nothing. A callee that moves contents into a still '
                     'keeps the whole referent backing (BP-R82); u1 stays SEM329.',
     },
+    'residual/token-inside-aggregate-callee-store': {
+        'twins': [],
+        'observed': 'i3, j1, j2, x11, x8, n1, n3, n4, n5, z6 and the JOIN Keep3 shape run 42 natively and in a '
+                    'poison-quarantine oracle build: the caller retains into the referent of every write token a '
+                    'Take argument holds at a plain field path (its other inputs, the other parts of the holder and '
+                    'the referent backing of every held token), and the callee admits such a store, or a source read '
+                    'through such a token, as through a top-level token when the body never rebinds the path '
+                    '(BorrowForwarding.retainedHeldToken). Every unsafe twin stays rejected (SEM329 or SEM351 at '
+                    'the caller). Open: z1, z2 and z4, a token inside the referent of another token (BP-R92).',
+        'gaps': ['nested-token-referent-retention'],
+    },
 }
 
 with open(CENSUS, encoding='utf-8') as handle:
@@ -66,7 +84,12 @@ for case in census['cases']:
         report.append('moved ' + case['id'])
         case['id'] = case['path'] = MOVED[case['id']]
 case_ids = {case['id'] for case in census['cases']}
-wanted = sorted(set(MOVED.values()) | {path for row in ROWS.values() for path, _ in row['twins']})
+# Every census case file this branch edited is re-pinned too (BP-R77: by the ledger's projection owner).
+BASE = 'a8c896787'
+edited = subprocess.run(['git', 'diff', '--name-only', BASE, '--', 'tests'], check=True, capture_output=True,
+                        text=True).stdout.split()
+wanted = sorted(set(MOVED.values()) | {path for row in ROWS.values() for path, _ in row['twins']}
+                | {path for path in edited if path in case_ids and os.path.isfile(path)})
 for path in wanted:
     assert os.path.isfile(path), path
 os.makedirs('.buk/census', exist_ok=True)
@@ -108,7 +131,7 @@ for row_id, spec in ROWS.items():
                         'reason': 'Executed by CLOSEOUT-C (closeout-c-record.md): ' + spec['observed']
                                   + ' Earlier reason: ' + previous,
                         'trigger': TRIGGER, 'stdImpact': row['mechanism'].get('stdImpact') or 'none'}
-    row['openGaps'] = ['current-execution-in-ledger']
+    row['openGaps'] = spec.get('gaps', ['current-execution-in-ledger'])
     report.append('closed ' + row_id)
 
 accounting = census['provisionalAccounting']

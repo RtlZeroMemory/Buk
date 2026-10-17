@@ -30,6 +30,41 @@ closed by `closeout-c-census.py` in this directory (re-runnable, idempotent).
   transitivity, PP-05). r3b's variant whose callee moves contents into `a` keeps the whole referent
   backing (BP-R82).
 
+## Row 3: write tokens held inside Take aggregates
+
+- `residual/token-inside-aggregate-callee-store`: i3, j1, j2, x11, x8, n1, n3, n4, n5, z6 and the
+  JOIN Keep3 shape (`run/control/fallible-take-mutable-alias-aggregate-token-valid`).
+- Caller (`BorrowIssue.writeTokenRetentions`): the targets are every top-level token the call may
+  write and every token a Take argument holds at a plain field path (struct, view struct or tuple
+  fields; a token whose referent can hold a token is left out). The value passed there is the
+  literal's field operand or the field of the named argument; an unnamed one is rejected as for a
+  top-level token. Each target keeps every other input (`keeps`), the other parts of its own holder
+  (the holder's allocation backing, BP-R176) and the referent backing of every token a Take input
+  holds at a plain path.
+- Callee (`BorrowForwarding.retainedHeldToken`): a store through such a token, or a source read
+  through one, is treated as through a top-level token only when all of these hold (the soundness
+  core, BP-R194):
+  1. the holder is a Take parameter that is not itself a token;
+  2. the place has exactly one token prefix, reached through struct, view struct or tuple fields only;
+  3. no token below it whose referent can hold a token (BP-R92 nested shapes stay fail-closed);
+  4. the body never rebinds the path: no `MirInitializeLocal`/`MirStoreLocal` of the holder, no
+     `MirStoreField` of the holder at or above the path, no Change pass of the holder or of a place
+     at or above the path, no closure capture of the holder, no deferred-thunk capture of it;
+  5. the body is not a cleanup (`IsCleanup`: an implicit call that no caller retention covers) and
+     not a closure body (its captures are not passed through a call).
+  Every other held-token store keeps the BP-R89 to BP-R92 fail-closed rule.
+- Pins: the ten `-outer` twins and the Keep3 shape moved to `run/` as `-valid` (with their g10b
+  mirrors); the ten unsafe twins are now rejected at the caller (SEM329, or SEM351 for a claim);
+  `fail/memory-safety/scratch-claim-container-token-held-token-change-source` pins n5 with a
+  Change holder (still fail-closed). Member probes `tests/borrow-matrix/closeout-c/agg-*` (20):
+  rebinding by a Change pass (a4), by a field store (r2), by a top-level reassignment (r1), a var
+  holder rebuilt or its field reassigned (b13, b15), a picked token (b14), a token moved into a
+  local (b16), a nested holder (b17), a tuple literal (b18), forwarding (b19), two holders (b20),
+  a call-result holder (a3), a callable value (a10), a closure body (a6), a cleanup body (a7), and
+  their valid twins.
+- Open: z1, z2 and z4, a token inside another token's referent (gap
+  `nested-token-referent-retention`).
+
 ## Evidence (rows 1, 2 and BP-R176)
 
 | Run | Result |

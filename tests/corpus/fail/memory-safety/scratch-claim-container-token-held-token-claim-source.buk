@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 64:96
+// expect-error: SEM351 @ 85:5
 // Soundness integration (BP-R91), n5: the source-side variant: the destination Slot is a top-level
 // token and the source MutableSpan sits inside the taken aggregate SS; the caller retains only a
 // top-level token's referent backing, so a claim read through ss.Source and stored through slot
@@ -8,8 +8,10 @@
 // 42, poison-quarantine oracle exit 125 (oracle violation)). The callee fails closed on a store
 // through a write token held inside an aggregate parameter (or of a value read through one): only
 // the token's own referent is admitted. The sound outer-allocated twin is
-// scratch-claim-container-token-held-token-claim-source-outer (census
+// scratch-claim-container-token-held-token-claim-source-outer-valid (census
 // residual/token-inside-aggregate-callee-store).
+// BORROW-CLOSEOUT-001 CLOSEOUT-C: since the caller retains into the referent of a write token a Take
+// argument holds at a plain field path, the escape is reported at the caller (SEM351).
 module Main;
 import Std.Kernel.{Discharge};
 
