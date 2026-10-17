@@ -607,7 +607,7 @@ type FuzzSoakTests() =
     /// removes an admission check on purpose, so the twin's strict oracle would fail its run before
     /// the harness could record the control's verdict (final review P1-1); the control's detection
     /// is the descriptor stream's own finding, and the soak keeps the twin strict.
-    static member RunsGenuineTwin(options: FuzzCore.Options) = options.Control.IsNone
+    static member internal RunsGenuineTwin(options: FuzzCore.Options) = options.Control.IsNone
 
     [<Fact; Trait("Category", "Fuzz")>]
     member _.``a bki-relation control run skips the genuine twin so its verdict is recorded``() =
