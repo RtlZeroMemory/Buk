@@ -5263,8 +5263,8 @@
       "kind": "file",
       "path": "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
       "variant": "retained",
-      "inputSha256": "95335b6c4775e8f8254e335589c1965fff6ca7491cc03992bbe10743c14acb5d",
-      "sourceSha256": "01ba7dbfc2b9c61b5a30eb3f047f174abaafae5438a83dfd4c0fa19a38d1ab57",
+      "inputSha256": "57f86220a11c5f249b170becccb8b86249da5b19aa90328e7b3bad24b60a90a5",
+      "sourceSha256": "96d40305512f00b8504cdaf5765cb79b64769936f183fcf9702d0cfc02b0cfd7",
       "header": {
         "stage": null,
         "deps": [
@@ -5277,11 +5277,7 @@
           "reason": null
         },
         "holes": [],
-        "knownFailure": {
-          "class": "false-rejection",
-          "id": "SEM202",
-          "reason": "RR-15b (G4B2B5: the MIR061 internal error is gone; the exclusive slot loan of the shared item now yields a false SEM202): the awaited item is inferred now (was MIR062); the P3c completion of Pull[Cursor] reads the Change iterator's field Items as an exclusive source of the shared item; the iterator is not a Copy value, so the item's forwarded dependency is the conformance's associated relation, not RR-14's copy rule (G2b-2 follow-up, backlog)"
-        },
+        "knownFailure": null,
         "matrix": null,
         "twinOf": null,
         "rewrite": null,
@@ -5296,8 +5292,8 @@
       "kind": "file",
       "path": "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
       "variant": "retained",
-      "inputSha256": "dd1dbb1681fc53ec71a469adaa7aebf097f131f7ec5cab8f940eda21d5f95dd3",
-      "sourceSha256": "523dda8c8d50cc03fd8d56a9c543d0e925111fe475a87624bcc72a7d7e1494a7",
+      "inputSha256": "c81c46d3d7da1c771d914c367d489cbd590c1c82162a06adcf046005decf3c3d",
+      "sourceSha256": "82a056abff524a77c611c2f0eedb7f124b17d0020c53fa7ad8c0f810c0353f08",
       "header": {
         "stage": null,
         "deps": [
@@ -5310,11 +5306,7 @@
           "reason": null
         },
         "holes": [],
-        "knownFailure": {
-          "class": "false-rejection",
-          "id": "SEM202",
-          "reason": "RR-15d (G4B2B5: the MIR061 internal error is gone; the exclusive slot loan of the shared item now yields a false SEM202): the awaited item is inferred now (was MIR062); the P3c completion of FirstItem[Cursor] reads the Change iterator's field Items as an exclusive source of the shared item; not a Copy value, so not RR-14's copy rule (G2b-2 follow-up, backlog)"
-        },
+        "knownFailure": null,
         "matrix": null,
         "twinOf": null,
         "rewrite": null,
@@ -27510,7 +27502,8 @@
       "censusKind": "false-rejection",
       "rowKind": "documentary",
       "caseRefs": [
-        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk"
+        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
+        "tests/borrow-matrix/g2b2/rr15b-pull-item-kept-across-write.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -27518,16 +27511,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 T4.2 associated-item adjudication",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "BP-R157 move: the RR-15b false SEM202 is gone on this branch (T4.1 instantiated slot reading); the case runs 42 natively and in an oracle build, its write-while-held twin rr15b-pull-item-kept-across-write stays SEM202, and the known-failure mark is removed.",
+        "trigger": "BORROW-PRECISION-001 RELATIONS",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "safety-argument",
-        "unsafe-twin",
-        "current-execution"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -27576,16 +27567,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 T4.2 associated-item adjudication",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "BP-R157 move: the RR-15d false SEM202 is gone on this branch (T4.1 instantiated slot reading); the item is read before the write, the case runs 42 natively and in an oracle build, and the known-failure mark is removed.",
+        "trigger": "BORROW-PRECISION-001 RELATIONS",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "safety-argument",
-        "unsafe-twin",
-        "current-execution"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,

@@ -207,8 +207,8 @@ for row in census['rows']:
     row['caseRefs'] = [MOVES.get(ref, ref) for ref in row['caseRefs']]
 
 wanted = sorted({path for _, _, paths in ADJUDICATIONS.values() for path in paths}
-                | {path for path in changed if path.startswith('tests/corpus/') and path.endswith('.buk')
-                   and os.path.exists(path)})
+                | {path for path in changed if path.startswith(('tests/corpus/', 'tests/borrow-matrix/'))
+                   and path.endswith('.buk') and os.path.exists(path)})
 os.makedirs('.buk/census', exist_ok=True)
 paths_file = '.buk/census/relations-paths.json'
 with open(paths_file, 'w', encoding='utf-8') as handle:
@@ -221,7 +221,9 @@ with open(projection_file, encoding='utf-8-sig') as handle:
     projected = {case['id']: case for case in json.load(handle)['cases']}
 present = {case['id']: case for case in census['cases']}
 for path in wanted:
-    if not path.startswith('tests/corpus/'):
+    if not path.startswith(('tests/corpus/', 'tests/borrow-matrix/')):
+        continue
+    if path.startswith('tests/borrow-matrix/') and path not in {case['id'] for case in census['cases']}:
         continue
     entry = projected[path]
     assert not entry['header']['problems'], (path, entry['header']['problems'])
@@ -251,6 +253,19 @@ OPTIONAL = {
          RUN + BP + 'fn2-change-token-allocation-backed-exchange.buk',
          FAIL + BP + 'fn2-look-token-allocation-backed-scratch.buk',
          FAIL + BP + 'fn2-look-token-two-token-bound-scratch.buk']),
+    'live-matrix-mark/tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk': (
+        'REPAIR',
+        'BP-R157 move: the RR-15b false SEM202 is gone on this branch (T4.1 instantiated slot reading); the case runs '
+        '42 natively and in an oracle build, its write-while-held twin rr15b-pull-item-kept-across-write stays '
+        'SEM202, and the known-failure mark is removed.',
+        ['tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk',
+         'tests/borrow-matrix/g2b2/rr15b-pull-item-kept-across-write.buk']),
+    'live-matrix-mark/tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk': (
+        'REPAIR',
+        'BP-R157 move: the RR-15d false SEM202 is gone on this branch (T4.1 instantiated slot reading); the item is '
+        'read before the write, the case runs 42 natively and in an oracle build, and the known-failure mark is '
+        'removed.',
+        ['tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk']),
     'internal/look-holder-write-token-forward-MIR027': (
         'REPAIR',
         'BP-R129 (P3-2 sibling): both programs are invalid (a write token in a Look holder is a shared downgrade); '
