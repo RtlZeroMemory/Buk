@@ -16,7 +16,8 @@ sources of its package; UserDiagnostics are file-less. The re-read helpers
    when the arm re-read the root sources, deleting the re-read;
 3. collapses the or-pattern twin `| Error(PackageDiagnostics(_, x))` beside a rewritten
    `| Error(Helpers.Diagnosed x)` (the helper already accepts it);
-4. applies the fixed per-file edits listed in EDITS (renderers that took a root-source thunk).
+4. applies the fixed per-file edits listed in EDITS (renderers that took a root-source thunk, and
+   unit sites of the pre-localization renderer MirSourceDiagnostics.failure, which localize its result).
 
 Constructions of UserDiagnostics (expressions) are left alone. Idempotent: a second run changes
 nothing. Integration writers re-run it after each merge to migrate sites other members added.
@@ -64,6 +65,13 @@ EDITS = {
          'Program.failureLines request.WorkingDirectory failure')],
     'CorpusTests.fs': [
         ('            let sources () = Service.rootDiagnosticSource manifest\n\n', '')],
+    'FfiTests.fs': [
+        ('                    match MirSourceDiagnostics.failure (Helpers.source source) generic rejection with\n',
+         '                    let sourceText = Helpers.source source\n\n'
+         '                    match\n'
+         '                        MirSourceDiagnostics.failure sourceText generic rejection\n'
+         '                        |> CompilerFailure.localize (PackageSources.single "" "main.buk" sourceText)\n'
+         '                    with\n')],
     'FactPlanTests.fs': [
         ('                        MirSourceDiagnostics.failure (PackageSources.text session.Snapshot.Sources) generic rejection\n'
          '                    with',

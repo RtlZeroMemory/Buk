@@ -298,7 +298,12 @@ type FfiTests() =
                 Assert.True(rule.PointOrigin.IsSome)
 
                 let diagnostics =
-                    match MirSourceDiagnostics.failure (Helpers.source source) generic rejection with
+                    let sourceText = Helpers.source source
+
+                    match
+                        MirSourceDiagnostics.failure sourceText generic rejection
+                        |> CompilerFailure.localize (PackageSources.single "" "main.buk" sourceText)
+                    with
                     | Helpers.Diagnosed values -> values
                     | other -> failwithf "expected located source diagnostic, got %A" other
 
