@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 14:5
-// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 13:5
 // Twin of tests/borrow-matrix/g2c/carrier-overwrite-not-reached.buk.
 // G2c twin of q01: s borrows a before the overwrite, and the first closure runs while s is live.
 module Main;

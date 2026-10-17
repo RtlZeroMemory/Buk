@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 17:1
+// expect-error: SEM351 @ 19:11
 // Mirror of tests/borrow-matrix/g1b/rv-helper-take-span-param.buk (G1b).
 // Review (c) p08: a helper's child takes the helper's span parameter (fail-closed by the helper ruling).
 module Main;

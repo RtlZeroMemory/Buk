@@ -644,7 +644,7 @@ type OptimizationTests() =
 
         for profile in [ "development"; "o2"; "o3"; "size"; "size-aggressive" ] do
             match Service.buildLockedWithOptimization profile manifest (Path.Combine(root, $"stale-{profile}")) with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "PRJ024")
             | Error failure -> failwithf "expected PRJ024 stale-lock rejection, got %A" failure
             | Ok _ -> failwithf "$profile accepted a stale lock without profile resolution"

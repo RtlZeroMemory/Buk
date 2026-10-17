@@ -389,7 +389,7 @@ module internal FactProducerGateAllowlist =
               "unprovenEmptyCaseUpdates/effects", 1, delegates
               "unprovenEmptyCaseUpdates/refine", 1, delegates
               "freshProjection/root", 1, rejects
-              "placeRoot", 1, absent
+              "placeRootNamed", 1, absent
               "throughIndex", 1, absent
               "expressionCalls/own", 1, selects
               "statementCalls/own", 1, selects

@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// Audit H-23 (DIAG-003): a view of a negated-`is` binding kept across the loop's backedge is
+// reported where the binding goes out of scope, at the loop, naming the binding and the view;
+// it was reported at the function header. Copy of borrow-matrix/audit/b4/p05.
+module Main;
+
+func Get(i: u8): Option[[u8; 4]] { return .Some([i; 4]); }
+export func Main(): i32
+{
+    let seed: [u8; 4] = [42; 4];
+    var outer = seed.AsSpan();
+    var i: u8 = 0;
+    var seen: u8 = 0;
+    while i < 2
+    {
+        if Get(i + 10) is not .Some(arr) { return 1; }
+        if i == 1 { seen = match outer.GetChecked(0) { .None => 9, .Some(x) => x, }; }
+        outer = arr.AsSpan();
+        i = i + 1;
+    }
+    return i32.From(seen);
+}

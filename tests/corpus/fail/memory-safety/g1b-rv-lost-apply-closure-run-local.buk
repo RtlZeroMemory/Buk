@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 22:33
+// expect-error: SEM351 @ 23:19
 // Mirror of tests/borrow-matrix/g1b/rv-lost-apply-closure-run-local.buk (G1b).
 // Lost acceptance (fail-closed, review (c) F1): a closure run through Apply(change scope, ...) spawns a child borrowing only Run's seen; no scope body, so SEM351. Safe; precision follow-up.
 module Main;

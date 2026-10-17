@@ -255,7 +255,7 @@ type PathologyAnalysisTests() =
         let cyclicMessage = Some "MIR061 cyclic argument sequencing temporary"
 
         let rule: MirRuleViolation =
-            { Rule = BorrowedResultEscape
+            { Rule = BorrowedResultEscape BorrowEscapeWitness.unnamed
               FunctionId = FunctionId.create 1
               Location = None
               SourceLocal = None }

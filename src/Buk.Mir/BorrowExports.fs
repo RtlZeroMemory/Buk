@@ -816,6 +816,13 @@ module internal BorrowExports =
         let elementAddresses = elementAddressLocals context.Origins.Blocks function'
         scanLocalBacking context graph at work elementAddresses Set.empty source
 
+    // The SEM351 witness of a borrowed value that leaves by `destination`: the root of its first
+    // place names the value (DIAG-003 item 10).
+    let private borrowedEscape destination (places: Place list) =
+        BorrowedResultEscape
+            { Value = places |> List.tryHead |> Option.map _.Root
+              Destination = destination }
+
     // A returned value's loans: no callee-local backing, every declared Disjoint
     // produced by distinct exclusive loans, and every carried loan authenticated
     // by a result relation.
@@ -837,7 +844,9 @@ module internal BorrowExports =
             | Some sourceLocal ->
                 RecoveryProblem.setRule
                     recoveryProblem
-                    { violation BorrowedResultEscape (Some(block.Id, block.Instructions.Length)) with
+                    { violation
+                          (borrowedEscape EscapesByReturn (valuePlaces value))
+                          (Some(block.Id, block.Instructions.Length)) with
                         SourceLocal = sourceLocal }
                     "MIR061 returned borrow is backed by a callee local"
             | None -> ()
@@ -955,7 +964,10 @@ module internal BorrowExports =
                 match scratchBacking, retainedThrough with
                 | Some _, Some(token, at) -> AllocationBackingEscape(RetainedPastScratchRegion(token, at))
                 | Some _, None -> AllocationBackingEscape PastScratchRegion
-                | None, _ -> BorrowedResultEscape
+                | None, _ ->
+                    BorrowedResultEscape
+                        { Value = Some carrier.Root
+                          Destination = EscapesByReturn }
 
             RecoveryProblem.setRule
                 recoveryProblem
@@ -1011,7 +1023,9 @@ module internal BorrowExports =
         if escape.IsSome || retainsBacking || carriesImportedLoan value then
             RecoveryProblem.setRule
                 recoveryProblem
-                { violation BorrowedResultEscape (Some(block.Id, block.Instructions.Length)) with
+                { violation
+                      (borrowedEscape EscapesByFailure (valuePlaces context.Origins.Boundary.Calls.Definitions value))
+                      (Some(block.Id, block.Instructions.Length)) with
                     SourceLocal = Option.flatten escape }
                 "MIR061 borrowed failure cannot escape without an authenticated relation"
 

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 20:5
+// expect-error: SEM351 @ 21:11
 // Mirror of tests/borrow-matrix/g1b/rr25-helper-local-look-capture-no-fails.buk (G1b).
 // RR-25 (re-review probe rr25-sem039-helper-spawn): the original stays rejected, by the
 // lifetime rule (SEM351), not by the callable failure-type mismatch (SEM039): the inferred

@@ -1852,7 +1852,7 @@ type RuntimeOracleTests() =
                     [| for mode, result in results do
                            let outcome, diagnostics, failure =
                                match result with
-                               | Error(UserDiagnostics values) -> "rejected", values, null
+                               | Error(Helpers.Diagnosed values) -> "rejected", values, null
                                | Error failure -> "failed", [], sprintf "%A" failure
                                | Ok _ -> "accepted", [], null
 
@@ -1890,7 +1890,7 @@ type RuntimeOracleTests() =
 
             for _, result in results do
                 match result with
-                | Error(UserDiagnostics diagnostics) ->
+                | Error(Helpers.Diagnosed diagnostics) ->
                     Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
                 | Error _ -> Assert.Fail("H08 failed outside the borrow contract")
                 | Ok _ -> Assert.Fail("the production compiler lost H08 CALL-ACCESS rejection")
@@ -1905,7 +1905,7 @@ type RuntimeOracleTests() =
 
         for mode in [ "none"; "poison-quarantine-v1" ] do
             match buildResult mode source with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM351")
             | Error failure -> Assert.Fail($"C33 {case} failed outside the borrow contract: %A{failure}")
             | Ok _ -> Assert.Fail($"C33 {case} escapes its scratch region and must not build")
@@ -2018,7 +2018,7 @@ type RuntimeOracleTests() =
                              stdout = record.RootElement.GetProperty("stdout").GetString()
                              stderr = record.RootElement.GetProperty("stderr").GetString()
                              observation = Path.Combine(directory, "observation.json") |}
-                  | Error(UserDiagnostics diagnostics) ->
+                  | Error(Helpers.Diagnosed diagnostics) ->
                       yield
                           {| mode = mode
                              outcome = "rejected"

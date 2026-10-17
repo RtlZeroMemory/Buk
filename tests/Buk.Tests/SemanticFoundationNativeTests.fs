@@ -170,7 +170,7 @@ type SemanticFoundationNativeTests() =
             let rejectedRoot = Helpers.tempSourcePackage rejected
 
             match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM144")
             | other -> failwithf "expected SEM144, found %A" other
 
@@ -180,7 +180,7 @@ type SemanticFoundationNativeTests() =
             let malformedRoot = Helpers.tempSourcePackage malformed
 
             match Service.build (Path.Combine(malformedRoot, "buk.toml")) (Path.Combine(malformedRoot, "out")) with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM315")
             | other -> failwithf "expected SEM315, found %A" other
 
@@ -250,7 +250,7 @@ type SemanticFoundationNativeTests() =
             let rejectedRoot = Helpers.tempSourcePackage rejected
 
             match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM144")
             | other -> failwithf "expected capture-bearing SEM144, found %A" other
 
@@ -261,7 +261,8 @@ type SemanticFoundationNativeTests() =
             )
 
         match Service.build (Path.Combine(doubleTakeRoot, "buk.toml")) (Path.Combine(doubleTakeRoot, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
         | other -> failwithf "expected use-after-capture rejection, found %A" other
 
     [<Fact; Trait("Category", "SemanticCore")>]

@@ -68,7 +68,7 @@ module internal ModeParity =
               "executable", sha256 (File.ReadAllBytes artifact.ExecutablePath)
               "codegen", artifact.CodegenIdentity ]
             @ interfaces ()
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             ("outcome", "rejected")
             :: (diagnostics
                 |> List.mapi (fun index diagnostic ->

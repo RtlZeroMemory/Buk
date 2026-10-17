@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM359 @ 13:53
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class A specimen. The EL1 reading of
+// func(Span[u8]): Two borrows a on result.A and result.B.Some; Mk borrows only result.A.
+// Refinement requires an equal atom count, so the coercion is SEM359 today. Under class A it runs
+// 42.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Two { A: Span[u8]; B: Option[Span[u8]]; }
+func Mk(a: Span[u8]): Two { return Two { A: a, B: Option[Span[u8]].None }; }
+export func Main(): i32 { let x: [u8; 2] = [42; 2]; let f: func(Span[u8]): Two = Mk; let t = f(x.AsSpan()); return i32.From(Byte(t.A)); }

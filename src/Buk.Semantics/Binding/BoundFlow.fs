@@ -42,15 +42,19 @@ module internal BoundFlow =
         | BoundMutableSpanGetDisjointMutChecked(receiver, _, _, _, _, _) -> Some receiver
         | _ -> None
 
-    // The local at the root of a field or fixed-array element place, or None when
-    // the place is not rooted at a local. Binder assignment admission and capture
-    // inference share this one definition of a place spine.
-    let rec placeRoot (place: BoundExpression) =
+    // The local at the root of a field or fixed-array element place, with the origin of the
+    // expression that names it, or None when the place is not rooted at a local. Binder
+    // assignment admission and capture inference share this one definition of a place spine;
+    // the origin lets a capture diagnostic name the binding (DIAG-003 item 16).
+    let rec placeRootNamed (place: BoundExpression) =
         match place.Kind with
-        | BoundLocal local -> Some local
-        | BoundField(owner, _) -> placeRoot owner
-        | BoundBinary(owner, BoundFixedArrayIndex, _) -> placeRoot owner
+        | BoundLocal local -> Some(local, place.Origin)
+        | BoundField(owner, _) -> placeRootNamed owner
+        | BoundBinary(owner, BoundFixedArrayIndex, _) -> placeRootNamed owner
         | _ -> None
+
+    // The local at the root of a field or fixed-array element place (placeRootNamed).
+    let placeRoot place = placeRootNamed place |> Option.map fst
 
     // Whether a field or element place passes through a fixed-array element index.
     let rec throughIndex (place: BoundExpression) =

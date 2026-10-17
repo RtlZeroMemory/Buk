@@ -194,6 +194,28 @@ module internal SignatureBinding =
                 parameter.Name |> Option.map (fun name -> name.Text, index, parameter.Mode))
             |> List.choose id
 
+        // A descriptor error's places in the declaration's own names (joins-gate O1).
+        let describeErrors (errors: RelationDescriptorError list) =
+            let placeName (place: BoundaryPlace) =
+                let root =
+                    match place.Root with
+                    | ReceiverRoot
+                    | EnvironmentRoot -> "self"
+                    | ResultRoot -> "result"
+                    | ParameterRoot index ->
+                        parameterNames
+                        |> List.tryPick (fun (name, candidate, _) -> if candidate = index then Some name else None)
+                        |> Option.defaultValue $"parameter {index}"
+
+                root + (place.Path |> List.map (fun name -> "." + name) |> String.concat "")
+
+            match errors with
+            | [] -> "the relation cannot be applied to these places"
+            | errors ->
+                errors
+                |> List.map (RelationDescriptorError.describe placeName)
+                |> String.concat "; "
+
         let bindPlace (tokens: Token list) =
             let rec bindPath path (remaining: Token list) =
                 match remaining with
@@ -486,7 +508,7 @@ module internal SignatureBinding =
                                     { Name = relationName.Value
                                       Target = places[0]
                                       Source = places[1] })
-                                |> Result.mapError (sprintf "%A")
+                                |> Result.mapError describeErrors
                             | Some(ExactRelation _) -> Error "'applies' expects exactly target and source places"
                             | Some ForwardedRelation when places.Length = 2 ->
                                 Ok
@@ -540,7 +562,7 @@ module internal SignatureBinding =
             values
             |> List.collect (fun (relations, _, _) -> relations)
             |> RelationDescriptor.create
-            |> Result.mapError (sprintf "%A")
+            |> Result.mapError describeErrors
             |> Result.map (fun descriptor ->
                 descriptor,
                 (values |> List.collect (fun (_, applications, _) -> applications)),

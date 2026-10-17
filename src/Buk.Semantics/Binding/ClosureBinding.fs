@@ -476,12 +476,18 @@ module internal ClosureBinding =
     // winning mode, so Change beside Take stays visible to admission. Cleanup is
     // the transferred cleanup identity; two different identities conflict.
     type CaptureDemand =
-        { Mode: PassingMode
-          Changed: bool
-          Witness: TextRange
-          Nested: bool
-          Cleanup: CleanupId option
-          CleanupConflict: bool }
+        {
+            Mode: PassingMode
+            Changed: bool
+            Witness: TextRange
+            /// The captured name where the first demand reads it (the place's root local), so a
+            /// diagnostic about the capture names the binding, not the expression that demands
+            /// it (DIAG-003 item 16); the witness when the demand has no such local.
+            NameOrigin: TextRange
+            Nested: bool
+            Cleanup: CleanupId option
+            CleanupConflict: bool
+        }
 
     // The one capture-demand walker for closures and defers (BR-18, BR-93). A read
     // is Look; a write to a local, field or element place, `change` of such a
@@ -503,7 +509,7 @@ module internal ClosureBinding =
         let demands = Dictionary<LocalId, CaptureDemand>()
         let mutable nestedDemand = false
 
-        let capture local mode cleanup witness =
+        let captureNamed nameOrigin local mode cleanup witness =
             if isOuter local then
                 demands[local] <-
                     match demands.TryGetValue local with
@@ -517,6 +523,7 @@ module internal ClosureBinding =
                         { Mode = (if raised then mode else previous.Mode)
                           Changed = previous.Changed || mode = Change
                           Witness = (if raised then witness else previous.Witness)
+                          NameOrigin = previous.NameOrigin
                           Nested = (if raised then nestedDemand else previous.Nested)
                           Cleanup = cleanup |> Option.orElse previous.Cleanup
                           CleanupConflict =
@@ -526,13 +533,17 @@ module internal ClosureBinding =
                         { Mode = mode
                           Changed = (mode = Change)
                           Witness = witness
+                          NameOrigin = nameOrigin |> Option.defaultValue witness
                           Nested = nestedDemand
                           Cleanup = cleanup
                           CleanupConflict = false }
 
+        let capture local mode cleanup witness =
+            captureNamed None local mode cleanup witness
+
         let captureRoot mode cleanup witness place =
-            BoundFlow.placeRoot place
-            |> Option.iter (fun local -> capture local mode cleanup witness)
+            BoundFlow.placeRootNamed place
+            |> Option.iter (fun (local, origin) -> captureNamed (Some origin) local mode cleanup witness)
 
         // A write to a field or element place. Through a directly held write token (the
         // place's root local is the token, as a BA10 field alias is) it writes the referent,
@@ -562,10 +573,11 @@ module internal ClosureBinding =
 
             match expression.Kind with
             | BoundLocal local -> capture local Look None origin
-            | BoundTransfer(retires, cleanup, { Kind = BoundLocal local }) ->
-                capture local (if retires then Take else Look) cleanup origin
-            | BoundPass(_, mode, retires, cleanup, { Kind = BoundLocal local }) ->
-                capture
+            | BoundTransfer(retires, cleanup, ({ Kind = BoundLocal local } as named)) ->
+                captureNamed (Some named.Origin) local (if retires then Take else Look) cleanup origin
+            | BoundPass(_, mode, retires, cleanup, ({ Kind = BoundLocal local } as named)) ->
+                captureNamed
+                    (Some named.Origin)
                     local
                     (if retires then Take
                      elif mode = Change then Change
@@ -1186,6 +1198,7 @@ module internal ClosureBinding =
         localId
         mode
         witness
+        nameOrigin
         nested
         =
         authorityFacts.Add
@@ -1201,13 +1214,17 @@ module internal ClosureBinding =
               Retires = mode = Take
               TransfersCleanup = mode = Take && Map.containsKey binding.Id outerUses }
 
+        // The capture parameter is introduced at the captured name, as an explicit capture is
+        // at its list entry, so a diagnostic about the captured place names the binding; the
+        // argument that passes it carries the same name, so an enclosing closure's capture of
+        // it does too (DIAG-003 item 16).
         parameters.Add
             { LocalId = localId
               Name = name
               Role = Ordinary
               Mode = mode
               Type = binding.Type
-              Origin = closureRange }
+              Origin = nameOrigin }
 
         arguments.Add
             { Kind =
@@ -1221,7 +1238,7 @@ module internal ClosureBinding =
                          None),
                     { Kind = BoundLocal binding.Id
                       Type = binding.Type
-                      Origin = closureRange }
+                      Origin = nameOrigin }
                 )
               Type = binding.Type
               Origin = closureRange }

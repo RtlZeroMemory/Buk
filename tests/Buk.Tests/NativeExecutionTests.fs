@@ -420,7 +420,8 @@ path = "probe/vendor/probe.lib"
         File.AppendAllText(Path.Combine(root, "src", "main.buk"), "\n// stale")
 
         match Service.buildLocked manifest (Path.Combine(root, "stale-out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "PRJ024")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "PRJ024")
         | result -> failwithf "expected stale locked build rejection, got %A" result
 
         Assert.Equal<byte>(bytes, File.ReadAllBytes lockPath)
@@ -686,7 +687,7 @@ export func Main(): i32
         Assert.False(Directory.Exists output)
 
         match Service.build (Path.Combine(root, "buk.toml")) output with
-        | Error(UserDiagnostics [ diagnostic ]) ->
+        | Error(Helpers.Diagnosed [ diagnostic ]) ->
             Assert.Equal("SEM002", diagnostic.Id)
             Assert.Equal(Semantic, diagnostic.Category)
             Assert.Equal("entry-point", diagnostic.Stage)

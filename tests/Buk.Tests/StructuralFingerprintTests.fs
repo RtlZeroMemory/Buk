@@ -287,6 +287,23 @@ type StructuralFingerprintTests() =
         let deeper = nest 200000 (box 2)
         Assert.NotEqual(fingerprint deep, fingerprint deeper)
 
+    // SVC011 (DIAG-003 item 4): a range-insensitive fingerprint ignores excluded nodes only.
+    [<Fact; Trait("Category", "Query")>]
+    member _.``an excluding fingerprint ignores excluded nodes and keeps every other difference``() =
+        let ranged start (value: int) : TextRange * int = { Start = start; Length = 3 }, value
+        let excluded = fun (runtimeType: Type) -> runtimeType = typeof<TextRange>
+        let fingerprint = StructuralFingerprint.ofValueExcluding excluded
+        Assert.Equal(fingerprint [ ranged 1 7 ], fingerprint [ ranged 90 7 ])
+        Assert.NotEqual(fingerprint [ ranged 1 7 ], fingerprint [ ranged 1 8 ])
+        Assert.NotEqual(fingerprint [ ranged 1 7 ], fingerprint [ ranged 1 7; ranged 1 7 ])
+        // Without exclusions the encoding is ofValue's.
+        Assert.Equal(
+            StructuralFingerprint.ofValue [ ranged 1 7 ],
+            StructuralFingerprint.ofValueExcluding (fun _ -> false) [ ranged 1 7 ]
+        )
+
+        Assert.NotEqual(StructuralFingerprint.ofValue [ ranged 1 7 ], StructuralFingerprint.ofValue [ ranged 90 7 ])
+
     [<Fact; Trait("Category", "Query")>]
     member _.``values without a deterministic structural identity fail closed``() =
         let unordered = Dictionary<string, int>()

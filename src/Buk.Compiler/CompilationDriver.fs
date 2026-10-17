@@ -459,7 +459,7 @@ type internal CompilationDriver
             (fun () ->
                 match inputs.Workers.Run(cancellation, compute) with
                 | Ok value -> Ok(Ok value)
-                | Error(UserDiagnostics diagnostics) -> Ok(Error diagnostics)
+                | Error(CompilerFailure.OwnDiagnostics inputs.Sources diagnostics) -> Ok(Error diagnostics)
                 | Error failure -> Error failure),
             (function
             | Ok _ -> ContentHash.ofString ("ok|" + name)
@@ -510,7 +510,7 @@ type internal CompilationDriver
                 (fun () ->
                     match inputs.Workers.Run(cancellation, fun () -> inputs.Imports tree) with
                     | Ok product -> Ok(Ok product)
-                    | Error(UserDiagnostics diagnostics) -> Ok(Error diagnostics)
+                    | Error(CompilerFailure.OwnDiagnostics inputs.Sources diagnostics) -> Ok(Error diagnostics)
                     | Error failure -> Error failure),
                 (function
                 | Ok product -> ContentHash.ofString ("ok|" + name + "|" + product.Identity)
@@ -669,7 +669,7 @@ type internal CompilationDriver
                                     diagnostics
                                     |> List.map (Diagnostics.localize inputs.Sources)
                                     |> Diagnostics.order
-                                    |> UserDiagnostics
+                                    |> CompilerFailure.ofPackageDiagnostics inputs.Sources
                                 else
                                     UserDiagnostics diagnostics
                             | ImportedCompletionInvalid problem -> InfrastructureFailure problem))))

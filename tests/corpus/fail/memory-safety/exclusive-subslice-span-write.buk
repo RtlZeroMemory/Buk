@@ -1,11 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 13:1
-// expect-error: SEM202 @ 13:1
-// expect-error: SEM202 @ 13:1
-// expect-error: SEM202 @ 18:8
-// expect-error: SEM202 @ 18:42
-// Writing through the span while an exclusive subslice of it lives is rejected.
+// expect-error: SEM202 @ 16:5
+// Writing through the span while an exclusive subslice of it lives is rejected, once: the
+// three reports once located at the function head are located at the `if` statement and
+// the field write is a note of the same borrow (DIAG-INLINE-ORIGIN-001 4, DIAG-003 23).
 module Main;
 import Std.Kernel.{Range};
 struct P { X: u8; }

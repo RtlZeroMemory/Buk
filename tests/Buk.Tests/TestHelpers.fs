@@ -114,6 +114,27 @@ module internal RelationSolve =
         $"module Main;\nfunc Head(values: Span[i32]): i32 {{ return values[0]; }}\nexport func Main(): i32 {{\n    let a: [i32; 4] = [1; 4];\n{borrows}    var t: i32 = 0;\n{reads}    return t - {count} + 42;\n}}\n"
 
 module internal Helpers =
+    /// The diagnostics of a compiler failure in the shape DIAG-003 item 3 fixes (BP-R100): a
+    /// diagnostic that names a file arrives in PackageDiagnostics with its package's sources, and
+    /// UserDiagnostics are file-less. The old shape (a located diagnostic in UserDiagnostics,
+    /// re-read from the manifest) matches nothing. Test match sites go through this helper.
+    let userDiagnostics failure =
+        match failure with
+        | Buk.Compiler.PackageDiagnostics(sources, diagnostics) -> Some(sources, diagnostics)
+        | Buk.Compiler.UserDiagnostics diagnostics when
+            diagnostics
+            |> List.forall (fun (diagnostic: Buk.Semantics.Diagnostic) -> diagnostic.FileId.IsNone)
+            ->
+            Some([], diagnostics)
+        | _ -> None
+
+    /// A failure's sources and diagnostics, in the shape `userDiagnostics` accepts.
+    let (|DiagnosedIn|_|) failure = userDiagnostics failure
+
+    /// A failure's diagnostics, in the shape `userDiagnostics` accepts.
+    let (|Diagnosed|_|) failure =
+        userDiagnostics failure |> Option.map snd
+
     let get =
         function
         | Ok value -> value

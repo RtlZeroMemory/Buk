@@ -1,11 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 13:1
-// expect-error: SEM202 @ 13:1
-// expect-error: SEM202 @ 13:1
-// expect-error: SEM202 @ 13:1
-// expect-error: SEM202 @ 18:8
-// expect-error: SEM202 @ 18:41
+// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 14:8
 // Writing through the split span while a half lives is rejected (it exited 7).
 module Main;
 struct P { X: u8; }

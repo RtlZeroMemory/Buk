@@ -391,7 +391,7 @@ type CompilationDriverTests() =
                     manifest
             with
             | Error(PackageDiagnostics _ as failure)
-            | Error(UserDiagnostics _ as failure) -> failwithf "expected a capacity stop, got %A" failure
+            | Error(Helpers.Diagnosed _ as failure) -> failwithf "expected a capacity stop, got %A" failure
             | Error(CompilationCapacity capacity) -> capacity
             | other -> failwithf "expected a capacity stop, got %A" other
 

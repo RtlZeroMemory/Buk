@@ -48,7 +48,7 @@ type WitnessDiagnosticTests() =
 
     let rejected source =
         match build source with
-        | Error(UserDiagnostics diagnostics) -> diagnostics
+        | Error(Helpers.Diagnosed diagnostics) -> diagnostics
         | Error failure -> failwithf "expected source diagnostics, got %A" failure
         | Ok _ -> failwith "negative built successfully"
 
@@ -69,7 +69,7 @@ type WitnessDiagnosticTests() =
                     manifest
                     (Path.Combine(root, "out"))
             with
-            | Error(UserDiagnostics diagnostics) -> diagnostics
+            | Error(Helpers.Diagnosed diagnostics) -> diagnostics
             | Error failure -> failwithf "expected source diagnostics, got %A" failure
             | Ok _ -> failwith "negative built successfully")
 

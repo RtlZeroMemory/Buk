@@ -298,8 +298,13 @@ type FfiTests() =
                 Assert.True(rule.PointOrigin.IsSome)
 
                 let diagnostics =
-                    match MirSourceDiagnostics.failure (Helpers.source source) generic rejection with
-                    | UserDiagnostics values -> values
+                    let sourceText = Helpers.source source
+
+                    match
+                        MirSourceDiagnostics.failure sourceText generic rejection
+                        |> CompilerFailure.localize (PackageSources.single "" "main.buk" sourceText)
+                    with
+                    | Helpers.Diagnosed values -> values
                     | other -> failwithf "expected located source diagnostic, got %A" other
 
                 violation, located, diagnostics
@@ -4052,7 +4057,7 @@ name = "{sdkName}"
         // Changed native evidence invalidates the grant, so binding is refused up front with the
         // re-grant command instead of reaching the binder's missing-authority SEM236.
         match Service.verifyFfiTreaties manifest with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Contains(
                 diagnostics,
                 fun diagnostic ->
