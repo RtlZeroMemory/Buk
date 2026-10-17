@@ -1599,10 +1599,19 @@ type CompilerCliTests() =
 
     // BORROW-CORE-001 T2.6 (C08): a function past the relation solve's admission budget is the
     // request's capacity outcome (exit 4), located at that function, on the one-shot build, the
-    // explain route and the session API; never an infrastructure or internal failure.
-    [<Fact; Trait("Category", "BorrowCore")>]
-    member _.``a function past the relation budget is a located capacity outcome on build explain and session``() =
-        Helpers.withArtifactRoot "relation-budget-routes" (fun root ->
+    // explain route and the session API; never an infrastructure or internal failure. Both
+    // refusal kinds are pinned: the retained-fact admission limit, and the work budget crossed
+    // during the solve (review F1).
+    [<Theory; InlineData("relation-retained-facts"); InlineData("relation-work"); Trait("Category", "BorrowCore")>]
+    member _.``a function past the relation budget is a located capacity outcome on build explain and session``
+        (limit: string)
+        =
+        let program, maximum =
+            match limit with
+            | "relation-work" -> RelationSolve.liveSpansProgram RelationSolve.workBudgetSpans, 8388608
+            | _ -> RelationSolve.overBudgetProgram RelationSolve.overBudgetStatements, 2097152
+
+        Helpers.withArtifactRoot ("relation-budget-routes-" + limit) (fun root ->
             Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
 
             File.WriteAllText(
@@ -1615,16 +1624,10 @@ entry = \"src/main.buk\"
 "
             )
 
-            File.WriteAllText(
-                Path.Combine(root, "src", "main.buk"),
-                RelationSolve.overBudgetProgram RelationSolve.overBudgetStatements
-            )
+            File.WriteAllText(Path.Combine(root, "src", "main.buk"), program)
 
             let located (text: string) =
-                Assert.Contains(
-                    "relation-retained-facts limit 2097152 exceeded at borrow-relations in function ",
-                    text
-                )
+                Assert.Contains($"{limit} limit {maximum} exceeded at borrow-relations in function ", text)
 
                 Assert.Contains("/function/Main (source offset ", text)
 
@@ -1642,7 +1645,7 @@ entry = \"src/main.buk\"
                 use document = JsonDocument.Parse jsonError
                 let payload = document.RootElement
                 Assert.Equal("capacity", payload.GetProperty("failure").GetString())
-                Assert.Equal("relation-retained-facts", payload.GetProperty("limit").GetString())
+                Assert.Equal(limit, payload.GetProperty("limit").GetString())
                 Assert.EndsWith("/function/Main", payload.GetProperty("function").GetString())
                 Assert.True(payload.GetProperty("sourceOffset").GetInt32() >= 0)
 
@@ -1652,13 +1655,19 @@ entry = \"src/main.buk\"
             Assert.Equal(4, explainExit)
             located explainError
 
+            let executionExit, _, executionError =
+                runCompilerIn root [ "explain"; "execution"; "buk.toml" ]
+
+            Assert.Equal(4, executionExit)
+            located executionError
+
             let session, _ =
                 PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
 
             // The session's diagnostics run the verified MIR spine, where the borrow solve runs.
             match session.Diagnostics() with
             | Error(CompilationCapacity capacity) ->
-                Assert.Equal("relation-retained-facts", capacity.Limit)
+                Assert.Equal(limit, capacity.Limit)
                 Assert.True(capacity.Location.IsSome)
                 located ("capacity: " + QueryCapacity.describe capacity)
             | other -> failwithf "expected the relation capacity outcome, got %A" (other |> Result.map List.length))
