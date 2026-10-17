@@ -546,6 +546,8 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "static-bytes-view-struct-MIR061", [ "executed-regression" ]
           "field-visible-call-result-return-MIR032", [ "executed-regression" ]
           "match-arm-move-or-close-MIR049", [ "executed-regression" ]
+          // BORROW-CORE-001 integration gate: the p17 Production/Instantiated disagreement (REPAIRS).
+          "p17-map-collect-captured-claim-shadow-instantiated", [ "executed-regression" ]
           "DIAG-003/item13",
           [ "historical-MIR061-imported-place"
             "present-source-SEM354"

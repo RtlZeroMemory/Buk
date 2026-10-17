@@ -73,6 +73,26 @@ names the rule; FN1 requires the row).
   count fails the soak. A detection budget caps both the first-detecting case's ordinal and its wall time. T2.14
   proves its command, its independent reference and each applicable mutant within these numbers.
 
+## Fuzz target rows (BORROW-CORE-001 T2.14, BP-R72)
+
+Sprint 2's FUZZ member wrote these rows (`roadmap/assessments/borrow-core-001/members/fuzz.md`);
+the Sprint 2 integration applied them here and measured the detections on the integrated tree.
+The budgets are the T2.14 rows above (BP-R10(b), BP-R78). Every command runs from the
+candidate's worktree; a control builds a private image of the committed candidate plus its
+tracked patch (`tests/fuzz/controls/`).
+
+| Target | Soak command | Required controls (detection kind) | Oracles | Soak record | Detection on the integrated tree |
+| --- | --- | --- | --- | --- | --- |
+| relation fuzz | `pwsh ./tools/buk.ps1 fuzz -Target relation -Cases 100000 -Seconds 1800 -Seed 1` | `fuzz -Control relation-exclusive-write` (removes the `ExclusiveLoan` disjunct of the WriteAccess arm of `Relations.solve`; verdict); `fuzz -Control relation-authority-liveness` (removes the T2.2 authority-liveness conjunct; verdict) | verdicts against the independent `FuzzReference` on the modeled fragment (fuzz.md lists it); unmodeled fields get the weaker oracles: no exception or budget refusal, located point errors, two identical solves | `members/fuzz-runs/soak-relation-2.json`: 100,000 of 100,000, clean | exclusive-write case 456, authority-liveness case 744, each of 10,000 within 5 min, seed 1 |
+| borrow-program fuzz | `pwsh ./tools/buk.ps1 fuzz -Target borrow-program -Cases 500 -Seconds 5400 -Seed 1` (`fuzz:<n>`: model rows with twins and notCovered family cases; 4 workers and 1, under `poison-quarantine-v1`) | `fuzz -Control borrow-program-exclusive-write` (the relation-exclusive-write patch; wrong-code). C05 mutant: inapplicable pending T1.8's C05 production-reachability verdict (census rows `claim/C05/pipeline-kill-at-write`, `claim/C05/pipeline-divergent-kill`) | model rows give the model verdict; family cases: no internal or unlocated error, a located diagnostic per rejection, an oracle-clean native 42 per acceptance; the two runs agree case by case | `members/fuzz-runs/soak-bp-1.json`: 500 unique programs (1,257 cases), clean | case 150 of 200 (`m-fnexcl-generic-callable-match-after-library` accepted, exit 7), wrong-code; the production replay of all 502 cases is clean |
+| bki-relation fuzz | `pwsh ./tools/buk.ps1 fuzz -Target bki-relation -Cases 20000 -Seconds 1800 -Seed 1` (with the genuine twin and the source-deleted consumer runs) | `fuzz -Control bki-relation-boundary-admission` (removes the `RelationDescriptor.create` admission behind BKI201; admitted-invalid). BKI117 is inapplicable to a fail-closed oracle | `decodeRelation` never throws; an admitted descriptor meets the independent invariants and round-trips; the genuine twin runs 42 and its violation is SEM202; a damaged `.bki` fails closed or admits an identical CodegenIdentity; FN7 producer-trusted truth is outside the guarantee | `members/fuzz-runs/soak-bki-4.json`: 20,000 of 20,000 descriptors and 131 of 100 source-deleted consumer runs, clean | case 0 of 2,000 (an exclusive fact overlapping a shared fact admitted) |
+| runtime-oracle control (i) | none | `fuzz -Control h08-call-access -Cases 1` (removes the callable call's summary and mode application) | `RuntimeOracleTests` H08: the image exits 42 without the oracle and is caught with it; the production sibling rejects | none | detected |
+
+The control records are in `roadmap/assessments/borrow-core-001/integration-evidence/fuzz/`
+(head `cd0eea0a5`, tree `4601ba20`). FUZZ's L1-L3 coverage rows (`PriorBackedBy`,
+`Reclaimed of TypeId`, the CRS1 Change-source `backed_by`) move to the Sprint 3/4 integration
+(BP-R136). F7d stays "inapplicable pending T1.8's C05 production-reachability verdict" (BP-R72).
+
 ## C11: the ~92 s chained-generic claim (T1.6, M-F3)
 
 **Refuted on this tree, and attributed.**
