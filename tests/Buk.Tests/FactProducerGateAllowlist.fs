@@ -124,7 +124,7 @@ module internal FactProducerGateAllowlist =
               "returnedPlaces", 1, fallsBack
               "scanLocalBacking", 4, all [ byOther; delegates; typeGuarded ]
               "authenticateExits", 1, absent
-              "callerOrigins", 1, absent ]
+              "callerOriginsOf", 1, absent ]
         @ inFile
             (mir "BorrowForwarding")
             [ "forwardStores/readPoint", 1, fallsBack
@@ -152,6 +152,7 @@ module internal FactProducerGateAllowlist =
               "partitionNext/remainingCarrier", 1, absent
               "issuePartitionLoans", 3, absent
               "issueCompilerKnownLoans", 1, absent
+              "retainedOwner", 1, keeps
               "issueCallResultLoans/initialized", 1, absent
               "issueStoredLoansWith", 3, all [ byOther; absent ]
               "collectLoans", 1, absent
