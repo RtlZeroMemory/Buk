@@ -288,6 +288,16 @@ FR1_TWINS += [
         ('return-escape', 'a caught token lent from a frame-local array is returned out of its frame (SEM351)'),
         ('forwarded-live', 'a caught token forwarded through a result is used after its holder is written (SEM202)'),
         ('stored-live', 'a caught token stored into an outer local is used after c.Span is written (SEM202)')]]
+# Generic applications complete their failure contracts as their result contracts (P3c, 2026-10-18): fr03-c04
+# (StringMap[Span[u8]].Add) runs 42; carried-loan-std-stringmap-add-failure-payload moves to run (42).
+FR1_G4B2D_REFS += ['tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk',
+                   'tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk']
+FR1_TWINS += [
+    {'caseId': 'tests/corpus/fail/memory-safety/fr1-generic-failure-payload-kept-' + tail + '.buk',
+     'mechanism': FR1_OWNER, 'distinction': text, 'reviewed': False}
+    for tail, text in [
+        ('write', "StringMap.Add's caught rejected view is kept while its source array is written (SEM202)"),
+        ('scope', "StringMap.Add's caught rejected view is kept past its source array's block (SEM202)")]]
 for tail in ['g2b3/fr03-failure-payload-take.buk', 'g2b3/fr03-c04-p51-stringmap-failure-payload.buk']:
     for key in rows_for(tail):
         adjudicate(key, 'NEW', FR1_REASON, ['tests/borrow-matrix/' + tail], ['contract-repair-review-pending'],

@@ -183,7 +183,7 @@
     },
     {
       "path": "language/borrowing.md",
-      "sha256": "d9b79729e70b06c067c803b84c5f49cee204eeb1f89df06460cebab2d1d7fe4b"
+      "sha256": "d828f6beea381f6dcb214e132005170afd56083243f2d4d7116b930b714f53a9"
     },
     {
       "path": "language/ownership.md",
@@ -24625,6 +24625,106 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g4b2d-guard-consumer-failure-t\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/fr1-generic-failure-payload-kept-scope.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/fr1-generic-failure-payload-kept-scope.buk",
+      "variant": "retained",
+      "inputSha256": "de606a15d5c974d6db66f114bad0bb98c315acbd205368abaed2c2c7bc62b3a5",
+      "sourceSha256": "03d08212d2e26792ee06ed05676a2691b3ff53edb5230ac77ae10ef52f13315f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-generic-failure-payload-ke\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/fr1-generic-failure-payload-kept-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/fr1-generic-failure-payload-kept-write.buk",
+      "variant": "retained",
+      "inputSha256": "e3330e26bb7f58fa49b68cbc67df506b4af95c095d2fd5c84bb81ea0c42204c1",
+      "sourceSha256": "5aa23012b33015750f0bebf8d681c7892af330c97bc6e924dbdd3835810bb068",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-generic-failure-payload-ke\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk",
+      "variant": "retained",
+      "inputSha256": "08d254a6bedd531bad4b5a57dff678e40dd22ffeffca10608b36c9fad5484577",
+      "sourceSha256": "940b05139a8e5507d7703dcc26e796f501e2a8d30c81cd76e8a8939fc59cd648",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carried-loan-std-stringmap-add\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk",
+      "variant": "retained",
+      "inputSha256": "80ba1452e760b6b47be300973c27b9c79cd738bc40b5f5122f61c32bb98f854a",
+      "sourceSha256": "1ed45a43f0c91e1a2e6591b4bbb932d25a5855727a16f56f7df515fdb01316d6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-generic-failure-payload-ke\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -40465,7 +40565,9 @@
         "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk",
         "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid",
         "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk",
-        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk"
+        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk",
+        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk",
+        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -40510,6 +40612,18 @@
           "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-stored-live.buk",
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "a caught token stored into an outer local is used after c.Span is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-generic-failure-payload-kept-write.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "StringMap.Add's caught rejected view is kept while its source array is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-generic-failure-payload-kept-scope.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "StringMap.Add's caught rejected view is kept past its source array's block (SEM202)",
           "reviewed": false
         }
       ],
@@ -40569,7 +40683,9 @@
         "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk",
         "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid",
         "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk",
-        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk"
+        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk",
+        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk",
+        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -40614,6 +40730,18 @@
           "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-stored-live.buk",
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "a caught token stored into an outer local is used after c.Span is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-generic-failure-payload-kept-write.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "StringMap.Add's caught rejected view is kept while its source array is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-generic-failure-payload-kept-scope.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "StringMap.Add's caught rejected view is kept past its source array's block (SEM202)",
           "reviewed": false
         }
       ],
@@ -55348,7 +55476,9 @@
         "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk",
         "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid",
         "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk",
-        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk"
+        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk",
+        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk",
+        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -55393,6 +55523,18 @@
           "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-stored-live.buk",
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "a caught token stored into an outer local is used after c.Span is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-generic-failure-payload-kept-write.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "StringMap.Add's caught rejected view is kept while its source array is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-generic-failure-payload-kept-scope.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "StringMap.Add's caught rejected view is kept past its source array's block (SEM202)",
           "reviewed": false
         }
       ],
@@ -55465,7 +55607,9 @@
         "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk",
         "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid",
         "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk",
-        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk"
+        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk",
+        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk",
+        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -55510,6 +55654,18 @@
           "caseId": "tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-stored-live.buk",
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "a caught token stored into an outer local is used after c.Span is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-generic-failure-payload-kept-write.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "StringMap.Add's caught rejected view is kept while its source array is written (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/fr1-generic-failure-payload-kept-scope.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "StringMap.Add's caught rejected view is kept past its source array's block (SEM202)",
           "reviewed": false
         }
       ],
@@ -65310,7 +65466,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 603,
-    "canonicalCases": 946,
+    "canonicalCases": 950,
     "applicableOpenSourceRows": 439,
     "linkedOpenObligationIds": 439,
     "nonCensusSourceRows": 164,

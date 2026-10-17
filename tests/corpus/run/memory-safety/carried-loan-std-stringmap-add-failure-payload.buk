@@ -1,11 +1,10 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM351
-// The valid twin of carried-loan-std-stringmap-add-write, rejected for now:
-// StringMap.Add fails with a payload that carries its Take value, and a failure has
-// no relation slot a caller could follow, so a view in that payload escapes
-// (SEM351, fail-closed; backlog: failure payload relations). The write after the
-// map's last use would otherwise build.
+// expect-exit: 42
+// The valid twin of carried-loan-std-stringmap-add-write, accepted under decision FR1: StringMap.Add fails with a
+// payload that carries its Take value, and its application's failure contract (P3c) states it, so the caller follows
+// the loan into the discarded failure value; the write after the map's last use builds (formerly fail, SEM351).
+// Unsafe twins: fr1-generic-failure-payload-kept-{write,scope} (SEM202).
 module Main;
 import Std.Kernel.{Rejected};
 import Std.Memory.Collections.{StringMap};

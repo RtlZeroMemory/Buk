@@ -105,7 +105,9 @@ paths:
   second exit value. Its place is rooted at the payload; a stated contract spells the
   whole payload `failure` beside `result` (`[borrows(failure, s)]`,
   `[backed_by(failure, storage)]`). A body-bearing function's failure facts are inferred
-  at its fail exits as its result facts are at its returns. A boundary without failure facts
+  at its fail exits as its result facts are at its returns; a generic application completes
+  its failure facts as its result facts, by the conservative reading of the substituted
+  payload type for every path its template leaves undescribed. A boundary without failure facts
   has an owned payload, so every earlier contract keeps its meaning; a caller reads the
   facts only for an invoke's failure value, which then carries the argument loans they
   state. Only a function or interface method that fails states one; a callable type states

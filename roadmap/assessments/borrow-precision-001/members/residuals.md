@@ -72,6 +72,7 @@ cache, native and `poison-quarantine-v1` runs when accepted). Base is the soundn
 | --- | --- | --- |
 | Atom, `.bki` row, importer, stated `failure` target, inference at fail exits, export check, caller reading | `BoundaryRelations` `FailureRelation`; `MirRelationInference` `FailureExit`; `BorrowExports` fail exits; `BorrowCalls.resolvedCall` and `BorrowRecovery.resultCall` read an invoke failure value; decision row FR1; `language/borrowing.md` | done |
 | FR-03 cells | `g2b3/fr03-failure-payload-take`, `fr03-c04-p51-stringmap-failure-payload`: SEM351 / 42 natively and in a `poison-quarantine-v1` build | done |
+| Generic applications (W4, 2026-10-18) | `MirSummaryScheduler.applicationRelations` completes an application's failure facts by the EL1 reading of the substituted failure type (P3c), as for results; the WIP's inference stays limited to view-holding payload paths of non-closure bodies. fr03-c04 (`StringMap[Span[u8]].Add`) runs 42; `carried-loan-std-stringmap-add-failure-payload` moves fail to run (42, formerly SEM351 fail-closed); twins `fr1-generic-failure-payload-kept-{write,scope}` SEM202, valid `fr1-generic-failure-payload-kept-valid` 42 (native and oracle build) | done |
 | Source-free pair | `g2b3/sf-fr1-failure-transfer{,-valid}` in both library modes; forged failure atoms refused (ProjectionHostileTests) | done |
 | Pins | `run/relations/fr1-*-valid`, `fail/relations/fr1-*` | done |
 | IE-40 | stays SEM351: the Scope part was dropped by the KILL clause (callable failure facts are a NEW mechanism, census argument) | verdict |
