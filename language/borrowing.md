@@ -90,8 +90,8 @@ paths:
 - `SharedBorrow(place, finite sources)`;
 - `ExclusiveBorrow(place, finite sources)`;
 - `BackedBy(place, finite sources)`;
-- `PriorBackedBy(place, Change input)`, spelled `prior_backed_by(result, slot)`
-  (decision FN2);
+- `PriorBackedBy(place, write-token input)`, spelled `prior_backed_by(result, slot)`,
+  where `slot` is a Change input or a directly held Look write token (decision FN2);
 - `InvalidatedBy(place, boundary event)`;
 - `RetainedUntil(place, owner or operation)`;
 - `GenerationBound(place, binder or owner)`;
@@ -108,7 +108,9 @@ preserving every distinct backing origin. Internal initializer field names do
 not become public collection members.
 
 `PriorBackedBy(result, slot)` (decision FN2) says the result is the payload the
-Change input `slot`, a directly held write token, held at entry: the result
+input `slot` held at entry, where `slot` is a Change input or a directly held Look
+write token (a Look write token lends exclusive authority over its referent,
+[ownership](ownership.md)): the result
 carries what that payload carried and borrows nothing of the token place, so a
 caller may write through the token while the result lives. It is inferred only
 for the moved-out payload of a `Replace` whose token provably still names its

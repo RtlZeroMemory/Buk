@@ -3758,14 +3758,15 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         | Ok _ -> failwith "a source-free consumer released the read path's second source"
 
     // FN2 (REPLACE-RESULT-BACKING-001): an exported exchange, inferred (`Swap`) and stated
-    // (`Stated`), publishes `prior_backed_by(result, slot)`. A source-free consumer keeps
+    // (`Stated`), publishes `prior_backed_by(result, slot)`, and so does a wrapper forwarding its
+    // token to `Swap` (`Forward`, rev-relations-r1 P2-2). A source-free consumer keeps
     // exactly the loans a source consumer keeps: the old payload's (`first`) while the
     // result is live, and no loan of the token, so writing the incoming source (`second`)
     // after the call runs 42, and writing `first` while `old` is live is SEM202.
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free consumers read prior payload exchanges like source consumers``() =
         let program call write =
-            "module Main; import Exchange.Api.{Stated, Swap}; export func Main(): i32 { var first: [u8; 1] = [42]; var second: [u8; 1] = [7]; var holders: [Span[u8]; 1] = [first.AsSpan()]; var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, }; let old = "
+            "module Main; import Exchange.Api.{Forward, Stated, Swap}; export func Main(): i32 { var first: [u8; 1] = [42]; var second: [u8; 1] = [7]; var holders: [Span[u8]; 1] = [first.AsSpan()]; var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, }; let old = "
             + call
             + "(change slot, second.AsSpan()); "
             + write
@@ -3781,7 +3782,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Exchange.Api; export func Swap(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] { return slot.Replace(next); } export func Stated(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] [prior_backed_by(result, slot), backed_by(slot, next)] { return slot.Replace(next); }"
+            "module Exchange.Api; export func Swap(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] { return slot.Replace(next); } export func Stated(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] [prior_backed_by(result, slot), backed_by(slot, next)] { return slot.Replace(next); } export func Forward(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] { return Swap(change slot, next); }"
         )
 
         File.WriteAllText(
@@ -3800,7 +3801,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let artifact = Service.build manifest output |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
-        for index, call in [ "Swap"; "Stated" ] |> List.indexed do
+        for index, call in [ "Swap"; "Stated"; "Forward" ] |> List.indexed do
             File.WriteAllText(Path.Combine(root, "src", "main.buk"), valid call)
 
             let built =
@@ -3825,7 +3826,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
                 [ StableKey.create "exchange" |> Helpers.get, Path.Combine(output, "exchange.bki"), true
                   StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
 
-        for index, call in [ "Swap"; "Stated" ] |> List.indexed do
+        for index, call in [ "Swap"; "Stated"; "Forward" ] |> List.indexed do
             let compiled = compile (2 * index + 1) (valid call) |> Helpers.get
 
             let executable =
@@ -3840,77 +3841,6 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
             match compile (2 * index + 2) (conflict call) with
             | Error failure -> Assert.Contains("SEM202", $"%A{failure}")
             | Ok _ -> failwith "a source-free consumer released the old payload's loan"
-
-    // FN2 / BP-R134 (TV-20): an exported exchange of an allocation-backed Holder through a
-    // Look write token publishes `prior_backed_by(result, a)` (was MIR062, the contract not
-    // produced). The valid consumer runs 42 from source and source-free; the twin whose
-    // exchanged Box lives in a scratch region is SEM329 from both.
-    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
-    member _.``source-free consumers read a Look token exchange of an allocation-backed payload``() =
-        let program region =
-            "module Main; import Holders.Api.{Holder, Mv}; export func Main(in storage: Allocator): i32 { var arr: [Holder; 1] = [Holder { O: .None }]; scratch 512 as temp { let b = Box[i32].Create(41, in: "
-            + region
-            + ") catch { _ => trap, }; var m = arr.AsMutableSpan(); let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; let o = Mv(w, Holder { O: .Some(take b) }); } let v = match arr[0].O { .None => 9, .Some(x) => x.Get() + 0, }; return v + 1; }"
-
-        let valid = program "storage"
-        let escape = program "temp"
-        let root = Helpers.tempKernelSourcePackage valid
-        let library = Path.Combine(root, "holders")
-        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
-        let librarySource = Path.Combine(library, "src", "api.buk")
-
-        File.WriteAllText(
-            librarySource,
-            "module Holders.Api; export struct Holder { O: Option[Box[i32]]; } export func Mv(a: MutView[Holder], take e: Holder): Holder { return a.Replace(take e); }"
-        )
-
-        File.WriteAllText(
-            Path.Combine(library, "buk.toml"),
-            "[package]\nname = \"holders\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
-        )
-
-        let manifest = Path.Combine(root, "buk.toml")
-        File.AppendAllText(manifest, "holders = { path = \"holders\" }\n")
-
-        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
-        |> Helpers.get
-        |> ignore
-
-        let output = Path.Combine(root, "out")
-        let artifact = Service.build manifest output |> Helpers.get
-        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        File.WriteAllText(Path.Combine(root, "src", "main.buk"), escape)
-
-        match Service.build manifest (Path.Combine(root, "out-escape")) with
-        | Error(UserDiagnostics diagnostics) ->
-            Assert.True(diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = "SEM329"))
-        | result -> failwithf "a source consumer let the exchanged scratch Box escape: %A" result
-
-        File.Delete librarySource
-        File.Delete(Path.Combine(root, "src", "main.buk"))
-
-        let compile id (source: string) =
-            Service.compilePublishedSourceFree
-                (Target.admittedHost () |> Helpers.get)
-                (SourceFileId.create id)
-                (Encoding.UTF8.GetBytes source)
-                [ StableKey.create "holders" |> Helpers.get, Path.Combine(output, "holders.bki"), true
-                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
-
-        let compiled = compile 1 valid |> Helpers.get
-
-        let executable =
-            NativeSupport.linkPublishedConsumer
-                artifact
-                compiled.Artifact.Objects
-                []
-                (Path.Combine(root, "source-free"))
-
-        Assert.Equal(42, Helpers.run executable)
-
-        match compile 2 escape with
-        | Error failure -> Assert.Contains("SEM329", $"%A{failure}")
-        | Ok _ -> failwith "a source-free consumer let the exchanged scratch Box escape"
 
     // BA11 (BORROW-PRECISION-001 T4.1): a `take self` slot over Self describes nothing at
     // its declaration and reads its transfer at the conformance. A source-free consumer

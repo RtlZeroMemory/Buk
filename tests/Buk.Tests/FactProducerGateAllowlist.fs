@@ -208,7 +208,7 @@ module internal FactProducerGateAllowlist =
               "boundaryFunctions/mutableLocals", 1, selects ]
         @ inFile
             (mir "MirRelationInference")
-            [ "inferFrom/loadedPriorToken", 1, selects
+            [ "inferFrom/tokenLocal", 1, selects
               "inferFrom/priorPayloadToken", 1, selects
               "inferFrom/priorPayloadTokens/count", 1, selects
               "inferFrom/priorPayloadTokens/stored", 1, selects
